@@ -12,6 +12,7 @@ use SugarCraft\Code\Config\Settings\SettingsTier;
 use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Support\BackendSelectionEnvSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The settings editor's write door (N-P2): what it writes where, what it
@@ -119,7 +120,7 @@ final class SettingsWriterTest extends TestCase
     {
         $this->userWriter()->write(SettingsTier::You, ['maxToolSteps' => 12]);
 
-        self::assertSame(0600, fileperms($this->configPath) & 0777);
+        HostFs::assertModeBits(0600, $this->configPath);
     }
 
     /** `--config` moves the file the You tier writes, as it moves every reader. */
@@ -271,7 +272,7 @@ final class SettingsWriterTest extends TestCase
     {
         $this->removeDirectory($this->root . '/.candy-code');
         mkdir($this->dir . '/elsewhere', 0700);
-        symlink($this->dir . '/elsewhere', $this->root . '/.candy-code');
+        HostFs::symlinkOrSkip($this->dir . '/elsewhere', $this->root . '/.candy-code');
 
         self::assertNull($this->userWriter()->withProject($this->root, true)->targetPath(SettingsTier::ProjectLocal));
     }
@@ -329,7 +330,7 @@ final class SettingsWriterTest extends TestCase
     {
         $this->removeDirectory($this->root . '/.candy-code');
         mkdir($this->dir . '/elsewhere', 0700);
-        symlink($this->dir . '/elsewhere', $this->root . '/.candy-code');
+        HostFs::symlinkOrSkip($this->dir . '/elsewhere', $this->root . '/.candy-code');
 
         self::assertNull($this->userWriter()->withProject($this->root, true)->targetPath(SettingsTier::ProjectShared));
     }

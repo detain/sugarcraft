@@ -962,7 +962,7 @@ SKILL;
             return;
         }
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST
         );
         foreach ($items as $item) {

@@ -132,7 +132,7 @@ final class InstallerTest extends TestCase
         self::assertSame('OLD BYTES', \file_get_contents($phar), 'the running image survives this process');
         self::assertSame('NEW BYTES', \file_get_contents($phar . '.new'), 'the payload waits at the stage');
         self::assertSame('selfupdate.staged_windows', $log[0][0]);
-        self::assertSame(['new' => $phar . '.new', 'old' => $phar . '.old'], $log[0][1]);
+        self::assertSame(['new' => $phar . '.new', 'old' => $phar . '.old', 'path' => $phar], $log[0][1]);
     }
 
     public function testAnUnspawnableHelperRefusesButKeepsTheStagedPayload(): void

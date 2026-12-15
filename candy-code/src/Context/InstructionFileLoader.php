@@ -1338,7 +1338,7 @@ final class InstructionFileLoader
                     continue;
                 }
 
-                $absolute = str_starts_with($pattern, '/');
+                $absolute = str_starts_with($pattern, '/') || (\DIRECTORY_SEPARATOR === '\\' && preg_match('#^[A-Za-z]:[\\\\/]#', $pattern) === 1);
                 $tilde = $pattern === '~' || str_starts_with($pattern, '~/');
 
                 if (($absolute || $tilde) && !$userTier) {
@@ -1369,7 +1369,7 @@ final class InstructionFileLoader
                     $boundary = $anchor;
                     $fullPattern = $absolute
                         ? $pattern
-                        : ($pattern === '~' ? addcslashes($anchor, '\\*?[') : addcslashes($anchor, '\\*?[') . \substr($pattern, 1));
+                        : ($pattern === '~' ? self::globLiteral($anchor) : self::globLiteral($anchor) . \substr($pattern, 1));
                     $anchored = true;
                 } else {
                     $boundary = $this->repoRoot;
@@ -1382,7 +1382,7 @@ final class InstructionFileLoader
                     // characters it treats as special without GLOB_BRACE are
                     // escaped (a `]` is only special after an unescaped `[`).
                     // Matches come back with the real, unescaped path.
-                    $fullPattern = addcslashes($this->repoRoot, '\\*?[') . '/' . $pattern;
+                    $fullPattern = self::globLiteral($this->repoRoot) . '/' . $pattern;
                     $anchored = false;
                 }
 
@@ -1885,14 +1885,23 @@ final class InstructionFileLoader
      */
     private function underRoot(string $path): string
     {
-        $roots = array_unique([rtrim($this->repoRoot, '/') . '/', rtrim((string) realpath($this->repoRoot), '/') . '/']);
+        // Windows: realpath() answers the root `\`-spelled while the walk
+        // joins names with `/`, so both sides are compared `/`-spelled there.
+        $spelled = self::slashed($path);
+        $roots = array_unique([rtrim(self::slashed($this->repoRoot), '/') . '/', rtrim(self::slashed((string) realpath($this->repoRoot)), '/') . '/']);
         foreach ($roots as $root) {
-            if ($root !== '/' && str_starts_with($path, $root)) {
-                return substr($path, \strlen($root));
+            if ($root !== '/' && str_starts_with($spelled, $root)) {
+                return substr($spelled, \strlen($root));
             }
         }
 
         return $path;
+    }
+
+    /** The path `/`-spelled on Windows; unchanged elsewhere, where `\` is a filename byte. */
+    private static function slashed(string $path): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? \strtr($path, '\\', '/') : $path;
     }
 
 
@@ -2198,10 +2207,7 @@ final class InstructionFileLoader
         // Named relative to the checkout when it is inside it: the absolute
         // path would put this machine's directory layout into the prompt for
         // no information the model can use.
-        $root = rtrim($this->repoRoot, '/') . '/';
-        $shown = str_starts_with($path, $root) ? substr($path, strlen($root)) : $path;
-
-        return [$doc, Utf8Scrub::notice($replaced, $shown)];
+        return [$doc, Utf8Scrub::notice($replaced, $this->underRoot($path))];
     }
 
     /**
@@ -2317,5 +2323,18 @@ final class InstructionFileLoader
         };
 
         return $this->importResolver->expand($content, $baseDir, 0, $gate, $children);
+    }
+
+    /**
+     * $path as a glob() pattern that matches only itself. POSIX glob() honors
+     * backslash escapes, so `\*?[` are escaped there. Windows glob() has no
+     * escape character: `\` is the separator, and a doubled one came back
+     * verbatim in every match, so each forced path (and its refusal key) was
+     * spelled `C:\\x\\y`. There only `[`, the one glob metacharacter an NTFS
+     * name may hold, is fenced as the one-member class `[[]`.
+     */
+    private static function globLiteral(string $path): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? str_replace('[', '[[]', $path) : addcslashes($path, '\\*?[');
     }
 }

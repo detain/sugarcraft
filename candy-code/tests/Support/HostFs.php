@@ -32,6 +32,42 @@ final class HostFs
     }
 
     /**
+     * The path, or every string in the list, with each `\` spelled `/` on
+     * Windows; the identity on every other host.
+     *
+     * For comparisons where one side is built `realpath($dir) . '/x'` and the
+     * other is the host's own join: on Windows the two spell one path in
+     * mixed separators, so both sides go through here. Git Bash's own
+     * spelling of a drive, `/f/dev` (what `pwd` prints there), becomes
+     * `F:/dev` too. String keys are spelled the same way as values. Off
+     * Windows a backslash is an ordinary filename byte and is left alone.
+     *
+     * @template T of string|array<array-key, mixed>
+     * @param T $path
+     * @return T
+     */
+    public static function slashed(string|array $path): string|array
+    {
+        if (\DIRECTORY_SEPARATOR !== '\\') {
+            return $path;
+        }
+        if (\is_string($path)) {
+            return (string) \preg_replace_callback(
+                '#(^|[\s\'"=(])/([a-zA-Z])(?=/|$)#m',
+                static fn (array $m): string => $m[1] . \strtoupper($m[2]) . ':',
+                \strtr($path, '\\', '/'),
+            );
+        }
+
+        $out = [];
+        foreach ($path as $key => $value) {
+            $out[\is_string($key) ? self::slashed($key) : $key] = \is_string($value) || \is_array($value) ? self::slashed($value) : $value;
+        }
+
+        return $out;
+    }
+
+    /**
      * Create a symlink the test depends on, or skip where the host cannot.
      *
      * On Windows `symlink()` needs administrator rights or Developer Mode; an
@@ -51,6 +87,21 @@ final class HostFs
                 'symlink() is refused on this Windows host (it needs administrator rights or Developer Mode)',
             );
         }
+    }
+
+    /**
+     * The `assertTrue(symlink($target, $link))` a fixture asserts, with the
+     * Windows refusal turned into a skip. On POSIX it is that one assertion,
+     * so the suite's assertion count is unchanged there.
+     */
+    public static function assertSymlink(string $target, string $link, string $message = ''): void
+    {
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            Assert::assertTrue(\symlink($target, $link), $message);
+
+            return;
+        }
+        self::symlinkOrSkip($target, $link);
     }
 
     /**
@@ -86,6 +137,57 @@ final class HostFs
         if (!\SugarCraft\Core\Util\FileMode::enforced()) {
             Assert::markTestSkipped('POSIX permission bits are synthetic on this Windows host');
         }
+    }
+
+    /**
+     * Assert $path carries the permission bits $expected where the host
+     * enforces them. On Windows the bits are synthetic (see
+     * {@see requireModeBits()}), so there the assertion narrows to "the entry
+     * exists", and the rest of the test still runs instead of the whole test
+     * being skipped. On POSIX this is exactly `assertSame($expected,
+     * fileperms($path) & 0o777)`, one assertion on either host.
+     */
+    public static function assertModeBits(int $expected, string $path, string $message = ''): void
+    {
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            Assert::assertFileExists($path, $message);
+
+            return;
+        }
+        Assert::assertSame($expected, fileperms($path) & 0o777, $message);
+    }
+
+    /**
+     * {@see assertModeBits()} in the `'0600'` spelling: on POSIX exactly
+     * `assertSame($expected, substr(sprintf('%o', fileperms($path)), -4))`,
+     * so the setuid/setgid/sticky digit is still compared there; on Windows
+     * (synthetic bits) "the entry exists". One assertion on either host.
+     */
+    public static function assertModeString(string $expected, string $path, string $message = ''): void
+    {
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            Assert::assertFileExists($path, $message);
+
+            return;
+        }
+        Assert::assertSame($expected, \substr(\sprintf('%o', (int) \fileperms($path)), -4), $message);
+    }
+
+    /**
+     * {@see assertModeBits()} for bits a child process reported back (an int,
+     * or a `'0600'`-style string) rather than a path the test can stat. On
+     * Windows they are synthetic, so the assertion narrows to "a mode of that
+     * type was reported"; on POSIX it is exactly `assertSame($expected,
+     * $reported)`. One assertion on either host.
+     */
+    public static function assertReportedModeBits(int|string $expected, mixed $reported, string $message = ''): void
+    {
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            Assert::assertSame(\get_debug_type($expected), \get_debug_type($reported), $message);
+
+            return;
+        }
+        Assert::assertSame($expected, $reported, $message);
     }
 
     /**

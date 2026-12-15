@@ -187,6 +187,13 @@ trait BuildsUnifiedDiff
     {
         if (preg_match('#^(/|[A-Za-z]:[\\\\/])#', $path) === 1) {
             $base = is_string($root) && $root !== '' ? rtrim($root, '/\\\\') : '';
+            if (\DIRECTORY_SEPARATOR === '\\') {
+                // Windows: one spelling for both. The jail resolves `C:\root\f`
+                // under a root that may arrive as `C:\tmp/root`, and the label
+                // is `/`-spelled either way (a `\` makes it C-quoted).
+                $path = \strtr($path, '\\', '/');
+                $base = \strtr($base, '\\', '/');
+            }
             if ($base !== '' && str_starts_with($path, $base . '/')) {
                 $path = substr($path, strlen($base) + 1);
             } else {

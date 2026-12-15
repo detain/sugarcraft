@@ -431,6 +431,13 @@ final class StdinConstantReaderCensusTest extends TestCase
         // PROCESS respectively.
         'candy-code/src/Tools/Sandbox/EgressProxy.php' => ['STDIN'],
         'candy-code/src/Tools/Sandbox/EgressProxyProcess.php' => ['STDIN'],
+        // Code Mode's loopback bridge (Windows shape): the prelude is the child's own
+        // code, run in a spawned process and never in-process under the suite. It reads
+        // ONE token line from its stdin, and the parent writes that line before the pipe
+        // closes. A closed descriptor 0 makes fgets() answer false, which the prelude
+        // refuses with exit 2 and a named message, so the parent reports the bridge as
+        // never opened. OWN PROCESS, DEGRADES.
+        'candy-code/src/Tools/Script/ScriptPrelude.php' => ['STDIN'],
         // rv-qa-1: the no-tty pre-flight names \STDIN in stream_isatty() only. A closed
         // descriptor 0 makes stream_isatty() answer false, which is the SAFE direction —
         // the launch is refused with the usage line instead of degrading into a read.
@@ -681,7 +688,7 @@ final class StdinConstantReaderCensusTest extends TestCase
     private static function phpFilesIn(string $base, string $prefix, bool $extensionless): iterable
     {
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         foreach ($it as $file) {

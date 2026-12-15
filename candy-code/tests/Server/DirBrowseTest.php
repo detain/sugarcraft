@@ -13,6 +13,8 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * `serve --allow-dir-browse`: the web UI's new-session directory picker.
@@ -104,8 +106,8 @@ final class DirBrowseTest extends TestCase
 
         $name = \basename($this->base);
         $listing = $client->call('fs.listDirs', ['path' => $name . '/projects']);
-        self::assertSame($this->base . '/projects', $listing['path']);
-        self::assertSame($this->base, $listing['parent']);
+        self::assertSame(HostFs::slashed($this->base . '/projects'), HostFs::slashed($listing['path']));
+        self::assertSame(HostFs::slashed($this->base), HostFs::slashed($listing['parent']));
         self::assertSame(['app', 'notes'], \array_column($listing['entries'], 'name'), 'no file, no dot-dir');
         self::assertSame([true, false], \array_column($listing['entries'], 'project'));
         self::assertStringNotContainsString('secret.txt', (string) \json_encode($listing));
@@ -119,13 +121,16 @@ final class DirBrowseTest extends TestCase
     public function testNothingOutsideTheBrowseRoot(): void
     {
         $client = $this->serve(true);
+        // An absolute directory outside the root that EXISTS on this host: a
+        // missing one is (rightly) dir_not_found before it is out of bounds.
+        $outside = HostProc::windows() ? (string) (\getenv('SystemRoot') ?: 'C:\\Windows') : '/etc';
 
-        foreach (['..', '/etc', $this->base . '/projects/../../..'] as $path) {
+        foreach (['..', $outside, $this->base . '/projects/../../..'] as $path) {
             $refused = $client->request('fs.listDirs', ['path' => $path]);
             self::assertSame('outside_browse_root', $refused['error']['data']['kind'] ?? null, $path);
         }
         self::assertSame('dir_not_found', $client->request('fs.listDirs', ['path' => $this->base . '/projects/nope'])['error']['data']['kind']);
-        self::assertSame('outside_browse_root', $client->request('workspace.open', ['root' => '/etc', 'browse' => true])['error']['data']['kind']);
+        self::assertSame('outside_browse_root', $client->request('workspace.open', ['root' => $outside, 'browse' => true])['error']['data']['kind']);
     }
 
     public function testPickingTheServersOwnRootIsThePrimaryWorkspace(): void

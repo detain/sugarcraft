@@ -9,6 +9,7 @@ use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * D1 (RS-DRIVER a): `--session-id` lets a headless driver pre-allocate the
@@ -385,6 +386,7 @@ final class SessionIdPresetTest extends TestCase
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
         ], $pipes, $root, [
+            ...HostProc::baseEnv(),
             'HOME' => $dir . '/home',
             'PATH' => getenv('PATH') ?: '/usr/bin:/bin',
             'CANDY_CODE_PROVIDER' => 'sglang',

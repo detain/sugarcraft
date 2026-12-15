@@ -61,6 +61,8 @@ final class CheckpointRefLifecycleTest extends TestCase
         $this->repo = $this->tmp . '/repo';
         mkdir($this->repo, 0o700, true);
         $this->gitAt('init', '-q');
+        // Git for Windows ships core.autocrlf=true system-wide; the restore would hand back CRLF.
+        $this->gitAt('config', 'core.autocrlf', 'false');
         file_put_contents($this->repo . '/file.txt', "base\n");
         $this->gitAt('add', '.');
         $this->gitAt('commit', '-q', '-m', 'base');
@@ -255,14 +257,19 @@ final class CheckpointRefLifecycleTest extends TestCase
 
     private function gitAt(string ...$args): string
     {
-        $command = 'git -c user.name=t -c user.email=t@example.invalid -c commit.gpgSign=false -C ' . escapeshellarg($this->repo);
-        foreach ($args as $arg) {
-            $command .= ' ' . escapeshellarg($arg);
-        }
-        exec($command . ' 2>&1', $out, $code);
-        self::assertSame(0, $code, $command . "\n" . implode("\n", $out));
+        // argv form, no shell: Windows escapeshellarg() blanks `%`, which
+        // turned `--format=%(refname)` into ` (refname)`.
+        $argv = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgSign=false', '-C', $this->repo, ...$args];
+        $process = proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+        self::assertIsResource($process, implode(' ', $argv));
+        fclose($pipes[0]);
+        $out = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $code = proc_close($process);
+        $out = rtrim(str_replace("\r\n", "\n", $out), "\n");
+        self::assertSame(0, $code, implode(' ', $argv) . "\n" . $out);
 
-        return implode("\n", $out);
+        return $out;
     }
 
     /** @param \Closure(): void $onTurn */

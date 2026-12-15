@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-MCP-4.d — `candy-code mcp import <source> <path> --write user`, the print-only
@@ -96,8 +97,8 @@ final class SubcommandsMcpImportWriteTest extends TestCase
         // The mode is the law's own half: a world-readable MCP file is a
         // secret file. AtomicFileWriter settles it BEFORE the publish rename,
         // so no window carries the looser umask answer.
-        self::assertSame(0600, fileperms($file) & 0o777);
-        self::assertSame(0700, fileperms($this->homeDir . '/.candy-code') & 0o777, 'the created tier directory stays private too');
+        HostFs::assertModeBits(0600, $file);
+        HostFs::assertModeBits(0700, $this->homeDir . '/.candy-code', 'the created tier directory stays private too');
     }
 
     public function testTheWritePathStillPrintsTheSameDocumentBare(): void
@@ -130,7 +131,7 @@ final class SubcommandsMcpImportWriteTest extends TestCase
         self::assertSame(['command' => 'keep-me'], $saved['mcpServers']['keeper'] ?? null, 'an existing entry is carried, not re-translated');
         self::assertSame('untouched', $saved['other'] ?? null, 'keys outside mcpServers are not collateral of an append');
         // Appending never quietly re-loosens the mode.
-        self::assertSame(0600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0600, $file);
     }
 
     public function testACollisionRefusesTheWholeWriteAndChangesNothing(): void
@@ -181,6 +182,7 @@ final class SubcommandsMcpImportWriteTest extends TestCase
 
     public function testAnUnownedHomeRefusesBeforeAnythingIsAttempted(): void
     {
+        HostFs::requireModeBits();
         $doc = $this->foreignDoc('one.json', ['mcpServers' => ['alpha' => ['command' => 'npx']]]);
         self::assertSame($this->homeDir, HomeDirectory::owned(), 'fixture half 1: this home is vouched for BEFORE the flip');
         self::assertTrue(chmod($this->homeDir, 0777) !== false);
@@ -301,7 +303,7 @@ final class SubcommandsMcpImportWriteTest extends TestCase
 
         $file = $this->homeDir . '/.candy-code/mcp.json';
         self::assertFileExists($file, 'the flag writes what it always writes: the user tier');
-        self::assertSame(0600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0600, $file);
         self::assertSame($repoBefore, scandir($repo), 'a nested READ source never smuggles a project-tier WRITE');
         self::assertFileDoesNotExist($repo . '/.mcp.json');
     }

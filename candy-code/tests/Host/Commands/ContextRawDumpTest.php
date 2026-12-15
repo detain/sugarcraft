@@ -16,6 +16,7 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * GAP-PRM-15: `/context --raw [path]` hands over the request's exact bytes —
@@ -71,8 +72,8 @@ final class ContextRawDumpTest extends TestCase
         $json = $this->onlySuffixed($exports, '.json');
         $txt = $this->onlySuffixed($exports, '.txt');
 
-        self::assertSame(0600, \fileperms($json) & 0777, 'an assembled prompt is the user\'s own bytes, owner-read only');
-        self::assertSame(0600, \fileperms($txt) & 0777);
+        HostFs::assertModeBits(0600, $json, 'an assembled prompt is the user\'s own bytes, owner-read only');
+        HostFs::assertModeBits(0600, $txt);
         self::assertStringStartsWith('prompt-', basename($json));
         self::assertStringStartsWith('prompt-', basename($txt));
 

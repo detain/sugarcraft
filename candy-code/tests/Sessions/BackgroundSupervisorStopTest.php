@@ -12,6 +12,7 @@ use SugarCraft\Code\Background\BackgroundStopOutcome;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\SessionNotificationInterface;
 use SugarCraft\Code\Background\SessionStopNotificationInterface;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Audit BG-1: a background session can be stopped.
@@ -295,7 +296,7 @@ final class BackgroundSupervisorStopTest extends TestCase
 
         $proc = proc_open(
             [PHP_BINARY, '-r', $code],
-            [['file', '/dev/null', 'r'], ['file', '/dev/null', 'a'], ['file', '/dev/null', 'a']],
+            [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'a'], ['file', HostProc::devNull(), 'a']],
             $pipes,
         );
         $this->assertIsResource($proc);
@@ -354,7 +355,7 @@ final class BackgroundSupervisorStopTest extends TestCase
 
     private function deadPid(): int
     {
-        $proc = proc_open([PHP_BINARY, '-r', 'exit(0);'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'a'], ['file', '/dev/null', 'a']], $pipes);
+        $proc = proc_open([PHP_BINARY, '-r', 'exit(0);'], [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'a'], ['file', HostProc::devNull(), 'a']], $pipes);
         $this->assertIsResource($proc);
         $pid = (int) proc_get_status($proc)['pid'];
         proc_close($proc);

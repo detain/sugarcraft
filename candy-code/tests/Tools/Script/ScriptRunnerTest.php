@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools\Script;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\SuiteSkipRoster;
 use SugarCraft\Code\Tools\Sandbox\Bubblewrap;
 use SugarCraft\Code\Tools\Sandbox\Seatbelt;
@@ -180,7 +181,13 @@ final class ScriptRunnerTest extends TestCase
 
         self::assertTrue($run->timedOut);
         self::assertNull($run->refusal, 'an expiry is not a refusal — the run happened, the clock ended it');
-        self::assertLessThan(0, $run->exitCode, 'the child died on a signal, not on its own terms');
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // TerminateProcess has no signal to report: the forced exit is a
+            // plain nonzero status, which is all the expiry can promise here.
+            self::assertNotSame(0, $run->exitCode, 'the child was stopped, not allowed to finish');
+        } else {
+            self::assertLessThan(0, $run->exitCode, 'the child died on a signal, not on its own terms');
+        }
         self::assertStringContainsString('tick', $run->stdout);
         self::assertStringContainsString('wall clock', implode(' ', $run->notes), 'the expiry is named in the notes');
     }
@@ -280,7 +287,7 @@ final class ScriptRunnerTest extends TestCase
         };
 
         $run = ScriptRunner::run(
-            code: '$s = fopen("php://fd/3", "r+"); fwrite($s, "!not-json-and-names-no-id!' . "\n" . '"); $answer = json_decode((string) fgets($s), true); '
+            code: '$s = $GLOBALS["__script_bridge"]; fwrite($s, "!not-json-and-names-no-id!' . "\n" . '"); $answer = json_decode((string) fgets($s), true); '
                 . 'return ["echoed" => $answer["error"] ?? null, "idNull" => array_key_exists("id", $answer) && $answer["id"] === null];',
             chdir: $this->laneProjectDir,
             dispatch: $laneDispatch,
@@ -306,7 +313,7 @@ final class ScriptRunnerTest extends TestCase
         };
 
         $run = ScriptRunner::run(
-            code: '$s = fopen("php://fd/3", "r+"); fwrite($s, json_encode(["id" => 7, "method" => "poltergeist"]) . "\n"); $answer = json_decode((string) fgets($s), true); '
+            code: '$s = $GLOBALS["__script_bridge"]; fwrite($s, json_encode(["id" => 7, "method" => "poltergeist"]) . "\n"); $answer = json_decode((string) fgets($s), true); '
                 . 'return ["errored" => $answer["error"] ?? null, "id" => $answer["id"] ?? null];',
             chdir: $this->laneProjectDir,
             dispatch: $laneDispatch,
@@ -441,6 +448,12 @@ final class ScriptRunnerTest extends TestCase
      */
     public function testAShortWriteKeepsTheExactRemainderAndRepeatedFlushesDeliverTheWholeFrame(): void
     {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // The short write is forced by lowering SO_SNDBUF, and Windows
+            // takes a 2 MiB non-blocking write whole, so there is no short
+            // write to keep. The POSIX run pins the remainder contract.
+            self::markTestSkipped('Windows does not lower SO_SNDBUF, so a 2 MiB write is never short here; the POSIX run pins the remainder contract');
+        }
         [$parentEnd, $childEnd] = self::bridgePair();
         try {
             // Without ext-sockets the buffer cannot be lowered; the delivery
@@ -509,7 +522,7 @@ final class ScriptRunnerTest extends TestCase
     /** @return array{0: resource, 1: resource} */
     private static function bridgePair(): array
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
 
         return [$pair[0], $pair[1]];

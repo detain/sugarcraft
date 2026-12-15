@@ -313,7 +313,7 @@ final class ShellContrastTest extends TestCase
     {
         $paths = [dirname(__DIR__, 2) . '/src/Renderer.php'];
         $dir = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src/Tui', \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator(dirname(__DIR__, 2) . '/src/Tui', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)
         );
 
         foreach ($dir as $file) {

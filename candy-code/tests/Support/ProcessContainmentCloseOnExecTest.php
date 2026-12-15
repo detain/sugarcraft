@@ -20,7 +20,7 @@ final class ProcessContainmentCloseOnExecTest extends TestCase
             self::markTestSkipped('closeOnExec() needs ext-ffi and /proc/self/fd.');
         }
 
-        $pair = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         [$kept, $marked] = $pair;
 

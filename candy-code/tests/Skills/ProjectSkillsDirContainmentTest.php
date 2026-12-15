@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Skills\ForeignSkillDiscovery;
 use SugarCraft\Code\Skills\SkillDiscovery;
 use SugarCraft\Code\Skills\SkillLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The skills half of the directory-level containment boundary the workflow tier
@@ -95,10 +96,7 @@ final class ProjectSkillsDirContainmentTest extends TestCase
             );
         }
 
-        $this->assertTrue(
-            symlink($victim, $root . '/' . $relativeSkillsPath),
-            'test needs a real symlinked skills directory',
-        );
+        HostFs::assertSymlink($victim, $root . '/' . $relativeSkillsPath, 'test needs a real symlinked skills directory');
 
         return [$root, $victim];
     }
@@ -222,7 +220,7 @@ final class ProjectSkillsDirContainmentTest extends TestCase
         // `..` from inside `<root>/.candy-code` resolves to `<root>` EXACTLY,
         // which is the arm under test. `../..` would leave the checkout and be
         // caught by the outside-the-checkout arm instead, testing nothing new.
-        $this->assertTrue(symlink('..', $root . '/.candy-code/skills'));
+        HostFs::assertSymlink('..', $root . '/.candy-code/skills');
 
         $loader = new SkillLoader(reportSkips: false);
         $this->assertSame([], $loader->loadProjectSkills($root));
@@ -245,7 +243,7 @@ final class ProjectSkillsDirContainmentTest extends TestCase
             $root . '/shared/skills/kept/SKILL.md',
             "---\nname: kept\ndescription: IN-CHECKOUT-SKILL\n---\nbody\n",
         );
-        $this->assertTrue(symlink($root . '/shared/skills', $root . '/.candy-code/skills'));
+        HostFs::assertSymlink($root . '/shared/skills', $root . '/.candy-code/skills');
 
         $loader = new SkillLoader(reportSkips: false);
         $skills = $loader->loadProjectSkills($root);
@@ -273,7 +271,7 @@ final class ProjectSkillsDirContainmentTest extends TestCase
             $home . '/skillshare/mine/SKILL.md',
             "---\nname: mine\ndescription: USER-OWN-SKILL\n---\nbody\n",
         );
-        $this->assertTrue(symlink($home . '/skillshare', $home . '/.claude/skills'));
+        HostFs::assertSymlink($home . '/skillshare', $home . '/.claude/skills');
 
         $foreign = new ForeignSkillDiscovery(new SkillLoader(reportSkips: false));
         $discovered = $foreign->discoverClaude($this->tempDir . '/empty-repo');

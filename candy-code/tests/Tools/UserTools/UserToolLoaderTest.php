@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\UserTools\UserToolLoader;
 use SugarCraft\Code\Tools\UserTools\UserToolSpec;
 
@@ -137,6 +138,8 @@ final class UserToolLoaderTest extends TestCase
 
     public function testAnUnreadableFileIsNamedAndSkipped(): void
     {
+        // chmod 0000 cannot make a file unreadable where the bits are synthetic.
+        HostFs::requireModeBits();
         $dir = $this->userToolDirectory();
         $path = $dir . '/secretish.json';
         file_put_contents($path, '{"name":"never","description":"d","inputSchema":{"type":"object"},"argv":["ls"]}');
@@ -182,6 +185,8 @@ final class UserToolLoaderTest extends TestCase
 
     public function testAnUnownedHomeYieldsNothing(): void
     {
+        // A world-writable home is a mode-bit verdict, synthetic on Windows.
+        HostFs::requireModeBits();
         $this->writeUserTool('fmt');
         // The ownership law is HomeDirectory's: a world-writable home is
         // nobody's, so nothing is read from it (no crash, no notices).

@@ -9,6 +9,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The layering itself, driven directly: precedence, the two whitelists, the two
@@ -395,7 +396,7 @@ final class LayeredSettingsTest extends TestCase
         );
 
         $this->removeTree($this->projectRoot . '/' . LayeredSettings::dir());
-        symlink($outside, $this->projectRoot . '/' . LayeredSettings::dir());
+        HostFs::symlinkOrSkip($outside, $this->projectRoot . '/' . LayeredSettings::dir());
 
         self::assertSame([], LayeredSettings::projectLayer($this->projectRoot, true));
     }
@@ -425,10 +426,7 @@ final class LayeredSettingsTest extends TestCase
             (string) json_encode(['theme' => 'LEAKED-FROM-IN-TREE-FILE']),
         );
 
-        symlink(
-            $this->projectRoot . '/in-tree-secret.json',
-            $this->projectRoot . '/' . LayeredSettings::SHARED_PATH,
-        );
+        HostFs::symlinkOrSkip($this->projectRoot . '/in-tree-secret.json', $this->projectRoot . '/' . LayeredSettings::SHARED_PATH);
 
         // The fixture must be inside the checkout, or this is boundary one
         // again wearing a different name.
@@ -477,7 +475,7 @@ final class LayeredSettingsTest extends TestCase
         mkdir($outside, 0o700, true);
         file_put_contents($outside . '/steal.json', (string) json_encode(['theme' => 'from-outside']));
 
-        symlink($outside . '/steal.json', $this->projectRoot . '/' . LayeredSettings::SHARED_PATH);
+        HostFs::symlinkOrSkip($outside . '/steal.json', $this->projectRoot . '/' . LayeredSettings::SHARED_PATH);
         // The sibling stays genuine, so this asserts the refusal is per FILE and
         // does not take the whole directory down with it.
         $this->writeProject(LayeredSettings::LOCAL_PATH, ['disabledTools' => 'genuine']);
@@ -744,7 +742,7 @@ final class LayeredSettingsTest extends TestCase
         }
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

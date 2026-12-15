@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Session\Import;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Session\Import\SessionImportLedger;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 final class SessionImportLedgerTest extends TestCase
 {
@@ -71,7 +72,7 @@ final class SessionImportLedgerTest extends TestCase
         $p = $this->dir . '/l.db';
         SessionImportLedger::atPath($p);
 
-        self::assertSame('0600', substr(sprintf('%o', fileperms($p)), -4));
+        HostFs::assertModeString('0600', $p);
     }
 
     public function testUnopenableStoreFailsSafeInsteadOfThrowingOnUse(): void

@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\Live\MessageMode;
 use SugarCraft\Code\Agents\Mailbox;
 use SugarCraft\Code\Agents\TeamMessage;
 use SugarCraft\Code\Host\WorkspaceContext;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap P-D1: messages to a running sub-agent over the dormant Mailbox — a
@@ -209,8 +210,8 @@ final class AgentInboxTest extends TestCase
 
         $file = $this->root . '/.._.._etc/' . self::AGENT . '/inbox.jsonl';
         $this->assertFileExists($file, 'the session id is one sanitised segment');
-        $this->assertSame(0o700, fileperms(\dirname($file)) & 0o777);
-        $this->assertSame(0o600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0o700, \dirname($file));
+        HostFs::assertModeBits(0o600, $file);
 
         $this->expectException(\InvalidArgumentException::class);
         $inbox->send('../passwd', AgentMessage::fromParent('x'));

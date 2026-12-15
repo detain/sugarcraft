@@ -403,7 +403,7 @@ final class AtomicFileWriter
      */
     private static function globLiteral(string $text): string
     {
-        return addcslashes($text, '\\*?[');
+        return \DIRECTORY_SEPARATOR === '\\' ? str_replace('[', '[[]', $text) : addcslashes($text, '\\*?[');
     }
 
     /**

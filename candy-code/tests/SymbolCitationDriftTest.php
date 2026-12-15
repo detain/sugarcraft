@@ -218,7 +218,7 @@ final class SymbolCitationDriftTest extends TestCase
         $out = [];
         $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
             $root . '/' . $subdir,
-            \FilesystemIterator::SKIP_DOTS,
+            \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS,
         ));
         foreach ($walk as $file) {
             if (!$file instanceof \SplFileInfo || $file->getExtension() !== $extension) {
@@ -723,7 +723,7 @@ final class SymbolCitationDriftTest extends TestCase
         $hits = [];
         $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
             $this->root() . '/tests',
-            \FilesystemIterator::SKIP_DOTS,
+            \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS,
         ));
         foreach ($walk as $file) {
             if ($file instanceof \SplFileInfo && $file->getBasename('.php') === $class && $file->getExtension() === 'php') {

@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\TrustPolicyLedger;
 use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Config\PolicySnapshot;
 use SugarCraft\Code\Hooks\HookManager;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * rv-sec-3 (fix 8), behaviour side: the launch that FINDS a changed policy
@@ -280,10 +281,10 @@ final class PolicyFreshnessQuarantineTest extends TestCase
         $record = PolicySnapshot::read(static fn (): string => self::configDir());
 
         $this->assertIsArray($record);
-        $this->assertArrayHasKey($this->project, $record['projectHooks']);
+        $this->assertArrayHasKey(HostFs::slashed($this->project), HostFs::slashed($record['projectHooks']));
         $this->assertSame(
             ['old-guard|PreToolUse|true'],
-            $record['projectHooks'][$this->project],
+            HostFs::slashed($record['projectHooks'])[HostFs::slashed($this->project)],
             'the identity triple the loader compares is name|event|command'
         );
     }

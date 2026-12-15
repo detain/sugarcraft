@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tools\BuiltIn;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Context\RulePathNudge;
 use SugarCraft\Code\Skills\SkillPathNudge;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Support\ShellInvocation;
 use SugarCraft\Code\Support\ToolOutputSpill;
 use SugarCraft\Code\Tools\AcceptsHeartbeat;
@@ -340,7 +341,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
         // Every one of these becomes a grep argv token below, and a JSON array
         // or number here is a model's malformed call, not a search: under
-        // strict_types escapeshellarg() would throw a TypeError out of
+        // strict_types the quoting call would throw a TypeError out of
         // execute() instead of answering it.
         foreach (['pattern' => $pattern, 'path' => $path, 'include' => $include] as $name => $value) {
             if (!is_string($value)) {
@@ -450,9 +451,11 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             // the variable is non-empty), which is the unset this overrides
             // channel cannot express as a key removal. Harmless to the grep
             // branch — the variable names an rg flag file only.
-            // The command is POSIX-quoted (escapeshellarg), which bash reads
-            // exactly as /bin/sh does, so it rides ShellInvocation's argv:
-            // bash.exe on Windows, and a refusal when there is none.
+            // The command is POSIX-quoted, which bash reads exactly as /bin/sh
+            // does, so it rides ShellInvocation's argv: bash.exe on Windows,
+            // and a refusal when there is none. PosixShellQuote, not
+            // escapeshellarg(): on Windows that is cmd.exe quoting, `"…"`
+            // with no guard on `$(…)`, which bash would run.
             $argv = ShellInvocation::argv($cmd);
             $run = $argv === null
                 ? ShellInvocation::refusedRun()
@@ -830,7 +833,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             return [];
         }
 
-        $prefix = rtrim($searchRoot, '/') . '/';
+        $prefix = rtrim(\DIRECTORY_SEPARATOR === '\\' ? \strtr($searchRoot, '\\', '/') : $searchRoot, '/') . '/';
         $files = [];
 
         foreach (explode("\n", $content) as $line) {
@@ -935,11 +938,11 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      */
     private static function secretExcludeFlags(string $searchRoot): string
     {
-        $flags = ' --exclude=.env --exclude=.envrc --exclude=' . escapeshellarg('.env.*')
+        $flags = ' --exclude=.env --exclude=.envrc --exclude=' . PosixShellQuote::quote('.env.*')
             . ' --exclude-dir=.git';
 
         foreach (self::KEY_MATERIAL_EXCLUDES as $glob) {
-            $flags .= ' --exclude=' . escapeshellarg($glob);
+            $flags .= ' --exclude=' . PosixShellQuote::quote($glob);
         }
 
         $real = realpath($searchRoot);
@@ -961,7 +964,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      * through the whole pre-SHL-4 history; everything below is stated once
      * here so both branches inherit it:
      *
-     *  - F-J1 option injection: escapeshellarg() stops SHELL injection only;
+     *  - F-J1 option injection: shell quoting stops SHELL injection only;
      *    it does nothing about OPTION injection, and a bare pattern operand
      *    that begins with `-` is parsed as flags. `-ReSECRET` was `-R`
      *    (dereference every symlink — the walk hatch, reopened by the model,
@@ -1046,13 +1049,13 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             // walk hatch, engine-breaking parity flags — is even parsed.
             $cmd = 'rg --no-config --no-heading --line-number --with-filename --color never --binary --hidden --no-ignore';
             foreach ($rules->excludedDirs as $dir) {
-                $cmd .= ' --glob=' . escapeshellarg('!' . $dir);
+                $cmd .= ' --glob=' . PosixShellQuote::quote('!' . $dir);
             }
             if ($include !== '*') {
-                $cmd .= ' --glob=' . escapeshellarg($include);
+                $cmd .= ' --glob=' . PosixShellQuote::quote($include);
             }
             $cmd .= self::rgSecretGlobs($path);
-            $cmd .= ' -e ' . escapeshellarg($pattern) . ' -- ' . escapeshellarg($path);
+            $cmd .= ' -e ' . PosixShellQuote::quote($pattern) . ' -- ' . PosixShellQuote::quote($path);
 
             // THE DOOR, rg-side only (measured): `-g '!.env'` screens a WALK
             // but an explicitly named operand is searched regardless — rg given
@@ -1081,10 +1084,10 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // (F-J1 guards and the -r-not--R doctrine: stated once above.)
         $cmd .= $rules->grepExcludeFlags();
         if ($include !== '*') {
-            $cmd .= ' --include=' . escapeshellarg($include);
+            $cmd .= ' --include=' . PosixShellQuote::quote($include);
         }
         $cmd .= self::secretExcludeFlags($path);
-        $cmd .= ' -e ' . escapeshellarg($pattern) . ' -- ' . escapeshellarg($path);
+        $cmd .= ' -e ' . PosixShellQuote::quote($pattern) . ' -- ' . PosixShellQuote::quote($path);
 
         return $cmd;
     }
@@ -1103,19 +1106,19 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // literals tree-wide and '.env.*' already exists in that corpus while
         // '!.env.*' would be a NEW distinct member, silently drifting the
         // pinned PathGlob figure the moment this file is committed.
-        $globs = ' --glob=' . escapeshellarg('!' . '.env')
-            . ' --glob=' . escapeshellarg('!' . '.envrc')
-            . ' --glob=' . escapeshellarg('!' . '.env.*')
-            . ' --glob=' . escapeshellarg('!' . '.git');
+        $globs = ' --glob=' . PosixShellQuote::quote('!' . '.env')
+            . ' --glob=' . PosixShellQuote::quote('!' . '.envrc')
+            . ' --glob=' . PosixShellQuote::quote('!' . '.env.*')
+            . ' --glob=' . PosixShellQuote::quote('!' . '.git');
 
         foreach (self::KEY_MATERIAL_EXCLUDES as $glob) {
-            $globs .= ' --glob=' . escapeshellarg('!' . $glob);
+            $globs .= ' --glob=' . PosixShellQuote::quote('!' . $glob);
         }
 
         $real = realpath($searchRoot);
         $segments = explode('/', $real === false ? $searchRoot : $real);
         if (\in_array('.git', $segments, true)) {
-            $globs .= ' --glob=' . escapeshellarg('!config');
+            $globs .= ' --glob=' . PosixShellQuote::quote('!config');
         }
 
         return $globs;
@@ -1220,7 +1223,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         }
 
         $rules = IgnoreRules::new($anchorRoot ?? $this->jailRoot() ?? $searchRoot)
-            ->withoutExcludedDirs(explode('/', $searchRoot));
+            ->withoutExcludedDirs(\DIRECTORY_SEPARATOR === '\\' ? (preg_split('#[/\\\\]#', $searchRoot) ?: [$searchRoot]) : explode('/', $searchRoot));
 
         return $rules->ignores($searchRoot, true) ? $rules->withGitignore(false) : $rules;
     }
@@ -1285,7 +1288,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             return ['run' => $run, 'hidden' => 0];
         }
 
-        $prefix = rtrim($searchRoot, '/') . '/';
+        $prefix = rtrim(\DIRECTORY_SEPARATOR === '\\' ? \strtr($searchRoot, '\\', '/') : $searchRoot, '/') . '/';
         $kept = [];
         $hidden = 0;
 
@@ -1325,7 +1328,11 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             return $m[1];
         }
 
-        if (!str_starts_with($line, $prefix)) {
+        // Windows: the root arrives `\`-joined from the jail and rg joins its
+        // hits with `\`, while grep under Git Bash echoes whatever it was
+        // given. The prefix is compared `/`-spelled; strtr keeps the offsets.
+        $subject = \DIRECTORY_SEPARATOR === '\\' ? \strtr($line, '\\', '/') : $line;
+        if (!str_starts_with($subject, $prefix)) {
             return null;
         }
 

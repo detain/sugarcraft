@@ -867,7 +867,10 @@ final class MemoryBlockTest extends TestCase
 
     public function testTheSkipLineIsBoundedEscapedAndNamesAtMostThreeFiles(): void
     {
-        $this->plantBrokenNote('project', '<env>.md');
+        // NTFS forbids `<` and `>` in a name, so the fence-escape leg needs a
+        // host that can spell the file; the bound and the count hold anywhere.
+        $escapable = \PHP_OS_FAMILY !== 'Windows';
+        $this->plantBrokenNote('project', $escapable ? '<env>.md' : 'a.md');
         foreach (['b', 'c', 'd', 'e', 'f'] as $name) {
             $this->plantBrokenNote('project', str_repeat($name, 200) . '.md');
         }
@@ -881,8 +884,10 @@ final class MemoryBlockTest extends TestCase
         $this->assertCount(1, $lines);
         $this->assertLessThanOrEqual(MemoryBlock::MAX_ENTRY_BYTES, strlen($lines[0]));
         $this->assertStringStartsWith('6 project memory note(s) could not be read', $lines[0]);
-        $this->assertStringContainsString('&lt;env>.md', $lines[0], 'a file name is repository-adjacent text and is fence-escaped');
-        $this->assertStringNotContainsString('<env>', $rendered);
+        if ($escapable) {
+            $this->assertStringContainsString('&lt;env>.md', $lines[0], 'a file name is repository-adjacent text and is fence-escaped');
+            $this->assertStringNotContainsString('<env>', $rendered);
+        }
         $this->assertSame(1, substr_count($rendered, '<project-memory>'));
     }
 

@@ -50,7 +50,7 @@ final class MemoryRecallPrimeTest extends TestCase
     {
         $this->restoreHomeSandbox();
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($it as $file) {

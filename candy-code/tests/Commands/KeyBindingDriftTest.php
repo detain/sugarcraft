@@ -57,6 +57,7 @@ use SugarCraft\Code\Tui\MessagePicker\OpenMessagePickerMsg;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Settings\SettingsSources;
 use SugarCraft\Mouse\Zone;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The anti-drift half of the in-app keybinding reference (
@@ -1003,7 +1004,11 @@ final class KeyBindingDriftTest extends TestCase
                     $this->assertInstanceOf(\SugarCraft\Code\App\ClipboardImagePastedMsg::class, $answer);
                     [$pasted] = $next->update($answer);
 
-                    $this->assertMatchesRegularExpression('~^look at @/\S+\.png $~', $pasted->inputBuf);
+                    // An absolute path in the host's spelling: `C:\…` on Windows.
+                    $this->assertMatchesRegularExpression(
+                        \DIRECTORY_SEPARATOR === '\\' ? '~^look at @[A-Za-z]:[\\\\/]\S+\.png $~' : '~^look at @/\S+\.png $~',
+                        $pasted->inputBuf,
+                    );
                     $this->assertFileExists(substr(trim($pasted->inputBuf), strlen('look at @')));
                 } finally {
                     \SugarCraft\Code\Support\ClipboardImage::useRunnerForTesting(null);
@@ -1686,7 +1691,7 @@ final class KeyBindingDriftTest extends TestCase
                 $open = $this->chatWithDirPicker();
                 [$onAlpha] = $open->update(new KeyMsg(KeyType::Down));
                 [$opened] = $onAlpha->update($k[0]);
-                $this->assertSame($this->dirPickerRoot . '/alpha', $opened->dirPicker()?->path());
+                $this->assertSame(HostFs::native($this->dirPickerRoot . '/alpha'), $opened->dirPicker()?->path());
 
                 [$started] = $open->update($k[0]);
                 $this->assertNull($started->dirPicker(), 'starting closes the picker');
@@ -1696,7 +1701,7 @@ final class KeyBindingDriftTest extends TestCase
             'dirpicker.open' => function (array $k): void {
                 [$onAlpha] = $this->chatWithDirPicker()->update(new KeyMsg(KeyType::Down));
                 [$opened] = $onAlpha->update($k[0]);
-                $this->assertSame($this->dirPickerRoot . '/alpha', $opened->dirPicker()?->path());
+                $this->assertSame(HostFs::native($this->dirPickerRoot . '/alpha'), $opened->dirPicker()?->path());
             },
             'dirpicker.up' => function (array $k): void {
                 $this->assertUpReturnsToTheParent($k[0]);
@@ -1717,7 +1722,7 @@ final class KeyBindingDriftTest extends TestCase
                 [$typing] = $this->chatWithDirPicker()->update($k[0]);
                 $this->assertSame('', $typing->dirPicker()?->typedPath(), 'the key opens the path box');
                 $went = $this->pressAll($typing, [new KeyMsg(KeyType::Char, 'b'), new KeyMsg(KeyType::Char, 'e'), new KeyMsg(KeyType::Char, 't'), new KeyMsg(KeyType::Char, 'a'), new KeyMsg(KeyType::Enter)]);
-                $this->assertSame($this->dirPickerRoot . '/beta', $went->dirPicker()?->path(), 'and Enter goes to what was typed');
+                $this->assertSame(HostFs::native($this->dirPickerRoot . '/beta'), $went->dirPicker()?->path(), 'and Enter goes to what was typed');
             },
             // Both halves: this root starts here; another one asks first, and
             // yes quits for bin/candy-code to restart there.
@@ -1729,10 +1734,10 @@ final class KeyBindingDriftTest extends TestCase
 
                 $inAlpha = $this->pressAll($open, [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Right)]);
                 [$asking] = $inAlpha->update($k[0]);
-                $this->assertSame($this->dirPickerRoot . '/alpha', $asking->dirPicker()?->confirming(), 'another directory asks first');
+                $this->assertSame(HostFs::native($this->dirPickerRoot . '/alpha'), $asking->dirPicker()?->confirming(), 'another directory asks first');
                 [$quitting, $cmd] = $asking->update(new KeyMsg(KeyType::Char, 'y'));
                 $this->assertNotNull($cmd, 'yes quits');
-                $this->assertSame($this->dirPickerRoot . '/alpha', $quitting->pendingRelaunch());
+                $this->assertSame(HostFs::native($this->dirPickerRoot . '/alpha'), $quitting->pendingRelaunch());
             },
             'dirpicker.close' => function (array $k): void {
                 $open = $this->chatWithDirPicker();
@@ -2892,7 +2897,7 @@ final class KeyBindingDriftTest extends TestCase
     private function assertUpReturnsToTheParent(KeyMsg $key): void
     {
         $inAlpha = $this->pressAll($this->chatWithDirPicker(), [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Right)]);
-        $this->assertSame($this->dirPickerRoot . '/alpha', $inAlpha->dirPicker()?->path(), 'fixture: inside alpha/');
+        $this->assertSame(HostFs::native($this->dirPickerRoot . '/alpha'), $inAlpha->dirPicker()?->path(), 'fixture: inside alpha/');
         [$up] = $inAlpha->update($key);
         $this->assertSame($this->dirPickerRoot, $up->dirPicker()?->path());
         $this->assertSame(1, $up->dirPicker()?->selectedIndex(), 'with the directory just left highlighted');

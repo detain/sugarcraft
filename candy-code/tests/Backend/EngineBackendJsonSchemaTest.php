@@ -99,7 +99,7 @@ final class EngineBackendJsonSchemaTest extends TestCase
             return;
         }
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->sandboxDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->sandboxDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

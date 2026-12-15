@@ -9,6 +9,7 @@ use SugarCraft\Code\Bundles\Bundle;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * PLG-1's loud half, P1-revised: the `.mcp.json` surface stays REFUSED — a
@@ -164,8 +165,8 @@ final class BundleDeclinedSurfacesTest extends TestCase
 
         self::assertSame(Bootstrap::MCP_ABSENT, $decision['status'], 'only <root>/.mcp.json may ever answer TRUSTED');
         self::assertSame(
-            $this->project . '/.mcp.json',
-            $decision['path'],
+            HostFs::slashed($this->project . '/.mcp.json'),
+            HostFs::slashed($decision['path']),
             'the consulted path is the root file, never a bundle interior',
         );
         self::assertFileDoesNotExist($marker, 'nothing ran, so the smuggled server command never executed');
@@ -246,7 +247,7 @@ final class BundleDeclinedSurfacesTest extends TestCase
         $bundlesDir = $this->project . '/' . Bundle::INSTALLED_RELATIVE_PATH;
         mkdir($bundlesDir, 0777, true);
         $link = $bundlesDir . '/escapee';
-        self::assertTrue(symlink($outside, $link), 'the fixture needs a symlink for the containment guard to catch');
+        HostFs::assertSymlink($outside, $link, 'the fixture needs a symlink for the containment guard to catch');
 
         $bundles = Bootstrap::bundles($this->project);
         self::assertSame([], $bundles, 'the escaped directory contributes no bundle');
@@ -366,6 +367,7 @@ final class BundleDeclinedSurfacesTest extends TestCase
 
     public function testTrustedBundleHooksWithWorldWritableBytesRefuseThemselves(): void
     {
+        HostFs::requireModeBits();
         $root = $this->tempDir . '/loose-hooks-root';
         mkdir($root, 0777, true);
         $name = 'loose-hooks-' . getmypid();
@@ -425,9 +427,12 @@ final class BundleDeclinedSurfacesTest extends TestCase
         ]));
         chmod($this->configDir . '/config.json', 0o600);
 
+        // The strays sit in the temp dir itself, not under $root: the notice's
+        // head keeps 269 chars, and a deep Windows TMP spells a path long
+        // enough to clip the 'stray-one-' needle when the extra segment rides.
         $strays = [];
         foreach (['one', 'two'] as $slot) {
-            $strays[] = $root . '/stray-' . $slot . '-' . getmypid() . '.json';
+            $strays[] = $this->tempDir . '/stray-' . $slot . '-' . getmypid() . '.json';
         }
         foreach ($strays as $stray) {
             file_put_contents($stray, (string) json_encode([

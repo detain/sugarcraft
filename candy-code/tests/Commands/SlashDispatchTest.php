@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Commands;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
@@ -781,13 +782,13 @@ final class SlashDispatchTest extends TestCase
         $this->assertNull($here->pendingRelaunch());
 
         $asking = $this->submit('/new sub', $chat('/new sub'));
-        $this->assertSame($root . '/sub', $asking->dirPicker()?->confirming(), 'another directory asks first');
+        $this->assertSame(HostFs::slashed($root . '/sub'), HostFs::slashed($asking->dirPicker()?->confirming()), 'another directory asks first');
         [$no] = $asking->update(new KeyMsg(KeyType::Char, 'n'));
         $this->assertNull($no->dirPicker()?->confirming(), 'n stays');
         $this->assertNotNull($no->dirPicker());
         [$yes, $cmd] = $asking->update(new KeyMsg(KeyType::Enter));
         $this->assertNotNull($cmd, 'yes quits');
-        $this->assertSame($root . '/sub', $yes->pendingRelaunch());
+        $this->assertSame(HostFs::slashed($root . '/sub'), HostFs::slashed($yes->pendingRelaunch()));
         $this->assertSame('sess-1', $yes->currentSessionId(), 'no session is minted in this process');
 
         $missing = $this->submit('/new nope', $chat('/new nope'));

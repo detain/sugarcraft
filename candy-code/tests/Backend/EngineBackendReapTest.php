@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Backend;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
 
@@ -279,7 +280,7 @@ final class EngineBackendReapTest extends TestCase
     {
         $this->requireFork();
 
-        $deathPipe = @stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $deathPipe = @stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
         if ($deathPipe === false) {
             $this->markTestSkipped('stream_socket_pair() failed on this host.');
         }
@@ -347,7 +348,7 @@ final class EngineBackendReapTest extends TestCase
         $source = self::methodSource(new \ReflectionMethod(EngineBackend::class, 'sweepUnreapedChildren'));
         $this->assertStringNotContainsString('pcntl_waitpid(-1', $source);
 
-        $deathPipe = @stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $deathPipe = @stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
         if ($deathPipe === false) {
             $this->markTestSkipped('stream_socket_pair() failed on this host.');
         }

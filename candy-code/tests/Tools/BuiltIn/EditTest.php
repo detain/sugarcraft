@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\InstructionFileLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 
 /**
@@ -49,8 +50,8 @@ final class EditTest extends TestCase
         // returned the bare string "File updated: $path" with none of this.
         $this->assertTrue($result->hasDiff());
         // ISS-100: unrooted tool + absolute temp path -> bare header, no a//.
-        $this->assertStringContainsString('--- ' . $path, (string) $result->diff());
-        $this->assertStringContainsString('+++ ' . $path, (string) $result->diff());
+        $this->assertStringContainsString(HostFs::slashed('--- ' . $path), HostFs::slashed((string) $result->diff()));
+        $this->assertStringContainsString(HostFs::slashed('+++ ' . $path), HostFs::slashed((string) $result->diff()));
         $this->assertStringContainsString('@@', (string)$result->diff());
     }
 
@@ -95,7 +96,7 @@ final class EditTest extends TestCase
             . "-Hello World\n"
             . "+Hello PHP\n";
 
-        $this->assertSame($expected, $result->diff());
+        $this->assertSame(HostFs::slashed($expected), HostFs::slashed($result->diff()));
     }
 
     public function testExecuteDiffIncludesUnchangedContextLines(): void

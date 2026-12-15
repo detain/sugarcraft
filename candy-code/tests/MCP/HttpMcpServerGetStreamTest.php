@@ -11,6 +11,7 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\Code\MCP\McpServerRequests;
 
@@ -189,7 +190,7 @@ final class HttpMcpServerGetStreamTest extends TestCase
      */
     public function testAGetRefusalCostsTheChannelNotTheSession(): void
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_SOCK_STREAM);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         [$client, $fixture] = $pair;
         stream_set_read_buffer($client, 0);
@@ -260,7 +261,7 @@ final class HttpMcpServerGetStreamTest extends TestCase
      */
     private function streamServer(array $responses): array
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_SOCK_STREAM);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         [$client, $fixture] = $pair;
         stream_set_read_buffer($client, 0);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * rv-qa-1 / rv-devops-2 (fix 1) and rv-tui-1(c) / rv-tui-3 (fix 3).
@@ -106,6 +107,12 @@ final class BinInteractiveTtyGuardTest extends TestCase
      */
     public function testAPipedStdinUnderARealTerminalKeepsItsKeyboardOnTheTty(): void
     {
+        if (HostProc::windows()) {
+            // Not the loud-failure case runUnderPty() guards against: the
+            // premise is a POSIX controlling terminal (/dev/tty) behind a piped
+            // stdin, and a Windows console has no /dev/tty and no script(1).
+            $this->markTestSkipped('needs a POSIX controlling terminal and util-linux script(1)');
+        }
         $probe = \dirname(__DIR__, 2) . '/tests/fixtures/interactive-keyboard-probe.php';
         $inner = 'printf hi | ' . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($probe);
         $report = $this->runUnderPty($inner);
@@ -248,10 +255,7 @@ final class BinInteractiveTtyGuardTest extends TestCase
     private function runBin(array $args, array $env, bool $keepStdinOpen = false, string $stdinBytes = ''): array
     {
         $root = \dirname(__DIR__, 2);
-        $command = 'exec ' . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($root . '/bin/candy-code');
-        foreach ($args as $arg) {
-            $command .= ' ' . \escapeshellarg($arg);
-        }
+        $command = HostProc::phpCommand([$root . '/bin/candy-code', ...$args]);
 
         $descriptors = [
             0 => ['pipe', 'r'],
@@ -392,6 +396,7 @@ final class BinInteractiveTtyGuardTest extends TestCase
         }
 
         return \array_merge(
+            HostProc::baseEnv(),
             [
                 'PATH' => (string) (\getenv('PATH') ?: '/usr/bin:/bin'),
                 'HOME' => $this->tempHome,

@@ -207,7 +207,7 @@ final class SkillsHostCommandTest extends TestCase
     {
         $src = \dirname(__DIR__, 3) . '/src';
         $callers = [];
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;

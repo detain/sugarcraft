@@ -42,7 +42,7 @@ final class AuditLogReaderTest extends TestCase
         AuditHook::pinDefaultLogDirectory($this->priorPin);
         // children first: the default-path test nests a directory under $dir.
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($walk as $entry) {

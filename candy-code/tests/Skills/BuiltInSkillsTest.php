@@ -12,6 +12,7 @@ use SugarCraft\Code\Skills\SkillMatcher;
 use SugarCraft\Code\Skills\SkillOrigin;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for built-in skills loading and path matching.
@@ -584,11 +585,11 @@ final class BuiltInSkillsTest extends TestCase
             foreach (self::MONOREPO_SKILLS as $name) {
                 $this->assertArrayHasKey($name, $skills, "loadAll(<monorepo root>) must surface {$name}");
                 $this->assertSame(SkillOrigin::Project, $skills[$name]->origin, "{$name} must load from the project tier");
-                $this->assertStringStartsWith($tier . '/', (string) realpath($skills[$name]->sourcePath));
+                $this->assertStringStartsWith(HostFs::slashed($tier . '/'), HostFs::slashed((string) realpath($skills[$name]->sourcePath)));
 
                 $this->assertArrayHasKey($name, $manifests, "loadAllManifests(<monorepo root>) must surface {$name}");
                 $this->assertSame(SkillOrigin::Project, $manifests[$name]['origin']);
-                $this->assertStringStartsWith($tier . '/', $manifests[$name]['sourcePath']);
+                $this->assertStringStartsWith(HostFs::slashed($tier . '/'), HostFs::slashed($manifests[$name]['sourcePath']));
             }
         } finally {
             $this->restoreHomeSandbox();

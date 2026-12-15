@@ -17,6 +17,7 @@ use SugarCraft\Code\Protocol\Schema\MethodSchemas;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Workspace\GitRunner;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * `fs.search` (plan_comparison WEB-5b): the file-name listing behind the web
@@ -72,8 +73,8 @@ final class FsSearchTest extends TestCase
         \mkdir($outside, 0o700, true);
         \file_put_contents($outside . '/secret.txt', 'not yours');
         $this->plant(['app.php', '.env', '.git/HEAD', 'keep/me.txt']);
-        \symlink($outside . '/secret.txt', $this->fixture->root . '/link-out');
-        \symlink($outside, $this->fixture->root . '/dir-out');
+        HostFs::symlinkOrSkip($outside . '/secret.txt', $this->fixture->root . '/link-out');
+        HostFs::symlinkOrSkip($outside, $this->fixture->root . '/dir-out');
 
         $answer = $this->search([]);
 
@@ -86,7 +87,7 @@ final class FsSearchTest extends TestCase
     public function testShowHiddenAdmitsDotFilesButNeverTheLinkEscape(): void
     {
         $this->plant(['app.php', '.env']);
-        \symlink('/etc/passwd', $this->fixture->root . '.hidden-link');
+        HostFs::symlinkOrSkip('/etc/passwd', $this->fixture->root . '.hidden-link');
 
         self::assertSame(['.env', 'app.php'], $this->search(['showHidden' => true])['matches']);
         self::assertSame(['app.php'], $this->search([])['matches']);

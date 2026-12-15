@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\ChildOpcache;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * BM-1 (RS-DRIVER, owner ruled BUILD — smallest shape): --batch executes
@@ -450,7 +451,7 @@ final class BatchModeTest extends TestCase
             'CANDY_CODE_PROVIDER' => 'sglang',
             'CANDY_CODE_MODEL' => 'bm-test-model',
             'OPENAI_BASE_URL' => 'http://' . $address . '/v1',
-        ]);
+        ] + HostProc::baseEnv());
         self::assertIsResource($process, 'the batch child did not start');
         if ($stdin !== null) {
             fwrite($pipes[0], $stdin);
@@ -490,7 +491,7 @@ final class BatchModeTest extends TestCase
     {
         $entries = \iterator_to_array(
             new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             ),
             false,

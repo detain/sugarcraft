@@ -20,6 +20,7 @@ use SugarCraft\Code\MCP\McpServer;
 use SugarCraft\Code\MCP\McpTool;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\TinyPng;
 
 /**
@@ -333,6 +334,10 @@ final class NonInteractiveMentionsTest extends TestCase
      */
     public function testRunOnAHostileHomeWithholdsTheLaunchRosterAndStillCompletes(): void
     {
+        // The hostile home is a world-writable (0777) directory: a premise only
+        // a host with real permission bits can build.
+        HostFs::requireModeBits();
+
         $backend = new class implements Backend {
             /** @var list<Message> */
             public array $seen = [];
@@ -388,6 +393,10 @@ final class NonInteractiveMentionsTest extends TestCase
      */
     public function testAHostileRunDoesNotKeepATrustedRunFromReArmingTheRoster(): void
     {
+        // The hostile home is a world-writable (0777) directory: a premise only
+        // a host with real permission bits can build.
+        HostFs::requireModeBits();
+
         $backend = new class implements Backend {
             /** @var list<Message> */
             public array $seen = [];

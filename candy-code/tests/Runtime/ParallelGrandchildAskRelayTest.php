@@ -22,6 +22,7 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Runtime;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Support\PermissionAskRelay;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
@@ -171,7 +172,7 @@ final class ParallelGrandchildAskRelayTest extends TestCase
      */
     public function testAForkedMemberReleasesTheTurnSocketItInheritedAndTheOwnerKeepsIt(): void
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
         $this->assertIsArray($pair);
         $channel = ChildChannel::new($pair[0], static function (): void {}, static fn (): array => []);
 

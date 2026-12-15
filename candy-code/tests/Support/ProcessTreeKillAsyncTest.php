@@ -171,8 +171,8 @@ final class ProcessTreeKillAsyncTest extends TestCase
         ));
 
         \exec(
-            'timeout -s KILL 20 ' . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($script)
-                . ' > ' . \escapeshellarg($log) . ' 2>&1',
+            HostProc::sh('timeout -s KILL 20 ' . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($script)
+                . ' > ' . \escapeshellarg($log) . ' 2>&1'),
             $unused,
             $exit,
         );
@@ -253,8 +253,8 @@ final class ProcessTreeKillAsyncTest extends TestCase
         ));
 
         \exec(
-            'timeout -s KILL 30 ' . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($script)
-                . ' > ' . \escapeshellarg($log) . ' 2>&1',
+            HostProc::sh('timeout -s KILL 30 ' . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($script)
+                . ' > ' . \escapeshellarg($log) . ' 2>&1'),
             $unused,
             $exit,
         );

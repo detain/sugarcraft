@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Support;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\HomeDirectory;
 
@@ -124,6 +125,7 @@ final class HomeDirectoryTest extends TestCase
      */
     public function testAWorldWritableHomeResolvesButIsNotOwned(): void
     {
+        HostFs::requireModeBits();
         $dir = $this->useHomeSandbox(sys_get_temp_dir() . '/home_directory_ww_' . uniqid('', true));
         chmod($dir, 0o1777);
 
@@ -194,7 +196,8 @@ final class HomeDirectoryTest extends TestCase
             $descriptors,
             $pipes,
             \dirname(__DIR__, 2),
-            ['PATH' => '/usr/bin:/bin', 'TMPDIR' => sys_get_temp_dir()],
+            // TMP beside TMPDIR: Windows PHP resolves its temp directory from TMP.
+            ['PATH' => '/usr/bin:/bin', 'TMPDIR' => sys_get_temp_dir(), 'TMP' => sys_get_temp_dir()],
         );
 
         $this->assertIsResource($process);
@@ -416,6 +419,7 @@ final class HomeDirectoryTest extends TestCase
      */
     public function testTheDocumentedTempDirectoryStandInIsWorldWritable(): void
     {
+        HostFs::requireModeBits();
         $temp = sys_get_temp_dir();
         $perms = fileperms($temp);
 
@@ -464,7 +468,8 @@ final class HomeDirectoryTest extends TestCase
             $descriptors,
             $pipes,
             \dirname(__DIR__, 2),
-            ['PATH' => '/usr/bin:/bin', 'TMPDIR' => $standIn],
+            // TMP beside TMPDIR: Windows PHP resolves its temp directory from TMP.
+            ['PATH' => '/usr/bin:/bin', 'TMPDIR' => $standIn, 'TMP' => $standIn],
         );
 
         $this->assertIsResource($process);
@@ -476,8 +481,8 @@ final class HomeDirectoryTest extends TestCase
 
         $this->assertSame(0, $status, "child probe failed: {$stderr}");
         $this->assertSame(
-            'PATH=' . $standIn . ' STANDBY=true',
-            $stdout,
+            HostFs::slashed('PATH=' . $standIn . ' STANDBY=true'),
+            HostFs::slashed($stdout),
             'a child that falls back to the temp-directory stand-in must say so in its own process record',
         );
     }
@@ -501,7 +506,8 @@ final class HomeDirectoryTest extends TestCase
             $descriptors,
             $pipes,
             \dirname(__DIR__, 2),
-            ['PATH' => '/usr/bin:/bin', 'TMPDIR' => sys_get_temp_dir(), 'HOME' => $home],
+            // TMP beside TMPDIR: Windows PHP resolves its temp directory from TMP.
+            ['PATH' => '/usr/bin:/bin', 'TMPDIR' => sys_get_temp_dir(), 'TMP' => sys_get_temp_dir(), 'HOME' => $home],
         );
 
         $this->assertIsResource($process);

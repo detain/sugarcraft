@@ -262,4 +262,75 @@ final class WindowsShell
 
         return $extensions;
     }
+
+    /**
+     * The PATH entry CreateProcess can actually start for $binary: like
+     * {@see locate()}, but an extensionless name only matches with a PATHEXT
+     * extension appended. npm installs a POSIX `codex` script beside
+     * `codex.cmd`; {@see locate()} answers the first (right for "is it
+     * installed?"), and spawning it fails "not a valid Win32 application".
+     * A name that already carries an extension is looked up as given.
+     */
+    public static function locateRunnable(string $binary): string
+    {
+        $path = self::env('PATH');
+        if ($path === null || $binary === '') {
+            return '';
+        }
+
+        $candidates = \str_contains($binary, '.') ? [$binary] : [];
+        foreach (self::pathExtensions($binary) as $extension) {
+            $candidates[] = $binary . $extension;
+        }
+
+        foreach (\explode(';', $path) as $dir) {
+            if ($dir === '') {
+                continue;
+            }
+
+            foreach ($candidates as $candidate) {
+                $full = \rtrim($dir, '\\/') . \DIRECTORY_SEPARATOR . $candidate;
+                if (\is_file($full)) {
+                    return $full;
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * The `[node, script]` pair the npm cmd-shim at $shim runs, or null when
+     * $shim is not one.
+     *
+     * WHY: a `.cmd`/`.bat` file only runs through cmd.exe, which re-parses
+     * every argument (`%VAR%` expansion, quote and line-break handling), so
+     * spawning a shim with arguments that carry prompt text hands that text
+     * to a second parser. npm's shims all end in the same line,
+     * `"%_prog%"  "%dp0%\<path>.js" %*`, so the real program is read off it
+     * and run under node directly, with no cmd.exe in between. Node is the
+     * `node.exe` beside the shim when npm put one there, else the PATH one.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function npmShimTarget(string $shim): ?array
+    {
+        $text = @\file_get_contents($shim, false, null, 0, 8192);
+        if (!\is_string($text)
+            || \preg_match('/"%_prog%"\s+"%dp0%\\\\([^"%\r\n]+\.[cm]?js)"\s+%\*/i', $text, $match) !== 1
+        ) {
+            return null;
+        }
+
+        $dir = \dirname($shim);
+        $script = $dir . \DIRECTORY_SEPARATOR . \strtr($match[1], '\\', \DIRECTORY_SEPARATOR);
+        if (!\is_file($script)) {
+            return null;
+        }
+
+        $bundled = $dir . \DIRECTORY_SEPARATOR . 'node.exe';
+        $node = \is_file($bundled) ? $bundled : self::locate('node.exe');
+
+        return $node === '' ? null : [$node, $script];
+    }
 }

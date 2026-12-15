@@ -906,6 +906,29 @@ final class ChildStderrCaptureTest extends TestCase
                 . 'polarity',
         );
 
+        // THE HOST NULL DEVICE: `HostProc::devNull()` is `NUL` on Windows and
+        // `/dev/null` elsewhere, so the test tree spells its sinks through it
+        // (a literal `/dev/null` opened for writing on Windows creates
+        // `<drive>:\dev\null`). It is a call, not a literal, so only the
+        // scanner's explicit recognition reads it as a discard; any other
+        // non-literal member must still be unclassified.
+        $this->assertSame(
+            ChildStderrCaptureScanner::SHAPE_DISCARDED,
+            $shape('proc_open("ls", [2 => ["file", HostProc::devNull(), "w"]], $p);'),
+            'the keyed host-null-device spelling no longer reads as a discard',
+        );
+        $this->assertSame(
+            ChildStderrCaptureScanner::SHAPE_DISCARDED,
+            $shape('proc_open("ls", [["file", HostProc::devNull(), "r"], ["file", HostProc::devNull(), "w"], '
+                . '["file", \SugarCraft\Code\Tests\Support\HostProc::devNull(), "a"]], $p);'),
+            'the positional host-null-device spelling no longer reads as a discard',
+        );
+        $this->assertSame(
+            ChildStderrCaptureScanner::SHAPE_UNCLASSIFIED,
+            $shape('proc_open("ls", [2 => ["file", HostProc::sink(), "w"]], $p);'),
+            'a helper other than devNull() is now trusted as a discard it may not be',
+        );
+
         // THE UNCLASSIFIED SHAPE, which the caller also asserts zero of. Two
         // paths reach it and a mutation of either one alone left the
         // real-tree guard green, so both are fixtured here.
@@ -964,7 +987,7 @@ final class ChildStderrCaptureTest extends TestCase
         $offenders = [];
         $captured = 0;
 
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             /** @var \SplFileInfo $file */
             if (!$file->isFile() || !str_ends_with($file->getFilename(), '.php')) {
@@ -1140,7 +1163,7 @@ final class ChildStderrCaptureTest extends TestCase
         $unaccounted = [];
         $checked = 0;
 
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             /** @var \SplFileInfo $file */
             if (!$file->isFile() || !str_ends_with($file->getFilename(), '.php')) {
@@ -1213,7 +1236,7 @@ final class ChildStderrCaptureTest extends TestCase
         $root = \dirname(__DIR__);
         $withOffenders = [];
 
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             /** @var \SplFileInfo $file */
             if (!$file->isFile() || !str_ends_with($file->getFilename(), '.php')) {

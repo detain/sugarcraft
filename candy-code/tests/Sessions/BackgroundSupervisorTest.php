@@ -13,6 +13,7 @@ use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\HandshakeMajorUnknown;
 use SugarCraft\Code\Background\SessionNotificationInterface;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 final class BackgroundSupervisorTest extends TestCase
 {
@@ -925,7 +926,7 @@ final class BackgroundSupervisorTest extends TestCase
     {
         $proc = proc_open(
             escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg('exit(0);'),
-            [['file', '/dev/null', 'r'], ['file', '/dev/null', 'a'], ['file', '/dev/null', 'a']],
+            [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'a'], ['file', HostProc::devNull(), 'a']],
             $pipes
         );
         $this->assertIsResource($proc);

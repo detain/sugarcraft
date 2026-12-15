@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\Tool;
 
 /**
@@ -899,13 +900,13 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
             . "fwrite(STDERR, 'tools-built');\n",
         );
 
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'HOME=%s CANDY_CODE_PERMISSION_MODE= timeout -s KILL 20 %s %s >/dev/null 2>%s',
             escapeshellarg($this->home),
             escapeshellarg(PHP_BINARY),
             escapeshellarg($script),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $stderr = is_file($errFile) ? (string) file_get_contents($errFile) : '';
 
@@ -1113,13 +1114,13 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
             . "fwrite(STDERR, 'gate-built');\n",
         );
 
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'HOME=%s CANDY_CODE_PERMISSION_MODE= timeout -s KILL 20 %s %s >/dev/null 2>%s',
             escapeshellarg($this->home),
             escapeshellarg(PHP_BINARY),
             escapeshellarg($script),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $stderr = is_file($errFile) ? (string) file_get_contents($errFile) : '';
 
@@ -1503,14 +1504,14 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
 
         file_put_contents($script, "<?php\nrequire " . var_export($autoload, true) . ";\n" . $body);
 
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'HOME=%s CANDY_CODE_PERMISSION_MODE= timeout -s KILL 20 %s %s >%s 2>%s',
             escapeshellarg($this->home),
             escapeshellarg(PHP_BINARY),
             escapeshellarg($script),
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ));
+        )));
 
         return [
             is_file($outFile) ? (string) file_get_contents($outFile) : '',
@@ -1561,7 +1562,7 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
         }
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

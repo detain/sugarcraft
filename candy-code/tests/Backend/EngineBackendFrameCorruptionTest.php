@@ -10,6 +10,7 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
@@ -209,7 +210,7 @@ final class EngineBackendFrameCorruptionTest extends TestCase
         }
 
         $marker = $this->dir . '/returned';
-        $pair = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         [$parentEnd, $childEnd] = $pair;
         // Closed before the fork, so the writer holds the ONLY remaining end

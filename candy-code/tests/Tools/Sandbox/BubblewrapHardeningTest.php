@@ -71,7 +71,7 @@ final class BubblewrapHardeningTest extends TestCase
         LaunchContext::useConfigPath(null);
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->sandboxDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->sandboxDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($entries as $entry) {

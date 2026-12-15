@@ -10,6 +10,7 @@ use ReflectionMethod;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
 use SugarCraft\Code\Tools\IgnoreRules;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit F-J1 — model-supplied Grep arguments must never reach grep as options.
@@ -70,7 +71,7 @@ final class GrepOptionInjectionTest extends TestCase
         $this->patternFile = $this->base . '/outside/patterns.txt';
         file_put_contents($this->patternFile, "SECRET\n");
         // What a cloned hostile repo can ship: git stores symlinks verbatim.
-        symlink('../outside', $this->root . '/innocent_link');
+        HostFs::symlinkOrSkip('../outside', $this->root . '/innocent_link');
 
         file_put_contents($this->root . '/inner.txt', "a needle in the root\n");
 

@@ -58,6 +58,11 @@ final class ResumeCostGuardTest extends TestCase
 
     protected function tearDown(): void
     {
+        // Windows refuses to delete a database a live PDO still holds open:
+        // drop the store (and anything cycling back to it) before the unlink.
+        unset($this->plainStore);
+        unset($this->enhancedStore);
+        \gc_collect_cycles();
         UiSettings::forget();
         foreach (glob($this->tempDir . '/*') ?: [] as $file) {
             unlink($file);

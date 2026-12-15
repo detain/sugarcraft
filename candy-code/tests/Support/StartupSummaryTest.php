@@ -310,7 +310,7 @@ final class StartupSummaryTest extends TestCase
                 $_SERVER['HOME'] = $serverHome;
             }
             foreach (\array_reverse(\iterator_to_array(new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($scratch, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($scratch, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             ))) as $node) {
                 if ($node->isDir()) {

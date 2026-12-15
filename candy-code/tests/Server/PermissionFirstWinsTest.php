@@ -134,7 +134,7 @@ final class PermissionFirstWinsTest extends TestCase
     {
         [$a, , $sessionId] = $this->twoClientsOnARunningTurn();
         $root = (string) \realpath($this->fixture->root);
-        $first = $this->fixture->backend->ask('c1', 'Bash', ['command' => "cd {$root} && git status --short", 'description' => 'Status']);
+        $first = $this->fixture->backend->ask('c1', 'Bash', ['command' => "cd {$this->shPath($root)} && git status --short", 'description' => 'Status']);
         $open = $this->fixture->backend->ask('c2', 'Bash', ['command' => 'git status', 'description' => 'Status']);
         $this->fixture->run(0.08);
 
@@ -142,7 +142,7 @@ final class PermissionFirstWinsTest extends TestCase
         self::assertSame([$open->askId], $answer['cascaded'], 'the cascade covers the remainder\'s pattern');
         self::assertSame(['Bash(git status)', 'Bash(git status *)'], $this->fixture->hub->get($sessionId)?->grants()->patterns());
 
-        $later = $this->fixture->backend->ask('c3', 'Bash', ['command' => "cd {$root} && git status", 'description' => 'Again']);
+        $later = $this->fixture->backend->ask('c3', 'Bash', ['command' => "cd {$this->shPath($root)} && git status", 'description' => 'Again']);
         $outside = $this->fixture->backend->ask('c4', 'Bash', ['command' => 'cd /etc && git status', 'description' => 'Outside']);
         $this->fixture->run(0.08);
 
@@ -279,5 +279,15 @@ final class PermissionFirstWinsTest extends TestCase
         $a->call('session.send', ['sessionId' => $sessionId, 'text' => 'tidy up']);
 
         return [$a, $b, $sessionId];
+    }
+
+    /**
+     * The path as a sh command line must spell it: Git Bash, the Windows
+     * shell, reads a bare `\` as an escape, so a `C:\x` root becomes `C:/x`.
+     * The identity off Windows.
+     */
+    private function shPath(string $path): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? \strtr($path, '\\', '/') : $path;
     }
 }

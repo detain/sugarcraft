@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\Live\AgentTranscriptTail;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap P-C1: a delegated run's JSONL transcript — written by the process
@@ -37,8 +38,8 @@ final class TranscriptLogTailTest extends TestCase
 
         $this->assertSame($this->root . '/9f2c/subagent_12_ab.cd.jsonl', $log->path());
         $this->assertTrue($log->user('map the module'));
-        $this->assertSame(0o700, fileperms(\dirname($log->path())) & 0o777);
-        $this->assertSame(0o600, fileperms($log->path()) & 0o777);
+        HostFs::assertModeBits(0o700, \dirname($log->path()));
+        HostFs::assertModeBits(0o600, $log->path());
         $this->assertTrue(SubAgentTranscriptLog::isLogPath($log->path(), $this->root));
     }
 

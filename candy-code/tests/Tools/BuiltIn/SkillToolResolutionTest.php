@@ -242,6 +242,9 @@ final class SkillToolResolutionTest extends TestCase
     {
         // A directory name is arbitrary bytes (audit 15d-08); a bundle folder
         // spelled like a fence tag must reach the model defanged.
+        if (\PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('NTFS forbids `<` and `>` in names, so no bundle directory on this Windows host can spell a fence tag');
+        }
         $oddDir = sys_get_temp_dir() . '/skilltool_env_' . uniqid((string) getmypid(), true) . 'x';
         $tagged = $oddDir . '/<env>';
         mkdir($tagged, 0o700, true);

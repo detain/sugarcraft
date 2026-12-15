@@ -13,6 +13,9 @@ use SugarCraft\Code\MCP\GitOperationResult;
  */
 final class GitCommandHandlersTest extends TestCase
 {
+    /** Git for Windows ships no /usr/bin/git; the PATH git is the one the handlers run there too. */
+    private const GIT = \DIRECTORY_SEPARATOR === '\\' ? 'git' : '/usr/bin/git';
+
     private string $tempDir;
     private string $repoPath;
 
@@ -25,8 +28,8 @@ final class GitCommandHandlersTest extends TestCase
 
         mkdir($this->repoPath, 0777, true);
         exec('git init --quiet ' . escapeshellarg($this->repoPath) . ' 2>&1');
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' config user.email "test@example.com" 2>&1');
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' config user.name "Test User" 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' config user.email "test@example.com" 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' config user.name "Test User" 2>&1');
     }
 
     protected function tearDown(): void
@@ -36,10 +39,13 @@ final class GitCommandHandlersTest extends TestCase
             // CHILD_FIRST so nested dirs are empty by the time we try to rmdir() them —
             // the previous LEAVES_ONLY-default order hit non-empty dirs and silently warned.
             $files = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->tempDir, \RecursiveDirectoryIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->tempDir, \RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             );
             foreach ($files as $file) {
+                if (\DIRECTORY_SEPARATOR === '\\' && !is_dir($file->getPathname())) {
+                    chmod($file->getPathname(), 0o666); // git's read-only objects refuse unlink on Windows
+                }
                 is_dir($file->getPathname()) ? rmdir($file->getPathname()) : unlink($file->getPathname());
             }
             rmdir($this->tempDir);
@@ -50,7 +56,7 @@ final class GitCommandHandlersTest extends TestCase
     {
         $file = $this->repoPath . '/file_' . uniqid((string) getmypid(), true) . '.txt';
         file_put_contents($file, "content for {$message}");
-        $git = '/usr/bin/git';
+        $git = self::GIT;
         exec($git . ' -C ' . escapeshellarg($this->repoPath) . ' add . 2>&1');
         exec($git . ' -C ' . escapeshellarg($this->repoPath) . ' commit --quiet -m ' . escapeshellarg($message) . ' 2>&1');
     }
@@ -105,7 +111,7 @@ final class GitCommandHandlersTest extends TestCase
         $this->makeCommit('initial');
 
         file_put_contents($this->repoPath . '/new_file.txt', 'staged content');
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' add new_file.txt 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' add new_file.txt 2>&1');
 
         $result = $handlers->gitSnapshot();
 
@@ -226,7 +232,7 @@ final class GitCommandHandlersTest extends TestCase
         $this->makeCommit('test commit');
 
         // Get the latest commit hash
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' rev-parse HEAD 2>&1', $hashLines);
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' rev-parse HEAD 2>&1', $hashLines);
         $hash = trim($hashLines[0] ?? '');
 
         $result = $handlers->gitShow($hash);
@@ -269,8 +275,8 @@ final class GitCommandHandlersTest extends TestCase
         $handlers = new GitCommandHandlers($this->repoPath);
         $file = $this->repoPath . '/blamed.txt';
         file_put_contents($file, "line one\nline two\nline three\n");
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' add blamed.txt 2>&1');
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' commit --quiet -m "add file" 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' add blamed.txt 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' commit --quiet -m "add file" 2>&1');
 
         $result = $handlers->gitBlame('blamed.txt');
 
@@ -401,8 +407,8 @@ final class GitCommandHandlersTest extends TestCase
         $handlers = new GitCommandHandlers($this->repoPath);
         $file = $this->repoPath . '/meta.txt';
         file_put_contents($file, "content\n");
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' add meta.txt 2>&1');
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' commit --quiet -m "meta file" 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' add meta.txt 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' commit --quiet -m "meta file" 2>&1');
 
         $result = $handlers->gitBlame('meta.txt');
 
@@ -441,7 +447,7 @@ final class GitCommandHandlersTest extends TestCase
         $handlers = new GitCommandHandlers($this->repoPath);
         $this->makeCommit('ref meta commit');
 
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' rev-parse HEAD 2>&1', $hashLines);
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' rev-parse HEAD 2>&1', $hashLines);
         $hash = trim($hashLines[0] ?? '');
 
         $result = $handlers->gitShow($hash);
@@ -508,7 +514,7 @@ final class GitCommandHandlersTest extends TestCase
         $handlers = new GitCommandHandlers($this->repoPath);
         $this->makeCommit('initial');
         file_put_contents($this->repoPath . '/new.txt', "content\n");
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' add new.txt 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' add new.txt 2>&1');
 
         $result = $handlers->gitCommit('add new file');
 
@@ -523,7 +529,7 @@ final class GitCommandHandlersTest extends TestCase
         $this->makeCommit('initial');
         // Modify existing file (find a .txt file in repo)
         $found = false;
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->repoPath)) as $f) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->repoPath, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $f) {
             if ($f->isFile() && str_ends_with($f->getPathname(), '.txt')) {
                 file_put_contents($f->getPathname(), 'modified');
                 $found = true;
@@ -575,7 +581,7 @@ final class GitCommandHandlersTest extends TestCase
         $this->makeCommit('initial');
         $this->makeCommit('second');
 
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' rev-parse HEAD~1 2>&1', $hashLines);
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' rev-parse HEAD~1 2>&1', $hashLines);
         $parentHash = trim($hashLines[0] ?? '');
 
         $result = $handlers->gitRevert($parentHash);
@@ -590,7 +596,7 @@ final class GitCommandHandlersTest extends TestCase
         $this->makeCommit('initial');
         $this->makeCommit('second');
 
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' rev-parse HEAD~1 2>&1', $hashLines);
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' rev-parse HEAD~1 2>&1', $hashLines);
         $parentHash = trim($hashLines[0] ?? '');
 
         $result = $handlers->gitRevert($parentHash, noCommit: true);
@@ -808,7 +814,7 @@ final class GitCommandHandlersTest extends TestCase
     {
         $handlers = new GitCommandHandlers($this->repoPath);
         $this->makeCommit('initial');
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' branch test-branch 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' branch test-branch 2>&1');
 
         $result = $handlers->gitBranchDelete('test-branch');
 
@@ -820,7 +826,7 @@ final class GitCommandHandlersTest extends TestCase
     {
         $handlers = new GitCommandHandlers($this->repoPath);
         $this->makeCommit('initial');
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' branch test-branch 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' branch test-branch 2>&1');
 
         $result = $handlers->gitBranchDelete('test-branch', force: true);
 
@@ -841,7 +847,7 @@ final class GitCommandHandlersTest extends TestCase
     {
         $handlers = new GitCommandHandlers($this->repoPath);
         $this->makeCommit('initial');
-        exec('/usr/bin/git -C ' . escapeshellarg($this->repoPath) . ' branch checkout-branch 2>&1');
+        exec(self::GIT . ' -C ' . escapeshellarg($this->repoPath) . ' branch checkout-branch 2>&1');
 
         $result = $handlers->gitBranchCheckout('checkout-branch');
 

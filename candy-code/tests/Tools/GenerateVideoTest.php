@@ -23,6 +23,7 @@ use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\ParallelSafe;
 use SugarCraft\Code\Tools\TakesToolCallId;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * W5.3 behaviour pins for the GenerateVideo tool: the fake is the transport
@@ -108,8 +109,8 @@ final class GenerateVideoTest extends TestCase
         self::assertSame(basename((string) $videos[0], '.mp4') . '.json', basename((string) $sidecars[0]));
         // The seed token named the file (W1.9 palette).
         self::assertStringContainsString('-7-', basename((string) $videos[0]));
-        self::assertSame(0o600, fileperms((string) $videos[0]) & 0o777);
-        self::assertSame(0o600, fileperms((string) $sidecars[0]) & 0o777);
+        HostFs::assertModeBits(0o600, (string) $videos[0]);
+        HostFs::assertModeBits(0o600, (string) $sidecars[0]);
         self::assertSame(
             "\x00\x00\x00\x20ftypisom",
             substr((string) file_get_contents((string) $videos[0]), 0, 12),

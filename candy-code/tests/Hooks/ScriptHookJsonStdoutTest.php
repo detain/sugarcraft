@@ -17,6 +17,7 @@ use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Hooks\ScriptHook;
 use SugarCraft\Code\Support\DrainsStreamedChild;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Step 3.D-1: an exit-0 script hook may print a Claude Code-shaped JSON
@@ -165,7 +166,17 @@ final class ScriptHookJsonStdoutTest extends TestCase
 
     public function testARewriteOverTheCeilingIsRefusedNotTruncated(): void
     {
-        $result = $this->runHook(json_encode(['updatedInput' => ['content' => str_repeat('x', 20000)]]));
+        $payload = (string) json_encode(['updatedInput' => ['content' => str_repeat('x', 20000)]]);
+        if (HostProc::windows()) {
+            // A `bash -c` script past roughly 8 KB reaches Git Bash truncated on
+            // Windows, so the oversized stdout comes from a file there.
+            $file = (string) tempnam(sys_get_temp_dir(), 'hook');
+            file_put_contents($file, $payload);
+            $result = $this->hook('cat ' . HostProc::shArg($file))->execute($this->context());
+            @unlink($file);
+        } else {
+            $result = $this->runHook($payload);
+        }
 
         $this->assertTrue($result->isDenied());
         $this->assertStringContainsString('ceiling', $result->message);
@@ -241,7 +252,7 @@ final class ScriptHookJsonStdoutTest extends TestCase
 
     private function runHook(string $stdout, HookEvent $event = HookEvent::PreToolUse, string $description = ''): HookResult
     {
-        return $this->hook('printf %s ' . escapeshellarg($stdout), $event, $description)->execute($this->context());
+        return $this->hook('printf %s ' . HostProc::shArg($stdout), $event, $description)->execute($this->context());
     }
 
     private function hook(string $command, HookEvent $event = HookEvent::PreToolUse, string $description = ''): ScriptHook

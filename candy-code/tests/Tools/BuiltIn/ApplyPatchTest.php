@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\ApplyPatch;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
@@ -71,10 +72,10 @@ final class ApplyPatchTest extends TestCase
 
         $content = $result->content();
         self::assertStringStartsWith('Patch applied:', $content);
-        self::assertStringContainsString("- added {$this->dir}/lib/new.txt (+1 -0 lines)", $content);
-        self::assertStringContainsString("- updated {$this->dir}/cart.php (+1 -1 lines)", $content);
-        self::assertStringContainsString("- moved {$this->dir}/rename.txt to {$this->dir}/moved/renamed.txt", $content);
-        self::assertStringContainsString("- deleted {$this->dir}/gone.txt (+0 -1 lines)", $content);
+        self::assertStringContainsString(HostFs::slashed("- added {$this->dir}/lib/new.txt (+1 -0 lines)"), HostFs::slashed($content));
+        self::assertStringContainsString(HostFs::slashed("- updated {$this->dir}/cart.php (+1 -1 lines)"), HostFs::slashed($content));
+        self::assertStringContainsString(HostFs::slashed("- moved {$this->dir}/rename.txt to {$this->dir}/moved/renamed.txt"), HostFs::slashed($content));
+        self::assertStringContainsString(HostFs::slashed("- deleted {$this->dir}/gone.txt (+0 -1 lines)"), HostFs::slashed($content));
         self::assertNotNull($result->diff());
         self::assertStringContainsString('+    return 2;', (string) $result->diff());
     }

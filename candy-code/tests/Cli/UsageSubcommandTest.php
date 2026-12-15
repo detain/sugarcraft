@@ -73,7 +73,7 @@ final class UsageSubcommandTest extends TestCase
             return;
         }
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {
@@ -172,7 +172,11 @@ final class UsageSubcommandTest extends TestCase
         // Replace the ledger with garbage AFTER seeding: the verb opens its
         // own fresh connection, and the ctor must refuse the file. The WAL
         // sidecars go first — live WAL frames can otherwise let SQLite serve
-        // the old commits through an overwritten main file.
+        // the old commits through an overwritten main file. The seeding
+        // connection is released first: while it lives, Windows refuses the
+        // sidecars' unlink, and the WAL then still serves the seeded rows.
+        unset($this->store);
+        gc_collect_cycles();
         foreach (['session.db-wal', 'session.db-shm'] as $sidecar) {
             @unlink($this->home . '/.candy-code/' . $sidecar);
         }

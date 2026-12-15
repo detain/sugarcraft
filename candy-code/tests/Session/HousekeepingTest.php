@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Session;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Session\Housekeeping;
 use SugarCraft\Code\Support\PrivateDir;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The redo of the lost C1-FOLLOWUP surface: checkActive() is the JUDGMENT half
@@ -89,7 +90,7 @@ final class HousekeepingTest extends TestCase
         mkdir($target, 0o700);
         chmod($target, 0o700);
         $link = $this->scratch . '/planted';
-        symlink($target, $link);
+        HostFs::symlinkOrSkip($target, $link);
 
         $reason = Housekeeping::checkActive($link);
 
@@ -113,14 +114,14 @@ final class HousekeepingTest extends TestCase
         $dir = $this->scratch . '/world-readable';
         mkdir($dir, 0o700);
         chmod($dir, 0o750);
-        self::assertSame(0o750, fileperms($dir) & 0o777, 'fixture landed as intended');
+        HostFs::assertModeBits(0o750, $dir, 'fixture landed as intended');
 
         $reason = Housekeeping::checkActive($dir);
 
         self::assertIsString($reason);
         self::assertStringContainsString('access beyond its owner', $reason);
         self::assertStringContainsString('0750', $reason, 'the refusal names the offending mode');
-        self::assertSame(0o750, fileperms($dir) & 0o777, 'JUDGES never repair: a housekeeping sweep does not chmod an operator\'s directory');
+        HostFs::assertModeBits(0o750, $dir, 'JUDGES never repair: a housekeeping sweep does not chmod an operator\'s directory');
     }
 
     public function testANonWritableOwnedDirectoryIsRefused(): void
@@ -128,13 +129,13 @@ final class HousekeepingTest extends TestCase
         $dir = $this->scratch . '/read-only-home';
         mkdir($dir, 0o700);
         chmod($dir, 0o500);
-        self::assertSame(0o500, fileperms($dir) & 0o777, 'fixture landed as intended');
+        HostFs::assertModeBits(0o500, $dir, 'fixture landed as intended');
 
         $reason = Housekeeping::checkActive($dir);
 
         self::assertIsString($reason, 'an active session must be able to WRITE its store');
         self::assertStringContainsString('not writable', $reason);
-        self::assertSame(0o500, fileperms($dir) & 0o777, 'refusing still never repairs');
+        HostFs::assertModeBits(0o500, $dir, 'refusing still never repairs');
     }
 
     public function testATightenedOwnerOnlyDirectoryIsAcceptedAndNeverRepaired(): void
@@ -142,14 +143,14 @@ final class HousekeepingTest extends TestCase
         $dir = $this->scratch . '/tightened';
         mkdir($dir, 0o700);
         chmod($dir, 0o600);
-        self::assertSame(0o600, fileperms($dir) & 0o777, 'fixture landed as intended');
+        HostFs::assertModeBits(0o600, $dir, 'fixture landed as intended');
 
         self::assertNull(
             Housekeeping::checkActive($dir),
             'tighter than asked is still ours alone — the audit precedent judges foreign BITS, not equality',
         );
         self::assertTrue(Housekeeping::isActive($dir));
-        self::assertSame(0o600, fileperms($dir) & 0o777, 'an accepted directory is never widened back to 0700 either');
+        HostFs::assertModeBits(0o600, $dir, 'an accepted directory is never widened back to 0700 either');
     }
 
     public function testAPrivateHomeDirectoryPassesViaThePrivateDirIdiom(): void

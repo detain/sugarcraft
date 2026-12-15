@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\WorktreeConfig;
 use SugarCraft\Code\Agents\WorktreeIsolationMode;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for WorktreeConfig - worktree isolation configuration.
@@ -144,7 +145,7 @@ final class WorktreeConfigTest extends TestCase
     {
         $outside = $this->temporaryTree(['worktreeCleanupPeriodDays' => 21]);
         $tree = $this->makeTempDir();
-        symlink($outside . '/.candy-code', $tree . '/.candy-code');
+        HostFs::symlinkOrSkip($outside . '/.candy-code', $tree . '/.candy-code');
 
         $config = WorktreeConfig::new(configDir: $tree);
 
@@ -160,7 +161,7 @@ final class WorktreeConfigTest extends TestCase
         $outside = $this->temporaryTree(['worktreeIncludeFile' => '.attacker-chosen']);
         $tree = $this->makeTempDir();
         mkdir($tree . '/.candy-code', 0o700, true);
-        symlink($outside . '/.candy-code/config.json', $tree . '/.candy-code/config.json');
+        HostFs::symlinkOrSkip($outside . '/.candy-code/config.json', $tree . '/.candy-code/config.json');
 
         $config = WorktreeConfig::new(configDir: $tree);
 

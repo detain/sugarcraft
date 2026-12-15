@@ -591,7 +591,7 @@ final class CmdMediaLangCatalogueTest extends TestCase
             if (!is_dir($directory)) {
                 throw new \RuntimeException("catalogue guard: {$directory} is not a directory - the walk's domain moved");
             }
-            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
+            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
             foreach ($walk as $file) {
                 if (!$file->isFile()) {
                     continue;

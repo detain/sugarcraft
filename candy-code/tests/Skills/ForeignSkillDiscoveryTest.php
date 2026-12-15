@@ -12,6 +12,7 @@ use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for ForeignSkillDiscovery — imports SKILL.md-shaped directories from
@@ -343,7 +344,7 @@ SKILL
         mkdir($home . '/' . \dirname($relative), 0o700, true);
         mkdir($outside, 0o700, true);
         $this->createSkillFile($outside, 'leaked', 'OUTSIDE-SKILL-DESCRIPTION');
-        symlink($outside, $home . '/' . $relative);
+        HostFs::symlinkOrSkip($outside, $home . '/' . $relative);
 
         $this->useHomeSandbox($home, create: false);
 
@@ -361,7 +362,7 @@ SKILL
         mkdir($home . '/' . \dirname($relative), 0o700, true);
         mkdir($home . '/elsewhere', 0o700, true);
         $this->createSkillFile($home . '/elsewhere', 'mine', 'MY-OWN-SKILL');
-        symlink($home . '/elsewhere', $home . '/' . $relative);
+        HostFs::symlinkOrSkip($home . '/elsewhere', $home . '/' . $relative);
 
         $this->useHomeSandbox($home, create: false);
 
@@ -389,6 +390,7 @@ SKILL
     #[\PHPUnit\Framework\Attributes\DataProvider('foreignUserSkillTiers')]
     public function testAWorldWritableHomeContributesNoUserSkills(string $method, string $relative): void
     {
+        HostFs::requireModeBits();
         $home = $this->tempDir . '/loose-home';
         mkdir($home . '/' . $relative, 0o777, true);
         $this->createSkillFile($home . '/' . $relative, 'notmine', 'ANOTHER-LOCAL-USERS-SKILL');
@@ -414,6 +416,7 @@ SKILL
     #[\PHPUnit\Framework\Attributes\DataProvider('foreignProjectSkillTiers')]
     public function testAProjectTierSurvivesAHomeThatCannotBeEstablished(string $method, string $relative): void
     {
+        HostFs::requireModeBits();
         $home = $this->tempDir . '/loose-home-2';
         mkdir($home, 0o777, true);
         chmod($home, 0o777);

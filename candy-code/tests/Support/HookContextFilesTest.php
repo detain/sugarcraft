@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Support;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\HookContextFiles;
 use SugarCraft\Code\Support\PrivateRetainedDir;
@@ -116,7 +117,7 @@ final class HookContextFilesTest extends TestCase
         self::assertSame(0, $child['status'], 'the child died: ' . $child['stderr']);
         $report = json_decode($child['stdout'], true);
         self::assertIsArray($report, 'the child reported nothing: ' . $child['stdout']);
-        self::assertSame($root, $report['tempRoot'], 'the child did not run under the sandbox, so this says nothing');
+        self::assertSame(HostFs::slashed($root), HostFs::slashed($report['tempRoot']), 'the child did not run under the sandbox, so this says nothing');
 
         $marker = (string) hex2bin($report['marker']);
         self::assertStringNotContainsString(
@@ -125,7 +126,7 @@ final class HookContextFilesTest extends TestCase
             'a directory somebody else holds at the shared name still disables this user\'s overflow retention',
         );
         $ours = $root . '/' . self::ownDirectoryName();
-        self::assertStringContainsString('retained at ' . $ours . '/ctx-', $marker);
+        self::assertStringContainsString(HostFs::slashed('retained at ' . $ours . '/ctx-'), HostFs::slashed($marker));
         self::assertSame(1, preg_match('/retained at (\S+)\]/', $marker, $m));
         self::assertSame(20_000, filesize($m[1]), 'the retained file does not hold the whole overflow');
         self::assertSame(['.', '..'], scandir($squatter), 'the overflow was written into the squatter\'s directory');
@@ -157,7 +158,7 @@ final class HookContextFilesTest extends TestCase
         // at create, not chmod-after, so there is no world-readable window). An
         // exact mode check, not a `& 0o077` zero test that would also pass on e.g.
         // 0o640.
-        $this->assertSame(0o600, fileperms($path) & 0o777, 'a retained overflow is not exactly owner-private');
+        HostFs::assertModeBits(0o600, $path, 'a retained overflow is not exactly owner-private');
 
         // The final path holds the whole text, and NOTHING sharing it as a name
         // prefix with a dotted suffix (e.g. a `.partial` intermediate) survives a
@@ -310,7 +311,7 @@ final class HookContextFilesTest extends TestCase
         $whereTheLinkPoints = $root . '/somewhere-else';
 
         self::assertTrue(mkdir($whereTheLinkPoints, 0o700, true));
-        self::assertTrue(symlink($whereTheLinkPoints, $planted));
+        HostFs::assertSymlink($whereTheLinkPoints, $planted);
 
         $outcome = $this->inspectDirectory($planted);
 
@@ -367,6 +368,7 @@ final class HookContextFilesTest extends TestCase
      */
     public function testADirectoryOtherUsersCanReachIsRefusedOnItsMode(): void
     {
+        HostFs::requireModeBits();
         $loose = $this->overflowSandboxRoot() . '/' . HookContextFiles::DIR_NAME;
         self::assertTrue(mkdir($loose, 0o700, true));
         self::assertTrue(chmod($loose, 0o755));
@@ -419,7 +421,7 @@ final class HookContextFilesTest extends TestCase
         self::assertSame($dir, $outcome['path']);
         self::assertNull($outcome['reason']);
         clearstatcache();
-        self::assertSame(0o700, fileperms($dir) & 0o777, 'the overflow directory was not created owner-exclusive');
+        HostFs::assertModeBits(0o700, $dir, 'the overflow directory was not created owner-exclusive');
     }
 
     /**
@@ -449,7 +451,7 @@ final class HookContextFilesTest extends TestCase
         $whereTheLinkPoints = $root . '/victim';
 
         self::assertTrue(mkdir($whereTheLinkPoints, 0o700, true));
-        self::assertTrue(symlink($whereTheLinkPoints, $planted));
+        HostFs::assertSymlink($whereTheLinkPoints, $planted);
 
         // THE CHILD LOADS THE ONE FILE, NOT THE autoloader. Two reasons, and the
         // second is a constraint worth naming where it is met. `HookContextFiles`
@@ -542,7 +544,17 @@ final class HookContextFilesTest extends TestCase
      */
     public function testANoRoomOnTheDiskFailureIsNotReportedAsARefusal(): void
     {
-        $outcome = $this->inspectDirectory('/proc/self/sc-hook-ctx-impossible');
+        // Windows has no /proc, and a recursive mkdir would simply create
+        // `<drive>:\proc\self\…`; a directory beneath a regular file cannot
+        // exist there either.
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            $file = \sys_get_temp_dir() . '/sc-hook-ctx-not-a-dir-' . \bin2hex(\random_bytes(4));
+            \file_put_contents($file, '');
+            $this->created[] = $file;
+            $outcome = $this->inspectDirectory($file . '/sc-hook-ctx-impossible');
+        } else {
+            $outcome = $this->inspectDirectory('/proc/self/sc-hook-ctx-impossible');
+        }
 
         self::assertNull($outcome['path']);
         self::assertSame(0, $outcome['code'], 'an impossible create was reported as a security refusal');
@@ -647,8 +659,12 @@ final class HookContextFilesTest extends TestCase
         $dir = HookContextFiles::dir();
         $before = glob($dir . '/*') ?: [];
 
-        $roomy = HookContextFiles::bound(str_repeat('Q', 5_000), 160);
-        self::assertLessThanOrEqual(160, strlen($roomy));
+        // The margin above is a POSIX temp path's; a Windows temp directory
+        // (`C:\Users\<name>\AppData\Local\Temp`) is longer than the whole
+        // margin, so the roomy cap grows by the directory's own length there.
+        $roomyCap = \DIRECTORY_SEPARATOR === '\\' ? 160 + strlen($dir) : 160;
+        $roomy = HookContextFiles::bound(str_repeat('Q', 5_000), $roomyCap);
+        self::assertLessThanOrEqual($roomyCap, strlen($roomy));
         self::assertMatchesRegularExpression(
             '/the full output is retained at \S+\.txt\]/',
             $roomy,
@@ -758,7 +774,7 @@ final class HookContextFilesTest extends TestCase
      */
     private static function ownDirectoryName(): string
     {
-        return HookContextFiles::DIR_NAME . '-' . posix_geteuid();
+        return HookContextFiles::DIR_NAME . '-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix');
     }
 
     /**
@@ -795,7 +811,8 @@ final class HookContextFilesTest extends TestCase
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             null,
-            ['TMPDIR' => $root, 'PATH' => (string) getenv('PATH')],
+            // TMP beside TMPDIR: Windows PHP resolves its temp directory from TMP.
+            ['TMPDIR' => $root, 'TMP' => $root, 'PATH' => (string) getenv('PATH')],
         );
         self::assertIsResource($process);
 
@@ -868,7 +885,7 @@ final class HookContextFilesTest extends TestCase
             $owner = @fileowner($candidate);
             $mode = @fileperms($candidate);
 
-            if ($owner !== false && $mode !== false && $owner !== posix_geteuid() && ($mode & 0o077) === 0) {
+            if ($owner !== false && $mode !== false && (!\function_exists('posix_geteuid') || $owner !== posix_geteuid()) && ($mode & 0o077) === 0) {
                 return $candidate;
             }
         }

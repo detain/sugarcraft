@@ -8,6 +8,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Diagnostics\TuiErrorLog;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Audit C2a: the TUI's `error_log` redirect, driven against a scratch home.
@@ -52,8 +54,8 @@ final class TuiErrorLogTest extends TestCase
         $expected = $this->home . '/.candy-code/logs/candy-code.log';
         self::assertSame($expected, $path);
         self::assertSame($expected, ini_get('error_log'));
-        self::assertSame(0o700, fileperms(\dirname($expected)) & 0o777);
-        self::assertSame(0o600, fileperms($expected) & 0o777);
+        HostFs::assertModeBits(0o700, \dirname($expected));
+        HostFs::assertModeBits(0o600, $expected);
 
         error_log('C2A-UNIT-PROBE');
 
@@ -73,8 +75,8 @@ final class TuiErrorLogTest extends TestCase
         $path = TuiErrorLog::install($this->home);
 
         self::assertIsString($path);
-        self::assertSame(0o600, fileperms($path) & 0o777);
-        self::assertSame(0o700, fileperms(\dirname($path)) & 0o777);
+        HostFs::assertModeBits(0o600, $path);
+        HostFs::assertModeBits(0o700, \dirname($path));
         self::assertSame(0, umask(), 'install() must restore the caller\'s umask');
     }
 
@@ -87,7 +89,7 @@ final class TuiErrorLogTest extends TestCase
 
         self::assertSame($file, TuiErrorLog::install($this->home));
         clearstatcache();
-        self::assertSame(0o600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0o600, $file);
         self::assertStringStartsWith("earlier session\n", (string) file_get_contents($file));
     }
 
@@ -104,7 +106,7 @@ final class TuiErrorLogTest extends TestCase
         self::assertSame(TuiErrorLog::MAX_BYTES + 1, filesize($file . '.1'), 'the oversized log did not become .1');
         self::assertFileDoesNotExist($file . '.2');
         self::assertLessThan(1024, filesize($file), 'the live log was not started fresh');
-        self::assertSame(0o600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0o600, $file);
     }
 
     public function testALogAtTheCapIsAppendedToRatherThanRotated(): void
@@ -166,8 +168,8 @@ final class TuiErrorLogTest extends TestCase
 
             self::assertSame($this->fallbackFile(), $path);
             self::assertSame($path, ini_get('error_log'));
-            self::assertSame(0o700, fileperms(\dirname($path)) & 0o777);
-            self::assertSame(0o600, fileperms($path) & 0o777);
+            HostFs::assertModeBits(0o700, \dirname($path));
+            HostFs::assertModeBits(0o600, $path);
         }
 
         error_log('R16-FALLBACK-PROBE');
@@ -191,6 +193,7 @@ final class TuiErrorLogTest extends TestCase
 
     public function testAWorldWritableLogDirectoryIsRefusedForTheFallback(): void
     {
+        HostFs::requireModeBits();
         $dir = $this->home . '/.candy-code/logs';
         mkdir($dir, 0o700, true);
         chmod($dir, 0o777);
@@ -205,7 +208,7 @@ final class TuiErrorLogTest extends TestCase
         mkdir($dir, 0o700, true);
         $target = $this->home . '/elsewhere.log';
         file_put_contents($target, '');
-        symlink($target, $dir . '/candy-code.log');
+        HostFs::symlinkOrSkip($target, $dir . '/candy-code.log');
 
         self::assertSame($this->fallbackFile(), TuiErrorLog::install($this->home, $this->tempDir()));
         self::assertSame('', (string) file_get_contents($target), 'the symlink target was written through');
@@ -224,7 +227,7 @@ final class TuiErrorLogTest extends TestCase
 
         self::assertSame($this->fallbackFile(), TuiErrorLog::install(null, $this->tempDir()));
         clearstatcache();
-        self::assertSame(0o700, fileperms($dir) & 0o777);
+        HostFs::assertModeBits(0o700, $dir);
     }
 
     /** A planted symlink in the shared temp dir is never followed. */
@@ -233,9 +236,9 @@ final class TuiErrorLogTest extends TestCase
         $elsewhere = $this->home . '/planted';
         mkdir($elsewhere, 0o700);
         mkdir($this->tempDir(), 0o700, true);
-        symlink($elsewhere, \dirname($this->fallbackFile()));
+        HostFs::symlinkOrSkip($elsewhere, \dirname($this->fallbackFile()));
 
-        self::assertSame('/dev/null', TuiErrorLog::install(null, $this->tempDir()));
+        self::assertSame(HostProc::devNull(), TuiErrorLog::install(null, $this->tempDir()));
         self::assertFileDoesNotExist($elsewhere . '/' . TuiErrorLog::FALLBACK_FILE);
     }
 
@@ -251,8 +254,8 @@ final class TuiErrorLogTest extends TestCase
 
         $path = TuiErrorLog::install($notADirectory, $notADirectory);
 
-        self::assertSame('/dev/null', $path);
-        self::assertSame('/dev/null', ini_get('error_log'));
+        self::assertSame(HostProc::devNull(), $path);
+        self::assertSame(HostProc::devNull(), ini_get('error_log'));
         self::assertTrue(TuiErrorLog::isNullDevice($path));
         self::assertFalse(TuiErrorLog::destinationIsStderr(ini_get('error_log')));
         self::assertFalse(TuiErrorLog::isNullDevice($this->fallbackFile()));
@@ -281,7 +284,7 @@ final class TuiErrorLogTest extends TestCase
             \PHP_BINARY, '-d', 'error_log=', '-d', 'log_errors=1', '-d', 'display_errors=0',
             $script, \dirname(__DIR__, 2) . '/vendor/autoload.php', $notADirectory,
         ];
-        $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open($command, [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process);
         $stdout = (string) stream_get_contents($pipes[1]);
         $stderr = (string) stream_get_contents($pipes[2]);
@@ -289,7 +292,7 @@ final class TuiErrorLogTest extends TestCase
         fclose($pipes[2]);
         self::assertSame(0, proc_close($process), $stderr);
 
-        self::assertSame('/dev/null', $stdout);
+        self::assertSame(HostProc::devNull(), $stdout);
         self::assertSame('', $stderr, 'a direct error_log() still reached fd 2');
     }
 
@@ -315,7 +318,7 @@ final class TuiErrorLogTest extends TestCase
             'a sibling of the home is not abbreviated' => ['/home/alicebob/x.log', '/home/alicebob/x.log'],
             'the temp fallback' => ['/tmp/candy-code-1000/candy-code.log', '/tmp/candy-code-1000/candy-code.log'],
             'syslog' => ['syslog', 'the system log'],
-            'the null device keeps nothing' => ['/dev/null', null],
+            'the null device keeps nothing' => [HostProc::devNull(), null],
             'an over-long path is named generically' => [
                 '/var/log/' . str_repeat('d', TuiErrorLog::MAX_DESCRIBED_BYTES),
                 'the error_log file',
@@ -357,7 +360,7 @@ final class TuiErrorLogTest extends TestCase
 
     private function fallbackFile(): string
     {
-        return $this->tempDir() . '/' . TuiErrorLog::FALLBACK_DIR_PREFIX . posix_geteuid() . '/' . TuiErrorLog::FALLBACK_FILE;
+        return $this->tempDir() . '/' . TuiErrorLog::FALLBACK_DIR_PREFIX . (\function_exists('posix_geteuid') ? (string) posix_geteuid() : get_current_user()) . '/' . TuiErrorLog::FALLBACK_FILE;
     }
 
     private function removeTree(string $path): void

@@ -16,6 +16,7 @@ use SugarCraft\Code\Server\Push\PushSubscription;
 use SugarCraft\Code\Server\Push\VapidKeys;
 use SugarCraft\Code\Server\Push\WebPushSender;
 use SugarCraft\Code\Server\StateDir;
+use SugarCraft\Code\Support\OpenSslConfig;
 
 /**
  * The sender's two doors, in the order it asks them: the allowlist first
@@ -388,8 +389,8 @@ final class WebPushSenderTest extends TestCase
     /** @return array{0: string, 1: string} the PEM and the base64url public point */
     private function makeLocalPair(): array
     {
-        $resource = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
-        if ($resource === false || openssl_pkey_export($resource, $pem) !== true) {
+        $resource = openssl_pkey_new(OpenSslConfig::options(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]));
+        if ($resource === false || openssl_pkey_export($resource, $pem, null, OpenSslConfig::options()) !== true) {
             throw new LogicException('OpenSSL could not create a P-256 test pair');
         }
         $details = openssl_pkey_get_details($resource);

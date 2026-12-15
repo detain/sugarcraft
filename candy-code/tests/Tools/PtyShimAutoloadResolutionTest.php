@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tools;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use SugarCraft\Pty\Spawn;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Regression pin for the pty-shim autoload-resolution defect that made every
@@ -261,7 +262,7 @@ final class PtyShimAutoloadResolutionTest extends TestCase
     {
         $vendor = \dirname($consumerAutoload);
         \mkdir($vendor . '/sugarcraft', 0o755, true);
-        \symlink($this->sandbox . '/lib', $vendor . '/sugarcraft/sugar-pty');
+        HostFs::symlinkOrSkip($this->sandbox . '/lib', $vendor . '/sugarcraft/sugar-pty');
 
         return $vendor . '/sugarcraft/sugar-pty/bin/pty-shim.php';
     }
@@ -285,7 +286,7 @@ final class PtyShimAutoloadResolutionTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

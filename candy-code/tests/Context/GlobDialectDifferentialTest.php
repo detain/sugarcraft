@@ -768,7 +768,7 @@ final class GlobDialectDifferentialTest extends TestCase
         $root = \dirname(__DIR__, 2);
         $found = [];
         foreach (self::HARVEST_DIRS as $dir) {
-            $walker = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/' . $dir));
+            $walker = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/' . $dir, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
             foreach ($walker as $file) {
                 if (!$file->isFile()) {
                     continue;

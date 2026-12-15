@@ -15,6 +15,7 @@ use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Lint\LintRunner;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Step 3.E: after a `Write`/`Edit`, the built-in `PostToolUse` lint runs the
@@ -80,7 +81,7 @@ final class PostEditLintHookTest extends TestCase
         $this->assertSame('', $result->message);
         $note = $result->additionalContext;
         $this->assertStringStartsWith("# Fix any errors below, if possible.\n\n## Running: ", $note);
-        $this->assertStringContainsString("-l 'src/Bad.php'", $note, 'the linter is handed the path relative to the project root');
+        $this->assertStringContainsString(HostFs::slashed("-l 'src/Bad.php'"), HostFs::slashed($note), 'the linter is handed the path relative to the project root');
         $this->assertStringContainsString("Unmatched '}'", $note);
         $this->assertStringContainsString("## See relevant line below marked with █.\n\nsrc/Bad.php:\n", $note);
         $this->assertStringContainsString("1│<?php\n2│\$x = 1;\n3│\$y = 2\n4█}\n", $note);
@@ -93,7 +94,7 @@ final class PostEditLintHookTest extends TestCase
 
         $result = (new PostEditLintHook(LintRunner::new()))->execute($this->context('Write', $this->root . '/src/Bad.php'));
 
-        $this->assertStringContainsString("src/Bad.php:\n", $result->additionalContext);
+        $this->assertStringContainsString(HostFs::slashed("src/Bad.php:\n"), HostFs::slashed($result->additionalContext));
         $this->assertStringNotContainsString($this->root, $result->additionalContext);
     }
 
@@ -160,7 +161,7 @@ final class PostEditLintHookTest extends TestCase
 
         $note = (new PostEditLintHook($runner))->execute($this->context('Write', 'src/notes.txt'))->additionalContext;
 
-        $this->assertStringContainsString("src/notes.txt:2: trailing nonsense", $note);
+        $this->assertStringContainsString(HostFs::slashed("src/notes.txt:2: trailing nonsense"), HostFs::slashed($note));
         $this->assertStringContainsString("1│one\n2█two\n3│three\n", $note);
     }
 
@@ -171,7 +172,7 @@ final class PostEditLintHookTest extends TestCase
 
         $note = (new PostEditLintHook($runner))->execute($this->context('Write', 'src/a.txt'))->additionalContext;
 
-        $this->assertStringContainsString("printf \"%s:1: placed\\n\" 'src/a.txt' >&2; exit 3", $note);
+        $this->assertStringContainsString(HostFs::slashed("printf \"%s:1: placed\\n\" 'src/a.txt' >&2; exit 3"), HostFs::slashed($note));
         $this->assertStringContainsString('1█x', $note);
     }
 

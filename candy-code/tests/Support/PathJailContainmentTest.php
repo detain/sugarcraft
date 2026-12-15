@@ -82,8 +82,8 @@ final class PathJailContainmentTest extends TestCase
     public function testEqualityIsDecidedAfterResolutionNotOnTheSpelling(): void
     {
         $root = $this->dir . '/root';
-        symlink($root, $this->dir . '/link-to-root');
-        symlink('..', $root . '/inner/up');
+        HostFs::symlinkOrSkip($root, $this->dir . '/link-to-root');
+        HostFs::symlinkOrSkip('..', $root . '/inner/up');
 
         $this->assertTrue(\SugarCraft\Core\Util\PathJail::within($this->dir . '/link-to-root', $root));
         $this->assertFalse(\SugarCraft\Core\Util\PathJail::below($this->dir . '/link-to-root', $root));
@@ -138,7 +138,7 @@ final class PathJailContainmentTest extends TestCase
     public function testAnUnresolvableSideIsRefusedByBothQuestions(bool $danglingPath, bool $missingBoundary): void
     {
         $root = $this->dir . '/root';
-        symlink($this->dir . '/nothing-here', $root . '/dangling');
+        HostFs::symlinkOrSkip($this->dir . '/nothing-here', $root . '/dangling');
 
         $path = $danglingPath ? $root . '/dangling' : $root . '/inner';
         $boundary = $missingBoundary ? $this->dir . '/no-such-dir' : $root;

@@ -1954,7 +1954,7 @@ final class DocFigureProseDriftTest extends TestCase
 
         $largest = '';
         $largestSize = -1;
-        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(\dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS));
+        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(\dirname(__DIR__, 2) . '/src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($walk as $file) {
             if ($file->isFile() && $file->getExtension() === 'php' && $file->getSize() > $largestSize) {
                 $largestSize = $file->getSize();

@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Host\AgentResume;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
@@ -20,7 +21,10 @@ final class AgentResumeIpcHonestyTest extends TestCase
 {
     public function testDeadPeerCountsEveryRefusedWrite(): void
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        if (!\function_exists('pcntl_waitpid')) {
+            self::markTestSkipped('runInChild() only runs in a forked child; without pcntl AgentResume never forks');
+        }
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this->assertIsArray($pair);
         [$parentEnd, $childEnd] = $pair;
         fclose($parentEnd);
@@ -45,7 +49,10 @@ final class AgentResumeIpcHonestyTest extends TestCase
 
     public function testParentReportsADegradedFeedAheadOfTheResult(): void
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        if (!\function_exists('pcntl_waitpid')) {
+            self::markTestSkipped('collect() reaps a forked child; without pcntl AgentResume never forks, so it never runs');
+        }
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         [$parentEnd, $childEnd] = $pair;
         fwrite($childEnd, json_encode(['k' => 'result', 'content' => 'all good', 'error' => false, 'dropped' => 3]) . "\n");
         fclose($childEnd);
@@ -71,7 +78,10 @@ final class AgentResumeIpcHonestyTest extends TestCase
 
     public function testAHealthyFeedStaysSilent(): void
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        if (!\function_exists('pcntl_waitpid')) {
+            self::markTestSkipped('collect() reaps a forked child; without pcntl AgentResume never forks, so it never runs');
+        }
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         [$parentEnd, $childEnd] = $pair;
         fwrite($childEnd, json_encode(['k' => 'result', 'content' => 'all good', 'error' => false, 'dropped' => 0]) . "\n");
         fclose($childEnd);

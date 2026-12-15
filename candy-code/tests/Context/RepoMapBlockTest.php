@@ -1484,6 +1484,9 @@ final class RepoMapBlockTest extends TestCase
 
     public function testADirectoryNameCarryingAFenceTagAcrossPathSeparatorsIsNeutralised(): void
     {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('NTFS forbids `<` and `>` in a name, so no directory on this host can carry a fence tag');
+        }
         // The multi-component path trick the old EnvironmentBlock caveat
         // declared "dead, measured": a single path COMPONENT cannot contain
         // `/`, but a relative DIR does — `x<` + `repo-map>Y` are legal names
@@ -1597,7 +1600,7 @@ final class RepoMapBlockTest extends TestCase
 
         /** @var \SplFileInfo $file */
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         ) as $file) {
             $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());

@@ -12,6 +12,7 @@ use SugarCraft\Code\Protocol\TrustAsks;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 
 /**
@@ -68,7 +69,7 @@ final class ContextTrustPromptTest extends TestCase
         self::assertSame('mcp', $asked['target']);
         self::assertSame('asked', $asked['status']);
         self::assertFalse($asked['persisted']);
-        self::assertSame(realpath($this->fixture->root), $asked['root']);
+        self::assertSame(HostFs::slashed(realpath($this->fixture->root)), HostFs::slashed($asked['root']));
 
         // The once law: a reload re-reads the same record and puts no second ask.
         $again = $this->trustRow($client, $sessionId);
@@ -215,6 +216,8 @@ final class ContextTrustPromptTest extends TestCase
         if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
             $this->markTestSkipped('root writes into a 0500 directory regardless of its mode.');
         }
+        // The unwritable config is a 0500 directory, which synthetic mode bits cannot make.
+        HostFs::requireModeBits();
         $client = $this->fixture->client();
         $sessionId = $this->fixture->session($client);
         $this->declareMcpServers();

@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tests\Support\ChildOpcache;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * rv-tui-5 (fix 4): every `--output-format json` envelope carries a
@@ -449,6 +450,7 @@ NEEDLE;
                     1 => ['pipe', 'w'],
                     2 => ['pipe', 'w'],
                 ], $pipes, $root, [
+                    ...HostProc::baseEnv(),
                     'HOME' => $dir . '/home',
                     'PATH' => getenv('PATH') ?: '/usr/bin:/bin',
                     'CANDY_CODE_PROVIDER' => 'sglang',
@@ -596,6 +598,7 @@ NEEDLE;
                     $pipes,
                     $root,
                     [
+                        ...HostProc::baseEnv(),
                         'HOME' => $dir . '/home',
                         'PATH' => \getenv('PATH') ?: '/usr/bin:/bin',
                         'CANDY_CODE_PROVIDER' => 'sglang',

@@ -52,10 +52,14 @@ final class SymbolMapBlockTest extends TestCase
         $this->optOut === false ? putenv(SymbolMapBlock::SYMBOL_MAP_OPT_OUT_ENV) : putenv(SymbolMapBlock::SYMBOL_MAP_OPT_OUT_ENV . '=' . $this->optOut);
         $this->restoreHomeSandbox();
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($it as $file) {
+            if (\PHP_OS_FAMILY === 'Windows' && !$file->isDir()) {
+                // git writes its objects read-only, and Windows will not unlink a read-only file.
+                @chmod($file->getPathname(), 0o666);
+            }
             $file->isDir() && !$file->isLink() ? rmdir($file->getPathname()) : unlink($file->getPathname());
         }
         rmdir($this->dir);
@@ -146,7 +150,14 @@ final class SymbolMapBlockTest extends TestCase
 
         self::assertSame(0, SymbolMapRebuilder::run((string) realpath($this->dir . '/repo'), $this->cache()));
         self::assertFileDoesNotExist($this->cache(), 'the worker that lost the mutex built nothing');
-        self::assertTrue(SymbolMapRebuilder::start((string) realpath($this->dir . '/repo'), $this->cache()), 'an in-flight rebuild counts as started');
+        // Without pcntl start() answers false before it looks at the mutex
+        // (no detached worker can exist), so the in-flight verdict is the
+        // forking host's.
+        self::assertSame(
+            SymbolMapRebuilder::available(),
+            SymbolMapRebuilder::start((string) realpath($this->dir . '/repo'), $this->cache()),
+            'an in-flight rebuild counts as started',
+        );
         fclose($held);
     }
 

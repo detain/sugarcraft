@@ -744,9 +744,20 @@ final class LspClient
      * — the encoding {@see uriToPath()} decodes, so the two round-trip; see
      * {@see \SugarCraft\Code\Tools\BuiltIn\LspTool} for why the encoding is
      * not optional.
+     *
+     * A Windows drive path becomes `file:///C:/a/b` (RFC 8089): its `\` are
+     * separators, and the drive's colon stays literal. Encoding the whole
+     * `C:\a\b` per `/`-segment gave `file://C%3A%5Ca%5Cb`, a URI with no path
+     * structure that no server can open.
      */
     public static function uriFor(string $path): string
     {
+        if (\DIRECTORY_SEPARATOR === '\\' && \preg_match('#^([A-Za-z]):[\\\\/]#', $path, $m) === 1) {
+            $rest = \strtr(\substr($path, 2), '\\', '/');
+
+            return 'file:///' . $m[1] . ':' . implode('/', array_map('rawurlencode', explode('/', $rest)));
+        }
+
         return 'file://' . implode('/', array_map('rawurlencode', explode('/', $path)));
     }
 
@@ -1085,7 +1096,10 @@ final class LspClient
     private function uriToPath(string $uri): ?string
     {
         if (str_starts_with($uri, 'file://')) {
-            return rawurldecode(substr($uri, 7));
+            $path = rawurldecode(substr($uri, 7));
+
+            // `file:///C:/a` names `C:/a`; the `/` before the drive is URI syntax.
+            return \DIRECTORY_SEPARATOR === '\\' && \preg_match('#^/[A-Za-z]:/#', $path) === 1 ? \substr($path, 1) : $path;
         }
         return null;
     }

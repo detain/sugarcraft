@@ -608,7 +608,7 @@ final class AcpServer
     private static function cwd(array $params): string
     {
         $cwd = $params['cwd'] ?? null;
-        if (!\is_string($cwd) || !str_starts_with($cwd, '/')) {
+        if (!\is_string($cwd) || !(str_starts_with($cwd, '/') || (\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($cwd)))) {
             throw RpcError::invalidParams('cwd must be an absolute path');
         }
         $real = realpath($cwd);

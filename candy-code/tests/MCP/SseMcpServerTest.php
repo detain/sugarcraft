@@ -11,6 +11,7 @@ use GuzzleHttp\Promise\FulfilledPromise;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\McpClient\AuthEntry;
 use SugarCraft\McpClient\HttpMcpAuthRequiredException;
 use SugarCraft\Code\MCP\McpAuthStore;
@@ -821,7 +822,7 @@ final class SseMcpServerTest extends TestCase
     private function openSession(string $scheme, string $host, int $port): mixed
     {
         unset($scheme, $host, $port);
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_SOCK_STREAM);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         [$client, $server] = $pair;
         stream_set_read_buffer($client, 0);

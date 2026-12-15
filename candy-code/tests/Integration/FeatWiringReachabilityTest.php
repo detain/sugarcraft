@@ -37,6 +37,7 @@ use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Mouse\Sentinel;
 use SugarCraft\Mouse\Zone;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Reachability tests for the plan's Executive Summary table of
@@ -1206,10 +1207,7 @@ final class FeatWiringReachabilityTest extends TestCase
         file_put_contents($victim . '/leaked.yaml', "name: leaked\ndescription: SENTINEL-OUTSIDE-CHECKOUT\nstages: []\n");
 
         mkdir($this->tempDir . '/repo/.candy-code', 0755, true);
-        $this->assertTrue(
-            symlink($victim, $this->tempDir . '/repo/.candy-code/workflows'),
-            'test needs a real symlinked directory',
-        );
+        HostFs::assertSymlink($victim, $this->tempDir . '/repo/.candy-code/workflows', 'test needs a real symlinked directory');
 
         [$next] = $this->submit(Bootstrap::chat($this->tempDir . '/repo'), '/workflow list');
 
@@ -1239,10 +1237,7 @@ final class FeatWiringReachabilityTest extends TestCase
             $this->tempDir . '/repo/tools/workflows/in-repo-link.yaml',
             "name: in-repo-link\nstages: []\n",
         );
-        $this->assertTrue(symlink(
-            $this->tempDir . '/repo/tools/workflows',
-            $this->tempDir . '/repo/.candy-code/workflows',
-        ));
+        HostFs::assertSymlink($this->tempDir . '/repo/tools/workflows', $this->tempDir . '/repo/.candy-code/workflows');
 
         [$next] = $this->submit(Bootstrap::chat($this->tempDir . '/repo'), '/workflow list');
 
@@ -1287,8 +1282,8 @@ final class FeatWiringReachabilityTest extends TestCase
         file_put_contents($victim . '/leaked.yaml', "name: leaked\ndescription: SENTINEL-WORKFLOW\nstages: []\n");
 
         mkdir($root . '/.candy-code', 0755, true);
-        $this->assertTrue(symlink($victim, $root . '/.candy-code/workflows'));
-        $this->assertTrue(symlink($victim, $root . '/.candy-code/skills'));
+        HostFs::assertSymlink($victim, $root . '/.candy-code/workflows');
+        HostFs::assertSymlink($victim, $root . '/.candy-code/skills');
 
         $script = $this->tempDir . '/launch.php';
         file_put_contents($script, sprintf(

@@ -11,6 +11,8 @@ use SugarCraft\Code\Providers\CodexInvocation;
 use SugarCraft\Code\Providers\CodexProvider;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\ProviderFactory;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * C-PRV-4.b: the codex route's isolation contract, pinned end to end.
@@ -112,7 +114,7 @@ final class CodexIsolationTest extends TestCase
      */
     private function fakeSpawner(?string $sandbox = null, bool $isolate = true): CodexProvider
     {
-        return new CodexProvider(new CodexInvocation(codexPath: $this->fakeBin), sandbox: $sandbox, isolate: $isolate);
+        return new CodexProvider(new CodexInvocation(codexPath: HostProc::spawnable($this->fakeBin)), sandbox: $sandbox, isolate: $isolate);
     }
 
     /**
@@ -203,7 +205,7 @@ final class CodexIsolationTest extends TestCase
 
     public function testTheHostModeRebindCarriesEveryOtherDial(): void
     {
-        $provider = new CodexProvider(new CodexInvocation(codexPath: $this->fakeBin), 'gpt-rebound', 'read-only', false);
+        $provider = new CodexProvider(new CodexInvocation(codexPath: HostProc::spawnable($this->fakeBin)), 'gpt-rebound', 'read-only', false);
         $planned = $provider->withHostPermissionMode(PermissionMode::Plan);
 
         $shape = $this->optionShape($planned);
@@ -261,7 +263,7 @@ final class CodexIsolationTest extends TestCase
         $record = json_decode((string) file_get_contents($this->harnessDir . '/schema.json'), true);
         $this->assertIsArray($record);
         $this->assertTrue($record['existed'], 'the child must find the file the flag names');
-        $this->assertSame(0o600, $record['perms'], 'tempnam 0600: the schema is never readable by another user, not for an instant');
+        HostFs::assertReportedModeBits(0o600, $record['perms'], 'tempnam 0600: the schema is never readable by another user, not for an instant');
         $this->assertSame($schema, json_decode((string) $record['content'], true));
 
         $this->assertSame(['--output-schema', $record['path']], array_slice($this->spawnedArgv(), (int) array_search('--output-schema', $this->spawnedArgv(), true), 2));

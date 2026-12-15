@@ -13,6 +13,7 @@ use SugarCraft\Code\Protocol\TrustAsks;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-CTX-3.c: `context.instructionWrite` is the panel's write half, and its
@@ -110,9 +111,9 @@ final class ContextInstructionWriteTest extends TestCase
         ]);
         $personal = (string) realpath($this->homeRoot . '/.candy-code/AGENTS.md');
         self::assertNotFalse($personal, 'the sentinel resolved');
-        self::assertSame(['path' => $personal, 'bytes' => 31, 'mode' => 'append'], $result);
+        self::assertSame(HostFs::slashed(['path' => $personal, 'bytes' => 31, 'mode' => 'append']), HostFs::slashed($result));
         self::assertSame("- keep secrets out of the logs\n", \file_get_contents($personal));
-        self::assertSame('600', \decoct((int) \fileperms($personal) & 0o777), 'a personal file is nobody else\'s');
+        HostFs::assertModeBits(0o600, $personal, 'a personal file is nobody else\'s');
 
         $again = $client->call('context.instructionWrite', [
             'sessionId' => $sessionId,
@@ -152,7 +153,7 @@ final class ContextInstructionWriteTest extends TestCase
         $elsewhere = $this->fixture->dir . '/elsewhere.md';
         \file_put_contents($elsewhere, "victim\n");
         \unlink($projectFile);
-        \symlink($elsewhere, $projectFile);
+        HostFs::symlinkOrSkip($elsewhere, $projectFile);
 
         $reply = $client->request('context.instructionWrite', [
             'sessionId' => $sessionId,
@@ -258,9 +259,9 @@ final class ContextInstructionWriteTest extends TestCase
             'path' => 'personal',
             'append' => "- earned the hard way\n",
         ]);
-        self::assertSame((string) realpath($this->homeRoot . '/.candy-code/AGENTS.md'), $ok['path']);
+        self::assertSame(HostFs::slashed((string) realpath($this->homeRoot . '/.candy-code/AGENTS.md')), HostFs::slashed($ok['path']));
         self::assertSame(22, $ok['bytes']);
-        self::assertSame('600', \decoct((int) \fileperms($ok['path']) & 0o777), 'a personal file is nobody else\'s');
+        HostFs::assertModeBits(0o600, $ok['path'], 'a personal file is nobody else\'s');
     }
 
     public function testExactlyOneOfContentAndAppendMustBeSpelled(): void
@@ -306,7 +307,7 @@ final class ContextInstructionWriteTest extends TestCase
         \rmdir($this->homeRoot . '/.candy-code');
         $decoy = $this->fixture->dir . '/decoy-code';
         \mkdir($decoy, 0o700, true);
-        \symlink($decoy, $this->homeRoot . '/.candy-code');
+        HostFs::symlinkOrSkip($decoy, $this->homeRoot . '/.candy-code');
         $client = $this->fixture->client();
         $sessionId = $this->fixture->session($client);
 

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Tools\IgnoreRules;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * @see IgnoreRules
@@ -75,7 +77,7 @@ final class IgnoreRulesTest extends TestCase
         $flags = IgnoreRules::new($this->root)->grepExcludeFlags();
 
         foreach (IgnoreRules::DEFAULT_EXCLUDED_DIRS as $dir) {
-            $this->assertStringContainsString('--exclude-dir=' . escapeshellarg($dir), $flags);
+            $this->assertStringContainsString('--exclude-dir=' . PosixShellQuote::quote($dir), $flags);
         }
     }
 
@@ -345,7 +347,7 @@ final class IgnoreRulesTest extends TestCase
     public function testASymlinkedDirectoryIsAHardStop(): void
     {
         mkdir($this->root . '/real', 0o777, true);
-        symlink($this->root . '/real', $this->root . '/link');
+        HostFs::symlinkOrSkip($this->root . '/real', $this->root . '/link');
 
         $this->assertTrue(IgnoreRules::new($this->root)->halts($this->root . '/link'));
     }
@@ -354,7 +356,7 @@ final class IgnoreRulesTest extends TestCase
     {
         mkdir($this->root . '/real', 0o777, true);
         $this->write('target.txt', 'x');
-        symlink($this->root . '/target.txt', $this->root . '/linked.txt');
+        HostFs::symlinkOrSkip($this->root . '/target.txt', $this->root . '/linked.txt');
         $rules = IgnoreRules::new($this->root);
 
         $this->assertFalse($rules->halts($this->root . '/real'));
@@ -364,7 +366,7 @@ final class IgnoreRulesTest extends TestCase
     public function testTheStopIsLiftableForACallerThatAcceptsTheRisk(): void
     {
         mkdir($this->root . '/real', 0o777, true);
-        symlink($this->root . '/real', $this->root . '/link');
+        HostFs::symlinkOrSkip($this->root . '/real', $this->root . '/link');
 
         $this->assertFalse(
             IgnoreRules::new($this->root)->withFollowSymlinks(true)->halts($this->root . '/link'),

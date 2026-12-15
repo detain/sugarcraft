@@ -235,6 +235,10 @@ final class SessionLaunchFlagsTest extends TestCase
         $there = realpath($this->tmpHome) . '/there';
         mkdir($here, 0700, true);
         mkdir($there, 0700, true);
+        // A launch records getcwd(), which spells the native separator (`\` on
+        // Windows); the rows must carry that spelling to be this checkout's.
+        $here = (string) realpath($here);
+        $there = (string) realpath($there);
         $store = $this->store();
         $store->createSession('here', 'p', 'm', null, 'Local work', $here);
         $store->saveTranscript('here', [Message::user('this project')]);

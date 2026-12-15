@@ -218,7 +218,7 @@ final class ReportSanitizerTest extends TestCase
             return;
         }
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->sandbox, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->sandbox, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         ) as $entry) {
             $entry->isDir() ? @rmdir($entry->getPathname()) : @unlink($entry->getPathname());

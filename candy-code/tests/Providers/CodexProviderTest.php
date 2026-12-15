@@ -11,6 +11,7 @@ use SugarCraft\Code\Providers\CodexProvider;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\ProviderException;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * PRV-4 tier 1: the codex transport pair, pinned against a FAKE `codex`
@@ -28,6 +29,13 @@ final class CodexProviderTest extends TestCase
     private string $dir = '';
 
     private string|false $savedPath = false;
+
+    /**
+     * The program name the provider spawns: the bare default, found on PATH. On
+     * Windows a bare name resolves only to an .exe or an npm node shim, and this
+     * PHP fake is neither, so there it is named by its .bat shim's full path.
+     */
+    private string $fakeBin = 'codex';
 
     /**
      * The fake: logs argv and stdin, then prints the fixture for its mode.
@@ -88,9 +96,10 @@ final class CodexProviderTest extends TestCase
         $script = $this->dir . '/codex';
         file_put_contents($script, str_replace('#!PHP_BIN', '#!' . PHP_BINARY, self::FAKE_CODEX));
         chmod($script, 0o755);
+        $this->fakeBin = HostProc::windows() ? HostProc::spawnable($script) : 'codex';
 
         $this->savedPath = getenv('PATH');
-        putenv('PATH=' . $this->dir . ($this->savedPath !== false ? ':' . $this->savedPath : ''));
+        putenv('PATH=' . HostProc::prependPath($this->dir, $this->savedPath));
         putenv('FAKE_CODEX_LOG=' . $this->dir);
         putenv('FAKE_CODEX_MODE');
     }
@@ -111,7 +120,8 @@ final class CodexProviderTest extends TestCase
 
     private function codexProvider(string $model = CodexProvider::DEFAULT_MODEL, ?string $sandbox = null): CodexProvider
     {
-        return new CodexProvider(new CodexInvocation(), $model, $sandbox);
+        // A bare `codex` on POSIX; see $fakeBin for Windows.
+        return new CodexProvider(HostProc::windows() ? new CodexInvocation(codexPath: $this->fakeBin) : new CodexInvocation(), $model, $sandbox);
     }
 
     /**

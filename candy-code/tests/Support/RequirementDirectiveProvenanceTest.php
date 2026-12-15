@@ -761,7 +761,7 @@ final class RequirementDirectiveProvenanceTest extends TestCase
         $files = [];
 
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root . '/tests', \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($root . '/tests', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         foreach ($walk as $entry) {

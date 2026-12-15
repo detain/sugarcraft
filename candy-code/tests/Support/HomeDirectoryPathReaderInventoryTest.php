@@ -386,7 +386,7 @@ HomeDirectory::path();
         $src = $this->root . '/src';
         $files = [];
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         /** @var \SplFileInfo $file */

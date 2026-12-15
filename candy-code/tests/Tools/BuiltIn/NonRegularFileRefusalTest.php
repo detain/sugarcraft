@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\Write;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Read, Edit and Write refuse a path that exists but is not a regular file
@@ -48,11 +50,20 @@ final class NonRegularFileRefusalTest extends TestCase
 
     protected function setUp(): void
     {
+        $this->root = (string) realpath((string) sys_get_temp_dir()) . '/candy_code_nonregular_' . uniqid((string) getmypid(), true);
+        if (HostProc::windows()) {
+            // Windows has no FIFO in the filesystem (named pipes live under
+            // \\.\pipe\, never inside a project root), so the FIFO tests
+            // skip there and the device and symlink tests still run.
+            mkdir($this->root, 0o777, true);
+
+            return;
+        }
+
         // A failed assertion, not a skip: ext-posix is present wherever this
         // suite runs, and an off-roster skip reddens SuiteSkipRoster anyway.
         self::assertTrue(\function_exists('posix_mkfifo'), 'ext-posix is required to build the FIFO fixture');
 
-        $this->root = (string) realpath((string) sys_get_temp_dir()) . '/candy_code_nonregular_' . uniqid((string) getmypid(), true);
         mkdir($this->root, 0o777, true);
         self::assertTrue(posix_mkfifo($this->root . '/p', 0o600), 'could not create the FIFO fixture');
     }
@@ -72,6 +83,7 @@ final class NonRegularFileRefusalTest extends TestCase
 
     public function testReadRefusesAFifoInsteadOfBlocking(): void
     {
+        self::requireFifo();
         $this->assertRefusedAsNonRegular(Read::class, $this->root, [
             'file_path' => 'p',
             'description' => 'probe a fifo',
@@ -80,6 +92,7 @@ final class NonRegularFileRefusalTest extends TestCase
 
     public function testEditRefusesAFifoInsteadOfBlocking(): void
     {
+        self::requireFifo();
         $this->assertRefusedAsNonRegular(Edit::class, $this->root, [
             'file_path' => 'p',
             'old_string' => 'a',
@@ -89,6 +102,7 @@ final class NonRegularFileRefusalTest extends TestCase
 
     public function testWriteRefusesAFifoWithoutOverwrite(): void
     {
+        self::requireFifo();
         $this->assertRefusedAsNonRegular(Write::class, $this->root, [
             'file_path' => 'p',
             'content' => 'x',
@@ -97,6 +111,7 @@ final class NonRegularFileRefusalTest extends TestCase
 
     public function testWriteRefusesAFifoEvenWithOverwrite(): void
     {
+        self::requireFifo();
         $this->assertRefusedAsNonRegular(Write::class, $this->root, [
             'file_path' => 'p',
             'content' => 'x',
@@ -106,14 +121,15 @@ final class NonRegularFileRefusalTest extends TestCase
 
     /**
      * A character device does not block on read, but it is no more a source
-     * file than a FIFO is; only reachable with no root jail.
+     * file than a FIFO is; only reachable with no root jail. On Windows the
+     * null device is `NUL` (a literal `/dev/null` there is an ordinary path).
      */
     public function testUnjailedReadRefusesACharacterDevice(): void
     {
-        self::assertFileExists('/dev/null');
+        self::assertFileExists(HostProc::devNull());
 
         $this->assertRefusedAsNonRegular(Read::class, null, [
-            'file_path' => '/dev/null',
+            'file_path' => HostProc::devNull(),
             'description' => 'probe a device',
         ]);
     }
@@ -126,7 +142,7 @@ final class NonRegularFileRefusalTest extends TestCase
     public function testReadStillFollowsASymlinkToARegularFile(): void
     {
         file_put_contents($this->root . '/regular.txt', "hello\n");
-        symlink($this->root . '/regular.txt', $this->root . '/link.txt');
+        HostFs::symlinkOrSkip($this->root . '/regular.txt', $this->root . '/link.txt');
 
         $result = (new Read($this->root))->execute([
             'file_path' => 'link.txt',
@@ -135,6 +151,14 @@ final class NonRegularFileRefusalTest extends TestCase
 
         self::assertFalse($result->isError(), $result->content());
         self::assertStringContainsString('hello', $result->content());
+    }
+
+    /** Skip a FIFO test where the host filesystem has no FIFOs (Windows only). */
+    private static function requireFifo(): void
+    {
+        if (HostProc::windows()) {
+            self::markTestSkipped('Windows has no filesystem FIFO (posix_mkfifo/ext-posix do not exist there); named pipes live only under \\\\.\\pipe\\');
+        }
     }
 
     /**
@@ -171,7 +195,7 @@ final class NonRegularFileRefusalTest extends TestCase
 
         $proc = proc_open(
             [\PHP_BINARY, '-r', $code, $payload],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
         self::assertIsResource($proc, 'could not spawn the child');

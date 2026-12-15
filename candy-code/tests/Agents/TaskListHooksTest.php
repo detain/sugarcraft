@@ -33,6 +33,9 @@ final class TaskListHooksTest extends TestCase
 
     protected function tearDown(): void
     {
+        // Close this process's pooled SQLite handles first: Windows will not
+        // unlink a database file that is still open.
+        TaskList::closeConnections();
         if (\file_exists($this->dbPath)) {
             \unlink($this->dbPath);
         }

@@ -13,6 +13,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Phase 1 item 3, measured FROM THE ENTRY POINT.
@@ -454,7 +455,7 @@ final class ForeignAgentPresetWiringTest extends TestCase
         $readers = [];
         /** @var \SplFileInfo $file */
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)
         ) as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;
@@ -720,7 +721,7 @@ final class ForeignAgentPresetWiringTest extends TestCase
         $this->writeClaudeAgent($outside, 'escapee', 'SENTINEL-FOREIGN-AGENT');
 
         mkdir($this->repo . '/.claude', 0755, true);
-        $this->assertTrue(symlink($outside, $this->repo . '/.claude/agents'));
+        HostFs::assertSymlink($outside, $this->repo . '/.claude/agents');
 
         $names = $this->rosterNames();
 
@@ -749,7 +750,7 @@ final class ForeignAgentPresetWiringTest extends TestCase
         $this->writeClaudeAgent($outside, 'loud-escapee', 'SENTINEL-FOREIGN-AGENT-BODY');
 
         mkdir($this->repo . '/.opencode', 0755, true);
-        $this->assertTrue(symlink($outside, $this->repo . '/.opencode/agents'));
+        HostFs::assertSymlink($outside, $this->repo . '/.opencode/agents');
 
         $script = $this->tempDir . '/launch.php';
         file_put_contents($script, sprintf(

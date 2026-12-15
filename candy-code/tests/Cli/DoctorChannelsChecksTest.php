@@ -11,6 +11,7 @@ use SugarCraft\Code\Channels\ChannelsStore;
 use SugarCraft\Code\Cli\DoctorChannelsChecks;
 use SugarCraft\Code\Tests\Cli\Support\DoctorChannelsProbeFixture;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The three channel rows judged against fixture trees, never the live HOME.
@@ -243,6 +244,9 @@ final class DoctorChannelsChecksTest extends TestCase
 
     public function testALooseEntryPointReasonTravels(): void
     {
+        // The loader's world-writable gate reads fileperms() only where the bits
+        // are enforced; Windows reports every file 0666, so there is no loose mode.
+        HostFs::requireModeBits();
         $bundle = $this->bundleNamed('alpha');
         $entry = $bundle->dir . '/channel.php';
         \chmod($entry, 0666);

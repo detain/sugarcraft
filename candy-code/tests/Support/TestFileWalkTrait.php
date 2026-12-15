@@ -30,7 +30,7 @@ trait TestFileWalkTrait
         $root = \dirname(__DIR__);
         $found = [];
 
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root)) as $file) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
             /** @var \SplFileInfo $file */
             if (!$file->isFile() || !str_ends_with($file->getFilename(), '.php')) {
                 continue;

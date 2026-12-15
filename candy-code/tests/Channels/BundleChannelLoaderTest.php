@@ -10,6 +10,7 @@ use SugarCraft\Code\Channels\BundleChannelLoader;
 use SugarCraft\Code\Channels\ChannelsStore;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Trust-door pins for the bundle channel/subscriber loader (code-chat P1 step 4/8).
@@ -103,6 +104,7 @@ final class BundleChannelLoaderTest extends TestCase
 
     public function testWorldWritableBytesAreRefusedEvenFromATrustedName(): void
     {
+        HostFs::requireModeBits();
         [$bundle, $marker, $entry] = $this->singleEntryBundle('loose-file');
         chmod($entry['path'], 0o666);
         $buckets = BundleChannelLoader::load([$bundle], [$this->trusted('loose-file')], $this->store());
@@ -113,6 +115,7 @@ final class BundleChannelLoaderTest extends TestCase
 
     public function testAWorldWritableContainingDirRefusesTheEntrypointToo(): void
     {
+        HostFs::requireModeBits();
         [$bundle, $marker, $entry] = $this->singleEntryBundle('loose-dir');
         chmod(dirname($entry['path']), 0o777);
         $buckets = BundleChannelLoader::load([$bundle], [$this->trusted('loose-dir')], $this->store());
@@ -123,6 +126,7 @@ final class BundleChannelLoaderTest extends TestCase
 
     public function testARefusedEntrypointIsNeverRecordedInTheQuarantineLedger(): void
     {
+        HostFs::requireModeBits();
         [$bundle, , $entry] = $this->singleEntryBundle('refusal-shape');
         chmod($entry['path'], 0o666);
         $store = $this->store();
@@ -279,7 +283,7 @@ final class BundleChannelLoaderTest extends TestCase
         BundleChannelLoader::load([$bundle], [$this->trusted('mode')], $store);
         $file = $configDir . '/' . ChannelsStore::FILE_NAME;
         self::assertFileExists($file);
-        self::assertSame('0600', substr(sprintf('%o', (int) fileperms($file)), -4), 'the ledger says which classes will run next launch — group-readable is not private enough');
+        HostFs::assertModeString('0600', $file, 'the ledger says which classes will run next launch — group-readable is not private enough');
     }
 
     public function testAMalformedLedgerDegradesToFreshQuarantineInsteadOfLoading(): void

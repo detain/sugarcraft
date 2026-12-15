@@ -14,6 +14,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\EchoProvider;
 use SugarCraft\Code\Tests\Backend\ForkChannelEofIsUnansweredTest;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
@@ -209,7 +210,7 @@ final class AskUserToolTest extends TestCase
      */
     public function testTheQuestionCrossesTheFrameChannelAndTheNoteComesBackAsTheAnswer(): void
     {
-        $pair = \stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         \array_push($this->open, ...$pair);
         [$parent, $child] = $pair;

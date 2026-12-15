@@ -17,6 +17,7 @@ use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\EditorCommand;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.14h: `/editor` opens $VISUAL/$EDITOR through sugar-core's
@@ -77,9 +78,10 @@ final class EditorCommandTest extends TestCase
     private static function fileOf(ExecRequest $request): string
     {
         self::assertIsString($request->command);
-        self::assertSame(1, preg_match("/'([^']+)'$/", $request->command, $m));
+        // escapeshellarg() quotes with `'` on POSIX and `"` on Windows.
+        self::assertSame(1, preg_match("/(['\"])([^'\"]+)\\1$/", $request->command, $m));
 
-        return $m[1];
+        return $m[2];
     }
 
     public function testTheEditorPrecedenceIsVisualThenEditorThenVi(): void
@@ -101,10 +103,11 @@ final class EditorCommandTest extends TestCase
 
         self::assertStringStartsWith('my-editor -w ', $request->command);
         self::assertFalse($request->captureOutput, 'the editor needs the real terminal');
-        self::assertStringStartsWith($this->sandbox . '/tmp/sc_editor_', $file);
+        // Windows tempnam() keeps only the first three characters of a prefix.
+        self::assertStringStartsWith(HostFs::slashed($this->sandbox . '/tmp/sc_' . (\DIRECTORY_SEPARATOR === '\\' ? '' : 'editor_')), HostFs::slashed($file));
         self::assertStringEndsWith('.md', $file);
         self::assertSame('start here', file_get_contents($file));
-        self::assertSame(0o600, fileperms($file) & 0o777);
+        HostFs::assertModeBits(0o600, $file);
     }
 
     public function testWhatTheEditorSavedComesBackAsOnePasteAndTheFileIsRemoved(): void
@@ -197,7 +200,7 @@ final class EditorCommandTest extends TestCase
             ->openFile($this->sandbox . '/note.md');
         $request = self::execRequest($cmd);
 
-        self::assertSame("ed '" . $this->sandbox . "/note.md'", $request->command);
+        self::assertSame('ed ' . escapeshellarg($this->sandbox . '/note.md'), $request->command);
         self::assertFalse($request->captureOutput);
     }
 

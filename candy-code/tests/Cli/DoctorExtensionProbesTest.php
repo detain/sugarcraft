@@ -99,7 +99,10 @@ final class DoctorExtensionProbesTest extends TestCase
      */
     public function testTheManifestDeclaresBothExtensionsAndCarriesNoRepositoriesBlock(): void
     {
-        $committed = shell_exec('git -C ' . escapeshellarg(\dirname(__DIR__, 2)) . ' show HEAD:candy-code/composer.json');
+        // Anchored on the monorepo root the blob path names, so a stray nested
+        // repository under candy-code/ (a test's `git init` gone astray) cannot
+        // answer in the monorepo's place.
+        $committed = shell_exec('git -C ' . escapeshellarg(\dirname(__DIR__, 3)) . ' show HEAD:candy-code/composer.json');
         $this->assertNotNull($committed, 'git show HEAD:candy-code/composer.json produced no output — is this checkout a git work tree?');
 
         $manifest = json_decode(

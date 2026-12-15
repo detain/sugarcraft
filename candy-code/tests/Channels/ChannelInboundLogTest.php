@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Channels;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Channels\ChannelInboundLog;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Durable channel-log pins (spec 9.5 Track B): the ledger answers
@@ -267,7 +268,7 @@ final class ChannelInboundLogTest extends TestCase
     {
         $ledger = $this->inboxLedger();
         $ledger->record('chan', 'm-mode', ['n' => 'permissions pin']);
-        self::assertSame(0600, \fileperms($ledger->path()) & 0777);
+        HostFs::assertModeBits(0600, $ledger->path());
     }
 
     public function testSecretsAreRedactedBeforeStorage(): void

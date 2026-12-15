@@ -9,6 +9,7 @@ use ReflectionClass;
 use SugarCraft\Code\LSP\LspClient;
 use SugarCraft\Code\LSP\LspConnectionInterface;
 use SugarCraft\Code\LSP\LspLauncher;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * EDT-2: `lspAutoDetect` lets {@see LspLauncher}'s AUTO_TABLE start the
@@ -477,6 +478,9 @@ final class LspLauncherAutoDetectTest extends TestCase
         mkdir(\dirname($path), 0o700, true);
         file_put_contents($path, "#!/bin/sh\n");
         chmod($path, 0o755);
+        if (HostProc::windows()) {
+            return HostProc::npmShim($path);
+        }
 
         return $path;
     }

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Diagnostics;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Audit C2a's second guard: while the sink is armed WITH the cross-fork
@@ -47,6 +48,7 @@ final class RuntimeNoticeSinkStderrTest extends TestCase
     #[DataProvider('stderrDestinations')]
     public function testAnArmedTransportSinkWritesNothingToStderr(string $destination): void
     {
+        HostProc::requireUnixDatagramPair();
         $run = $this->runChild('transport', $destination);
 
         self::assertSame(0, $run['status'], 'child failed: ' . $run['stderr'] . $run['stdout']);
@@ -91,6 +93,7 @@ final class RuntimeNoticeSinkStderrTest extends TestCase
      */
     public function testAnArmedTransportSinkStillWritesToAFileDestination(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'this host could not create the transport');
 
         $log = $this->scratch . '/error.log';
@@ -139,7 +142,7 @@ final class RuntimeNoticeSinkStderrTest extends TestCase
             self::PROBE,
         ];
 
-        $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open($command, [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($process, 'failed to spawn the child');
 
         stream_set_blocking($pipes[1], false);

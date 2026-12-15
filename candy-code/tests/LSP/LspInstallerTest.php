@@ -6,8 +6,8 @@ namespace SugarCraft\Code\Tests\LSP;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Promise\FulfilledPromise;
 use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Promise\RejectedPromise;
@@ -18,6 +18,8 @@ use Psr\Http\Message\RequestInterface;
 use ReflectionMethod;
 use SugarCraft\Code\LSP\LspInstaller;
 use SugarCraft\Code\LSP\LspReleases;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * C-TOOL-5.c: the pinned LSP server installer. Three laws get pinned here —
@@ -159,6 +161,8 @@ final class LspInstallerTest extends TestCase
 
     public function testVerifiedBytesBecomeAnExecutableInBinAndNothingElse(): void
     {
+        // The release arm's payload is made executable by its mode bits.
+        HostFs::requireModeBits();
         $payload = "#!/bin/sh\necho installed-server\n";
         $asset = gzencode($payload);
         $result = $this->runBinaryArm($this->fixtureEntry(hash('sha256', $asset)), $asset, 200);
@@ -311,7 +315,7 @@ final class LspInstallerTest extends TestCase
         $this->assertTrue($result['ok'], $result['message']);
         $this->assertStringContainsString('--ignore-scripts', (string) $seen);
         $this->assertStringContainsString(escapeshellarg('intelephense@1.18.5'), (string) $seen);
-        $this->assertSame($this->root . '/node_modules/.bin/intelephense', $result['path']);
+        $this->assertSame($this->root . '/node_modules/.bin/intelephense' . (HostProc::windows() ? '.cmd' : ''), $result['path']);
         $this->assertStringContainsString('intelephense 1.18.5', $result['message']);
     }
 
@@ -367,6 +371,7 @@ final class LspInstallerTest extends TestCase
 
     public function testAnUnprivateInstallRootRefusesBeforeAnyChildOrFetch(): void
     {
+        HostFs::requireModeBits();
         $hostile = $this->root . '/public-tree';
         mkdir($hostile, 0o755, true);
         $touched = false;
@@ -401,6 +406,8 @@ final class LspInstallerTest extends TestCase
         $this->assertNull(LspInstaller::installedBinaryPath('sub/dir', $this->root), 'a slash would escape the tree');
         $this->assertNull(LspInstaller::installedBinaryPath('gopls', $this->root));
 
+        // From here the premise is the execute bit (0644 then 0755).
+        HostFs::requireModeBits();
         $lazy = $this->plantServerAt('node_modules/.bin/pyright-langserver', executable: false);
         $this->assertNull(LspInstaller::installedBinaryPath('pyright-langserver', $this->root), 'a non-executable file is not an installed server');
         chmod($lazy, 0o755);
@@ -491,6 +498,9 @@ final class LspInstallerTest extends TestCase
         @mkdir(\dirname($path), 0o700, true);
         file_put_contents($path, "#!/bin/sh\n");
         chmod($path, $executable ? 0o755 : 0o644);
+        if ($executable && HostProc::windows()) {
+            return HostProc::npmShim($path);
+        }
 
         return $path;
     }

@@ -9,6 +9,7 @@ use SugarCraft\Code\Bundles\BundleSource;
 use SugarCraft\Code\Bundles\MarketplaceEntry;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Plugins\Provenance\SourceRecord;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-EXT-4.a: the install provenance record. The pins here are deliberately
@@ -92,7 +93,7 @@ final class BundleSourceTest extends TestCase
             'sha' => str_repeat('d', 40),
             'installedAt' => 9,
         ]));
-        symlink($outside, $this->bundleDir . '/' . BundleSource::RECORD_RELATIVE_PATH);
+        HostFs::symlinkOrSkip($outside, $this->bundleDir . '/' . BundleSource::RECORD_RELATIVE_PATH);
 
         self::assertNull(BundleSource::read($this->bundleDir, $this->bundleDir));
 

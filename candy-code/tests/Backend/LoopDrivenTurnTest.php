@@ -15,6 +15,7 @@ use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Tests\Backend\Support\ReadStreamCountingLoop;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
 
@@ -474,7 +475,7 @@ final class LoopDrivenTurnTest extends TestCase
      */
     private function pair(): array
     {
-        $pair = \stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         self::assertIsArray($pair, 'fixture: no socketpair on this host');
         \array_push($this->open, ...$pair);
 

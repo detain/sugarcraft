@@ -76,6 +76,29 @@ final class DaemonizeTest extends TestCase
         self::assertNull(Daemonize::startTime(0));
     }
 
+    /**
+     * Without a start time the pid alone decides: procfs or signal 0 on
+     * POSIX, Kernel32 on Windows, where neither exists and every server
+     * record, parent watchdog and IPC owner used to read as gone.
+     */
+    public function testThisProcessIsLiveAndAnExitedChildIsGoneWithoutAStartTime(): void
+    {
+        self::assertTrue(Daemonize::isSameProcess((int) \getmypid(), null), 'this very process reads as gone');
+
+        $child = \proc_open([\PHP_BINARY, '-r', 'exit(0);'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($child);
+        $pid = (int) \proc_get_status($child)['pid'];
+        \fclose($pipes[0]);
+        \stream_get_contents($pipes[1]);
+        $stderr = (string) \stream_get_contents($pipes[2]);
+        \fclose($pipes[1]);
+        \fclose($pipes[2]);
+        \proc_close($child);
+
+        self::assertSame('', $stderr);
+        self::assertFalse(Daemonize::isSameProcess($pid, null), 'a child that exited and was reaped still reads as live');
+    }
+
     public function testAZombieAndAReapedChildAreGone(): void
     {
         if (!\function_exists('pcntl_fork') || Daemonize::startTime((int) \getmypid()) === null) {
@@ -151,22 +174,23 @@ final class DaemonizeTest extends TestCase
         self::assertNotSame($facts['pid'], $facts['sid'], 'the daemon leads its session: the second fork did not happen');
         self::assertSame('/dev/null', $facts['stdin']);
         self::assertSame(Daemonize::UMASK, $facts['umask']);
-        self::assertSame(0o600, \fileperms($log) & 0o777, 'the log is created owner-only');
+        HostFs::assertModeBits(0o600, $log, 'the log is created owner-only');
     }
 
     public function testPrivateDirCreatesExactlyOwnerPrivateAndRefusesAnythingElse(): void
     {
         self::assertSame($this->dir, PrivateDir::ensure($this->dir, 'test'));
-        self::assertSame(0o700, \fileperms($this->dir) & 0o777);
+        HostFs::assertModeBits(0o700, $this->dir);
         self::assertTrue(PrivateDir::isPrivate($this->dir));
 
+        HostFs::requireModeBits();
         \chmod($this->dir, 0o750);
         self::assertFalse(PrivateDir::isPrivate($this->dir));
         self::assertStringContainsString('chmod 700', (string) PrivateDir::refusal($this->dir, 'test'));
         \chmod($this->dir, 0o700);
 
         $link = $this->dir . '/link';
-        \symlink($this->dir, $link);
+        HostFs::symlinkOrSkip($this->dir, $link);
         self::assertStringContainsString('symbolic link', (string) PrivateDir::refusal($link, 'test'));
 
         $file = $this->dir . '/file';

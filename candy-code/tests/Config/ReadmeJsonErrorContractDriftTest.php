@@ -245,7 +245,7 @@ final class ReadmeJsonErrorContractDriftTest extends TestCase
         $files = ['bin/candy-code'];
         $root = $this->repoPath('src');
         /** @var iterable<\SplFileInfo> $walk */
-        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($walk as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $files[] = 'src/' . substr($file->getPathname(), strlen($root) + 1);

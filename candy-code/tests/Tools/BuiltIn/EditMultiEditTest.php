@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\ToolResult;
 
@@ -125,7 +126,7 @@ final class EditMultiEditTest extends TestCase
 
         self::assertTrue($result->isError());
         self::assertSame($original, file_get_contents($this->path));
-        self::assertStringStartsWith('Error: old_string not found as written in ' . $this->path . '; by its first and last lines', $result->content());
+        self::assertStringStartsWith(HostFs::slashed('Error: old_string not found as written in ' . $this->path . '; by its first and last lines'), HostFs::slashed($result->content()));
         self::assertStringEndsWith('file left unchanged', $result->content());
     }
 

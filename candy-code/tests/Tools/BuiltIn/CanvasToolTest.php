@@ -15,6 +15,7 @@ use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\ParallelSafe;
 use SugarCraft\Code\Tools\TakesToolCallId;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-TOOL-6.f pins for the Canvas tool: catalog shape, the store seam it
@@ -86,7 +87,7 @@ final class CanvasToolTest extends TestCase
         $reference = MediaStore::forSession($session, $this->mediaRoot);
         self::assertSame($reference->directoryPath(), \dirname($path), 'the file lands in the bound session folder');
         self::assertTrue(is_file($path), $path);
-        self::assertSame(0o600, \fileperms($path) & 0o777);
+        HostFs::assertModeBits(0o600, $path);
         self::assertSame($html, file_get_contents($path));
         self::assertSame('html', pathinfo($path, PATHINFO_EXTENSION));
 

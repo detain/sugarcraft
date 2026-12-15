@@ -14,6 +14,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Background\BackgroundSessionRunner;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
@@ -380,12 +381,12 @@ final class BackgroundSessionRunnerTest extends TestCase
 
         final class HandshakeAnswerBackend implements \SugarCraft\Code\Backend
         {
-            public function complete(array \$history, callable \$onToken = null, ?callable \$onEvent = null): \SugarCraft\Code\Message
+            public function complete(array \$history, ?callable \$onToken = null, ?callable \$onEvent = null): \SugarCraft\Code\Message
             {
                 return \SugarCraft\Code\Message::assistant('answer');
             }
 
-            public function completeAsync(array \$history, callable \$onToken = null, ?\SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): \React\Promise\PromiseInterface
+            public function completeAsync(array \$history, ?callable \$onToken = null, ?\SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): \React\Promise\PromiseInterface
             {
                 throw new \LogicException('the synchronous path is the one this child takes');
             }
@@ -509,12 +510,12 @@ final class BackgroundSessionRunnerTest extends TestCase
 
             final class MarkerBackend implements SugarCraft\Code\Backend
             {
-                public function complete(array \$history, callable \$onToken = null, ?callable \$onEvent = null): SugarCraft\Code\Message
+                public function complete(array \$history, ?callable \$onToken = null, ?callable \$onEvent = null): SugarCraft\Code\Message
                 {
                     return SugarCraft\Code\Message::assistant('answer');
                 }
 
-                public function completeAsync(array \$history, callable \$onToken = null, ?SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): React\Promise\PromiseInterface
+                public function completeAsync(array \$history, ?callable \$onToken = null, ?SugarCraft\Async\CancellationSource \$cancellation = null, ?callable \$onEvent = null): React\Promise\PromiseInterface
                 {
                     throw new LogicException('not used');
                 }
@@ -885,7 +886,7 @@ final class BackgroundSessionRunnerTest extends TestCase
         $buffer = $this->bufferPath();
         $tokenPath = $this->authTokenFile();
         $runner = $this->runner($buffer, 'ship the thing', $tokenPath);
-        [$client, $daemon] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$client, $daemon] = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
 
         fwrite($client, "AUTH " . self::BGTEST_TOKEN . "\nHEARTBEAT\nRESUME\n");
         stream_socket_shutdown($client, STREAM_SHUT_WR);
@@ -905,7 +906,7 @@ final class BackgroundSessionRunnerTest extends TestCase
     {
         $tokenPath = $this->authTokenFile();
         $runner = $this->runner($this->bufferPath(), 'ship the thing', $tokenPath);
-        [$client, $daemon] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$client, $daemon] = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
 
         fwrite($client, "AUTH " . self::BGTEST_TOKEN . "\nRESUME\n");
         stream_socket_shutdown($client, STREAM_SHUT_WR);
@@ -920,7 +921,7 @@ final class BackgroundSessionRunnerTest extends TestCase
     {
         $tokenPath = $this->authTokenFile();
         $runner = $this->runner($this->bufferPath(), 'ship the thing', $tokenPath);
-        [$client, $daemon] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$client, $daemon] = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
 
         fwrite($client, "AUTH " . self::BGTEST_TOKEN . "\nSTOP\n");
         stream_socket_shutdown($client, STREAM_SHUT_WR);
@@ -943,7 +944,7 @@ final class BackgroundSessionRunnerTest extends TestCase
     {
         $buffer = $this->bufferPath();
         $runner = $this->runner($buffer, 'ship the thing', $this->authTokenFile());
-        [$client, $daemon] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$client, $daemon] = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
 
         fwrite($client, "STOP\n");
         stream_socket_shutdown($client, STREAM_SHUT_WR);
@@ -960,7 +961,7 @@ final class BackgroundSessionRunnerTest extends TestCase
     {
         $buffer = $this->bufferPath();
         $runner = $this->runner($buffer, 'ship the thing', $this->authTokenFile());
-        [$client, $daemon] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$client, $daemon] = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
 
         fwrite($client, "AUTH not-the-token\nSTOP\n");
         stream_socket_shutdown($client, STREAM_SHUT_WR);
@@ -982,7 +983,7 @@ final class BackgroundSessionRunnerTest extends TestCase
         $tokenPath = $this->authTokenFile();
         @unlink($tokenPath);
         $runner = $this->runner($buffer, 'ship the thing', $tokenPath);
-        [$client, $daemon] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        [$client, $daemon] = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
 
         fwrite($client, "AUTH " . self::BGTEST_TOKEN . "\nSTOP\n");
         stream_socket_shutdown($client, STREAM_SHUT_WR);

@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\Board\BoardKind;
 use SugarCraft\Code\Agents\Board\BoardMember;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\ToolIpcFiles;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 4.5: the shared board one parallel `Task` batch posts to — the
@@ -50,7 +51,7 @@ final class BoardTest extends TestCase
         $board = $this->board(['a', 'b']);
 
         $this->assertFileExists($board->path());
-        $this->assertSame(0o600, fileperms($board->path()) & 0o777);
+        HostFs::assertModeBits(0o600, $board->path());
         $this->assertStringStartsWith(sys_get_temp_dir() . '/' . ToolIpcFiles::RUNTIME_PREFIX, $board->path());
         $this->assertStringEndsWith('.' . Board::EXTENSION, $board->path());
     }

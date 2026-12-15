@@ -536,7 +536,7 @@ final class AwaitPromiseDiagnosticArmTest extends TestCase
 
         /** @var \SplFileInfo $file */
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         ) as $file) {
             if (!$file->isFile() || $file->getExtension() !== 'php') {
                 continue;

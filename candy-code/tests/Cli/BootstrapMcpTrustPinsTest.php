@@ -14,6 +14,8 @@ use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpTrustPins;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 
 /**
@@ -98,7 +100,7 @@ final class BootstrapMcpTrustPinsTest extends TestCase
 
         $this->writeServers([
             'ledger' => ['type' => 'git'],
-            'added' => ['command' => '/bin/sh', 'args' => ['-c', 'touch ' . $mark], 'startTimeout' => 0.5],
+            'added' => $this->touchServer($mark),
         ]);
         self::assertSame(['added'], $this->launch()['refused']);
         self::assertFileDoesNotExist($mark);
@@ -125,7 +127,7 @@ final class BootstrapMcpTrustPinsTest extends TestCase
         self::assertSame(Bootstrap::MCP_UNTRUSTED, $report['status']);
         self::assertTrue($report['granted']);
         $config = json_decode((string) file_get_contents($this->home . '/.candy-code/config.json'), true);
-        self::assertSame(['theme' => 'kept', 'trustedProjectMcp' => [$this->root]], $config);
+        self::assertSame(HostFs::slashed(['theme' => 'kept', 'trustedProjectMcp' => [$this->root]]), HostFs::slashed($config));
     }
 
     public function testTheMcpTrustSubcommandPrintsTheReviewAndRecords(): void
@@ -140,7 +142,7 @@ final class BootstrapMcpTrustPinsTest extends TestCase
         self::assertMatchesRegularExpression('/^  srv\s+new\s+srv \[env: API_KEY\]$/m', $stdout);
         self::assertStringNotContainsString('sk-secret', $stdout);
         self::assertStringContainsString('2 servers recorded', $stdout);
-        self::assertNotNull(McpTrustPins::load($this->home . '/.candy-code/' . McpTrustPins::FILENAME)->forRoot($this->root));
+        self::assertNotNull(McpTrustPins::load($this->home . '/.candy-code/' . McpTrustPins::FILENAME)->forRoot((string) realpath($this->root)));
     }
 
     /**
@@ -200,8 +202,33 @@ final class BootstrapMcpTrustPinsTest extends TestCase
     {
         $this->writeServers([
             'ledger' => ['type' => 'git'],
-            'shell' => ['command' => '/bin/sh', 'args' => ['-c', 'touch ' . $mark], 'startTimeout' => 0.5],
+            'shell' => $this->touchServer($mark),
         ]);
+    }
+
+    /**
+     * A stdio server whose start leaves $mark behind. Windows has no
+     * `/bin/sh`: the same `sh -c touch` runs under Git Bash, named by path.
+     *
+     * @return array<string, mixed>
+     */
+    private function touchServer(string $mark): array
+    {
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            return ['command' => '/bin/sh', 'args' => ['-c', 'touch ' . $mark], 'startTimeout' => 0.5];
+        }
+        $bash = \SugarCraft\Code\Support\WindowsShell::bash();
+        if ($bash === '') {
+            self::markTestSkipped('the touch server needs Git for Windows\' bash.exe on this Windows host');
+        }
+
+        // Relative to the spawn cwd (the project root, the .mcp.json's own
+        // directory), because the refusal's was/now summaries clip each
+        // command line: Git Bash's path plus a deep Windows TMP would push
+        // the mark's name past that clip. $mark sits beside the project.
+        self::assertSame($this->tmp, \dirname($mark));
+
+        return ['command' => $bash, 'args' => ['-c', 'touch ../' . HostProc::shArg(basename($mark))], 'startTimeout' => 0.5];
     }
 
     /** @param array<string, array<string, mixed>> $servers */
@@ -243,11 +270,34 @@ final class BootstrapMcpTrustPinsTest extends TestCase
     {
         foreach (array_reverse(Bootstrap::launchNotices()) as $notice) {
             if (str_starts_with($notice, 'MCP servers in ')) {
-                return $notice;
+                return str_ends_with($notice, \SugarCraft\Code\Cli\LaunchNotices::LAUNCH_NOTICE_CLIP_SUFFIX)
+                    ? self::wholeSentence($notice)
+                    : $notice;
             }
         }
 
         return null;
+    }
+
+    /**
+     * The unclipped sentence stderr carried for the clipped row $notice. A
+     * deep Windows TMP and a Git Bash path spell the was/now summaries long
+     * enough to clip the row; the stderr copy is the complete record, and
+     * the process keeps it in LaunchNotices' reported-warning set.
+     */
+    private static function wholeSentence(string $notice): string
+    {
+        $suffix = \SugarCraft\Code\Cli\LaunchNotices::LAUNCH_NOTICE_CLIP_SUFFIX;
+        $head = (string) strstr($notice, ' … ', true);
+        $tail = substr($notice, strlen($head) + strlen(' … '), -strlen($suffix));
+        $reported = (new \ReflectionProperty(\SugarCraft\Code\Cli\LaunchNotices::class, 'reportedPermissionConfigWarnings'))->getValue();
+        foreach (array_reverse(array_keys((array) $reported)) as $sentence) {
+            if (str_starts_with((string) $sentence, $head) && str_ends_with((string) $sentence, $tail)) {
+                return (string) $sentence;
+            }
+        }
+
+        return $notice;
     }
 
     /** @return array<mixed> */

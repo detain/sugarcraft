@@ -9,6 +9,7 @@ use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit F-D1: `docs/PERMISSIONS.md`'s introduction against the matcher.
@@ -108,7 +109,7 @@ final class PermissionsIntroDriftTest extends TestCase
         mkdir($dir, 0o700);
         try {
             file_put_contents($dir . '/.env', 'x');
-            symlink('.env', $dir . '/settings');
+            HostFs::symlinkOrSkip('.env', $dir . '/settings');
 
             $envRule = new PermissionRule('Read(.env)', PermissionAction::Deny);
             $this->assertTrue($envRule->matches(new ToolCall('Read', ['file_path' => 'settings']), true, $dir));

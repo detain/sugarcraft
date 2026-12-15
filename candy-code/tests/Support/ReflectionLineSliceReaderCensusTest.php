@@ -765,7 +765,7 @@ final class ReflectionLineSliceReaderCensusTest extends TestCase
         $found = [];
 
         /** @var \SplFileInfo $file */
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root)) as $file) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if (!$file->isFile() || $file->getExtension() !== 'php') {
                 continue;
             }

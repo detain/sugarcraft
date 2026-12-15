@@ -23,11 +23,16 @@ final class ExecutableValidator implements SettingValidator
     /** Anchor-only grammar: rooted at the filesystem, nothing before the slash. */
     public const SHAPE_PATTERN = '/^\//';
 
+    /** Windows adds the drive-absolute root (`C:\…` or `C:/…`), the only absolute spelling of an .exe there. */
+    public const WINDOWS_SHAPE_PATTERN = '/^(?:\/|[A-Za-z]:[\\\\\/])/';
+
     private readonly Pattern $shape;
 
     private function __construct()
     {
-        $this->shape = new Pattern(self::SHAPE_PATTERN);
+        $this->shape = \DIRECTORY_SEPARATOR === '\\'
+            ? new Pattern(self::WINDOWS_SHAPE_PATTERN)
+            : new Pattern(self::SHAPE_PATTERN);
     }
 
     public static function new(): self

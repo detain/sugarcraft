@@ -14,7 +14,9 @@ use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * `candy-code serve --detach` and `serve status|stop|logs|url|token`, end to
@@ -88,8 +90,8 @@ final class ServeStatusStopTest extends TestCase
         self::assertSame($report['pid'], $record->pid);
         self::assertSame($report['url'], $record->url);
         self::assertTrue($record->isLive());
-        self::assertSame(0o600, \fileperms($this->stateDir . '/server.json') & 0o777);
-        self::assertSame(0o700, \fileperms($this->stateDir) & 0o777);
+        HostFs::assertModeBits(0o600, $this->stateDir . '/server.json');
+        HostFs::assertModeBits(0o700, $this->stateDir);
         self::assertStringNotContainsString((string) \file_get_contents($this->stateDir . '/token'), (string) \file_get_contents($this->stateDir . '/server.json'));
 
         $status = $this->bin(['--output-format', 'json', 'serve', 'status']);
@@ -355,7 +357,7 @@ final class ServeStatusStopTest extends TestCase
         $root = \dirname(__DIR__, 2);
         $process = \proc_open(
             [\PHP_BINARY, $root . '/bin/candy-code', ...$args],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $root,
             [

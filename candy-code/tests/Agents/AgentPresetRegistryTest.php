@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\Effort;
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for AgentPresetRegistry.
@@ -664,7 +665,7 @@ YAML;
 
         $this->writePreset($agents . '/genuine.md', 'genuine', 'Lives in the search path');
         $this->writePreset($outside . '/stolen.md', 'stolen', 'Does not');
-        symlink($outside . '/stolen.md', $agents . '/link.md');
+        HostFs::symlinkOrSkip($outside . '/stolen.md', $agents . '/link.md');
 
         $registry = new AgentPresetRegistry([$agents]);
         $presets = $registry->list();
@@ -691,7 +692,7 @@ YAML;
         $this->writePreset($real . '/genuine.md', 'genuine', 'Lives in the real directory');
 
         $linked = $this->tempDir . '/linked-agents';
-        symlink($real, $linked);
+        HostFs::symlinkOrSkip($real, $linked);
 
         try {
             $presets = (new AgentPresetRegistry([$linked]))->list();
@@ -798,8 +799,8 @@ YAML);
         $this->assertTrue((bool) ($report['ok'] ?? false), 'child reported: ' . (string) ($report['error'] ?? $err));
 
         $this->assertSame(
-            'phar://' . realpath($pharPath) . '/.candy-code/agents',
-            $report['dir'],
+            HostFs::slashed('phar://' . realpath($pharPath) . '/.candy-code/agents'),
+            HostFs::slashed($report['dir']),
             'the bundled gate must name the directory INSIDE the archive, un-realpathed'
         );
         $this->assertSame(['bundled-alpha.md', 'bundled-beta.md'], $report['names'], 'scandir() must list both packed presets');

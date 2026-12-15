@@ -53,7 +53,7 @@ final class SafeDeleteSweepHardeningTest extends TestCase
 
         // A symlink AT the base position resolves to its target — a link to
         // '/' is '/' for the purposes of this gate, and is refused.
-        symlink('/', $this->base . '/root-link');
+        HostFs::symlinkOrSkip('/', $this->base . '/root-link');
         $this->assertFalse(SafeDelete::baseIsSane($this->base . '/root-link'));
     }
 
@@ -64,9 +64,9 @@ final class SafeDeleteSweepHardeningTest extends TestCase
         file_put_contents($outside . '/victim.txt', 'do not delete me');
 
         file_put_contents($this->base . '/plain.txt', 'mine');
-        symlink($outside . '/victim.txt', $this->base . '/escape.txt');
-        symlink($this->base . '/plain.txt', $this->base . '/inner.txt');
-        symlink($outside . '/never-existed', $this->base . '/dangling.txt');
+        HostFs::symlinkOrSkip($outside . '/victim.txt', $this->base . '/escape.txt');
+        HostFs::symlinkOrSkip($this->base . '/plain.txt', $this->base . '/inner.txt');
+        HostFs::symlinkOrSkip($outside . '/never-existed', $this->base . '/dangling.txt');
 
         $this->assertTrue(SafeDelete::deletable($this->base . '/plain.txt', $this->base));
         $this->assertTrue(SafeDelete::deletable($this->base . '/inner.txt', $this->base), 'a link that stays inside is ours');
@@ -88,7 +88,7 @@ final class SafeDeleteSweepHardeningTest extends TestCase
         // A planted LINK wearing the marker name proves nothing: carries()
         // wants a plain file there.
         unlink($this->base . '/' . SafeDelete::SENTINEL);
-        symlink('/etc/hostname', $this->base . '/' . SafeDelete::SENTINEL);
+        HostFs::symlinkOrSkip('/etc/hostname', $this->base . '/' . SafeDelete::SENTINEL);
         $this->assertFalse(SafeDelete::carriesSentinel($this->base . '/'));
     }
 
@@ -99,8 +99,8 @@ final class SafeDeleteSweepHardeningTest extends TestCase
         file_put_contents($outside, 'export sweep must not reach me');
         file_put_contents($this->base . '/old-export.md', 'gone soon');
         touch($this->base . '/old-export.md', $stale);
-        symlink($outside, $this->base . '/escape-export.md');
-        symlink($this->base . '/never-exists', $this->base . '/dangling-export.md');
+        HostFs::symlinkOrSkip($outside, $this->base . '/escape-export.md');
+        HostFs::symlinkOrSkip($this->base . '/never-exists', $this->base . '/dangling-export.md');
         // (no touch() on links: it FOLLOWS, updating or even creating the
         // target — the sweep skips them by is_link long before age is asked)
 
@@ -142,7 +142,7 @@ final class SafeDeleteSweepHardeningTest extends TestCase
         mkdir($victimDir, 0o700, true);
         $victim = $victimDir . '/subagents-kept.txt';
         file_put_contents($victim, 'outside the sweep root');
-        symlink($victim, $home . '/subagents/gone-escape/escape.txt');
+        HostFs::symlinkOrSkip($victim, $home . '/subagents/gone-escape/escape.txt');
         touch($home . '/subagents/gone-escape', $old);
 
         $removed = AgentManager::pruneSessionArtifacts(static fn (): bool => false, $home);
@@ -172,7 +172,7 @@ final class SafeDeleteSweepHardeningTest extends TestCase
         mkdir($outsideDir, 0o700, true);
         $victim = $outsideDir . '/media-victim.png';
         file_put_contents($victim, 'do not touch');
-        symlink($victim, $this->base . '/sess-escape/escape.png');
+        HostFs::symlinkOrSkip($victim, $this->base . '/sess-escape/escape.png');
         touch($this->base . '/sess-escape', $old);
 
         $removed = MediaStore::sweepExpiredDirs(1, time(), $this->base);
@@ -197,7 +197,7 @@ final class SafeDeleteSweepHardeningTest extends TestCase
         $victim = $this->base . '/ipc-victim.txt';
         file_put_contents($victim, 'outside');
         $escapeName = ToolIpcFiles::RUNTIME_PREFIX . 'escape';
-        symlink($victim, $this->base . '/' . $escapeName);
+        HostFs::symlinkOrSkip($victim, $this->base . '/' . $escapeName);
 
         $removed = ToolIpcFiles::sweep($this->base, 1);
 

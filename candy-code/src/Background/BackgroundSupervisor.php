@@ -928,7 +928,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
 
         $proc = proc_open(
             $cmd,
-            [['file', '/dev/null', 'r'], ['file', $logPath, 'a'], ['file', $logPath, 'a']],
+            [['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'r'], ['file', $logPath, 'a'], ['file', $logPath, 'a']],
             $pipes
         );
 
@@ -3026,7 +3026,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             return $observed === $startTime;
         }
 
-        return function_exists('posix_kill') ? posix_kill($owner['pid'], 0) : $observed !== null;
+        return function_exists('posix_kill') ? posix_kill($owner['pid'], 0) : ($observed !== null || Daemonize::windowsProcessAlive($owner['pid']));
     }
 
     /** The agent a record names, or a stand-in when it cannot be rebuilt. */
@@ -3103,11 +3103,11 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         }
 
         // A build without ext-posix has no signal-0 probe; procfs is then the
-        // only witness, and the stat read above already answered it. With
-        // neither, nothing on this host can show the pid alive, which is the
-        // same footing the signal rungs of stopSession() stand on when they refuse to signal.
+        // only witness, and the stat read above already answered it. Windows
+        // has neither, and reading every pid as dead settled live sessions as
+        // Completed there, so the kernel is asked through Kernel32 instead.
         if (!\function_exists('posix_kill')) {
-            return $stat !== null;
+            return $stat !== null || Daemonize::windowsProcessAlive($pid);
         }
 
         // Send signal 0 — checks if process exists without sending any signal

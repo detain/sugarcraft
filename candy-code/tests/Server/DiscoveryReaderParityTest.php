@@ -12,6 +12,7 @@ use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\ServeProtocol\Auth\TokenFile;
 use SugarCraft\ServeProtocol\Discovery\DiscoveryRecordReader;
 use SugarCraft\ServeProtocol\Discovery\StateDirReader;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The read-only halves of the serve state (PL-1b, section 4.12): the state
@@ -94,7 +95,7 @@ final class DiscoveryReaderParityTest extends TestCase
         $record->write($state);
         $target = $state->path . '/target.json';
         \rename($state->discoveryPath(), $target);
-        \symlink($target, $state->discoveryPath());
+        HostFs::symlinkOrSkip($target, $state->discoveryPath());
 
         $expected = self::outcome(static fn (): ?array => self::legacyDiscoveryRaw($state->discoveryPath()));
         self::assertSame(['value' => null], $expected, 'the original refuses a symbolic link');
@@ -137,7 +138,7 @@ final class DiscoveryReaderParityTest extends TestCase
         $linked = $this->dir('token-linked', 0o700);
         $target = $this->root . '/token-target';
         \file_put_contents($target, "{$hex}\n");
-        \symlink($target, $linked . '/token');
+        HostFs::symlinkOrSkip($target, $linked . '/token');
         self::assertSame(
             ['value' => null],
             self::outcome(static fn (): ?string => self::legacyTokenFromFile($linked)),
@@ -165,6 +166,7 @@ final class DiscoveryReaderParityTest extends TestCase
         if (\function_exists('posix_geteuid') && \posix_geteuid() === 0) {
             self::markTestSkipped('root reads an unreadable file, so the refusal cannot be provoked');
         }
+        HostFs::requireModeBits();
         $dir = $this->dir('token-unreadable', 0o700);
         \file_put_contents($dir . '/token', \str_repeat('ef', 32) . "\n");
         \chmod($dir . '/token', 0o000);
@@ -279,7 +281,7 @@ final class DiscoveryReaderParityTest extends TestCase
     private function symlink(string $target, string $name): string
     {
         $path = $this->root . '/' . $name;
-        \symlink($target, $path);
+        HostFs::symlinkOrSkip($target, $path);
 
         return $path;
     }

@@ -3705,7 +3705,7 @@ final class StderrEmitterCensusTest extends TestCase
         $out = [];
 
         /** @var \SplFileInfo $file */
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src')) as $file) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $out[ltrim(str_replace($root, '', $file->getPathname()), '/')] = $file->getPathname();
             }
@@ -4781,7 +4781,7 @@ final class StderrEmitterCensusTest extends TestCase
         $out = [];
 
         /** @var \SplFileInfo $file */
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/tests')) as $file) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/tests', \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if (!$file->isFile() || $file->getExtension() !== 'php') {
                 continue;
             }

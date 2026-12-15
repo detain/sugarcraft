@@ -16,6 +16,8 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Server\Preflight;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\ServerConfigException;
+use SugarCraft\Code\Support\OpenSslConfig;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * `candy-code serve`'s argv and configuration (Appendix O §4.7, §8.3, §8.4):
@@ -371,14 +373,18 @@ final class ServeArgsTest extends TestCase
     {
         [$cert, $key] = $this->writeServeArgsTlsPair();
 
-        \chmod($key, 0o644);
-        try {
-            self::config(['serve', '--tls-cert', $cert, '--tls-key', $key]);
-            self::fail('a group-readable private key was accepted');
-        } catch (ServerConfigException $e) {
-            self::assertStringContainsString('readable by group or world', $e->getMessage());
+        // The loose-key leg needs stored mode bits; Windows modes are synthetic.
+        // The certificate legs below hold on every host.
+        if (\SugarCraft\Core\Util\FileMode::enforced()) {
+            \chmod($key, 0o644);
+            try {
+                self::config(['serve', '--tls-cert', $cert, '--tls-key', $key]);
+                self::fail('a group-readable private key was accepted');
+            } catch (ServerConfigException $e) {
+                self::assertStringContainsString('readable by group or world', $e->getMessage());
+            }
+            \chmod($key, 0o600);
         }
-        \chmod($key, 0o600);
 
         $junk = $this->tlsDir . '/junk.pem';
         \file_put_contents($junk, 'not a certificate at all');
@@ -470,13 +476,13 @@ final class ServeArgsTest extends TestCase
 
         // HOME points at the scratch dir so defaultStateDir() resolves in the
         // child no matter what the runner's environment happens to carry.
-        \exec(\sprintf(
+        \exec(HostProc::sh(\sprintf(
             'HOME=%s timeout -s KILL 20 %s %s 2>%s >/dev/null',
             \escapeshellarg($dir),
             \escapeshellarg(\PHP_BINARY),
             \escapeshellarg($script),
             \escapeshellarg($errFile),
-        ));
+        )));
         $stderr = \is_file($errFile) ? (string) \file_get_contents($errFile) : '';
         @\unlink($script);
         @\unlink($errFile);
@@ -510,12 +516,12 @@ final class ServeArgsTest extends TestCase
     private function writeServeArgsTlsPair(string $prefix = ''): array
     {
         $dir = $this->tlsScratchDir();
-        $private = \openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]);
+        $private = \openssl_pkey_new(OpenSslConfig::options(['private_key_bits' => 2048, 'private_key_type' => \OPENSSL_KEYTYPE_RSA]));
         self::assertNotFalse($private, 'openssl_pkey_new');
-        \openssl_pkey_export($private, $keyPem);
-        $csr = \openssl_csr_new(['CN' => '127.0.0.1'], $private);
+        \openssl_pkey_export($private, $keyPem, null, OpenSslConfig::options());
+        $csr = \openssl_csr_new(['CN' => '127.0.0.1'], $private, OpenSslConfig::options());
         self::assertNotFalse($csr, 'openssl_csr_new');
-        $signed = \openssl_csr_sign($csr, null, $private, 30);
+        $signed = \openssl_csr_sign($csr, null, $private, 30, OpenSslConfig::options());
         self::assertNotFalse($signed, 'openssl_csr_sign');
         \openssl_x509_export($signed, $certPem);
 

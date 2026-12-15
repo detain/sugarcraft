@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Server\Listener;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 
 /**
@@ -58,7 +59,7 @@ final class ForkFdHygieneTest extends TestCase
 
     public function testTheChildClosesOnlyRegisteredDescriptorsAndEmptiesTheRegistry(): void
     {
-        $pair = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
         $listener = Listener::bind('tcp://127.0.0.1:0', Loop::get());
 
@@ -133,7 +134,7 @@ final class ForkFdHygieneTest extends TestCase
     {
         $listener = Listener::bind('tcp://127.0.0.1:0', Loop::get());
         $port = (int) $listener->port();
-        $ready = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        $ready = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         self::assertIsArray($ready);
 
         $pid = $this->forkTracked();

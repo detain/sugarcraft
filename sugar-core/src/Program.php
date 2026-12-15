@@ -2150,6 +2150,16 @@ final class Program
     }
 
     /**
+     * Reads the run flag through a call. readInput() can dispatch a quit that
+     * clears it, and a direct property read after the guard above would be
+     * narrowed to the earlier value by static analysis.
+     */
+    private function stillRunning(): bool
+    {
+        return $this->running;
+    }
+
+    /**
      * One Windows console poll: queued keys into the model, then a size
      * check, immediately after a buffer-size record and every 16th poll
      * otherwise (a ConPTY host does not always queue one).
@@ -2160,7 +2170,7 @@ final class Program
             return;
         }
         $this->readInput($this->input);
-        if (!$this->running || $this->consoleInput === null || $this->options->windowSize !== null) {
+        if (!$this->stillRunning() || $this->consoleInput === null || $this->options->windowSize !== null) {
             return;
         }
         $resized = $this->consoleInput->takeResized();

@@ -62,7 +62,7 @@ final class DoctorSandboxProbeTest extends TestCase
         $this->restoreHomeSandbox();
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tmpDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tmpDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($entries as $entry) {
@@ -143,7 +143,13 @@ final class DoctorSandboxProbeTest extends TestCase
         // Nothing configured: OK when the jail cannot start here, WARN when it
         // can (the nudge). Either way the row names the setting, never FAIL.
         $this->assertContains($row['status'], ['OK', 'WARN'], $row['detail']);
-        $this->assertStringStartsWith('bashSandbox is off; bwrap', $row['detail']);
+        if (!\in_array(\PHP_OS_FAMILY, ['Linux', 'Darwin'], true)) {
+            // No jail exists on this family, so the live row never probes one:
+            // it stays at the vocabulary verdict and names the host instead.
+            $this->assertSame('bashSandbox is off; bubblewrap is Linux-only and this host is ' . \PHP_OS_FAMILY, $row['detail']);
+        } else {
+            $this->assertStringStartsWith('bashSandbox is off; bwrap', $row['detail']);
+        }
         $this->assertStringNotContainsString('cli.doctor.', $row['detail'], 'a raw key means a typo slipped past the catalogue');
     }
 

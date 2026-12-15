@@ -11,6 +11,7 @@ use SugarCraft\Code\LSP\LspConnectionInterface;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\LspTool;
 
@@ -568,7 +569,7 @@ final class LspToolTest extends TestCase
         ]);
 
         $this->assertSame(
-            ['definitions', 'file://' . $this->file, 1, 9],
+            ['definitions', self::uri($this->file), 1, 9],
             $connection->asked[0],
         );
     }
@@ -590,7 +591,7 @@ final class LspToolTest extends TestCase
 
     public function testAnAnswerIsEncodedWithItsOperationAndTheLspMethodItCameFrom(): void
     {
-        $hit = ['uri' => 'file://' . $this->file, 'range' => ['start' => ['line' => 1, 'character' => 9]]];
+        $hit = ['uri' => self::uri($this->file), 'range' => ['start' => ['line' => 1, 'character' => 9]]];
         $client = $this->clientFor(new SpyLspConnection(references: [$hit]));
 
         $result = (new LspTool($client, $this->root))->execute([
@@ -624,7 +625,7 @@ final class LspToolTest extends TestCase
     {
         $connection = new SpyLspConnection();
         $client = $this->clientFor($connection);
-        $client->handlePublishDiagnostics('file://' . $this->file, [['message' => 'undefined variable $x']]);
+        $client->handlePublishDiagnostics(self::uri($this->file), [['message' => 'undefined variable $x']]);
 
         $result = (new LspTool($client, $this->root))->execute([
             'operation' => 'diagnostics',
@@ -646,7 +647,7 @@ final class LspToolTest extends TestCase
     {
         $hits = [];
         for ($i = 0; $i < 400; ++$i) {
-            $hits[] = ['uri' => 'file://' . $this->file, 'line' => $i];
+            $hits[] = ['uri' => self::uri($this->file), 'line' => $i];
         }
         $client = $this->clientFor(new SpyLspConnection(references: $hits));
 
@@ -703,7 +704,7 @@ final class LspToolTest extends TestCase
      */
     public function testOnlyTheDisconnectedAnswerCarriesTheTextMatchWarning(): void
     {
-        $hit = ['uri' => 'file://' . $this->file, 'line' => 1];
+        $hit = ['uri' => self::uri($this->file), 'line' => 1];
 
         $connected = (new LspTool($this->clientFor(new SpyLspConnection(references: [$hit])), $this->root))
             ->execute(['operation' => 'references', 'path' => 'sub/Target.php', 'line' => 1]);
@@ -896,7 +897,10 @@ final class LspToolTest extends TestCase
 
         $uri = $connection->asked[0][1];
 
-        $this->assertSame($absolute, rawurldecode(substr($uri, 7)), 'the decoder must get the path back');
+        // RFC 8089 decoding: a drive path arrives as file:///C:/x, so the slash
+        // before the drive letter is not part of it.
+        $decoded = (string) preg_replace('#^/(?=[A-Za-z]:/)#', '', rawurldecode(substr($uri, 7)));
+        $this->assertSame(HostFs::slashed($absolute), HostFs::slashed($decoded), 'the decoder must get the path back');
         $this->assertStringContainsString('Web%2BFetch.php', $uri, 'the + must be escaped, not passed raw');
         $this->assertStringNotContainsString('%2F', $uri, 'separators must stay separators');
     }
@@ -948,8 +952,8 @@ final class LspToolTest extends TestCase
 
         $this->assertSame(
             [
-                ['references', 'file://' . $this->file, 1, 9],
-                ['references', 'file://' . $this->file, 2, 9],
+                ['references', self::uri($this->file), 1, 9],
+                ['references', self::uri($this->file), 2, 9],
             ],
             $connection->asked,
         );
@@ -1090,7 +1094,7 @@ final class LspToolTest extends TestCase
         $this->assertStringNotContainsString('none was delivered', $otherOperation->content());
 
         $client = $this->clientFor();
-        $client->handlePublishDiagnostics('file://' . $this->file, [['message' => 'unused variable $x']]);
+        $client->handlePublishDiagnostics(self::uri($this->file), [['message' => 'unused variable $x']]);
         $pushed = (new LspTool($client, $this->root))->execute([
             'operation' => 'diagnostics',
             'path' => 'sub/Target.php',
@@ -1139,5 +1143,17 @@ final class LspToolTest extends TestCase
     private function clientFor(?SpyLspConnection $connection = null): LspClient
     {
         return new LspClient($connection ?? new SpyLspConnection(), new ArrayLspCache());
+    }
+
+    /**
+     * The wire URI for a fixture path, spelled out here rather than taken from
+     * LspClient::uriFor() so the assertions check the encoder: `file:///C:/a/b`
+     * for a Windows drive path (RFC 8089), `file:///a/b` elsewhere.
+     */
+    private static function uri(string $path): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\'
+            ? 'file:///' . \strtr($path, '\\', '/')
+            : 'file://' . $path;
     }
 }

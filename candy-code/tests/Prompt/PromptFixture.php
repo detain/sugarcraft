@@ -266,11 +266,18 @@ final class PromptFixture
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {
-            $item->isDir() && !$item->isLink() ? rmdir($item->getPathname()) : unlink($item->getPathname());
+            if ($item->isDir() && !$item->isLink()) {
+                rmdir($item->getPathname());
+                continue;
+            }
+            if (!$item->isLink()) {
+                chmod($item->getPathname(), 0o666); // git's read-only objects refuse unlink on Windows
+            }
+            unlink($item->getPathname());
         }
         rmdir($this->root);
     }

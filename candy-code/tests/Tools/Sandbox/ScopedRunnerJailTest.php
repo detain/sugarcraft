@@ -16,6 +16,9 @@ use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Hooks\ScriptHook;
 use SugarCraft\Code\Lint\LintRunner;
 use SugarCraft\Code\Lint\TestRunner;
+use SugarCraft\Code\Support\PosixShellQuote;
+use SugarCraft\Code\Support\ShellInvocation;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\Sandbox\Bubblewrap;
 use SugarCraft\Code\Tools\Sandbox\SandboxFactory;
 use SugarCraft\Code\Tools\Sandbox\SandboxScope;
@@ -59,12 +62,18 @@ final class ScopedRunnerJailTest extends TestCase
 
     public function testInScopeRunnerLinesCarryTheJailAndOutOfScopeStaysByteIdentical(): void
     {
+        if (\PHP_OS_FAMILY === 'Windows') {
+            // Bubblewrap::probe() refuses every non-Linux host before the fake
+            // binary is spawned, so the scoped legs can only answer the
+            // refusal, which testRefusedJailDeniesTheHook... pins already.
+            self::markTestSkipped('bubblewrap is Linux-only, so no scoped runner line can carry the jail on this Windows host');
+        }
         [$root, $file] = $this->jailRunFixture();
         $plain = LintRunner::new()->withCommands(['php' => '/bin/true'])->lint($file, $root);
         // Out of scope: the executed line is EXACTLY what C-TOOL-4.d
         // shipped before any jail existed — the wrap is an opt-in leg.
         self::assertNotNull($plain);
-        self::assertSame('/bin/true ' . escapeshellarg('sample.php'), $plain->command);
+        self::assertSame('/bin/true ' . PosixShellQuote::quote('sample.php'), $plain->command);
 
         $scoped = LintRunner::new()->withCommands(['php' => '/bin/true'])
             ->withSandbox(Bubblewrap::new('/bin/echo'))
@@ -74,12 +83,12 @@ final class ScopedRunnerJailTest extends TestCase
         // line, so the prefix is what a mutation must not be able to drop.
         self::assertStringStartsWith(escapeshellarg('/bin/echo'), $scoped->command);
         self::assertStringContainsString(escapeshellarg('--chdir'), $scoped->command);
-        self::assertStringEndsWith(' /bin/true ' . escapeshellarg('sample.php'), $scoped->command);
+        self::assertStringEndsWith(' /bin/true ' . PosixShellQuote::quote('sample.php'), $scoped->command);
         self::assertSame(0, $scoped->exitCode, '/bin/echo accepts the jail flags and exits 0');
 
         $formatPlain = FormatRunner::new()->withCommands(['php' => '/bin/true'])->format($file, $root);
         self::assertNotNull($formatPlain);
-        self::assertSame('/bin/true ' . escapeshellarg('sample.php'), $formatPlain->command);
+        self::assertSame('/bin/true ' . PosixShellQuote::quote('sample.php'), $formatPlain->command);
         $formatScoped = FormatRunner::new()->withCommands(['php' => '/bin/true'])
             ->withSandbox(Bubblewrap::new('/bin/echo'))
             ->format($file, $root);
@@ -145,8 +154,10 @@ final class ScopedRunnerJailTest extends TestCase
             }
         }
         self::assertTrue($found, 'the staged payload tempnam must ride a --ro-bind-try pair — a jail-private /tmp would otherwise HIDE it');
-        // Out of jail: the spawn spec is the command, byte-identical.
-        self::assertSame('cat { }', $this->spawnShapeOf(new ScriptHook(
+        // Out of jail: the spawn spec is the command, byte-identical (on
+        // Windows, the same command as the bash.exe -c argv ScriptHook hands
+        // every unjailed hook there).
+        self::assertSame(\PHP_OS_FAMILY === 'Windows' ? ShellInvocation::argv('cat { }') : 'cat { }', $this->spawnShapeOf(new ScriptHook(
             name: 'unjail',
             event: \SugarCraft\Code\Hooks\HookEvent::PreToolUse,
             matcher: chr(42),
@@ -169,7 +180,7 @@ final class ScopedRunnerJailTest extends TestCase
         $spec = $this->spawnShapeOf($hook, $root, []);
         $at = array_search('--chdir', $spec, true);
         self::assertIsInt($at, 'the jail must pin the working directory');
-        self::assertSame($root, $spec[$at + 1], 'the hook cwd IS the jail --chdir');
+        self::assertSame(HostFs::slashed($root), HostFs::slashed($spec[$at + 1]), 'the hook cwd IS the jail --chdir');
         self::assertSame('--', $spec[$at + 2], 'the chdir lands before the argv separator');
     }
 
@@ -236,7 +247,7 @@ final class ScopedRunnerJailTest extends TestCase
         $runner = LintRunner::new()->withCommands(['php' => '/bin/true'])->withSandbox(null);
         $report = $runner->lint($file, $root);
         self::assertNotNull($report);
-        self::assertSame('/bin/true ' . escapeshellarg('sample.php'), $report->command);
+        self::assertSame('/bin/true ' . PosixShellQuote::quote('sample.php'), $report->command);
 
         // HookManager captures the pair per script row and ONLY script rows.
         $manager = new HookManager(new HookRegistry());

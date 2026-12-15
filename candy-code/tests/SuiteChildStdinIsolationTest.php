@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * A child this suite spawns must not block on the RUNNER's descriptor 0.
@@ -197,7 +198,7 @@ final class SuiteChildStdinIsolationTest extends TestCase
         // live resource" — and `false` is also what `is_resource()` returns
         // when handed something that was never a stream at all. So the probe
         // is shown answering both ways on handles whose state is known.
-        $pair = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, 0);
         self::assertIsArray($pair);
         self::assertTrue(is_resource($pair[0]), 'is_resource() cannot see a LIVE stream, so neither polarity below means anything');
         fclose($pair[0]);

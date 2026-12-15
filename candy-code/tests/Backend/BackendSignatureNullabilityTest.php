@@ -1080,8 +1080,15 @@ final class BackendSignatureNullabilityTest extends TestCase
         $class = 'NullabilityProbe' . bin2hex(random_bytes(6));
         $implicit = 'callable $a = ' . 'null';
         $explicit = '?' . 'callable $b = ' . 'null';
-        eval("final class {$class} { public function implicit({$implicit}): void {} "
-            . "public function explicit({$explicit}): void {} }");
+        // PHP 8.4 reports the implicit spelling as deprecated while compiling it;
+        // that notice is the point of the fixture, not a defect of the test.
+        set_error_handler(static fn (int $errno): bool => $errno === \E_DEPRECATED);
+        try {
+            eval("final class {$class} { public function implicit({$implicit}): void {} "
+                . "public function explicit({$explicit}): void {} }");
+        } finally {
+            restore_error_handler();
+        }
 
         $seen = [];
         foreach (['implicit', 'explicit'] as $method) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Support;
 
 use SugarCraft\Core\Util\LegacyPaths; // @rename-keep
+use SugarCraft\Core\Util\WindowsPath;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Tools\Concerns\CapturesProcessOutput;
 
@@ -204,7 +205,12 @@ final class ProjectRoot
         // part of the path.
         $out = $captured['stdout'];
         $out = str_ends_with($out, "\n") ? substr($out, 0, -1) : $out;
-        if ($out === '' || !str_starts_with($out, '/')) {
+        // Git for Windows answers `F:/dev/repo`: absolute there, though it
+        // does not start with `/`, and refusing it left every subdirectory
+        // launch on Windows without its repository's root.
+        $absolute = str_starts_with($out, '/')
+            || (\DIRECTORY_SEPARATOR === '\\' && WindowsPath::isAbsolute($out));
+        if ($out === '' || !$absolute) {
             return null;
         }
 

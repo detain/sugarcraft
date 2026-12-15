@@ -11,6 +11,8 @@ use SugarCraft\Code\Providers\ClaudeCodeProvider;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\ProviderException;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Audit 15a A12: the `claude-code` streaming path — the only one Runtime uses,
@@ -38,6 +40,13 @@ final class ClaudeCodeStreamJsonTest extends TestCase
 
     private string|false $savedPath = false;
 
+    /**
+     * The program name the provider spawns: the bare default, found on PATH. On
+     * Windows a bare name resolves only to an .exe or an npm node shim, and this
+     * PHP fake is neither, so there it is named by its .bat shim's full path.
+     */
+    private string $fakeBin = 'claude';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -46,13 +55,14 @@ final class ClaudeCodeStreamJsonTest extends TestCase
         mkdir($this->dir, 0o700, true);
 
         $this->savedPath = getenv('PATH');
-        putenv('PATH=' . $this->dir . ($this->savedPath !== false ? ':' . $this->savedPath : ''));
+        putenv('PATH=' . HostProc::prependPath($this->dir, $this->savedPath));
         putenv('FAKE_CLAUDE_LOG=' . $this->dir);
         putenv('FAKE_CLAUDE_MODE');
 
         $script = $this->dir . '/claude';
         file_put_contents($script, '#!' . PHP_BINARY . "\n" . self::FAKE_CLAUDE);
         chmod($script, 0o755);
+        $this->fakeBin = HostProc::windows() ? HostProc::spawnable($script) : 'claude';
     }
 
     protected function tearDown(): void
@@ -164,7 +174,7 @@ final class ClaudeCodeStreamJsonTest extends TestCase
         $file = $argv[$flag + 1];
 
         $this->assertSame($system, (string) file_get_contents($this->dir . '/system.txt'));
-        $this->assertSame('0600', (string) file_get_contents($this->dir . '/system-perms.txt'));
+        HostFs::assertReportedModeBits('0600', (string) file_get_contents($this->dir . '/system-perms.txt'));
         $this->assertFileDoesNotExist($file, 'the spill file must be removed once the child has exited');
     }
 
@@ -295,9 +305,10 @@ final class ClaudeCodeStreamJsonTest extends TestCase
 
     private function provider(): ClaudeCodeProvider
     {
-        // A BARE name, resolved through PATH exactly as the default
+        // A BARE name on POSIX, resolved through PATH exactly as the default
         // `claude` is — the fake shadows any real CLI for this test only.
-        return new ClaudeCodeProvider(new ClaudeCodeInvocation(claudePath: 'claude', configDir: $this->dir));
+        // (Windows names the fake's shim; see $fakeBin.)
+        return new ClaudeCodeProvider(new ClaudeCodeInvocation(claudePath: $this->fakeBin, configDir: $this->dir));
     }
 
     private function request(string $prompt, ?string $systemPrompt = 'system'): CompleteRequest
@@ -324,7 +335,7 @@ final class ClaudeCodeStreamJsonTest extends TestCase
      */
     private const FAKE_CLAUDE = <<<'PHP'
         <?php
-        pcntl_alarm(15);
+        if (function_exists('pcntl_alarm')) { pcntl_alarm(15); }
         $log = (string) getenv('FAKE_CLAUDE_LOG');
         $mode = (string) getenv('FAKE_CLAUDE_MODE');
         $argv = array_slice($_SERVER['argv'], 1);

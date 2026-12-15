@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Cli;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -12,6 +13,7 @@ use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookInterface;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * THE TRUST GATE MAY NOT BE GRANTABLE BY THE THING IT GATES.
@@ -196,6 +198,7 @@ final class BootstrapTrustGateSelfGrantTest extends TestCase
      */
     public function testAWorldWritablePolicyFileRefusesToStart(): void
     {
+        HostFs::requireModeBits();
         $this->writeUserConfig(['trustedProjectHooks' => []]);
         chmod($this->home . '/.candy-code/config.json', 0666);
         clearstatcache();
@@ -209,6 +212,7 @@ final class BootstrapTrustGateSelfGrantTest extends TestCase
     /** Same question one level up: a directory anyone can write is a file anyone can replace. */
     public function testAWorldWritablePolicyDirectoryRefusesToStart(): void
     {
+        HostFs::requireModeBits();
         $this->writeUserConfig(['trustedProjectHooks' => []]);
         chmod($this->home . '/.candy-code', 0777);
         clearstatcache();
@@ -285,14 +289,14 @@ final class BootstrapTrustGateSelfGrantTest extends TestCase
             $statement,
         ));
 
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'env -u HOME -u USERPROFILE TMPDIR=%s timeout -s KILL 20 %s -d %s %s >%s 2>&1',
             escapeshellarg($tmpDir),
             escapeshellarg(PHP_BINARY),
             escapeshellarg('disable_functions=posix_getpwuid,posix_geteuid'),
             escapeshellarg($script),
             escapeshellarg($outFile),
-        ));
+        )));
 
         return is_file($outFile) ? (string) file_get_contents($outFile) : '';
     }
@@ -349,7 +353,7 @@ final class BootstrapTrustGateSelfGrantTest extends TestCase
         }
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

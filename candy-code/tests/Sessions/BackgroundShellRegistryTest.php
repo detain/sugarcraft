@@ -12,6 +12,7 @@ use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * SHL-1: the background shell table — spawn, settle, cursor tail, the stop
@@ -146,7 +147,7 @@ final class BackgroundShellRegistryTest extends TestCase
         $this->waitFor($registry, static fn (BackgroundShellRegistry $r): bool => ($r->status($id)['state'] ?? '') === 'finished');
 
         $directory = $registry->directoryPath();
-        self::assertSame(0o700, fileperms($directory) & 0o777, 'the session directory is group- and world-locked');
+        HostFs::assertModeBits(0o700, $directory, 'the session directory is group- and world-locked');
         foreach (['.out', '.err', '.exit'] as $suffix) {
             self::assertSame(
                 BackgroundShellRegistry::FILE_MODE,

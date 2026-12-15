@@ -18,6 +18,7 @@ use SugarCraft\Code\Memory\CompactionJournal;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.4-1: every model-written compaction summary is appended to a
@@ -71,7 +72,7 @@ final class CompactionJournalTest extends TestCase
         $this->assertSame(['asked: the router', 'asked: the cache'], $entries[0]['records']);
         $this->assertSame("## Goal\nship it", $entries[0]['state']);
         $this->assertMatchesRegularExpression('/\A\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\z/', $entries[0]['at']);
-        $this->assertSame(0o600, fileperms($journal->path()) & 0o777, 'owner-only, like the rest of the memory directory');
+        HostFs::assertModeBits(0o600, $journal->path(), 'owner-only, like the rest of the memory directory');
     }
 
     public function testItIsAppendOnlyAndFiltersByTagAndLimit(): void

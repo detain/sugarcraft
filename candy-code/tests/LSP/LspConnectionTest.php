@@ -302,7 +302,7 @@ while (true) {
     $result = $method === 'initialize'
         ? ['capabilities' => []]
         : ($method === 'textDocument/hover' ? [] : null);
-    $resp = ['jsonrpc' => '2.0', 'id' => (string) $req['id']];
+    $resp = ['jsonrpc' => '2.0', 'id' => (string) ($req['id'] ?? '')];
     if ($result !== null) $resp['result'] = $result;
     $json = json_encode($resp);
     fwrite(STDOUT, "Content-Length: " . strlen($json) . "\r\n\r\n" . $json);
@@ -524,7 +524,9 @@ PHP;
         $process = $processProp->getValue($conn);
 
         // Kill the server process with SIGKILL.
-        proc_terminate($process, SIGKILL);
+        // pcntl is absent on Windows, and proc_terminate() ignores the
+        // signal number there anyway.
+        proc_terminate($process, \defined('SIGKILL') ? \SIGKILL : 9);
 
         // The next request should return an I/O error since the process died.
         $defs = $conn->definitions('file:///test.php', 0, 0);

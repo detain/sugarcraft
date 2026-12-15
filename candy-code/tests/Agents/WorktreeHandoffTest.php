@@ -70,7 +70,8 @@ final class WorktreeHandoffTest extends TestCase
             putenv($key);
         }
 
-        $this->sandbox = '/tmp/wf-a5-handoff-' . posix_getuid() . '-' . bin2hex(random_bytes(4));
+        $this->sandbox = (\PHP_OS_FAMILY === 'Windows' ? sys_get_temp_dir() . '/wf-a5-handoff-' . getmypid() : '/tmp/wf-a5-handoff-' . posix_getuid())
+            . '-' . bin2hex(random_bytes(4));
         if (!mkdir($this->sandbox, 0700, true)) {
             self::fail('could not create the hand-off sandbox');
         }

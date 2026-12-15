@@ -157,7 +157,7 @@ final class SessionStore
             umask($previousUmask);
         }
 
-        if (is_file($dbPath)) {
+        if (is_file($dbPath) && \SugarCraft\Core\Util\FileMode::enforced()) { // Windows chmod only clears read-only: a grant, never a tighten
             @chmod($dbPath, 0600);
         }
     }

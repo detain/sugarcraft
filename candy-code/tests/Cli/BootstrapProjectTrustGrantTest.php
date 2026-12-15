@@ -14,6 +14,7 @@ use SugarCraft\Code\Config\Trust\TrustTarget;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpTrustPins;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 
 /**
@@ -140,7 +141,7 @@ final class BootstrapProjectTrustGrantTest extends TestCase
 
         self::assertSame(['granted' => true, 'persisted' => true, 'error' => null], $report);
         $config = json_decode((string) file_get_contents($this->home . '/.candy-code/config.json'), true);
-        self::assertSame(['theme' => 'kept', 'trustedProjectHooks' => [$this->root]], $config);
+        self::assertSame(HostFs::slashed(['theme' => 'kept', 'trustedProjectHooks' => [$this->root]]), HostFs::slashed($config));
 
         self::assertContains(
             TrustTarget::Hooks,
@@ -157,9 +158,9 @@ final class BootstrapProjectTrustGrantTest extends TestCase
 
         self::assertSame(['granted' => true, 'persisted' => true, 'error' => null], $report);
         $config = json_decode((string) file_get_contents($this->home . '/.candy-code/config.json'), true);
-        self::assertContains($this->root, (array) $config['trustedProjectMcp']);
+        self::assertContains(HostFs::slashed($this->root), HostFs::slashed((array) $config['trustedProjectMcp']));
         self::assertNotNull(
-            McpTrustPins::load($this->home . '/.candy-code/' . McpTrustPins::FILENAME)->forRoot($this->root),
+            McpTrustPins::load($this->home . '/.candy-code/' . McpTrustPins::FILENAME)->forRoot((string) realpath($this->root)),
             'the door that grants MCP is the door that records its fingerprints',
         );
     }
@@ -210,6 +211,8 @@ final class BootstrapProjectTrustGrantTest extends TestCase
      */
     public function testAnUnwritableConfigIsReportedThroughTheDoorNotThrownPastIt(): void
     {
+        // A 0555 directory seals nothing where mode bits are synthetic.
+        HostFs::requireModeBits();
         $this->declareEverything();
         chmod($this->home . '/.candy-code', 0o555);
 

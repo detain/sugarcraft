@@ -273,7 +273,7 @@ final class HomeDirectory
             return null;
         }
 
-        if ($real === '/') {
+        if ($real === '/' || (\DIRECTORY_SEPARATOR === '\\' && preg_match('#^[A-Za-z]:[\\\\/]?$#', $real) === 1)) {
             return null;
         }
 

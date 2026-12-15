@@ -359,6 +359,13 @@ $sandbox = $realTempDir . '/sc_suite_tmp_' . (function_exists('posix_geteuid') ?
 ToolIpcFiles::sweepOnce($sandbox);
 
 putenv('TMPDIR=' . $sandbox);
+// Windows PHP resolves its temp directory from TMP, then TEMP, and never
+// reads TMPDIR: the same export, spelled for that host, so the children this
+// suite spawns land in the sandbox there too.
+if (\DIRECTORY_SEPARATOR === '\\') {
+    putenv('TMP=' . $sandbox);
+    putenv('TEMP=' . $sandbox);
+}
 
 /*
  * ISS-125: ...and HOME gets the same treatment the temp directory already had.

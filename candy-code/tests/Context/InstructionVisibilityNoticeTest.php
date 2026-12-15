@@ -14,6 +14,7 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 
@@ -96,7 +97,7 @@ final class InstructionVisibilityNoticeTest extends TestCase
         ini_set('error_log', $this->errorLog === false ? '' : $this->errorLog);
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->sandbox, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->sandbox, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {
@@ -161,7 +162,7 @@ final class InstructionVisibilityNoticeTest extends TestCase
 
         $notices = RuntimeNoticeSink::drain();
         self::assertCount(1, $notices, 'exactly one row: the refusal, not a load-and-refusal pair');
-        self::assertStringStartsWith('Instruction file src/CLAUDE.md was left out', $notices[0]);
+        self::assertStringStartsWith(HostFs::slashed('Instruction file src/CLAUDE.md was left out'), HostFs::slashed($notices[0]));
     }
 
     public function testAnEditToARootInstructionFileSaysItUpdatedOnceThenSilence(): void
@@ -418,6 +419,9 @@ final class InstructionVisibilityNoticeTest extends TestCase
      */
     public function testTwoFreshDetectionsOfOneFingerprintSayTheRowOnce(): void
     {
+        // chmod 0 is the unreadable driver; with synthetic mode bits it only
+        // sets the read-only attribute and the file stays readable.
+        HostFs::requireModeBits();
         $tracker = InstructionDiffTracker::capture($this->trackerFixture());
 
         chmod($this->claude, 0o644);

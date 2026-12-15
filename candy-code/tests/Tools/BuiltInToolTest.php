@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Tools\BuiltIn\Read;
@@ -117,7 +118,7 @@ final class BuiltInToolTest extends TestCase
         $cwd = (string) getcwd();
         try {
             chdir('/');
-            $this->assertSame($root, trim($rooted->execute(['command' => 'pwd', 'description' => 'Print cwd'])->content()));
+            $this->assertSame(HostFs::slashed($root), HostFs::slashed(trim($rooted->execute(['command' => 'pwd', 'description' => 'Print cwd'])->content())));
         } finally {
             chdir($cwd);
         }

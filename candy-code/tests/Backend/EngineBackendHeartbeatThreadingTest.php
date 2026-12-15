@@ -13,6 +13,7 @@ use SugarCraft\Code\Providers\EmbeddingsRequest;
 use SugarCraft\Code\Providers\EmbeddingsResponse;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 
 /**
@@ -210,7 +211,7 @@ final class EngineBackendHeartbeatThreadingTest extends TestCase
             $this::markTestSkipped('this seam is only real across a fork; without pcntl there is no socket to read');
         }
 
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $sockets = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
         $this::assertIsArray($sockets, 'fixture: the socket pair must build on a host that passed the fork gate');
         [$parentSocket, $childSocket] = $sockets;
 

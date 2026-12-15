@@ -193,7 +193,7 @@ final class NonBlockingVocabularyTest extends TestCase
         $child = proc_open('cat', $spec, $pipes);
         self::assertIsResource($child, 'could not spawn the child whose stdin is the pipe under test');
 
-        $socketPair = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $socketPair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, 0);
         $file = fopen('/dev/null', 'r');
         self::assertIsResource($file);
 
@@ -858,7 +858,7 @@ final class NonBlockingVocabularyTest extends TestCase
 
         foreach (self::SCOPE as $entry) {
             /** @var \SplFileInfo $info */
-            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $entry)) as $info) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/' . $entry, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $info) {
                 if ($info->isFile() && $info->getExtension() === 'php') {
                     $found[substr($info->getPathname(), \strlen($root) + 1)] = $info->getPathname();
                 }

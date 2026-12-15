@@ -9,6 +9,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\ProviderKeyStore;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-TUI-5.d: the persist half of `candy-code login` as its own door.
@@ -141,6 +142,7 @@ final class ProviderKeyStoreTest extends TestCase
 
     public function testRefusesAnUnreadableConfigInLocaleWithoutAWarning(): void
     {
+        HostFs::requireModeBits();
         if (\function_exists('posix_geteuid') && \posix_geteuid() === 0) {
             self::markTestSkipped('root reads a mode-0000 file; the unreadable branch cannot be reached.');
         }
@@ -178,7 +180,7 @@ final class ProviderKeyStoreTest extends TestCase
         $dir = $this->root . '/frozen';
         mkdir($dir, 0700, true);
         $path = $dir . '/config.json';
-        symlink($dir . '/gone-target.json', $path);
+        HostFs::symlinkOrSkip($dir . '/gone-target.json', $path);
         Bootstrap::useConfigPath($path);
 
         $verdict = ProviderKeyStore::store('openai', 'sk-never-stored');

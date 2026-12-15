@@ -40,7 +40,7 @@ final class ContextMentionsTest extends TestCase
             putenv('PATH=' . $this->savedPath);
         }
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($it as $file) {

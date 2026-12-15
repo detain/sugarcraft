@@ -19,6 +19,7 @@ use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 4.10-1: a regular stage runs EVERY task it lists, in order.
@@ -336,7 +337,7 @@ final class MultiTaskStageTest extends TestCase
         $outside = $this->tempDir . '/outside';
         mkdir($outside, 0755, true);
         file_put_contents($outside . '/secret.txt', 'two');
-        symlink($outside, $envRoot . '/etclink');
+        HostFs::symlinkOrSkip($outside, $envRoot . '/etclink');
 
         $star = chr(42);
         $this->yaml('fanout', "name: fanout\n"

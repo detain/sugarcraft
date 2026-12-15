@@ -1192,7 +1192,7 @@ final class ArgvParser
      */
     private static function looksLikePath(string $s): bool
     {
-        return $s !== '' && ($s[0] === '/' || $s[0] === '.' || \strpos($s, '/') !== false);
+        return $s !== '' && ($s[0] === '/' || $s[0] === '.' || \strpos($s, '/') !== false || (\DIRECTORY_SEPARATOR === '\\' && (\strpos($s, '\\') !== false || \SugarCraft\Core\Util\WindowsPath::isAbsolute($s))));
     }
 
     /**

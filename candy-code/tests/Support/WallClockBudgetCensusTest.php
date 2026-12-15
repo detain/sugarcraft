@@ -69,7 +69,7 @@ final class WallClockBudgetCensusTest extends TestCase
     private function hits(): \Generator
     {
         $root = dirname(__DIR__);
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS)) as $file) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if ($file->getExtension() !== 'php' || $file->getPathname() === __FILE__) {
                 continue;
             }

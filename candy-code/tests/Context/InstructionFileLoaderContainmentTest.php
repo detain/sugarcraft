@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Context;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Tests\Support\FramedOnTouchTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The checkout boundary on {@see InstructionFileLoader}'s reads.
@@ -118,7 +119,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
 
     public function testLoadRootRefusesARootFileSymlinkedOutsideTheCheckout(): void
     {
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/CLAUDE.md');
 
         $documents = (new InstructionFileLoader($this->repoRoot))->loadRoot();
 
@@ -131,7 +132,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
     public function testLoadRootRefusesAgentsMdOutsideWhileKeepingTheRealClaudeMd(): void
     {
         file_put_contents($this->repoRoot . '/CLAUDE.md', '# real conventions');
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/AGENTS.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/AGENTS.md');
 
         $documents = (new InstructionFileLoader($this->repoRoot))->loadRoot();
 
@@ -155,7 +156,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
     {
         mkdir($this->repoRoot . '/docs');
         file_put_contents($this->repoRoot . '/docs/conventions.md', '# vendored in-repo');
-        symlink($this->repoRoot . '/docs/conventions.md', $this->repoRoot . '/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->repoRoot . '/docs/conventions.md', $this->repoRoot . '/CLAUDE.md');
 
         $this->assertSame(['# vendored in-repo'], (new InstructionFileLoader($this->repoRoot))->loadRoot());
     }
@@ -195,7 +196,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
         mkdir($this->repoRoot . '/docs');
         file_put_contents($this->repoRoot . '/docs/inside.md', '# chosen from outside');
         unlink($this->sandbox . '/CLAUDE.md');
-        symlink($this->repoRoot . '/docs/inside.md', $this->sandbox . '/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->repoRoot . '/docs/inside.md', $this->sandbox . '/CLAUDE.md');
 
         $this->assertNull(
             (new InstructionFileLoader($this->repoRoot))->loadForPath($this->outside . '/anything.php'),
@@ -217,7 +218,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
      */
     public function testLoadForPathRefusesANestedFileSymlinkedOutsideTheCheckout(): void
     {
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/src/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/src/CLAUDE.md');
 
         $result = (new InstructionFileLoader($this->repoRoot))
             ->loadForPath($this->repoRoot . '/src/Component.php');
@@ -228,7 +229,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
     public function testLoadForPathSkipsARefusedCandidateAndKeepsWalkingUp(): void
     {
         mkdir($this->repoRoot . '/src/deep');
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/src/deep/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/src/deep/CLAUDE.md');
         file_put_contents($this->repoRoot . '/src/CLAUDE.md', '# src conventions');
 
         $result = (new InstructionFileLoader($this->repoRoot))
@@ -247,8 +248,8 @@ final class InstructionFileLoaderContainmentTest extends TestCase
         file_put_contents($this->repoRoot . '/src/CLAUDE.md', '# src conventions');
 
         $this->assertSame(
-            self::framedOnTouch($this->repoRoot . '/src/CLAUDE.md', '# src conventions'),
-            (new InstructionFileLoader($this->repoRoot))->loadForPath($this->repoRoot . '/src/Component.php'),
+            HostFs::slashed(self::framedOnTouch($this->repoRoot . '/src/CLAUDE.md', '# src conventions')),
+            HostFs::slashed((new InstructionFileLoader($this->repoRoot))->loadForPath($this->repoRoot . '/src/Component.php')),
         );
     }
 
@@ -262,7 +263,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
      */
     public function testLoadForPathDoesNotClimbAboveACheckoutSpelledThroughASymlink(): void
     {
-        symlink($this->repoRoot, $this->sandbox . '/link-repo');
+        HostFs::symlinkOrSkip($this->repoRoot, $this->sandbox . '/link-repo');
 
         $result = (new InstructionFileLoader($this->sandbox . '/link-repo'))
             ->loadForPath($this->sandbox . '/link-repo/src/Component.php');
@@ -289,8 +290,8 @@ final class InstructionFileLoaderContainmentTest extends TestCase
         mkdir($this->repoRoot . '/docs');
         file_put_contents($this->repoRoot . '/docs/inside.md', '# chosen from above the checkout');
         unlink($this->sandbox . '/CLAUDE.md');
-        symlink($this->repoRoot . '/docs/inside.md', $this->sandbox . '/CLAUDE.md');
-        symlink($this->repoRoot, $this->sandbox . '/link-repo');
+        HostFs::symlinkOrSkip($this->repoRoot . '/docs/inside.md', $this->sandbox . '/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->repoRoot, $this->sandbox . '/link-repo');
 
         $this->assertNull(
             (new InstructionFileLoader($this->sandbox . '/link-repo'))
@@ -330,7 +331,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
 
     public function testLoadForcedStillRefusesAMatchResolvingOutsideTheCheckout(): void
     {
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/vendored.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/vendored.md');
 
         $loader = new InstructionFileLoader($this->repoRoot, ['*.md']);
 
@@ -389,7 +390,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
     {
         mkdir($this->repoRoot . '/a/b/nested', 0o777, true);
         file_put_contents($this->repoRoot . '/a/CLAUDE.md', '# A-GOVERNS');
-        symlink($this->repoRoot . '/a/b/nested', $this->repoRoot . '/spelled');
+        HostFs::symlinkOrSkip($this->repoRoot . '/a/b/nested', $this->repoRoot . '/spelled');
 
         $this->assertSame(
             self::framedOnTouch($this->repoRoot . '/a/CLAUDE.md', '# A-GOVERNS'),
@@ -436,7 +437,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
      */
     public function testARefusedRootFileIsRecordedRatherThanOnlySkipped(): void
     {
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/CLAUDE.md');
 
         $loader = new InstructionFileLoader($this->repoRoot);
         $this->assertSame([], $loader->loadRoot());
@@ -449,7 +450,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
 
     public function testARefusedNestedCandidateIsRecorded(): void
     {
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/src/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/src/CLAUDE.md');
 
         $loader = new InstructionFileLoader($this->repoRoot);
         $loader->loadForPath($this->repoRoot . '/src/Component.php');
@@ -459,7 +460,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
 
     public function testARefusedForcedMatchIsRecorded(): void
     {
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/vendored.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/vendored.md');
 
         $loader = new InstructionFileLoader($this->repoRoot, ['*.md']);
         $loader->loadForced();
@@ -485,8 +486,8 @@ final class InstructionFileLoaderContainmentTest extends TestCase
      */
     public function testRefusalsFromDifferentReadPathsAccumulate(): void
     {
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/CLAUDE.md');
-        symlink($this->outside . '/secret.txt', $this->repoRoot . '/src/AGENTS.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->outside . '/secret.txt', $this->repoRoot . '/src/AGENTS.md');
 
         $loader = new InstructionFileLoader($this->repoRoot);
         $loader->loadRoot();
@@ -534,7 +535,7 @@ final class InstructionFileLoaderContainmentTest extends TestCase
         file_put_contents($this->repoRoot . '/docs/conventions.md', "# vendored\n@./detail.md\n");
         file_put_contents($this->repoRoot . '/docs/detail.md', 'DOCS-SIDE-DETAIL');
         file_put_contents($this->repoRoot . '/detail.md', 'ROOT-SIDE-DETAIL');
-        symlink($this->repoRoot . '/docs/conventions.md', $this->repoRoot . '/CLAUDE.md');
+        HostFs::symlinkOrSkip($this->repoRoot . '/docs/conventions.md', $this->repoRoot . '/CLAUDE.md');
 
         $documents = (new InstructionFileLoader($this->repoRoot))->loadRoot();
 

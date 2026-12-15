@@ -54,7 +54,7 @@ final class PerPartGrantTest extends TestCase
     {
         $memo = SessionPermissionMemo::new();
         foreach ($asked as $command) {
-            $memo = $memo->withGrant('Bash', ['command' => str_replace('{root}', $this->root, $command)], $this->root);
+            $memo = $memo->withGrant('Bash', ['command' => str_replace('{root}', \strtr($this->root, '\\', '/'), $command)], $this->root);
         }
 
         return $memo;
@@ -69,7 +69,7 @@ final class PerPartGrantTest extends TestCase
 
     private function decide(PermissionGate $gate, string $command): PermissionDecision
     {
-        return $gate->evaluate(new ToolCall('Bash', ['command' => str_replace('{root}', $this->root, $command)]), $this->root);
+        return $gate->evaluate(new ToolCall('Bash', ['command' => str_replace('{root}', \strtr($this->root, '\\', '/'), $command)]), $this->root);
     }
 
     public function testAlwaysOnAPipeCoversALaterLineOfAnotherShape(): void
@@ -81,7 +81,7 @@ final class PerPartGrantTest extends TestCase
         $gate = $this->gate($memo);
         foreach (['cd {root} && npm test | tail -5', 'npm test', 'npm test -- --filter x', 'npm test && git status', 'cd sub && npm test || tail x.log'] as $later) {
             self::assertSame(PermissionDecision::Allow, $this->decide($gate, $later), $later);
-            self::assertTrue($memo->allows('Bash', ['command' => str_replace('{root}', $this->root, $later)], $this->root), $later);
+            self::assertTrue($memo->allows('Bash', ['command' => str_replace('{root}', \strtr($this->root, '\\', '/'), $later)], $this->root), $later);
         }
         foreach (['npm install', 'npm test && rm -rf build', 'npm test | sh', 'npm test; ls', "npm test\nls", 'npm test > out.txt', 'npm test $(id)'] as $later) {
             self::assertSame(PermissionDecision::Ask, $this->decide($gate, $later), $later);
@@ -96,7 +96,7 @@ final class PerPartGrantTest extends TestCase
 
         self::assertSame(
             'Bash(ls *), Bash(head *), Bash(echo *), Bash(git log *), Bash(npm run build *)',
-            SessionPermissionMemo::scopeOf('Bash', ['command' => str_replace('{root}', $this->root, $asked)], $this->root),
+            SessionPermissionMemo::scopeOf('Bash', ['command' => str_replace('{root}', \strtr($this->root, '\\', '/'), $asked)], $this->root),
         );
         self::assertSame(
             PermissionDecision::Allow,
@@ -220,7 +220,7 @@ final class PerPartGrantTest extends TestCase
             'for f in a b; do if vendor/bin/phpunit "$f"; then echo ok; else echo "$f"; fi; done',
         ] as $later) {
             self::assertSame(PermissionDecision::Allow, $this->decide($gate, $later), $later);
-            self::assertTrue($memo->allows('Bash', ['command' => str_replace('{root}', $this->root, $later)], $this->root), $later);
+            self::assertTrue($memo->allows('Bash', ['command' => str_replace('{root}', \strtr($this->root, '\\', '/'), $later)], $this->root), $later);
         }
         foreach ([
             'for f in a; do vendor/bin/phpunit "$f"; rm -rf "$f"; done',

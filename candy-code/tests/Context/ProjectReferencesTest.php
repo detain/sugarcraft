@@ -13,6 +13,7 @@ use SugarCraft\Code\Context\EnvironmentBlock;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Context\RulePathNudge;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Glob;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
 use SugarCraft\Code\Tools\BuiltIn\Ls;
@@ -259,7 +260,7 @@ final class ProjectReferencesTest extends TestCase
 
         $roots = LaunchContext::referenceReadRoots($this->session);
 
-        self::assertSame([$this->reference, $this->plain], $roots, 'survivors only, deduped, in order');
+        self::assertSame(HostFs::slashed([$this->reference, $this->plain]), HostFs::slashed($roots), 'survivors only, deduped, in order');
 
         $rows = implode("\n", LaunchNotices::rows());
         self::assertStringContainsString('not a directory', $rows, 'the missing entry announced');
@@ -272,7 +273,7 @@ final class ProjectReferencesTest extends TestCase
     {
         Bootstrap::writeUserConfig(['references' => ['../ref-plain']]);
 
-        self::assertSame([$this->plain], LaunchContext::referenceReadRoots($this->session));
+        self::assertSame(HostFs::slashed([$this->plain]), HostFs::slashed(LaunchContext::referenceReadRoots($this->session)));
     }
 
     public function testTheKeyIsUserTierOnlyBySchemaAndLayer(): void
@@ -303,7 +304,7 @@ final class ProjectReferencesTest extends TestCase
         $render = $block->render();
         self::assertStringContainsString('Project references', $render);
         self::assertStringContainsString('lib-x', $render);
-        self::assertStringContainsString($this->reference, $render);
+        self::assertStringContainsString(HostFs::slashed($this->reference), HostFs::slashed($render));
         self::assertStringContainsString('repo map:', $render);
         self::assertStringContainsString('Packages in this workspace', $render, 'the capped summary rode in');
         self::assertSame($render, $block->render(), 'two renders of the same block are byte-identical');
@@ -324,7 +325,7 @@ final class ProjectReferencesTest extends TestCase
         // Relative entries advertise the same resolved place the feed reads.
         $relativeBlock = (new EnvironmentBlock($this->session, 'gpt-4o'))
             ->withSettings(['references' => ['../ref-plain']]);
-        self::assertStringContainsString($this->plain, $relativeBlock->render());
+        self::assertStringContainsString(HostFs::slashed($this->plain), HostFs::slashed($relativeBlock->render()));
         self::assertStringNotContainsString('repo map:', $relativeBlock->render(), 'a directory with no composer maps renders no summary line');
     }
 
@@ -355,7 +356,7 @@ final class ProjectReferencesTest extends TestCase
             ['path' => 'inner', 'name' => 'inside-me'],
             ['path' => $this->reference, 'name' => 'Lib X'],
         ]]);
-        self::assertSame([$this->reference], LaunchContext::referenceReadRoots($this->session), 'the feed keeps its root unchanged and the launch proceeds');
+        self::assertSame(HostFs::slashed([$this->reference]), HostFs::slashed(LaunchContext::referenceReadRoots($this->session)), 'the feed keeps its root unchanged and the launch proceeds');
         self::assertStringContainsString('sits inside the session workspace', implode("\n", LaunchNotices::rows()), 'the refusal is loud there, silent here — and both agree on the set');
     }
 

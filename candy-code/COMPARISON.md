@@ -2256,7 +2256,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>SES-16</b> Session locking (two clients on one session)</summary>
 
-- **candy-code** ✅ — Read-only window refuses prompts and mutating commands, `/branch` forks out. `candy-code session delete` refuses a session another window holds. — _Evidence:_ `src/Session/SessionLock.php:22-150`; `src/Cli/Subcommands.php:1274-1290`; `README.md:924-940`
+- **candy-code** ✅ — Read-only window refuses prompts and mutating commands, `/branch` forks out. `candy-code session delete` refuses a session another window holds. — _Evidence:_ `src/Session/SessionLock.php:22-158`; `src/Cli/Subcommands.php:1274-1290`; `README.md:924-940`
 - **candy-code-web** ✅ — First valid permission answer wins; e2e "two tabs on one session". — _Evidence:_ `candy-code/src/Protocol/SessionFeed.php:61,222`; `e2e/multi-client.spec.ts:3`
 - **Claude Code 2.1.311** ✅ — Typed reply is saved and sent when the session next starts. — _Evidence:_ cc:agent-view#opening-a-session-says-the-conversation-is-already-open
 - **OpenCode 1.19.4** 🟡 — A prompt sent while busy is persisted and the running loop picks it up as the new latest user message. Clients see the same state over SSE. There is no lease or ownership. — _Evidence:_ OC/session/prompt.ts:1082-1130
@@ -2745,7 +2745,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>CMD-03</b> Arguments ($ARGUMENTS, $1, ...)</summary>
 
-- **candy-code** ✅ — An expansion that comes out empty is refused rather than sent as an empty turn. — _Evidence:_ `src/Commands/CommandSpec.php:116,522`; `src/Chat.php:11180-11190`
+- **candy-code** ✅ — An expansion that comes out empty is refused rather than sent as an empty turn. — _Evidence:_ `src/Commands/CommandSpec.php:117,523`; `src/Chat.php:11180-11190`
 - **candy-code-web** ✅ — —
 - **Claude Code 2.1.311** ✅ — `argument-hint` shown in autocomplete. — _Evidence:_ cc:skills#available-string-substitutions
 - **OpenCode 1.19.4** ✅ — `hints` extracts `$N` / `$ARGUMENTS` for display. — _Evidence:_ OC/command/index.ts:36-44; OC/session/prompt.ts:1390-1391; DOCS/commands (Arguments)
@@ -2765,7 +2765,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>CMD-05</b> Shell interpolation in commands (!`cmd`)</summary>
 
-- **candy-code** ✅ — Expansion is forked off the UI thread. An untrusted project form is replaced by a notice. A spent budget refuses later forms without consulting the gate. — _Evidence:_ `src/Commands/CommandSpec.php:143,155,522-600`; `src/Chat.php:11158`
+- **candy-code** ✅ — Expansion is forked off the UI thread. An untrusted project form is replaced by a notice. A spent budget refuses later forms without consulting the gate. — _Evidence:_ `src/Commands/CommandSpec.php:144,156,523-601`; `src/Chat.php:11158`
 - **candy-code-web** ✅ — — — _Evidence:_ `candy-code/src/Host/SessionHost.php:645-659`
 - **Claude Code 2.1.311** ✅ — Never prompt: checked against permission rules (deny aborts; non-allow aborts outside auto mode); failure aborts the whole invocation; `disableSkillShellExecution`; not run for claude.ai-synced skills locally. — _Evidence:_ cc:skills#inject-dynamic-context
 - **OpenCode 1.19.4** ✅ — `bashRegex = /!\`([^\`]+)\`/g`; commands run before the prompt is sent. — _Evidence:_ OC/session/prompt.ts:1395-1407,1592
@@ -2775,7 +2775,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>CMD-06</b> File references in commands (@file)</summary>
 
-- **candy-code** ✅ — Resolved by tier. `@file` mentions in the expansion are NOT re-read as user mentions. — _Evidence:_ `src/Commands/CommandSpec.php:879`; `src/Chat.php:11160-11175`
+- **candy-code** ✅ — Resolved by tier. `@file` mentions in the expansion are NOT re-read as user mentions. — _Evidence:_ `src/Commands/CommandSpec.php:887`; `src/Chat.php:11160-11175`
 - **candy-code-web** 🟡 — —
 - **Claude Code 2.1.311** ✅ — Synced skills get them as literal text; `CLAUDE_CODE_DISABLE_FILE_MENTIONS` sends paths instead (v2.1.299). — _Evidence:_ cc:skills#how-claude-code-handles-the-body-of-a-synced-skill; CL v2.1.299
 - **OpenCode 1.19.4** ✅ — `resolvePromptParts(template)` turns @refs into file parts, deduped against user-attached files. — _Evidence:_ OC/session/prompt.ts:1431-1437; DOCS/commands (File references)
@@ -2785,7 +2785,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>CMD-07</b> Autocomplete popup for /</summary>
 
-- **candy-code** ✅ — slashCommandRows()` merges built-in specs with the file map (a file row wins its name); file rows carry `[user]`/`[project]` tier and `[claude]`/`[opencode]`/`[bundle]` source badges. Skills are not listed. — _Evidence:_ `src/Chat.php:16153-16166`; `src/Renderer.php:6024-6025`; `src/Commands/CommandSpec.php:443-448
+- **candy-code** ✅ — slashCommandRows()` merges built-in specs with the file map (a file row wins its name); file rows carry `[user]`/`[project]` tier and `[claude]`/`[opencode]`/`[bundle]` source badges. Skills are not listed. — _Evidence:_ `src/Chat.php:16153-16166`; `src/Renderer.php:6024-6025`; `src/Commands/CommandSpec.php:444-449
 - **candy-code-web** ✅ — — — _Evidence:_ `src-web/components/Composer.vue:34-43,60-72`
 - **Claude Code 2.1.311** ✅ — Ghost-text completion with `+N` count outside fullscreen; plugin skills match by bare name. — _Evidence:_ cc:commands#how-the-command-menu-matches-what-you-type; cc:interactive-mode#complete-a-command-mid-prompt
 - **OpenCode 1.19.4** ✅ — fuzzysort over display names and descriptions; tab completes; aliases shown. — _Evidence:_ TUI/component/prompt/autocomplete.tsx:92,448-510; TUI/keymap.tsx:272-286
@@ -3308,7 +3308,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 <details><summary><b>TL-04</b> Multi-edit / batch edit</summary>
 
 - **candy-code** ✅ — Each entry in `edits` applies to the text the previous ones produced. One failure writes nothing, and the error says which edit failed and how the line numbers shifted. ApplyPatch covers the multi-file case. — _Evidence:_ `src/Tools/BuiltIn/Edit.php:134-146,173,318-346,438-469`
-- **candy-code-web** ✅ — Served sessions build the same tool roster as the TUI, so Edit's all-or-nothing `edits` list and ApplyPatch both run; `tool.finished` carries the result diff (DiffView + stats) and the Edit permission card mints one diff per `edits` pair client-side, falling back to raw JSON. — _Evidence:_ `candy-code/src/Cli/LaunchContext.php:2010-2022` (served `backendFor` → `tools()`); `candy-code/src/Tools/BuiltIn/Edit.php:137-146`; `candy-code/src/Host/TranscriptProjector.php:279`; `candy-code-web/src-web/lib/lineDiff.ts:36-52`; `candy-code-web/src-web/components/ToolCard.vue:21,81`
+- **candy-code-web** ✅ — Served sessions build the same tool roster as the TUI, so Edit's all-or-nothing `edits` list and ApplyPatch both run; `tool.finished` carries the result diff (DiffView + stats) and the Edit permission card mints one diff per `edits` pair client-side, falling back to raw JSON. — _Evidence:_ `candy-code/src/Cli/LaunchContext.php:2012-2024` (served `backendFor` → `tools()`); `candy-code/src/Tools/BuiltIn/Edit.php:137-146`; `candy-code/src/Host/TranscriptProjector.php:279`; `candy-code-web/src-web/lib/lineDiff.ts:36-52`; `candy-code-web/src-web/components/ToolCard.vue:21,81`
 - **Claude Code 2.1.311** ❌ — MultiEdit doesn't appear in tools reference or hooks inputs. — _Evidence:_ cc:tools-reference
 - **OpenCode 1.19.4** ❌ — The registry built-ins have no multiedit or batch. The config key is schema-only. — _Evidence:_ OC/tool/registry.ts:209-249; CORE/v1/config/config.ts:172
 - **OpenCode 2.1.4** ❌ — No multiedit/batch edit tool. `experimental.batch_tool` is listed among the accepted-but-unsupported V1 experimental fields. — _Evidence:_ anomalyco/opencode@v2.1.4:services/www/src/docs/content/migrate-v1.mdx L476
@@ -3337,7 +3337,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>TL-07</b> Grep (ripgrep)</summary>
 
-- **candy-code** ✅ — rg` runs when present at boot (with `--hidden --no-ignore --binary --with-filename`, the tool's own IgnoreRules post-filter deciding visibility), GNU `grep -rn` otherwise; the schema states the active dialect. Option injection is closed and .env/key files are never opened; 60 s wall clock (`grepTimeout`) and an output bound. No case-insensitive, context-line, count or files-only modes. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Grep.php:50,72,238-260,281-283,391,945-960`; `candy-code/src/Cli/LaunchContext.php:2018
+- **candy-code** ✅ — rg` runs when present at boot (with `--hidden --no-ignore --binary --with-filename`, the tool's own IgnoreRules post-filter deciding visibility), GNU `grep -rn` otherwise; the schema states the active dialect. Option injection is closed and .env/key files are never opened; 60 s wall clock (`grepTimeout`) and an output bound. No case-insensitive, context-line, count or files-only modes. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Grep.php:51,73,239-261,282-284,392,948-963`; `candy-code/src/Cli/LaunchContext.php:2020
 - **candy-code-web** ✅ — —
 - **Claude Code 2.1.311** 🟡 — Same restore rules as Glob; modes files_with_matches/content/count, glob/type filters, multiline; respects .gitignore. — _Evidence:_ cc:tools-reference#grep-tool-behavior
 - **OpenCode 1.19.4** ✅ — — — _Evidence:_ OC/tool/grep.ts; DOCS/tools (grep)
@@ -3348,7 +3348,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 <details><summary><b>TL-08</b> List directory</summary>
 
 - **candy-code** ✅ — Ls` (Read class, ParallelSafe) lists one directory name-sorted with `/`-marked directories over `StreamingDirectoryLister`; dotfiles and .gitignore'd entries are hidden unless `include_hidden`, the list caps at 1000 with a PARTIAL marker, and paths are jailed like Glob. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Ls.php:61-62,73,145,231-259,321
-- **candy-code-web** ✅ — Ls` is catalog-built with no launch condition, and served sessions take their tools from the same `LaunchContext::tools()` → `ToolCatalog::build()` chain as the TUI, so the model has it in every served turn; the browser shows it as a generic tool card. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Ls.php:61,102-104`; `candy-code/src/Cli/LaunchContext.php:1681,2010-2022
+- **candy-code-web** ✅ — Ls` is catalog-built with no launch condition, and served sessions take their tools from the same `LaunchContext::tools()` → `ToolCatalog::build()` chain as the TUI, so the model has it in every served turn; the browser shows it as a generic tool card. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Ls.php:61,102-104`; `candy-code/src/Cli/LaunchContext.php:1681,2012-2024
 - **Claude Code 2.1.311** ❌ — — — _Evidence:_ cc:tools-reference#read-tool-behavior
 - **OpenCode 1.19.4** 🟡 — The `list` permission is still documented and still in explore's allow list. — _Evidence:_ OC/tool/registry.ts:228-249; OC/tool/read.txt; DOCS/agents (permission table)
 - **OpenCode 2.1.4** 🟡 — The `list` permission is still documented and still in explore's allow list. — _Evidence:_ OC/tool/registry.ts:228-249; OC/tool/read.txt; DOCS/agents (permission table)
@@ -3357,7 +3357,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>TL-09</b> Bash / shell</summary>
 
-- **candy-code** ✅ — Command is `bash -c escapeshellarg(cd-guard + command)`, run as `setsid -w /bin/sh -c ...`. stdout is returned; stderr is appended only on non-zero exit, otherwise replaced by a marker. `interactive: true` gives the program a private pty. An optional bubblewrap wrapper applies. The description tells the model a `cd` does not persist and steers it to Read/Grep/Glob. A `<git_commits>` guidance block (with attribution trailers) is added to the prompt. Timeout bounds rebind per turn. — _Evidence:_ `src/Tools/BuiltIn/Bash.php:45,191-233,297-349,402-511,520-545`; `src/Support/ProcessContainment.php:81-131,207-217,266-276`
+- **candy-code** ✅ — Command is `bash -c PosixShellQuote::quote(cd-guard + command)`, run as `setsid -w /bin/sh -c ...`. stdout is returned; stderr is appended only on non-zero exit, otherwise replaced by a marker. `interactive: true` gives the program a private pty. An optional bubblewrap wrapper applies. The description tells the model a `cd` does not persist and steers it to Read/Grep/Glob. A `<git_commits>` guidance block (with attribution trailers) is added to the prompt. Timeout bounds rebind per turn. — _Evidence:_ `src/Tools/BuiltIn/Bash.php:45,191-233,297-349,402-511,520-545`; `src/Support/ProcessContainment.php:81-131,207-217,266-276`
 - **candy-code-web** ✅ — Bash binds the turn's `tool.progress` emitter and sends a frame-capped tail of its output while it runs; the server relays it as a non-durable session event and ToolCard paints it as a "live tail" `<pre>` until `tool.finished` replaces the card. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Bash.php:51,117-119,530-534`; `candy-code/src/Host/TranscriptProjector.php:421`; `candy-code-web/src-web/protocol/generated.ts:1764,1856`; `candy-code-web/src-web/stores/reducer.ts:509-514`; `candy-code-web/src-web/components/ToolCard.vue:44,69-74`
 - **Claude Code 2.1.311** ✅ — cwd carries over inside the project; env vars don't; shell aliases/functions snapshotted at start; `CLAUDE_ENV_FILE`. — _Evidence:_ cc:tools-reference#bash-tool-behavior; cc:tools-reference#powershell-tool
 - **OpenCode 1.19.4** ✅ — The description embeds OS, shell, tmp dir and a “# Git and GitHub” policy (commit only when asked, no force-push, use gh). — _Evidence:_ OC/tool/shell/prompt.ts:15-25; OC/tool/shell/shell.txt; OC/tool/shell.ts:378-413
@@ -3620,7 +3620,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>EDT-04</b> Auto-format after edit</summary>
 
-- **candy-code** 🟡 — User-tier `formatCommands` (extension → command) builds a `FormatRunner`; when non-empty, `PostEditFormatHook` registers before the lint hook, hashes bytes before the run, restores on a corrupting result, and records the formatted bytes into `ReadLedger` so they never read as stale. No built-in formatter table. — _Evidence:_ `src/Cli/Bootstrap.php:5834-5848`; `src/Format/FormatRunner.php:35-42,206`; `src/Hooks/BuiltIn/PostEditFormatHook.php:117-120`
+- **candy-code** 🟡 — User-tier `formatCommands` (extension → command) builds a `FormatRunner`; when non-empty, `PostEditFormatHook` registers before the lint hook, hashes bytes before the run, restores on a corrupting result, and records the formatted bytes into `ReadLedger` so they never read as stale. No built-in formatter table. — _Evidence:_ `src/Cli/Bootstrap.php:5834-5848`; `src/Format/FormatRunner.php:36-43,206`; `src/Hooks/BuiltIn/PostEditFormatHook.php:117-120`
 - **candy-code-web** 🟡 — PostToolUse context is folded into the result before `ToolFinished`, which the card prints. — _Evidence:_ `src/Runtime.php:3405-3440`; `candy-code-web/src-web/components/ToolCard.vue:39,81-82`
 - **Claude Code 2.1.311** 🟡 — — — _Evidence:_ cc:hooks-guide#auto-format-code-after-edits
 - **OpenCode 1.19.4** ✅ — prettier, biome, ruff, gofmt, rustfmt, pint (PHP) and others. Custom formatter commands use `$FILE`. — _Evidence:_ DOCS/formatters; OC/format/index.ts:120-140; OC/tool/edit.ts:112,156
@@ -3630,7 +3630,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>EDT-05</b> Lint feedback loop after edit</summary>
 
-- **candy-code** ✅ — PostToolUse for Write/Edit/ApplyPatch via the bounded spawn path, 30 s per lint, never refuses; a quoted `"{file}"` placeholder is unquoted and the path `escapeshellarg`ed, so it is not injectable. — _Evidence:_ `src/Cli/Bootstrap.php:5857-5861`; `src/Lint/LintRunner.php:22-27,65,149-153,215-216`
+- **candy-code** ✅ — PostToolUse for Write/Edit/ApplyPatch via the bounded spawn path, 30 s per lint, never refuses; a quoted `"{file}"` placeholder is unquoted and the path POSIX-quoted (`PosixShellQuote`, also on Windows where Git Bash runs it), so it is not injectable. — _Evidence:_ `src/Cli/Bootstrap.php:5857-5861`; `src/Lint/LintRunner.php:23-28,65,149-153,215-216`
 - **candy-code-web** 🟡 — As EDT-04. — _Evidence:_ `src/Runtime.php:3405-3440`; `candy-code-web/src-web/components/ToolCard.vue:81-82`
 - **Claude Code 2.1.311** 🟡 — — — _Evidence:_ cc:hooks#exit-code-2; cc:plugins/code-intelligence
 - **OpenCode 1.19.4** 🟡 — Docs recommend putting lint commands in AGENTS.md instead. — _Evidence:_ DOCS/lsp (Best Practices)
@@ -3724,7 +3724,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 <details><summary><b>SH-02</b> Persistent shell session (cwd/env persist between calls)</summary>
 
 - **candy-code** ❌ — Every call starts at the root through a cd guard. — _Evidence:_ `src/Tools/BuiltIn/Bash.php:200-202,428`
-- **candy-code-web** ❌ — Served turns run the same Bash tool; there is no persistent shell to inherit. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Bash.php:198,234`; `candy-code/src/Cli/LaunchContext.php:2010-2022`
+- **candy-code-web** ❌ — Served turns run the same Bash tool; there is no persistent shell to inherit. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Bash.php:198,234`; `candy-code/src/Cli/LaunchContext.php:2012-2024`
 - **Claude Code 2.1.311** 🟡 — `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR`; `CLAUDE_ENV_FILE` and SessionStart hooks to persist env; subagents never carry cwd. — _Evidence:_ cc:tools-reference#what-persists-between-commands
 - **OpenCode 1.19.4** ❌ — The description says “Use workdir instead of cd”. — _Evidence:_ OC/tool/shell/prompt.ts:19-23; PLUG/index.ts:270-273
 - **OpenCode 2.1.4** ❌ — The description says “Use workdir instead of cd”. — _Evidence:_ OC/tool/shell/prompt.ts:19-23; PLUG/index.ts:270-273
@@ -3733,7 +3733,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>SH-03</b> Timeouts (default / max)</summary>
 
-- **candy-code** ✅ — bashTimeoutSeconds`/`bashMaxTimeoutSeconds` rebind per turn; the model passes `timeout` per call (clamped to the max). On timeout the group is killed and the output so far returns with a "[timed out after N s …]" marker. Grep has its own 60 s wall clock; LLM calls carry no total timeout. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Bash.php:102-103,407,505,598-607,695-696`; `candy-code/src/Tools/ToolLimits.php:109,112`; `candy-code/src/Tools/BuiltIn/PtyRun.php:60,62`; `candy-code/src/Tools/BuiltIn/Grep.php:50
+- **candy-code** ✅ — bashTimeoutSeconds`/`bashMaxTimeoutSeconds` rebind per turn; the model passes `timeout` per call (clamped to the max). On timeout the group is killed and the output so far returns with a "[timed out after N s …]" marker. Grep has its own 60 s wall clock; LLM calls carry no total timeout. — _Evidence:_ `candy-code/src/Tools/BuiltIn/Bash.php:102-103,407,505,598-607,695-696`; `candy-code/src/Tools/ToolLimits.php:109,112`; `candy-code/src/Tools/BuiltIn/PtyRun.php:60,62`; `candy-code/src/Tools/BuiltIn/Grep.php:51
 - **candy-code-web** 🟡 — —
 - **Claude Code 2.1.311** ✅ — Background commands: unlimited interactively, 30 min/2 h in unattended runs; a command that reaches its timeout (not `sleep`) moves to the background and its result shows the output so far. — _Evidence:_ cc:tools-reference#timeout-and-output-limits; CL v2.1.311
 - **OpenCode 1.19.4** ✅ — On timeout the process is killed and the result says “retry with a larger timeout value”. — _Evidence:_ OC/tool/shell.ts:347,540-565,615-618
@@ -4492,7 +4492,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>UI-N2</b> 🆕 Menu bar (F10-style menus / clickable chrome)</summary>
 
-- **candy-code** ✅ — Menus are built from `CommandRegistry` categories. A row without a palette label gets a derived Title-case label (`CommandRegistry::derivedMenuLabel`). Below ~100 columns the tabs collapse to icons and the menus drop names. — _Evidence:_ `src/Tui/Components/MenuBar.php`; `src/Commands/CommandSpec.php:359-362`; live
+- **candy-code** ✅ — Menus are built from `CommandRegistry` categories. A row without a palette label gets a derived Title-case label (`CommandRegistry::derivedMenuLabel`). Below ~100 columns the tabs collapse to icons and the menus drop names. — _Evidence:_ `src/Tui/Components/MenuBar.php`; `src/Commands/CommandSpec.php:360-363`; live
 - **candy-code-web** ✅ — The top bar has a sessions drawer toggle, approvals button, settings link, theme cycle, notify and sign out. The palette covers sessions, commands, panels and new session. — _Evidence:_ `candy-code-web/src-web/App.vue:77-87`; `candy-code-web/src-web/components/panels/CommandPalette.vue`
 - **Claude Code 2.1.311** ❌ — — — _Evidence:_ cc:interactive-mode; cc:desktop
 - **OpenCode 1.19.4** 🟡 — — — _Evidence:_ APP/desktop-menu.ts

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Diagnostics;
 use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Kind;
@@ -341,6 +342,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testTheWiredTurnBudgetCollapsesAnOverlongBurstIntoHeadPlusOneOverflowRow(): void
     {
+        HostProc::requireUnixDatagramPair();
         RuntimeNoticeSink::arm(true);
 
         $chat = self::dispatchOneTurn(self::ownerChat());
@@ -1028,6 +1030,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testAPumpThatFindsNothingStillRenewsTheOneShotWake(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'no cross-fork transport on this host');
 
         $chat = self::ownerChat();
@@ -1083,6 +1086,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testOnlyAnAppointedChatWithATransportArmsTheWake(): void
     {
+        HostProc::requireUnixDatagramPair();
         $fanOut = static function (object $msg) use (&$fanOut): void {
             if ($msg instanceof BatchMsg) {
                 foreach ($msg->cmds as $child) {
@@ -1144,6 +1148,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testTheOneShotWatcherDisarmsItselfBeforeItNotifies(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'no cross-fork transport on this host');
 
         $loop = Loop::get();
@@ -1195,6 +1200,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
      */
     public function testResetTakesTheReadWatcherBackOffTheLoop(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'no cross-fork transport on this host');
         self::assertFalse(RuntimeNoticeSink::isNotificationArmed());
 
@@ -1275,7 +1281,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
             $pids[] = $pid;
         }
 
-        $inputPair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $inputPair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
         self::assertIsArray($inputPair);
         $output = tmpfile();
         self::assertIsResource($output);
@@ -1343,7 +1349,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
         // W22 / C-MCP-3.c (d827a5f6): both blocks describe the same private
         // replyTo() helper; the `@param` attaches and only the English
         // sentence is dropped. Cheap variant. Retire by joining the two.
-        'tests/MCP/SseMcpServerServerRequestTest.php:355',
+        'tests/MCP/SseMcpServerServerRequestTest.php:356',
     ];
 
     /**
@@ -1412,7 +1418,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
         // `tests/` back out of the roster leaves every assertion here green:
         // the scan of a smaller roster still finds no stacked pair, and the
         // three names above are all still in it.
-        self::assertContains(__FILE__, $files);
+        self::assertContains(\DIRECTORY_SEPARATOR === '\\' ? $root . '/' . \strtr(\substr(__FILE__, \strlen($root) + 1), '\\', '/') : __FILE__, $files);
         // AND FOR THE BINARY, `assertContains` ALONE IS A TAUTOLOGY:
         // phpSourceRoster() appends that path unconditionally rather than
         // discovering it, so the roster would still "contain" it on a checkout
@@ -1714,7 +1720,7 @@ final class RuntimeNoticeSinkDeliveryTest extends TestCase
         foreach (['/src', '/tests'] as $subdir) {
             $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(
                 $root . $subdir,
-                \FilesystemIterator::SKIP_DOTS,
+                \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS,
             ));
             foreach ($walk as $entry) {
                 if ($entry->isFile() && $entry->getExtension() === 'php') {

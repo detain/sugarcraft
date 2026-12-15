@@ -31,7 +31,7 @@ final class FormatAutoTableTest extends TestCase
     protected function tearDown(): void
     {
         foreach (iterator_to_array(new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tableRoot, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tableRoot, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         ), false) as $leaf) {
             /** @var \SplFileInfo $leaf */
             $leaf->isDir() ? @rmdir($leaf->getPathname()) : @unlink($leaf->getPathname());
@@ -109,6 +109,10 @@ final class FormatAutoTableTest extends TestCase
         mkdir($this->tableRoot . '/node_modules/.bin', 0o700, true);
         file_put_contents($this->tableRoot . '/node_modules/.bin/prettier', "#!/bin/sh\nexit 0\n");
         chmod($this->tableRoot . '/node_modules/.bin/prettier', 0o755);
+        if (\PHP_OS_FAMILY === 'Windows') {
+            // npm's Windows install mark beside the sh script (see isPresent()).
+            file_put_contents($this->tableRoot . '/node_modules/.bin/prettier.cmd', "@ECHO off\r\n");
+        }
         $otherRoot = $this->tableRoot . '-other';
         mkdir($otherRoot, 0o700, true);
 
@@ -130,6 +134,9 @@ final class FormatAutoTableTest extends TestCase
         // (`sh` exists wherever PHP's own shell fixtures run) pins the PATH
         // branch answers for real installed names too.
         $this->assertFalse(FormatAutoTable::isPresent('sc-no-such-formatter-here', $this->tableRoot));
-        $this->assertTrue(FormatAutoTable::isPresent('sh', $this->tableRoot));
+        // Windows: Git's `sh.exe` is on PATH only in a Git Bash session, while
+        // `cmd.exe` is on every Windows PATH; both answer through the `.exe`
+        // half of the walk.
+        $this->assertTrue(FormatAutoTable::isPresent(\PHP_OS_FAMILY === 'Windows' ? 'cmd' : 'sh', $this->tableRoot));
     }
 }

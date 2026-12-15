@@ -335,6 +335,7 @@ candy-code/tests/Sessions/BackgroundShellInteractiveTest.php	3.056	12
 candy-code/tests/Attachments/FileMentionsTest.php	3.035	35
 candy-code/tests/Integration/ParallelDeadlineBeatExtensionTest.php	3.028	1
 candy-code/tests/Tools/Script/ScriptRunnerTest.php	2.996	20
+candy-code/tests/Tools/Script/ScriptBridgeLoopbackTest.php	2.700	3
 candy-code/tests/Sessions/BackgroundSupervisorTest.php	2.993	35
 candy-code/tests/Channels/MsTeamsBundleWeldTest.php	2.993	3
 candy-code/tests/Cli/CommandOverrideLaunchNoticeTest.php	2.983	2

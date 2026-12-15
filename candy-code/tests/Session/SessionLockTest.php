@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Session;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionLock;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit SES-3(b): the single-writer lock on one stored session.
@@ -155,7 +156,7 @@ final class SessionLockTest extends TestCase
         clearstatcache(true, $path);
         $stat = stat($path);
         self::assertIsArray($stat);
-        self::assertSame(0o600, $stat['mode'] & 0o777);
+        HostFs::assertReportedModeBits(0o600, $stat['mode'] & 0o777);
     }
 
     /**
@@ -177,7 +178,7 @@ final class SessionLockTest extends TestCase
         clearstatcache(true, $path);
         $stat = stat($path);
         self::assertIsArray($stat);
-        self::assertSame(0o600, $stat['mode'] & 0o777);
+        HostFs::assertReportedModeBits(0o600, $stat['mode'] & 0o777);
         self::assertSame(getmypid(), SessionLock::holderPid($this->dir . '/sessions', 'abc123'));
     }
 }

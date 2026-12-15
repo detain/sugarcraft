@@ -9,6 +9,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\Settings\SessionSettings;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 
 /**
@@ -76,7 +77,7 @@ final class SessionOverlayForkTest extends TestCase
         }
 
         SessionSettings::apply(['maxOutputTokens' => 4096]);
-        $pair = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         self::assertIsArray($pair);
 
         $pid = $this->forkTracked();

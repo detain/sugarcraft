@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Server\Push;
 
 use SugarCraft\Code\Server\StateDir;
+use SugarCraft\Code\Support\OpenSslConfig;
 use SugarCraft\Code\Support\PrivateRetainedDir;
 
 /**
@@ -175,7 +176,7 @@ final class VapidKeys
                 $key = $this->mint();
             }
             $privatePem = null;
-            if (openssl_pkey_export($key, $privatePem) !== true || !is_string($privatePem)) {
+            if (openssl_pkey_export($key, $privatePem, null, OpenSslConfig::options()) !== true || !is_string($privatePem)) {
                 throw new \RuntimeException('the VAPID key pair could not be exported for caching');
             }
             $this->pem = $privatePem;
@@ -190,14 +191,14 @@ final class VapidKeys
     /** @return resource a freshly created pair, stored 0600 before it is returned */
     private function mint()
     {
-        $key = openssl_pkey_new([
+        $key = openssl_pkey_new(OpenSslConfig::options([
             'curve_name' => 'prime256v1',
             'private_key_type' => OPENSSL_KEYTYPE_EC,
-        ]);
+        ]));
         if ($key === false) {
             throw new \RuntimeException('OpenSSL could not create the VAPID P-256 key pair');
         }
-        openssl_pkey_export($key, $pem);
+        openssl_pkey_export($key, $pem, null, OpenSslConfig::options());
         PrivateRetainedDir::write($this->dir(), StateDir::VAPID_KEY_FILE, $pem . "\n", self::LABEL);
 
         return $key;

@@ -24,6 +24,7 @@ use SugarCraft\Code\Providers\VertexProvider;
 use SugarCraft\Code\Support\Keychain;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for ProviderFactory - factory for creating providers from configuration.
@@ -904,10 +905,10 @@ final class ProviderFactoryTest extends TestCase
 
         try {
             if ($layout === 'directory') {
-                symlink($outside, $root . '/.candy-code');
+                HostFs::symlinkOrSkip($outside, $root . '/.candy-code');
             } else {
                 mkdir($root . '/.candy-code', 0o700, true);
-                symlink($outside . '/config.dev.json', $root . '/.candy-code/config.dev.json');
+                HostFs::symlinkOrSkip($outside . '/config.dev.json', $root . '/.candy-code/config.dev.json');
             }
 
             $this->assertFileExists(

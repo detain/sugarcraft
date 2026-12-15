@@ -9,6 +9,7 @@ use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Workflows\WorkflowNotFoundException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The user tier of {@see WorkflowRegistry} is the only directory in this package
@@ -96,7 +97,7 @@ final class WorkflowUserTierContainmentTest extends TestCase
     public function testALinkedUserWorkflowsDirectoryDoesNotGetItsPhpRequired(): void
     {
         $userDir = $this->home . '/.candy-code/workflows';
-        $this->assertTrue(symlink($this->outside, $userDir), 'fixture needs the directory link');
+        HostFs::assertSymlink($this->outside, $userDir, 'fixture needs the directory link');
 
         $registry = $this->registry($userDir);
 
@@ -125,7 +126,7 @@ final class WorkflowUserTierContainmentTest extends TestCase
     {
         $userDir = $this->home . '/.candy-code/workflows';
         mkdir($userDir, 0o700, true);
-        $this->assertTrue(symlink($this->outside . '/entry.php', $userDir . '/entry.php'));
+        HostFs::assertSymlink($this->outside . '/entry.php', $userDir . '/entry.php');
 
         $registry = $this->registry($userDir);
 
@@ -179,7 +180,7 @@ final class WorkflowUserTierContainmentTest extends TestCase
         mkdir($userDir, 0o700, true);
         mkdir($this->home . '/mine', 0o700, true);
         $this->writePayload($this->home . '/mine/inhome.php');
-        $this->assertTrue(symlink($this->home . '/mine/inhome.php', $userDir . '/inhome.php'));
+        HostFs::assertSymlink($this->home . '/mine/inhome.php', $userDir . '/inhome.php');
 
         $registry = $this->registry($userDir);
 
@@ -211,7 +212,7 @@ final class WorkflowUserTierContainmentTest extends TestCase
         // `~/.candy-code -> <outside>`: the LEAF is a real directory inside the
         // link's target, so `<...>/workflows` resolves inside `<...>`.
         rmdir($this->home . '/.candy-code');
-        $this->assertTrue(symlink($elsewhere, $this->home . '/.candy-code'));
+        HostFs::assertSymlink($elsewhere, $this->home . '/.candy-code');
 
         $userDir = $this->home . '/.candy-code/workflows';
 
@@ -244,7 +245,7 @@ final class WorkflowUserTierContainmentTest extends TestCase
     public function testTheUserTierRefusalNamesTheResolvedTargetAndTheAnchorPath(): void
     {
         $userDir = $this->home . '/.candy-code/workflows';
-        $this->assertTrue(symlink($this->outside, $userDir));
+        HostFs::assertSymlink($this->outside, $userDir);
 
         $refusal = (string) $this->registry($userDir)->userTierRefusal();
 
@@ -275,7 +276,7 @@ final class WorkflowUserTierContainmentTest extends TestCase
             $this->assertStringContainsString($userDir, $e->getMessage(), 'and the message still names it');
         }
 
-        $this->assertTrue(symlink($this->tempDir . '/appears-later', $userDir));
+        HostFs::assertSymlink($this->tempDir . '/appears-later', $userDir);
         $this->assertNotNull($this->registry($userDir)->userTierRefusal(), 'a dangling link is');
     }
 
@@ -291,7 +292,7 @@ final class WorkflowUserTierContainmentTest extends TestCase
     public function testTheNotFoundMessageStillNamesADirectoryWhenEveryTierIsRefused(): void
     {
         $userDir = $this->home . '/.candy-code/workflows';
-        $this->assertTrue(symlink($this->outside, $userDir));
+        HostFs::assertSymlink($this->outside, $userDir);
 
         $registry = new WorkflowRegistry($userDir, null, null, $this->home);
 
@@ -322,7 +323,7 @@ final class WorkflowUserTierContainmentTest extends TestCase
     public function testALaunchReportsARefusedUserWorkflowsDirectoryThroughTheCollector(): void
     {
         $userDir = $this->home . '/.candy-code/workflows';
-        $this->assertTrue(symlink($this->outside, $userDir));
+        HostFs::assertSymlink($this->outside, $userDir);
 
         $project = $this->tempDir . '/project';
         mkdir($project, 0o755, true);

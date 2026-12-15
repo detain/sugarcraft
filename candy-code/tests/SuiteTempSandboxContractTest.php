@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\ToolIpcFiles;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * What `tests/bootstrap.php`'s `TMPDIR` sandbox actually covers, pinned.
@@ -68,6 +69,12 @@ use SugarCraft\Code\Support\ToolIpcFiles;
 final class SuiteTempSandboxContractTest extends TestCase
 {
     /**
+     * The variable PHP resolves its temp directory from: TMPDIR on POSIX;
+     * TMP on Windows, which never reads TMPDIR (it tries TMP, then TEMP).
+     */
+    private const TEMP_VAR = \DIRECTORY_SEPARATOR === '\\' ? 'TMP' : 'TMPDIR';
+
+    /**
      * Claim 1 — the half that IS an unconditional interpreter guarantee.
      *
      * Asserted on the ambient interpreter AND on `-n`, and required to agree,
@@ -80,7 +87,7 @@ final class SuiteTempSandboxContractTest extends TestCase
 
         try {
             $code = '$before = sys_get_temp_dir();'
-                . 'putenv("TMPDIR=" . ' . \var_export($target, true) . ');'
+                . 'putenv("' . self::TEMP_VAR . '=" . ' . \var_export($target, true) . ');'
                 . 'echo json_encode(["before" => $before, "after" => sys_get_temp_dir()]);';
 
             foreach (['ambient' => [], 'cold (-n)' => ['-n']] as $label => $flags) {
@@ -98,8 +105,8 @@ final class SuiteTempSandboxContractTest extends TestCase
             // child's LAUNCH environment does move it. Without this, the
             // assertions above are satisfied by a probe that cannot see a
             // change at all.
-            $inherited = $this->phpProbe('echo json_encode(["tmp" => sys_get_temp_dir()]);', ['TMPDIR' => $target]);
-            $this->assertSame($target, $inherited['tmp'], 'the probe cannot observe a moved temp directory at all');
+            $inherited = $this->phpProbe('echo json_encode(["tmp" => sys_get_temp_dir()]);', [self::TEMP_VAR => $target]);
+            $this->assertSame(HostFs::slashed($target), HostFs::slashed($inherited['tmp']), 'the probe cannot observe a moved temp directory at all');
         } finally {
             @\rmdir($target);
         }
@@ -126,36 +133,36 @@ final class SuiteTempSandboxContractTest extends TestCase
 
         try {
             $quoted = \var_export($target, true);
-            $env = ['TMPDIR' => $launch];
+            $env = [self::TEMP_VAR => $launch];
 
             // The bootstrap's order: resolve, THEN export.
             $ordered = $this->phpProbe(
                 '$real = sys_get_temp_dir();'
-                . 'putenv("TMPDIR=" . ' . $quoted . ');'
+                . 'putenv("' . self::TEMP_VAR . '=" . ' . $quoted . ');'
                 . 'echo json_encode(["real" => $real, "after" => sys_get_temp_dir()]);',
                 $env,
                 ['-n'],
             );
 
-            $this->assertSame($launch, $ordered['real'], 'the cold child did not resolve its inherited TMPDIR');
+            $this->assertSame(HostFs::slashed($launch), HostFs::slashed($ordered['real']), 'the cold child did not resolve its inherited TMPDIR');
             $this->assertSame(
-                $launch,
-                $ordered['after'],
+                HostFs::slashed($launch),
+                HostFs::slashed($ordered['after']),
                 'resolve-then-export did not hold the resolved directory, so claim 1 is broken on a cold cache',
             );
 
             // Reversed: export, THEN resolve. This is what the bootstrap would
             // do if the putenv were hoisted, and what CI's interpreter does.
             $reversed = $this->phpProbe(
-                'putenv("TMPDIR=" . ' . $quoted . ');'
+                'putenv("' . self::TEMP_VAR . '=" . ' . $quoted . ');'
                 . 'echo json_encode(["after" => sys_get_temp_dir()]);',
                 $env,
                 ['-n'],
             );
 
             $this->assertSame(
-                $target,
-                $reversed['after'],
+                HostFs::slashed($target),
+                HostFs::slashed($reversed['after']),
                 'export-then-resolve did NOT move sys_get_temp_dir() on a cold interpreter. Either PHP stopped '
                     . 'reading getenv("TMPDIR") at resolution time, or this build warms the cache before user code '
                     . 'even under -n (on this box only swoole does that, and -n disables it) — re-measure the '
@@ -215,7 +222,7 @@ final class SuiteTempSandboxContractTest extends TestCase
         $launch = $this->launchTmpdir();
         $atLaunch = $this->phpProbe(
             'echo json_encode(["tmp" => sys_get_temp_dir()]);',
-            $launch === null ? [] : ['TMPDIR' => $launch],
+            $launch === null ? [] : [self::TEMP_VAR => $launch],
         );
         $this->assertSame(
             $atLaunch['tmp'],
@@ -277,7 +284,7 @@ final class SuiteTempSandboxContractTest extends TestCase
         // included - the same route every spawning test takes.
         $child = $this->phpProbe('echo json_encode(["tmp" => sys_get_temp_dir()]);');
 
-        $this->assertSame($sandbox, $child['tmp'], 'a spawned child did not inherit the sandbox');
+        $this->assertSame(HostFs::slashed($sandbox), HostFs::slashed($child['tmp']), 'a spawned child did not inherit the sandbox');
     }
 
     /**
@@ -308,8 +315,8 @@ final class SuiteTempSandboxContractTest extends TestCase
 
         if (\is_string($environ) && $environ !== '') {
             foreach (\explode("\0", $environ) as $entry) {
-                if (\str_starts_with($entry, 'TMPDIR=')) {
-                    return \substr($entry, 7);
+                if (\str_starts_with($entry, self::TEMP_VAR . '=')) {
+                    return \substr($entry, \strlen(self::TEMP_VAR) + 1);
                 }
             }
 
@@ -327,7 +334,7 @@ final class SuiteTempSandboxContractTest extends TestCase
                 . 'cannot be recovered and this assertion would silently compare against the wrong value',
         );
 
-        return isset($_SERVER['TMPDIR']) ? (string) $_SERVER['TMPDIR'] : null;
+        return isset($_SERVER[self::TEMP_VAR]) ? (string) $_SERVER[self::TEMP_VAR] : null;
     }
 
     /**

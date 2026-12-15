@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\DoctorChecks;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The `config file` doctor row warns when the user config is readable by
@@ -71,8 +72,10 @@ final class DoctorConfigModeTest extends TestCase
         file_put_contents($path, '{}');
         chmod($path, 0640);
 
-        self::assertSame(0640, $method->invoke(null, $path, 'Linux'));
         self::assertNull($method->invoke(null, $path, 'Windows'));
         self::assertNull($method->invoke(null, $this->dir . '/missing.json', 'Linux'));
+        // Reading 0640 back needs a host that stores the bits chmod() set.
+        HostFs::requireModeBits();
+        self::assertSame(0640, $method->invoke(null, $path, 'Linux'));
     }
 }

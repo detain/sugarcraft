@@ -10,6 +10,7 @@ use SugarCraft\Code\Host\Commands\InsightsHostCommand;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionKind;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Usage;
 
 /**
@@ -103,7 +104,7 @@ final class InsightsHostCommandTest extends TestCase
         self::assertFileExists($target, 'the reply carries the page; the file carries the page\'s figures');
         self::assertStringContainsString($target, str_replace('\\', '/', $reply));
         self::assertStringStartsWith(Lang::t('cmd.insights.title'), $reply, 'the page prints first, the path line after');
-        self::assertSame('0600', substr(sprintf('%o', fileperms($target)), -4));
+        HostFs::assertModeString('0600', $target);
 
         self::assertStringContainsString('Window: last 30 whole UTC days', $reply);
         self::assertStringContainsString('Totals: 3 sessions, 2 turns', $reply, 'the backdated row leaves the window; turns ride the roster column');

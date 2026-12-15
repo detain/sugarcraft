@@ -194,7 +194,7 @@ final class ForkedChildTest extends TestCase
         // cannot tell "the seam wrote the flag here" from "the seam wrote it
         // somewhere else". Asserted in BOTH directions below, which is what
         // makes a revert to `null` red rather than merely undetected.
-        $flagSink = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $flagSink = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, 0);
         $this->assertIsArray($flagSink, 'no socket pair: this test cannot observe where the seam writes');
         $this->assertTrue(
             stream_get_meta_data($flagSink[0])['blocked'],
@@ -293,7 +293,7 @@ final class ForkedChildTest extends TestCase
         // cannot tell "the seam wrote the flag here" from "the seam wrote it
         // somewhere else". Asserted in BOTH directions below, which is what
         // makes a revert to `null` red rather than merely undetected.
-        $flagSink = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $flagSink = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, 0);
         $this->assertIsArray($flagSink, 'no socket pair: this test cannot observe where the seam writes');
         $this->assertTrue(
             stream_get_meta_data($flagSink[0])['blocked'],

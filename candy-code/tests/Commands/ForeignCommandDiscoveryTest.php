@@ -9,6 +9,7 @@ use SugarCraft\Code\Commands\CommandLoader;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\ForeignCommandDiscovery;
 use SugarCraft\Code\Skills\SkillSource;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * INT-3: foreign command trees are IMPORTED, BADGED and RANKED LAST.
@@ -288,7 +289,7 @@ final class ForeignCommandDiscoveryTest extends TestCase
         $loader = new CommandLoader();
         $smuggled = $this->put('outside/smuggled.md', $this->described('smuggled body'), $this->tmp);
         mkdir($this->home . '/.claude', 0o700, true);
-        symlink(\dirname($smuggled), $this->home . '/.claude/commands');
+        HostFs::symlinkOrSkip(\dirname($smuggled), $this->home . '/.claude/commands');
 
         $commands = (new ForeignCommandDiscovery($loader))->discover($this->repo);
 

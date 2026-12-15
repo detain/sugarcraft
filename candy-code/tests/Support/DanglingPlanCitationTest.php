@@ -305,7 +305,7 @@ final class DanglingPlanCitationTest extends TestCase
     private static function protocolSourceFiles(string $root): array
     {
         $paths = [];
-        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src/Protocol', \FilesystemIterator::SKIP_DOTS));
+        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src/Protocol', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($walk as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $paths[] = $file->getPathname();

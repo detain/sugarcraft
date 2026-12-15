@@ -16,6 +16,7 @@ use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\EchoProvider;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
 use SugarCraft\Code\Tools\Tool;
 
@@ -1169,9 +1170,10 @@ final class ProcessExecutorTest extends TestCase
         // binary only so that spawnWorker() has something to write into.
         file_put_contents(
             $binary,
-            "#!/bin/sh\nprintf '{\"type\":\"ready\"}\\n'\ncat > " . escapeshellarg($capture) . "\n",
+            "#!/bin/sh\nprintf '{\"type\":\"ready\"}\\n'\ncat > " . HostProc::shArg($capture) . "\n",
         );
         $this->assertTrue(chmod($binary, 0o700));
+        $binary = HostProc::spawnableSh($binary);
 
         $executor = new ProcessExecutor(
             binaryPath: $binary,
@@ -1424,9 +1426,10 @@ final class ProcessExecutorTest extends TestCase
         // rather than the leak it is about.
         file_put_contents(
             $binary,
-            "#!/bin/sh\ntouch " . escapeshellarg($marker) . "\nexec cat > /dev/null\n",
+            "#!/bin/sh\ntouch " . HostProc::shArg($marker) . "\nexec cat > /dev/null\n",
         );
         $this->assertTrue(chmod($binary, 0o700));
+        $binary = HostProc::spawnableSh($binary);
 
         $executor = new ProcessExecutor(
             binaryPath: $binary,
@@ -1753,7 +1756,7 @@ final class ProcessExecutorTest extends TestCase
         $srcRoot = \dirname(__DIR__, 2) . '/src';
         $offenders = [];
         $files = 0;
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($srcRoot));
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($srcRoot, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
         foreach ($iterator as $file) {
             if (!$file->isFile() || $file->getExtension() !== 'php') {
                 continue;
@@ -1787,7 +1790,7 @@ final class ProcessExecutorTest extends TestCase
         file_put_contents($binary, "#!/bin/sh\n" . $body);
         $this->assertTrue(chmod($binary, 0o700));
 
-        return [$dir, $binary];
+        return [$dir, HostProc::spawnableSh($binary)];
     }
 
     /**

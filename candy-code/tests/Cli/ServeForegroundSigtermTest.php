@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\SigtermBeforeRunLoop;
 
 /**
@@ -77,7 +78,7 @@ final class ServeForegroundSigtermTest extends TestCase
         $env = ['HOME' => $this->home, 'PATH' => (string) \getenv('PATH'), 'XDG_STATE_HOME' => $this->home . '/state'];
         $proc = \proc_open(
             [\PHP_BINARY, '-d', 'auto_prepend_file=' . $prepend, $root . '/bin/candy-code', 'serve', '--port', '0'],
-            [1 => ['file', '/dev/null', 'w'], 2 => ['file', $err, 'w']],
+            [1 => ['file', HostProc::devNull(), 'w'], 2 => ['file', $err, 'w']],
             $pipes,
             $root,
             $env,
@@ -111,7 +112,7 @@ final class ServeForegroundSigtermTest extends TestCase
     {
         $root = \dirname(__DIR__, 2);
         $env = ['HOME' => $this->home, 'PATH' => (string) \getenv('PATH'), 'XDG_STATE_HOME' => $this->home . '/state'];
-        $proc = \proc_open([\PHP_BINARY, $root . '/bin/candy-code', 'serve', '--port', '0'], [1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes, $root, $env);
+        $proc = \proc_open([\PHP_BINARY, $root . '/bin/candy-code', 'serve', '--port', '0'], [1 => ['file', HostProc::devNull(), 'w'], 2 => ['pipe', 'w']], $pipes, $root, $env);
         $this->assertIsResource($proc);
         \stream_set_blocking($pipes[2], false);
         $err = '';

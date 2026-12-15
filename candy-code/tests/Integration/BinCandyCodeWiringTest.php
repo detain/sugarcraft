@@ -1120,7 +1120,7 @@ final class BinCandyCodeWiringTest extends TestCase
 
         /** @var \SplFileInfo $file */
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)
         ) as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;

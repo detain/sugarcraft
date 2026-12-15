@@ -1039,7 +1039,7 @@ final class TtyStreamArgumentCensusTest extends TestCase
                 self::fail('census scope "' . $dir . '" does not exist under ' . $root);
             }
 
-            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS));
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
             foreach ($it as $file) {
                 /** @var \SplFileInfo $file */
                 if (!$file->isFile()) {
@@ -1086,7 +1086,7 @@ final class TtyStreamArgumentCensusTest extends TestCase
                 continue;
             }
             $it = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             );
             foreach ($it as $file) {
                 /** @var \SplFileInfo $file */

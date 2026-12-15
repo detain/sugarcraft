@@ -2085,7 +2085,7 @@ final class ProcessUniqueTempNameTest extends TestCase
             }
 
             /** @var \SplFileInfo $info */
-            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path)) as $info) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($path, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $info) {
                 if ($info->isFile() && $info->getExtension() === 'php') {
                     $found[substr($info->getPathname(), \strlen($root) + 1)] = $info->getPathname();
                 }

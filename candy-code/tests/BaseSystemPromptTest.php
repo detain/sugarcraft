@@ -2192,7 +2192,7 @@ final class BaseSystemPromptTest extends TestCase
         self::copyTree(__DIR__ . '/fixtures/prompt/home', $home);
 
         $dirs = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($home, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($home, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::SELF_FIRST,
         );
         foreach ($dirs as $dir) {
@@ -2326,7 +2326,7 @@ final class BaseSystemPromptTest extends TestCase
     private static function removeTree(string $dir): void
     {
         $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($iterator as $item) {

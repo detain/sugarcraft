@@ -9,6 +9,7 @@ use SugarCraft\Code\Bundles\Bundle;
 use SugarCraft\Code\Bundles\BundleDiscovery;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for BundleDiscovery — the three install roots (project, user, the
@@ -114,7 +115,7 @@ final class BundleDiscoveryTest extends TestCase
         $outside = $this->tempDir . '/elsewhere/real-bundle';
         $this->writeBundleRoot($outside, ['name' => 'escaped']);
         mkdir($project . '/' . Bundle::INSTALLED_RELATIVE_PATH, 0777, true);
-        symlink($outside, $project . '/' . Bundle::INSTALLED_RELATIVE_PATH . '/looks-local');
+        HostFs::symlinkOrSkip($outside, $project . '/' . Bundle::INSTALLED_RELATIVE_PATH . '/looks-local');
 
         $discovery = new BundleDiscovery($project);
         $bundles = $discovery->discover();
@@ -134,7 +135,7 @@ final class BundleDiscoveryTest extends TestCase
         mkdir(dirname($leak), 0777, true);
         file_put_contents($leak, json_encode(['name' => 'acme']));
         mkdir($root . '/acme/.claude-plugin', 0777, true);
-        symlink($leak, $root . '/acme/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip($leak, $root . '/acme/.claude-plugin/plugin.json');
         $this->writeBundleRoot($root . '/healthy', ['name' => 'healthy']);
 
         $discovery = new BundleDiscovery($this->tempDir . '/project');
@@ -154,7 +155,7 @@ final class BundleDiscoveryTest extends TestCase
         mkdir(dirname($leak), 0777, true);
         file_put_contents($leak, json_encode(['name' => 'refused']));
         mkdir($refused . '/.claude-plugin', 0777, true);
-        symlink($leak, $refused . '/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip($leak, $refused . '/.claude-plugin/plugin.json');
         $this->writeBundleRoot($refused . '/sub', ['name' => 'nested']);
 
         $discovery = new BundleDiscovery($this->tempDir . '/project', [$refused]);
@@ -172,7 +173,7 @@ final class BundleDiscoveryTest extends TestCase
         mkdir($root . '/shared', 0777, true);
         file_put_contents($root . '/shared/plugin.json', json_encode(['name' => 'shared-manifest']));
         mkdir($root . '/.claude-plugin', 0777, true);
-        symlink('../shared/plugin.json', $root . '/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip('../shared/plugin.json', $root . '/.claude-plugin/plugin.json');
 
         $discovery = new BundleDiscovery($this->tempDir . '/project');
         $bundles = $discovery->discover();
@@ -186,7 +187,7 @@ final class BundleDiscoveryTest extends TestCase
         $target = $this->home . '/src/plugins/real-deal';
         $this->writeBundleRoot($target, ['name' => 'real-deal']);
         mkdir($this->home . '/' . Bundle::INSTALLED_RELATIVE_PATH, 0777, true);
-        symlink($target, $this->home . '/' . Bundle::INSTALLED_RELATIVE_PATH . '/linked');
+        HostFs::symlinkOrSkip($target, $this->home . '/' . Bundle::INSTALLED_RELATIVE_PATH . '/linked');
 
         $bundles = (new BundleDiscovery($this->tempDir . '/project'))->discover();
 

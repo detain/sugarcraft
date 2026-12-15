@@ -254,7 +254,7 @@ final class ForkedChildExitConventionTest extends TestCase
         $out = [];
 
         foreach ([$testsRoot, $srcRoot] as $root) {
-            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root));
+            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
             foreach ($files as $file) {
                 /** @var \SplFileInfo $file */
                 if (!$file->isFile() || !str_ends_with($file->getFilename(), '.php')) {

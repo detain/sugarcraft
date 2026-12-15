@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\LegacyMigration;
 use SugarCraft\Code\Config\PolicySnapshot;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The first-launch migration of the pre-rename home state. // @rename-keep
@@ -77,7 +78,7 @@ final class LegacyMigrationTest extends TestCase
 
         $perms = fileperms($new);
         self::assertIsInt($perms);
-        self::assertSame(0o700, $perms & 0o777, 'rename() must carry the private mode, not a fresh umask-filtered one');
+        HostFs::assertReportedModeBits(0o700, $perms & 0o777, 'rename() must carry the private mode, not a fresh umask-filtered one');
 
         $written = $this->takeStderr();
         self::assertStringContainsString('candy-code: moved ' . $old . ' -> ' . $new, $written); // @rename-keep
@@ -205,7 +206,7 @@ final class LegacyMigrationTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->home, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->home, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

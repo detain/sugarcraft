@@ -108,6 +108,13 @@ trait DetectsCapabilities
             if (is_file($candidate) && is_executable($candidate)) {
                 return true;
             }
+            // Windows: an installed `rg` is `rg.exe`, which is the file both
+            // consumers reach for the bare name (CreateProcess for an argv
+            // spawn, Git Bash for a shell line), so a lookup of the bare name
+            // alone would call every real install absent.
+            if (DIRECTORY_SEPARATOR === '\\' && is_file($candidate . '.exe') && is_executable($candidate . '.exe')) {
+                return true;
+            }
         }
 
         return false;

@@ -8,7 +8,9 @@ use PhpToken;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\Sandbox\EgressProxyProcess;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Launch-process pins for the egress proxy child: the private socket scaffold,
@@ -23,6 +25,7 @@ final class EgressProxyProcessTest extends TestCase
 {
     public function testStartServesPolicyRefusalOnAPrivateSocket(): void
     {
+        self::requireUnixSockets();
         $proxy = new EgressProxyProcess(['github.com']);
         $proxy->start();
 
@@ -31,9 +34,9 @@ final class EgressProxyProcessTest extends TestCase
             self::assertIsString($socket);
             self::assertLessThan(100, strlen($socket), 'unix socket paths are capped near 104 bytes on macOS');
             self::assertTrue(self::socketAppears($socket), 'proxy socket never appeared: ' . self::tail($proxy->logPath()));
-            self::assertSame(0700, fileperms((string) $proxy->directory()) & 0777);
-            self::assertSame(0600, fileperms($socket) & 0777);
-            self::assertSame(0600, fileperms((string) $proxy->logPath()) & 0777);
+            HostFs::assertModeBits(0700, (string) $proxy->directory());
+            HostFs::assertModeBits(0600, $socket);
+            HostFs::assertModeBits(0600, (string) $proxy->logPath());
 
             $answer = self::askProxy($socket, "CONNECT blocked.internal:443 HTTP/1.1\r\n\r\n");
             self::assertStringStartsWith('HTTP/1.1 403', $answer, 'proxy stderr: ' . self::tail($proxy->logPath()));
@@ -46,6 +49,7 @@ final class EgressProxyProcessTest extends TestCase
 
     public function testStopKillsTheRecordedGroupAndDiscardsTheScaffold(): void
     {
+        self::requireUnixSockets();
         $proxy = new EgressProxyProcess([]);
         $proxy->start();
         $socket = (string) $proxy->socketPath();
@@ -73,10 +77,11 @@ final class EgressProxyProcessTest extends TestCase
 
     public function testWrapperDeathEndsTheProxyThroughStdinEof(): void
     {
+        self::requireUnixSockets();
         $script = self::writeWrapperScript();
         $process = proc_open(
             [PHP_BINARY, $script],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes
         );
         self::assertIsResource($process, 'failed to spawn the wrapper probe');
@@ -301,5 +306,16 @@ final class EgressProxyProcessTest extends TestCase
         }
 
         return (string) @file_get_contents($path);
+    }
+
+    /**
+     * The proxy listens on a unix:// socket for the bubblewrap sandbox, which
+     * is Linux-only; a PHP without that transport (Windows) cannot start it.
+     */
+    private static function requireUnixSockets(): void
+    {
+        if (!\in_array('unix', \stream_get_transports(), true)) {
+            self::markTestSkipped('no unix:// socket transport on this host, so the sandbox egress proxy cannot listen');
+        }
     }
 }

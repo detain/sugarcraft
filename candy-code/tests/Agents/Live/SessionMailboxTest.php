@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\MessageMode;
 use SugarCraft\Code\Agents\Live\SessionMailbox;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-AGT-4.e: the cross-session mailbox — a directory per session under
@@ -33,11 +34,11 @@ final class SessionMailboxTest extends TestCase
         $mailbox = SessionMailbox::forSession('sess-one', $this->root);
         self::assertNotNull($mailbox);
         self::assertDirectoryExists($mailbox->directory());
-        self::assertSame('0700', substr(sprintf('%o', fileperms($mailbox->directory())), -4));
+        HostFs::assertModeString('0700', $mailbox->directory());
 
         $key = (string) file_get_contents($mailbox->directory() . '/' . SessionMailbox::KEY_FILE);
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}/', $key);
-        self::assertSame('0600', substr(sprintf('%o', fileperms($mailbox->directory() . '/' . SessionMailbox::KEY_FILE)), -4));
+        HostFs::assertModeString('0600', $mailbox->directory() . '/' . SessionMailbox::KEY_FILE);
 
         // Re-opening is not re-minting: the receiver's key never changes.
         $again = SessionMailbox::forSession('sess-one', $this->root);

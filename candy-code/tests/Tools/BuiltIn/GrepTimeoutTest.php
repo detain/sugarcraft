@@ -124,9 +124,23 @@ final class GrepTimeoutTest extends TestCase
         file_put_contents($search . '/small.txt', 'nothing the pattern names\n');
 
         $giant = $search . '/giant.bin';
-        $handle = fopen($giant, 'w+b');
+        if (\PHP_OS_FAMILY === 'Windows') {
+            // NTFS extends a file by writing real zeros unless the file is
+            // flagged sparse first, so the "hole" premise would cost the whole
+            // span in disk writes. Flagged, the holes read back as zeros, but
+            // Git for Windows' grep has no SEEK_HOLE skip and counts lines
+            // through every byte for -n: 32 GiB measured 56 s, at the 60 s
+            // default's edge, so the giant shrinks to 4 GiB there (~7 s:
+            // still far past the 1 s deadline, well inside the default).
+            touch($giant);
+            exec('fsutil sparse setflag ' . escapeshellarg(strtr($giant, '/', '\\')) . ' 2>&1', $fsutilOut, $fsutilCode);
+            if ($fsutilCode !== 0) {
+                self::markTestSkipped('the sparse-giant fixture needs `fsutil sparse setflag`, which this Windows host refused: ' . implode(' ', $fsutilOut));
+            }
+        }
+        $handle = fopen($giant, \PHP_OS_FAMILY === 'Windows' ? 'r+b' : 'w+b');
         self::assertNotFalse($handle);
-        $span = 32 * 1024 ** 3;
+        $span = (\PHP_OS_FAMILY === 'Windows' ? 4 : 32) * 1024 ** 3;
         self::assertNotFalse(ftruncate($handle, $span));
         $line = str_repeat('x', 4095) . "\n";
         for ($offset = 0; $offset < $span; $offset += 1024 * 1024) {

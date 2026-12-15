@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Config;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * THE README HEADLINE FIGURE IS PINNED, AND THE PIN HAS TWO HALVES OF TWO
@@ -377,14 +378,14 @@ final class ReadmeSuiteFigureDriftTest extends TestCase
         $status = 0;
         $output = [];
 
-        exec(\sprintf(
+        exec(HostProc::sh(\sprintf(
             'cd %s && timeout -s KILL %d %s %s --list-tests -c %s 2>/dev/null',
             \escapeshellarg($root),
             self::CHILD_WALL_CLOCK_BUDGET_SECONDS,
             \escapeshellarg(\PHP_BINARY),
             \escapeshellarg($root . '/vendor/bin/phpunit'),
             \escapeshellarg($root . '/phpunit.xml'),
-        ), $output, $status);
+        )), $output, $status);
 
         self::assertSame(0, $status, 'the `--list-tests` child exited ' . $status
             . ' — the live enumeration half of this guard read nothing at all');

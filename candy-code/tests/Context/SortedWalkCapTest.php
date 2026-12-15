@@ -9,6 +9,7 @@ use ReflectionClass;
 use SugarCraft\Code\Context\Rule;
 use SugarCraft\Code\Context\RepoMapBlock;
 use SugarCraft\Code\Context\RuleLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit 15d-17: the count caps of the two tree walks in `src/Context/` are
@@ -213,8 +214,8 @@ final class SortedWalkCapTest extends TestCase
             mkdir($base . '/' . $dir, 0o755, true);
             file_put_contents($base . '/' . $dir . '/A.php', '<?php');
         }
-        symlink($base . '/Real', $base . '/Linked');
-        symlink($base . '/Real/A.php', $base . '/Top.php');
+        HostFs::symlinkOrSkip($base . '/Real', $base . '/Linked');
+        HostFs::symlinkOrSkip($base . '/Real/A.php', $base . '/Top.php');
 
         $visited = 0;
         $counts = self::walk($base, $visited);

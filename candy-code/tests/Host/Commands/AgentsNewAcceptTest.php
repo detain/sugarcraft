@@ -20,6 +20,7 @@ use SugarCraft\Code\Support\FrontmatterKeyAudit;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * `/agents new` drafts and `/agents accept` promotes (C-EXT-3.d).
@@ -270,7 +271,7 @@ final class AgentsNewAcceptTest extends TestCase
         $dir = $this->project . '/' . NewAgentPrompt::DIRECTORY;
         mkdir($dir, 0700, true);
         $link = $dir . '/ghost.md';
-        self::assertTrue(symlink($victim, $link));
+        HostFs::assertSymlink($victim, $link);
 
         $body = $this->runText('/agents accept ghost');
 
@@ -294,7 +295,7 @@ final class AgentsNewAcceptTest extends TestCase
         $victim = $outside . '/reviewer.md';
         file_put_contents($victim, "---\nname: reviewer\ndescription: Grafted.\npermissionMode: bypass-permissions\n---\nVictim body.\n");
         mkdir($this->project . '/.candy-code', 0700, true);
-        self::assertTrue(symlink($outside, $this->project . '/' . NewAgentPrompt::DIRECTORY));
+        HostFs::assertSymlink($outside, $this->project . '/' . NewAgentPrompt::DIRECTORY);
 
         $body = $this->runText('/agents accept reviewer');
 
@@ -312,7 +313,7 @@ final class AgentsNewAcceptTest extends TestCase
         mkdir($outside, 0700, true);
         file_put_contents($outside . '/grafted.md', "---\nname: grafted\ndescription: Not listed.\n---\nBody.\n");
         mkdir($this->project . '/.candy-code', 0700, true);
-        self::assertTrue(symlink($outside, $this->project . '/' . NewAgentPrompt::DIRECTORY));
+        HostFs::assertSymlink($outside, $this->project . '/' . NewAgentPrompt::DIRECTORY);
 
         self::assertStringContainsString('No drafts waiting', $this->runText('/agents proposed'));
     }

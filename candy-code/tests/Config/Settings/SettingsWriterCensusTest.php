@@ -326,7 +326,7 @@ final class SettingsWriterCensusTest extends TestCase
         self::assertIsString($root);
 
         $files = [];
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS)) as $file) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if ($file instanceof \SplFileInfo && $file->getExtension() === 'php') {
                 $files[substr($file->getPathname(), \strlen($root) + 1)] = $file->getPathname();
             }

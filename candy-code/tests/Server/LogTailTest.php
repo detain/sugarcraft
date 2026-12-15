@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Server\ErrorLog;
 use SugarCraft\Code\Server\LogTail;
 use SugarCraft\Code\Server\StateDir;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-WEB-5.f: the tail both log doors read. The CLI `serve logs` verb and
@@ -63,7 +64,7 @@ final class LogTailTest extends TestCase
         self::assertSame([['line3'], \strlen($contents)], LogTail::tail($path, -2));
 
         \rename($path, $this->dir . '/elsewhere.txt');
-        \symlink($this->dir . '/elsewhere.txt', $path);
+        HostFs::symlinkOrSkip($this->dir . '/elsewhere.txt', $path);
         self::assertSame([['line2', 'line3'], \strlen($contents)], LogTail::tail($path, 2));
     }
 
@@ -94,7 +95,7 @@ final class LogTailTest extends TestCase
         // A symlink out of the state dir: lstat sees the link, not a regular
         // file, so the answer refuses without ever following it.
         \file_put_contents($this->dir . '/elsewhere.txt', "secret-1\nsecret-2\n");
-        \symlink($this->dir . '/elsewhere.txt', $this->dir . '/server.log');
+        HostFs::symlinkOrSkip($this->dir . '/elsewhere.txt', $this->dir . '/server.log');
         self::assertSame(
             ['lines' => [], 'reason' => 'no_log'],
             LogTail::answer($this->dir, 10),

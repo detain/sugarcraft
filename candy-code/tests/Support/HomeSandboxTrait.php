@@ -87,5 +87,10 @@ trait HomeSandboxTrait
         }
 
         $this->homeSandboxActive = false;
+
+        // Team task lists under the sandbox home keep their SQLite connection
+        // open for the process; Windows cannot delete an open file, so the
+        // caller's removal of the sandbox would fail and leave it behind.
+        \SugarCraft\Code\Agents\TaskList::closeConnections();
     }
 }

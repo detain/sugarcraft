@@ -32,8 +32,13 @@ namespace SugarCraft\Top\bin;
     }
     foreach ($candidates as $path) {
         // phar:// URIs are absolute by construction; a '/'-only test would
-        // re-prefix them onto __DIR__ and miss the archive.
-        if (!str_starts_with($path, '/') && !str_starts_with($path, 'phar://')) {
+        // re-prefix them onto __DIR__ and miss the archive. A Windows __DIR__
+        // is drive-rooted (`F:\...`), so that form is absolute too — without
+        // it the candidate is re-prefixed onto __DIR__ and never found.
+        $absolute = str_starts_with($path, '/')
+            || str_starts_with($path, 'phar://')
+            || \preg_match('#^[A-Za-z]:[\\\\/]#', $path) === 1;
+        if (!$absolute) {
             $path = __DIR__ . '/' . $path;
         }
         if (is_file($path)) {

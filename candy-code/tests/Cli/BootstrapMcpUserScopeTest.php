@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Cli;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
@@ -12,6 +13,7 @@ use SugarCraft\Code\MCP\GitMcpServer;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\MCP\McpTrustPins;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 
 /**
@@ -111,6 +113,7 @@ final class BootstrapMcpUserScopeTest extends TestCase
 
     public function testAHomeTheUserDoesNotOwnSilencesTheTier(): void
     {
+        HostFs::requireModeBits();
         $root = $this->makeRoot();
         $this->writeUserServers(['solo' => ['type' => 'git']]);
         // The ownership gate IS the ceremony: a world-writable home is not
@@ -160,7 +163,7 @@ final class BootstrapMcpUserScopeTest extends TestCase
         // The project has an .mcp.json and is NOT trusted — the operator
         // never ran `mcp trust`. Its server must not start; the user's must.
         $projectMark = $this->tmpDir . '/project-side.mark';
-        $this->writeProjectServers($root, ['project-solo' => ['command' => '/bin/sh', 'args' => ['-c', 'touch ' . $projectMark], 'startTimeout' => 0.5]]);
+        $this->writeProjectServers($root, ['project-solo' => $this->markerServer($projectMark)]);
         // No config.json grant at all.
         $this->writeUserServers(['usersolo' => ['type' => 'git']]);
 
@@ -246,9 +249,9 @@ final class BootstrapMcpUserScopeTest extends TestCase
         $projectMark = $this->tmpDir . '/dup-project.mark';
         $userMark = $this->tmpDir . '/dup-user.mark';
 
-        $this->writeProjectServers($root, ['dup' => ['command' => '/bin/sh', 'args' => ['-c', 'touch ' . $projectMark], 'startTimeout' => 0.5]]);
+        $this->writeProjectServers($root, ['dup' => $this->markerServer($projectMark)]);
         $this->writeUserServers([
-            'dup' => ['command' => '/bin/sh', 'args' => ['-c', 'touch ' . $userMark], 'startTimeout' => 0.5],
+            'dup' => $this->markerServer($userMark),
             'usersolo' => ['type' => 'git'],
         ]);
 
@@ -321,7 +324,7 @@ final class BootstrapMcpUserScopeTest extends TestCase
         $this->grantProjectTrust($root);
         file_put_contents($root . '/' . Bootstrap::MCP_CONFIG_FILENAME, '{not json');
         $userMark = $this->tmpDir . '/user-side.mark';
-        $this->writeUserServers(['dup' => ['command' => '/bin/sh', 'args' => ['-c', 'touch ' . $userMark], 'startTimeout' => 0.5]]);
+        $this->writeUserServers(['dup' => $this->markerServer($userMark)]);
 
         // The listing cannot know which names the unreadable project file
         // declared, so nothing is shadowed and the user rows ride through —
@@ -497,6 +500,26 @@ final class BootstrapMcpUserScopeTest extends TestCase
     // Fixture plumbing
     // -------------------------------------------------------------------------
 
+    /**
+     * A stdio server whose start leaves $mark behind: `/bin/sh -c touch` on
+     * POSIX; Windows has no `/bin/sh`, so the same line runs under Git Bash,
+     * named by its path.
+     *
+     * @return array<string, mixed>
+     */
+    private function markerServer(string $mark): array
+    {
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            return ['command' => '/bin/sh', 'args' => ['-c', 'touch ' . $mark], 'startTimeout' => 0.5];
+        }
+        $bash = \SugarCraft\Code\Support\WindowsShell::bash();
+        if ($bash === '') {
+            self::markTestSkipped('the marker server needs Git for Windows\' bash.exe on this Windows host');
+        }
+
+        return ['command' => $bash, 'args' => ['-c', 'touch ' . HostProc::shArg(HostFs::slashed($mark))], 'startTimeout' => 0.5];
+    }
+
     private function makeRoot(): string
     {
         $root = $this->tmpDir . '/proj-' . bin2hex(random_bytes(4));
@@ -605,7 +628,7 @@ final class BootstrapMcpUserScopeTest extends TestCase
             return;
         }
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

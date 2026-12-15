@@ -12,6 +12,7 @@ use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-EXT-4.d: the launch drain that names the marketplace bundles fitting the
@@ -202,7 +203,7 @@ final class BundleRecommendationNoticeTest extends TestCase
         // read one either: an install behind the link is not counted as installed.
         $elsewhere = $this->tempDir . '/elsewhere/.candy-code';
         mkdir($elsewhere . '/bundles/php-tools', 0700, true);
-        symlink($elsewhere, $this->projectRoot . '/.candy-code');
+        HostFs::symlinkOrSkip($elsewhere, $this->projectRoot . '/.candy-code');
         $this->addMarketplace('acme', self::SHA_A, [$this->entry('php-tools', ['php', 'composer'])]);
         $this->withPhpSignal();
         $registry = MarketplaceRegistry::atPaths($this->stampFile, $this->checkouts);
@@ -375,7 +376,7 @@ final class BundleRecommendationNoticeTest extends TestCase
         $lines = file($bootstrapFile);
         $method = new \ReflectionMethod(Bootstrap::class, 'buildChat');
         $this->assertSame(
-            $bootstrapFile,
+            HostFs::native($bootstrapFile),
             $method->getFileName(),
             'buildChat() is no longer declared in ' . $bootstrapFile
                 . '; read the body from $method->getFileName() like the sibling drain pins do.',

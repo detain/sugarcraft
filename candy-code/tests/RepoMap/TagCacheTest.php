@@ -9,6 +9,7 @@ use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\RepoMap\PhpSymbolExtractor;
 use SugarCraft\Code\RepoMap\Tag;
 use SugarCraft\Code\RepoMap\TagCache;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 final class TagCacheTest extends TestCase
 {
@@ -242,8 +243,8 @@ final class TagCacheTest extends TestCase
         TagCache::open($path);
 
         self::assertFileExists($path);
-        self::assertSame(0600, \fileperms($path) & 0777);
-        self::assertSame(0700, \fileperms(\dirname($path)) & 0777);
+        HostFs::assertModeBits(0600, $path);
+        HostFs::assertModeBits(0700, \dirname($path));
     }
 
     public function testOpenThrowsWhenTheDirectoryCannotBeCreated(): void

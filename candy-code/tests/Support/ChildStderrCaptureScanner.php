@@ -674,6 +674,9 @@ final class ChildStderrCaptureScanner
         }
 
         $entry = self::fdTwoEntry($spec);
+        if ($entry !== null && self::isHostNullDevice($entry)) {
+            return self::SHAPE_DISCARDED;
+        }
         if ($entry === null || !self::fdTwoEntryIsAllLiteral($entry)) {
             return self::SHAPE_UNCLASSIFIED;
         }
@@ -813,11 +816,31 @@ final class ChildStderrCaptureScanner
             return self::SHAPE_UNCLASSIFIED;
         }
 
+        if (self::isHostNullDevice($entry)) {
+            return self::SHAPE_DISCARDED;
+        }
         if (!self::fdTwoEntryIsAllLiteral($entry)) {
             return self::SHAPE_UNCLASSIFIED;
         }
 
         return \str_contains($entry, '/dev/null') ? self::SHAPE_DISCARDED : self::SHAPE_CAPTURED;
+    }
+
+    /**
+     * Whether fd 2's entry is exactly `'file', HostProc::devNull(), 'w'|'a'`.
+     *
+     * `HostProc::devNull()` is the null device on both hosts (`NUL` on
+     * Windows, `/dev/null` elsewhere). A literal `/dev/null` opened for
+     * writing on Windows creates `<drive>:\dev\null`, so the test tree spells
+     * the sink through the helper. The call is not a literal, so
+     * {@see fdTwoEntryIsAllLiteral()} would call the entry unreadable; this
+     * names the one call whose value is known and reads it as the discard it
+     * is. Anything else that is not literal, including another helper, an
+     * argument, or a variable, is still unclassified.
+     */
+    private static function isHostNullDevice(string $entry): bool
+    {
+        return \preg_match('~^\s*([\'"])file\1\s*,\s*(?:\\\\?(?:[A-Za-z_][A-Za-z0-9_]*\\\\)*)?HostProc::devNull\(\)\s*,\s*([\'"])[wa]\2\s*$~', $entry) === 1;
     }
 
     /** Whether an array element's own top level carries a `=>`. */

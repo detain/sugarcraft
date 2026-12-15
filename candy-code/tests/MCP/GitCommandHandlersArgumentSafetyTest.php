@@ -10,6 +10,7 @@ use SugarCraft\Code\MCP\GitArgument;
 use SugarCraft\Code\MCP\GitCommandHandlers;
 use SugarCraft\Code\MCP\GitMcpServer;
 use SugarCraft\Code\MCP\GitOperationResult;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit GIT-1: model-supplied git tool arguments must never reach git's
@@ -51,7 +52,7 @@ final class GitCommandHandlersArgumentSafetyTest extends TestCase
         // An untracked file: `git add -A` would stage it, so the index is a
         // witness for gitAdd's injection cases.
         file_put_contents($this->root . '/untracked.txt', "untracked\n");
-        symlink($this->other, $this->root . '/escape');
+        HostFs::symlinkOrSkip($this->other, $this->root . '/escape');
 
         // Run from INSIDE the fixture. Before the fix a relative `path` was
         // resolved against the process CWD, so running this file against the
@@ -71,7 +72,7 @@ final class GitCommandHandlersArgumentSafetyTest extends TestCase
             return;
         }
         $files = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tempDir, \RecursiveDirectoryIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tempDir, \RecursiveDirectoryIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($files as $file) {

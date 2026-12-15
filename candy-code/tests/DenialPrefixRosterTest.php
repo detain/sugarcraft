@@ -1694,7 +1694,7 @@ final class DenialPrefixRosterTest extends TestCase
 
         $files = [];
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
         foreach ($walk as $entry) {
             if ($entry instanceof \SplFileInfo && $entry->getExtension() === 'php') {

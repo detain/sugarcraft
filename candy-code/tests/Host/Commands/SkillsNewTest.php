@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Host\Commands;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\SkillsHostCommand;
@@ -77,7 +78,9 @@ final class SkillsNewTest extends TestCase
         $escaped = $this->draftedText('/skills new ../Hidden traversal stays put.');
         self::assertStringContainsString('`hidden`', $escaped);
         self::assertFileExists($this->home . '/.candy-code/skills-proposed/hidden/SKILL.md');
-        self::assertFileDoesNotExist($this->sandbox . '/home/.candy-code/skills-proposed/Hidden/SKILL.md');
+        // By listing, not by path: on a case-insensitive filesystem (NTFS)
+        // `Hidden/SKILL.md` names the `hidden` draft just asserted above.
+        self::assertNotContains('Hidden', (array) @scandir($this->sandbox . '/home/.candy-code/skills-proposed'));
     }
 
     /** A second scaffold under a waiting name refuses whole; the draft stands. */
@@ -117,6 +120,7 @@ final class SkillsNewTest extends TestCase
      */
     public function testNoOwnedHomeRefusesTheScaffoldAtTheCommandSurface(): void
     {
+        HostFs::requireModeBits();
         chmod($this->home, 0777);
         try {
             $notice = $this->systemNotice('/skills new stranded-skill Draft cannot land.');

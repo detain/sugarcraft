@@ -166,7 +166,9 @@ final class BootstrapStatusLineWiringTest extends TestCase
     public function testTheCommandRunsInTheRootTheSessionWasLaunchedAgainst(): void
     {
         $this->writeUserSettings([
-            StatusLineCommand::KEY => ['type' => 'command', 'command' => 'pwd'],
+            // A string command reaches cmd.exe on Windows, where a bare `cd`
+            // is the builtin that prints the working directory.
+            StatusLineCommand::KEY => ['type' => 'command', 'command' => \PHP_OS_FAMILY === 'Windows' ? 'cd' : 'pwd'],
         ]);
 
         self::assertNotSame(

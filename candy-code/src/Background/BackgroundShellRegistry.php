@@ -570,9 +570,9 @@ final class BackgroundShellRegistry
         ]);
         $env = ProcessContainment::scrubbedEnv($envOverrides);
         $descriptors = [
-            0 => ['file', '/dev/null', 'r'],
+            0 => ['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'r'],
             // The relay has no stdout contract; the transcript rides <id>.out.
-            1 => ['file', '/dev/null', 'w'],
+            1 => ['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'w'],
             // The relay's OWN stderr — warnings about a failed spawn, never
             // shell output (that is the pty's). Discarding it would erase
             // the only account of a relay that died before recording.

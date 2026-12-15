@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * candy-code-agents-004 / S-A03: pins the lost-update law of the card's
@@ -29,7 +30,7 @@ final class AgentRunCardsLostUpdateTest extends TestCase
     protected function tearDown(): void
     {
         $this->reapTrackedForkedChildren();
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST) as $f) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS), \RecursiveIteratorIterator::CHILD_FIRST) as $f) {
             $f->isDir() ? @rmdir($f->getPathname()) : @unlink($f->getPathname());
         }
         @rmdir($this->root);
@@ -75,7 +76,7 @@ final class AgentRunCardsLostUpdateTest extends TestCase
     {
         self::assertTrue(AgentRunCards::recordRun('s1', ['runId' => 'r1', 'parent' => 'p', 'inboxSession' => 'i'], $this->root));
         $card = $this->root . '/s1/r1/card.json';
-        self::assertSame(0o600, fileperms($card) & 0o777);
+        HostFs::assertModeBits(0o600, $card);
         self::assertSame('r1', json_decode((string) file_get_contents($card), true)['runId']);
     }
 

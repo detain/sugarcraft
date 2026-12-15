@@ -691,14 +691,26 @@ PHP;
 
             file_put_contents($notAVideo, "not a video\n");
 
-            $logged = $this->captureErrorLog(function () use ($notAVideo): void {
+            // A dead child is reported one of two ways, depending on which side
+            // observes the exit first: next() throws FfmpegDecodeFailure when the
+            // reap happens there, otherwise close() logs it. Both are the loud
+            // report this test pins, so accept either rather than racing on which.
+            $thrown = '';
+            $logged = $this->captureErrorLog(function () use ($notAVideo, &$thrown): void {
                 $decoder = new FfmpegDecoder();
                 $decoder->open($notAVideo, 16, 12, 10.0, Mode::HalfBlock);
-                $decoder->next();
+                try {
+                    $decoder->next();
+                } catch (\SugarCraft\Video\Decode\FfmpegDecodeFailure $e) {
+                    $thrown = $e->getMessage();
+                }
                 $decoder->close();
             });
 
-            $this->assertStringContainsString('ffmpeg exited with code', $logged, 'a real ffmpeg failure must still be reported');
+            $this->assertTrue(
+                str_contains($thrown . $logged, 'ffmpeg exited with code'),
+                "a real ffmpeg failure must still be reported; thrown: {$thrown} logged: {$logged}",
+            );
         } finally {
             foreach ([$clip, $notAVideo] as $file) {
                 if (is_file($file)) {

@@ -14,6 +14,7 @@ use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * PLG-1 commit 6: `bundles install` writes in exactly one place — the user
@@ -155,7 +156,7 @@ final class BundleInstallTest extends TestCase
 
         $this->armFakeClone(static function (string $url, string $scratch) use ($outside): array {
             mkdir($scratch . '/.claude-plugin', 0777, true);
-            symlink($outside, $scratch . '/.claude-plugin/plugin.json');
+            HostFs::symlinkOrSkip($outside, $scratch . '/.claude-plugin/plugin.json');
 
             return ['ok' => true, 'detail' => ''];
         });
@@ -176,7 +177,7 @@ final class BundleInstallTest extends TestCase
         file_put_contents($outside, json_encode(['name' => 'leaked']));
         $staged = $this->tempDir . '/staged-linked';
         mkdir($staged . '/.claude-plugin', 0777, true);
-        symlink($outside, $staged . '/.claude-plugin/plugin.json');
+        HostFs::symlinkOrSkip($outside, $staged . '/.claude-plugin/plugin.json');
         $source = 'https://example.invalid/linked.git';
 
         $message = $this->notBundleMessage($staged, $source);
@@ -417,7 +418,7 @@ final class BundleInstallTest extends TestCase
                     json_encode(['name' => $name]),
                 );
             }
-            symlink($outside, $scratch . '/link');
+            HostFs::symlinkOrSkip($outside, $scratch . '/link');
 
             return ['ok' => true, 'detail' => ''];
         });
@@ -449,7 +450,7 @@ final class BundleInstallTest extends TestCase
         $this->armFakeClone(static function (string $url, string $scratch): array {
             mkdir($scratch, 0777, true);
             file_put_contents($scratch . '/notes.txt', 'no manifest');
-            symlink($scratch, $scratch . '/loop');
+            HostFs::symlinkOrSkip($scratch, $scratch . '/loop');
 
             return ['ok' => true, 'detail' => ''];
         });
@@ -467,7 +468,7 @@ final class BundleInstallTest extends TestCase
     {
         $outside = $this->outsideSentinel();
         $source = $this->stagedBundle('linked-src', name: 'linked-src');
-        symlink($outside, $source . '/aaa-escape');
+        HostFs::symlinkOrSkip($outside, $source . '/aaa-escape');
 
         self::assertSame(NonInteractive::EXIT_FAILURE, $this->verb('install', $source));
         self::assertSame([], $this->entriesUnderRoot());
@@ -484,8 +485,8 @@ final class BundleInstallTest extends TestCase
     public function testTheCopyRefusalNamesTheFirstLinkItMeets(): void
     {
         $source = $this->stagedBundle('two-links-src', name: 'two-links');
-        symlink($this->tempDir . '/no-such-place', $source . '/aaa-first');
-        symlink($this->tempDir . '/no-such-place', $source . '/zzz-second');
+        HostFs::symlinkOrSkip($this->tempDir . '/no-such-place', $source . '/aaa-first');
+        HostFs::symlinkOrSkip($this->tempDir . '/no-such-place', $source . '/zzz-second');
 
         $result = (new ReflectionMethod(Subcommands::class, 'copyBundleTree'))
             ->invoke(null, $source, $this->tempDir . '/copy-out');

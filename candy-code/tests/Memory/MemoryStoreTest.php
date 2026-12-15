@@ -10,6 +10,7 @@ use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Context\MemoryBlock;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemoryStore;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 final class MemoryStoreTest extends TestCase
 {
@@ -60,9 +61,9 @@ final class MemoryStoreTest extends TestCase
         $note = $this->tempDir . '/user/' . $id . '.md';
         $index = $this->tempDir . '/user/MEMORY.md';
         clearstatcache();
-        $this->assertSame(0o600, fileperms($note) & 0o777, 'memory note must be owner-only');
-        $this->assertSame(0o600, fileperms($index) & 0o777, 'generated index must be owner-only');
-        $this->assertSame(0o700, fileperms($this->tempDir . '/user') & 0o777, 'scope dir must be owner-only');
+        HostFs::assertModeBits(0o600, $note, 'memory note must be owner-only');
+        HostFs::assertModeBits(0o600, $index, 'generated index must be owner-only');
+        HostFs::assertModeBits(0o700, $this->tempDir . '/user', 'scope dir must be owner-only');
         // scandir+filter, not a wildcard glob(): glob-shaped literals in tests
         // join the GlobDialectDifferentialTest corpus and drift its pinned
         // PathGlob docblock figure.

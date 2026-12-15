@@ -72,6 +72,14 @@ final class AutoCommitHookTest extends TestCase
     {
         file_put_contents($this->repo . '/.git/hooks/pre-commit', "#!/bin/sh\necho nope >&2\nexit 1\n");
         chmod($this->repo . '/.git/hooks/pre-commit', 0o755);
+        if (\PHP_OS_FAMILY === 'Windows') {
+            // Git for Windows' system gitconfig sets core.autocrlf=true, and
+            // the sandboxed HOME hides any global override, so `git add`
+            // prefixes the hook's stderr with an "LF will be replaced by CRLF"
+            // warning. The pin is about the hook's own words, so the fixture
+            // repo opts out of the conversion.
+            $this->gitAt('config', 'core.autocrlf', 'false');
+        }
         $this->turnCheckpoint([], 'prompt');
         file_put_contents($this->repo . '/file.txt', "model\n");
 

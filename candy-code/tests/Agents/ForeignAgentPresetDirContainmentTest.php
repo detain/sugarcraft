@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\ForeignAgentPresetRegistry;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * THE SIXTH READ PATH. Two more repository-chosen directories whose bodies
@@ -108,7 +109,7 @@ final class ForeignAgentPresetDirContainmentTest extends TestCase
 
     public function testAClaudeAgentsDirectorySymlinkedOutOfTheCheckoutIsRefused(): void
     {
-        symlink($this->outside, $this->project . '/.claude/agents');
+        HostFs::symlinkOrSkip($this->outside, $this->project . '/.claude/agents');
 
         $registry = new ForeignAgentPresetRegistry();
         $presets = $registry->discoverClaude($this->project);
@@ -120,7 +121,7 @@ final class ForeignAgentPresetDirContainmentTest extends TestCase
 
     public function testAnOpencodeAgentsDirectorySymlinkedOutOfTheCheckoutIsRefused(): void
     {
-        symlink($this->outside, $this->project . '/.opencode/agents');
+        HostFs::symlinkOrSkip($this->outside, $this->project . '/.opencode/agents');
 
         $registry = new ForeignAgentPresetRegistry();
         $presets = $registry->discoverOpencode($this->project);
@@ -141,7 +142,7 @@ final class ForeignAgentPresetDirContainmentTest extends TestCase
             $this->project . '/stray.md',
             "---\nname: stray\ndescription: a file in the working tree\n---\n" . self::BODY_SENTINEL . "\n",
         );
-        symlink($this->project, $this->project . '/.claude/agents');
+        HostFs::symlinkOrSkip($this->project, $this->project . '/.claude/agents');
 
         $registry = new ForeignAgentPresetRegistry();
 
@@ -160,7 +161,7 @@ final class ForeignAgentPresetDirContainmentTest extends TestCase
             $this->project . '/shared-agents/vendored.md',
             "---\nname: vendored\ndescription: in-repo\n---\nIN-REPO-BODY\n",
         );
-        symlink($this->project . '/shared-agents', $this->project . '/.claude/agents');
+        HostFs::symlinkOrSkip($this->project . '/shared-agents', $this->project . '/.claude/agents');
 
         $registry = new ForeignAgentPresetRegistry();
 
@@ -181,7 +182,7 @@ final class ForeignAgentPresetDirContainmentTest extends TestCase
             $this->project . '/.claude/agents/real.md',
             "---\nname: real\ndescription: legitimate\n---\nREAL-BODY\n",
         );
-        symlink($this->outside . '/leak.md', $this->project . '/.claude/agents/link.md');
+        HostFs::symlinkOrSkip($this->outside . '/leak.md', $this->project . '/.claude/agents/link.md');
 
         $registry = new ForeignAgentPresetRegistry();
         $presets = $registry->discoverClaude($this->project);
@@ -214,7 +215,7 @@ final class ForeignAgentPresetDirContainmentTest extends TestCase
     {
         $home = $this->sandbox . '/home';
         mkdir($home . '/.claude', 0o700, true);
-        symlink($this->outside, $home . '/.claude/agents');
+        HostFs::symlinkOrSkip($this->outside, $home . '/.claude/agents');
 
         $registry = new ForeignAgentPresetRegistry();
 
@@ -272,7 +273,7 @@ final class ForeignAgentPresetDirContainmentTest extends TestCase
     /** Refusals belong to a CALL, not to an object. */
     public function testRefusalsDoNotOutliveTheConditionThatCausedThem(): void
     {
-        symlink($this->outside, $this->project . '/.claude/agents');
+        HostFs::symlinkOrSkip($this->outside, $this->project . '/.claude/agents');
 
         $registry = new ForeignAgentPresetRegistry();
         $registry->discoverClaude($this->project);

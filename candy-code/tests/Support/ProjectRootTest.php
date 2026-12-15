@@ -37,7 +37,7 @@ final class ProjectRootTest extends TestCase
         $repo = $this->repo('repo');
         mkdir($repo . '/src/deep', 0o700, true);
 
-        self::assertSame($repo, ProjectRoot::resolve($repo . '/src/deep'));
+        self::assertSame(HostFs::slashed($repo), HostFs::slashed(ProjectRoot::resolve($repo . '/src/deep')));
     }
 
     public function testTheLaunchDirectoryWinsWhenItHoldsAMarker(): void
@@ -59,7 +59,7 @@ final class ProjectRootTest extends TestCase
         mkdir($repo . '/packages/app/.candy-code', 0o700, true);
         mkdir($repo . '/packages/app/src/lib', 0o700, true);
 
-        self::assertSame($repo . '/packages/app', ProjectRoot::resolve($repo . '/packages/app/src/lib'));
+        self::assertSame(HostFs::slashed($repo . '/packages/app'), HostFs::slashed(ProjectRoot::resolve($repo . '/packages/app/src/lib')));
     }
 
     public function testADirectoryOutsideAnyRepositoryIsItsOwnRoot(): void

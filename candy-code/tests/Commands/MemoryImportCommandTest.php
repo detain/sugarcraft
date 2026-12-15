@@ -15,6 +15,7 @@ use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Memory\MemoryWriter;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * `/memory import claude|opencode` — the P7.S6 wiring of
@@ -305,7 +306,7 @@ final class MemoryImportCommandTest extends TestCase
         mkdir($outside, 0700, true);
         file_put_contents($outside . '/evil.md', "not this project's memory\n");
         mkdir($this->projectRoot . '/.opencode', 0700, true);
-        symlink($outside, $this->projectRoot . '/.opencode/memory');
+        HostFs::symlinkOrSkip($outside, $this->projectRoot . '/.opencode/memory');
 
         $reply = $this->reply('/memory import opencode');
 

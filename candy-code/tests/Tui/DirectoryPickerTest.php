@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tui;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
@@ -64,7 +65,7 @@ final class DirectoryPickerTest extends TestCase
     {
         $picker = DirectoryPicker::open($this->root);
 
-        self::assertSame($this->root, $picker->path());
+        self::assertSame(HostFs::slashed($this->root), HostFs::slashed($picker->path()));
         self::assertSame(0, $picker->selectedIndex());
         self::assertSame(['alpha', 'beta', 'locked', \str_repeat('very-long-directory-name-', 6)], self::names($picker), 'directories only, no dot-dirs');
         self::assertStringStartsWith('▶ ', $picker->rowLabels()[0]);
@@ -77,14 +78,14 @@ final class DirectoryPickerTest extends TestCase
         [$picker] = self::press($picker, [new KeyMsg(KeyType::Up)]);
         self::assertSame(0, $picker->selectedIndex(), 'clamped at the top');
         [$picker] = self::press($picker, [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter)]);
-        self::assertSame($this->root . '/alpha', $picker->path(), 'Enter on a directory opens it');
+        self::assertSame(HostFs::slashed($this->root . '/alpha'), HostFs::slashed($picker->path()), 'Enter on a directory opens it');
         [$picker] = self::press($picker, ['j', new KeyMsg(KeyType::Right)]);
-        self::assertSame($this->root . '/alpha/inner', $picker->path(), 'j and → work too');
+        self::assertSame(HostFs::slashed($this->root . '/alpha/inner'), HostFs::slashed($picker->path()), 'j and → work too');
         [$picker] = self::press($picker, [new KeyMsg(KeyType::Backspace)]);
-        self::assertSame($this->root . '/alpha', $picker->path());
+        self::assertSame(HostFs::slashed($this->root . '/alpha'), HostFs::slashed($picker->path()));
         self::assertSame(1, $picker->selectedIndex(), 'the directory left is highlighted');
         [$picker] = self::press($picker, [new KeyMsg(KeyType::Left), 'h']);
-        self::assertSame($this->dir, $picker->path(), 'no browse root in the TUI: up past the project');
+        self::assertSame(HostFs::slashed($this->dir), HostFs::slashed($picker->path()), 'no browse root in the TUI: up past the project');
         [$picker] = self::press($picker, [new KeyMsg(KeyType::End)]);
         self::assertSame(\count($picker->listing()->entries), $picker->selectedIndex());
     }
@@ -103,24 +104,25 @@ final class DirectoryPickerTest extends TestCase
         [$typing] = self::press(DirectoryPicker::open($this->root), ['/']);
         self::assertSame('', $typing->typedPath());
         [$went] = self::press($typing, ['a', 'l', 'p', 'h', 'a', new KeyMsg(KeyType::Backspace), 'a', new KeyMsg(KeyType::Enter)]);
-        self::assertSame($this->root . '/alpha', $went->path(), 'relative to the directory on screen');
+        self::assertSame(HostFs::slashed($this->root . '/alpha'), HostFs::slashed($went->path()), 'relative to the directory on screen');
         self::assertNull($went->typedPath());
 
         $pasted = DirectoryPicker::open($this->root)->withPaste($this->root . "/beta\n");
         [$went] = self::press($pasted, [new KeyMsg(KeyType::Enter)]);
-        self::assertSame($this->root . '/beta', $went->path(), 'a paste starts the path box');
+        self::assertSame(HostFs::slashed($this->root . '/beta'), HostFs::slashed($went->path()), 'a paste starts the path box');
 
         [$bad] = self::press(DirectoryPicker::open($this->root), ['/', 'n', 'o', new KeyMsg(KeyType::Enter)]);
-        self::assertSame($this->root, $bad->path());
+        self::assertSame(HostFs::slashed($this->root), HostFs::slashed($bad->path()));
         self::assertStringContainsString('no directory at', (string) $bad->notice());
 
         [$stopped] = self::press(DirectoryPicker::open($this->root), ['/', 'x', new KeyMsg(KeyType::Escape)]);
         self::assertNull($stopped->typedPath(), 'Esc stops typing');
-        self::assertSame($this->root, $stopped->path());
+        self::assertSame(HostFs::slashed($this->root), HostFs::slashed($stopped->path()));
     }
 
     public function testAnUnreadableDirectoryIsNotEntered(): void
     {
+        HostFs::requireModeBits();
         if (\function_exists('posix_geteuid') && \posix_geteuid() === 0) {
             self::markTestSkipped('root reads every directory');
         }
@@ -131,7 +133,7 @@ final class DirectoryPickerTest extends TestCase
 
         [$picker] = self::press($picker, \array_fill(0, $at + 1, new KeyMsg(KeyType::Down)));
         [$refused] = self::press($picker, [new KeyMsg(KeyType::Enter)]);
-        self::assertSame($this->root, $refused->path());
+        self::assertSame(HostFs::slashed($this->root), HostFs::slashed($refused->path()));
         self::assertStringContainsString('permission denied', (string) $refused->notice());
     }
 
@@ -139,17 +141,17 @@ final class DirectoryPickerTest extends TestCase
     {
         [, $here] = self::press(DirectoryPicker::open($this->root), [new KeyMsg(KeyType::Enter)]);
         self::assertSame(DirectoryPickerAction::HERE, $here?->kind);
-        self::assertSame($this->root, $here?->path);
+        self::assertSame(HostFs::slashed($this->root), HostFs::slashed($here?->path));
 
         [$inAlpha] = self::press(DirectoryPicker::open($this->root), [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter)]);
         [$asking, $none] = self::press($inAlpha, ['s']);
         self::assertNull($none);
-        self::assertSame($this->root . '/alpha', $asking->confirming());
+        self::assertSame(HostFs::slashed($this->root . '/alpha'), HostFs::slashed($asking->confirming()));
         [$back] = self::press($asking, [new KeyMsg(KeyType::Escape)]);
         self::assertNull($back->confirming(), 'Esc in the question stays in the picker');
         [, $relaunch] = self::press($asking, ['y']);
         self::assertSame(DirectoryPickerAction::RELAUNCH, $relaunch?->kind);
-        self::assertSame($this->root . '/alpha', $relaunch?->path);
+        self::assertSame(HostFs::slashed($this->root . '/alpha'), HostFs::slashed($relaunch?->path));
 
         [, $cancel] = self::press(DirectoryPicker::open($this->root), [new KeyMsg(KeyType::Escape)]);
         self::assertSame(DirectoryPickerAction::CANCEL, $cancel?->kind);
@@ -157,7 +159,7 @@ final class DirectoryPickerTest extends TestCase
         [$typed, $direct] = DirectoryPicker::open($this->root)->chooseTyped('.');
         self::assertSame(DirectoryPickerAction::HERE, $direct?->kind, '`/new .` is this root');
         [$typedOther] = DirectoryPicker::open($this->root)->chooseTyped('beta');
-        self::assertSame($this->root . '/beta', $typedOther->confirming());
+        self::assertSame(HostFs::slashed($this->root . '/beta'), HostFs::slashed($typedOther->confirming()));
         self::assertNull($typed->confirming());
     }
 
@@ -227,12 +229,20 @@ final class DirectoryPickerTest extends TestCase
     public function testHostileDirectoryNamesAreSanitizedInRows(): void
     {
         \mkdir($this->root . "/ev\u{85}il\u{9b}31m\u{e000}x", 0o700, true);
-        \mkdir($this->root . "/tab\there", 0o700, true);
+        // NTFS refuses a control character (0x01-0x1F) in a name, so the tab
+        // leg runs where the filesystem can hold one; the C1 and PUA leg above
+        // runs everywhere.
+        $tab = \DIRECTORY_SEPARATOR !== '\\';
+        if ($tab) {
+            \mkdir($this->root . "/tab\there", 0o700, true);
+        }
         $picker = DirectoryPicker::open($this->root);
 
         $rows = \implode("\n", $picker->rowLabels());
         self::assertStringContainsString('  evil31mx/', $rows);
-        self::assertStringContainsString('  tab here/', $rows);
+        if ($tab) {
+            self::assertStringContainsString('  tab here/', $rows);
+        }
         self::assertDoesNotMatchRegularExpression('/[\x00-\x08\x0b-\x1f\x7f]|\xc2[\x80-\x9f]|\xee\x80\x80/', $rows);
         $frame = (string) \preg_replace('/\x1b\[[0-9;]*m/', '', $picker->render(80, 20, Theme::byName('dark')));
         self::assertDoesNotMatchRegularExpression('/[\x00-\x09\x0b-\x1f\x7f]|\xc2[\x80-\x9f]|\xee\x80\x80/', $frame);

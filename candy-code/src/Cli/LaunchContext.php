@@ -1884,7 +1884,9 @@ final class LaunchContext
                 continue;
             }
             $path = trim($path);
-            if ($path[0] !== '/') {
+            // A drive-absolute `C:\lib` is absolute on Windows, not a name to
+            // re-base under the session root.
+            if ($path[0] !== '/' && !(\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($path))) {
                 $path = rtrim($rootReal !== false ? $rootReal : $root, '/') . '/' . $path;
             }
             $dir = realpath($path);

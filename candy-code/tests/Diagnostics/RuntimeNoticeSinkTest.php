@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Diagnostics\NoticeSink;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * The sink's own behaviour, backend by backend.
@@ -328,6 +329,7 @@ final class RuntimeNoticeSinkTest extends TestCase
      */
     public function testTheTurnTruncationDiscardsTheTransportRemainderSoNothingStaysPending(): void
     {
+        HostProc::requireUnixDatagramPair();
         RuntimeNoticeSink::arm(true);
         RuntimeNoticeSink::beginTurn();
 
@@ -443,6 +445,7 @@ final class RuntimeNoticeSinkTest extends TestCase
 
     public function testArmingIsIdempotentAndKeepsTheFirstTransport(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertFalse(RuntimeNoticeSink::isArmed());
         self::assertFalse(RuntimeNoticeSink::hasTransport());
         self::assertTrue(RuntimeNoticeSink::arm());
@@ -586,6 +589,7 @@ final class RuntimeNoticeSinkTest extends TestCase
     /** S-O55: a full pipe is counted child-side and reported once it accepts writes again. */
     public function testRefusedTransportWritesAreCountedAndReportedOnceThePipeDrains(): void
     {
+        HostProc::requireUnixDatagramPair();
         RuntimeNoticeSink::arm();
 
         $refused = 0;
@@ -614,6 +618,7 @@ final class RuntimeNoticeSinkTest extends TestCase
 
     public function testAWriteAfterTheReaderIsGoneRaisesNothingPhpWouldPrint(): void
     {
+        HostProc::requireUnixDatagramPair();
         // MEASURED, PHP 8.3.6 / Linux 6.8: an fwrite() to a dgram pair whose
         // read end is closed raises `Send of N bytes failed with errno=111
         // Connection refused`. That diagnostic goes to fd 2 — the precise
@@ -751,6 +756,7 @@ final class RuntimeNoticeSinkTest extends TestCase
      */
     public function testATuiArmedSinkNamesTheLogFileInItsClipAndOverflowRows(): void
     {
+        HostProc::requireUnixDatagramPair();
         $home = sys_get_temp_dir() . '/sc_c4_home_' . getmypid() . '_' . bin2hex(random_bytes(4));
         $log = $home . '/.candy-code/logs/candy-code.log';
         $previousLog = ini_get('error_log');
@@ -803,6 +809,7 @@ final class RuntimeNoticeSinkTest extends TestCase
      */
     public function testARowWhoseFullTextWasNotKeptSaysSo(): void
     {
+        HostProc::requireUnixDatagramPair();
         $previous = ini_get('error_log');
 
         try {
@@ -909,6 +916,7 @@ final class RuntimeNoticeSinkTest extends TestCase
     /** C-CTX-6.e: the socket backend carries the frame byte-whole, 0x01 head included. */
     public function testTheTransportBackendCarriesAStructuredFrameWhole(): void
     {
+        HostProc::requireUnixDatagramPair();
         self::assertTrue(RuntimeNoticeSink::arm(), 'this host could not create the transport');
 
         self::assertTrue(RuntimeNoticeSink::recordStructured(

@@ -92,7 +92,7 @@ final class ClaudeCodeMcpClientTest extends TestCase
 
             /** @var \SplFileInfo $file */
             foreach (new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS)
+                new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)
             ) as $file) {
                 if (!$file->isFile()) {
                     continue;
@@ -147,7 +147,7 @@ final class ClaudeCodeMcpClientTest extends TestCase
 
         /** @var \SplFileInfo $file */
         foreach (new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($lib . '/src', \FilesystemIterator::SKIP_DOTS)
+            new \RecursiveDirectoryIterator($lib . '/src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)
         ) as $file) {
             if (!$file->isFile() || !\str_ends_with($file->getFilename(), '.php')) {
                 continue;

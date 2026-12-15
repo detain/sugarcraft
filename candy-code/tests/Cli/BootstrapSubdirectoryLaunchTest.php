@@ -13,6 +13,7 @@ use SugarCraft\Code\Context\ProjectMemoryWriter;
 use SugarCraft\Code\Context\RuleLoader;
 use SugarCraft\Code\Skills\SkillLoader;
 use SugarCraft\Code\Support\ProjectRoot;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tests\Support\BackendSelectionEnvSandboxTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
@@ -106,12 +107,12 @@ final class BootstrapSubdirectoryLaunchTest extends TestCase
         $this->put('.mcp.json', '{"mcpServers":{}}');
 
         self::assertSame(
-            $this->repo . '/' . ProjectMemoryWriter::RELATIVE_DIRECTORY,
-            ProjectMemoryWriter::forRoot($this->sub)?->directory(),
+            HostFs::slashed($this->repo . '/' . ProjectMemoryWriter::RELATIVE_DIRECTORY),
+            HostFs::slashed(ProjectMemoryWriter::forRoot($this->sub)?->directory()),
         );
 
         $decision = Bootstrap::mcpConfigDecision($this->sub);
-        self::assertSame($this->repo . '/' . Bootstrap::MCP_CONFIG_FILENAME, $decision['path']);
+        self::assertSame(HostFs::slashed($this->repo . '/' . Bootstrap::MCP_CONFIG_FILENAME), HostFs::slashed($decision['path']));
         self::assertSame(Bootstrap::MCP_UNTRUSTED, $decision['status']);
     }
 

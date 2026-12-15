@@ -592,7 +592,7 @@ final class TreeWideGuardRosterTest extends TestCase
         // not name the root, so its residue is never consulted — no row there.
         'Agents/Live/AgentLiveRegistryTest.php' => ['scandir($dir)'],
         'Agents/WorktreeConfigTest.php' => ['scandir($dir)'],
-        'Agents/WorktreeManagerConfigOriginTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Agents/WorktreeManagerConfigOriginTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // W4.2: tearDown() lists the clipboard-paste PNGs the test itself landed
         // under its sandboxed awHomeDir to assert the paste persisted them.
         'App/MediaFormWiringTest.php' => ["glob(\$this->awHomeDir.'/home/.candy-code/media/clipboard/'.\\chr(42).'.png')"],
@@ -605,28 +605,28 @@ final class TreeWideGuardRosterTest extends TestCase
         'Bundles/BundleInstallTest.php' => ['scandir($this->root)'],
         // C-TUI-7.a (weld c3dfec2a0): tearDown() empties the sys_get_temp_dir()
         // scratch dirs the test tracked in $scratchDirs before its own rmdir.
-        'Chat/StartupSummaryGatherTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Chat/StartupSummaryGatherTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         'ClaudeCodeMcpClientStdinWedgeTest.php' => ['glob($this->tempDir.\'/*\')'],
-        'Cli/AgentManagerWiringTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Cli/AgentManagerWiringTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // BM-1: removeBatchScratch() empties only the sys_get_temp_dir() scratch tree
         // openBatchStage() mkdir'd (iterator walk of the test's own sandbox, no
         // name-wider token). One entry per file — an earlier revision carried a
         // duplicate of this exact key+value pair; collapsed.
-        'Cli/BatchModeTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS)'],
+        'Cli/BatchModeTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // tearDown() removes the sys_get_temp_dir() tree setUp() made;
         // entriesOf() lists the config / dotfiles dirs symlinkedConfig() made in it.
-        'Cli/BootstrapConfigPathOverrideTest.php' => ['RecursiveDirectoryIterator($this->tempDir,\FilesystemIterator::SKIP_DOTS)', 'scandir($dir)'],
-        'Cli/BootstrapHookFileTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
-        'Cli/BootstrapLaunchNoticeRoutingTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)', 'glob($this->tmpDir.\'/launch*.php\')'],
-        'Cli/BootstrapSkillSkipsTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
-        'Cli/BootstrapSpendAndSummaryTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS)'],
-        'Cli/BootstrapTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
-        'Cli/BootstrapToolAndPermissionSettingsTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
-        'Cli/BootstrapTrustGateSelfGrantTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)', 'scandir($probe)'],
+        'Cli/BootstrapConfigPathOverrideTest.php' => ['RecursiveDirectoryIterator($this->tempDir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)', 'scandir($dir)'],
+        'Cli/BootstrapHookFileTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
+        'Cli/BootstrapLaunchNoticeRoutingTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)', 'glob($this->tmpDir.\'/launch*.php\')'],
+        'Cli/BootstrapSkillSkipsTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
+        'Cli/BootstrapSpendAndSummaryTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
+        'Cli/BootstrapTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
+        'Cli/BootstrapToolAndPermissionSettingsTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
+        'Cli/BootstrapTrustGateSelfGrantTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)', 'scandir($probe)'],
         // C-TOOL-4.a (1945e347f): doctor's sandbox-probe legs empty the
         // sys_get_temp_dir() tree setUp() made under $this->tmpDir before their
         // own rmdir — the walk never leaves the test's sandbox.
-        'Cli/DoctorSandboxProbeTest.php' => ['RecursiveDirectoryIterator($this->tmpDir,\FilesystemIterator::SKIP_DOTS)'],
+        'Cli/DoctorSandboxProbeTest.php' => ['RecursiveDirectoryIterator($this->tmpDir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // tearDown() unlinks and rmdir's the sys_get_temp_dir() poison catalogue setUp() made (E453 pin).
         'Cli/HelpTest.php' => ['glob($this->poisonDir.\'/*.php\')'],
         // C-SES-6.c: tearDown() sweeps the cc_ses6c_hb_* tree the test mkdir'd
@@ -636,7 +636,7 @@ final class TreeWideGuardRosterTest extends TestCase
         // C-SES-6.c: purgeFixtureTree() empties the sys_get_temp_dir() release
         // sandbox and mirror trees the install-script test built (via the same
         // CHILD_FIRST unlink-then-rmdir shape as the other SKIP_DOTS rows).
-        'Cli/InstallScriptTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS)'],
+        'Cli/InstallScriptTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // C-AGT-7.b (449b0f248): removeCarriedTree() empties the scratch tree the
         // resume witness leaves behind (db, WAL sidecars, child script, both
         // homes) — unlink-first recursion, the dot-glob being its listing walk.
@@ -660,20 +660,20 @@ final class TreeWideGuardRosterTest extends TestCase
         'Cli/LoginSubcommandTest.php' => ['glob($this->dir.\'/*\')'],
         // w1e: tearDown() empties the sys_get_temp_dir() fake HOME the test mkdir'd
         // (0700, nih_be_exit_* prefix) before its own rmdir.
-        'Cli/NonInteractiveBackendErrorExitTest.php' => ['RecursiveDirectoryIterator($this->tempHome,\FilesystemIterator::SKIP_DOTS)'],
+        'Cli/NonInteractiveBackendErrorExitTest.php' => ['RecursiveDirectoryIterator($this->tempHome,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // purgeTempTree() in tearDown() empties the sys_get_temp_dir() scratch tree
         // setUp() made (session.db, repo, fake HOME and all) before the rmdir; the
         // SKIP_DOTS walk is the incognito sidecar census over that same fake HOME
         // ($this->tempDir . '/home'), confined to the test's own sandbox.
-        'Cli/NonInteractiveSessionPersistenceTest.php' => ['RecursiveDirectoryIterator($this->tempDir.\'/home\',\FilesystemIterator::SKIP_DOTS)', 'scandir($path)'],
+        'Cli/NonInteractiveSessionPersistenceTest.php' => ['RecursiveDirectoryIterator($this->tempDir.\'/home\',\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)', 'scandir($path)'],
         // removeTree() in tearDown() unlinks-then-rmdir's the sys_get_temp_dir()
         // safe-mode scratch home the flag tests build; the walk is CHILD_FIRST
         // inside that same sandbox and never leaves it.
-        'Cli/RestrictedSafeModeFlagsTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Cli/RestrictedSafeModeFlagsTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // purgeTempTree() in tearDown() empties the sys_get_temp_dir() scratch tree
         // setUp() made (fake HOME and repo and all) before the rmdir.
         'Cli/NonInteractiveUsageLedgerTest.php' => ['scandir($path)'],
-        'Cli/RulesStateWiringTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Cli/RulesStateWiringTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // DST-3: deleteTree() in tearDown() empties the sys_get_temp_dir()
         // release sandbox setUp() made; the globs assert the swap's .tmp-*
         // sibling left no residue inside that same sandbox. The $phar spelling
@@ -723,14 +723,14 @@ final class TreeWideGuardRosterTest extends TestCase
         // w3c (VIS-3): tearDown's removeTree() lists the temp home setUp() made.
         'Commands/McpReconnectTest.php' => ['scandir($dir)'],
         // the layered-settings audit walk lists the config dir the test itself wrote.
-        'Config/LayeredSettingsTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Config/LayeredSettingsTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         'Context/EnvironmentBlockTest.php' => ['scandir($dir)'],
         // removeDir() tears down the sys_get_temp_dir() tree setUp() made.
         'Context/ImportResolverTest.php' => ['scandir($dir)'],
         // C-CTX-6.c (16266186d, W9-era walker — its licence row lands with the
         // W10 wave-fix that surfaced it): tearDown() empties the scratch
         // home/repo tree setUp() made under $this->dir before the rmdir.
-        'Context/MemoryRecallBlockTest.php' => ['RecursiveDirectoryIterator($this->dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Context/MemoryRecallBlockTest.php' => ['RecursiveDirectoryIterator($this->dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // tearDown() empties the sys_get_temp_dir() scratch dir setUp() made.
         'Diagnostics/RuntimeNoticeSinkStderrTest.php' => ['glob($this->scratch.\'/*\')'],
         // tearDown() removes the sys_get_temp_dir() home setUp() made.
@@ -750,11 +750,11 @@ final class TreeWideGuardRosterTest extends TestCase
         ],
         'Host/WebTwoHostCommandsTest.php' => ['glob($this->dir.\'/*\')'],
         'Integration/BinCandyCodeAutoloadGuardTest.php' => ['scandir($dir)'],
-        'Integration/BinCandyCodeDispatchTest.php' => ['RecursiveDirectoryIterator($this->tempHome,\FilesystemIterator::SKIP_DOTS)'],
+        'Integration/BinCandyCodeDispatchTest.php' => ['RecursiveDirectoryIterator($this->tempHome,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // tearDown() removes the sys_get_temp_dir() HOME + project setUp() made.
-        'Integration/BinCandyCodeJsonStdoutDiagnosticsTest.php' => ['RecursiveDirectoryIterator($this->tempDir,\FilesystemIterator::SKIP_DOTS)'],
+        'Integration/BinCandyCodeJsonStdoutDiagnosticsTest.php' => ['RecursiveDirectoryIterator($this->tempDir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         'Integration/FeatWiringReachabilityTest.php' => ['scandir($dir)'],
-        'Integration/McpToolWiringTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Integration/McpToolWiringTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         'Integration/MultiAgentRefactorTest.php' => [
             'glob($resultDir.\'/*.gaveup.*\')',
             'glob($resultDir.\'/*.threw\')',
@@ -820,7 +820,7 @@ final class TreeWideGuardRosterTest extends TestCase
         'Sessions/ScheduleCrossHostFireTest.php' => ['scandir($path)'],
         // removeTestProject() tears down the sys_get_temp_dir() project
         // createTestProject() made.
-        'Skills/SkillManagerTest.php' => ['RecursiveDirectoryIterator($dir,\RecursiveDirectoryIterator::SKIP_DOTS)'],
+        'Skills/SkillManagerTest.php' => ['RecursiveDirectoryIterator($dir,\RecursiveDirectoryIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         'SuiteChildStdinIsolationTest.php' => ['scandir($dir)'],
         'SuiteChildStdinPrependResidualTest.php' => ['scandir($dir)'],
         'SuiteSkipRosterTest.php' => ['scandir($cache)', 'scandir($dir)', 'scandir($path)'],
@@ -845,7 +845,7 @@ final class TreeWideGuardRosterTest extends TestCase
         // setUp() made itself (fake pngpaste/wl-paste/xclip bins and the images dir);
         // the walks never leave the test's own sandbox.
         'Support/ClipboardImageTest.php' => ['glob($this->bin.\'/*\')', 'glob($this->dir.\'/{,.}*\',GLOB_BRACE)', 'glob($this->dir.\'/*\')'],
-        'Support/FixtureLifetimeCensusTest.php' => ['RecursiveDirectoryIterator($root)', "glob(\$dir.'/*.php')"],
+        'Support/FixtureLifetimeCensusTest.php' => ['RecursiveDirectoryIterator($root,\FilesystemIterator::KEY_AS_PATHNAME|\FilesystemIterator::CURRENT_AS_FILEINFO|\FilesystemIterator::UNIX_PATHS)', "glob(\$dir.'/*.php')"],
         // crush-media W1.9: partialEntries() lists the session directory the test
         // built itself under a temp storeRoot; `scandir($dir)` is that walk.
         'Support/MediaStoreTest.php' => ['scandir($dir)'],
@@ -856,7 +856,7 @@ final class TreeWideGuardRosterTest extends TestCase
         'Support/SafeDeleteSweepHardeningTest.php' => ['scandir($dir)'],
         // C-TUI-7.a (weld c3dfec2a0): the finally block empties the
         // sys_get_temp_dir() scratch tree the test made before restoring HOME.
-        'Support/StartupSummaryTest.php' => ['RecursiveDirectoryIterator($scratch,\FilesystemIterator::SKIP_DOTS)'],
+        'Support/StartupSummaryTest.php' => ['RecursiveDirectoryIterator($scratch,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // Names the package root only to hand its driver script the vendor
         // autoloader; tearDown() empties the sys_get_temp_dir() fixture dir
         // setUp() made (audit R3).
@@ -868,7 +868,7 @@ final class TreeWideGuardRosterTest extends TestCase
         // round-1 fix pick added two structural source-slice anchors (the
         // dirname(__DIR__,2) file_get_contents pins, which read files, not
         // directories); this row licences the walker, not those reads.
-        'Tools/BashSandboxTest.php' => ['RecursiveDirectoryIterator($this->tmpDir,\FilesystemIterator::SKIP_DOTS)'],
+        'Tools/BashSandboxTest.php' => ['RecursiveDirectoryIterator($this->tmpDir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // C-TOOL-6.k, in-step: the interactive-route test reads its own src
         // file through dirname(__DIR__,2) (the route-order scan pin), which
         // names the package root and joins census scope; its walk is the
@@ -881,7 +881,7 @@ final class TreeWideGuardRosterTest extends TestCase
         // sys_get_temp_dir() crush-grep-optinj-* fixture dir setUp() made.
         'Tools/BuiltIn/GrepOptionInjectionTest.php' => ['scandir($dir)'],
         'Tools/GenerateVideoTest.php' => ["glob(\$this->mediaRoot.'/main/'.\\chr(42).'.mp4')", "glob(\$this->mediaRoot.'/main/'.\\chr(42).'.json')", "glob(\$quietRoot.'/'.\\chr(42).'/'.\\chr(42).'.json')", "glob(\$this->mediaRoot.'/'.\\chr(42).'/'.\\chr(42))", "glob(\$root.'/main/'.\\chr(42).'.mp4')", "glob(\$root.'/main/'.\\chr(42).'.json')", 'scandir($dir)'],
-        'Tools/PtyShimAutoloadResolutionTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS)'],
+        'Tools/PtyShimAutoloadResolutionTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // C-TOOL-6.k, in-step: same shape as the BashInteractiveBackgroundTest
         // row directly below the BashSandbox entry — the send test's
         // docblock/attach-window pins read src through dirname(__DIR__,2),
@@ -900,7 +900,7 @@ final class TreeWideGuardRosterTest extends TestCase
         'Workflows/WorkflowStageHookEventsTest.php' => ['scandir($dir)'],
         'Workflows/WorkflowRegistryTest.php' => ['scandir($dir)'],
         // tearDown() removes the sys_get_temp_dir() HOME sandbox setUp() made.
-        'Workflows/WorkflowRetriesTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS)'],
+        'Workflows/WorkflowRetriesTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // G5 weld, in-step: tearDown()'s removeDirectory() sweeps the
         // sys_get_temp_dir() lock-dir fixture setUp() made.
         'Workflows/WorkflowStageResourceLockTest.php' => ['scandir($dir)'],
@@ -3415,7 +3415,7 @@ final class TreeWideGuardRosterTest extends TestCase
      *
      * A CLASS WALKER COUNTS ONLY WHEN CONSTRUCTED and a FUNCTION walker only
      * when NOT: `new Glob(...)` in this tree is the Glob TOOL, and
-     * `new FilesystemIterator($p)` is a walk. Excluding `->`, `?->`, `::` and
+     * `new FilesystemIterator($p, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS)` is a walk. Excluding `->`, `?->`, `::` and
      * `function` keeps a method or a declaration named `glob` out.
      *
      * A LITERAL ABSOLUTE PATH is neither bucket - `glob('/proc/self/fd/*')`

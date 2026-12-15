@@ -21,9 +21,11 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Runtime;
 use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\McpLaunchEnabledTrait;
 use SugarCraft\Code\Tools\McpToolBridge;
 use SugarCraft\Code\Tools\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * MCP tools are REACHABLE BY THE MODEL — Phase 2 item 2.
@@ -245,7 +247,7 @@ final class McpToolWiringTest extends TestCase
     {
         $outside = $this->tempDir . '/outside.json';
         $this->writeMcpConfig($outside);
-        symlink($outside, $this->repo . '/.mcp.json');
+        HostFs::symlinkOrSkip($outside, $this->repo . '/.mcp.json');
 
         $this->assertNull(Bootstrap::mcpClient($this->repo));
         $this->assertSame([], array_filter(
@@ -330,12 +332,12 @@ final class McpToolWiringTest extends TestCase
         Bootstrap::mcpClient($this->repo);
 
         $refusals = Bootstrap::projectTierRefusals();
-        $this->assertArrayHasKey($this->repo . '/.mcp.json', $refusals);
-        $reason = $refusals[$this->repo . '/.mcp.json'];
+        $this->assertArrayHasKey(HostFs::slashed($this->repo . '/.mcp.json'), HostFs::slashed($refusals));
+        $reason = HostFs::slashed($refusals)[HostFs::slashed($this->repo . '/.mcp.json')];
         $this->assertStringContainsString('running programs this repository chose', $reason);
         $this->assertStringContainsString('trustedProjectMcp', $reason);
-        $this->assertStringContainsString($this->repo, $reason);
-        $this->assertStringContainsString(Bootstrap::userConfigPath(), $reason);
+        $this->assertStringContainsString(HostFs::slashed($this->repo), $reason);
+        $this->assertStringContainsString(HostFs::slashed(Bootstrap::userConfigPath()), HostFs::slashed($reason));
     }
 
     /**
@@ -356,7 +358,7 @@ final class McpToolWiringTest extends TestCase
 
         $this->assertSame(Bootstrap::MCP_UNTRUSTED, $inventory['status']);
         $this->assertSame([], $inventory['servers'], 'an untrusted config was enumerated');
-        $this->assertSame($this->repo . '/.mcp.json', $inventory['path']);
+        $this->assertSame(HostFs::slashed($this->repo . '/.mcp.json'), HostFs::slashed($inventory['path']));
         // And it started nothing while deciding that.
         $this->assertSame(0, $this->handshakeCount());
     }
@@ -733,7 +735,7 @@ final class McpToolWiringTest extends TestCase
 
         $this->assertFileExists($log, 'the throw path said nothing at all');
         $diagnostic = (string) file_get_contents($log);
-        $this->assertStringContainsString($this->repo . '/.mcp.json', $diagnostic);
+        $this->assertStringContainsString(HostFs::slashed($this->repo . '/.mcp.json'), HostFs::slashed($diagnostic));
         $this->assertStringContainsString('Unknown MCP server type: nonsense-transport', $diagnostic);
         $this->assertStringContainsString('continuing without it', $diagnostic);
 
@@ -1692,7 +1694,7 @@ final class McpToolWiringTest extends TestCase
 
         $this->assertFileExists($log, 'the throw path said nothing to the operator log');
         $diagnostic = (string) file_get_contents($log);
-        $this->assertStringContainsString($this->repo . '/.mcp.json', $diagnostic);
+        $this->assertStringContainsString(HostFs::slashed($this->repo . '/.mcp.json'), HostFs::slashed($diagnostic));
         $this->assertStringContainsString('Unknown MCP server type: nonsense-transport', $diagnostic);
         $this->assertStringContainsString('continuing without it', $diagnostic);
 
@@ -1719,7 +1721,7 @@ final class McpToolWiringTest extends TestCase
         $matching = array_values(array_filter(
             $notices,
             fn (mixed $n): bool => \is_string($n)
-                && str_contains($n, 'MCP tools from ' . $this->repo . '/.mcp.json are incomplete'),
+                && str_contains(HostFs::slashed($n), HostFs::slashed('MCP tools from ' . $this->repo . '/.mcp.json are incomplete')),
         ));
         $this->assertCount(1, $matching, "the transcript seam never saw this site; notices were:\n"
             . var_export($notices, true) . "\nstderr was:\n" . $stderr);
@@ -1741,7 +1743,7 @@ final class McpToolWiringTest extends TestCase
 
         // BOTH CHANNELS. The consequence is on stderr as well, which is the only
         // channel a `-p` run and the post-quit scrollback have.
-        $this->assertStringContainsString('MCP tools from ' . $this->repo . '/.mcp.json are incomplete', $stderr);
+        $this->assertStringContainsString(HostFs::slashed('MCP tools from ' . $this->repo . '/.mcp.json are incomplete'), HostFs::slashed($stderr));
     }
 
     /**
@@ -1877,7 +1879,7 @@ final class McpToolWiringTest extends TestCase
             . 'Bootstrap::stopMcpServers();' . "\n"
             . 'echo json_encode(["rows" => $rows, "notices" => Bootstrap::launchNotices()]);' . "\n");
 
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'HOME=%s CANDY_CODE_PERMISSION_MODE= timeout -s KILL 20 %s -d %s %s >%s 2>%s',
             escapeshellarg($this->tempDir . '/home'),
             escapeshellarg(PHP_BINARY),
@@ -1888,7 +1890,7 @@ final class McpToolWiringTest extends TestCase
             escapeshellarg($script),
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $stdout = is_file($outFile) ? (string) file_get_contents($outFile) : '';
         $stderr = is_file($errFile) ? (string) file_get_contents($errFile) : '';
@@ -1927,7 +1929,7 @@ final class McpToolWiringTest extends TestCase
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             null,
-            ['HOME' => $this->tempDir . '/home', 'PATH' => (string) getenv('PATH')],
+            HostProc::baseEnv() + ['HOME' => $this->tempDir . '/home', 'PATH' => (string) getenv('PATH')],
         );
         $this->assertIsResource($proc);
 
@@ -1997,6 +1999,12 @@ final class McpToolWiringTest extends TestCase
      */
     private function isAlive(int $pid): bool
     {
+        if (HostProc::windows()) {
+            // No procfs (and no zombies): tasklist lists a live pid, CSV-quoted.
+            exec('tasklist /FI "PID eq ' . $pid . '" /NH /FO CSV 2>&1', $rows);
+
+            return str_contains(implode("\n", $rows), ',"' . $pid . '",');
+        }
         if (!is_dir('/proc')) {
             $this->markTestSkipped('needs procfs to observe server processes');
         }
@@ -2018,7 +2026,7 @@ final class McpToolWiringTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

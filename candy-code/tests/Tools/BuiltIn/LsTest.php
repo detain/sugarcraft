@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\PathJail as AgentPathJail;
 use SugarCraft\Code\Agents\PathJailConfig;
 use SugarCraft\Code\Tools\BuiltIn\Ls;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * @see Ls
@@ -33,7 +34,8 @@ final class LsTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->root = realpath(sys_get_temp_dir()) . '/crush-ls-' . uniqid('', true);
+        // `/`-spelled, like entries(): Ls answers in the host's separator.
+        $this->root = \strtr((string) realpath(sys_get_temp_dir()), '\\', '/') . '/crush-ls-' . uniqid('', true);
         mkdir($this->root);
     }
 
@@ -88,7 +90,7 @@ final class LsTest extends TestCase
             if ($line === '' || str_starts_with($line, '...')) {
                 continue;
             }
-            $lines[] = $line;
+            $lines[] = \DIRECTORY_SEPARATOR === '\\' ? \strtr($line, '\\', '/') : $line;
         }
 
         return $lines;
@@ -104,6 +106,9 @@ final class LsTest extends TestCase
         touch($this->root . '/beta.txt');
         mkdir($this->root . '/alpha');
         touch($this->root . '/Beta.txt');
+        if (\count((array) scandir($this->root)) !== 6) {
+            self::markTestSkipped('Beta.txt and beta.txt are one file on this case-insensitive filesystem');
+        }
 
         $entries = $this->entries($this->listing($this->root));
 
@@ -123,7 +128,7 @@ final class LsTest extends TestCase
         // ls -p doctrine: stat follows the link, so what behaves like a
         // directory from here is marked like one.
         mkdir($this->root . '/real');
-        symlink($this->root . '/real', $this->root . '/link');
+        HostFs::symlinkOrSkip($this->root . '/real', $this->root . '/link');
 
         $entries = $this->entries($this->listing($this->root));
 
@@ -427,7 +432,7 @@ final class LsTest extends TestCase
         $outside = realpath(sys_get_temp_dir()) . '/crush-ls-outside-' . uniqid('', true);
         mkdir($outside);
         touch($outside . '/secret.dat');
-        symlink($outside, $this->root . '/escape');
+        HostFs::symlinkOrSkip($outside, $this->root . '/escape');
 
         try {
             $result = $this->listing($this->root);
@@ -470,7 +475,7 @@ final class LsTest extends TestCase
                 'path' => $worktree,
                 'description' => 'List my worktree',
             ]);
-            $this->assertSame([$worktree . '/mine.txt'], $this->entries($listed));
+            $this->assertSame([\strtr($worktree, '\\', '/') . '/mine.txt'], $this->entries($listed));
         } finally {
             @unlink($worktree . '/mine.txt');
             @rmdir($worktree);

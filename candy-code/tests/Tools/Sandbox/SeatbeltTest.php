@@ -56,7 +56,7 @@ final class SeatbeltTest extends TestCase
         $this->restoreHomeSandbox();
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tmpDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tmpDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($entries as $entry) {

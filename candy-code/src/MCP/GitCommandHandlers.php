@@ -1537,7 +1537,7 @@ final readonly class GitCommandHandlers
             return 'Cannot determine the repository root';
         }
 
-        $absolute = str_starts_with($worktreePath, '/') ? $worktreePath : $workDir . '/' . $worktreePath;
+        $absolute = str_starts_with($worktreePath, '/') || (\DIRECTORY_SEPARATOR === '\\' && \SugarCraft\Core\Util\WindowsPath::isAbsolute($worktreePath)) ? $worktreePath : $workDir . '/' . $worktreePath;
         $absolute = rtrim($absolute, '/');
         $name = basename($absolute);
         $parent = dirname($absolute);

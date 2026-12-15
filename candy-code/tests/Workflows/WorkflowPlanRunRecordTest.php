@@ -15,6 +15,7 @@ use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * wf-impl P1-8: Workflow-tool plan runs leave a resumable record —
@@ -42,7 +43,7 @@ final class WorkflowPlanRunRecordTest extends TestCase
     protected function tearDown(): void
     {
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($it as $file) {
@@ -80,7 +81,7 @@ final class WorkflowPlanRunRecordTest extends TestCase
         self::assertTrue($record['planRun']);
         self::assertSame(3, $record['stagesCompleted']);
         self::assertSame(['a', 'b', 'c'], array_keys($record['planStageHashes']));
-        self::assertSame(0600, fileperms($this->runningDir() . '/' . $result->workflowId . '.json') & 0777);
+        HostFs::assertModeBits(0600, $this->runningDir() . '/' . $result->workflowId . '.json');
 
         $stored = json_decode((string) file_get_contents($this->runningDir() . '/' . $result->workflowId . '.plan'), true);
         self::assertSame(self::PLAN, $stored['plan']);

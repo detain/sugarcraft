@@ -171,13 +171,13 @@ final class ChatHostLangCatalogueTest extends TestCase
         // P4-12 CC-1 row f: the schedule fire verdict lines moved out of Chat.php into
         // Chat/ScheduleVerdicts.php, which asks for them now.
         $files = [self::SRC . '/Chat.php', self::SRC . '/Chat/ScheduleVerdicts.php', self::SRC . '/Permissions/SessionPermissionMemo.php', self::SRC . '/Permissions/PermissionPrompt.php', self::SRC . '/Backend/PendingAsk.php', self::SRC . '/Backend/EngineBackend.php', self::SRC . '/Runtime.php', self::SRC . '/Goal/GoalLoop.php', self::SRC . '/Providers/EffortGate.php', self::SRC . '/Context/InstructionFileLoader.php', self::SRC . '/Context/InstructionDiffTracker.php', self::SRC . '/Commands/EffortDial.php', self::SRC . '/Renderer.php', self::SRC . '/Theme.php', self::SRC . '/Diagnostics/RuntimeNoticeSink.php', self::SRC . '/Support/StartupSummary.php', self::SRC . '/Attachments/FileMentions.php', self::SRC . '/Permissions/SavedRules.php', self::SRC . '/Cli/LaunchContext.php', self::SRC . '/Cli/Bootstrap.php', self::SRC . '/Context/CompactionSource.php', self::SRC . '/Commands/TasksCommand.php', self::SRC . '/Tui/Components/TasksPane.php', self::SRC . '/Skills/SkillFrontmatter.php', self::SRC . '/Skills/SkillLoader.php'];
-        foreach (new \RecursiveDirectoryIterator(self::SRC . '/Chat/Handlers', \FilesystemIterator::SKIP_DOTS) as $handlerFile) {
+        foreach (new \RecursiveDirectoryIterator(self::SRC . '/Chat/Handlers', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS) as $handlerFile) {
             if ($handlerFile->isFile() && $handlerFile->getExtension() === 'php') {
                 $files[] = $handlerFile->getPathname();
             }
         }
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator(self::SRC . '/Host', \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator(self::SRC . '/Host', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
         foreach ($walk as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {

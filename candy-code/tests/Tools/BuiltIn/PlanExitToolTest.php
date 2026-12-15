@@ -13,6 +13,7 @@ use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\EchoProvider;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\PlanExitTool;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
@@ -216,7 +217,7 @@ final class PlanExitToolTest extends TestCase
         mkdir($elsewhere);
         file_put_contents($elsewhere . '/x.md', "# planted\n");
         exec('rm -rf ' . escapeshellarg($this->root . '/.candy-code/plans'));
-        symlink($elsewhere, $this->root . '/.candy-code/plans');
+        HostFs::symlinkOrSkip($elsewhere, $this->root . '/.candy-code/plans');
 
         try {
             $result = PlanExitTool::new($this->root)

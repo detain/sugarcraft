@@ -59,7 +59,7 @@ final class ReadOnlySedAndLoopsTest extends TestCase
 
     private function decide(PermissionGate $gate, string $command): PermissionDecision
     {
-        return $gate->evaluate(new ToolCall('Bash', ['command' => str_replace('{root}', $this->root, $command)]), $this->root);
+        return $gate->evaluate(new ToolCall('Bash', ['command' => str_replace('{root}', \strtr($this->root, '\\', '/'), $command)]), $this->root);
     }
 
     /** @return array<string, array{string}> */

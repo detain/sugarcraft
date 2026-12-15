@@ -632,7 +632,7 @@ jobs:
       # slowest single file, and the LPT K=4 MAX BUCKET (the busiest worker
       # when files go longest-first to whichever worker is free) is what
       # --timeout must clear.
-      # TSV-PIN tests=34076 files=2166 serial_sum=3288.6 floor=51.3 floor_file=candy-code/tests/Agents/ProcessExecutorTest.php lpt_k4_max=822.1 timeout_test=2400
+      # TSV-PIN tests=34099 files=2167 serial_sum=3291.3 floor=51.3 floor_file=candy-code/tests/Agents/ProcessExecutorTest.php lpt_k4_max=822.8 timeout_test=2400
       # Every value on that line is re-derived from the committed durations
       # table and suite-figure.json by tools/tests/ParallelShardTuningTest.php
       # — prose and probe drift only as far as the next red suite. 2400s is
@@ -768,17 +768,26 @@ jobs:
       # (sugar-forms, sugar-widgets, candy-scriptui, sugar-markdown): run
       # full suite — any failures there are pre-existing and
       # unrelated to the x/windows changes.
+      # Stdin is NUL, not the runner's pipe. A child that reads stdin (git
+      # reading a patch, a bin probe) inherits the parent's stdin, and on
+      # this runner that pipe never closes, so the child waits forever: the
+      # windows-test cells of candy-git and candy-scriptui stalled 30 minutes
+      # at the 126th and 427th test (run 49411431824) and were killed by
+      # timeout-minutes. Reproduced locally: the candy-git suite stalls with
+      # an open stdin pipe and completes with stdin on NUL. cmd is the shell
+      # so the redirect reaches php unmangled by PowerShell's argument passing.
       - name: Run tests
+        shell: cmd
         env:
           MAT_LIB: ${{ matrix.lib }}
         run: |
-          if (Test-Path "$env:MAT_LIB\tests\Util\Tty") {
-            php "$env:MAT_LIB\vendor\bin\phpunit" -c "$env:MAT_LIB\phpunit.xml" "$env:MAT_LIB\tests\Util\Tty\" --colors=never
-          } elseif (Test-Path "$env:MAT_LIB\tests\Windows") {
-            php "$env:MAT_LIB\vendor\bin\phpunit" -c "$env:MAT_LIB\phpunit.xml" "$env:MAT_LIB\tests\Windows\" --colors=never
-          } else {
-            php "$env:MAT_LIB\vendor\bin\phpunit" -c "$env:MAT_LIB\phpunit.xml" --colors=never
-          }
+          if exist "%MAT_LIB%\tests\Util\Tty" (
+            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" "%MAT_LIB%\tests\Util\Tty" --colors=never < NUL
+          ) else if exist "%MAT_LIB%\tests\Windows" (
+            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" "%MAT_LIB%\tests\Windows" --colors=never < NUL
+          ) else (
+            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" --colors=never < NUL
+          )
 
   # macOS test job — verifies POSIX PTY paths on Darwin. The matrix
   # source is MACOS_LIBS in scripts/affected-libs.php, currently

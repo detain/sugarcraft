@@ -1961,7 +1961,7 @@ final class BootstrapLaunchFormatConstantsTest extends TestCase
 
         if (is_dir($root . '/docs')) {
             $walk = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($root . '/docs', \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($root . '/docs', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             );
             foreach ($walk as $entry) {
                 if ($entry instanceof \SplFileInfo && $entry->isFile() && self::isMarkdownPage($entry->getFilename())) {

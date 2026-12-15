@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Workspace;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
 
@@ -38,6 +39,9 @@ final class WorkspaceCheckpointerTest extends TestCase
         $this->repo = $this->tmp . '/repo';
         mkdir($this->repo, 0o700, true);
         $this->gitIn($this->repo, 'init', '-q');
+        // Git for Windows sets core.autocrlf=true system-wide; a restore would
+        // then hand back CRLF for the LF bytes this fixture recorded.
+        $this->gitIn($this->repo, 'config', 'core.autocrlf', 'false');
         file_put_contents($this->repo . '/tracked.txt', "original\n");
         file_put_contents($this->repo . '/doomed.txt', "keep me\n");
         $this->gitIn($this->repo, 'add', '.');
@@ -65,7 +69,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         self::assertSame('repo', $workspace['kind']);
         self::assertSame('stash', $workspace['layout']);
         self::assertSame('refs/candy-code/checkpoints/sess-a/3', $workspace['ref']);
-        self::assertSame($this->repo, $workspace['workTree']);
+        self::assertSame(HostFs::slashed($this->repo), HostFs::slashed($workspace['workTree']));
         self::assertSame(1, $workspace['untracked']);
         self::assertSame($this->gitIn($this->repo, 'rev-parse', 'HEAD'), $workspace['base']);
         self::assertSame($workspace['sha'], $this->gitIn($this->repo, 'rev-parse', $workspace['ref']), 'the ref pins the snapshot');
@@ -269,7 +273,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         }
 
         self::assertSame('captured', $workspace['status']);
-        self::assertSame($this->repo . '/.git', $workspace['gitDir']);
+        self::assertSame(HostFs::slashed($this->repo . '/.git'), HostFs::slashed($workspace['gitDir']));
         self::assertSame('', $this->gitIn($other, 'for-each-ref'));
     }
 
@@ -307,14 +311,20 @@ final class WorkspaceCheckpointerTest extends TestCase
 
     private function gitIn(string $dir, string ...$args): string
     {
-        $command = 'git -c user.name=t -c user.email=t@example.invalid -c commit.gpgSign=false -C ' . escapeshellarg($dir);
-        foreach ($args as $arg) {
-            $command .= ' ' . escapeshellarg($arg);
-        }
-        exec($command . ' 2>&1', $out, $code);
-        self::assertSame(0, $code, $command . "\n" . implode("\n", $out));
+        // argv-form: on Windows escapeshellarg() blanks `%`, which turned
+        // `--format=%P` into an invalid format.
+        $argv = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgSign=false', '-C', $dir, ...$args];
+        $proc = proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+        self::assertIsResource($proc, implode(' ', $argv));
+        fclose($pipes[0]);
+        $out = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $code = proc_close($proc);
+        // Line by line, right-trimmed, as exec() hands them back.
+        $out = implode("\n", array_map('rtrim', explode("\n", rtrim(str_replace("\r\n", "\n", $out), "\n"))));
+        self::assertSame(0, $code, implode(' ', $argv) . "\n" . $out);
 
-        return implode("\n", $out);
+        return $out;
     }
 
     private static function rmrf(string $path): void

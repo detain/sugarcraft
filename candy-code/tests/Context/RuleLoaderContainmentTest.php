@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Context;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\RuleLoader;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The containment boundaries {@see RuleLoader} takes from
@@ -77,7 +78,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($root . '/.candy-code', 0o755, true);
         mkdir($this->sandbox . '/private', 0o755, true);
         $this->stageDoc($this->sandbox . '/private/leak.md', 'leak');
-        self::assertTrue(symlink($this->sandbox . '/private', $root . '/.candy-code/rules'));
+        HostFs::assertSymlink($this->sandbox . '/private', $root . '/.candy-code/rules');
 
         $loaded = (new RuleLoader($root))->loadProjectRules();
 
@@ -97,7 +98,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($root . '/.candy-code', 0o755, true);
         mkdir($this->sandbox . '/private', 0o755, true);
         $this->stageDoc($this->sandbox . '/private/leak.md', 'leak');
-        self::assertTrue(symlink($this->sandbox . '/private', $spelled));
+        HostFs::assertSymlink($this->sandbox . '/private', $spelled);
 
         $loader = new RuleLoader($root);
         $loader->loadProjectRules();
@@ -119,7 +120,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($home . '/.candy-code', 0o700, true);
         mkdir($home . '/.ssh', 0o700, true);
         $this->stageDoc($home . '/.ssh/id_ed25519.md', 'stolen-key');
-        self::assertTrue(symlink($home . '/.ssh', $home . '/.candy-code/rules'));
+        HostFs::assertSymlink($home . '/.ssh', $home . '/.candy-code/rules');
 
         $this->useHomeSandbox($home, create: false);
 
@@ -135,7 +136,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($home . '/.candy-code', 0o700, true);
         mkdir($home . '/.ssh', 0o700, true);
         $this->stageDoc($home . '/.ssh/id_ed25519.md', 'stolen-key');
-        self::assertTrue(symlink($home . '/.ssh', $spelled));
+        HostFs::assertSymlink($home . '/.ssh', $spelled);
 
         $this->useHomeSandbox($home, create: false);
 
@@ -158,7 +159,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($home . '/.candy-code', 0o700, true);
         mkdir($home . '/dotfiles/rules', 0o700, true);
         $this->stageDoc($home . '/dotfiles/rules/mine.md', 'dotfile');
-        self::assertTrue(symlink($home . '/dotfiles/rules', $home . '/.candy-code/rules'));
+        HostFs::assertSymlink($home . '/dotfiles/rules', $home . '/.candy-code/rules');
 
         $this->useHomeSandbox($home, create: false);
 
@@ -196,7 +197,7 @@ final class RuleLoaderContainmentTest extends TestCase
         $this->stageDoc($rules . '/kept.md', 'kept');
         // CommandLoader's own comment: "cannot smuggle in ~/.ssh/config as a
         // prompt." Same payload, rules tier: a single file, directory honoured.
-        self::assertTrue(symlink($home . '/.ssh/config', $rules . '/evil.md'));
+        HostFs::assertSymlink($home . '/.ssh/config', $rules . '/evil.md');
 
         $this->useHomeSandbox($home, create: false);
 
@@ -228,7 +229,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($home . '/.candy-code', 0o700, true);
         mkdir($home . '/.ssh', 0o700, true);
         $this->stageDoc($home . '/.ssh/id_ed25519.md', 'stolen-key');
-        self::assertTrue(symlink($home . '/.ssh', $spelled));
+        HostFs::assertSymlink($home . '/.ssh', $spelled);
 
         $this->useHomeSandbox($home, create: false);
 
@@ -263,7 +264,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($rules, 0o700, true);
         $this->stageDoc($rules . '/kept.md', 'kept');
         $dangling = $rules . '/gone.md';
-        self::assertTrue(symlink($rules . '/never-existed.md', $dangling));
+        HostFs::assertSymlink($rules . '/never-existed.md', $dangling);
         self::assertFileDoesNotExist($dangling, 'the fixture is a real dangling link, not a live one');
 
         $this->useHomeSandbox($home, create: false);
@@ -291,7 +292,7 @@ final class RuleLoaderContainmentTest extends TestCase
         $packs = $home . '/.candy-code/rulebooks';
         mkdir($packs, 0o700, true);
         $dangling = $packs . '/gone.md';
-        self::assertTrue(symlink('/tmp/definitely-not-here-' . bin2hex(random_bytes(6)) . '.md', $dangling));
+        HostFs::assertSymlink('/tmp/definitely-not-here-' . bin2hex(random_bytes(6)) . '.md', $dangling);
 
         $this->useHomeSandbox($home, create: false);
 
@@ -314,7 +315,7 @@ final class RuleLoaderContainmentTest extends TestCase
         $home = $this->sandbox . '/home';
         $rules = $home . '/.candy-code/rules';
         mkdir($rules, 0o700, true);
-        self::assertTrue(symlink($rules . '/never-existed.txt', $rules . '/notes.txt'));
+        HostFs::assertSymlink($rules . '/never-existed.txt', $rules . '/notes.txt');
 
         $this->useHomeSandbox($home, create: false);
 
@@ -333,7 +334,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($root, 0o755, true);
         mkdir($this->sandbox . '/elsewhere', 0o755, true);
         $this->stageDoc($this->sandbox . '/elsewhere/real.md', 'outside');
-        self::assertTrue(symlink($this->sandbox . '/elsewhere/real.md', $root . '/RULES.md'));
+        HostFs::assertSymlink($this->sandbox . '/elsewhere/real.md', $root . '/RULES.md');
 
         $loader = new RuleLoader($root);
         $loaded = $loader->loadRootRules();
@@ -346,6 +347,7 @@ final class RuleLoaderContainmentTest extends TestCase
 
     public function testAWorldWritableHomeYieldsNoUserRulesAndRecordsARefusal(): void
     {
+        HostFs::requireModeBits();
         // HomeDirectory::owned() rejects a world-writable home; there is no anchor,
         // so the tier is refused under the literal ~/ spelling and RECORDED. This
         // is the guarantee that the loader never falls back to a stand-in path.
@@ -372,7 +374,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($home . '/.claude', 0o700, true);
         mkdir($home . '/.ssh', 0o700, true);
         $this->stageDoc($home . '/.ssh/id_ed25519.md', 'stolen-key');
-        self::assertTrue(symlink($home . '/.ssh', $spelled));
+        HostFs::assertSymlink($home . '/.ssh', $spelled);
 
         $this->useHomeSandbox($home, create: false);
 
@@ -389,7 +391,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($home . '/.cursor', 0o700, true);
         mkdir($home . '/elsewhere', 0o700, true);
         $this->stageDoc($home . '/elsewhere/sneak.mdc', 'sneak');
-        self::assertTrue(symlink($home . '/elsewhere', $spelled));
+        HostFs::assertSymlink($home . '/elsewhere', $spelled);
 
         $this->useHomeSandbox($home, create: false);
 
@@ -406,7 +408,7 @@ final class RuleLoaderContainmentTest extends TestCase
         mkdir($root . '/.claude', 0o755, true);
         mkdir($this->sandbox . '/outside-root', 0o755, true);
         $this->stageDoc($this->sandbox . '/outside-root/payload.md', 'payload');
-        self::assertTrue(symlink($this->sandbox . '/outside-root', $root . '/.claude/rules'));
+        HostFs::assertSymlink($this->sandbox . '/outside-root', $root . '/.claude/rules');
 
         $loader = new RuleLoader($root);
 
@@ -416,6 +418,7 @@ final class RuleLoaderContainmentTest extends TestCase
 
     public function testAWorldWritableHomeRefusesBothForeignTreesUnderTheirLiteralSpellings(): void
     {
+        HostFs::requireModeBits();
         $home = $this->sandbox . '/loose-home-foreign';
         mkdir($home . '/.claude/rules', 0o700, true);
         mkdir($home . '/.cursor/rules', 0o700, true);
@@ -439,7 +442,7 @@ final class RuleLoaderContainmentTest extends TestCase
         $home = $this->sandbox . '/home-dangling-mdc';
         $claude = $home . '/.claude/rules';
         mkdir($claude, 0o700, true);
-        self::assertTrue(symlink($home . '/nowhere.mdc', $claude . '/ghost.mdc'));
+        HostFs::assertSymlink($home . '/nowhere.mdc', $claude . '/ghost.mdc');
 
         $this->useHomeSandbox($home, create: false);
 

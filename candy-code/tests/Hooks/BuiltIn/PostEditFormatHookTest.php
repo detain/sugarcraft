@@ -13,6 +13,7 @@ use SugarCraft\Code\Hooks\BuiltIn\PostEditLintHook;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\ReadLedger;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -139,7 +140,7 @@ final class PostEditFormatHookTest extends TestCase
 
         $this->assertTrue($result->isAllowed());
         $this->assertStringContainsString('rewrote src/a.php', $result->additionalContext);
-        $this->assertSame([$absolute => 'modified'], $ledger->changedSinceRead(), 'without a ledger the note is all the hook can give');
+        $this->assertSame(HostFs::slashed([$absolute => 'modified']), HostFs::slashed($ledger->changedSinceRead()), 'without a ledger the note is all the hook can give');
     }
 
     public function testARestoredFileNeedsNoRecordingAndStillSaysSo(): void
@@ -222,8 +223,8 @@ final class PostEditFormatHookTest extends TestCase
         $this->assertStringContainsString('rewrote src/a.php', $result->additionalContext, 'the format itself still runs on a successful call');
         $this->assertSame("the user's own edit\ntwo\n", file_get_contents($absolute));
         $this->assertSame(
-            [$absolute => 'modified'],
-            $ledger->changedSinceRead(),
+            HostFs::slashed([$absolute => 'modified']),
+            HostFs::slashed($ledger->changedSinceRead()),
             'the formatter blessed an already-stale file — the next Edit would clobber the user with no refusal',
         );
     }

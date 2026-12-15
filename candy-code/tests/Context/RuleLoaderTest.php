@@ -14,6 +14,7 @@ use SugarCraft\Code\Context\Triggers\IntentTrigger;
 use SugarCraft\Code\Context\Triggers\KeywordTrigger;
 use SugarCraft\Code\Context\Triggers\PathTrigger;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Behaviour of {@see RuleLoader} across the three tiers it was built for.
@@ -131,7 +132,7 @@ final class RuleLoaderTest extends TestCase
         self::assertSame(['gpt-4', 'claude-sonnet-4-6'], $rule->models);
         self::assertSame('BODY TEXT', trim($rule->body));
         self::assertSame('project', $rule->tier);
-        self::assertSame($rules . '/rich.md', $rule->path);
+        self::assertSame(HostFs::slashed($rules . '/rich.md'), HostFs::slashed($rule->path));
     }
 
     public function testNameFallsBackToFilenameStemWhenFrontmatterOmitsIt(): void
@@ -250,6 +251,11 @@ final class RuleLoaderTest extends TestCase
         mkdir($rules, 0o755, true);
         $this->emitRule($rules . '/foo.md', "---\nname: foo-lower\n---\nlower\n");
         $this->emitRule($rules . '/FOO.md', "---\nname: FOO-upper\n---\nupper\n");
+        if (\count(\glob($rules . '/*.md') ?: []) < 2) {
+            // NTFS and default APFS fold case: FOO.md overwrote foo.md, so
+            // there is one file and nothing for the pass to collapse.
+            self::markTestSkipped('a case-insensitive filesystem cannot hold two case variants of one name');
+        }
 
         $loader = new RuleLoader($root);
         $merged = $loader->load();
@@ -473,7 +479,7 @@ final class RuleLoaderTest extends TestCase
         self::assertSame(['terse'], array_map(static fn (Rule $r): string => $r->key, $loaded), 'the key is the basename stem');
         self::assertSame('user', $loaded[0]->tier, 'a rulebook is tier user, not a fourth tier');
         self::assertSame('terse', $loaded[0]->key, 'the key is the basename minus .md - the toggle handle');
-        self::assertSame($packs . '/terse.md', $loaded[0]->path, 'the path is the file it was read from');
+        self::assertSame(HostFs::slashed($packs . '/terse.md'), HostFs::slashed($loaded[0]->path), 'the path is the file it was read from');
     }
 
     /**
@@ -772,8 +778,8 @@ final class RuleLoaderTest extends TestCase
         // refusals in the second directory (the first would have spent the budget),
         // which this fails.
         $refusedPaths = array_keys($loader->skippedFiles());
-        $inRules = array_values(array_filter($refusedPaths, static fn (string $p): bool => str_starts_with($p, $rules . '/')));
-        $inPacks = array_values(array_filter($refusedPaths, static fn (string $p): bool => str_starts_with($p, $packs . '/')));
+        $inRules = array_values(array_filter($refusedPaths, static fn (string $p): bool => str_starts_with(HostFs::slashed($p), HostFs::slashed($rules . '/'))));
+        $inPacks = array_values(array_filter($refusedPaths, static fn (string $p): bool => str_starts_with(HostFs::slashed($p), HostFs::slashed($packs . '/'))));
 
         self::assertCount(1, $inRules, 'exactly one rules/ file was refused past its own directory cap');
         self::assertCount(1, $inPacks, 'exactly one rulebooks/ file was refused past its own directory cap');
@@ -1024,7 +1030,7 @@ final class RuleLoaderTest extends TestCase
         self::assertCount($cap, $loader->loadUserClaudeRules(), 'the foreign tree gets its OWN ceiling - a crowded import cannot starve the native user tier');
         self::assertCount(1, $loader->loadUserRules());
         $skipped = array_keys($loader->skippedFiles());
-        self::assertCount(1, array_filter($skipped, static fn (string $p): bool => str_starts_with($p, $claude . '/')), 'the overflow is attributed inside the foreign directory');
+        self::assertCount(1, array_filter($skipped, static fn (string $p): bool => str_starts_with(HostFs::slashed($p), HostFs::slashed($claude . '/'))), 'the overflow is attributed inside the foreign directory');
     }
 
     // -- Model-scoped rules (ISS-068) ------------------------------------------

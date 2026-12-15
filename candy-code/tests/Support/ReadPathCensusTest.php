@@ -1129,6 +1129,8 @@ final class ReadPathCensusTest extends TestCase
         'Session/SessionLock.php|file_get_contents' => [
             'SELF_LOCATED — <configDir>/sessions/<id>.lock, read for the holder pid the read-only '
                 . 'notice names (audit SES-3(b)); the id is hashed unless it is in the minted alphabet',
+            'SELF_LOCATED — on Windows only, <id>.lock.pid beside it: the pid mirror acquire() writes, '
+                . 'because a held lock is unreadable to other handles there; the same 32-byte digit read',
         ],
         'Session/SessionLock.php|fopen' => [
             'SELF_LOCATED — the same lock file, opened c+e and flock()ed to hold the session (audit SES-3(b))',
@@ -1487,6 +1489,12 @@ final class ReadPathCensusTest extends TestCase
                 . 'regular-file mtimes and unlink targets; nothing is read '
                 . 'through this listing',
         ],
+        'Support/WindowsShell.php|file_get_contents' => [
+            'PROCESS_DERIVED — npmShimTarget(): an 8 KiB head of the installed npm cmd-shim that '
+                . 'locateRunnable() found on PATH for a bare program name the caller spawns (Windows '
+                . 'only); the bytes are only matched against npm\'s fixed shim line to name the script '
+                . 'node runs, never executed or written back, and a shim that does not match is not run',
+        ],
         'Tools/BuiltIn/ApplyPatch.php|file_get_contents' => [
             'PATH_JAIL — every Update/Delete path is resolved through PathJail (or the worktree jail) before the read',
             'PATH_JAIL — the bounded pre-application read (ISS-017): cap+1 bytes of the same already-jailed path, '
@@ -1599,6 +1607,13 @@ final class ReadPathCensusTest extends TestCase
                 . 'exits 2 when the path is not an is_file(). Same verdict AND same '
                 . 'MECHANISM as Tools/Sandbox/EgressProxyProcess.php|require: the read '
                 . 'executes in the CHILD, the target is decided wholly by the PARENT.',
+        ],
+        'Tools/Script/ScriptRunner.php|fopen' => [
+            'SELF_LOCATED — the loopback shape\'s stdout and stderr capture files: proc_open created '
+                . 'both under this run\'s own 0700 random-named scratch, and the parent reads them '
+                . 'bounded by the tail cap; no model-supplied path reaches either open',
+            'SELF_LOCATED — the same two capture files, opened read-only for the tail loop; the same '
+                . 'scratch, the same bound',
         ],
         'Tools/Script/ScriptRunner.php|scandir' => [
             'NAMES_ONLY — the scratch teardown (discardScratch) lists the random-named '
@@ -2217,7 +2232,7 @@ final class ReadPathCensusTest extends TestCase
     private function sinksPerFile(): array
     {
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->srcDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->srcDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         return $this->sinksUnder($walk, $this->srcDir);
@@ -2238,7 +2253,7 @@ final class ReadPathCensusTest extends TestCase
 
         foreach (self::SIBLING_SOURCE_ROOTS as $root) {
             $walk = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator(\dirname(__DIR__, 3) . '/' . $root, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator(\dirname(__DIR__, 3) . '/' . $root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             );
 
             $counts += $this->sinksUnder($walk, $repoRoot);

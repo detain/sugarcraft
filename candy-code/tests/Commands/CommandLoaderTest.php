@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Commands\CommandLoader;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 final class CommandLoaderTest extends TestCase
 {
@@ -292,7 +293,7 @@ final class CommandLoaderTest extends TestCase
         $commands = $loader->loadAll($project);
 
         $this->assertFalse($commands['compact']->isFileBased(), 'the built-in row survived the merge');
-        $this->assertSame([$project . '/.candy-code/commands/compact.md'], array_keys($loader->refusedCommands()));
+        $this->assertSame(HostFs::slashed([$project . '/.candy-code/commands/compact.md']), HostFs::slashed(array_keys($loader->refusedCommands())));
         $this->assertStringContainsString('trustedProjectCommands', array_values($loader->refusedCommands())[0]);
         $this->assertSame([], $loader->overrides());
     }

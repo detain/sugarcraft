@@ -10,6 +10,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * E653 (round 65): the narrowed-grant flood reaches the launch transcript as
@@ -310,14 +311,14 @@ final class PermissionWarningDrainTest extends TestCase
         // again to prove the Once-guard), so 2 × 20 = 40s is the same headroom
         // scaled to the work actually done — measured at 0.28s for the pair on
         // dev, generous for CI. Under the 50s cap.
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'HOME=%s CANDY_CODE_PERMISSION_MODE= timeout -s KILL 40 %s %s >%s 2>%s',
             escapeshellarg($this->probeHome),
             escapeshellarg(PHP_BINARY),
             escapeshellarg($script),
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $decoded = json_decode((string) file_get_contents($outFile), true, 512, JSON_THROW_ON_ERROR);
         $decoded['stderr'] = (string) file_get_contents($errFile);

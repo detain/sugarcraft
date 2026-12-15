@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Session;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Session\SessionStore;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * @see SessionStore
@@ -61,7 +62,7 @@ final class SessionStoreTest extends TestCase
         $this->assertFileExists($this->dbPath);
         // Transcript DB holds full conversation history — must be owner-only.
         clearstatcache(true, $this->dbPath);
-        $this->assertSame(0600, fileperms($this->dbPath) & 0777);
+        HostFs::assertModeBits(0600, $this->dbPath);
     }
 
     public function testConstructorTightensPermissionsOnPreexistingLooseDatabase(): void
@@ -75,7 +76,7 @@ final class SessionStoreTest extends TestCase
         // The setup chmod above pollutes PHP's stat cache; clear it so
         // fileperms() reflects the constructor's on-disk 0600.
         clearstatcache(true, $this->dbPath);
-        $this->assertSame(0600, fileperms($this->dbPath) & 0777);
+        HostFs::assertModeBits(0600, $this->dbPath);
     }
 
     public function testConstructorEnablesWALMode(): void

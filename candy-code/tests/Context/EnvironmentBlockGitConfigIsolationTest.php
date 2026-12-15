@@ -6,6 +6,8 @@ namespace SugarCraft\Code\Tests\Context;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\EnvironmentBlock;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * The env block's git reads are a reading of the repository, not of the
@@ -59,12 +61,13 @@ final class EnvironmentBlockGitConfigIsolationTest extends TestCase
     {
         $marker = $this->base . '/external-diff-ran';
         $tool = $this->base . '/extdiff.sh';
-        file_put_contents($tool, "#!/bin/sh\necho EXTERNAL-DIFF-TOOL \"\$@\"\ntouch " . escapeshellarg($marker) . "\n");
+        file_put_contents($tool, "#!/bin/sh\necho EXTERNAL-DIFF-TOOL \"\$@\"\ntouch " . HostProc::shArg($marker) . "\n");
         chmod($tool, 0755);
         // `color.diff` as well as `color.ui`: the per-command slot outranks
         // `color.ui`, so a fix that only pinned `color.ui` must still red here.
         file_put_contents($this->globalConfig, "[color]\n\tui = always\n\tdiff = always\n"
-            . "[diff]\n\texternal = {$tool}\n[core]\n\tquotepath = true\n");
+            // `/`-spelled: git's config parser reads a `\` as an escape.
+            . "[diff]\n\texternal = " . HostFs::slashed($tool) . "\n[core]\n\tquotepath = true\n");
 
         $this->initRepo();
         file_put_contents($this->repo . '/tracked.txt', "one\ntwo\nthree\n");

@@ -19,7 +19,9 @@ namespace SugarCraft\Code\Tools\Script;
  *
  * ## The contract this file implements
  *
- * NDJSON frames over `php://fd/3`, one object per line, exactly the shapes
+ * NDJSON frames over `php://fd/3` (POSIX) or the token-gated loopback dial-in
+ * named by `CANDY_CODE_SCRIPT_BRIDGE` (Windows; see {@see ScriptBridgeSocket}),
+ * one object per line, exactly the shapes
  * {@see ScriptBridge} decodes: `tool()` sends a `call` frame and blocks for
  * the response whose `id` matches; `tools()` sends `list`; and after the
  * staged script returns, a single `return` frame carries its value. The
@@ -56,11 +58,28 @@ final class ScriptPrelude
     public static function source(): string
     {
         return <<<'PHP'
-            $__bridge = @fopen('php://fd/3', 'r+');
-            if ($__bridge === false) {
-                fwrite(STDERR, "script-runner: the tool bridge (fd 3) is not open\n");
-                exit(2);
+            $__endpoint = getenv('CANDY_CODE_SCRIPT_BRIDGE');
+            if (is_string($__endpoint) && $__endpoint !== '') {
+                $__token = fgets(STDIN);
+                $__bridge = is_string($__token) ? @stream_socket_client('tcp://' . $__endpoint, $__errno, $__errstr, 5.0) : false;
+                if ($__bridge === false) {
+                    fwrite(STDERR, "script-runner: the tool bridge could not be dialed\n");
+                    exit(2);
+                }
+                fwrite($__bridge, rtrim($__token, "\r\n") . "\n");
+                unset($__token);
+                if (fgets($__bridge) !== "ok\n") {
+                    fwrite(STDERR, "script-runner: the tool bridge refused the handshake\n");
+                    exit(2);
+                }
+            } else {
+                $__bridge = @fopen('php://fd/3', 'r+');
+                if ($__bridge === false) {
+                    fwrite(STDERR, "script-runner: the tool bridge (fd 3) is not open\n");
+                    exit(2);
+                }
             }
+            unset($__endpoint);
             $GLOBALS['__script_bridge'] = $__bridge;
             $GLOBALS['__script_seq'] = 0;
 

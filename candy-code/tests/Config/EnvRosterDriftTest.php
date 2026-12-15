@@ -631,7 +631,7 @@ final class EnvRosterDriftTest extends TestCase
         }
 
         $sources = [];
-        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src')) as $file) {
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
             if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
                 continue;
             }
@@ -641,7 +641,8 @@ final class EnvRosterDriftTest extends TestCase
             if ($file->isDot() || !$file->isFile()) {
                 continue;
             }
-            $sources[substr($file->getPathname(), \strlen($root) + 1)] = self::readSource($file->getPathname());
+            // DirectoryIterator joins with the host separator; the keys are `/`-spelled.
+            $sources[\strtr(substr($file->getPathname(), \strlen($root) + 1), '\\', '/')] = self::readSource($file->getPathname());
         }
         ksort($sources);
 
@@ -1515,6 +1516,8 @@ final class EnvRosterDriftTest extends TestCase
         'HOME', 'USERPROFILE', 'LANG', 'LC_ALL', 'LC_MESSAGES',
         'PATH', 'VISUAL', 'EDITOR', 'TMUX', 'TERM_PROGRAM', 'TERM', 'COLORFGBG',
         'DISPLAY', 'WAYLAND_DISPLAY', 'CDPATH', 'TMPDIR', 'COLUMNS', 'NUMBER_OF_PROCESSORS',
+        // OpenSSL's own config-file variable, read on Windows by Support\OpenSslConfig.
+        'OPENSSL_CONF',
         // C-TUI-7.b: emulator identity carriers that survive a multiplexer,
         // read by Support\MacAltNotice's kitty probe (docs row names all three).
         'KITTY_WINDOW_ID', 'GHOSTTY_RESOURCES_DIR', 'WEZTERM_PANE',
@@ -1817,7 +1820,7 @@ final class EnvRosterDriftTest extends TestCase
     {
         $root = \dirname(__DIR__, 2) . '/src';
         $found = [];
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
                 continue;
@@ -2012,7 +2015,7 @@ final class EnvRosterDriftTest extends TestCase
     {
         $root = \dirname(__DIR__, 2) . '/src';
         $sources = [];
-        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($files as $file) {
             if ($file instanceof \SplFileInfo && $file->getExtension() === 'php') {
                 $sources[substr($file->getPathname(), strlen($root) + 1)] = (string) file_get_contents($file->getPathname());

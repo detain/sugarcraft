@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit CLI-1, the emitter half: `Bootstrap::ensureDir()` reports a directory
@@ -61,6 +62,8 @@ final class BootstrapEnsureDirReportTest extends TestCase
             $this->markTestSkipped('root creates a directory under a 0500 parent regardless of its mode.');
         }
 
+        // A 0500 parent refusing a mkdir is the premise; Windows modes are synthetic.
+        HostFs::requireModeBits();
         chmod($this->tempDir . '/home/.candy-code', 0o500);
 
         $message = $this->messageOfTheFailedStore();
@@ -89,7 +92,7 @@ final class BootstrapEnsureDirReportTest extends TestCase
 
         $dir = $this->tempDir . '/home/.candy-code/memory';
         self::assertDirectoryExists($dir);
-        self::assertSame(0o700 & ~umask(), fileperms($dir) & 0o777);
+        HostFs::assertReportedModeBits(0o700 & ~umask(), fileperms($dir) & 0o777);
         self::assertSame([], $this->diagnostics);
     }
 

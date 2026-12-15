@@ -14,6 +14,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit F-J3: a path-scoped rule must judge the file the TOOL will open, not
@@ -66,12 +67,12 @@ final class PathRuleRespellingTest extends TestCase
         file_put_contents($this->real . '/secret.txt', 'top secret');
         file_put_contents($this->real . '/secrets/key', 'k');
         file_put_contents($this->real . '/public/ok.txt', 'ok');
-        symlink('secret.txt', $this->real . '/notes');
-        symlink('secrets', $this->real . '/vault');
-        symlink('future.txt', $this->real . '/ghost');
-        symlink('../secret.txt', $this->real . '/public/escape');
-        symlink('../future.txt', $this->real . '/public/dangle');
-        symlink($this->real, $this->link);
+        HostFs::symlinkOrSkip('secret.txt', $this->real . '/notes');
+        HostFs::symlinkOrSkip('secrets', $this->real . '/vault');
+        HostFs::symlinkOrSkip('future.txt', $this->real . '/ghost');
+        HostFs::symlinkOrSkip('../secret.txt', $this->real . '/public/escape');
+        HostFs::symlinkOrSkip('../future.txt', $this->real . '/public/dangle');
+        HostFs::symlinkOrSkip($this->real, $this->link);
     }
 
     protected function tearDown(): void

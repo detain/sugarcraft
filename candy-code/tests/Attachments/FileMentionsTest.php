@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\TinyPng;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\PngVerifyInterrupted;
@@ -37,7 +38,7 @@ final class FileMentionsTest extends TestCase
     protected function tearDown(): void
     {
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($it as $file) {
@@ -507,7 +508,7 @@ final class FileMentionsTest extends TestCase
      */
     public function testANonSeekableStreamIsNotCountedDamaged(): void
     {
-        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, 0);
         $this->assertIsArray($pair);
         $this->assertFalse(stream_get_meta_data($pair[0])['seekable']);
 

@@ -765,7 +765,7 @@ final class SwallowingCatchCensusTest extends TestCase
     {
         $root = \dirname(__DIR__) . '/tests';
         $out = [];
-        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
 
         foreach ($it as $f) {
             if (!$f->isFile() || $f->getExtension() !== 'php') {

@@ -408,12 +408,16 @@ final class SessionSubcommandsTest extends TestCase
      * Replace the seeded store with bytes that are not a database, dropping
      * the WAL sidecars with them — a valid WAL header shadows a rewritten
      * main file for a fresh connection, so the corruption only bites once the
-     * sidecars are gone. (The seeded $this->store connection stays open in
-     * this process; every arm below builds a FRESH one, which is what reads
-     * the dead bytes.)
+     * sidecars are gone. The seeded $this->store connection is released
+     * first: Windows holds SQLite's byte-range locks and sharing mode on an
+     * open database, so neither the unlink nor the rewrite lands while it
+     * lives. Every arm below builds a FRESH connection, which is what reads
+     * the dead bytes.
      */
     private function corruptStore(): void
     {
+        unset($this->store);
+        gc_collect_cycles();
         @unlink($this->home . '/.candy-code/session.db-wal');
         @unlink($this->home . '/.candy-code/session.db-shm');
         file_put_contents($this->home . '/.candy-code/session.db', str_repeat('not a database ', 400));

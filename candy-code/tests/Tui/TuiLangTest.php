@@ -222,7 +222,7 @@ final class TuiLangTest extends TestCase
         // an unlisted file would strand its keys as "dead" here.
         $files = [$src . '/Renderer.php', $src . '/App/App.php', $src . '/Chat.php', $src . '/Support/StartupSummary.php'];
         foreach (['/Tui', '/Palette'] as $dir) {
-            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src . $dir, \FilesystemIterator::SKIP_DOTS));
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src . $dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
             foreach ($iterator as $file) {
                 if ($file->getExtension() === 'php') {
                     $files[] = $file->getPathname();

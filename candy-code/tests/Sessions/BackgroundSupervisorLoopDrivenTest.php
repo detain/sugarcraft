@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\BackgroundTickMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Support\SupervisorPump;
 use SugarCraft\Code\Agents\Agent;
@@ -510,7 +511,7 @@ final class BackgroundSupervisorLoopDrivenTest extends TestCase
         $ready = $this->fixtureHome . '/launcher-ready';
         $stubborn = proc_open(
             ['/bin/sh', '-c', 'trap "" TERM; : > ' . escapeshellarg($ready) . '; exec sleep 60'],
-            [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']],
+            [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'w'], ['file', HostProc::devNull(), 'w']],
             $pipes,
         );
         $this->assertIsResource($stubborn, 'the stubborn launcher could not start');

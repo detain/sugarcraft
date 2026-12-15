@@ -50,7 +50,7 @@ final class RendererSizeSeamCensusTest extends TestCase
                 throw new RuntimeException('Census root vanished: ' . $path);
             }
 
-            $walk = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path));
+            $walk = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS));
             foreach ($walk as $entry) {
                 if (!$entry instanceof \SplFileInfo || $entry->getExtension() !== 'php') {
                     continue;

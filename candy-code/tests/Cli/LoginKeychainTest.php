@@ -10,6 +10,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Support\Keychain;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * C-SEC-8.f — `candy-code login <provider> --keychain`.
@@ -514,9 +515,20 @@ SH);
         mkdir($this->binDir, 0o700, true);
 
         if (!$omitBinary) {
-            $body = "#!/bin/sh\nKEYCHAIN_SHIM_DIR={$this->binDir}; export KEYCHAIN_SHIM_DIR\n" . $script . "\n";
-            file_put_contents($this->binDir . '/secret-tool', $body);
-            chmod($this->binDir . '/secret-tool', 0o755);
+            // Windows runs no shebang and bash eats unquoted backslashes, so there
+            // the script sits beside (not in) the PATH directory and only its
+            // `secret-tool.bat` launcher is on PATH: an extensionless file on
+            // PATH is what WindowsShell::locate() answers first, and
+            // CreateProcess cannot start it.
+            $windows = HostProc::windows();
+            $shimDir = $windows ? strtr($this->binDir, '\\', '/') : $this->binDir;
+            $body = "#!/bin/sh\nKEYCHAIN_SHIM_DIR={$shimDir}; export KEYCHAIN_SHIM_DIR\n" . $script . "\n";
+            $file = ($windows ? $this->dir : $this->binDir) . '/secret-tool';
+            file_put_contents($file, $body);
+            chmod($file, 0o755);
+            if ($windows) {
+                rename(HostProc::spawnableSh($file), $this->binDir . '/secret-tool.bat');
+            }
         }
 
         foreach (self::VARS as $key) {

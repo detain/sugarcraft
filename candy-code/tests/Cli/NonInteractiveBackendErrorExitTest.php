@@ -10,6 +10,7 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * 1021 v1:F-5 — a command-tier nonzero exit must cost the caller an exit 1.
@@ -38,7 +39,7 @@ final class NonInteractiveBackendErrorExitTest extends TestCase
     {
         if ($this->tempHome !== '' && is_dir($this->tempHome)) {
             foreach (new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->tempHome, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->tempHome, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST
             ) as $node) {
                 $node->isDir() ? @rmdir($node->getPathname()) : @unlink($node->getPathname());
@@ -112,8 +113,10 @@ final class NonInteractiveBackendErrorExitTest extends TestCase
 
     public function testACommandBackendNonzeroExitMakesTheRealBinaryExitOne(): void
     {
+        // Windows hands a string backend command to cmd.exe as the raw line
+        // (CommandBackend::shellSpec()), so the same failure is spelled in its syntax.
         [$stdout, $stderr, $exitCode] = $this->runOneShotChild([
-            'CANDY_CODE_BACKEND_CMD' => "printf 'boom\\n' >&2; exit 3",
+            'CANDY_CODE_BACKEND_CMD' => HostProc::windows() ? 'echo boom 1>&2 & exit /b 3' : "printf 'boom\\n' >&2; exit 3",
         ]);
 
         $this->assertSame(
@@ -140,11 +143,10 @@ final class NonInteractiveBackendErrorExitTest extends TestCase
         $this->tempHome = sys_get_temp_dir() . '/nih_be_exit_' . getmypid() . '_' . uniqid('', true);
         mkdir($this->tempHome, 0700, true);
 
-        $command = 'exec ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/bin/candy-code')
-            . ' ' . escapeshellarg('-p') . ' ' . escapeshellarg('ping');
+        $command = HostProc::phpCommand([$root . '/bin/candy-code', '-p', 'ping']);
 
         $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        $process = proc_open($command, $descriptors, $pipes, $root, array_merge([
+        $process = proc_open($command, $descriptors, $pipes, $root, array_merge(HostProc::baseEnv(), [
             'PATH' => (string) (getenv('PATH') ?: '/usr/bin:/bin'),
             'HOME' => $this->tempHome,
             'TMPDIR' => $this->tempHome,

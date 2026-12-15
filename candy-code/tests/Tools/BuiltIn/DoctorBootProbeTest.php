@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\ToolResult as BootProbe;
 use SugarCraft\Code\Tools\BuiltIn\Doctor;
 use SugarCraft\Image\Detect;
@@ -52,7 +53,7 @@ final class DoctorBootProbeTest extends TestCase
         $this->bootCache()->setValue(null, ['auto' => Mosaic::quarterBlock()]);
         Detect::reset();
 
-        $pair = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $pair = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, 0);
         self::assertIsArray($pair);
         $this->pair = $pair;
         fwrite($pair[1], self::PRELOADED);
@@ -100,6 +101,25 @@ final class DoctorBootProbeTest extends TestCase
      * while a modern $TERM reports the full set.
      */
     public function testReportsSafeSymbolClassesFromTheTerminalTable(): void
+    {
+        // On Windows TermDb also matches its `windows-console` row through
+        // ComSpec (`...\cmd.exe`), and the doctor reports the intersection of
+        // every matched row's symbols, so the host shell would rewrite the
+        // mask this test pins for $TERM alone. Hide it for the duration.
+        $savedComSpec = \PHP_OS_FAMILY === 'Windows' ? getenv('ComSpec') : false;
+        if ($savedComSpec !== false) {
+            putenv('ComSpec');
+        }
+        try {
+            $this->assertSymbolClassesForTerm();
+        } finally {
+            if ($savedComSpec !== false) {
+                putenv('ComSpec=' . $savedComSpec);
+            }
+        }
+    }
+
+    private function assertSymbolClassesForTerm(): void
     {
         $saved = getenv('TERM');
         putenv('TERM=linux');

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * S-H01: the newline splitting the migrated seats used to hand-roll is
@@ -40,7 +41,7 @@ final class JsonLinesAdoptionTest extends TestCase
     /** @return array<string, mixed>|null */
     private function report(string $bytes, ?int &$pid = null): ?array
     {
-        [$a, $b] = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        [$a, $b] = stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         fwrite($b, $bytes);
         fclose($b);
         $read = \Closure::bind(

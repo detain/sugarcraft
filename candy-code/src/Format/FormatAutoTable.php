@@ -158,7 +158,20 @@ final class FormatAutoTable
     public static function isPresent(string $binary, string $root): bool
     {
         if (str_contains($binary, '/')) {
-            return $root !== '' && is_executable($root . '/' . $binary);
+            if ($root === '') {
+                return false;
+            }
+            $path = $root . '/' . $binary;
+            if (is_executable($path)) {
+                return true;
+            }
+
+            // Windows: is_executable() is true only for a PE image, but npm's
+            // `node_modules/.bin/prettier` is a `#!/bin/sh` script (the format
+            // line runs it under Git Bash). npm installs it beside its own
+            // `prettier.cmd` shim there, so that pair is the installed bin;
+            // a lone data file is still absent.
+            return DIRECTORY_SEPARATOR === '\\' && is_file($path) && is_file($path . '.cmd');
         }
 
         return self::capabilityPresent($binary);

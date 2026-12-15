@@ -365,7 +365,7 @@ final class IgnoreRules
     {
         $flags = '';
         foreach ($this->excludedDirs as $dir) {
-            $flags .= ' --exclude-dir=' . escapeshellarg($dir);
+            $flags .= ' --exclude-dir=' . \SugarCraft\Code\Support\PosixShellQuote::quote($dir);
         }
 
         return $flags;

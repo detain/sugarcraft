@@ -91,6 +91,13 @@ final class FormsValidatorDelegationTest extends TestCase
 
         $binary = \tempnam(\sys_get_temp_dir(), 'cc4v2f');
         self::assertIsString($binary);
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            // Windows grants is_executable() by extension, never by mode bits,
+            // and (measured, PHP 8.4) not to an empty file.
+            \rename($binary, $binary . '.exe');
+            $binary .= '.exe';
+            \file_put_contents($binary, 'MZ');
+        }
         \chmod($binary, 0755);
         try {
             self::assertNull(ExecutableValidator::new()->validate($binary));

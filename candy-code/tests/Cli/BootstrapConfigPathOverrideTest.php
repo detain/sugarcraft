@@ -10,7 +10,9 @@ use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The Bootstrap half of `--config <path>` (Phase 4 item 6):
@@ -64,7 +66,7 @@ final class BootstrapConfigPathOverrideTest extends TestCase
 
         if ($this->tempDir !== '' && \is_dir($this->tempDir)) {
             $entries = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             );
             foreach ($entries as $entry) {
@@ -217,6 +219,7 @@ final class BootstrapConfigPathOverrideTest extends TestCase
      */
     public function testTheHomeOwnershipGateStillFiresWhileAnOverrideIsInForce(): void
     {
+        HostFs::requireModeBits();
         $path = $this->writeOverrideFile(['permissionMode' => 'plan']);
         Bootstrap::useConfigPath($path);
 
@@ -275,7 +278,7 @@ final class BootstrapConfigPathOverrideTest extends TestCase
         $dir = $this->tempDir . '/home/.candy-code';
         \mkdir($dir, 0700, true);
         $missing = $this->tempDir . '/dotfiles/config.json';
-        \symlink($missing, $dir . '/config.json');
+        HostFs::symlinkOrSkip($missing, $dir . '/config.json');
 
         Bootstrap::writeUserConfig(['theme' => 'dracula']);
 
@@ -422,7 +425,7 @@ final class BootstrapConfigPathOverrideTest extends TestCase
         $dir = $this->tempDir . '/home/.candy-code';
         \mkdir($dir, 0700, true);
         $link = $dir . '/config.json';
-        \symlink($real, $link);
+        HostFs::symlinkOrSkip($real, $link);
 
         return [$link, $real];
     }
@@ -460,7 +463,7 @@ final class BootstrapConfigPathOverrideTest extends TestCase
 
         $process = \proc_open(
             [\PHP_BINARY, $script, \dirname(__DIR__, 2) . '/vendor/autoload.php', $path, (string) \json_encode($patch)],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->tempDir . '/writer.out', 'w'], 2 => ['file', $this->tempDir . '/writer.err', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', $this->tempDir . '/writer.out', 'w'], 2 => ['file', $this->tempDir . '/writer.err', 'w']],
             $pipes,
             null,
             ['HOME' => $this->tempDir . '/home', 'PATH' => (string) \getenv('PATH')],

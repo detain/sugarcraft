@@ -585,7 +585,7 @@ final class FieldSpecParityTest extends TestCase
         $paths = [];
 
         foreach (['/Media', '/Tui/MediaForm'] as $subtree) {
-            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . $subtree, \FilesystemIterator::SKIP_DOTS));
+            $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root . $subtree, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
 
             foreach ($walk as $file) {
                 if ($file->isFile() && $file->getExtension() === 'php') {

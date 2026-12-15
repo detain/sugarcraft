@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\SelfUpdate;
 use SugarCraft\Code\Cli\UpdateCheck;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\HomeDirectory;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 use function React\Promise\reject;
 use function React\Promise\resolve;
@@ -98,7 +99,7 @@ final class UpdateCheckTest extends TestCase
         self::assertSame(self::NOW, $written['checked_at']);
         self::assertSame('stable', $written['channel']);
         self::assertSame('v0.1.1', $written['available']);
-        self::assertSame(0o600, \fileperms($this->cache) & 0o777, 'the cache must be owner-only');
+        HostFs::assertModeBits(0o600, $this->cache, 'the cache must be owner-only');
     }
 
     public function testAFreshCacheCostsNoRequest(): void
@@ -425,6 +426,7 @@ final class UpdateCheckTest extends TestCase
 
     public function testWithoutAnOwnedHomeThereIsNoPathNoCacheAndNoRequest(): void
     {
+        HostFs::requireModeBits();
         $sandbox = self::sandboxHome();
         try {
             self::assertSame(

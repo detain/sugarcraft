@@ -1075,7 +1075,9 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     {
         if ($this->pdfTextCapable()) {
             $run = $this->runCaptured(
-                'pdftotext -layout ' . escapeshellarg($path) . ' -',
+                // Windows builds of pdftotext default to `-eol dos`; the page
+                // is numbered on "\n", so a CR would ride every line.
+                'pdftotext -layout ' . (\DIRECTORY_SEPARATOR === '\\' ? '-eol unix ' : '') . escapeshellarg($path) . ' -',
                 null,
                 FileMentions::TEXT_MAX_BYTES,
                 self::PDF_TEXT_TIMEOUT_SECONDS,

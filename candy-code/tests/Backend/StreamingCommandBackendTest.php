@@ -9,6 +9,7 @@ use SugarCraft\Code\Backend\StreamingCommandBackend;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\SharedLoopResidue;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
@@ -367,7 +368,7 @@ printf 'ok\n'
      */
     public function testAStringCommandIsStillInterpretedByTheShell(): void
     {
-        $backend = new StreamingCommandBackend('cat > /dev/null; echo piped');
+        $backend = new StreamingCommandBackend(HostProc::sh('cat > /dev/null; echo piped'));
 
         $this->assertSame('piped', $backend->complete([], null)->content);
     }

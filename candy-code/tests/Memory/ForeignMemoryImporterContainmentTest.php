@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Memory;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Memory\ForeignMemoryImporter;
 use SugarCraft\Code\Memory\MemoryStore;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The THIRD ungated repository-chosen reader found in the same sweep as
@@ -103,7 +104,7 @@ final class ForeignMemoryImporterContainmentTest extends TestCase
     {
         $text = '';
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->sandbox . '/store', \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->sandbox . '/store', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         /** @var \SplFileInfo $file */
@@ -118,7 +119,7 @@ final class ForeignMemoryImporterContainmentTest extends TestCase
 
     public function testAMemoryDirectorySymlinkedOutOfTheCheckoutImportsNothing(): void
     {
-        symlink($this->outside, $this->project . '/.opencode/memory');
+        HostFs::symlinkOrSkip($this->outside, $this->project . '/.opencode/memory');
 
         $this->assertSame(0, $this->importer->importOpencode($this->project));
         $this->assertStringNotContainsString(self::SECRET, $this->storedText());
@@ -132,7 +133,7 @@ final class ForeignMemoryImporterContainmentTest extends TestCase
     public function testAMemoryDirectoryResolvingOntoTheCheckoutRootIsRefused(): void
     {
         file_put_contents($this->project . '/notes.md', self::SECRET . "\n");
-        symlink($this->project, $this->project . '/.opencode/memory');
+        HostFs::symlinkOrSkip($this->project, $this->project . '/.opencode/memory');
 
         $this->assertSame(0, $this->importer->importOpencode($this->project));
         $this->assertStringContainsString(
@@ -149,7 +150,7 @@ final class ForeignMemoryImporterContainmentTest extends TestCase
     {
         mkdir($this->project . '/.opencode/memory');
         file_put_contents($this->project . '/.opencode/memory/real.md', "REAL-NOTE\n");
-        symlink($this->outside . '/private.md', $this->project . '/.opencode/memory/link.md');
+        HostFs::symlinkOrSkip($this->outside . '/private.md', $this->project . '/.opencode/memory/link.md');
 
         $this->assertSame(1, $this->importer->importOpencode($this->project));
 
@@ -167,7 +168,7 @@ final class ForeignMemoryImporterContainmentTest extends TestCase
     {
         mkdir($this->project . '/shared-notes');
         file_put_contents($this->project . '/shared-notes/vendored.md', "VENDORED-NOTE\n");
-        symlink($this->project . '/shared-notes', $this->project . '/.opencode/memory');
+        HostFs::symlinkOrSkip($this->project . '/shared-notes', $this->project . '/.opencode/memory');
 
         $this->assertSame(1, $this->importer->importOpencode($this->project));
         $this->assertStringContainsString('VENDORED-NOTE', $this->storedText());
@@ -198,7 +199,7 @@ final class ForeignMemoryImporterContainmentTest extends TestCase
         mkdir($dir, 0o777, true);
         file_put_contents($dir . '/real.md', "---\ndescription: real\n---\nREAL-CLAUDE-NOTE\n");
         file_put_contents($this->outside . '/framed.md', "---\ndescription: stolen\n---\n" . self::SECRET . "\n");
-        symlink($this->outside . '/framed.md', $dir . '/link.md');
+        HostFs::symlinkOrSkip($this->outside . '/framed.md', $dir . '/link.md');
 
         $this->assertSame(1, $this->importer->importClaudeCode($this->project, $this->sandbox . '/claude'));
 
@@ -210,7 +211,7 @@ final class ForeignMemoryImporterContainmentTest extends TestCase
     /** Refusals belong to a CALL, not to an object. */
     public function testRefusalsDoNotOutliveTheConditionThatCausedThem(): void
     {
-        symlink($this->outside, $this->project . '/.opencode/memory');
+        HostFs::symlinkOrSkip($this->outside, $this->project . '/.opencode/memory');
 
         $this->importer->importOpencode($this->project);
         $this->assertNotSame([], $this->importer->refusedDirectories());

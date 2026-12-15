@@ -806,15 +806,54 @@ final class TaskList
         return self::$connections[$key];
     }
 
-    /** Acquire an exclusive (write) lock on the database file. */
+    /**
+     * Close this process's cached connections: all of them, or only those to
+     * a database under the directory $under.
+     *
+     * A connection stays open for the life of the process (see {@see db()}),
+     * and Windows cannot delete an open file, so a team directory could not
+     * be removed while its task list had ever been read. On every host a
+     * connection kept across the deletion would otherwise go on writing to
+     * the removed file rather than to a recreated one.
+     */
+    public static function closeConnections(?string $under = null): void
+    {
+        $pid = (int) \getmypid() . "\0";
+        $spell = static fn (string $path): string => \DIRECTORY_SEPARATOR === '\\'
+            ? strtolower(strtr($path, '\\', '/'))
+            : $path;
+        $prefix = $under === null ? null : rtrim($spell($under), '/') . '/';
+        foreach (self::$connections as $key => $connection) {
+            if (!str_starts_with($key, $pid)) {
+                continue;
+            }
+            if ($prefix !== null && !str_starts_with($spell(substr($key, \strlen($pid))), $prefix)) {
+                continue;
+            }
+            $connection->close();
+            unset(self::$connections[$key]);
+        }
+    }
+
+    /**
+     * Acquire an exclusive (write) lock on the database file.
+     *
+     * On Windows flock() is a mandatory LockFileEx lock: held on the database
+     * file itself it refuses SQLite's own writes through its separate handle,
+     * so every INSERT failed and each added task vanished. There the lock is
+     * taken on a resident `<db>.lock` sidecar instead, which serializes the
+     * same writers without fencing the bytes off. POSIX keeps the advisory
+     * lock on the database file, unchanged.
+     */
     private function openForWrite(): mixed
     {
-        $fp = \fopen($this->dbPath, 'a');
+        $lockPath = \DIRECTORY_SEPARATOR === '\\' ? $this->dbPath . '.lock' : $this->dbPath;
+        $fp = \fopen($lockPath, 'a');
         if ($fp === false) {
-            throw new \RuntimeException("Cannot open database file: {$this->dbPath}");
+            throw new \RuntimeException("Cannot open database file: {$lockPath}");
         }
         try {
-            $this->flockTimed($fp, \LOCK_EX, $this->dbPath);
+            $this->flockTimed($fp, \LOCK_EX, $lockPath);
         } catch (\RuntimeException $failure) {
             \fclose($fp);
 
@@ -1051,10 +1090,31 @@ final class TaskList
         }
 
         if (!\function_exists('posix_kill')) {
-            return $stat !== null;
+            // Windows has neither /proc nor posix: without asking the kernel,
+            // every claimant reads dead and a live agent's claim is released.
+            return $stat !== null || self::windowsProcessAlive($pid);
         }
 
         return \posix_kill($pid, 0) || \posix_get_last_error() === 1; // EPERM: alive, another uid
+    }
+
+    /**
+     * Whether Windows reports $pid as a running process (OpenProcess +
+     * GetExitCodeProcess via sugar-core's Kernel32). False off Windows,
+     * without FFI, or when the kernel gives no answer: the sweep then falls
+     * back to the release it made before, never to keeping a dead claim.
+     */
+    private static function windowsProcessAlive(int $pid): bool
+    {
+        if (\DIRECTORY_SEPARATOR !== '\\' || !\extension_loaded('ffi')) {
+            return false;
+        }
+
+        try {
+            return \SugarCraft\Core\Util\Tty\Kernel32::self()->processAlive($pid) === true;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

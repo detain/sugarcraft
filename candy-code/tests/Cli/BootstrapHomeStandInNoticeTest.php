@@ -9,6 +9,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * v1:m-1, the NOTICE half: a launch standing on the temp-directory home
@@ -78,7 +79,7 @@ final class BootstrapHomeStandInNoticeTest extends TestCase
         // future extraction of chat() into a trait cannot silently scrape
         // unrelated lines — the defect the reader census exists to catch.
         $this->assertSame(
-            $bootstrapFile,
+            HostFs::native($bootstrapFile),
             $method->getFileName(),
             'buildChat() is no longer declared in ' . $bootstrapFile . '; read the body from'
                 . ' $method->getFileName() or keep the drain where it is.',

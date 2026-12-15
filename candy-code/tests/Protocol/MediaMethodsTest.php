@@ -26,6 +26,7 @@ use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Plan W6.2: the serve-mode media door. `generate.submit` consents through
@@ -432,7 +433,7 @@ final class MediaMethodsTest extends TestCase
 
         $outside = $this->homeRoot . '/outside-secret.png';
         file_put_contents($outside, 'leak target bytes');
-        symlink($outside, $this->sessionMediaDir() . '/host.png');
+        HostFs::symlinkOrSkip($outside, $this->sessionMediaDir() . '/host.png');
         $viaLink = $this->client->request('media.fetch', [
             'sessionId' => $this->sessionId,
             'path' => $this->sessionMediaDir() . '/host.png',

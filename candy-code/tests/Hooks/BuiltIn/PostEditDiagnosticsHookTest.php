@@ -15,6 +15,7 @@ use SugarCraft\Code\LSP\LspClient;
 use SugarCraft\Code\LSP\LspLauncher;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Step 3.F: after a `Write`/`Edit`, the built-in `PostToolUse` diagnostics hook
@@ -78,11 +79,11 @@ final class PostEditDiagnosticsHookTest extends TestCase
 
         $this->assertTrue($result->isAllowed());
         $this->assertSame(
-            "LSP errors detected in this file, please fix:\n"
+            HostFs::slashed("LSP errors detected in this file, please fix:\n"
             . '<diagnostics file="' . $this->root . "/src/A.php\">\n"
             . "ERROR [2:12] BROKEN found on line 2\n"
-            . '</diagnostics>',
-            $result->additionalContext,
+            . '</diagnostics>'),
+            HostFs::slashed($result->additionalContext),
             'errors only, 1-based, one line each',
         );
     }

@@ -94,7 +94,7 @@ final class LangParityTest extends TestCase
         $missing = [];
 
         $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator(__DIR__ . '/../src', \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator(__DIR__ . '/../src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
         foreach ($iterator as $file) {
             if ($file->getExtension() !== 'php') {

@@ -9,6 +9,7 @@ use SugarCraft\Code\Hooks\BuiltIn\AuditHook;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * @see AuditHook
@@ -41,7 +42,7 @@ final class AuditHookTest extends TestCase
             // The home arm creates nested trees (.candy-code/audit) the flat
             // scratch loop above was never built for: children first.
             $walk = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($this->homeSandbox, \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($this->homeSandbox, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
                 \RecursiveIteratorIterator::CHILD_FIRST,
             );
             foreach ($walk as $entry) {
@@ -173,7 +174,7 @@ final class AuditHookTest extends TestCase
      */
     public function testTheHomeArmRefusesAndTheTempFallbackAnswersWhenTheHomeCannotBeVouchedFor(): void
     {
-        $fallback = sys_get_temp_dir() . '/candy-code-audit-' . posix_geteuid() . '/audit.log';
+        $fallback = sys_get_temp_dir() . '/candy-code-audit-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix') . '/audit.log';
         $expected = static fn (string $why): string => $fallback;
 
         // Arm one: HOME names a directory that is not there.
@@ -184,7 +185,11 @@ final class AuditHookTest extends TestCase
             });
         });
 
-        // Arm two: HOME exists but anybody can write it.
+        // Arm two: HOME exists but anybody can write it. Only a host that
+        // enforces mode bits can make one; Windows chmod cannot.
+        if (!\SugarCraft\Core\Util\FileMode::enforced()) {
+            return;
+        }
         $wide = $this->homeSandbox() .'/home-wide';
         mkdir($wide, 0o700);
         chmod($wide, 0o777);
@@ -218,7 +223,7 @@ final class AuditHookTest extends TestCase
         $inFallback = $this->withHome($this->homeSandbox() .'/home-missing2', fn (): string => $this->withNoDirectoryPin(static fn (): string => AuditHook::defaultLogFile()));
 
         self::assertNotSame(sys_get_temp_dir() . '/candy-code-audit.log', $inFallback);
-        self::assertStringContainsString('/candy-code-audit-' . posix_geteuid() . '/', $inFallback);
+        self::assertStringContainsString('/candy-code-audit-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix') . '/', $inFallback);
     }
 
     /**
@@ -244,7 +249,7 @@ final class AuditHookTest extends TestCase
                 $log = $directory . '/audit.log';
                 $this->assertFileExists($log, 'the home arm did not create and write the default log');
                 $this->assertStringContainsString($marker, (string) file_get_contents($log));
-                $this->assertSame(0o700, fileperms($directory) & 0o777, 'the audit directory was not created owner-only');
+                HostFs::assertModeBits(0o700, $directory, 'the audit directory was not created owner-only');
             });
         });
     }
@@ -549,7 +554,7 @@ final class AuditHookTest extends TestCase
 
         self::assertTrue(self::directoryIsOurs($directory), 'a directory that did not exist yet was refused');
         self::assertDirectoryExists($directory);
-        self::assertSame(0o700, fileperms($directory) & 0o777, 'the created directory is readable by somebody else');
+        HostFs::assertModeBits(0o700, $directory, 'the created directory is readable by somebody else');
 
         // Second call, on the directory the first one made: the accept arm
         // rather than the create arm, which is the one production hits on
@@ -562,7 +567,7 @@ final class AuditHookTest extends TestCase
         $real = $this->scratchPath('real');
         $link = $this->scratchPath('link');
         self::assertTrue(mkdir($real, 0o700));
-        self::assertTrue(symlink($real, $link));
+        HostFs::assertSymlink($real, $link);
 
         // is_dir() FOLLOWS the link and answers true, so a guard written
         // is_dir()-first would accept this. That is the mutation this kills.
@@ -649,6 +654,7 @@ final class AuditHookTest extends TestCase
         int $mode,
         bool $accepted,
     ): void {
+        HostFs::requireModeBits();
         $directory = $this->scratchPath('mode');
         self::assertTrue(mkdir($directory, 0o700));
         // chmod, not mkdir's argument: mkdir's mode is masked by the ambient
@@ -729,22 +735,14 @@ final class AuditHookTest extends TestCase
         }
 
         clearstatcache();
-        self::assertSame(
-            0o600,
-            fileperms($guarded) & 0o777,
-            'the log this class chose the path for is readable by somebody else. It carries every '
-            . "tool's arguments and 200 bytes of its output",
-        );
+        HostFs::assertModeBits(0o600, $guarded, 'the log this class chose the path for is readable by somebody else. It carries every '
+            . "tool's arguments and 200 bytes of its output");
 
         // THE KNOWN-NEGATIVE. Without it, `0600` is also what this assertion
         // would see on a box whose umask happens to be tight, i.e. what a
         // DELETED narrowing returns (rule 25).
-        self::assertSame(
-            0o644,
-            fileperms($unguarded) & 0o777,
-            'the caller-supplied arm did not get the ambient umask, so the guarded arm being 0600 '
-            . 'says nothing about the narrowing — both arms may simply be inheriting a tight umask',
-        );
+        HostFs::assertModeBits(0o644, $unguarded, 'the caller-supplied arm did not get the ambient umask, so the guarded arm being 0600 '
+            . 'says nothing about the narrowing — both arms may simply be inheriting a tight umask');
     }
 
     /**
@@ -794,7 +792,7 @@ final class AuditHookTest extends TestCase
         $target = $this->scratchPath('planted');
         self::assertNotFalse(file_put_contents($target, 'untouched'));
         $planted = $directory . '/planted.log';
-        self::assertTrue(symlink($target, $planted));
+        HostFs::assertSymlink($target, $planted);
 
         self::assertFalse(self::append($planted, true, "two\n"), 'the guarded append followed a symlink');
         self::assertSame('untouched', file_get_contents($target), 'the symlink target was appended through');
@@ -810,7 +808,7 @@ final class AuditHookTest extends TestCase
         $target = $this->scratchPath('rotated');
         self::assertNotFalse(file_put_contents($target, "kept\n"));
         $link = $this->scratchPath('caller-link');
-        self::assertTrue(symlink($target, $link));
+        HostFs::assertSymlink($target, $link);
 
         self::assertTrue(self::append($link, false, "added\n"));
         self::assertSame("kept\nadded\n", file_get_contents($target));
@@ -834,6 +832,7 @@ final class AuditHookTest extends TestCase
      */
     public function testTheGateItselfDecidesAndNotThePath(): void
     {
+        HostFs::requireModeBits();
         $directory = $this->scratchPath('gate');
         self::assertTrue(mkdir($directory, 0o700));
         self::assertTrue(chmod($directory, 0o755));

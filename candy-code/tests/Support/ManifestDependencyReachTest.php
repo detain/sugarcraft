@@ -365,7 +365,7 @@ final class ManifestDependencyReachTest extends TestCase
         $sources = '';
         /** @var \SplFileInfo $file */
         foreach (new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS),
+            new RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         ) as $file) {
             if ($file->isFile() && $file->getExtension() === 'php') {
                 $sources .= (string) \file_get_contents($file->getPathname());

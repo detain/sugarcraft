@@ -470,11 +470,13 @@ final readonly class LspTool implements Tool, AcceptsWorktreeJail, BuildsFromCat
      * PER SEGMENT, so `/` stays a separator: `rawurlencode()` on the whole path
      * would escape every slash and produce a URI with no path structure at all.
      * The leading `/` survives because `explode('/', '/a/b')` yields an empty
-     * first element and `rawurlencode('')` is `''`.
+     * first element and `rawurlencode('')` is `''`. A Windows drive path is
+     * spelled by {@see LspClient::uriFor()}, which this delegates to so the
+     * two encoders cannot drift.
      */
     private static function fileUri(string $path): string
     {
-        return 'file://' . implode('/', array_map('rawurlencode', explode('/', $path)));
+        return LspClient::uriFor($path);
     }
 
     private static function error(string $id, string $message): ToolResult

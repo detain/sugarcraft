@@ -53,7 +53,14 @@ final class EnvironmentBlockTest extends TestCase
         $files = array_diff(scandir($dir), ['.', '..']);
         foreach ($files as $file) {
             $path = $dir . '/' . $file;
-            is_dir($path) ? $this->removeDir($path) : unlink($path);
+            if (is_dir($path)) {
+                $this->removeDir($path);
+                continue;
+            }
+            if (!is_link($path)) {
+                chmod($path, 0o666); // git's read-only objects refuse unlink on Windows
+            }
+            unlink($path);
         }
         rmdir($dir);
     }
@@ -1149,6 +1156,12 @@ final class EnvironmentBlockTest extends TestCase
         // The tag itself was always the flaw: a bare `<env>` also rendered raw
         // (unquoted). After P5.S3 both spellings arrive defanged; the
         // quoted-for-the-space form is what pins git's own quoting survives.
+        // NTFS forbids `<` in a file name, so the filename vector below cannot
+        // exist on Windows; the subject-line pins above have already run.
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            return;
+        }
+
         $filenameRepo = $this->tempDir . '/filename-vector';
         mkdir($filenameRepo, 0777, true);
         $fq = escapeshellarg($filenameRepo);
@@ -1195,6 +1208,7 @@ final class EnvironmentBlockTest extends TestCase
      */
     public function testAStatusLineCarryingAFenceTagAcrossPathSeparatorsArrivesDefanged(): void
     {
+        self::skipWhereNtfsCannotHold('a `<` or `>` in a directory name');
         $this->initGitRepo();
         file_put_contents($this->tempDir . '/a.txt', "one\n");
         $this->gitCommitAll('seed');
@@ -1271,6 +1285,7 @@ final class EnvironmentBlockTest extends TestCase
      */
     public function testAFenceClosingGitBranchNameArrivesFenceNeutralisedAndTheRefIsCapped(): void
     {
+        self::skipWhereNtfsCannotHold('a `<` or `>` in a loose ref file');
         $this->initGitRepo();
         file_put_contents($this->tempDir . '/a.txt', "one\n");
         $this->gitCommitAll('the initial import');
@@ -1612,6 +1627,7 @@ final class EnvironmentBlockTest extends TestCase
      */
     public function testAFenceClosingGitBranchNameCannotEscapeTheEnvFenceInTheAssembledPrompt(): void
     {
+        self::skipWhereNtfsCannotHold('a `<` or `>` in a loose ref file');
         $fixture = new \SugarCraft\Code\Tests\Prompt\PromptFixture();
         try {
             $fq = escapeshellarg($fixture->root());
@@ -1681,6 +1697,7 @@ final class EnvironmentBlockTest extends TestCase
      */
     public function testAMultiSegmentRefOverTheByteBoundIsCappedInTheAssembledPrompt(): void
     {
+        self::skipWhereNtfsCannotHold('a 359-byte loose ref path under MAX_PATH');
         $fixture = new \SugarCraft\Code\Tests\Prompt\PromptFixture();
         try {
             $fq = escapeshellarg($fixture->root());
@@ -1768,6 +1785,7 @@ final class EnvironmentBlockTest extends TestCase
      */
     public function testASingleComponentRefPackedWithOpeningTagsIsEscapedThenCappedVisibly(): void
     {
+        self::skipWhereNtfsCannotHold('a `<` or `>` in a loose ref file');
         $this->initGitRepo();
         file_put_contents($this->tempDir . '/a.txt', "one\n");
         $this->gitCommitAll('seed');
@@ -2230,5 +2248,13 @@ final class EnvironmentBlockTest extends TestCase
         $method->setAccessible(true);
 
         return (string) $method->invoke($runtime, $app);
+    }
+
+    /** Skip a vector whose fixture the Windows file system cannot create. */
+    private static function skipWhereNtfsCannotHold(string $what): void
+    {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            self::markTestSkipped('NTFS cannot hold ' . $what . ', so this vector is unreachable on Windows');
+        }
     }
 }

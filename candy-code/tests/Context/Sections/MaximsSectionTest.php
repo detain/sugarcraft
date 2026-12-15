@@ -285,7 +285,8 @@ final class MaximsSectionTest extends TestCase
         $this->assertFalse($result->isError(), 'the driving Grep run must actually succeed: ' . $result->content());
         $this->assertSame(
             1,
-            preg_match('/^[^\s:]+\.php:\d+:/m', $result->content()),
+            // An absolute Windows path opens with its drive's own colon.
+            preg_match('/^(?:[A-Za-z]:)?[^\s:]+\.php:\d+:/m', $result->content()),
             'Grep did not answer in the `path:line:text` notation the maxim cites; measured output: '
             . substr($result->content(), 0, 200),
         );

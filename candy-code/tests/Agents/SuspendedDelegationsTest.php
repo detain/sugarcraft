@@ -11,6 +11,7 @@ use SugarCraft\Code\Messages\SystemMessage;
 use SugarCraft\Code\Messages\ToolResultMessage;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Tools\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The on-disk store behind resumable Task runs. What it must never do is hand
@@ -70,8 +71,8 @@ final class SuspendedDelegationsTest extends TestCase
         $id = $store->save('coder', [new UserMessage('secret file contents')], 0);
 
         clearstatcache();
-        $this->assertSame(0o700, fileperms($this->dir) & 0o777);
-        $this->assertSame(0o600, fileperms($this->dir . '/' . $id . '.run') & 0o777);
+        HostFs::assertModeBits(0o700, $this->dir);
+        HostFs::assertModeBits(0o600, $this->dir . '/' . $id . '.run');
     }
 
     public function testMalformedUnknownAndForgottenIdsLoadNothing(): void
@@ -118,7 +119,7 @@ final class SuspendedDelegationsTest extends TestCase
     {
         $store = SuspendedDelegations::new();
         $id = $store->save('coder', [new UserMessage('x')], 0);
-        $own = sys_get_temp_dir() . '/candy-code-suspended-delegations-' . posix_geteuid();
+        $own = sys_get_temp_dir() . '/candy-code-suspended-delegations-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix');
 
         $this->assertFileExists($own . '/' . $id . '.run');
         $store->forget($id);
@@ -187,7 +188,8 @@ final class SuspendedDelegationsTest extends TestCase
                 [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
                 $pipes,
                 null,
-                ['TMPDIR' => $root, 'PATH' => (string) getenv('PATH')],
+                // TMP beside TMPDIR: Windows PHP resolves its temp directory from TMP.
+                ['TMPDIR' => $root, 'TMP' => $root, 'PATH' => (string) getenv('PATH')],
             );
             $this->assertIsResource($process);
             $stdout = (string) stream_get_contents($pipes[1]);
@@ -200,9 +202,9 @@ final class SuspendedDelegationsTest extends TestCase
                 . 'still disables this user\'s suspended runs: ' . $stderr . $stdout);
             $report = json_decode($stdout, true);
             $this->assertIsArray($report, 'the child reported nothing: ' . $stdout);
-            $this->assertSame($root, $report['tempRoot'], 'the child did not run under the sandbox, so this says nothing');
+            $this->assertSame(HostFs::slashed($root), HostFs::slashed($report['tempRoot']), 'the child did not run under the sandbox, so this says nothing');
             $this->assertSame('coder', $report['agent'], 'the suspended run did not load back');
-            $this->assertFileExists($root . '/candy-code-suspended-delegations-' . posix_geteuid() . '/' . $report['id'] . '.run');
+            $this->assertFileExists($root . '/candy-code-suspended-delegations-' . (\function_exists('posix_geteuid') ? posix_geteuid() : 'noposix') . '/' . $report['id'] . '.run');
             $this->assertSame(['.', '..'], scandir($squatter), 'the run was written into the squatter\'s directory');
         } finally {
             foreach (glob($root . '/*/*') ?: [] as $file) {

@@ -115,7 +115,7 @@ final class MousePaneJumpDoesNotHandOverTest extends TestCase
         $names = ['SelectPaneMsg'];
         $producers = [];
 
-        $rii = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__ . '/../src', \FilesystemIterator::SKIP_DOTS));
+        $rii = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(__DIR__ . '/../src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
         foreach ($rii as $file) {
             if (!$file->isFile() || $file->getExtension() !== 'php') {
                 continue;

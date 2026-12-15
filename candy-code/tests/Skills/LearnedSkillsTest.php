@@ -11,6 +11,7 @@ use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillLoader;
 use SugarCraft\Code\Skills\SkillProposal;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The versioned learned-skill store (C-EXT-3.e, owner ruling R-EXT-2):
@@ -61,10 +62,10 @@ final class LearnedSkillsTest extends TestCase
 
         $live = $this->root . '/learned-fixture-alpha/SKILL.md';
         self::assertSame((string) file_get_contents($history), (string) file_get_contents($live), 'the live file and its first revision are the same bytes');
-        self::assertSame(0600, fileperms($live) & 0777);
-        self::assertSame(0600, fileperms($history) & 0777);
-        self::assertSame(0700, fileperms($this->root . '/learned-fixture-alpha') & 0777);
-        self::assertSame(0700, fileperms($this->root . '/learned-fixture-alpha/history') & 0777);
+        HostFs::assertModeBits(0600, $live);
+        HostFs::assertModeBits(0600, $history);
+        HostFs::assertModeBits(0700, $this->root . '/learned-fixture-alpha');
+        HostFs::assertModeBits(0700, $this->root . '/learned-fixture-alpha/history');
 
         // Parseable by the loader that will read it next session.
         $skill = Skill::fromFile($live);
@@ -369,7 +370,7 @@ final class LearnedSkillsTest extends TestCase
         mkdir($target . '/history', 0700, true);
         file_put_contents($target . '/history/1.md', "---\nname: beta-linked\ndescription: \"Planted.\"\n---\n\nPlanted body.\n");
         file_put_contents($target . '/SKILL.md', "---\nname: beta-linked\ndescription: \"Planted.\"\n---\n\nPlanted body.\n");
-        symlink($target, $this->root . '/beta-linked');
+        HostFs::symlinkOrSkip($target, $this->root . '/beta-linked');
 
         $patchRefused = null;
         try {
@@ -399,7 +400,7 @@ final class LearnedSkillsTest extends TestCase
     public function testCreateOnALinkedDirectoryNameRefuses(): void
     {
         $this->store->create(SkillProposal::new('witness-again', 'Root exists.', 'Body.'));
-        symlink($this->sandbox . '/nowhere-at-all', $this->root . '/link-occupied');
+        HostFs::symlinkOrSkip($this->sandbox . '/nowhere-at-all', $this->root . '/link-occupied');
 
         $linkCreate = null;
         try {

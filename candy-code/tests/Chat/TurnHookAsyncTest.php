@@ -46,6 +46,15 @@ final class TurnHookAsyncTest extends TestCase
     /** @var list<string> */
     private array $paths = [];
 
+    protected function setUp(): void
+    {
+        if (!\function_exists('pcntl_fork')) {
+            // Without a fork the hook chain runs in-line and no Cmd comes back:
+            // the off-the-update-path behavior these tests pin does not exist.
+            self::markTestSkipped('the async hook path forks; this build has no pcntl_fork()');
+        }
+    }
+
     protected function tearDown(): void
     {
         foreach ($this->paths as $path) {

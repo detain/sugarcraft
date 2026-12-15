@@ -12,7 +12,9 @@ use SugarCraft\Code\Server\ServerConfigException;
 use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The server's state directory, discovery record and parent-pid watchdog
@@ -59,7 +61,7 @@ final class StateDirTest extends TestCase
 
         $state = $this->open();
         self::assertSame($this->path, $state->path);
-        self::assertSame(0o700, \fileperms($this->path) & 0o777);
+        HostFs::assertModeBits(0o700, $this->path);
         self::assertSame($this->path . '/server.json', $state->discoveryPath());
         self::assertSame($this->path . '/server.lock', $state->lockPath());
         self::assertSame($this->path . '/server.log', $state->logPath());
@@ -70,6 +72,7 @@ final class StateDirTest extends TestCase
     public function testALooseOrLinkedDirectoryIsRefused(): void
     {
         $this->open();
+        HostFs::requireModeBits();
         \chmod($this->path, 0o755);
 
         $caught = null;
@@ -83,7 +86,7 @@ final class StateDirTest extends TestCase
 
         \chmod($this->path, 0o700);
         $link = $this->path . '-link';
-        \symlink($this->path, $link);
+        HostFs::symlinkOrSkip($this->path, $link);
         try {
             $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessage('symbolic link');
@@ -103,7 +106,7 @@ final class StateDirTest extends TestCase
         self::assertTrue($first->acquireLock());
         self::assertTrue($first->holdsLock());
         self::assertSame($registered + 1, ForkedChild::registeredServerStreams(), 'a forked turn child must close the lock');
-        self::assertSame(0o600, \fileperms($first->lockPath()) & 0o777);
+        HostFs::assertModeBits(0o600, $first->lockPath());
 
         self::assertTrue($second->lockHeldElsewhere());
         self::assertFalse($second->acquireLock(), 'a second server on the same directory');
@@ -126,7 +129,7 @@ final class StateDirTest extends TestCase
 
         // A child inherits the same open file description — as the daemon
         // does — and holds it while the parent forgets its own handle.
-        [$ready, $readyChild] = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        [$ready, $readyChild] = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
         $pid = $this->forkTracked();
         if ($pid === 0) {
             \fclose($ready);
@@ -174,7 +177,7 @@ final class StateDirTest extends TestCase
         $record = DiscoveryFile::forThisProcess('v9', 'http://127.0.0.1:7420', '127.0.0.1', 7420, '/proj', true, $state->logPath(), 1_000);
         $record->write($state);
 
-        self::assertSame(0o600, \fileperms($state->discoveryPath()) & 0o777);
+        HostFs::assertModeBits(0o600, $state->discoveryPath());
         $read = DiscoveryFile::read($state);
         self::assertNotNull($read);
         self::assertSame($record->toArray(), $read->toArray());

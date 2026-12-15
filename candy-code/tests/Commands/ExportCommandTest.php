@@ -18,6 +18,7 @@ use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Plan W4-B: `/export [format] [file|--path <file>]` writes the transcript
@@ -71,8 +72,8 @@ final class ExportCommandTest extends TestCase
 
         $this->assertSame($exports, \dirname($path));
         $this->assertSame(1, preg_match('/^transcript-sess-42-\d{8}T\d{6}Z\.txt$/', basename($path)), 'the plan default door is plain text, and the transcript- prefix keeps /share names clear of this shelf');
-        $this->assertSame(0700, fileperms($exports) & 0777);
-        $this->assertSame(0600, fileperms($path) & 0777, 'a raw transcript can hold secrets');
+        HostFs::assertModeBits(0700, $exports);
+        HostFs::assertModeBits(0600, $path, 'a raw transcript can hold secrets');
 
         $text = (string) file_get_contents($path);
         $this->assertStringContainsString('please fix the bug', $text);
@@ -84,11 +85,11 @@ final class ExportCommandTest extends TestCase
     public function testTheRawFileKeepsWhatShareRedactsBesideIt(): void
     {
         $secret = $this->slashExport('/export out/secret-export.md');
-        $this->assertStringContainsString("to `{$this->root}/out/secret-export.md`", $secret->content);
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/secret-export.md") . '`', $secret->content);
         $exported = (string) file_get_contents($this->root . '/out/secret-export.md');
 
         $share = $this->slashExport('/share md out/secret-share.md');
-        $this->assertStringContainsString("to `{$this->root}/out/secret-share.md`", $share->content);
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/secret-share.md") . '`', $share->content);
         $shared = (string) file_get_contents($this->root . '/out/secret-share.md');
 
         $this->assertStringContainsString(self::SECRET, $exported, 'the ruling: local export keeps raw bytes');
@@ -123,7 +124,7 @@ final class ExportCommandTest extends TestCase
         $this->assertSame(['system', 'user', 'assistant'], $roles);
 
         $named = $this->slashExport('/export jsonl out/named');
-        $this->assertStringContainsString("to `{$this->root}/out/named.jsonl`", $named->content);
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/named.jsonl") . '`', $named->content);
 
         $refused = $this->dispatch('/share jsonl out/should-not-exist.jsonl');
         $shareReply = $refused->history[\count($refused->history) - 1];
@@ -173,7 +174,7 @@ final class ExportCommandTest extends TestCase
         $reply = $this->slashExport('/export notes.html');
 
         $expected = realpath($this->root) . '/notes.html';
-        $this->assertStringContainsString("to `{$expected}`", $reply->content);
+        $this->assertStringContainsString('to `' . HostFs::native($expected) . '`', $reply->content);
         $this->assertStringContainsString('as html', $reply->content);
         $this->assertFileExists($expected);
         $this->assertStringStartsWith('<!DOCTYPE html>', (string) file_get_contents($expected));
@@ -183,7 +184,7 @@ final class ExportCommandTest extends TestCase
     {
         $reply = $this->slashExport('/export text out/plain');
 
-        $this->assertStringContainsString("to `{$this->root}/out/plain.txt`", $reply->content);
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/plain.txt") . '`', $reply->content);
         $this->assertFileExists($this->root . '/out/plain.txt');
     }
 
@@ -208,7 +209,7 @@ final class ExportCommandTest extends TestCase
         $reply = $this->slashExport('/export out/two.md');
 
         $path = $this->root . '/out/two.md';
-        $this->assertStringContainsString("to `{$path}`", $reply->content);
+        $this->assertStringContainsString('to `' . HostFs::native($path) . '`', $reply->content);
         $this->assertSame([$path], glob($this->root . '/out/' . chr(42)), 'exactly one file: the second export replaced the first');
     }
 
@@ -347,7 +348,7 @@ final class ExportCommandTest extends TestCase
         $reply = $this->slashExport('/export out/notes-[seed]-[date].md');
 
         $date = date('Y-m-d');
-        $this->assertStringContainsString("to `{$this->root}/out/notes-[seed]-{$date}.md`", $reply->content, 'date fills in MediaStore format, [seed] has no export value and stays literal');
+        $this->assertStringContainsString('to `' . HostFs::native("{$this->root}/out/notes-[seed]-{$date}.md") . '`', $reply->content, 'date fills in MediaStore format, [seed] has no export value and stays literal');
         $this->assertFileExists($this->root . '/out/notes-[seed]-' . $date . '.md');
         $this->assertStringContainsString('Left in the name as typed: [seed]', $reply->content, 'and the reply says so');
     }
@@ -362,7 +363,7 @@ final class ExportCommandTest extends TestCase
 
         $this->assertSame(0, $exit);
         $this->assertStringContainsString("to `{$dir}/transcript-sess-42-", $output);
-        $this->assertSame(0700, fileperms($dir) & 0777);
+        HostFs::assertModeBits(0700, $dir);
     }
 
     public function testTheRowRegistersAndThePaletteActionRoundTrips(): void
@@ -401,7 +402,7 @@ final class ExportCommandTest extends TestCase
 
         $rows = $host->history();
         $last = $rows[\count($rows) - 1];
-        $this->assertStringContainsString("to `{$written}`", $last->content);
+        $this->assertStringContainsString('to `' . HostFs::native($written) . '`', $last->content);
 
         $host->release();
     }
@@ -479,7 +480,7 @@ final class ExportCommandTest extends TestCase
         }
 
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

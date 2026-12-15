@@ -12,6 +12,7 @@ use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\Support\Frontmatter;
 use SugarCraft\Code\Support\FrontmatterKeyAudit;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Support\ShellInvocation;
 use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Markdown\Frontmatter as MarkdownFrontmatter;
 
@@ -775,8 +776,15 @@ final class CommandSpec
         // containment wrapper leads. No exit grace: a backgrounded job that
         // holds stdout after the shell exits is part of this command's budget,
         // so the call runs to the deadline and the group kill reports it.
+        // ShellInvocation, not a bare `bash`: on Windows CreateProcess finds
+        // System32\bash.exe (WSL) before PATH, a different system with no view
+        // of this one's drives. POSIX gets the same ['bash', '-c', …] as before.
+        $shell = ShellInvocation::argv($command, bashOnPosix: true);
+        if ($shell === null) {
+            return sprintf('[!`%s` was not run: %s]', self::abbreviateForm($command), ShellInvocation::refusal());
+        }
         /** @var list<string> $argv */
-        $argv = array_values((array) ProcessContainment::spawnSpec(['bash', '-c', $command]));
+        $argv = array_values((array) ProcessContainment::spawnSpec($shell));
         try {
             $result = ChildRun::new($argv)
                 ->withCwd($cwd)

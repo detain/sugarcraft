@@ -259,9 +259,9 @@ final class ClipboardImage
         }
 
         $descriptors = [
-            0 => ['file', '/dev/null', 'r'],
+            0 => ['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'r'],
             1 => ['file', $destination, 'w'],
-            2 => ['file', '/dev/null', 'w'],
+            2 => ['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'w'],
         ];
 
         $process = @proc_open($argv, $descriptors, $pipes, null, ProcessContainment::env());

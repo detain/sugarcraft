@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * WHERE THE USER TIER MAY POINT — the boundary that replaced a discriminator
@@ -113,7 +114,7 @@ final class AgentPresetHomeRootTest extends TestCase
             . self::BODY_SENTINEL . "\n",
         );
 
-        symlink($outside, $this->home . '/.candy-code/agents');
+        HostFs::symlinkOrSkip($outside, $this->home . '/.candy-code/agents');
     }
 
     /**
@@ -224,7 +225,7 @@ final class AgentPresetHomeRootTest extends TestCase
     {
         $this->userRosterOutsideHome();
         $linked = $this->tempDir . '/home-link';
-        symlink($this->home, $linked);
+        HostFs::symlinkOrSkip($this->home, $linked);
 
         $this->assertSame([], $this->names(Bootstrap::agentPresets($linked)));
         $this->assertSame([], $this->refusalsUnder($linked), 'the link spelling records no second refusal');
@@ -245,7 +246,7 @@ final class AgentPresetHomeRootTest extends TestCase
             $this->home . '/.claude/agents/mine.md',
             "---\nname: mine\ndescription: " . self::DESCRIPTION_SENTINEL . "\n---\n" . self::BODY_SENTINEL . "\n",
         );
-        symlink($this->home . '/.claude/agents', $this->home . '/.candy-code/agents');
+        HostFs::symlinkOrSkip($this->home . '/.claude/agents', $this->home . '/.candy-code/agents');
 
         $root = $this->home;
         if (!$fromHome) {
@@ -287,7 +288,7 @@ final class AgentPresetHomeRootTest extends TestCase
             $outside . '/leak.md',
             "---\nname: leak\ndescription: LEAKED-DESCRIPTION\n---\nLEAKED-BODY\n",
         );
-        symlink($outside, $project . '/.candy-code/agents');
+        HostFs::symlinkOrSkip($outside, $project . '/.candy-code/agents');
 
         $presets = Bootstrap::agentPresets($project);
 

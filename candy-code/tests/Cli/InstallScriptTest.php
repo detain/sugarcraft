@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Cli;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\SelfUpdate;
 use SugarCraft\Code\Tests\Support\RunsWallClockBoundedChildTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-SES-6.c: the `install.sh` bootstrapper in `tools/` against file://
@@ -129,7 +130,7 @@ final class InstallScriptTest extends TestCase
         $dest = $binDir . '/candy-code';
         $this->assertFileExists($dest);
         $this->assertSame($pharBytes, (string) \file_get_contents($dest), 'the installed bytes are the signed bytes');
-        $this->assertSame(0o755, \fileperms($dest) & 0o777, 'the brief pins mode 0755 on the installed file');
+        HostFs::assertModeBits(0o755, $dest, 'the brief pins mode 0755 on the installed file');
         $this->assertStringContainsString('installed candy-code v9.8.7 to ' . $dest, $output);
     }
 
@@ -554,7 +555,7 @@ final class InstallScriptTest extends TestCase
             return;
         }
         $items = \iterator_to_array(new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($path, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST
         ), false);
         foreach ($items as $item) {

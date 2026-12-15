@@ -307,7 +307,7 @@ final class MediaStoreTest extends TestCase
         $artifact = $store->put('x', 'png', ['seed' => 1]);
 
         $this->assertStringStartsWith($home . '/.candy-code/media/s1/', $artifact->path());
-        $this->assertSame('0700', substr(sprintf('%o', fileperms($store->directoryPath())), -4));
+        HostFs::assertModeString('0700', $store->directoryPath());
     }
 
     public function testArtifactCarriesAbsoluteKindAndFilledTokenValues(): void
@@ -336,7 +336,7 @@ final class MediaStoreTest extends TestCase
         $this->assertSame('doc-0', MediaStore::idOf(basename($first)));
         $this->assertSame($first, $store->pathFor('doc-0'));
         $this->assertSame('A', $store->read('doc-0'));
-        $this->assertSame(0o600, fileperms($first) & 0o777);
+        HostFs::assertModeBits(0o600, $first);
         $this->assertSame([], $this->partialEntries($store->directoryPath()));
 
         $mixedCase = $store->putDocument('C', '.HTML');
@@ -389,8 +389,8 @@ final class MediaStoreTest extends TestCase
             $store = MediaStore::forSession('mode', $this->storeRoot);
             $artifact = $store->put('x', 'png', ['seed' => 1]);
             clearstatcache();
-            $this->assertSame('0600', substr(sprintf('%o', fileperms($artifact->path())), -4));
-            $this->assertSame('0700', substr(sprintf('%o', fileperms($store->directoryPath())), -4));
+            HostFs::assertModeString('0600', $artifact->path());
+            HostFs::assertModeString('0700', $store->directoryPath());
         } finally {
             umask($previous);
         }
@@ -424,7 +424,7 @@ final class MediaStoreTest extends TestCase
         file_put_contents($root . '/fresh/y.png', "y\n");
         touch($root . '/fresh', time());
         file_put_contents($root . '/stray.png', "s\n");
-        symlink($root . '/fresh', $root . '/linked');
+        HostFs::symlinkOrSkip($root . '/fresh', $root . '/linked');
 
         self::assertSame(0, MediaStore::sweepExpiredDirs(0));
         self::assertDirectoryExists($root . '/aged');

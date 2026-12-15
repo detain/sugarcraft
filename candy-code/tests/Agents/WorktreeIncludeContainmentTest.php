@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\WorktreeConfig;
 use SugarCraft\Code\Agents\WorktreeManager;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The ninth read path, driven end to end.
@@ -77,7 +78,7 @@ final class WorktreeIncludeContainmentTest extends TestCase
 
         $found = [];
         $walk = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
         );
 
         /** @var \SplFileInfo $file */
@@ -125,7 +126,7 @@ final class WorktreeIncludeContainmentTest extends TestCase
      */
     public function testAPatternReachingOutThroughAnInRepoSymlinkCopiesNothing(): void
     {
-        symlink($this->tmpRoot . '/secret', $this->repoRoot . '/link');
+        HostFs::symlinkOrSkip($this->tmpRoot . '/secret', $this->repoRoot . '/link');
         file_put_contents($this->repoRoot . '/.worktreeinclude', "link/id_rsa\n");
 
         $this->manager()->resolveWorktreeInclude($this->worktree);

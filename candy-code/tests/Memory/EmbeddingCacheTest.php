@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Memory;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Memory\EmbeddingCache;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.3-2: the embedding vector cache keyed by (model, exact text).
@@ -140,8 +141,8 @@ final class EmbeddingCacheTest extends TestCase
         // journal_mode persists in the file header, but the sidecar modes are
         // only observable while this connection still holds them open: the
         // guard window that created them is why they are 0600 by construction.
-        self::assertSame(0600, fileperms($this->dir . '/e.sqlite-wal') & 0777);
-        self::assertSame(0600, fileperms($this->dir . '/e.sqlite-shm') & 0777);
+        HostFs::assertModeBits(0600, $this->dir . '/e.sqlite-wal');
+        HostFs::assertModeBits(0600, $this->dir . '/e.sqlite-shm');
     }
 
     public function testTheFileIsOwnerOnlyAndLivesUnderTheHomeCache(): void
@@ -149,7 +150,7 @@ final class EmbeddingCacheTest extends TestCase
         $cache = EmbeddingCache::at($this->dir . '/e.sqlite');
         $cache->vectors('m', ['alpha'], $this->embedder());
 
-        self::assertSame(0600, fileperms($this->dir . '/e.sqlite') & 0777);
+        HostFs::assertModeBits(0600, $this->dir . '/e.sqlite');
         self::assertSame('/home/x/.candy-code/cache/embeddings.sqlite', EmbeddingCache::defaultPath('/home/x/'));
     }
 

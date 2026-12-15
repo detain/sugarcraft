@@ -54,7 +54,7 @@ trait SourceFileWalkTrait
                 // state which root went missing.
                 continue;
             }
-            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory)) as $file) {
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::KEY_AS_PATHNAME | \FilesystemIterator::CURRENT_AS_FILEINFO | \FilesystemIterator::UNIX_PATHS)) as $file) {
                 /** @var \SplFileInfo $file */
                 if (!$file->isFile() || !self::isPhp($file->getPathname())) {
                     continue;

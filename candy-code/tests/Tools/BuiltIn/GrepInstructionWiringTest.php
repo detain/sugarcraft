@@ -10,6 +10,7 @@ use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillPathNudge;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Support\ToolOutputSpill;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\CarriesSessionState;
@@ -151,6 +152,7 @@ final class GrepInstructionWiringTest extends TestCase
      */
     public function testAnOversizeInstructionFileDoesNotDisplaceTheHits(): void
     {
+        $this->requireOpenLineFitsTheHead();
         file_put_contents($this->dir . '/sub/CLAUDE.md', "BIG-RULE\n" . str_repeat("padding line\n", 500));
         file_put_contents($this->dir . '/sub/a.php', "<?php // needle\n");
 
@@ -159,7 +161,7 @@ final class GrepInstructionWiringTest extends TestCase
         self::assertStringContainsString('/sub/a.php:1:', $content, 'the hit must survive an oversize CLAUDE.md');
         // ISS-017: at this cap the framed body clips to its open line, which names
         // the governing file exactly — the label the heading proxy stood for.
-        self::assertStringContainsString('/sub/CLAUDE.md">', $content);
+        self::assertStringContainsString('/sub/CLAUDE.md">', self::slashed($content));
     }
 
     /**
@@ -232,6 +234,7 @@ final class GrepInstructionWiringTest extends TestCase
      */
     public function testTheAnnouncedRulesAreExactlyTheOnesWhoseHitsSurvivedTheClip(int $cap): void
     {
+        $this->requireOpenLineFitsTheHead('/d000/CLAUDE.md');
         $dirs = [];
         for ($i = 0; $i < 60; $i++) {
             $dirs[] = sprintf('d%03d', $i);
@@ -255,7 +258,7 @@ final class GrepInstructionWiringTest extends TestCase
             // ISS-017: a clipped framed body keeps its open line, so a rule counts
             // as ANNOUNCED when its governing file is named in the section — the
             // heading form appears only when the whole frame fits.
-            if (str_contains($content, 'RULE-' . strtoupper($d)) || str_contains($content, '/' . $d . '/CLAUDE.md">')) {
+            if (str_contains($content, 'RULE-' . strtoupper($d)) || str_contains(self::slashed($content), '/' . $d . '/CLAUDE.md">')) {
                 $announced[] = $d;
             }
         }
@@ -288,7 +291,7 @@ final class GrepInstructionWiringTest extends TestCase
 
             self::assertStringContainsString(
                 '/' . $d . '/CLAUDE.md">',
-                $read,
+                self::slashed($read),
                 "{$d}'s rule was retired unseen (ISS-017: the open line is the floor guarantee; the heading needs room)",
             );
         }
@@ -538,7 +541,8 @@ final class GrepInstructionWiringTest extends TestCase
         ToolOutputSpill::useDirectoryForTesting($refusedStore);
         try {
             $stream = $this->grepIn($padRoot, new Grep($padRoot, 0)); // uncapped: raw hit list, offsets align with the clipped body
-            $at = strpos($stream, $padRoot . '/sub/target.zzz.php:1:');
+            // slashed() is length-preserving here, so the offset still indexes $stream.
+            $at = strpos(HostFs::slashed($stream), HostFs::slashed($padRoot . '/sub/target.zzz.php:1:'));
             self::assertNotFalse($at, 'the padded fixture must produce a target hit line');
 
             $cap = max(8 * $floor, $at + $floor + 1 + intdiv(self::CLIP_PROBE_PAD, 2));
@@ -648,6 +652,21 @@ final class GrepInstructionWiringTest extends TestCase
             'the window must contain the cap the hit list saturates exactly, or the sweep never reached the '
             . 'boundary the reserved byte exists for',
         );
+    }
+
+    /**
+     * The clipped head keeps 120 bytes of a rule (TruncatesOutput::INSTRUCTION_HEAD_BYTES),
+     * so a pin on the open line holds only while the fixture's open fence fits
+     * in it; a deep temp directory cuts the line before its `">` (follow-up 9
+     * in prompt_kit/findings/windows-candy-code-suite-2026-12-13.md, the same
+     * gate as ToolOutputBudgetTest's).
+     */
+    private function requireOpenLineFitsTheHead(string $governing = '/sub/CLAUDE.md'): void
+    {
+        $open = '<project-instructions path="' . $this->dir . $governing . '">';
+        if (strlen($open) > 120) {
+            self::markTestSkipped(sprintf('the %d-byte open fence does not fit the 120-byte clipped head under this temp directory', strlen($open)));
+        }
     }
 
     /**
@@ -964,5 +983,15 @@ final class GrepInstructionWiringTest extends TestCase
         ]);
 
         return SkillPathNudge::new($registry);
+    }
+
+    /**
+     * The output with Windows separators spelled `/`: the instruction loader joins
+     * a native directory (`C:\\…\\sub`) with `/CLAUDE.md`, so a path check here is
+     * about which file is named, not how the host spells the separator.
+     */
+    private static function slashed(string $text): string
+    {
+        return \DIRECTORY_SEPARATOR === '\\' ? \strtr($text, '\\', '/') : $text;
     }
 }

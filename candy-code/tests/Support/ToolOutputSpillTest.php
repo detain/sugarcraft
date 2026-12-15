@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Support;
 
+use SugarCraft\Code\Tests\Support\HostFs;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\PrivateRetainedDir;
 use SugarCraft\Code\Support\ToolOutputSpill;
@@ -44,8 +45,8 @@ final class ToolOutputSpillTest extends TestCase
 
         self::assertIsString($path);
         clearstatcache();
-        self::assertSame(0o600, fileperms($path) & 0o777, 'the saved output is readable by other users');
-        self::assertSame(0o700, fileperms($this->sandbox . '/store') & 0o777, 'the store was not created owner-only');
+        HostFs::assertModeBits(0o600, $path, 'the saved output is readable by other users');
+        HostFs::assertModeBits(0o700, $this->sandbox . '/store', 'the store was not created owner-only');
         self::assertSame(str_repeat("line\n", 5000), file_get_contents($path));
         self::assertSame([], glob($this->sandbox . '/store/*.partial') ?: [], 'a write left its intermediate behind');
     }
@@ -94,7 +95,7 @@ final class ToolOutputSpillTest extends TestCase
     {
         $victim = $this->sandbox . '/victim';
         self::assertTrue(mkdir($victim, 0o700));
-        self::assertTrue(symlink($victim, $this->sandbox . '/store'));
+        HostFs::assertSymlink($victim, $this->sandbox . '/store');
 
         self::assertNull(ToolOutputSpill::store('secret build output'));
         self::assertSame(['.', '..'], scandir($victim), 'the spill wrote through the planted link');
@@ -103,6 +104,7 @@ final class ToolOutputSpillTest extends TestCase
 
     public function testALooseStoreIsRefusedForWritingAndForReading(): void
     {
+        HostFs::requireModeBits();
         $path = ToolOutputSpill::store('kept');
         self::assertIsString($path);
         self::assertSame(realpath($path), ToolOutputSpill::readablePath($path));
@@ -123,7 +125,7 @@ final class ToolOutputSpillTest extends TestCase
         $outside = $this->sandbox . '/out-' . str_repeat('b', 32) . '.txt';
         file_put_contents($outside, 'outside the store');
         $link = $store . '/out-' . str_repeat('c', 32) . '.txt';
-        self::assertTrue(symlink($outside, $link));
+        HostFs::assertSymlink($outside, $link);
         mkdir($store . '/s-deep/nested', 0o700, true);
         $deep = $store . '/s-deep/nested/out-' . str_repeat('d', 32) . '.txt';
         file_put_contents($deep, 'two levels down');
@@ -160,7 +162,7 @@ final class ToolOutputSpillTest extends TestCase
         $target = $this->sandbox . '/linked-target';
         file_put_contents($target, 'must survive');
         touch($target, $now - ToolOutputSpill::RETENTION_SECONDS - 60);
-        symlink($target, $store . '/out-' . str_repeat('4', 32) . '.txt');
+        HostFs::symlinkOrSkip($target, $store . '/out-' . str_repeat('4', 32) . '.txt');
 
         $removed = PrivateRetainedDir::sweep($store, ToolOutputSpill::RETENTION_SECONDS, 'test', $now);
 
@@ -295,7 +297,7 @@ final class ToolOutputSpillTest extends TestCase
         self::assertStringNotContainsString($pending . ' ', $out->content());
         self::assertFileExists($moved);
         self::assertFileDoesNotExist($pending);
-        self::assertSame(0o700, fileperms(\dirname($moved)) & 0o777);
+        HostFs::assertModeBits(0o700, \dirname($moved));
     }
 
     public function testASessionIdIsNeverAPath(): void

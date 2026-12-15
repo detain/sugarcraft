@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 use function escapeshellarg;
 use function file_get_contents;
@@ -79,7 +80,7 @@ final class CapabilityCardStoreTest extends TestCase
         self::assertSame(['alpha'], $written);
         $path = $this->root . '/' . AgentRunCards::segment('sess-a') . '/alpha.json';
         self::assertFileExists($path);
-        self::assertSame(0600, fileperms($path) & 0777, 'the mode rides the pre-rename chmod, never a visible window');
+        HostFs::assertModeBits(0600, $path, 'the mode rides the pre-rename chmod, never a visible window');
         self::assertSame(
             0,
             fileperms(dirname($path)) & 0077,
@@ -139,7 +140,7 @@ final class CapabilityCardStoreTest extends TestCase
     {
         $elsewhere = $this->sandbox . '/elsewhere';
         mkdir($elsewhere, 0700, true);
-        self::assertTrue(symlink($elsewhere, $this->root . '/' . AgentRunCards::segment('sess-a')));
+        HostFs::assertSymlink($elsewhere, $this->root . '/' . AgentRunCards::segment('sess-a'));
 
         self::assertSame(
             [],
@@ -155,7 +156,7 @@ final class CapabilityCardStoreTest extends TestCase
         mkdir($bucket, 0700, true);
         $outside = $this->sandbox . '/forged.json';
         file_put_contents($outside, self::capsCard('alpha')->serialize());
-        self::assertTrue(symlink($outside, $bucket . '/alpha.json'));
+        HostFs::assertSymlink($outside, $bucket . '/alpha.json');
 
         self::assertSame(
             [],

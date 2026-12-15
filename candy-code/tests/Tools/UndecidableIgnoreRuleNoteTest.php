@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Glob;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
 use SugarCraft\Code\Tools\IgnoreRules;
@@ -53,7 +54,7 @@ final class UndecidableIgnoreRuleNoteTest extends TestCase
 
         $content = (new Glob($this->root))->execute(['id' => 'g', 'pattern' => '**/*'])->content();
 
-        self::assertStringContainsString($this->root . '/shown.txt', $content);
+        self::assertStringContainsString(HostFs::slashed($this->root . '/shown.txt'), HostFs::slashed($content));
         self::assertStringNotContainsString($this->hidden, $content, 'the fixture no longer hides the path');
         self::assertStringContainsString(
             '... [gitignore: 1 ignore rule too costly to evaluate was resolved toward hiding',
@@ -96,7 +97,7 @@ final class UndecidableIgnoreRuleNoteTest extends TestCase
             ->execute(['id' => 'g', 'pattern' => '**/*', 'include_ignored' => true])
             ->content();
 
-        self::assertStringContainsString($this->hidden, $content);
+        self::assertStringContainsString(HostFs::slashed($this->hidden), HostFs::slashed($content));
         self::assertStringNotContainsString('[gitignore:', $content);
     }
 
@@ -176,7 +177,7 @@ final class UndecidableIgnoreRuleNoteTest extends TestCase
             return;
         }
         $it = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($it as $entry) {

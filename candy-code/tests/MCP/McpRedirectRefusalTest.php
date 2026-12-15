@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 use SugarCraft\Code\Commands\McpAuthCommand;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\McpClient\HttpMcpServer;
 use SugarCraft\McpClient\OAuthClientRegistration;
 
@@ -353,7 +354,7 @@ final class McpRedirectRefusalTest extends TestCase
 
         $proc = proc_open(
             [PHP_BINARY, '-S', '127.0.0.1:' . $port, $dir . '/router.php'],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $dir,
         );

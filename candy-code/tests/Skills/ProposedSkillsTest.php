@@ -9,6 +9,7 @@ use SugarCraft\Code\Skills\ProposedSkills;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillProposal;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.4-3's propose mode: the draft store the dream pass writes to and
@@ -51,9 +52,9 @@ final class ProposedSkillsTest extends TestCase
         $file = $store->root() . '/release-checklist/SKILL.md';
         self::assertFileExists($file);
         self::assertDirectoryDoesNotExist($this->home . '/.candy-code/skills', 'a proposal never touches the live tree');
-        self::assertSame(0700, fileperms($store->root()) & 0777);
-        self::assertSame(0700, fileperms(\dirname($file)) & 0777);
-        self::assertSame(0600, fileperms($file) & 0777);
+        HostFs::assertModeBits(0700, $store->root());
+        HostFs::assertModeBits(0700, \dirname($file));
+        HostFs::assertModeBits(0600, $file);
 
         $skill = Skill::fromFile($file);
         self::assertSame('Use when cutting a release: tag, notes, publish.', $skill->description);
@@ -129,7 +130,7 @@ final class ProposedSkillsTest extends TestCase
     public function testASymlinkedDraftsTreeIsRefused(): void
     {
         mkdir($this->home . '/.candy-code/skills', 0700, true);
-        symlink($this->home . '/.candy-code/skills', $this->home . '/.candy-code/skills-proposed');
+        HostFs::symlinkOrSkip($this->home . '/.candy-code/skills', $this->home . '/.candy-code/skills-proposed');
 
         $caught = null;
         try {
@@ -144,6 +145,7 @@ final class ProposedSkillsTest extends TestCase
 
     public function testWithNoOwnedHomeThereIsNoStore(): void
     {
+        HostFs::requireModeBits();
         chmod($this->home, 0777);
         try {
             $store = ProposedSkills::new();
@@ -280,7 +282,7 @@ final class ProposedSkillsTest extends TestCase
         $outside = $this->sandbox . '/outside';
         mkdir($outside, 0700);
         file_put_contents($outside . '/keep.txt', 'keep');
-        symlink($outside, $store->root() . '/triage/link');
+        HostFs::symlinkOrSkip($outside, $store->root() . '/triage/link');
 
         $store->reject('triage');
 

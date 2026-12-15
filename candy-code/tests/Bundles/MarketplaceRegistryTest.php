@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Bundles\Marketplace;
 use SugarCraft\Code\Bundles\MarketplaceRegistry;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-EXT-4.a: the user-tier marketplace store and the install gate. The floor
@@ -95,7 +96,7 @@ final class MarketplaceRegistryTest extends TestCase
         $again = MarketplaceRegistry::atPaths($this->file, $this->checkouts);
         self::assertSame(['acme-hub'], $again->names());
         self::assertSame($this->sha, $again->record('acme-hub')['sha']);
-        self::assertSame($this->checkouts . '/acme-hub', realpath($again->checkoutDir('acme-hub')));
+        self::assertSame(HostFs::slashed($this->checkouts . '/acme-hub'), HostFs::slashed(realpath($again->checkoutDir('acme-hub'))));
     }
 
     public function testAnUnknownEnvelopeVersionLoadsNothingAndSaysWhy(): void
@@ -175,7 +176,7 @@ final class MarketplaceRegistryTest extends TestCase
         $dir = $registry->checkoutDir('acme-hub');
         self::assertNotNull($dir);
         rmdir($dir);
-        symlink($this->tempDir, $dir);
+        HostFs::symlinkOrSkip($this->tempDir, $dir);
 
         self::assertNull($registry->checkoutDir('acme-hub'));
         self::assertNull($registry->marketplace('acme-hub'));
@@ -208,7 +209,7 @@ final class MarketplaceRegistryTest extends TestCase
         mkdir($sourceDir, 0700, true);
 
         self::assertNull($registry->add('local-hub', 'path', $sourceDir . '/', $this->sha));
-        self::assertSame($sourceDir, realpath($registry->checkoutDir('local-hub')));
+        self::assertSame(HostFs::slashed($sourceDir), HostFs::slashed(realpath($registry->checkoutDir('local-hub'))));
         self::assertStringContainsString('cannot be found', (string) $registry->add('ghost-hub', 'path', $this->tempDir . '/nowhere', $this->sha));
     }
 

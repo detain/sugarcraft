@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Sessions;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\SupervisorPump;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Backend;
@@ -21,6 +22,7 @@ use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Usage;
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 4.3-3: a `/bg` daemon outlives the TUI that spawned it, and a
@@ -199,7 +201,7 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
 
         $recordPath = $this->indexDir() . '/' . $session->id . '.json';
         $this->assertFileExists($recordPath, 'spawnSession() leaves an index record');
-        $this->assertSame(0o600, fileperms($recordPath) & 0o777);
+        HostFs::assertModeBits(0o600, $recordPath);
         $record = json_decode((string) file_get_contents($recordPath), true);
         $this->assertSame($ipc['pid'], $record['pid']);
         $this->assertSame(getmypid(), $record['owner']['pid']);
@@ -499,7 +501,7 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
 
     private function deadPid(): int
     {
-        $proc = proc_open([PHP_BINARY, '-r', 'exit(0);'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'a'], ['file', '/dev/null', 'a']], $pipes);
+        $proc = proc_open([PHP_BINARY, '-r', 'exit(0);'], [['file', HostProc::devNull(), 'r'], ['file', HostProc::devNull(), 'a'], ['file', HostProc::devNull(), 'a']], $pipes);
         $this->assertIsResource($proc);
         $pid = (int) proc_get_status($proc)['pid'];
         proc_close($proc);

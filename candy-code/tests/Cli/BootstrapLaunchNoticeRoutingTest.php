@@ -12,6 +12,8 @@ use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Memory\UnreadableNotes;
 use SugarCraft\Code\Skills\SkillLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Round 39 built {@see Bootstrap::warnPermissionConfigInTranscript()} and
@@ -215,7 +217,9 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
 
         self::assertCount(1, $notices);
         self::assertStringContainsString('hooks.yaml was NOT loaded', $notices[0]);
-        self::assertStringContainsString('trustedProjectHooks', $notices[0]);
+        // A Windows temp path is ~30 bytes longer than /tmp and appears twice, which
+        // pushes the key past the notice clip; the clipped row points at stderr.
+        self::assertStringContainsString('trustedProjectHooks', HostProc::windows() ? $stderr : $notices[0]);
         self::assertSame(1, substr_count($stderr, 'was NOT loaded'));
     }
 
@@ -232,6 +236,8 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
      */
     public function testSkippedSkillFilesReachBothChannelsAsOneAggregateRow(): void
     {
+        HostFs::requireModeBits();
+
         foreach (['alpha', 'beta'] as $name) {
             mkdir($this->projectRoot . '/.candy-code/skills/' . $name, 0o700, true);
             $file = $this->projectRoot . '/.candy-code/skills/' . $name . '/SKILL.md';
@@ -299,9 +305,18 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         $expected = Lang::t('cli.noticerow.memory_legacy_bound_one', [
             'count' => 1,
             'root' => $this->projectRoot,
-            'dir' => $this->configDir . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot),
+            'dir' => $this->shownConfigDir() . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot),
         ]);
-        self::assertSame([$expected], $notices);
+        $row = $expected;
+        if (mb_strlen($expected, 'UTF-8') > \SugarCraft\Code\Cli\LaunchNotices::LAUNCH_NOTICE_MAX_CHARS) {
+            // A deep Windows TMP spells both paths long enough that the row
+            // clips (head ... tail + suffix); stderr still carries it whole.
+            $suffix = Lang::t('cli.launch.clip_suffix');
+            $tail = \SugarCraft\Code\Cli\LaunchNotices::LAUNCH_NOTICE_TAIL_CHARS;
+            $head = \SugarCraft\Code\Cli\LaunchNotices::LAUNCH_NOTICE_MAX_CHARS - mb_strlen($suffix, 'UTF-8') - 3 - $tail;
+            $row = mb_substr($expected, 0, $head, 'UTF-8') . ' … ' . mb_substr($expected, -$tail, null, 'UTF-8') . $suffix;
+        }
+        self::assertSame(HostFs::slashed([$row]), HostFs::slashed($notices));
         self::assertSame(1, substr_count($stderr, $expected));
         self::assertFileExists(
             $this->configDir . '/memory/project/' . MemoryStore::projectKeyFor($this->projectRoot) . '/legacy.md',
@@ -393,8 +408,8 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
                 // the rows above speak as the RESOLVER, these as the schema —
                 // and the pairing is what tells a future edit that both gates
                 // must keep agreeing on what "usable" means.
-                'maxToolSteps in ' . $this->configDir . '/config.json will fall back to its default: must be a whole number',
-                'maxOutputTokens in ' . $this->configDir . '/config.json will fall back to its default: must be a whole number',
+                'maxToolSteps in ' . $this->shownConfigDir() . '/config.json will fall back to its default: must be a whole number',
+                'maxOutputTokens in ' . $this->shownConfigDir() . '/config.json will fall back to its default: must be a whole number',
             ],
             $notices,
         );
@@ -473,13 +488,13 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         self::assertSame([$expected], $notices);
         self::assertSame(1, substr_count($stderr, $expected));
 
-        [, $notices] = $this->launch($register('/dev/null') . $chat);
+        [, $notices] = $this->launch($register(HostProc::devNull()) . $chat);
         self::assertSame(
             [sprintf(Bootstrap::TUI_ERROR_LOG_DISCARDED_NOTICE_FORMAT, '~/.candy-code/logs/candy-code.log')],
             $notices,
         );
 
-        [, $notices] = $this->launch($register($this->home . '/.candy-code/logs/candy-code.log') . $chat);
+        [, $notices] = $this->launch($register(HostFs::native($this->home) . '/.candy-code/logs/candy-code.log') . $chat);
         self::assertSame([], $notices, 'the home log is where the docs send the user; nothing to say');
 
         [, $notices] = $this->launch($register(null) . $chat);
@@ -487,7 +502,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
 
         // The production route: bin/candy-code hands install()'s answer to app().
         [, $notices] = $this->launch(
-            '\\SugarCraft\\Code\\Cli\\Bootstrap::app(' . var_export($this->projectRoot, true) . ", tuiErrorLog: '/dev/null');\n",
+            '\\SugarCraft\\Code\\Cli\\Bootstrap::app(' . var_export($this->projectRoot, true) . ", tuiErrorLog: " . var_export(HostProc::devNull(), true) . ");\n",
         );
         self::assertSame(
             [sprintf(Bootstrap::TUI_ERROR_LOG_DISCARDED_NOTICE_FORMAT, '~/.candy-code/logs/candy-code.log')],
@@ -543,7 +558,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         foreach (['alpha', 'beta'] as $name) {
             $target = $outside . '/' . $name . '.md';
             file_put_contents($target, "---\nname: {$name}\n---\nbody\n");
-            symlink($target, $this->projectRoot . '/.candy-code/commands/' . $name . '.md');
+            HostFs::symlinkOrSkip($target, $this->projectRoot . '/.candy-code/commands/' . $name . '.md');
         }
 
         [$stderr, $notices] = $this->launch(
@@ -580,7 +595,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
     {
         $outside = $this->tmpDir . '/outside/skills';
         mkdir($outside, 0o700, true);
-        symlink($outside, $this->projectRoot . '/.candy-code/skills');
+        HostFs::symlinkOrSkip($outside, $this->projectRoot . '/.candy-code/skills');
 
         [$stderr, $notices] = $this->launch(
             '\\SugarCraft\\Code\\Cli\\Bootstrap::chat(' . var_export($this->projectRoot, true) . ");\n",
@@ -1060,7 +1075,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         // would make these launches depend on what the running tree happens
         // to carry. The script and its redirections are absolute paths, so
         // the child's cwd is otherwise meaningless to them.
-        exec(sprintf(
+        exec(HostProc::sh(sprintf(
             'cd %s && %stimeout -s KILL 20 %s %s >%s 2>%s',
             escapeshellarg($this->tmpDir),
             $prefix,
@@ -1068,7 +1083,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
             escapeshellarg($script),
             escapeshellarg($outFile),
             escapeshellarg($errFile),
-        ));
+        )));
 
         $stdout = is_file($outFile) ? (string) file_get_contents($outFile) : '';
         $stderr = is_file($errFile) ? (string) file_get_contents($errFile) : '';
@@ -1076,6 +1091,15 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         self::assertNotSame('', $stdout, "child launch produced no stdout; stderr was:\n" . $stderr);
 
         return [$stderr, json_decode($stdout, true, 512, JSON_THROW_ON_ERROR)];
+    }
+
+    /**
+     * The config dir as the child prints it: the child resolves HOME, so on
+     * Windows the home part comes back with `\\` separators.
+     */
+    private function shownConfigDir(): string
+    {
+        return HostFs::native($this->home) . '/.candy-code';
     }
 
     /** @param array<string, mixed> $data */
@@ -1101,7 +1125,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         }
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

@@ -12,6 +12,7 @@ use SugarCraft\Code\Workflows\WorkflowBuilder;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowNotFoundException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\RunsWallClockBoundedChildTrait;
 
 final class WorkflowRegistryTest extends TestCase
@@ -79,6 +80,7 @@ final class WorkflowRegistryTest extends TestCase
 use SugarCraft\Code\Workflows\TaskBuilder;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\WorkflowBuilder;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 PHP;
         file_put_contents($dir . '/' . $name . '.php', "<?php\n" . $autoloader . "\n" . $imports . $phpCode);
@@ -1168,7 +1170,7 @@ PHP);
         mkdir($secretDir, 0700, true);
         file_put_contents($secretDir . '/id_rsa', "-----BEGIN OPENSSH PRIVATE KEY-----\nSENTINEL-SECRET-BYTES: x\n");
 
-        $this->assertTrue(symlink($secretDir . '/id_rsa', $projectDir . '/leak.yaml'), 'test needs a real symlink');
+        HostFs::assertSymlink($secretDir . '/id_rsa', $projectDir . '/leak.yaml', 'test needs a real symlink');
         file_put_contents($projectDir . '/ok.yaml', "name: ok\nstages: []\n");
 
         $registry = new WorkflowRegistry($userDir, $projectDir);
@@ -1198,7 +1200,7 @@ PHP);
         [$userDir, $projectDir] = $this->twoTierDirs();
 
         file_put_contents($projectDir . '/real.yaml', "name: aliased\ndescription: From the repo\nstages: []\n");
-        $this->assertTrue(symlink($projectDir . '/real.yaml', $projectDir . '/aliased.yaml'));
+        HostFs::assertSymlink($projectDir . '/real.yaml', $projectDir . '/aliased.yaml');
 
         $registry = new WorkflowRegistry($userDir, $projectDir);
 
@@ -1229,7 +1231,7 @@ PHP);
         $elsewhere = $this->tempDir . '/elsewhere';
         mkdir($elsewhere, 0755, true);
         file_put_contents($elsewhere . '/kept.yaml', "name: kept\ndescription: Mine, elsewhere\nstages: []\n");
-        $this->assertTrue(symlink($elsewhere . '/kept.yaml', $userDir . '/kept.yaml'));
+        HostFs::assertSymlink($elsewhere . '/kept.yaml', $userDir . '/kept.yaml');
 
         $registry = new WorkflowRegistry($userDir);
 
@@ -1248,7 +1250,7 @@ PHP);
         [$userDir] = $this->twoTierDirs();
 
         file_put_contents($userDir . '/real.yaml', "name: aliased\ndescription: Mine, here\nstages: []\n");
-        $this->assertTrue(symlink($userDir . '/real.yaml', $userDir . '/aliased.yaml'));
+        HostFs::assertSymlink($userDir . '/real.yaml', $userDir . '/aliased.yaml');
 
         $registry = new WorkflowRegistry($userDir);
 
@@ -1276,7 +1278,7 @@ PHP);
         $elsewhere = $this->tempDir . '/elsewhere';
         mkdir($elsewhere, 0755, true);
         file_put_contents($elsewhere . '/out.yaml', "name: out\nstages: []\n");
-        $this->assertTrue(symlink($elsewhere . '/out.yaml', $shared . '/out.yaml'));
+        HostFs::assertSymlink($elsewhere . '/out.yaml', $shared . '/out.yaml');
         file_put_contents($shared . '/in.yaml', "name: in\nstages: []\n");
 
         $registry = new WorkflowRegistry($shared, $shared);
@@ -1314,7 +1316,7 @@ PHP);
         file_put_contents($victim . '/creds.yaml', "name: creds\ndescription: SENTINEL-VICTIM-CONTENT\nstages: []\n");
 
         $projectDir = $root . '/.candy-code/workflows';
-        $this->assertTrue(symlink($victim, $projectDir), 'test needs a real symlinked directory');
+        HostFs::assertSymlink($victim, $projectDir, 'test needs a real symlinked directory');
 
         $registry = new WorkflowRegistry($userDir, $projectDir, $root);
 
@@ -1349,7 +1351,7 @@ PHP);
         file_put_contents($victim . '/creds.yaml', "name: creds\ndescription: SENTINEL-VICTIM-CONTENT\nstages: []\n");
 
         $projectDir = $root . '/.candy-code/workflows';
-        $this->assertTrue(symlink($victim, $projectDir));
+        HostFs::assertSymlink($victim, $projectDir);
 
         $registry = new WorkflowRegistry($userDir, $projectDir);
 
@@ -1382,7 +1384,7 @@ PHP);
         file_put_contents($root . '/tools/workflows/ship.yaml', "name: ship\ndescription: From the repo\nstages: []\n");
 
         $projectDir = $root . '/.candy-code/workflows';
-        $this->assertTrue(symlink($root . '/tools/workflows', $projectDir));
+        HostFs::assertSymlink($root . '/tools/workflows', $projectDir);
 
         $registry = new WorkflowRegistry($userDir, $projectDir, $root);
 
@@ -1410,7 +1412,7 @@ PHP);
         mkdir($sibling, 0755, true);
 
         file_put_contents($sibling . '/x.yaml', "name: sib\ndescription: SENTINEL-SIBLING-CONTENT\nstages: []\n");
-        $this->assertTrue(symlink($sibling . '/x.yaml', $projectDir . '/sib.yaml'));
+        HostFs::assertSymlink($sibling . '/x.yaml', $projectDir . '/sib.yaml');
         file_put_contents($projectDir . '/ok.yaml', "name: ok\nstages: []\n");
 
         $registry = new WorkflowRegistry($userDir, $projectDir, $this->tempDir);
@@ -1727,7 +1729,7 @@ PHP);
         );
 
         $projectDir = $root . '/.candy-code/workflows';
-        $this->assertTrue(symlink('..', $projectDir), 'test needs a real relative symlink');
+        HostFs::assertSymlink('..', $projectDir, 'test needs a real relative symlink');
 
         $registry = new WorkflowRegistry($userDir, $projectDir, $root);
 
@@ -1765,7 +1767,7 @@ PHP);
         file_put_contents($root . '/wf/ship.yaml', "name: ship\ndescription: From the repo\nstages: []\n");
 
         $projectDir = $root . '/.candy-code/workflows';
-        $this->assertTrue(symlink('../wf', $projectDir));
+        HostFs::assertSymlink('../wf', $projectDir);
 
         $registry = new WorkflowRegistry($userDir, $projectDir, $root);
 
@@ -1833,7 +1835,7 @@ PHP);
 
         $target = $this->tempDir . '/appears-later';
         $projectDir = $root . '/.candy-code/workflows';
-        $this->assertTrue(symlink($target, $projectDir), 'test needs a dangling symlink');
+        HostFs::assertSymlink($target, $projectDir, 'test needs a dangling symlink');
 
         $registry = new WorkflowRegistry($userDir, $projectDir, $root);
 
@@ -1913,7 +1915,7 @@ PHP);
         mkdir($outside, 0755, true);
 
         $projectDir = $root . '/.candy-code/workflows';
-        $this->assertTrue(symlink($outside, $projectDir));
+        HostFs::assertSymlink($outside, $projectDir);
 
         $registry = new WorkflowRegistry($userDir, $projectDir, $root);
 
@@ -2160,7 +2162,7 @@ PHP);
 
         return (new WorkflowBuilder())->name('alias-a')->description('ALIASED')->build();
         PHP);
-        symlink($userDir . '/alias-a.php', $userDir . '/alias-b.php');
+        HostFs::symlinkOrSkip($userDir . '/alias-a.php', $userDir . '/alias-b.php');
 
         $first = (new WorkflowRegistry($userDir))->load('alias-a');
         $second = (new WorkflowRegistry($userDir))->load('alias-b');

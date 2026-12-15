@@ -15,7 +15,9 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\ProjectRoot;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\PathMarketplaceFixtureTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * PLG-2a: `bundles install --project` lands a bundle in the project tier,
@@ -189,7 +191,7 @@ final class BundleInstallScopeTest extends TestCase
         $source = $this->stagedBundle('demo-src', 'demo');
         $outside = $this->tempDir . '/outside';
         mkdir($outside, 0777, true);
-        symlink($outside, $this->project . '/.candy-code');
+        HostFs::symlinkOrSkip($outside, $this->project . '/.candy-code');
 
         self::assertSame(
             NonInteractive::EXIT_FAILURE,
@@ -511,15 +513,15 @@ final class BundleInstallScopeTest extends TestCase
 
         self::assertSame(NonInteractive::EXIT_OK, $this->verb('install', $source, '--project', '--root', $this->project));
 
-        $expected = decoct(0755 & ~umask());
-        self::assertSame(
+        $expected = 0755 & ~umask();
+        HostFs::assertModeBits(
             $expected,
-            decoct(fileperms($this->project . '/.candy-code/bundles') & 0777),
+            $this->project . '/.candy-code/bundles',
             'the project bundle root is created 0755, less the umask',
         );
-        self::assertSame(
+        HostFs::assertModeBits(
             $expected,
-            decoct(fileperms($this->project . '/.candy-code') & 0777),
+            $this->project . '/.candy-code',
             'the .candy-code segment the install creates takes the same mode',
         );
     }
@@ -536,7 +538,7 @@ final class BundleInstallScopeTest extends TestCase
         $linked = $this->tempDir . '/linked-tier';
         mkdir($linked, 0777, true);
         rename($staging . '/.candy-code', $linked . '/.candy-code');
-        symlink($linked . '/.candy-code', $this->project . '/.candy-code');
+        HostFs::symlinkOrSkip($linked . '/.candy-code', $this->project . '/.candy-code');
 
         file_put_contents($source . '/plugins/alpha/UPSTREAM.txt', 'v2 for alpha');
 
@@ -566,7 +568,7 @@ final class BundleInstallScopeTest extends TestCase
         $this->addPathMarketplace('demo', 'alpha', keywords: ['php']);
         $linked = $this->tempDir . '/linked-tier';
         $this->plainBundleAt($linked . '/.candy-code/bundles/alpha', 'alpha');
-        symlink($linked . '/.candy-code', $this->project . '/.candy-code');
+        HostFs::symlinkOrSkip($linked . '/.candy-code', $this->project . '/.candy-code');
 
         self::assertContains(
             'alpha',
@@ -764,7 +766,7 @@ final class BundleInstallScopeTest extends TestCase
         $bin = dirname(__DIR__, 2) . '/bin/candy-code';
         $process = proc_open(
             [PHP_BINARY, $bin, ...$operands],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $cwd,
             ['HOME' => $home, 'PATH' => (string) getenv('PATH'), 'LC_ALL' => 'C', 'LANG' => 'C'],

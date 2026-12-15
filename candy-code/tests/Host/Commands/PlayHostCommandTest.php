@@ -11,6 +11,7 @@ use SugarCraft\Code\Host\Commands\CommandEffectKind;
 use SugarCraft\Code\Host\Commands\PlayHostCommand;
 use SugarCraft\Code\Media\MediaKind;
 use SugarCraft\Code\Support\MediaStore;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The W5.4 /play door: usage refusals, the traversal-guess law, the typed-
@@ -91,7 +92,7 @@ final class PlayHostCommandTest extends TestCase
         $clip = $this->phRoot . '/typed clip.mp4';
         $link = $this->phRoot . '/link target.mp4';
         \file_put_contents($clip, 'fake mp4 bytes');
-        \symlink($clip, $link);
+        HostFs::symlinkOrSkip($clip, $link);
 
         $result = (new PlayHostCommand($this->phRoot))
             ->run(CommandContext::new(), '/play ' . escapeshellarg($link));
@@ -131,7 +132,7 @@ final class PlayHostCommandTest extends TestCase
             $effect = $command->run(CommandContext::new(sessionId: 'w5b-session'), '/play ' . $spelling)
                 ->effect(CommandEffectKind::OpenVideoPlayer);
             self::assertNotNull($effect, 'artifact lookup by ' . $spelling);
-            self::assertSame(realpath($path), $effect->videoPath());
+            self::assertSame(HostFs::slashed(realpath($path)), HostFs::slashed($effect->videoPath()));
         }
     }
 

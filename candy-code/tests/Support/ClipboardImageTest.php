@@ -84,7 +84,7 @@ final class ClipboardImageTest extends TestCase
         $this->assertStringStartsWith($this->dir . '/paste-', $path);
         $this->assertStringEndsWith('.png', $path);
         $this->assertCount(1, glob($this->dir . '/*') ?: [], 'the non-image attempt left nothing behind');
-        $this->assertSame(0700, fileperms($this->dir) & 0777, 'the paste directory is private');
+        HostFs::assertModeBits(0700, $this->dir, 'the paste directory is private');
     }
 
     public function testAJpegIsNamedForWhatItIs(): void
@@ -148,7 +148,7 @@ final class ClipboardImageTest extends TestCase
         }
         $target = $this->dir . '/target.png';
         file_put_contents($target, 'x');
-        symlink($target, $this->dir . '/paste-20260101-120002-aaaaaaaa.png');
+        HostFs::symlinkOrSkip($target, $this->dir . '/paste-20260101-120002-aaaaaaaa.png');
         mkdir($this->dir . '/paste-20260101-120003-bbbbbbbb.png');
 
         $this->assertSame(2, ClipboardImage::sweepStale($now));

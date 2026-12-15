@@ -248,7 +248,7 @@ final class HostedFrameReadsThePaneTest extends TestCase
         /** @var \SplFileInfo $file */
         foreach (
             new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS),
+                new \RecursiveDirectoryIterator($root . '/src', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             ) as $file
         ) {
             if ($file->getExtension() !== 'php') {

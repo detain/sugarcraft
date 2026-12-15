@@ -14,6 +14,7 @@ use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
  * Phase 0 item 10 (§5): a misconfigured provider on the one-shot
@@ -276,7 +277,11 @@ final class NonInteractiveProviderFailureTest extends TestCase
     public function testTheStreamingBackendCommandAlsoOutranksAPersistedProviderWithoutHardFailing(): void
     {
         Bootstrap::writeUserConfig(['provider' => self::UNKNOWN_PROVIDER]);
-        putenv('CANDY_CODE_BACKEND_CMD_STREAM=cat > /dev/null; echo STREAMEDREPLY');
+        // Windows runs a string backend command as the raw cmd.exe line, so the
+        // drain-then-reply is spelled in cmd's syntax there.
+        putenv('CANDY_CODE_BACKEND_CMD_STREAM=' . (HostProc::windows()
+            ? 'more > NUL & echo STREAMEDREPLY'
+            : 'cat > /dev/null; echo STREAMEDREPLY'));
         $args = ArgvParser::parse(['candy-code', '-p', 'hello', '--root', $this->tempDir . '/repo']);
 
         $this->assertNull(Bootstrap::selectedProviderName());
@@ -673,7 +678,7 @@ final class NonInteractiveProviderFailureTest extends TestCase
         }
 
         $entries = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
 

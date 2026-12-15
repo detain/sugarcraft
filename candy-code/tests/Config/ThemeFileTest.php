@@ -12,6 +12,7 @@ use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\TerminalBackground;
 use SugarCraft\Core\Msg\BackgroundColorMsg;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-TUI-4.a: custom TUI themes load from `~/.candy-code/themes/*.json` through
@@ -156,7 +157,7 @@ final class ThemeFileTest extends TestCase
 
         $directory = $this->fileTestHome . '/' . ThemeFile::SUBDIRECTORY;
         mkdir($directory, 0700, true);
-        $this->assertTrue(symlink($outside, $directory . '/linked.json'));
+        HostFs::assertSymlink($outside, $directory . '/linked.json');
         Theme::resetForTesting();
 
         $this->assertContains('linked', ThemeFile::names(), 'the scan lists names; the gate is on the read');

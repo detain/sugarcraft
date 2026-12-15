@@ -40,7 +40,7 @@ final class SessionSaveLockTest extends TestCase
         parent::tearDown();
         $this->restoreHomeSandbox();
         foreach (\iterator_to_array(new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($this->tempDir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         ), false) as $file) {
             $file->isDir() ? @\rmdir($file->getPathname()) : @\unlink($file->getPathname());

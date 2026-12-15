@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Format;
 
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\AtomicFileWriter;
+use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Support\ShellInvocation;
 use SugarCraft\Code\Support\ToolOutputSpill;
 use SugarCraft\Code\Tools\Concerns\CapturesProcessOutput;
@@ -313,9 +314,15 @@ final class FormatRunner
         $hashBefore = hash(self::ALGO, $before);
 
         $display = substr($absolute, strlen($rootReal) + 1);
+        // `/`-spelled on Windows as well: the label the model reads matches
+        // the Edit diff header, and the formatter (via Git Bash) accepts it.
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            $display = \strtr($display, '\\', '/');
+        }
+
         $line = str_contains($command, self::FILE_PLACEHOLDER)
-            ? str_replace(self::FILE_PLACEHOLDER, escapeshellarg($display), self::unquotePlaceholder($command))
-            : $command . ' ' . escapeshellarg($display);
+            ? str_replace(self::FILE_PLACEHOLDER, PosixShellQuote::quote($display), self::unquotePlaceholder($command))
+            : $command . ' ' . PosixShellQuote::quote($display);
 
         if ($this->sandbox !== null) {
             // The jail's verdict is memoised per binary and network flag

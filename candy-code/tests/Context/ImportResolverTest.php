@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Context;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\ImportResolver;
 use SugarCraft\Code\Context\InstructionFileLoader;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Tests for ImportResolver — covers new(), expand()'s path resolution,
@@ -111,6 +112,9 @@ final class ImportResolverTest extends TestCase
      */
     public function testATildeImportResolvesNothingWhenTheHomeIsNotOwned(): void
     {
+        // The premise is a world-writable home; with synthetic mode bits no
+        // directory can be told apart as one.
+        HostFs::requireModeBits();
         $this->originalHome = getenv('HOME') ?: '';
         $shared = $this->tempDir . '/shared-home';
         mkdir($shared);
@@ -274,6 +278,9 @@ final class ImportResolverTest extends TestCase
 
     public function testExpandResolvesAbsoluteReferenceAsGiven(): void
     {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            self::markTestSkipped('the @-import grammar has no drive-letter form, so a Windows absolute path is never an import (findings: windows-candy-code-suite)');
+        }
         $target = $this->write('abs/target.md', 'ABSOLUTE IMPORTED');
 
         // Absolute references used to be glued onto $baseDir, so they could
@@ -289,6 +296,9 @@ final class ImportResolverTest extends TestCase
 
     public function testAbsoluteReferenceIsStillJudgedByTheBoundaryCheck(): void
     {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            self::markTestSkipped('the @-import grammar has no drive-letter form, so a Windows absolute path is never an import (findings: windows-candy-code-suite)');
+        }
         $target = $this->write('abs/target.md', 'ABSOLUTE IMPORTED');
         $base = $this->tempDir . '/base';
         mkdir($base, 0777, true);

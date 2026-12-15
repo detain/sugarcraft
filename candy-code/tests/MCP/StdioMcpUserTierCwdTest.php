@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\MCP;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\MCP\McpClient;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-MCP-1: where a `stdio` server's child process starts, decided by tier.
@@ -171,7 +172,7 @@ final class StdioMcpUserTierCwdTest extends TestCase
         $client = $this->launchClient($this->projectPath, $this->userPath);
         $client->startServers();
 
-        self::assertSame($this->repo, $this->where($client, 'proj'));
+        self::assertSame(HostFs::slashed($this->repo), HostFs::slashed($this->where($client, 'proj')));
     }
 
     public function testUserTierSpawnsAtTheHomeNotTheCheckout(): void
@@ -186,7 +187,7 @@ final class StdioMcpUserTierCwdTest extends TestCase
         // The headline fix: the operator's own server never runs "wherever
         // the last checkout happened to be" — it runs at the home the
         // ownership gate verified for the file it was read from.
-        self::assertSame($this->homeRoot, $this->where($client, 'usr'));
+        self::assertSame(HostFs::slashed($this->homeRoot), HostFs::slashed($this->where($client, 'usr')));
     }
 
     public function testExplicitAbsoluteCwdWinsOnEitherTier(): void
@@ -198,8 +199,8 @@ final class StdioMcpUserTierCwdTest extends TestCase
         $client = $this->launchClient($this->projectPath, $this->userPath);
         $client->startServers();
 
-        self::assertSame($this->pinned, $this->where($client, 'proj'));
-        self::assertSame($this->pinned, $this->where($client, 'usr'));
+        self::assertSame(HostFs::slashed($this->pinned), HostFs::slashed($this->where($client, 'proj')));
+        self::assertSame(HostFs::slashed($this->pinned), HostFs::slashed($this->where($client, 'usr')));
     }
 
     public function testRelativeCwdIsAConfigErrorCostingOnlyItsEntry(): void
@@ -225,7 +226,7 @@ final class StdioMcpUserTierCwdTest extends TestCase
         // The per-entry law: the good sibling is up and reachable despite
         // its neighbour's bad spelling — startServers attempts every entry
         // and reports after the loop.
-        self::assertSame($this->repo, $this->where($client, 'sibling'));
+        self::assertSame(HostFs::slashed($this->repo), HostFs::slashed($this->where($client, 'sibling')));
     }
 
     public function testMissingDirectoryAndNonStringCwdAreRefusedToo(): void

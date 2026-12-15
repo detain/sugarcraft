@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemorySearchIndex;
 use SugarCraft\Code\Memory\MemoryStore;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Roadmap 5.3-1: `MemoryStore::search()` ranks through an FTS5 BM25 index that
@@ -185,7 +186,7 @@ final class MemorySearchIndexTest extends TestCase
 
         $cache = $this->dir . '/' . MemorySearchIndex::FILENAME;
         self::assertFileExists($cache);
-        self::assertSame(0600, fileperms($cache) & 0777);
+        HostFs::assertModeBits(0600, $cache);
         self::assertCount(1, $store->list('user'));
         self::assertSame([], $store->unreadable());
     }

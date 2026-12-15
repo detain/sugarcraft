@@ -24,9 +24,11 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SafetyClassifier;
+use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * The two template forms that LEAVE THE STRING: `` !`cmd` `` runs a shell and
@@ -49,6 +51,7 @@ use SugarCraft\Code\ToolCall;
  */
 final class CustomCommandShellAndFileFormsTest extends TestCase
 {
+    use DrainsSharedLoopTrait;
     use HomeSandboxTrait;
 
     private string $sandbox = '';
@@ -57,7 +60,9 @@ final class CustomCommandShellAndFileFormsTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->sandbox = sys_get_temp_dir() . '/crush-cmdforms-' . bin2hex(random_bytes(6));
+        // `/`-spelled: the markers ride sh command lines, where Git Bash would
+        // read a Windows `\` as an escape.
+        $this->sandbox = HostFs::slashed(sys_get_temp_dir()) . '/crush-cmdforms-' . bin2hex(random_bytes(6));
         $this->project = $this->sandbox . '/project';
         mkdir($this->project . '/.candy-code/commands', 0700, true);
         $this->useHomeSandbox($this->sandbox . '/home');
@@ -553,7 +558,7 @@ final class CustomCommandShellAndFileFormsTest extends TestCase
     public function testASymlinkUnderTheCheckoutPointingOutsideIsRefusedToo(): void
     {
         file_put_contents($this->sandbox . '/secret.txt', 'PRIVATE-KEY-MATERIAL');
-        symlink($this->sandbox . '/secret.txt', $this->project . '/inbox.txt');
+        HostFs::symlinkOrSkip($this->sandbox . '/secret.txt', $this->project . '/inbox.txt');
         $this->projectCommand('leak', 'Look: @inbox.txt');
 
         $sent = $this->submit('/leak');

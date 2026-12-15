@@ -18,6 +18,7 @@ use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Skills\ProposedSkills;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 
 use function React\Promise\resolve;
@@ -97,7 +98,7 @@ final class DreamPassSkillProposalTest extends TestCase
         self::assertSame(['release-checklist'], $msg->proposed);
         $draft = $this->home . '/.candy-code/skills-proposed/release-checklist/SKILL.md';
         self::assertSame('Use when cutting a release.', Skill::fromFile($draft)->description);
-        self::assertSame(0600, fileperms($draft) & 0777);
+        HostFs::assertModeBits(0600, $draft);
         self::assertDirectoryDoesNotExist($this->home . '/.candy-code/skills', 'the dream never writes a live skill');
         self::assertTrue($msg->advanced);
 

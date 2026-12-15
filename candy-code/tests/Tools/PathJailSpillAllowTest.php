@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
 use SugarCraft\Code\Agents\PathJailConfig;
 use SugarCraft\Code\Support\ToolOutputSpill;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Glob;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
@@ -60,7 +61,7 @@ final class PathJailSpillAllowTest extends TestCase
 
     public function testResolveAcceptsASpillFileAndStillRefusesItsNeighbour(): void
     {
-        self::assertSame($this->spill, PathJail::resolve($this->root, $this->spill));
+        self::assertSame(HostFs::slashed($this->spill), HostFs::slashed(PathJail::resolve($this->root, $this->spill)));
         self::assertNull(PathJail::resolve($this->root, $this->neighbour));
         self::assertNull(PathJail::resolve($this->root, '../store/../out-' . str_repeat('e', 32) . '.txt'));
     }
@@ -76,7 +77,7 @@ final class PathJailSpillAllowTest extends TestCase
     {
         $jail = new AgentPathJail($this->root, new PathJailConfig());
 
-        self::assertSame($this->spill, $jail->resolve($this->spill));
+        self::assertSame(HostFs::slashed($this->spill), HostFs::slashed($jail->resolve($this->spill)));
         self::assertNull($jail->resolve($this->neighbour));
         self::assertNull($jail->resolveForCreate($this->spill));
     }

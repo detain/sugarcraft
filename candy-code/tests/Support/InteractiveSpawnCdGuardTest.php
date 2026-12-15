@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Support;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Support\WindowsShell;
 
 /**
  * Audit F-E5: {@see ProcessContainment::interactiveSpawnCommand()} kept the
@@ -52,13 +53,19 @@ final class InteractiveSpawnCdGuardTest extends TestCase
         );
 
         self::assertSame(0, $exit, 'the last command decides the exit status');
-        self::assertSame(realpath($this->dir) . "\nREACHED", trim($stdout));
+        self::assertSame(HostFs::slashed(realpath($this->dir) . "\nREACHED"), HostFs::slashed(trim($stdout)));
+    }
+
+    /** The shell the spawn names: Git Bash on Windows, never cmd.exe. */
+    private static function shell(): string
+    {
+        return WindowsShell::isWindows() ? WindowsShell::bash() : '/bin/sh';
     }
 
     public function testNoCwdLeavesTheCommandUnprefixed(): void
     {
-        self::assertSame(['/bin/sh', '-c', 'echo hi'], ProcessContainment::interactiveSpawnCommand('echo hi'));
-        self::assertSame(['/bin/sh', '-c', 'echo hi'], ProcessContainment::interactiveSpawnCommand('echo hi', ''));
+        self::assertSame([self::shell(), '-c', 'echo hi'], ProcessContainment::interactiveSpawnCommand('echo hi'));
+        self::assertSame([self::shell(), '-c', 'echo hi'], ProcessContainment::interactiveSpawnCommand('echo hi', ''));
     }
 
     public function testAJailArgvPrefixRidesTheSpawnAheadOfTheShell(): void
@@ -66,12 +73,12 @@ final class InteractiveSpawnCdGuardTest extends TestCase
         $argv = ProcessContainment::interactiveSpawnCommand('echo hi', null, ['bwrap', '--ro-bind', '/', '/', '--']);
 
         self::assertSame(
-            ['bwrap', '--ro-bind', '/', '/', '--', '/bin/sh', '-c', 'echo hi'],
+            ['bwrap', '--ro-bind', '/', '/', '--', self::shell(), '-c', 'echo hi'],
             $argv,
             'ISS-002: the bubblewrap argv must lead the spawn so the pty child is born inside the jail',
         );
         // The default stays byte-identical to the pre-jail shape.
-        self::assertSame(['/bin/sh', '-c', 'echo hi'], ProcessContainment::interactiveSpawnCommand('echo hi', null, []));
+        self::assertSame([self::shell(), '-c', 'echo hi'], ProcessContainment::interactiveSpawnCommand('echo hi', null, []));
     }
 
     /**

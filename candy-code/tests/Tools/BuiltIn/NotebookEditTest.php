@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Notebook\Notebook;
+use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\BuiltIn\NotebookEdit;
@@ -141,7 +142,7 @@ final class NotebookEditTest extends TestCase
         $refused = $tool->execute(['file_path' => 'nb.ipynb', 'edit_mode' => 'replace', 'cell_id' => '01234567', 'new_source' => 'x']);
 
         self::assertTrue($refused->isError());
-        self::assertStringContainsString('Error writing file: ' . $path, $refused->content());
+        self::assertStringContainsString(HostFs::slashed('Error writing file: ' . $path), HostFs::slashed($refused->content()));
         self::assertSame($original, file_get_contents($path), 'a failed publish must leave the ORIGINAL notebook, not a torn temp');
     }
 

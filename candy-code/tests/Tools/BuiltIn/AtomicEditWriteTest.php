@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Write;
 use SugarCraft\Core\Util\FileMode;
@@ -400,7 +401,7 @@ final class AtomicEditWriteTest extends TestCase
 
         $proc = proc_open(
             ['bash', '-c', $shell],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['file', HostProc::devNull(), 'w']],
             $pipes,
             $this->dir,
         );

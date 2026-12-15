@@ -14,6 +14,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * `accept-edits` grants the edit TOOLS inside the project (audit F-P4).
@@ -37,7 +38,7 @@ final class PermissionGateAcceptEditsTest extends TestCase
         mkdir($this->root . '/.git/hooks', 0777, true);
         mkdir($base . '/outside', 0777, true);
         file_put_contents($this->root . '/src/Main.php', '<?php');
-        symlink($base . '/outside', $this->root . '/escape');
+        HostFs::symlinkOrSkip($base . '/outside', $this->root . '/escape');
     }
 
     protected function tearDown(): void
@@ -47,7 +48,7 @@ final class PermissionGateAcceptEditsTest extends TestCase
             return;
         }
         $items = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS),
+            new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {

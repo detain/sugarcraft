@@ -200,7 +200,7 @@ final class WorkspaceCheckpointer
             }
         }
         foreach (self::REFUSED_HOME_FOLDERS as $folder) {
-            if ($real === $homeReal . '/' . $folder) {
+            if ($real === $homeReal . \DIRECTORY_SEPARATOR . $folder) {
                 return 'checkpoints are not taken in ~/' . $folder;
             }
         }

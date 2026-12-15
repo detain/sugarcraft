@@ -31,14 +31,14 @@ final class LineAppendsTest extends TestCase
         self::assertTrue(LineAppends::append($path, "one\n"));
         self::assertTrue(LineAppends::append($path, "two\n"));
         self::assertSame("one\ntwo\n", file_get_contents($path));
-        self::assertSame(0o700, fileperms($this->dir . '/sub') & 0o777);
+        HostFs::assertModeBits(0o700, $this->dir . '/sub');
     }
 
     public function testRefusesSymlinkedFile(): void
     {
         mkdir($this->dir, 0o700, true);
         file_put_contents($this->dir . '/target', '');
-        symlink($this->dir . '/target', $this->dir . '/link');
+        HostFs::symlinkOrSkip($this->dir . '/target', $this->dir . '/link');
         self::assertFalse(LineAppends::append($this->dir . '/link', "x\n"));
         self::assertSame('', file_get_contents($this->dir . '/target'));
         @unlink($this->dir . '/target');

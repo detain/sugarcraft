@@ -54,7 +54,7 @@ final class PrivateRetainedDirStrandedPartialTest extends TestCase
     public function testSymlinkPartialIsNeverRemoved(): void
     {
         $partial = $this->dir . '/f' . PrivateRetainedDir::PARTIAL_SUFFIX;
-        symlink('/nonexistent-target', $partial);
+        HostFs::symlinkOrSkip('/nonexistent-target', $partial);
 
         $refused = false;
         try {

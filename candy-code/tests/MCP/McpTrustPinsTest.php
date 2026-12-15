@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\MCP;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\MCP\McpTrustPins;
+use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * Audit MCP-5: what a server's trust fingerprint covers, and what it does not.
@@ -79,7 +80,7 @@ final class McpTrustPinsTest extends TestCase
             $pin = McpTrustPins::pin('stdio', self::ENTRY);
             McpTrustPins::load($path)->withRoot('/r', ['s' => $pin])->save();
             self::assertSame(['s' => $pin], McpTrustPins::load($path)->forRoot('/r'));
-            self::assertSame(0600, fileperms($path) & 0777);
+            HostFs::assertModeBits(0600, $path);
 
             file_put_contents($path, '{not json');
             self::assertNull(McpTrustPins::load($path)->forRoot('/r'));
