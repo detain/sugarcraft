@@ -307,8 +307,12 @@ A sequin user reading this README should know exactly what differs:
 
 Seventeen locale files ship in `lang/`, and every message the tool prints
 itself — the usage line, the unreadable-source refusal, the stream-wrapper
-note appended to it, and the exec-mode PTY refusal — routes through
-`Lang::t()`. The bin entry calls `T::setLocale(T::detect())`, so locale
+note appended to it, the exec-mode PTY refusal, and the bulk-mode
+`==> path <==` header (format chrome, identical in every catalogue) —
+routes through `Lang::t()`; the sole exception is the bootstrap refusal
+`candy-ansi-inspect: cannot find composer autoload.php`, which fires
+before any catalogue can load and so always prints in English.
+The bin entry calls `T::setLocale(T::detect())`, so locale
 *selection* is live: detection walks `LC_ALL` → `LC_MESSAGES` → `LANG` and
 the first usable variable wins (when you set `LANG`, make sure the others
 are unset). Values are normalised — `fr_FR.UTF-8` becomes `fr-fr`, which
