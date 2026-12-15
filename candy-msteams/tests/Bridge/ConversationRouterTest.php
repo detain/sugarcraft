@@ -15,6 +15,7 @@ use CandyCode\Bundles\MsTeams\Support\SessionMap;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeServe;
 use CandyCode\Bundles\MsTeams\Tests\Support\Settle;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
@@ -424,6 +425,57 @@ final class ConversationRouterTest extends TestCase
         $this->inboundOn('msteams:default:dm:main', 'aggregate hello');
 
         self::assertSame('agent:main:msteams:channel:main', $this->serve->createName, 'a folded multi-sender session names no sender — policy falls to the channel level');
+    }
+
+    /**
+     * STEP-21 (candy-msteams-008): one encoding scheme, both forms pinned. A
+     * channels.json policy entry spells the session name EXACTLY as minted
+     * here, so these equality pins ARE the policy-name matching pins: DM rungs
+     * keep the raw peer tail (the single encodeSegment() pass cannot alter a
+     * colon-free tail, so names minted before the unification keep resolving
+     * with zero migration), group ids keep the '%3A' form byte-for-byte, and
+     * the aggregate stays a channel name. Any drift on either leg reddens the
+     * matching case first.
+     */
+    #[DataProvider('sessionNameForms')]
+    public function testEverySessionFormResolvesThroughTheOneEncodingScheme(string $key, string $expected): void
+    {
+        $this->boot();
+        $this->inboundOn($key, 'grammar pin');
+
+        self::assertSame(1, $this->serve->createSeen, 'the fixture key must mint exactly one session');
+        self::assertSame($expected, $this->serve->createName);
+    }
+
+    /** @return array<string,array{0:string,1:string}> */
+    public static function sessionNameForms(): array
+    {
+        return [
+            'per-peer dm keeps the raw peer tail' => ['msteams:default:dm:peer-1', 'agent:main:msteams:dm:peer-1'],
+            'per-channel dm collapses to the sender' => ['msteams:default:dm:chan-3:peer-2', 'agent:main:msteams:dm:peer-2'],
+            'account-channel-peer dm collapses to the sender' => ['msteams:default:dm:acc:chan-9:peer-7', 'agent:main:msteams:dm:peer-7'],
+            'aggregate dm names the channel not a sender' => ['msteams:default:dm:main', 'agent:main:msteams:channel:main'],
+            'group thread id rides the encoded colon' => ['msteams:default:19:team-42@thread.v2', 'agent:main:msteams:group:19%3Ateam-42@thread.v2'],
+            'deeper group id stack encodes every colon' => ['msteams:default:19:topic:deep@thread.v2', 'agent:main:msteams:group:19%3Atopic%3Adeep@thread.v2'],
+        ];
+    }
+
+    public function testExistingDmBindingsKeepResolvingUnderTheUnifiedScheme(): void
+    {
+        // Store-key compatibility: a wide-ladder DM mints under the raw peer
+        // tail its old name had, and the follow-up inbound reuses THAT binding
+        // instead of minting a renamed second session — old encoded/raw names
+        // keep resolving after the STEP-21 unification, no migration needed.
+        $this->boot();
+        $this->inboundOn('msteams:default:dm:chan-3:peer-2', 'first');
+
+        self::assertSame(1, $this->serve->createSeen);
+        self::assertSame('agent:main:msteams:dm:peer-2', $this->serve->createName);
+
+        $this->inboundOn('msteams:default:dm:chan-3:peer-2', 'second');
+
+        self::assertSame(1, $this->serve->createSeen, 'the bound session is reused — the unified pass must not re-name a live DM');
+        self::assertSame('agent:main:msteams:dm:peer-2', $this->serve->createName);
     }
 
     public function testNewKeepsTheChannelPolicyGrammarOnTheReplacementSession(): void

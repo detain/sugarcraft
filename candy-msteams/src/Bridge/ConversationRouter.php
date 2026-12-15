@@ -197,6 +197,21 @@ final class ConversationRouter extends ConversationRouterCore
      * never on who runs the session. Without this stamp D6 per-channel
      * policy was dead config on Teams (agent: appeared nowhere in the
      * bundle).
+     *
+     * STEP-21 (candy-msteams-008): both legs now run the ONE encoding pass,
+     * `encodeSegment()` — a policy spelling is no longer form-dependent. The
+     * DM leg still collapses every ladder rung to the peer tail ON PURPOSE:
+     * a DM session identifies the human it addresses, and existing store
+     * rows are bound under that raw tail, so keeping the tail is store-key
+     * stability, not asymmetry. The choice is safe by construction — an
+     * explode() tail can never carry a colon, so `encodeSegment()` returns
+     * the DM tail byte-for-byte and every name minted before this change
+     * still resolves unchanged (no migration). ConversationRouterTest pins
+     * both forms. One frozen quirk of the '%3A' scheme, documented rather
+     * than fixed because group outputs are frozen: a raw id containing the
+     * LITERAL text '%3A' would alias an encoded colon — Teams ids are
+     * GUID-shaped or `<digits>:<name>@thread.v2` and carry no '%', so no
+     * reachable collision exists today.
      */
     protected function sessionName(string $key): string
     {
@@ -205,10 +220,12 @@ final class ConversationRouter extends ConversationRouterCore
             if ($rest === 'dm:main') {
                 return 'agent:main:msteams:channel:main';
             }
-            // Every per-peer DM shape ends with the peer id.
+            // Every per-peer DM shape ends with the peer id; the tail rides
+            // the same encodeSegment() pass as the group leg (a colon-free
+            // tail — explode() guarantees it — comes back byte-identical).
             $segments = \explode(':', $rest);
 
-            return 'agent:main:msteams:dm:' . $segments[\count($segments) - 1];
+            return 'agent:main:msteams:dm:' . $this->encodeSegment($segments[\count($segments) - 1]);
         }
 
         // Teams conversation ids carry their own colons ('19:<topic>@thread.v2').
@@ -219,7 +236,19 @@ final class ConversationRouter extends ConversationRouterCore
         // overrides in channels.json spell the id in this same encoded form;
         // the channel-level entry that makes D6 live on Teams reads the
         // 'msteams' segment regardless.
-        return 'agent:main:msteams:group:' . \str_replace(':', '%3A', $rest);
+        return 'agent:main:msteams:group:' . $this->encodeSegment($rest);
+    }
+
+    /**
+     * The single colon-encoding pass every session-name id segment rides
+     * (STEP-21): ':' becomes '%3A' so the stamped name stays inside the
+     * five-segment policy grammar. Group ids carry colons and get encoded;
+     * DM peer tails never do, so the pass is a byte-identity for them —
+     * one scheme, zero output change on either leg.
+     */
+    private function encodeSegment(string $segment): string
+    {
+        return \str_replace(':', '%3A', $segment);
     }
 
     /**
