@@ -13,6 +13,7 @@ use SugarCraft\Core\InputReader;
 use SugarCraft\Files\ConfirmState;
 use SugarCraft\Files\Entry;
 use SugarCraft\Files\FsLister;
+use SugarCraft\Files\Lang;
 use SugarCraft\Files\Manager;
 use SugarCraft\Files\Msg\CopyCompletedMsg;
 use SugarCraft\Files\Sort;
@@ -1278,5 +1279,82 @@ final class ManagerTest extends TestCase
         self::assertSame(1, $dup->tabs[1]['activeIdx'], 'the active side is duplicated too');
         self::assertSame('/var', $dup->activePane()->cwd);
         self::assertSame('/var', $dup->right->cwd, 'the flat mirror lands on the new tab');
+    }
+
+    /**
+     * CF-03 (closes audit 009): on POSIX the `x` gate is the exec bit —
+     * a +x file launches (argv Cmd lands) and a plain file is refused with
+     * the localized not-executable status. The Windows extension arm cannot
+     * spawn here; its predicate is pinned directly instead.
+     */
+    public function testXRunsExecBitFileAndRefusesPlainFile(): void
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            self::markTestSkipped('the POSIX exec-bit arm is not reached on Windows');
+        }
+        $dir = sys_get_temp_dir() . '/candy_files_x_' . uniqid('', true);
+        self::assertTrue(mkdir($dir, 0755, true));
+        try {
+            $script = $dir . '/prog.sh';
+            $plain = $dir . '/notes.txt';
+            self::assertIsInt(file_put_contents($script, "#!/bin/sh\nexit 0\n"));
+            self::assertIsInt(file_put_contents($plain, "notes\n"));
+            self::assertTrue(chmod($script, 0755));
+            self::assertTrue(chmod($plain, 0644));
+            $lister = static fn (string $path): array => $path === $dir
+                ? [new Entry('prog.sh', false, 20, 0), new Entry('notes.txt', false, 5, 0)]
+                : [];
+            $manager = Manager::start($dir, $dir, $lister);
+
+            // Fresh cursor sits on the '..' sentinel, which is never
+            // executable; name-ascending order below it is notes.txt then
+            // prog.sh.
+            [$down1] = $manager->update(new KeyMsg(KeyType::Char, 'j'));
+            [$refused, $refCmd] = $down1->update(new KeyMsg(KeyType::Char, 'x'));
+            self::assertNull($refCmd, 'a plain file must not spawn');
+            self::assertSame(Lang::t('status.not_executable', ['name' => 'notes.txt']), $refused->status);
+
+            [$down2] = $refused->update(new KeyMsg(KeyType::Char, 'j'));
+            [$running, $cmd] = $down2->update(new KeyMsg(KeyType::Char, 'x'));
+            self::assertInstanceOf(\Closure::class, $cmd, 'the exec-bit file must launch');
+            self::assertSame(Lang::t('status.running', ['name' => 'prog.sh']), $running->status);
+        } finally {
+            @unlink($script ?? $dir . '/prog.sh');
+            @unlink($plain ?? $dir . '/notes.txt');
+            @rmdir($dir);
+        }
+    }
+
+    /**
+     * CF-03 (closes audit 009): the Windows seam is the agreed five-list —
+     * reflecting the constant is the house pin for a predicate this host
+     * can never execute.
+     */
+    public function testWindowsExecExtensionsSeamIsTheAgreedFiveList(): void
+    {
+        $constant = (new \ReflectionClass(Manager::class))->getReflectionConstant('WINDOWS_EXEC_EXTENSIONS');
+        self::assertNotNull($constant);
+        self::assertSame(['.exe', '.bat', '.cmd', '.com', '.ps1'], $constant->getValue());
+    }
+
+    /**
+     * CF-03 (closes audit 009): the allow-list matches case-insensitively
+     * on the trailing extension, and only on a true suffix.
+     */
+    public function testWindowsExecCandidateMatchesTheAllowListCaseInsensitively(): void
+    {
+        $candidate = new \ReflectionMethod(Manager::class, 'windowsExecCandidate');
+        self::assertTrue($candidate->isPrivate());
+
+        self::assertTrue($candidate->invoke(null, 'tool.exe'));
+        self::assertTrue($candidate->invoke(null, 'TOOL.BAT'));
+        self::assertTrue($candidate->invoke(null, 'run.Cmd'));
+        self::assertTrue($candidate->invoke(null, 'legacy.COM'));
+        self::assertTrue($candidate->invoke(null, 'script.PS1'));
+
+        self::assertFalse($candidate->invoke(null, 'notes.txt'));
+        self::assertFalse($candidate->invoke(null, 'README'));
+        self::assertFalse($candidate->invoke(null, 'evil.com.txt'), 'only the TRAILING extension counts');
+        self::assertFalse($candidate->invoke(null, 'weird.eexe'));
     }
 }

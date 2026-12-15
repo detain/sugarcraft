@@ -127,6 +127,15 @@ final class Manager implements Model
     private const FIND_MAX_SEEN = 20000;
 
     /**
+     * CF-03 `x` on Windows: fileperms() never sets 0111 for ordinary
+     * files, so the exec bit is fiction there — the entry must instead
+     * carry one of these executable extensions. The spawn is already a
+     * bare argv list (never a shell string), so the name is not
+     * interpreted by any shell.
+     */
+    private const WINDOWS_EXEC_EXTENSIONS = ['.exe', '.bat', '.cmd', '.com', '.ps1'];
+
+    /**
      * Per-process trash directory, created lazily on first delete. @see trashRoot()
      *
      * DESIGN NOTE (deliberate, pre-1.0): this trash is EPHEMERAL. The
@@ -1192,8 +1201,10 @@ final class Manager implements Model
     }
 
     /**
-     * CF-03 `x`: run the file under the cursor, but ONLY when it carries an
-     * exec bit — a plain text file must not spawn through the shell.
+     * CF-03 `x`: run the file under the cursor, but ONLY when it is
+     * launchable — a plain text file must not spawn through the shell.
+     * On POSIX that means the exec bit; on Windows, where fileperms()
+     * never reports one, a recognized executable extension instead.
      *
      * @return array{0:self, 1:?\Closure}
      */
@@ -1206,15 +1217,40 @@ final class Manager implements Model
             return [$this->withStatus(Lang::t('status.not_executable', ['name' => $label])), null];
         }
         $full = Pane::join($pane->cwd, $entry->name);
-        $perms = @fileperms($full);
-        if (!is_int($perms) || ($perms & 0111) === 0) {
-            return [$this->withStatus(Lang::t('status.not_executable', ['name' => $label])), null];
+        if (PHP_OS_FAMILY === 'Windows') {
+            if (!self::windowsExecCandidate($entry->name)) {
+                return [$this->withStatus(Lang::t('status.not_executable', ['name' => $label])), null];
+            }
+        } else {
+            $perms = @fileperms($full);
+            if (!is_int($perms) || ($perms & 0111) === 0) {
+                return [$this->withStatus(Lang::t('status.not_executable', ['name' => $label])), null];
+            }
         }
         return [
             $this->withStatus(Lang::t('status.running', ['name' => $label])),
             // candy-files-008: no env channel at the Cmd::exec seam - the run child inherits our full environment.
             Cmd::exec([$full]),
         ];
+    }
+
+    /**
+     * Windows arm of the CF-03 `x` gate: the POSIX exec bit is fiction
+     * there — fileperms() never reports 0111 for ordinary files — so the
+     * launchable signal is the extension instead. Deliberately a name
+     * suffix check, not a shell probe: `x` spawns an argv list either
+     * way, so the hostile-filename law CF-03 stands on is not re-entered.
+     */
+    private static function windowsExecCandidate(string $name): bool
+    {
+        $lower = strtolower($name);
+        foreach (self::WINDOWS_EXEC_EXTENSIONS as $extension) {
+            if (str_ends_with($lower, $extension)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
