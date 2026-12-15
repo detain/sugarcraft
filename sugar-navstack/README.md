@@ -162,9 +162,11 @@ echo $bc->render($stack);  // "Home › Settings › Display"
 When `withMaxWidth()` holds a positive width, trails that exceed it drop the
 OLDEST crumbs and prefix the `withTruncator()` marker (default `"… "`); the
 default `0` DISABLES the cap entirely (negatives throw). If even the single
-newest crumb overflows, it is ellipsis-truncated — and when the truncated
-crumb alone fills the width, the marker itself is dropped. Above zero,
-`withMaxWidth()` is a hard cap.
+newest crumb overflows, it is ellipsis-truncated to the room the marker
+leaves — and when the cap cannot hold the marker itself, the marker is
+dropped so the surviving crumb still receives cells. Above zero,
+`withMaxWidth()` is a hard cap: it is never breached, and no crumb renders
+as an empty unclickable zone.
 
 Two ellipsis vocabularies share the renderer on purpose: the configurable
 `withTruncator()` marker ANNOUNCES left-elision (whole crumbs dropped, and it
@@ -172,7 +174,12 @@ rides outside the clickable zones), while the lone `…` that
 `truncateSegment()` appends is a byte-budget CUT marker inside the single
 surviving crumb — a mid-word trim, not an elision announcement. The default
 stays `…` regardless of the truncator setting (byte stability; the values
-merely agree by default).
+merely agree by default). The cut arm can also be silent: with a remaining
+budget of one cell or fewer, `truncateSegment()` hard-cuts with no `…` at
+all — and a cap of 2 cells or fewer drops the default `"… "` marker, so at
+those widths the ellipsis the Accessibility section calls "the only
+announcement" can be absent entirely.
+
 A depth-0 trail renders `''` unless you opt in: `withEmptyLabel($text)`
 paints the label through the same pipeline a crumb runs — sanitizer sweep,
 `withMaxWidth()` cap, truncator vocabulary — so a fixed-row bar can tell a
