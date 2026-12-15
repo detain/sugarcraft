@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => '{path} içinde tek belge yok: bulunan {found} — birini açıkça verin',
     'render.directory_chosen' => 'dizin argümanı {path} içinden {chosen} işleniyor',
     'render.width_invalid' => 'geçersiz --width değeri: {value} (0 ile 9999 arasında tam sayı beklendi; 0 sarmalamayı kapatır)',
+    'render.expected_non_empty_string' => 'boş olmayan bir dize',
+    'render.expected_width_range' => '0-9999 arasında bir tam sayı',
+    'render.expected_boolean' => 'bir mantıksal değer',
+    'render.expected_keymap_object' => 'eylem: kısayol çiftlerinden oluşan bir nesne',
+    'render.expected_chord_form' => '"x", "ctrl-x" veya "alt-x" gibi bir kısayol',
 ];

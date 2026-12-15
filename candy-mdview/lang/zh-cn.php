@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => '{path} 中没有唯一文档：找到 {found} —— 请显式指定其一',
     'render.directory_chosen' => '正在从目录参数 {path} 渲染 {chosen}',
     'render.width_invalid' => '无效的 --width 值：{value}（应为 0 到 9999 之间的整数；0 表示不换行）',
+    'render.expected_non_empty_string' => '非空字符串',
+    'render.expected_width_range' => '0-9999 之间的整数',
+    'render.expected_boolean' => '布尔值',
+    'render.expected_keymap_object' => '由动作与组合键配对组成的对象',
+    'render.expected_chord_form' => '形如 "x"、"ctrl-x" 或 "alt-x" 的组合键',
 ];

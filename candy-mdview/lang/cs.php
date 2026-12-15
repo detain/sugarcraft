@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'žádný jediný dokument v {path}: nalezeno {found} — zadejte jeden explicitně',
     'render.directory_chosen' => 'kreslí se {chosen} z argumentu adresáře {path}',
     'render.width_invalid' => 'neplatná hodnota --width: {value} (očekává se celé číslo od 0 do 9999; 0 vypíná zalomení)',
+    'render.expected_non_empty_string' => 'neprázdný řetězec',
+    'render.expected_width_range' => 'celé číslo od 0 do 9999',
+    'render.expected_boolean' => 'logická hodnota',
+    'render.expected_keymap_object' => 'objekt dvojic akce: zkratka',
+    'render.expected_chord_form' => 'zkratka jako "x", "ctrl-x" nebo "alt-x"',
 ];

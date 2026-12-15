@@ -319,7 +319,7 @@ final class RenderCommand extends Command
                 if (preg_match('/^\d{1,4}$/', $env) !== 1) {
                     throw new \InvalidArgumentException(Lang::t('render.config_bad_value', [
                         'key'      => 'width',
-                        'expected' => 'an integer 0-9999',
+                        'expected' => Lang::t('render.expected_width_range'),
                         'path'     => 'MDVIEW_WIDTH',
                     ]));
                 }

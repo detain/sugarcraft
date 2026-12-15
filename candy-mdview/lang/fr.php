@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'aucun document unique dans {path} : trouvé {found} — précisez l\'un d\'eux',
     'render.directory_chosen' => 'rendu de {chosen} à partir de l\'argument de répertoire {path}',
     'render.width_invalid' => 'valeur --width invalide : {value} (entier attendu entre 0 et 9999 ; 0 désactive le retour à la ligne)',
+    'render.expected_non_empty_string' => 'une chaîne non vide',
+    'render.expected_width_range' => 'un entier attendu entre 0 et 9999',
+    'render.expected_boolean' => 'un booléen',
+    'render.expected_keymap_object' => 'un objet de paires action: combinaison',
+    'render.expected_chord_form' => 'une combinaison comme "x", "ctrl-x" ou "alt-x"',
 ];

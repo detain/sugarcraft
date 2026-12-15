@@ -21,7 +21,9 @@ use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Input\InputDefinition;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
 final class RenderCommandTest extends TestCase
@@ -99,6 +101,28 @@ final class RenderCommandTest extends TestCase
         $this->assertStringContainsString('[31m', $name, 'printable survivors stay visible instead of vanishing');
         $this->assertStringStartsWith('re', $name);
         $this->assertStringNotContainsString("\x1b]8;;", $model->view(), 'forged OSC-8 envelope must not ride the view');
+    }
+
+    public function testEnvironmentWidthRefusalLocalizesTheExpectedClause(): void
+    {
+        // STEP-04: the MDVIEW_WIDTH arm of resolveWidth shares the same
+        // translated expectation key, so the environment refusal reads
+        // German under T::setLocale('de') instead of raw English.
+        $definition = new InputDefinition([new InputOption('width', null, InputOption::VALUE_OPTIONAL, '', null)]);
+        putenv('MDVIEW_WIDTH=abc');
+        $_SERVER['MDVIEW_WIDTH'] = 'abc';
+        T::setLocale('de');
+        try {
+            $this->invokeStatic('resolveWidth', [new ArrayInput([], $definition), Config::load('/nonexistent-mdview.json')]);
+            $this->fail('expected a refusal for a non-numeric MDVIEW_WIDTH');
+        } catch (\InvalidArgumentException $refusal) {
+            $this->assertStringContainsString('eine Ganzzahl von 0 bis 9999', $refusal->getMessage());
+            $this->assertStringNotContainsString('an integer 0-9999', $refusal->getMessage());
+        } finally {
+            putenv('MDVIEW_WIDTH');
+            unset($_SERVER['MDVIEW_WIDTH']);
+            T::setLocale('en');
+        }
     }
 
     public function testPickThemeAnsi(): void

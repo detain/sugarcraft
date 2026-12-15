@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'в {path} нет единственного документа: найдено {found} — укажите один явно',
     'render.directory_chosen' => 'отображение {chosen} из аргумента-каталога {path}',
     'render.width_invalid' => 'недопустимое значение --width: {value} (ожидалось целое число от 0 до 9999; 0 отключает перенос)',
+    'render.expected_non_empty_string' => 'непустая строка',
+    'render.expected_width_range' => 'целое число от 0 до 9999',
+    'render.expected_boolean' => 'логическое значение',
+    'render.expected_keymap_object' => 'объект пар действие: комбинация клавиш',
+    'render.expected_chord_form' => 'комбинация клавиш вида "x", "ctrl-x" или "alt-x"',
 ];

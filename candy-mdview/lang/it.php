@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'nessun documento unico in {path}: trovato {found} — indicane uno esplicitamente',
     'render.directory_chosen' => 'rendering di {chosen} dall\'argomento cartella {path}',
     'render.width_invalid' => 'valore --width non valido: {value} (previsto un intero tra 0 e 9999; lo 0 disattiva il ritorno a capo)',
+    'render.expected_non_empty_string' => 'una stringa non vuota',
+    'render.expected_width_range' => 'un intero tra 0 e 9999',
+    'render.expected_boolean' => 'un valore booleano',
+    'render.expected_keymap_object' => 'un oggetto di coppie azione: combinazione',
+    'render.expected_chord_form' => 'una combinazione come "x", "ctrl-x" o "alt-x"',
 ];

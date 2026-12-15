@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => '{path}에 단일 문서가 없음: {found} — 하나를 명시하세요',
     'render.directory_chosen' => '디렉터리 인자 {path}에서 {chosen} 렌더링 중',
     'render.width_invalid' => '잘못된 --width 값: {value} (0~9999 정수 필요; 0은 줄바꿈 해제)',
+    'render.expected_non_empty_string' => '비어 있지 않은 문자열',
+    'render.expected_width_range' => '0~9999의 정수',
+    'render.expected_boolean' => '부울 값',
+    'render.expected_keymap_object' => '동작과 chord 쌍의 객체',
+    'render.expected_chord_form' => '"x", "ctrl-x", "alt-x" 형식의 chord',
 ];

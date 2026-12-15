@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'kein einzelnes Dokument in {path}: gefunden {found} — gib eines explizit an',
     'render.directory_chosen' => 'gebe {chosen} aus Verzeichnis-Argument {path} wieder',
     'render.width_invalid' => 'ungültiger --width-Wert: {value} (erwartet eine Ganzzahl zwischen 0 und 9999; 0 deaktiviert den Umbruch)',
+    'render.expected_non_empty_string' => 'eine nicht leere Zeichenkette',
+    'render.expected_width_range' => 'eine Ganzzahl von 0 bis 9999',
+    'render.expected_boolean' => 'ein boolescher Wert',
+    'render.expected_keymap_object' => 'ein Objekt aus action: chord-Paaren',
+    'render.expected_chord_form' => 'ein Kürzel wie "x", "ctrl-x" oder "alt-x"',
 ];

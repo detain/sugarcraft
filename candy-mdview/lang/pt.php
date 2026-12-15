@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'nenhum documento único em {path}: encontrado {found} — especifique um explicitamente',
     'render.directory_chosen' => 'a renderizar {chosen} do argumento de diretório {path}',
     'render.width_invalid' => 'valor de --width inválido: {value} (esperado um inteiro entre 0 e 9999; 0 desativa a quebra de linha)',
+    'render.expected_non_empty_string' => 'uma sequência não vazia',
+    'render.expected_width_range' => 'um inteiro entre 0 e 9999',
+    'render.expected_boolean' => 'um valor booleano',
+    'render.expected_keymap_object' => 'um objeto de pares ação: combinação',
+    'render.expected_chord_form' => 'uma combinação como "x", "ctrl-x" ou "alt-x"',
 ];

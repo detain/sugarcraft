@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => '{path} に単一ドキュメントがありません: {found} — どれか1つを明示してください',
     'render.directory_chosen' => 'ディレクトリ引数 {path} から {chosen} をレンダリング中',
     'render.width_invalid' => '無効な --width 値: {value} (0〜9999 の整数が必要です。0 は折り返し無効)',
+    'render.expected_non_empty_string' => '空でない文字列',
+    'render.expected_width_range' => '0～9999 の整数',
+    'render.expected_boolean' => '真偽値',
+    'render.expected_keymap_object' => 'アクションと chord のペアのオブジェクト',
+    'render.expected_chord_form' => '"x"、"ctrl-x"、"alt-x" のような chord',
 ];

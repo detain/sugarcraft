@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'brak pojedynczego dokumentu w {path}: znaleziono {found} — wskaż jeden jawnie',
     'render.directory_chosen' => 'renderowanie {chosen} z argumentu katalogu {path}',
     'render.width_invalid' => 'nieprawidłowa wartość --width: {value} (oczekiwano liczby całkowitej od 0 do 9999; 0 wyłącza łamanie wierszy)',
+    'render.expected_non_empty_string' => 'niepusty ciąg znaków',
+    'render.expected_width_range' => 'liczba całkowita od 0 do 9999',
+    'render.expected_boolean' => 'wartość logiczna',
+    'render.expected_keymap_object' => 'obiekt par akcji: kombinacja klawiszy',
+    'render.expected_chord_form' => 'kombinacja klawiszy jak "x", "ctrl-x" lub "alt-x"',
 ];

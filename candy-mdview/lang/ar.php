@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'لا مستند واحد في {path}: وُجد {found} — مرر أحدهما صراحةً',
     'render.directory_chosen' => 'جارٍ عرض {chosen} من وسيط الدليل {path}',
     'render.width_invalid' => 'قيمة --width غير صالحة: {value} (يُتوقع عدد صحيح بين 0 و9999؛ 0 يعطّل الالتفاف)',
+    'render.expected_non_empty_string' => 'نص غير فارغ',
+    'render.expected_width_range' => 'عدد صحيح بين 0 و9999',
+    'render.expected_boolean' => 'قيمة منطقية',
+    'render.expected_keymap_object' => 'كائن من أزواج الإجراء: المفاتيح المختصرة',
+    'render.expected_chord_form' => 'اختصار مثل "x" أو "ctrl-x" أو "alt-x"',
 ];

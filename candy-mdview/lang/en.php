@@ -34,4 +34,9 @@ return [
     'render.directory_ambiguous' => 'no single document in {path}: found {found} — pass one of them explicitly',
     'render.directory_empty' => 'no Markdown document in {path}: looked for README.md, README.markdown, index.md or a single *.md',
     'render.width_invalid' => 'invalid --width value: {value} (expected an integer between 0 and 9999; 0 disables wrapping)',
+    'render.expected_non_empty_string' => 'a non-empty string',
+    'render.expected_width_range' => 'an integer 0-9999',
+    'render.expected_boolean' => 'a boolean',
+    'render.expected_keymap_object' => 'an object of action: chord pairs',
+    'render.expected_chord_form' => 'a chord like "x", "ctrl-x" or "alt-x"',
 ];

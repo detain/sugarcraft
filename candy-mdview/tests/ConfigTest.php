@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\MdView\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\I18n\T;
 use SugarCraft\MdView\Config;
 use SugarCraft\MdView\MdViewModel;
 
@@ -148,6 +149,35 @@ final class ConfigTest extends TestCase
             } catch (\InvalidArgumentException $refusal) {
                 $this->assertStringContainsString($path, $refusal->getMessage());
             }
+        }
+    }
+
+    public function testBadValueRefusalsLocalizeTheExpectedClause(): void
+    {
+        // STEP-04: the {expected} slot of render.config_bad_value now rides
+        // translated catalogue keys, so a German refusal names the expectation
+        // in German — never the raw English phrase.
+        $cases = [
+            ['{"theme":""}', 'a non-empty string', 'eine nicht leere Zeichenkette'],
+            ['{"width":-1}', 'an integer 0-9999', 'eine Ganzzahl von 0 bis 9999'],
+            ['{"pager":"yes"}', 'a boolean', 'ein boolescher Wert'],
+            ['{"keymap":[1]}', 'an object of action: chord pairs', 'ein Objekt aus action: chord-Paaren'],
+            ['{"keymap":{"quit":"xx"}}', 'a chord like "x", "ctrl-x" or "alt-x"', 'ein Kürzel wie "x", "ctrl-x" oder "alt-x"'],
+        ];
+        T::setLocale('de');
+        try {
+            foreach ($cases as [$payload, $rawEnglish, $german]) {
+                $path = $this->write($payload, 'de-' . md5($payload) . '.json');
+                try {
+                    Config::load($path);
+                    $this->fail("expected a refusal for {$payload}");
+                } catch (\InvalidArgumentException $refusal) {
+                    $this->assertStringContainsString($german, $refusal->getMessage());
+                    $this->assertStringNotContainsString($rawEnglish, $refusal->getMessage());
+                }
+            }
+        } finally {
+            T::setLocale('en');
         }
     }
 

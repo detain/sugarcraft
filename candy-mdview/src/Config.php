@@ -137,7 +137,7 @@ final class Config
         if (!is_string($value) || trim($value) === '') {
             throw new \InvalidArgumentException(Lang::t('render.config_bad_value', [
                 'key'      => $key,
-                'expected' => 'a non-empty string',
+                'expected' => Lang::t('render.expected_non_empty_string'),
                 'path'     => $path,
             ]));
         }
@@ -156,7 +156,7 @@ final class Config
         if (!is_int($value) || $value < 0 || $value > 9999) {
             throw new \InvalidArgumentException(Lang::t('render.config_bad_value', [
                 'key'      => 'width',
-                'expected' => 'an integer 0-9999',
+                'expected' => Lang::t('render.expected_width_range'),
                 'path'     => $path,
             ]));
         }
@@ -173,7 +173,7 @@ final class Config
         if (!is_bool($value)) {
             throw new \InvalidArgumentException(Lang::t('render.config_bad_value', [
                 'key'      => $key,
-                'expected' => 'a boolean',
+                'expected' => Lang::t('render.expected_boolean'),
                 'path'     => $path,
             ]));
         }
@@ -197,7 +197,7 @@ final class Config
         if (!is_array($block) || (array_is_list($block) && $block !== [])) {
             throw new \InvalidArgumentException(Lang::t('render.config_bad_value', [
                 'key'      => 'keymap',
-                'expected' => 'an object of action: chord pairs',
+                'expected' => Lang::t('render.expected_keymap_object'),
                 'path'     => $path,
             ]));
         }
@@ -213,7 +213,7 @@ final class Config
             if (!is_string($chord) || preg_match('/^(?:ctrl-|alt-)?[a-z]$/', $chord) !== 1) {
                 throw new \InvalidArgumentException(Lang::t('render.config_bad_value', [
                     'key'      => 'keymap.' . $action,
-                    'expected' => 'a chord like "x", "ctrl-x" or "alt-x"',
+                    'expected' => Lang::t('render.expected_chord_form'),
                     'path'     => $path,
                 ]));
             }
