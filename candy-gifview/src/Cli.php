@@ -37,7 +37,7 @@ use SugarCraft\Releases\PharVersion;
  * means the decoded frames' average delay), and --duration=SECONDS
  * (Player::withMaxSeconds — a model-side deadline, never a wall-clock kill).
  *
- * The authored NETSCAPE loop count is honoured: the audited intake answers
+ * The authored NETSCAPE loop count is honored: the audited intake answers
  * [frames, loops] (loopCount over the bytes it just read — null = play
  * forever, the absent-extension answer chosen over libnsgif's gif.c:1601
  * single-play default). --watch binds chicle's run_watch rebind
@@ -520,7 +520,7 @@ final class Cli
         // first message prints, and a bare `--lang` is refused by the
         // semantic pass with the shared bad_value '' line. sugar-cli's
         // space-form consumption therefore never reaches a locale here; the
-        // spec declares lang so `--lang=de`-shaped tokens are recognised
+        // spec declares lang so `--lang=de`-shaped tokens are recognized
         // syntax, and the parse's ParsedArgs lang value is intentionally
         // ignored (the eq form was already applied or refused upstream).
         if (\count($positionals) >= 1) {
@@ -615,7 +615,7 @@ final class Cli
         $renderer = Renderer::withConstraints($cellsH, $cellsW);
         $player = new Player($frames, paused: $paused, preset: $preset, renderer: $renderer);
 
-        // Honour the file: null (unauthored or raw 0) keeps the Player's
+        // Honor the file: null (unauthored or raw 0) keeps the Player's
         // infinite default; N >= 2 stops the schedule after N complete
         // playthroughs, matching chicle's intent exactly. The audit rode the
         // intake, so no raw bytes survive this point (gifview-007).
@@ -919,7 +919,7 @@ final class Cli
     /**
      * A bare positive integer read from the environment, or null when the
      * name is unset or not one (junk like "0", "-5" or "12.5" is ignored,
-     * not honoured).
+     * not honored).
      */
     private static function envPositiveInt(string $name): ?int
     {

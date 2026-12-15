@@ -16,7 +16,7 @@
 Terminal GIF viewer for PHP 8.3+ — the command-line front end built on
 [`sugarcraft/sugar-animation`](https://github.com/detain/sugarcraft/tree/master/sugar-animation). Point it at a `.gif` on
 disk and it decodes via `ext-gd`, sizes the frame grid to your terminal, and
-plays the animation in the alternate screen as 24-bit background-coloured
+plays the animation in the alternate screen as 24-bit background-colored
 blocks or an ASCII luminance ramp. GIF is the only input format it reads.
 
 ```bash
@@ -58,7 +58,7 @@ self-update consumer), so `.sha256` plus `.phar.commit` are a disclosure of
 what you hold, not a cryptographic attestation of who built it.
 
 The viewer paints with pure SGR background blocks rather than a terminal
-graphics protocol (kitty/sixel/iTerm2), so it runs anywhere 24-bit colour
+graphics protocol (kitty/sixel/iTerm2), so it runs anywhere 24-bit color
 works — inline-protocol rendering is a different route, offered by
 `sugar-image`.
 
@@ -70,7 +70,7 @@ works — inline-protocol rendering is a different route, offered by
 | `--speed=N`           | Plays at the GIF's average rate multiplied by N — like `--fps` but relative. N positive, fractions accepted. |
 | `--speed=Nfps`        | An absolute rate of N frames/second (shares the rate slot with `--fps`). |
 | `--speed=max`         | Burn frames as fast as the scheduler's floors allow.              |
-| `--duration=N`        | Stop after N seconds of playback time — paused time never accrues (a schedule deadline in the model — no wall-clock kill). N positive, fractions accepted. Needs at least two frames: a single-frame file combined with `--duration` is refused. |
+| `--duration=N`        | Stop after N seconds of playback time — paused time never accrues: the cap is a schedule deadline in the model, not a wall-clock kill. N positive, fractions accepted. Needs at least two frames: a single-frame file combined with `--duration` is refused. |
 | `--watch`             | Reload automatically when the source file changes, via a backoff poll: probes start at a 10 ms floor and grow toward 1 s while the file stays quiet, snapping back on every change. Bare flag — it takes no value. |
 | `--watch-interval=N`  | Backoff floor for `--watch` — quiet-file probes double from N seconds toward `max(N, 1 s)` and snap back to the floor on every change; at N ≥ 1 the ceiling is N itself, so the sweep runs at a fixed N-second cadence (default floor 10 ms). The interval gates only the reload sweep — in-play frame timing rides `--fps`/the nominal rate. Refused without `--watch`. |
 | `--paused`            | Start paused on the first frame (step with the arrow keys, `Space` resumes). Bare flag — it takes no value. |
@@ -106,7 +106,7 @@ file-path argument and is refused as `could not play '-'`. A standalone `--`
 ends option parsing outright: every token after it is an ordinary path, so a
 GIF literally named `-foo.gif` still gets its chance (`-- -foo.gif`).
 
-The loop count stored in the file is honoured:
+The loop count stored in the file is honored:
 
 - A count of N means N extra repeats after the first play (N+1 passes in total).
 - A count of 0 — or a file with no loop extension — plays forever.
@@ -132,9 +132,9 @@ The key table is fixed in the player model; keys are not rebindable.
 - Both presets emit 24-bit truecolor SGR: `solid` paints the cell background
   (`48;2`) with a space glyph, `density` paints the foreground (`38;2`) on a
   ramp character. There is no
-  256-colour fallback ladder and no `NO_COLOR` / monochrome mode. On a
+  256-color fallback ladder and no `NO_COLOR` / monochrome mode. On a
   terminal without truecolor the blocks degrade (often to default or
-  nearby-index colour); the `density` preset's character ramp stays
+  nearby-index color); the `density` preset's character ramp stays
   legible there and is the better choice. On `TERM=dumb` or otherwise
   capability-poor terminals, expect raw escape sequences rather than a
   usable frame.
@@ -166,7 +166,7 @@ The key table is fixed in the player model; keys are not rebindable.
   size probe cannot fatal: the COLUMNS/LINES hatch or the 60×24 fallback
   answers instead.
 - GIF transparency is composited against the terminal's own background —
-  transparent cells render as whatever colour your terminal uses there.
+  transparent cells render as whatever color your terminal uses there.
 
 ## Limits
 
@@ -212,7 +212,7 @@ The key table is fixed in the player model; keys are not rebindable.
 ## Accessibility
 
 - The `density` preset encodes luminance as character ramp density, not
-  only as colour, so it survives colour-blindness and poor-colour
+  only as color, so it survives color-blindness and poor-color
   terminals better than `solid`.
 - Playback can start paused (`--paused`) and is fully steppable by key
   (`←`/`→`) — motion is never mandatory to see content.
@@ -249,7 +249,7 @@ which this viewer does not expose) — lives in
 | `vendor/sugarcraft/sugar-releases/src/PharVersion.php` | Resolves the version stamp (P3-8c: the hand-copied `src/Support/Version.php` retired onto the shared class): the phar's embedded `metadata['version']` when running from a phar (release `x.y.z` or an honest `dev-<sha>`/`dev-build` stamp), falling back to the compiled `Cli::CURRENT`; the same grammar `tools/build-phar.php` validates every stamp against. |
 | `src/Lang.php`    | i18n facade over the shared `T` registry, namespace `gifview` (`cli.usage`, `cli.bad_flag`, `cli.empty_flag`, `cli.bad_value`, `cli.too_many`, `cli.unexpected_value`, `cli.bad_preset`, `cli.no_frames`, `cli.cannot_play`, `cli.reason_frames_over`, `cli.reason_bytes_over`, `cli.reason_cells_over`, `cli.duration_static`, `cli.need_gd`, `cli.decoding`, `cli.truncated`, `cli.no_autoload` — all 17 keys ship in every locale file; `cli.no_autoload` exists so the parity census sees the string the bin shim prints before autoload, where translation cannot run). |
 
-Three cross-cutting behaviours of `src/Cli.php` worth knowing before reading
+Three cross-cutting behaviors of `src/Cli.php` worth knowing before reading
 the source:
 
 - The viewport sizing reserves two rows (status line + trailing newline

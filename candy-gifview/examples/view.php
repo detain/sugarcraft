@@ -9,7 +9,7 @@ declare(strict_types=1);
  * temporary file is removed again on shutdown.
  *
  * P3-2c: the byte source is sugar-animation's GifEncoder — per-frame local
- * colour tables, host-invariant palette ordering and integer-keyed LZW —
+ * color tables, host-invariant palette ordering and integer-keyed LZW —
  * replacing the old build that rastered a GD canvas and spliced its GIF
  * output together with header surgery.
  * The loop count is now AUTHORED as a NETSCAPE 0 block; the decoder answers
@@ -47,8 +47,8 @@ register_shutdown_function(static function () use ($path): void {
 });
 
 /**
- * Row-major RGB24 raster for phase $phase: an 8x8 grid of colour blocks,
- * sliding horizontally — the same 64-colour pattern the pre-P3-2c GD build
+ * Row-major RGB24 raster for phase $phase: an 8x8 grid of color blocks,
+ * sliding horizontally — the same 64-color pattern the pre-P3-2c GD build
  * painted, now expressed as plain ints instead of the old GD-canvas
  * round-trip.
  *
