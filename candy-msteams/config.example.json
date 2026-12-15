@@ -1,0 +1,40 @@
+{
+    "enabled": false,
+    "transport": {
+        "webhookPath": "/api/messages",
+        "authBaseUrl": "",
+        "jwksUrl": "",
+        "insecureLoopbackProxy": false
+    },
+    "access": {
+        "dmPolicy": "pairing",
+        "dmScope": "per-peer",
+        "allowFrom": [],
+        "allowBots": "mentions",
+        "ignoreOtherMentions": true,
+        "respondWithoutMention": false,
+        "botName": "bot"
+    },
+    "groups": {
+        "groupPolicy": "allowlist",
+        "rows": {},
+        "degraded": false
+    },
+    "outbound": {
+        "typing": true
+    },
+    "media": {},
+    "approvals": {
+        "enabled": true,
+        "approvers": []
+    },
+    "queue": {
+        "mode": "steer",
+        "debounceMs": 500,
+        "maxPending": 20
+    },
+    "streamReplies": false,
+    "accounts": {
+        "default": {}
+    }
+}

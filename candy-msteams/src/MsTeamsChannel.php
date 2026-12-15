@@ -21,6 +21,7 @@ use CandyCode\Bundles\MsTeams\Support\PairingCodes;
 use CandyCode\Bundles\MsTeams\Support\QueueGate;
 use CandyCode\Bundles\MsTeams\Support\RateLimiter;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
+use CandyCode\Bundles\MsTeams\Support\SigningKeys;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -67,6 +68,15 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
 {
     /** Activities are small JSON; inline attachment bytes are NOT v1 (docs/SPEC.md §8.7). */
     private const MAX_BODY_BYTES = 1_048_576;
+
+    /**
+     * The signing-key roster is a few kilobytes of JWK JSON; a body over
+     * this cap is a failed dial, never data (candy-msteams-006).
+     */
+    private const ROSTER_MAX_BYTES = 262_144;
+
+    /** Hard bound on one roster dial — the cost Jwt's window budgets for. */
+    private const ROSTER_FETCH_TIMEOUT_SECONDS = 5.0;
 
     private ?LoopInterface $loop = null;
 
@@ -126,6 +136,9 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
     private int $dialAttempts = 0;
 
     private ?TimerInterface $dialTimer = null;
+
+    /** The off-path signing-key roster (candy-msteams-STEP-12): admission only reads its cache. */
+    private ?SigningKeys $roster = null;
 
     public function __construct()
     {
@@ -314,7 +327,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
             }
         });
 
-        $roster = self::rosterProvider($jwksUrl, $insecure);
+        $roster = $this->rosterProvider($jwksUrl, $this->loop);
         foreach ($credentials as $account => $triple) {
             if (isset($this->validators[$triple['appId']])) {
                 // msteams-20 leg 032: one appId may not be claimed twice — the
@@ -649,44 +662,121 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
     }
 
     /**
-     * kid → PEM signing roster, refreshed lazily by the Jwt cache. The
-     * fetch is a bounded synchronous GET (5 s) on first use / stale kid —
-     * inside the webhook handler that is a request-scoped cost, never a
-     * model-path stall: after the first success the Jwt answers from
-     * memory for ROSTER_REFRESH_SECONDS.
+     * kid → PEM signing roster, refreshed lazily by the Jwt cache.
+     *
+     * A cold http(s) roster is never fetched on the request path
+     * (candy-msteams-006): the first cold ask arms a background refresh
+     * on the loop's next tick and is REFUSED immediately, so an inbound
+     * activity returns without ever awaiting the network. The refusal
+     * rides the same 'roster' channel — the webhook still logs
+     * jwks_roster_unavailable, and Jwt's ROSTER_FAILURE_SECONDS window
+     * still bounds the re-dial; once the deferred fetch lands, later
+     * asks observe the populated roster. A file:// mirror is a local
+     * read that stalls on nothing, so it stays inline.
+     *
+     * Config authority (S13): the URL comes only from the trusted
+     * transport.jwksUrl / MSTEAMS_JWKS_URL config — never from wire
+     * data — and Endpoint floors it to https (loopback http only behind
+     * the explicit insecureLoopbackProxy opt-in). Every read mode shares
+     * one body cap and one short timeout, with peer verification
+     * explicit.
+     *
+     * @param (callable(string): string)|null $transport test seam — the
+     *        default dials $jwksUrl; fakes replace the wire only, never
+     *        the cap, parse, or PEM build.
      *
      * @return \Closure(): array<string,string>
      */
-    private static function rosterProvider(string $jwksUrl, bool $insecureLoopbackProxy): \Closure
+    private function rosterProvider(string $jwksUrl, LoopInterface $loop, ?callable $transport = null): \Closure
     {
-        unset($insecureLoopbackProxy); // already enforced by Endpoint::jwksUrl()
-        return static function () use ($jwksUrl): array {
-            $raw = @file_get_contents($jwksUrl, false, stream_context_create([
-                'http' => ['timeout' => 5.0, 'header' => "User-Agent: candy-code-msteams-bundle/0.1\r\n"],
+        $slot = new class {
+            /** @var array<string,string>|null */
+            public ?array $roster = null;
+
+            public bool $pending = false;
+        };
+
+        return function () use ($jwksUrl, $loop, $transport, $slot): array {
+            if (\str_starts_with($jwksUrl, 'file://')) {
+                return $this->readRoster($jwksUrl, $transport);
+            }
+            if ($slot->roster !== null) {
+                return $slot->roster;
+            }
+            if (!$slot->pending) {
+                $slot->pending = true;
+                $loop->futureTick(function () use ($jwksUrl, $transport, $slot): void {
+                    try {
+                        $roster = $this->readRoster($jwksUrl, $transport);
+                    } catch (\Throwable $e) {
+                        $slot->pending = false;
+                        $this->log?->warn('channels.msteams.jwks_roster_fetch_failed', ['error' => $e->getMessage()]);
+
+                        return;
+                    }
+                    $slot->pending = false;
+                    if ($roster !== []) {
+                        $slot->roster = $roster;
+                    }
+                });
+            }
+            // Fail closed: a cold roster refuses the request rather than
+            // parking the webhook on the network.
+            throw new JwtException('signing-key roster fetch deferred to the event loop', 'roster');
+        };
+    }
+
+    /**
+     * One bounded roster dial: fetch (through the seam when given), cap
+     * the body, parse, and build kid → PEM. An unreachable, oversized,
+     * or unparseable roster is a refusal, never partial data.
+     *
+     * @param (callable(string): string)|null $transport
+     *
+     * @return array<string,string>
+     */
+    private function readRoster(string $jwksUrl, ?callable $transport): array
+    {
+        if ($transport !== null) {
+            $raw = $transport($jwksUrl);
+        } else {
+            $handle = @fopen($jwksUrl, 'rb', false, stream_context_create([
+                'http' => ['timeout' => self::ROSTER_FETCH_TIMEOUT_SECONDS, 'header' => "User-Agent: candy-code-msteams-bundle/0.1\r\n"],
                 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true],
             ]));
+            if ($handle === false) {
+                throw new JwtException('signing-key roster unreachable', 'roster');
+            }
+            try {
+                $raw = @stream_get_contents($handle, self::ROSTER_MAX_BYTES + 1);
+            } finally {
+                @fclose($handle);
+            }
             if ($raw === false) {
                 throw new JwtException('signing-key roster unreachable', 'roster');
             }
-            $decoded = json_decode($raw, true);
-            if (!is_array($decoded)) {
-                throw new JwtException('signing-key roster is not JSON', 'roster');
-            }
-            $keys = [];
-            foreach ((array) ($decoded['keys'] ?? []) as $jwk) {
-                if (is_array($jwk) && ($jwk['use'] ?? 'sig') === 'sig') {
-                    try {
-                        $keys[(string) ($jwk['kid'] ?? '')] = Jwk::toPem($jwk);
-                    } catch (JwtException) {
-                        // A single unreadable roster entry never kills the
-                        // set — Microsoft rotates keys by overlapping kids.
-                        continue;
-                    }
+        }
+        if (\strlen($raw) > self::ROSTER_MAX_BYTES) {
+            throw new JwtException('signing-key roster exceeds the ' . self::ROSTER_MAX_BYTES . ' byte cap', 'roster');
+        }
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            throw new JwtException('signing-key roster is not JSON', 'roster');
+        }
+        $keys = [];
+        foreach ((array) ($decoded['keys'] ?? []) as $jwk) {
+            if (is_array($jwk) && ($jwk['use'] ?? 'sig') === 'sig') {
+                try {
+                    $keys[(string) ($jwk['kid'] ?? '')] = Jwk::toPem($jwk);
+                } catch (JwtException) {
+                    // A single unreadable roster entry never kills the
+                    // set — Microsoft rotates keys by overlapping kids.
+                    continue;
                 }
             }
+        }
 
-            return $keys;
-        };
+        return $keys;
     }
 
     /** @param array<string,mixed> $payload */
