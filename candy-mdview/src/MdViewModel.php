@@ -67,7 +67,20 @@ final class MdViewModel implements Model
      */
     public const DEFAULT_KEYMAP = ['quit' => 'q', 'reload' => 'r', 'help' => '?'];
 
-    /** One-row key strip: every binding from the README's table, condensed. */
+    /**
+     * The one-row key strip — every binding from the README's table,
+     * condensed — and its ever-shorter degradation tiers. Language policy,
+     * stated doctrine (dated 2026-12-15): these rows are keyboard chrome,
+     * not prose. Each token is a chord exactly as printed on the keycaps
+     * (`j/k`, `PgUp`, `Ctrl+U/D`, `Home`, `End`, `h/l`, `r`, `q`, `?`) with a
+     * few one-word labels naming what the chord does, so the family stays
+     * OUT of the Lang::t pipeline on purpose: a 16-locale fan of keycap
+     * literals would translate nothing a reader understands better, and the
+     * tier ladder must fit inside ASCII-safe cells on the narrowest boxes.
+     * This is the same posture the status line takes with its
+     * symbols-not-words law; the ASCII twin swaps glyphs, never words. The
+     * README's Pager section states the policy for users.
+     */
     private const HELP_ROW       = '↑↓ j/k · PgUp b space f · Ctrl+U/D · Home g End G · h/l scroll · r reload · q quit · ? toggle';
     private const HELP_ROW_COMPACT = 'j/k PgUp Ctrl+U/D Home g End G h/l r reload q quit ? toggle';
     private const HELP_ROW_MINIMAL = 'j/k PgUp r reload q quit ? toggle';

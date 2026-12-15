@@ -257,7 +257,10 @@ half-page chords. Unmodified `?` toggles a one-row help strip that carries
 these chords in condensed form — while shown it replaces the first body row,
 so the frame never grows; it degrades through shorter tiers on narrow boxes
 so `? toggle` always survives, and on locales that do not declare UTF-8 it
-is written in pure ASCII.
+is written in pure ASCII. This help strip is deliberately left untranslated,
+matching the status row's symbols-not-words law: its content is keycap chords
+and one-word labels that a reader of any locale recognizes by shape, so it
+joins the status chrome in staying out of the 16-locale message catalogues.
 
 When the pager is opened on a file (not stdin) it **auto-reloads**: a fixed
 0.5 s tick runs one non-blocking (mtime, size) probe through
