@@ -108,6 +108,67 @@ final class DiscordAccountTest extends TestCase
         self::assertSame([], $this->api->calls);
     }
 
+    /**
+     * §7.4 + owner ruling D-2(a): a real JSON boolean true admits bots exactly
+     * like the documented 'true' string — both spellings carry the bot past the
+     * floor to the serve wall (dmPolicy 'open' isolates the floor from pairing).
+     */
+    public function testEveryTrueSpellingOfAllowBotsAdmitsBotsToTheWall(): void
+    {
+        foreach ([true, 'true'] as $spelling) {
+            $this->buildFace(['allowBots' => $spelling, 'dmPolicy' => 'open']);
+            $before = \count($this->api->calls);
+            $bot = self::dmMessage('bot2', 'beep');
+            $bot['author']['bot'] = true;
+            $this->intake($bot);
+            $this->settled(1500, fn(): bool => \count($this->api->calls) > $before);
+            $call = $this->api->lastCallFor('/messages');
+            self::assertNotNull($call, 'a bot must reach the wall under ' . \var_export($spelling, true));
+            self::assertStringContainsString('Could not open a session', (string) $call['body']['content']);
+        }
+    }
+
+    /**
+     * 'false' — in either spelling — refuses bots even when addressed;
+     * junk strings stay inert (they match no arm of the floor, fail-closed).
+     */
+    public function testRefusingAndJunkSpellingsKeepBotsSilentEvenWhenAddressed(): void
+    {
+        foreach ([false, 'false', 'junk'] as $spelling) {
+            $this->buildFace(['allowBots' => $spelling, 'dmPolicy' => 'open']);
+            $bot = self::dmMessage('bot2', 'beep');
+            $bot['author']['bot'] = true;
+            $bot['mentions'] = [['id' => 'bot-9']];
+            $bot['content'] = '<@bot-9> beep';
+            $this->intake($bot);
+            $this->settle();
+            self::assertSame([], $this->api->calls, 'no bot may pass under ' . \var_export($spelling, true));
+        }
+    }
+
+    /**
+     * 'mentions' (the default) admits only an addressed bot — an unaddressed
+     * one is dropped silently, the same shape the default already kept.
+     */
+    public function testTheMentionsSpellingAdmitsOnlyAddressedBots(): void
+    {
+        $this->buildFace(['allowBots' => 'mentions', 'dmPolicy' => 'open']);
+        $quiet = self::dmMessage('bot2', 'beep');
+        $quiet['author']['bot'] = true;
+        $this->intake($quiet);
+        $this->settle();
+        self::assertSame([], $this->api->calls, 'an unaddressed bot stays dropped under mentions');
+
+        $addressed = self::dmMessage('bot2', 'hello');
+        $addressed['author']['bot'] = true;
+        $addressed['mentions'] = [['id' => 'bot-9']];
+        $this->intake($addressed);
+        $this->settled(1500, fn(): bool => \count($this->api->calls) >= 1);
+        $call = $this->api->lastCallFor('/messages');
+        self::assertNotNull($call, 'an addressed bot must reach the wall under mentions');
+        self::assertStringContainsString('Could not open a session', (string) $call['body']['content']);
+    }
+
     public function testAGuildChannelNeedsItsOwnMention(): void
     {
         $this->buildFace([

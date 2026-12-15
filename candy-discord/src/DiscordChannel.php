@@ -9,6 +9,7 @@ use CandyCode\Bundles\Discord\Candy\ServeError;
 use CandyCode\Bundles\Discord\Discord\DiscordAccount;
 use CandyCode\Bundles\Discord\Discord\Gateway;
 use CandyCode\Bundles\Discord\Discord\Rest;
+use CandyCode\Bundles\Discord\Support\BotsMode;
 use CandyCode\Bundles\Discord\Support\CredentialStore;
 use CandyCode\Bundles\Discord\Support\Endpoint;
 use CandyCode\Bundles\Discord\Support\Keys;
@@ -409,7 +410,7 @@ final class DiscordChannel implements ChannelInterface, WritesCredentials
             'allowFrom' => (array) ($access['allowFrom'] ?? []),
             'groupPolicy' => (string) ($guilds['groupPolicy'] ?? 'allowlist'),
             'guilds' => (array) ($guilds['rows'] ?? []),
-            'allowBots' => (string) ($access['allowBots'] ?? 'mentions'),
+            'allowBots' => BotsMode::normalize($access['allowBots'] ?? BotsMode::DEFAULT),
             'ignoreOtherMentions' => (bool) ($access['ignoreOtherMentions'] ?? true),
             'respondWithoutMention' => (bool) ($access['respondWithoutMention'] ?? false),
             'typing' => (bool) ($outbound['typing'] ?? true),

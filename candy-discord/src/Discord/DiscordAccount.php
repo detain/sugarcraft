@@ -8,6 +8,7 @@ use CandyCode\Bundles\Discord\Lang;
 use SugarCraft\Plugins\Host\AskExpiry;
 use CandyCode\Bundles\Discord\Bridge\ConversationRouter;
 use CandyCode\Bundles\Discord\Bridge\PlatformFace;
+use CandyCode\Bundles\Discord\Support\BotsMode;
 use CandyCode\Bundles\Discord\Support\Keys;
 use CandyCode\Bundles\Discord\Support\Log;
 use CandyCode\Bundles\Discord\Support\PairingCodes;
@@ -346,7 +347,7 @@ final class DiscordAccount implements PlatformFace
         // Bot-loop floor (docs/SPEC.md §7.4), three states: own messages ALWAYS ignored;
         // 'true' admits bots; 'false' refuses; 'mentions' admits a bot only
         // when it addressed us.
-        $botsMode = $this->strCfg('allowBots', 'mentions');
+        $botsMode = BotsMode::normalize($this->cfg['allowBots'] ?? BotsMode::DEFAULT);
         $allowBots = $botsMode === 'true' || ($botsMode === 'mentions' && $isMention);
         if (Keys::ignoreAuthor($isOwn, $isBot, $allowBots)) {
             return;
