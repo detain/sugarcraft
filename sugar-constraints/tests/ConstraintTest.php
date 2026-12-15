@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Constraints\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Constraints\Constraint\Constraint;
 use SugarCraft\Constraints\Constraint\Fill;
@@ -65,6 +66,38 @@ final class ConstraintTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         new Ratio(1, 0);
+    }
+
+    /**
+     * Inclusive-boundary acceptance arms. The zero/edge values are intentional
+     * inputs named in the classes' own docblocks (Max(0) is an explicit
+     * collapse request, Min(0) a no-op floor; Percentage's range is 0-100
+     * inclusive; Ratio(0,n) is a legal always-zero share). Before this arm the
+     * file pinned only the refusal side, so flipping Percentage's `> 100`
+     * guard to `>= 100` — or tightening any zero bound — would slip through
+     * unnamed; construction happens in the test body, so such a mutation
+     * reddens THIS named test with the label as discriminator.
+     */
+    public static function inclusiveBoundaryProvider(): array
+    {
+        return [
+            'Percentage(0)' => [Percentage::class, [0], ['n' => 0]],
+            'Percentage(100)' => [Percentage::class, [100], ['n' => 100]],
+            'Ratio(0, 3)' => [Ratio::class, [0, 3], ['numerator' => 0, 'denominator' => 3]],
+            'Max(0)' => [Max::class, [0], ['n' => 0]],
+            'Min(0)' => [Min::class, [0], ['n' => 0]],
+        ];
+    }
+
+    #[DataProvider('inclusiveBoundaryProvider')]
+    public function testInclusiveBoundariesConstructWithExactValues(string $class, array $args, array $expected): void
+    {
+        $constraint = new $class(...$args);
+        $this->assertInstanceOf(Constraint::class, $constraint);
+
+        foreach ($expected as $property => $value) {
+            $this->assertSame($value, $constraint->{$property});
+        }
     }
 
     // ── Factory methods ────────────────────────────────────────────────────
