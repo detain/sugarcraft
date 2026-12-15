@@ -103,6 +103,9 @@ and there is NO platform dial to start — the webhook IS the connection. Bot
 Framework JWT validation terminates inside the bundle (issuer, audience,
 lifetime, signing keys), and with a tenant configured an activity whose
 tenant does not match is refused. Nothing reaches the router unsigned.
+The checks deliberately do not include a `jti` replay cache, so a verifiable
+replay of a captured frame inside the 60-second clock leeway passes —
+signing proves authenticity, not freshness.
 
 ## §8.2 — Credential placement
 
