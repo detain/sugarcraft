@@ -140,10 +140,10 @@ final class FileOutputWriterTest extends TestCase
         // Positive polarity for the door: every guard above must stay inert on a path a
         // write-open can serve.
         $writer = new FileOutputWriter($this->tempFile);
-        $writer->write('E739');
+        $writer->write('sample');
         $writer->close();
 
-        $this->assertSame('E739', file_get_contents($this->tempFile));
+        $this->assertSame('sample', file_get_contents($this->tempFile));
     }
 
     /**
