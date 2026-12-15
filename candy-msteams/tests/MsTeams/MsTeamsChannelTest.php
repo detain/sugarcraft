@@ -562,6 +562,8 @@ final class MsTeamsChannelTest extends TestCase
             $channel->dispose();
 
             self::assertSame(1, \substr_count(implode("\n", $lines), 'channels.msteams.serve_lost'));
+            // STEP-15 r1 NIT-2: the single marker must name its cause, not just count it.
+            self::assertStringContainsString('"reason":"disposed"', implode("\n", $lines));
             // A second dispose must not reprint the marker: the episode already closed.
             $channel->dispose();
 
@@ -594,6 +596,136 @@ final class MsTeamsChannelTest extends TestCase
 
             self::assertStringNotContainsString('channels.msteams.serve_lost', $log);
             self::assertStringNotContainsString('channels.msteams.serve_connected', $log);
+        } finally {
+            $channel->dispose();
+        }
+    }
+
+    /**
+     * STEP-15 r1 MINOR-1: dispose() landing while the boot hello is still in flight must not
+     * print serve_connected when that hello settles afterwards. The channel is dead, the
+     * episode never opened, and the marker would be unpaired — so the success arm carries the
+     * same guard the refusal arm has. The held-dial host below makes the race observable.
+     */
+    public function testADisposeWhileTheHelloIsInFlightPrintsNoServeConnected(): void
+    {
+        $this->writeUserConfig(['channels.msteams' => ['enabled' => true]]);
+        $store = new CredentialStore($this->channelsPath(), new FileCredentialWriter($this->channelsPath()));
+        $store->writeMsteamsPairing('default', [], [], [
+            'appId' => 'app-inflight', 'appPassword' => 'inflight-secret', 'tenantId' => '9f8e7d6c-5b4a-4321-8765-4321fedcba09',
+        ]);
+        $inner = new FakeServe($this->loop);
+        // A host whose connect() hangs in the air: it settles only when the test says so, so
+        // dispose() lands between the dial and the hello — the race the guard closes.
+        $host = new class ($inner) implements HostServices {
+            private \React\Promise\Deferred $pendingDial;
+
+            public function __construct(private readonly FakeServe $inner)
+            {
+                $this->pendingDial = new \React\Promise\Deferred();
+            }
+
+            /** Let the held hello land as a success, as if the serve finally answered. */
+            public function settleHello(): void
+            {
+                $this->inner->hello();
+                $this->pendingDial->resolve(null);
+            }
+
+            public function connect(): \React\Promise\PromiseInterface
+            {
+                return $this->pendingDial->promise();
+            }
+
+            public function hello(): \React\Promise\PromiseInterface
+            {
+                return $this->inner->hello();
+            }
+
+            public function subscribeSession(string $sessionId, ?int $afterSeq, ?\Closure $cursor): \React\Promise\PromiseInterface
+            {
+                return $this->inner->subscribeSession($sessionId, $afterSeq, $cursor);
+            }
+
+            public function unsubscribeSession(string $sessionId): \React\Promise\PromiseInterface
+            {
+                return $this->inner->unsubscribeSession($sessionId);
+            }
+
+            public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents): \React\Promise\PromiseInterface
+            {
+                return $this->inner->sendTurn($sessionId, $text, $delivery, $idempotencyKey, $images, $documents);
+            }
+
+            public function createSession(?string $name, ?string $permissionMode): \React\Promise\PromiseInterface
+            {
+                return $this->inner->createSession($name, $permissionMode);
+            }
+
+            public function respondPermission(string $sessionId, string $askId, string $reply, ?string $note): \React\Promise\PromiseInterface
+            {
+                return $this->inner->respondPermission($sessionId, $askId, $reply, $note);
+            }
+
+            public function cancelSession(string $sessionId, string $mode): \React\Promise\PromiseInterface
+            {
+                return $this->inner->cancelSession($sessionId, $mode);
+            }
+
+            public function sessionSnapshot(string $sessionId, int $limit): \React\Promise\PromiseInterface
+            {
+                return $this->inner->sessionSnapshot($sessionId, $limit);
+            }
+
+            public function execCommand(string $sessionId, string $name, string $args): \React\Promise\PromiseInterface
+            {
+                return $this->inner->execCommand($sessionId, $name, $args);
+            }
+
+            public function pendingPermissions(): \React\Promise\PromiseInterface
+            {
+                return $this->inner->pendingPermissions();
+            }
+
+            public function disconnect(): \React\Promise\PromiseInterface
+            {
+                return $this->inner->disconnect();
+            }
+
+            public function isConnected(): \React\Promise\PromiseInterface
+            {
+                return $this->inner->isConnected();
+            }
+
+            public function followedSessions(): \React\Promise\PromiseInterface
+            {
+                return $this->inner->followedSessions();
+            }
+
+            public function subscribeEvents(\Closure $listener): \React\Promise\PromiseInterface
+            {
+                return $this->inner->subscribeEvents($listener);
+            }
+
+            public function subscribeFollowResults(\Closure $listener): \React\Promise\PromiseInterface
+            {
+                return $this->inner->subscribeFollowResults($listener);
+            }
+        };
+        $lines = [];
+        $channel = new MsTeamsChannel();
+        $channel->start($this->context(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }, $host));
+
+        try {
+            $channel->dispose();
+            $host->settleHello();
+            $this->pump(50);
+            $log = implode("\n", $lines);
+
+            self::assertStringNotContainsString('channels.msteams.serve_connected', $log);
+            self::assertStringNotContainsString('channels.msteams.serve_lost', $log);
         } finally {
             $channel->dispose();
         }

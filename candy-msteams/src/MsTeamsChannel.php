@@ -375,6 +375,9 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         }
         $this->dialAttempts++;
         $this->host->connect()->then(function (): void {
+            if ($this->disposed) {
+                return;
+            }
             $this->dialTimer = null;
             $this->router?->adoptBindings();
             $this->log?->info('channels.msteams.serve_connected');
