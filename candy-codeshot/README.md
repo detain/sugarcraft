@@ -265,7 +265,7 @@ $png = PngRenderer::dracula()
 | `Segment` | One styled run of text (text + fg/bg/style flags) produced by the parser/highlighter. |
 | `Theme\VsCodeThemeLoader` | Import a VS Code `themes/*.json` color scheme into a `Theme`. |
 | `Theme\FlatPaletteThemeLoader` | Import this library's flat JSON palette file into a `Theme`. |
-| `OutputWriter` (+ `StringOutputWriter`, `FileOutputWriter`) | Helpers that buffer or forward text handed to them chunk by chunk. Nothing internal uses them: the renderers return one complete string and the CLI writes it directly. |
+| `OutputWriter` (+ `StringOutputWriter`, `FileOutputWriter`) | Helpers that buffer or forward text handed to them chunk by chunk. The renderers return one complete string; the CLI routes its `--output` leg through `FileOutputWriter`, which re-checks the path at open time and fails loud on a short write or a failed close. |
 | `Lang` | i18n lookup wrapper (16 locales shipped under `lang/`). |
 
 ## Ligatures

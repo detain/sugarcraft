@@ -25,6 +25,7 @@ declare(strict_types=1);
 // invites "tidying" them further down — it is not load-bearing: `use` is a
 // compile-time alias only, no class is touched before the require below.
 use SugarCraft\CodeShot\CodeHighlighter;
+use SugarCraft\CodeShot\FileOutputWriter;
 use SugarCraft\CodeShot\Lang;
 use SugarCraft\CodeShot\LanguageDetector;
 use SugarCraft\CodeShot\PngRenderer;
@@ -747,7 +748,15 @@ if ($output !== null) {
     ) {
         fwrite(STDERR, Lang::t('cli.format_mismatch', ['format' => $format, 'path' => $output]) . "\n");
     }
-    if (@file_put_contents($output, $result) === false) {
+    // The confined writer owns the output leg: it re-checks the path's
+    // identity at OPEN time (a symlink planted after the earlier gate is
+    // refused there, not followed), raises on a short write, and announces
+    // a failed close — no @-suppressed partial write can exit 0.
+    try {
+        $writer = new FileOutputWriter($output);
+        $writer->write($result);
+        $writer->close();
+    } catch (\RuntimeException) {
         fwrite(STDERR, Lang::t('cli.write_failed', ['path' => $output]) . "\n");
         exit(1);
     }
