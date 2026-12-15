@@ -10,6 +10,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'fatal log: {message}',
     'logger.invalid_stream' => 'stream must be a valid resource',
+    'logger.unwritable_stream' => 'stream is not writable',
+    'logger.unwritable_path' => "log path '{path}' is not a regular file",
     'psrbridge.not_string' => 'Log level must be one of the PSR-3 LogLevel constants; got {got}',
     'psrbridge.unknown_level' => 'Unknown log level \'{level}\'; expected one of the PSR-3 LogLevel constants',
     'parts.unknown' => 'unknown log line part(s): {parts}',

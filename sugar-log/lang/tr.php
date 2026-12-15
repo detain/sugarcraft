@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'öldürücü günlük: {message}',
     'logger.invalid_stream' => 'Akış geçerli bir kaynak olmalıdır',
+    'logger.unwritable_stream' => 'Akış yazılabilir değil',
+    'logger.unwritable_path' => "Günlük yolu '{path}' düzenli bir dosya değil",
     'psrbridge.not_string' => 'Günlük seviyesi PSR-3 LogLevel sabitlerinden biri olmalı; alınan {got}',
     'psrbridge.unknown_level' => 'Bilinmeyen günlük seviyesi \'{level}\'; PSR-3 LogLevel sabitlerinden biri bekleniyor',
     'parts.unknown' => 'bilinmeyen günlük satırı bölüm(ler)i: {parts}',

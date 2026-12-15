@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => '致命的ログ：{message}',
     'logger.invalid_stream' => 'ストリームは有効なリソースである必要があります',
+    'logger.unwritable_stream' => 'ストリームは書き込み可能ではありません',
+    'logger.unwritable_path' => "ログパス '{path}' は通常のファイルではありません",
     'psrbridge.not_string' => 'ログレベルは PSR-3 LogLevel 定数のいずれかでなければなりません。取得値: {got}',
     'psrbridge.unknown_level' => '不明なログレベル \'{level}\'。PSR-3 LogLevel 定数のいずれかを期待しています',
     'parts.unknown' => '不明なログ行の項目: {parts}',

@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'Fatales Protokoll: {message}',
     'logger.invalid_stream' => 'Der Stream muss eine gültige Ressource sein',
+    'logger.unwritable_stream' => 'Der Stream ist nicht beschreibbar',
+    'logger.unwritable_path' => "Der Protokollpfad '{path}' ist keine reguläre Datei",
     'psrbridge.not_string' => 'Die Protokollstufe muss eine der PSR-3-LogLevel-Konstanten sein; erhalten {got}',
     'psrbridge.unknown_level' => 'Unbekannte Protokollstufe „{level}“; erwartet wurde eine der PSR-3-LogLevel-Konstanten',
     'parts.unknown' => 'unbekannte Protokollzeilen-Teile: {parts}',

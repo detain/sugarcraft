@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'fataal log: {message}',
     'logger.invalid_stream' => 'De stream moet een geldige bron zijn',
+    'logger.unwritable_stream' => 'De stream is niet schrijfbaar',
+    'logger.unwritable_path' => "Het logpad '{path}' is geen gewoon bestand",
     'psrbridge.not_string' => 'Het logniveau moet een van de PSR-3 LogLevel-constanten zijn; gekregen {got}',
     'psrbridge.unknown_level' => 'Onbekend logniveau \'{level}\'; verwacht een van de PSR-3 LogLevel-constanten',
     'parts.unknown' => 'onbekende logregelonderdelen: {parts}',

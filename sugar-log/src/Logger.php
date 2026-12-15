@@ -120,7 +120,7 @@ final class Logger
      * rebuild produces). A custom $formatter ignores them — pass your own
      * flags to JsonFormatter/LogfmtFormatter/etc.
      *
-     * @throws \InvalidArgumentException If either stream is neither a resource nor an openable path.
+     * @throws \InvalidArgumentException If either stream is neither a writable resource nor an openable path.
      */
     public function __construct(
         ?Formatter $formatter = null,
@@ -813,24 +813,61 @@ final class Logger
      * a caller-managed resource is never closed, so it reports no path.
      *
      * @return array{0:resource,1:?string} [validated handle, path it was opened from or null]
-     * @throws \InvalidArgumentException If $stream is neither a resource nor an openable path.
+     * @throws \InvalidArgumentException If $stream is neither a writable resource nor an
+     *                                    openable path, or names a non-regular file (a
+     *                                    symlink, FIFO or device).
      */
     private static function requireStream(mixed $stream): array
     {
         if (\is_resource($stream)) {
+            // [L-030] A read-mode handle survives construction only to fail
+            // every write; house [M1] fail-fast refuses non-writable modes at
+            // assignment. An unreadable mode string fails closed.
+            $meta = @\stream_get_meta_data($stream);
+            $mode = \is_array($meta) ? (string) ($meta['mode'] ?? '') : '';
+            if ($mode === '' || \strpbrk($mode, 'waxc+') === false) {
+                throw new \InvalidArgumentException(Lang::t('logger.unwritable_stream'));
+            }
+
             return [$stream, null];
         }
         if (\is_string($stream) && $stream !== '') {
+            // [L-042] Path arm mirrors LogReader::openNoFollow: lstat (never
+            // stat) so a planted symlink is refused instead of appended
+            // through; the residual TOCTOU is the same disclosed gap as the
+            // read side (fopen has no O_NOFOLLOW). Stream URLs (php://...)
+            // have no url_stat, so a false lstat falls through to the plain
+            // open door below.
+            \clearstatcache(true, $stream);
+            $stat = @\lstat($stream);
+            if ($stat !== false && !self::isRegularMode((int) $stat['mode'])) {
+                throw new \InvalidArgumentException(Lang::t('logger.unwritable_path', ['path' => $stream]));
+            }
             // Path arm: append mode so a logger never truncates an existing
             // log. Each assignment opens its own handle; path-opened handles
             // are ours to rotate through (caller resources never are).
             $opened = @\fopen($stream, 'a');
             if (\is_resource($opened)) {
+                if ($stat !== false && !self::isRegularMode((int) (\fstat($opened)['mode'] ?? 0))) {
+                    \fclose($opened);
+
+                    throw new \InvalidArgumentException(Lang::t('logger.unwritable_path', ['path' => $stream]));
+                }
+
                 return [$opened, $stream];
             }
             throw new \InvalidArgumentException(Lang::t('logger.unopenable_stream', ['path' => $stream]));
         }
         throw new \InvalidArgumentException(Lang::t('logger.invalid_stream'));
+    }
+
+    /**
+     * File-type half of an lstat mode: regular files only, symlinks, FIFOs
+     * and devices refused (mirrors LogReader::openNoFollow, [L-042]).
+     */
+    private static function isRegularMode(int $mode): bool
+    {
+        return ($mode & 0o170000) === 0o100000;
     }
 
     /**

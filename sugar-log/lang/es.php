@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'log fatal: {message}',
     'logger.invalid_stream' => 'El flujo debe ser un recurso válido',
+    'logger.unwritable_stream' => 'El flujo no es escribible',
+    'logger.unwritable_path' => "La ruta del registro '{path}' no es un archivo regular",
     'psrbridge.not_string' => 'El nivel de registro debe ser una de las constantes PSR-3 LogLevel; se obtuvo {got}',
     'psrbridge.unknown_level' => 'Nivel de registro desconocido \'{level}\'; se esperaba una de las constantes PSR-3 LogLevel',
     'parts.unknown' => 'parte(s) de línea de registro desconocida(s): {parts}',

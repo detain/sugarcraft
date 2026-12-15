@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace SugarCraft\Log\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Log\Lang;
 use SugarCraft\Log\Level;
 use SugarCraft\Log\Logger;
+use SugarCraft\Log\Rotator;
 use SugarCraft\Log\Tests\Support\StderrNoticeCapture;
 
 /**
- * [M8/m15/N5/N7] Write-path honesty pins: a record that cannot land must be
- * announced, never silently lost, and the logger must survive the failure.
+ * [M8/m15/N5/N7/L-030/L-042] Write-path honesty pins: a record that cannot
+ * land must be announced, never silently lost, and the logger must survive
+ * the failure; unwritable assignments are refused up front (2026-12-15).
  */
 final class WritePathTest extends TestCase
 {
@@ -53,21 +56,120 @@ final class WritePathTest extends TestCase
         $this->assertStringContainsString('revived', (string) \file_get_contents($path2));
     }
 
-    public function testReadOnlyStreamIsRejectedQuietlyAndLossIsAnnounced(): void
+    public function testReadOnlyStreamIsRejectedAtConstruction(): void
     {
-        // [M8] fwrite() to a read-only handle returns false. Pre-fix the
-        // result was discarded and the record vanished silently; now the
-        // failure path runs (retry, then the STDERR notice) without any
-        // exception reaching the caller.
+        // [L-030] Premise flip (sugar-log-STEP-05): a read-mode handle once
+        // passed assignment and announced every record's failure per-write;
+        // construction now refuses it outright (house [M1] fail-fast). The
+        // destination file must stay untouched, proving no write was made.
         $path = $this->dir . '/readonly.log';
         \file_put_contents($path, 'untouched');
         $stream = \fopen($path, 'r');
-        $log = Logger::new(level: Level::Debug, reportTimestamp: false, stream: $stream);
 
-        $log->error('cannot-land');
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage(Lang::t('logger.unwritable_stream'));
 
-        \fclose($stream);
-        $this->assertSame('untouched', (string) \file_get_contents($path));
+            Logger::new(level: Level::Debug, reportTimestamp: false, stream: $stream);
+        } finally {
+            \fclose($stream);
+            $this->assertSame('untouched', (string) \file_get_contents($path));
+        }
+    }
+
+    public function testStreamUrlResourceIsRejectedAtConstruction(): void
+    {
+        // [L-030] php://stdin-style handles: the meta mode is the fopen
+        // spelling ('r'), so the door refuses them at assignment without
+        // ever reading STDIN.
+        $stdin = @\fopen('php://stdin', 'r');
+        $this->assertIsResource($stdin);
+
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage(Lang::t('logger.unwritable_stream'));
+
+            Logger::new(level: Level::Debug, reportTimestamp: false, stream: $stdin);
+        } finally {
+            \fclose($stdin);
+        }
+    }
+
+    public function testUnopenablePathIsRefusedAtConstruction(): void
+    {
+        // A path whose directory does not exist cannot be opened for
+        // append: the pre-existing unopenable_stream door refuses it.
+        $missing = $this->dir . '/missing/inner.log';
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(Lang::t('logger.unopenable_stream', ['path' => $missing]));
+
+        Logger::new(level: Level::Debug, reportTimestamp: false, stream: $missing);
+    }
+
+    public function testSymlinkPathIsRefusedAndTargetStaysUntouched(): void
+    {
+        // [L-042] Append-through a planted symlink must be refused at
+        // assignment, not deferred to per-record failure. The link and the
+        // target's bytes both survive the refusal.
+        $target = $this->dir . '/target.log';
+        $link = $this->dir . '/link.log';
+        \file_put_contents($target, 'keep-me');
+        \symlink($target, $link);
+
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage(Lang::t('logger.unwritable_path', ['path' => $link]));
+
+            Logger::new(level: Level::Debug, reportTimestamp: false, stream: $link);
+        } finally {
+            $this->assertSame('keep-me', (string) \file_get_contents($target));
+            $this->assertTrue(\is_link($link));
+        }
+    }
+
+    public function testExistingRegularPathStillAppends(): void
+    {
+        // Anti-over-rejection: the documented append-to-path behaviour still
+        // lands on an existing regular file.
+        $path = $this->dir . '/append.log';
+        \file_put_contents($path, 'before|');
+
+        $log = Logger::new(level: Level::Debug, reportTimestamp: false, stream: $path);
+        $log->info('after');
+        $log->flush();
+
+        $content = (string) \file_get_contents($path);
+        $this->assertStringStartsWith('before|', $content);
+        $this->assertStringContainsString('after', $content);
+    }
+
+    public function testRotatorKeepZeroRefusesSymlinkAndStillTruncatesRegular(): void
+    {
+        // [L-042] The in-place truncate honours the same shape rule: a
+        // regular file still truncates; a planted symlink is refused and
+        // the target's bytes stay untouched.
+        $regular = $this->dir . '/truncate.log';
+        \file_put_contents($regular, 'rotate-me');
+
+        Rotator::new(1, 0)->rotate($regular);
+
+        $this->assertSame('', (string) \file_get_contents($regular));
+
+        $target = $this->dir . '/rotate-target.log';
+        $link = $this->dir . '/rotate-link.log';
+        \file_put_contents($target, 'keep-me');
+        \symlink($target, $link);
+
+        try {
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage(Lang::t('rotator.rotate_failed', ['path' => $link]));
+
+            Rotator::new(1, 0)->rotate($link);
+        } finally {
+            $this->assertSame('keep-me', (string) \file_get_contents($target));
+            $this->assertTrue(\is_link($link));
+        }
     }
 
     public function testRoutingThresholdFallsBackToErrorWhenNulled(): void
@@ -97,20 +199,21 @@ final class WritePathTest extends TestCase
         $this->assertStringContainsString('loud-error', $errContent);
     }
 
-    public function testWriteFailureAnnouncesSanitizedSingleLineOnRealStderr(): void
+    public function testDeadStreamWriteFailureAnnouncesSanitizedSingleLineOnRealStderr(): void
     {
         // [TEST-SL-01] The notice bytes themselves were never asserted: every
         // failure test here checked the destination, not the announcement.
         // Deleting the fwrite at Logger.php:273 kept the suite green. A child
         // process pin closes that hole: one line, exact prefix, payload
-        // excerpt carried, control bytes swept.
+        // excerpt carried, control bytes swept. The failure source is a
+        // closed handle: since sugar-log-STEP-05 a read-mode handle would
+        // already have been refused at construction.
         $result = StderrNoticeCapture::run(<<<'PHP'
-            $path = sys_get_temp_dir() . '/sugar-log-notice-ro-' . getmypid() . '.log';
-            file_put_contents($path, 'untouched');
-            $stream = fopen($path, 'r');
+            $path = sys_get_temp_dir() . '/sugar-log-notice-dead-' . getmypid() . '.log';
+            $stream = fopen($path, 'w');
             $logger = SugarCraft\Log\Logger::new(level: SugarCraft\Log\Level::Debug, reportTimestamp: false, stream: $stream);
-            $logger->error('cannot-land-probe');
             fclose($stream);
+            $logger->error('cannot-land-probe');
             unlink($path);
             PHP);
 

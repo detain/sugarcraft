@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'фатальный лог: {message}',
     'logger.invalid_stream' => 'Поток должен быть допустимым ресурсом',
+    'logger.unwritable_stream' => 'Поток недоступен для записи',
+    'logger.unwritable_path' => "Путь к журналу '{path}' не является обычным файлом",
     'psrbridge.not_string' => 'Уровень журнала должен быть одной из констант PSR-3 LogLevel; получено {got}',
     'psrbridge.unknown_level' => 'Неизвестный уровень журнала \'{level}\'; ожидалась одна из констант PSR-3 LogLevel',
     'parts.unknown' => 'неизвестные части строки журнала: {parts}',

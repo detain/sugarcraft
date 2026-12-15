@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'fatální log: {message}',
     'logger.invalid_stream' => 'stream musí být platný zdroj',
+    'logger.unwritable_stream' => 'stream není zapisovatelný',
+    'logger.unwritable_path' => "cesta k protokolu '{path}' není běžný soubor",
     'psrbridge.not_string' => 'Úroveň protokolu musí být jedna z konstant PSR-3 LogLevel; zadáno {got}',
     'psrbridge.unknown_level' => 'Neznámá úroveň protokolu \'{level}\'; očekávána jedna z konstant PSR-3 LogLevel',
     'parts.unknown' => 'neznámé části řádku protokolu: {parts}',

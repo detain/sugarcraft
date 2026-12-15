@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => '致命日志：{message}',
     'logger.invalid_stream' => '流必须是有效的资源',
+    'logger.unwritable_stream' => '流不可写',
+    'logger.unwritable_path' => "日志路径 '{path}' 不是常规文件",
     'psrbridge.not_string' => '日志级别必须是 PSR-3 LogLevel 常量之一；收到 {got}',
     'psrbridge.unknown_level' => '未知日志级别 \'{level}\'；期望 PSR-3 LogLevel 常量之一',
     'parts.unknown' => '未知的日志行部件：{parts}',

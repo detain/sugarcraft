@@ -94,6 +94,9 @@ final class Rotator
      * nothing to keep. Failures to move a generation that does exist throw
      * RuntimeException; the Logger turns that into a stderr notice and
      * keeps writing rather than escalating an I/O problem into a crash.
+     * When keep is zero the in-place truncate refuses paths that are not
+     * regular files (planted symlinks included) with a RuntimeException —
+     * the same fail-fast shape rule as the Logger write path (2026-12-15).
      */
     public function rotate(string $path): void
     {
@@ -104,9 +107,26 @@ final class Rotator
         }
 
         if ($this->keep === 0) {
+            // [L-042] Truncate follows the write-path discipline: lstat first,
+            // refuse anything not a regular file so a planted symlink is
+            // never truncated through. The fopen can still race a swap (no
+            // O_NOFOLLOW); the handle fstat recheck closes most of it, the
+            // same disclosed residual as the read side.
+            \clearstatcache(true, $path);
+            $stat = @\lstat($path);
+            if ($stat === false || !self::isRegularMode((int) $stat['mode'])) {
+                throw new \RuntimeException(Lang::t('rotator.rotate_failed', ['path' => $path]));
+            }
+
             $handle = @\fopen($path, 'r+b');
 
             if ($handle === false) {
+                throw new \RuntimeException(Lang::t('rotator.rotate_failed', ['path' => $path]));
+            }
+
+            if (((int) (\fstat($handle)['mode'] ?? 0) & 0o170000) !== 0o100000) {
+                \fclose($handle);
+
                 throw new \RuntimeException(Lang::t('rotator.rotate_failed', ['path' => $path]));
             }
 
@@ -140,5 +160,14 @@ final class Rotator
         if (!@\rename($path, self::generationPath($path, 1))) {
             throw new \RuntimeException(Lang::t('rotator.rotate_failed', ['path' => $path]));
         }
+    }
+
+    /**
+     * Shared shape rule with Logger's write path: only plain regular files may
+     * be truncated in place (LogReader::openNoFollow precedent, 2026-12-15).
+     */
+    private static function isRegularMode(int $mode): bool
+    {
+        return ($mode & 0o170000) === 0o100000;
     }
 }

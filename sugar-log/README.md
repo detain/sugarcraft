@@ -410,7 +410,9 @@ records optionally split). Under a web SAPI (php-fpm)
 those constants are not defined at all: every STDIO touch resolves lazily to
 `php://stdout` / `php://stderr` (never `php://output` — output buffering would
 capture the notice channel) and degrades to silence when the stream cannot be
-opened, rather than crashing on an undefined constant. Either knob also accepts a file path string, which is opened append-mode on assignment (each assignment opens its own handle); an unopenable path throws with the path named. Two knobs change where
+opened, rather than crashing on an undefined constant. Either knob also accepts a file path string, which is opened append-mode on assignment (each assignment opens its own handle); an unopenable path throws with the path named, and a path that already exists
+but is not a regular file (a symlink, FIFO or device) is refused rather than
+written through. Two knobs change where
 records go:
 
 ```php
@@ -438,7 +440,7 @@ $one = $log->withErrorStream(null);                                // back to a 
 Routing is decided per record when it is emitted; `Fatal` still throws
 `RuntimeException` after writing. Constructor and `withOutput()`/
 `withErrorStream()` reject streams that are
-neither resources nor openable paths with an `InvalidArgumentException`. A record that cannot be written
+neither writable resources nor openable paths with an `InvalidArgumentException`. A record that cannot be written
 (closed or unwritable handle) never throws: it is retried once after a flush
 and the loss is announced as a sanitized `[sugar-log] log write failed:`
 notice on STDERR — including a sanitized single-line copy of the dropped
@@ -447,6 +449,14 @@ readable, so a secret carried in a record's message surfaces on STDERR when
 its intended destination fails). File streams are buffered by PHP — call
 `$log->flush()` before hard-exit paths (SIGKILL, `posix_kill`, `exit()` under
 a fatal framework) so nothing still in the buffer is lost.
+
+Write-side contract (2026-12-15, sugar-log-STEP-05): a resource must be opened
+writable at assignment (read-mode handles are refused with an
+`InvalidArgumentException`), a path string must be absent or a regular file —
+symlinks and other non-regular objects are refused rather than written
+through, with the same disclosed residual TOCTOU as the read side
+(`LogReader::openNoFollow`); a `Rotator` with `keep=0` refuses non-regular
+paths instead of truncating through a planted symlink.
 
 ## Rotation
 

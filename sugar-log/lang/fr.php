@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'journal fatal : {message}',
     'logger.invalid_stream' => 'Le flux doit être une ressource valide',
+    'logger.unwritable_stream' => 'Le flux doit être inscriptible',
+    'logger.unwritable_path' => "Le chemin de journal '{path}' n'est pas un fichier régulier",
     'psrbridge.not_string' => 'Le niveau de journalisation doit être l\'une des constantes PSR-3 LogLevel ; obtenu {got}',
     'psrbridge.unknown_level' => 'Niveau de journalisation inconnu \'{level}\' ; attendu : une des constantes PSR-3 LogLevel',
     'parts.unknown' => 'partie(s) de ligne de journal inconnue(s) : {parts}',

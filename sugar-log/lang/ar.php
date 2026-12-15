@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'logger.fatal' => 'سجل致命的: {message}',
     'logger.invalid_stream' => 'يجب أن يكون التدفق موردًا صالحًا',
+    'logger.unwritable_stream' => 'التدفق غير قابل للكتابة',
+    'logger.unwritable_path' => "مسار السجل '{path}' ليس ملفًا عاديًا",
     'psrbridge.not_string' => 'يجب أن تكون درجة السجل إحدى ثوابت PSR-3 LogLevel؛ المستلم {got}',
     'psrbridge.unknown_level' => 'درجة سجل غير معروفة \'{level}\'; المتوقع إحدى ثوابت PSR-3 LogLevel',
     'parts.unknown' => 'جزء (أجزاء) غير معروف من سطر السجل: {parts}',
