@@ -222,7 +222,7 @@ final class FontEmbedLineHighlightTest extends TestCase
 
     public function testHighlightRectPositionAlignedWithLines(): void
     {
-        // candy-codeshot-061 (cs-31) vacuous cure: the old leg admitted it
+        // vacuous cure: the old leg admitted it
         // "can't easily test exact coordinates" and re-asserted the fill —
         // already proven above — while the coordinates are perfectly
         // parseable. Pinned geometry for line 2 (index 1) on the dark theme
@@ -254,7 +254,7 @@ final class FontEmbedLineHighlightTest extends TestCase
 
     public function testWithHighlightRejectsNonHexColourAtTheTrustBoundary(): void
     {
-        // candy-codeshot-067 (cs-32): the bin refuses junk, but withHighlight
+        // the bin refuses junk, but withHighlight
         // is public API and a library caller skips the bin. The old promise
         // ("CSS colour string") let `banana` escape into the fill and paint
         // nothing; the setter now answers with a typed refusal.

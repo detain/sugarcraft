@@ -25,7 +25,7 @@ use SugarCraft\AnsiParser\Parser\Parser;
  *
  * Internally delegates to sugar-ansi-parser's {@see Parser} state machine.
  *
- * No single upstream class is mirrored (candy-codeshot-059): freeze pipes
+ * No single upstream class is mirrored: freeze pipes
  * pre-styled bytes through glamour, the state machine below is sugar-ansi-
  * parser's port of charmbracelet/x/ansi, and this Segment model — one styled
  * run per element — is this library's own paint-side shape.
@@ -41,7 +41,7 @@ final class AnsiParser
     ];
 
     /**
-     * The six xterm cube intensities (cs-24, -043). A class constant, not a
+     * The six xterm cube intensities (, ). A class constant, not a
      * per-call local: the 6..231 color band is a hot path and the table is
      * pure data.
      *
@@ -53,7 +53,7 @@ final class AnsiParser
      * Parse one line of ANSI text into a list of styled segments.
      *
      * Adjacent runs that end up carrying the *same* style merge into one
-     * segment (cs-25, -047): a sender that re-emits an unchanged color —
+     * segment (, ): a sender that re-emits an unchanged color —
      * `SGR 32` after `SGR 32`, or any no-op parameter in between — used to
      * inflate the markup 5-15x with per-token repaint elements that paint
      * exactly what one element paints. The merge is style-exact (fg, bg,
@@ -110,7 +110,7 @@ final class AnsiParser
         // The door is the line-level normalize above: once mb_check_encoding
         // passes (or mb_convert_encoding has substituted), every rune in the
         // line is well-formed, so the parser's per-rune re-validation is pure
-        // duplicate work — cs-24 (-039) turns it off. U+FFFD tail behavior is
+        // duplicate work — turns it off. U+FFFD tail behavior is
         // unchanged: the normalize above already owns it.
         if (!mb_check_encoding($line, 'UTF-8')) {
             $line = mb_convert_encoding($line, 'UTF-8', 'UTF-8');
@@ -137,7 +137,7 @@ final class AnsiParser
      *
      * The contract is the table itself: indices 0..255, nothing else. An
      * out-of-table index is a CALLER ERROR, not a lookup to be guessed at
-     * (cs-23, -032): silently clamping or falling back used to let a
+     * (, ): silently clamping or falling back used to let a
      * renderer-killing `#2b02b02b0` out of a public API, and `-1` a
      * historic white. Dispatch resolves the other half of the same
      * decision (SgrStateHandler::flatColour ignores out-of-range params

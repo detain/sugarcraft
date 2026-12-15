@@ -47,7 +47,7 @@ final class SvgRenderer
 
     /**
      * Hard ceiling on output pixels (~40M), mirroring
-     * PngRenderer::MAX_PNG_PIXELS. The engines' asymmetry WAS the -011
+     * PngRenderer::MAX_PNG_PIXELS. The engines' asymmetry WAS the
      * attack surface: the 5 MB single-line repro happily emitted a
      * `width="42000048"` non-renderable document while PNG refused.
      */
@@ -57,7 +57,7 @@ final class SvgRenderer
      * The bytes {@see xmlEscape()} provably leaves untouched: TAB/LF/CR,
      * printable ASCII except the five characters htmlspecialchars()
      * rewrites under ENT_XML1|ENT_QUOTES (" & < > '), and nothing above
-     * 0x7E. A string wholly built from these takes the -046 fast path —
+     * 0x7E. A string wholly built from these takes the fast path —
      * the sweep below is what would run on it, and every stage of that
      * sweep is identity on these bytes (DEL and the C1 pair need >= 0x7F,
      * the /u class needs >= 0x80, the noncharacter band lives above
@@ -164,7 +164,7 @@ final class SvgRenderer
      *                       {@see Theme::$highlight} band, falling back to
      *                       #fffbe6 on themes that carry no band color.
      *                       CSS names were the old documented promise and the
-     *                       silent-failure door (candy-codeshot-067): any
+     * silent-failure door: any
      *                       non-hex string escaped into the fill and painted
      *                       nothing. The contract is hex-only now.
      *
@@ -180,7 +180,7 @@ final class SvgRenderer
             throw new \InvalidArgumentException("Highlight end must be >= start, got {$end} < {$start}");
         }
         // Trust boundary, not decoration: the bin refuses junk at parse time
-        // (candy-codeshot-067), but the renderer is public API — a library
+        //, but the renderer is public API — a library
         // caller may bypass it, and an escaped no-color stripe is exactly
         // the silent failure the finding named.
         if ($color !== null && preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $color) !== 1) {
@@ -228,7 +228,7 @@ final class SvgRenderer
                 chrome: $this->windowStyle !== WindowStyle::None,
             );
 
-        // cs-08 (-011): refuse oversized geometry BEFORE the per-line loop
+        // refuse oversized geometry BEFORE the per-line loop
         // spends CPU on it — the 5 MB single-line repro used to emit a
         // `width="42000048"` document that no downstream renderer can paint
         // (bin turns this into exit 2 via its render catch). The ceiling is
@@ -262,7 +262,7 @@ final class SvgRenderer
                  . '  </filter>' . "\n";
         }
         if ($this->fontPath !== null) {
-            // candy-codeshot-048: the stat ceiling alone is a race and a lie.
+            // the stat ceiling alone is a race and a lie.
             // A path that statted small can be swapped for a bigger file before
             // the read, and under --unsafe-paths a device reports a usable stat
             // while streaming forever (/dev/zero stats 0 bytes and would make an
@@ -349,7 +349,7 @@ final class SvgRenderer
               . 'fill="' . self::xmlEscape($this->theme->foreground) . '"'
               . $ligatureAttr . ' xml:space="preserve">' . "\n";
 
-        // cs-25 (-045): loop-invariants hoisted. The highlight band range,
+        // loop-invariants hoisted. The highlight band range,
         // its resolved color and the escape of it, the gutter pad width
         // (which carries the strlen((string)count($lines)) walk), and the
         // escaped line-number fill are fixed for the whole document — the
@@ -539,7 +539,7 @@ final class SvgRenderer
 
     private static function xmlEscape(string $s): string
     {
-        // -046 fast path: wholly-safe bytes are identity under the sweep
+        //  fast path: wholly-safe bytes are identity under the sweep
         // below (see XML_ESCAPE_SAFE), so skip five engine calls for the
         // overwhelmingly common case — theme hex colors, plain ASCII code.
         if (strspn($s, self::XML_ESCAPE_SAFE) === strlen($s)) {
@@ -551,11 +551,11 @@ final class SvgRenderer
         // their two-byte UTF-8 form (U+0080-U+009F) are dropped, not emitted,
         // not numericised: this is the contract sugar-core's
         // Sanitize::untrusted() specifies, and a numeric reference would be
-        // a character XML still cannot encode (-006).
+        // a character XML still cannot encode.
         $s = preg_replace('/[\x7f]|\xC2[\x80-\x9F]/', '', $s) ?? '';
 
         // htmlspecialchars() silently returns '' for non-empty invalid UTF-8
-        // — the whole string misrepresented as empty (-050). Convert
+        // — the whole string misrepresented as empty. Convert
         // lossily-but-honestly first (the M12 rule the segment channel in
         // AnsiParser already applies), which also makes the /u pass below
         // safe: preg with /u fails outright on malformed subjects.
@@ -566,7 +566,7 @@ final class SvgRenderer
         // XML 1.0 forbids the C0 scalars outright — a lone \x00 makes the
         // whole document unparseable — and libxml additionally rejects the
         // U+FDD0-U+FDEF noncharacters and U+FFFE/FFFF even when the UTF-8 is
-        // well-formed (-015 killed one-shot renders). Tab, LF and CR stay
+        // well-formed (killed one-shot renders). Tab, LF and CR stay
         // legal and pass through untouched. Policy: drop (no valid XML
         // encoding exists for these).
         $s = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{80}-\x{9F}\x{FDD0}-\x{FDEF}\x{FFFE}\x{FFFF}]/u', '', $s) ?? '';

@@ -145,7 +145,7 @@ final class LangParityTest extends TestCase
      */
     public function testExitTwoCauseListIsCompleteInEveryLocale(string $locale): void
     {
-        // candy-codeshot-020 (cs-15): every non-English locale shipped the
+        // every non-English locale shipped the
         // exit-2 explanation truncated to three causes plus a literal "...",
         // hiding exactly the actionable cases (missing value, bad number,
         // missing ext-gd, PNG-to-terminal) behind an ellipsis. English is

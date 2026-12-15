@@ -104,7 +104,7 @@ final class SgrStateTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // cs-06 ECMA-48 default parameters: the bare SGR forms must reset.
+    // ECMA-48 default parameters: the bare SGR forms must reset.
     // Pre-cure, NO test could fail this — bold+red stuck to end of document
     // on 'ESC[m' (the form `tput sgr0` actually ships).
     // -------------------------------------------------------------------------

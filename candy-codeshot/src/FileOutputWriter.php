@@ -9,7 +9,7 @@ namespace SugarCraft\CodeShot;
  * arrive. Standalone helper — the renderers return complete bytes and
  * never write through this class themselves.
  *
- * Honesty about durability (candy-codeshot-051): constructing this writer
+ * Honesty about durability: constructing this writer
  * opens the target with mode 'w', which TRUNCATES an existing file
  * immediately — before a single {@see write()} call happens. A failure in
  * the middle of streaming therefore leaves a partial file on disk where the
@@ -32,7 +32,7 @@ final class FileOutputWriter implements OutputWriter
     public function __construct(string $path)
     {
         $this->path = $path;
-        // E739: fopen() reports an unopenable path with an E_WARNING *before* it returns
+        // fopen() reports an unopenable path with an E_WARNING *before* it returns
         // false, so the refusal below used to arrive after the noise — under this library's
         // failOnWarning gate that made the honest door look like a defect, and in a log
         // pipeline it put a PHP warning ahead of the message that explains it. The shapes a
@@ -57,7 +57,7 @@ final class FileOutputWriter implements OutputWriter
     {
         $directory = dirname($path);
 
-        // candy-codeshot-051: fopen('w') follows symlinks, and every check
+        // fopen('w') follows symlinks, and every check
         // below follows the link too — a path that IS a symlink would pass
         // all of them while truncating whatever it points at, anywhere the
         // process can write. The output directory being writable is no
@@ -136,7 +136,7 @@ final class FileOutputWriter implements OutputWriter
     public function close(): void
     {
         if ($this->fp !== null) {
-            // candy-codeshot-051: fclose() returns false when the final flush
+            // fclose() returns false when the final flush
             // fails (disk full, mounted read-only mid-stream, hung device) —
             // silently nulling the handle reported a completed file that was
             // truncated on disk. Detach first so neither close() nor the

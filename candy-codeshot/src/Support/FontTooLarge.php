@@ -7,7 +7,7 @@ namespace SugarCraft\CodeShot\Support;
 /**
  * A font file too large to base64-embed into the SVG.
  *
- * The actionable sibling of {@see OutputTooLarge} (candy-codeshot-021): the
+ * The actionable sibling of {@see OutputTooLarge}: the
  * engine refuses the embed before any memory is spent, and the CLI turns
  * the typed fields into a localized refusal instead of the raw English
  * engine line.

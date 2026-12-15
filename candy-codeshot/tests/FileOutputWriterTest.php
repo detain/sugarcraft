@@ -84,9 +84,9 @@ final class FileOutputWriterTest extends TestCase
         new FileOutputWriter('/nonexistent/path/that/cannot/be/created/file.txt');
     }
 
-    public function testE739MissingDirectoryDoorThrowsWithoutADiagnostic(): void
+    public function testAMissingDirectoryDoorThrowsWithoutADiagnostic(): void
     {
-        // E739: fopen() used to emit "Failed to open stream" as an E_WARNING on the way to
+        // fopen() used to emit "Failed to open stream" as an E_WARNING on the way to
         // returning false, so the refusal arrived after the noise (and red under this
         // library's failOnWarning gate). The door is now a throw with the path named, and
         // nothing at all reaches the error handler.
@@ -100,7 +100,7 @@ final class FileOutputWriterTest extends TestCase
         $this->assertStringContainsString('directory does not exist', $thrown->getMessage());
     }
 
-    public function testE739DirectoryPathDoorThrowsWithoutADiagnostic(): void
+    public function testADirectoryPathDoorThrowsWithoutADiagnostic(): void
     {
         // A directory is a path the class used to warn about ("Is a directory") before it
         // refused; now it is refused by inspection.
@@ -112,7 +112,7 @@ final class FileOutputWriterTest extends TestCase
         $this->assertStringContainsString('path is a directory', $thrown->getMessage());
     }
 
-    public function testE739UnwritableExistingFileDoorThrowsWithoutADiagnostic(): void
+    public function testAnUnwritableExistingFileDoorThrowsWithoutADiagnostic(): void
     {
         // Skipped where the filesystem hands writes to anybody (a root run ignores the
         // mode bits, so fopen would genuinely succeed and there is nothing to pin).
@@ -135,7 +135,7 @@ final class FileOutputWriterTest extends TestCase
         $this->assertStringContainsString('file is not writable', $thrown->getMessage());
     }
 
-    public function testE739WritablePathStillOpensThroughThePreChecks(): void
+    public function testAWritablePathStillOpensThroughThePreChecks(): void
     {
         // Positive polarity for the door: every guard above must stay inert on a path a
         // write-open can serve.
@@ -238,7 +238,7 @@ final class FileOutputWriterTest extends TestCase
 
     public function testRefusesToWriteThroughASymbolicLink(): void
     {
-        // candy-codeshot-051 (cs-27): every pre-check followed the link, so a
+        // every pre-check followed the link, so a
         // symlinked target passed them all while fopen('w') truncated whatever
         // the link pointed at — a victim the writable-directory check was
         // never positioned to protect. The refusal must land BEFORE anything
@@ -297,7 +297,7 @@ final class FileOutputWriterTest extends TestCase
 
     public function testShortWriteRaisesWhenTheKernelTruncatesTheChunk(): void
     {
-        // candy-codeshot-051 (cs-27) staged for real: RLIMIT_FSIZE makes fwrite
+        // staged for real: RLIMIT_FSIZE makes fwrite
         // return fewer bytes than the chunk, the exact short-write the writer
         // documents. Process-local limit, so it runs in a child (the census
         // scanner's scope is the root package; lib tests are exempt).
@@ -333,7 +333,7 @@ final class FileOutputWriterTest extends TestCase
 
         $this->assertSame(7, $exit, "child must report the short write, got exit {$exit} (stdout: {$stdout}, stderr: {$stderr})");
         $this->assertMatchesRegularExpression('/short write/', $stdout);
-        // The disclosed half-truth of -051: the file keeps the partial payload.
+        // The disclosed half-truth of : the file keeps the partial payload.
         $this->assertStringStartsWith('01234567', (string) @file_get_contents($path));
         @unlink($path);
     }

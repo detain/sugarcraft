@@ -8,11 +8,11 @@ use DOMDocument;
 use PHPUnit\Framework\Assert;
 
 /**
- * Well-formedness oracle for rendered SVG (cs-03, -004 family).
+ * Well-formedness oracle for rendered SVG (, family).
  *
  * The fleet's escape assertions were substring-only, so a document that
  * could never parse stayed green as long as the pinned literal happened
- * to sit somewhere inside it — one U+FFFE killed the whole render (-015)
+ * to sit somewhere inside it — one U+FFFE killed the whole render
  * and every string pin passed. This helper turns every libxml complaint
  * into a test failure: the suite's contract is "this parses", not
  * "this contains".
@@ -67,7 +67,7 @@ final class SvgOracle
     }
 
     /**
-     * The golden byte-scan of cs-04's contract: the swept bytes must never
+     * The golden byte-scan of 's contract: the swept bytes must never
      * survive into a document, whatever entered the input. Covers DEL, the
      * C1 controls in their two-byte UTF-8 form, U+FFFE/FFFF and the
      * U+FDD0-U+FDEF noncharacters — each the byte pattern its channel

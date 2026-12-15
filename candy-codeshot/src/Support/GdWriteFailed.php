@@ -7,7 +7,7 @@ namespace SugarCraft\CodeShot\Support;
 /**
  * imagepng() refused to emit bytes.
  *
- * The write-side sibling of {@see GdImageCreateFailed} (candy-codeshot-030):
+ * The write-side sibling of {@see GdImageCreateFailed}:
  * the English message is kept verbatim for library callers, while the CLI
  * turns this type into a localized refusal rather than the raw engine line.
  */

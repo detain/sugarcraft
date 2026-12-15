@@ -75,7 +75,7 @@ final class CliTest extends TestCase
 
     public function testGermanLocaleReachesTheUsageLine(): void
     {
-        // cs-22 positive pin for the locale-selection wiring. runCli pins
+        // positive pin for the locale-selection wiring. runCli pins
         // LANG/LC_ALL to C for every other leg, so these German words can
         // only arrive through the bin's own T::setLocale(T::detect()) call —
         // deleting that line leaves the whole set falling back to 'en' and
@@ -331,7 +331,7 @@ final class CliTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // cs-02 jail suite: the confinement gate used to splice the raw,
+    // jail suite: the confinement gate used to splice the raw,
     // unnormalised remainder back onto the ancestor-walk realpath, so lexical
     // '..' segments survived inside a string that LITERALLY started with the
     // CWD (missing-component traversal) and a DANGLING symlink was invisible
@@ -624,7 +624,7 @@ final class CliTest extends TestCase
 
     public function testNonHexHighlightColourIsRefusedNotPaintedBlank(): void
     {
-        // candy-codeshot-067 (cs-32): the third slot used to accept any
+        // the third slot used to accept any
         // token — `3:7:banana.svg` landed XML-escaped in the fill and painted
         // NOTHING, a silent failure with zero diagnostics. The hex family is
         // the contract; everything else answers with the bad-highlight line.
@@ -637,7 +637,7 @@ final class CliTest extends TestCase
 
     public function testSaturatingHighlightNumbersAreRefused(): void
     {
-        // -067: 18-digit endpoints saturated to PHP_INT_MAX and passed
+        // 18-digit endpoints saturated to PHP_INT_MAX and passed
         // end >= start by accident. Ten or more digits are now a parse-time
         // refusal, so the int cast never sees them.
         $result = $this->runCli(['--no-window', '--no-shadow', '--highlight', '1:99999999999999999999'], "x\n");
@@ -761,7 +761,7 @@ final class CliTest extends TestCase
     {
         // The mid-render engine catch interpolates the confined font path
         // verbatim, and a Linux filename may carry ESC bytes. Since
-        // candy-codeshot-021 (cs-16) every stderr row here rides Lang::t,
+        // every stderr row here rides Lang::t,
         // whose interpolation choke sweeps each parameter — but the sweep
         // must still be proven live on this lane: we plant an over-cap TTF
         // (real 4-byte magic so it clears the signature door, then a sparse
@@ -784,7 +784,7 @@ final class CliTest extends TestCase
             );
 
             $this->assertSame(2, $r['exitCode'], $r['stderr']);
-            // cs-16: the font leg now answers with its own catalogued refusal.
+            // the font leg now answers with its own catalogued refusal.
             $this->assertStringContainsString('font file too large to embed', $r['stderr']);
             // The refusal reason survives, only its CSI bytes are swept.
             $this->assertStringContainsString('too large', $r['stderr']);
@@ -796,7 +796,7 @@ final class CliTest extends TestCase
 
     public function testGermanLocaleLocalizesThePixelCeilingRefusal(): void
     {
-        // candy-codeshot-021 (cs-16): the actionable engine conditions ride
+        // the actionable engine conditions ride
         // the catalog, so a German user's pixel-cap refusal is German — the
         // old lane sprayed English at every neighbour of a translated run.
         // Same ~45M px repro the English ceiling leg uses.
@@ -811,7 +811,7 @@ final class CliTest extends TestCase
 
     public function testRenderFailureLaneIsFullyCataloguedInBinSource(): void
     {
-        // Structural pin (cs-31 roster genre): the render-failure catch must
+        // Structural pin (roster genre): the render-failure catch must
         // reach the user only through catalog keys — the raw literal prefix
         // that bypassed the catalog is gone, and all three lanes (typed
         // ceilings + generic catch) name keys the en catalog carries.
@@ -825,7 +825,7 @@ final class CliTest extends TestCase
 
     public function testReadFailureNamesItsSubject(): void
     {
-        // candy-codeshot-095 (cs-34): the read-failure row used to be the one
+        // the read-failure row used to be the one
         // refusal that never said what it failed on. A file leg must quote
         // the offending path; the stdin leg keeps its own distinct message.
         if (function_exists('posix_geteuid') && (int) posix_geteuid() === 0) {
@@ -850,7 +850,7 @@ final class CliTest extends TestCase
 
     public function testBareSgrResetSurvivesTheCliCapturePath(): void
     {
-        // cs-06 CLI arm — the P2 repro driven through the real bin: `tput
+        // CLI arm — the P2 repro driven through the real bin: `tput
         // sgr0` ships the bare 'ESC[m' form, and pre-cure bold+red stuck to
         // the end of the captured document.
         $result = $this->runCli(['--no-window', '--no-shadow'], "\x1b[1;31mRED\x1b[mPLAIN\n");
@@ -862,7 +862,7 @@ final class CliTest extends TestCase
 
     public function testOversizedInputFileIsRefusedAtTheCeiling(): void
     {
-        // cs-08 (-011): the read legs slurped unlimited bytes. Sparse-truncate
+        // the read legs slurped unlimited bytes. Sparse-truncate
         // a file to cap+1 bytes: the bin reads at most cap+1 and refuses —
         // bounded read, bounded time, exit 2 with the catalogued message.
         $dir  = $this->makeTempDir();
@@ -884,7 +884,7 @@ final class CliTest extends TestCase
 
     public function testGeometryCeilingSurfacesAsExitTwoThroughTheBin(): void
     {
-        // cs-08: SvgRenderer's 40 Mpx refusal must ride the bin's existing
+        // SvgRenderer's 40 Mpx refusal must ride the bin's existing
         // render-catch to a diagnostic exit 2, not an uncaught fatal.
         // 80k cols x the bare 1-line frame (67 px tall without window or
         // shadow margins) is ~45M px — over the 40M ceiling.
@@ -895,7 +895,7 @@ final class CliTest extends TestCase
     }
 
     /**
-     * cs-29 (-056): `--` ends option parsing; tokens after it are operands.
+     * `--` ends option parsing; tokens after it are operands.
      */
     public function testDoubleDashEndsOptionParsing(): void
     {
@@ -949,7 +949,7 @@ final class CliTest extends TestCase
     }
 
     /**
-     * cs-29 (-065): window-style folds case and underscores like --theme.
+     * window-style folds case and underscores like --theme.
      */
     public function testWindowStyleFoldsToThemeParity(): void
     {
@@ -970,7 +970,7 @@ final class CliTest extends TestCase
 
     public function testVsCodeThemeFileIsAcceptedByTheThemeFlag(): void
     {
-        // cs-19 (G2, -027): the whole user value of the file route — a
+        // the whole user value of the file route — a
         // real VS Code theme JSON rides --theme end to end.
         $dir = $this->makeTempDir();
         try {
@@ -992,7 +992,7 @@ final class CliTest extends TestCase
     public function testFlatPaletteThemeFileIsAcceptedByTheThemeFlag(): void
     {
         // The sibling sniff arm: no colors/tokenColors keys → the flat
-        // palette loader door, the post-cs-18 house schema.
+        // palette loader door, the post-house schema.
         $dir = $this->makeTempDir();
         try {
             file_put_contents($dir . '/in.txt', "x\n");
@@ -1037,7 +1037,7 @@ final class CliTest extends TestCase
 
     public function testThemeFileOutsideCwdIsRefusedByConfinement(): void
     {
-        // The cs-02 gate rides the new lane, never bypassed: the file may
+        // The gate rides the new lane, never bypassed: the file may
         // exist and be perfectly valid JSON — outside the CWD it is still
         // refused with the same message every other path gets.
         $dir     = $this->makeTempDir();
@@ -1063,7 +1063,7 @@ final class CliTest extends TestCase
         $result = $this->runCli(['--theme', 'monokai'], "x\n");
         $this->assertSame(2, $result['exitCode']);
         $this->assertStringContainsString("unknown theme 'monokai'", $result['stderr']);
-        // candy-codeshot-031: the known list now names the JSON theme file as
+        // the known list now names the JSON theme file as
         // an option, so the file-lane tell is its refusal verb, not "theme
         // file" — a name-shaped typo never reaches "could not be read".
         $this->assertStringNotContainsString('could not be read', $result['stderr']);

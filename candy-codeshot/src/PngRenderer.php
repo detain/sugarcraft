@@ -64,7 +64,7 @@ final class PngRenderer
     public const MAX_BORDER_RADIUS = 256;
 
     /**
-     * Hard ceiling on output pixels (~40M) to bound GD memory. With the cs-10
+     * Hard ceiling on output pixels (~40M) to bound GD memory. With the
      * in-place shadow fill the render allocates ONE canvas at this size
      * (peak ~= 4 bytes/pixel); the pre-cure second full-canvas blit buffer
      * doubled it silently.
@@ -181,7 +181,7 @@ final class PngRenderer
         $bgColor    = $this->allocateColor($img, $this->theme->background);
         $borderColor = $this->theme->border ? $this->allocateColor($img, $this->theme->border) : null;
 
-        // Draw shadow if enabled. cs-10: this used to render into a SECOND
+        // Draw shadow if enabled. this used to render into a SECOND
         // full-canvas truecolor buffer ($totalW x $totalH) and imagecopy it
         // back — doubling peak GD memory to blit one opaque rectangle. With
         // alpha blending off (set above), the whole-canvas copy is exactly
@@ -283,7 +283,7 @@ final class PngRenderer
      */
     private function allocateColor(\GdImage $img, string $hex): int
     {
-        // cs-26: cache hit first. Values only enter the cache after passing
+        // cache hit first. Values only enter the cache after passing
         // the validator below, so a hit needs no re-match — the old order
         // ran the regex on every call despite the WeakMap memo.
         if (isset($this->colorCache[$img][$hex])) {

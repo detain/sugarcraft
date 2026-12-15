@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\CodeShot\SvgRenderer;
 
 /**
- * candy-codeshot-048 (cs-27): the font-embed cap must bind the READ, not
+ * the font-embed cap must bind the READ, not
  * just the stat. The old gate was `filesize() <= 32 MiB` followed by an
  * unbounded `file_get_contents` — a stat-time check on a mutable filesystem
  * (swap the file after the stat) or on a lying one (`/dev/zero` stats 0 and
@@ -74,7 +74,7 @@ final class ConfinedIoTest extends TestCase
         }
         try {
             // No writer is ever attached: an unguarded read would block the
-            // suite forever, which is the -048/-049 shape this row closes.
+            // suite forever, which is the shape this row closes.
             $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessageMatches('/not a regular file/');
             $this->rendererFor($fifo)->render("x\n");

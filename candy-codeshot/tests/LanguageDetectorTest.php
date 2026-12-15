@@ -260,7 +260,7 @@ final class LanguageDetectorTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // cs-09 (-012 anchored signatures, -044 haystack cap)
+    //
     // -------------------------------------------------------------------------
 
     public function testArrayLiteralIsNotMarkdown(): void
@@ -282,7 +282,7 @@ final class LanguageDetectorTest extends TestCase
 
     public function testSignatureScanIsCappedAtTheLeadingBytes(): void
     {
-        // -044: structural signatures live at file heads. Junk past the 8 KiB
+        // structural signatures live at file heads. Junk past the 8 KiB
         // scan window must not be inspected at all (pre-cure the full-content
         // str_contains scan found the trailing php block AND cost O(content)).
         $content = str_repeat('x', 20_000) . "<?php\nnamespace Test;\ndeclare(strict_types=1);\n";
@@ -407,7 +407,7 @@ final class LanguageDetectorTest extends TestCase
         $this->assertSame('php', LanguageDetector::detect($content));
     }
 
-    // --- E739: the two shebang preg arms, live for the first time -------------------
+    // --- the two shebang preg arms, live for the first time -------------------
     //
     // Both arms used to be `#`-delimited, so the shebang's own `#` closed the delimiter
     // and `!` parsed as an unknown modifier: preg_match() warned and returned false, and
@@ -456,7 +456,7 @@ final class LanguageDetectorTest extends TestCase
     {
         // Written intent (default => 'text'): a shebang is authoritative even when this
         // library cannot name it, so it must not be second-guessed by content scoring.
-        // Pre-E739 this returned 'bash' from the body.
+        // Pre-this returned 'bash' from the body.
         $this->assertSame('text', LanguageDetector::detect("#!/usr/bin/env tcsh\necho hi\n"));
     }
 
@@ -511,7 +511,7 @@ final class LanguageDetectorTest extends TestCase
         $this->assertSame(
             2,
             substr_count($source, "preg_match('~^#!/"),
-            'both shebang arms must stay ~-delimited (E739)',
+            'both shebang arms must stay ~-delimited',
         );
     }
 }

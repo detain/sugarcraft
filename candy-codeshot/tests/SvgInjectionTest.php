@@ -10,12 +10,12 @@ use SugarCraft\CodeShot\Tests\Support\SvgOracle;
 use SugarCraft\CodeShot\Theme;
 
 /**
- * cs-03 (-004, TEST-02 folded): the SVG escape/injection suite.
+ * the SVG escape/injection suite.
  *
  * Every leg runs through the well-formedness oracle AND pins the escaped
  * literals, so a dropped ENT_QUOTES or a reintroduced unswept channel
  * reddens here instead of passing under substring-only assertions.
- * The escape semantics pinned are the FINAL ones — cs-04's sweep + DEL
+ * The escape semantics pinned are the FINAL ones — 's sweep + DEL
  * policy + invalid-UTF-8 conversion leg — per the annotation's ordering.
  */
 final class SvgInjectionTest extends TestCase
@@ -26,7 +26,7 @@ final class SvgInjectionTest extends TestCase
 
     public function testOracleRejectsTheKnownBadDocumentAndAcceptsAGoodOne(): void
     {
-        // A bare U+FFFE is the exact byte (-015) that used to kill whole
+        // A bare U+FFFE is the exact byte that used to kill whole
         // renders while every string pin stayed green. If the oracle ever
         // disables itself (libxml toggled off, errors swallowed), this leg
         // goes red in both directions — a dead oracle cannot pass it.
@@ -36,7 +36,7 @@ final class SvgInjectionTest extends TestCase
         $this->assertNotSame(
             [],
             SvgOracle::errors($broken),
-            'the oracle must reject the very class of document that killed renders pre-cs-04',
+            'the oracle must reject the very class of document that killed renders before the fix',
         );
 
         $good = SvgRenderer::dark()->withWindow(false)->render('x');
@@ -91,7 +91,7 @@ final class SvgInjectionTest extends TestCase
 
     public function testHighlightColourChannelIsRefusedAtTheDoor(): void
     {
-        // cs-32 (candy-codeshot-067) raised this defence a layer: the hostile
+        // raised this defence a layer: the hostile
         // colour no longer reaches the escaper — withHighlight refuses any
         // value outside the hex family at the boundary, so the escape-leg
         // render of the old pin is unreachable by design. Keep the classic
@@ -140,7 +140,7 @@ final class SvgInjectionTest extends TestCase
     public function testC0ControlBytesAreDroppedNotEncoded(): void
     {
         // XML 1.0 forbids C0 scalars outright — no numeric reference is a
-        // legal encoding either, so the policy is drop (cs-04's contract).
+        // legal encoding either, so the policy is drop ('s contract).
         $svg = SvgRenderer::dark()->withWindow(false)->render("a\x00b\x01c\x02d\x08e\n");
 
         SvgOracle::assertWellFormed($svg);
@@ -152,7 +152,7 @@ final class SvgInjectionTest extends TestCase
 
     public function testInvisibleBidiOverridesSurviveUnmarkedAsDocumented(): void
     {
-        // cs-14 (-019, SEC-04) G1-disclose arm: invisible formatting
+        // G1-disclose arm: invisible formatting
         // characters are NOT a markup threat (they cannot escape a text
         // node), and a screenshot tool that rewrote source bytes would
         // lie about the code it shows — so the policy is documented

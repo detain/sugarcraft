@@ -7,7 +7,7 @@ namespace SugarCraft\CodeShot\Support;
 /**
  * A render whose canvas would cross the advertised pixel ceiling.
  *
- * Both engines refuse oversized output with this type (candy-codeshot-021):
+ * Both engines refuse oversized output with this type:
  * the message stays a human-readable English diagnostic for library
  * consumers, while the CLI lane reads the typed fields to answer in the
  * user's own language (the bin's generic render-failure catch interpolates
@@ -39,7 +39,7 @@ final class OutputTooLarge extends \RuntimeException
      * The cap as people read it. A pixel ceiling is not a MiB quantity, so the
      * label digit-groups it ("40,000,000") instead of the bare wall of digits
      * the English message interpolates; the CLI feeds this into
-     * cli.pixels_exceeded {cap} (candy-codeshot-033).
+     * cli.pixels_exceeded {cap} ().
      */
     public function capLabel(): string
     {

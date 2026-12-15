@@ -132,7 +132,7 @@ final class VsCodeThemeLoaderTest extends TestCase
         $theme = VsCodeThemeLoader::fromArray($data);
 
         // The theme carries no editorLineNumber key, so the comment token
-        // backs the gutter (fallback, cs-07); the keyword lands on the slot.
+        // backs the gutter (fallback, ); the keyword lands on the slot.
         $this->assertSame('#6272a4', $theme->lineNumber);
         $this->assertSame('#6272a4', $theme->comment);
         $this->assertSame('#ff79c6', $theme->keyword);
@@ -192,7 +192,7 @@ final class VsCodeThemeLoaderTest extends TestCase
         $this->assertSame('#1a1b26', $theme->background);
         $this->assertSame('#a9b1d6', $theme->foreground);
         $this->assertSame('#565f89', $theme->lineNumber);
-        // cs-07: tokens cascade to slots (last entry wins), chrome stays put.
+        // tokens cascade to slots (last entry wins), chrome stays put.
         // type slot ends at 'attribute' (#e0af68): class/function/attribute
         // all fold there and function's #7dcfff is overridden by the later
         // attribute entry, exactly as VS Code would apply the array.
@@ -208,7 +208,7 @@ final class VsCodeThemeLoaderTest extends TestCase
 
     public function testKeywordScopeNeverTintsTrafficLights(): void
     {
-        // The cs-07 acceptance probe: a theme whose `keyword` deliberately
+        // The acceptance probe: a theme whose `keyword` deliberately
         // clashes with the chrome red. Code text must take the token colour
         // and the traffic lights must refuse it — the old SCOPE_MAP carried
         // keyword => windowRed, so BOTH assertions would have failed there.
@@ -238,7 +238,7 @@ final class VsCodeThemeLoaderTest extends TestCase
     {
         // VS Code applies tokenColors top-to-bottom; a repeated scope
         // overrides itself. buildPropertyMap used to stop at the FIRST hit,
-        // pinning #111111 here — the pre-cs-07 inversion of the cascade.
+        // pinning #111111 here — the pre-inversion of the cascade.
         $theme = VsCodeThemeLoader::fromArray([
             'colors' => [],
             'tokenColors' => [
@@ -323,7 +323,7 @@ final class VsCodeThemeLoaderTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // cs-11 (FUZZ-03): scalar doors — third-party JSON shapes that used to
+    // scalar doors — third-party JSON shapes that used to
     // escape as live TypeErrors past the documented @throws.
     // -------------------------------------------------------------------------
 
@@ -361,7 +361,7 @@ final class VsCodeThemeLoaderTest extends TestCase
 
     public function testLoadRefusesFifoWithoutBlocking(): void
     {
-        // candy-codeshot-049 (cs-27): file_exists admits FIFOs, and the old
+        // file_exists admits FIFOs, and the old
         // loader ran file_get_contents on one — with no writer attached that
         // read blocks forever, hanging the process that merely wanted to
         // reject a bad theme path. The is_file door answers instantly.
