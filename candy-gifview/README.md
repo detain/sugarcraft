@@ -254,7 +254,7 @@ which this viewer does not expose) — lives in
 | `vendor/sugarcraft/sugar-releases/src/PharVersion.php` | Resolves the version stamp (P3-8c: the hand-copied `src/Support/Version.php` retired onto the shared class): the phar's embedded `metadata['version']` when running from a phar (release `x.y.z` or an honest `dev-<sha>`/`dev-build` stamp), falling back to the compiled `Cli::CURRENT`; the same grammar `tools/build-phar.php` validates every stamp against. |
 | `src/Lang.php`    | i18n facade over the shared `T` registry, namespace `gifview` (`cli.usage`, `cli.bad_flag`, `cli.empty_flag`, `cli.bad_value`, `cli.too_many`, `cli.unexpected_value`, `cli.bad_preset`, `cli.no_frames`, `cli.cannot_play`, `cli.reason_frames_over`, `cli.reason_bytes_over`, `cli.reason_cells_over`, `cli.duration_static`, `cli.need_gd`, `cli.decoding`, `cli.truncated`, `cli.no_autoload` — all 17 keys ship in every locale file; `cli.no_autoload` exists so the parity census sees the string the bin shim prints before autoload, where translation cannot run). |
 
-Three cross-cutting behaviors of `src/Cli.php` worth knowing before reading
+Four cross-cutting behaviors of `src/Cli.php` worth knowing before reading
 the source:
 
 - The viewport sizing reserves two rows (status line + trailing newline
