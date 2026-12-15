@@ -66,9 +66,9 @@ works — inline-protocol rendering is a different route, offered by
 
 | Option                | Meaning                                                          |
 |-----------------------|------------------------------------------------------------------|
-| `--fps=N`             | Play at a uniform N frames/second instead of the GIF's delays. N is a positive number; fractions work (`--fps=12.5`). Values above `Player::MAX_FPS` clamp silently, and there is no lower clamp — any positive N is wired as entered (the scheduler's one-centisecond tick floor caps the real rate near 100 fps anyway). |
-| `--speed=N`           | Plays at the GIF's average rate multiplied by N — like `--fps` but relative. N positive, fractions accepted. |
-| `--speed=Nfps`        | An absolute rate of N frames/second (shares the rate slot with `--fps`). |
+| `--fps=N`             | Play at a uniform N frames/second instead of the GIF's delays. N positive, fractions accepted (`--fps=12.5`). Values above 100000 fps (`Player::MAX_FPS` in sugar-animation) clamp silently; there is no lower clamp — any positive N is wired as entered, but the scheduler's centisecond tick caps the real rate near 100 fps (see Limits). |
+| `--speed=N`           | Play at the GIF's average rate multiplied by N — like `--fps` but relative. N positive, fractions accepted. |
+| `--speed=Nfps`        | Play at an absolute rate of N frames/second (shares the rate slot with `--fps`). N positive, fractions accepted. |
 | `--speed=max`         | Burn frames as fast as the scheduler's floors allow.              |
 | `--duration=N`        | Stop after N seconds of playback time — paused time never accrues: the cap is a schedule deadline in the model, not a wall-clock kill. N positive, fractions accepted. Needs at least two frames: a single-frame file combined with `--duration` is refused. |
 | `--watch`             | Reload automatically when the source file changes, via a backoff poll: probes start at a 10 ms floor and grow toward 1 s while the file stays quiet, snapping back on every change. Bare flag — it takes no value. |
@@ -178,6 +178,11 @@ The key table is fixed in the player model; keys are not rebindable.
   "256 decoded" cannot tell a full window from a truncated stream, and
   over-disclosing is the honest direction. `Cli::MAX_FRAMES`
   (4096) is only the outer ceiling.
+- Rate pacing bottoms out at the scheduler's tick floor: sugar-animation's
+  `Player` arms every tick at no less than `MIN_TICK_CS` — 1 centisecond —
+  so the real on-terminal frame rate tops out near 100 fps whatever value
+  `--fps` wires; above that the player simply takes the shortest legal tick
+  and the requested cadence is not held.
 - Intake is also bounded by file size (`Cli::MAX_INPUT_BYTES`, 64 MiB): files
   over the cap are refused. The gate is the read itself — at most cap + 1
   bytes are ever pulled and the length actually seen decides — so there is
