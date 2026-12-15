@@ -52,8 +52,9 @@ Requires:
 - `/usr/bin/ffmpeg` is **REQUIRED** for `mp4`/`mov`/`avi`/`webm` playback,
   together with `ffprobe` in `$PATH`: no pure-PHP decoder exists for these
   containers, so every frame arrives from an ffmpeg child process. The
-  package installs the binary at `/usr/bin/ffmpeg`, and the scrubbed child
-  environment searches `/usr/local/bin:/usr/bin:/bin`, so any location on
+  package installs the binary at `/usr/bin/ffmpeg`; when the inherited
+  environment provides no `PATH`, the scrubbed child environment falls
+  back to searching `/usr/local/bin:/usr/bin:/bin`, so any location on
   that set satisfies the requirement.
   The effective version floor for plain and network playback is
   **ffmpeg ≥ 4.0**. Three facts fix it in place:
@@ -85,9 +86,12 @@ Requires:
   records the demo GIFs: the CI runner image bakes in ffmpeg and the tapes
   are encoded through candy-vcr with `--encoder ffmpeg`
   (`.github/workflows/vhs.yml`). The sugar-video tape itself plays the
-  synthetic pattern via the pure-PHP GIF route, so on an ffmpeg-less host
-  it degrades to the documented 1×1 `FALLBACK_GIF` frame — never a
-  missing-codec fatal.
+  synthetic pattern via the pure-PHP GIF route — the program needs no
+  ffmpeg at all, and it falls back to the documented 1×1 `FALLBACK_GIF`
+  frame only when `ext-gd` is absent or GD yields no frames, never for
+  missing ffmpeg. Rendering the tape does want ffmpeg: candy-vcr defaults
+  to its ffmpeg encoder and refuses loudly on an ffmpeg-less host unless
+  given an explicit `--encoder=php` (the pure-PHP encoder it names).
 - A terminal with at least 256-color support for ANSI modes
 
 ## Usage
