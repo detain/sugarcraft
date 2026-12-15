@@ -360,6 +360,7 @@ FORCE_COLOR=1 php examples/play.php   # draws into a pipe on purpose; use a real
 <p>Frame-tick. Fired every Game::TICK_SECONDS seconds (~30 fps) by the <code>game-tick</code> subscription that Game::subscriptions() declares — a periodic timer the Program owns, re-armed by the event loop itself (there is no fiber; sugar-core runs on a ReactPHP event loop).</p>
 <h3 id="sugarcraft-flappy-support">SugarCraft\Flappy\Support</h3>
 <h4 id="api-sugarcraft-flappy-support-keymap"><code>Keymap</code> <small>final class</small></h4>
+<p>The shipped key table plus the dispatcher that consults it (P4-3c). Three verbs, folded out of the hand-written runes Game::update() used to match inline: flap (space/enter/up/w), quit (q/esc/ctrl+c) and restart (r). The defaults reproduce the old gates token for token, so the shipped keyboard experience is unchanged; the point of the table is the user file load() that rebinds it — the keymap customization leg of UPSTREAM-PLAN §&quot;candy-flappy&quot;.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
