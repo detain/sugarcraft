@@ -132,6 +132,13 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
     private const DIAL_BACKOFF_MAX_SECONDS = 30.0;
     private const DIAL_MAX_ATTEMPTS = 60;
 
+    /**
+     * Ceiling on the webhook door's Retry-After. The advertised wait is derived
+     * from the bucket's own debt (candy-msteams-019); the cap keeps a limiter
+     * built with a pathologically slow refill from advertising an absurd hour.
+     */
+    private const RETRY_AFTER_CAP_SECONDS = 60;
+
     private int $dialAttempts = 0;
 
     private ?TimerInterface $dialTimer = null;
@@ -459,8 +466,13 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         $remote = (string) ($request->getServerParams()['REMOTE_ADDR'] ?? '');
         if (!$this->webhookLimit->take($remote)) {
             $this->log->warn('channels.msteams.webhook_rate_limited');
+            // The wait advertised is the debt the bucket itself carries, never
+            // a stamped guess (candy-msteams-019): deep debt costs an honestly
+            // longer pause, so retried-at-"2" floods stop feeding the stampede.
+            $seconds = (int) ceil($this->webhookLimit->retryAfterSeconds($remote));
 
-            return self::json(429, ['error' => 'rate_limited'])->withHeader('Retry-After', '2');
+            return self::json(429, ['error' => 'rate_limited'])
+                ->withHeader('Retry-After', (string) max(1, min($seconds, self::RETRY_AFTER_CAP_SECONDS)));
         }
         $bearer = '';
         foreach ($request->getHeader('Authorization') as $header) {

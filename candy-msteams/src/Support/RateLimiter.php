@@ -41,10 +41,43 @@ final class RateLimiter
             unset($this->buckets[\array_key_first($this->buckets)]);
         }
         $bucket = $this->buckets[$key] ?? ['tokens' => $this->capacity, 'at' => $now];
-        $tokens = \min($this->capacity, $bucket['tokens'] + \max(0.0, $now - $bucket['at']) * $this->refillPerSecond);
+        $tokens = $this->tokensAt($bucket, $now);
         $allowed = $tokens >= 1.0;
         $this->buckets[$key] = ['tokens' => $allowed ? $tokens - 1.0 : $tokens, 'at' => $now];
 
         return $allowed;
+    }
+
+    /**
+     * The seconds of refill a bucket still owes before its next request would
+     * pass: 0.0 for an unknown or still-funded bucket, the outstanding debt
+     * divided by the refill rate for a denied one. The webhook door answers its
+     * 429 with this figure rather than a stamped constant — a deep debt dug by a
+     * burst waits an honestly longer time, so clients that retried at "2" and
+     * fed the stampede stop doing it (candy-msteams-019). Read-only: consulting
+     * the debt never spends a token nor advances a bucket's clock.
+     */
+    public function retryAfterSeconds(string $key, ?float $now = null): float
+    {
+        $now ??= \microtime(true);
+        $bucket = $this->buckets[$key] ?? null;
+        if ($bucket === null) {
+            return 0.0;
+        }
+        $tokens = $this->tokensAt($bucket, $now);
+
+        return $tokens >= 1.0 ? 0.0 : (1.0 - $tokens) / $this->refillPerSecond;
+    }
+
+    /**
+     * The bucket's tokens as of $now, refilled at the steady rate and clamped
+     * at capacity. One formula shared by take() and retryAfterSeconds() so the
+     * advertised wait can never drift from the gate that denied the request.
+     *
+     * @param array{tokens: float, at: float} $bucket
+     */
+    private function tokensAt(array $bucket, float $now): float
+    {
+        return \min($this->capacity, $bucket['tokens'] + \max(0.0, $now - $bucket['at']) * $this->refillPerSecond);
     }
 }

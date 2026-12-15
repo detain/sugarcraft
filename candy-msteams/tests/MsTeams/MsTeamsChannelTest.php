@@ -10,6 +10,7 @@ use CandyCode\Bundles\MsTeams\MsTeams\Jwk;
 use CandyCode\Bundles\MsTeams\MsTeamsChannel;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeServe;
 use CandyCode\Bundles\MsTeams\Support\CredentialStore;
+use CandyCode\Bundles\MsTeams\Support\RateLimiter;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use GuzzleHttp\Psr7\ServerRequest;
 use GuzzleHttp\Psr7\Utils;
@@ -364,12 +365,54 @@ final class MsTeamsChannelTest extends TestCase
         try {
             $bearer = 'Bearer ' . self::signedToken(self::$fixturePem, 'app-p4b');
             $statuses = [];
+            $shed = null;
             for ($i = 0; $i < 31; $i++) {
-                $statuses[] = $channel->handleRequest(self::webhook(self::INVOKE_BODY, $bearer))->getStatusCode();
+                $response = $channel->handleRequest(self::webhook(self::INVOKE_BODY, $bearer));
+                $statuses[] = $response->getStatusCode();
+                if ($i === 30) {
+                    $shed = $response;
+                }
             }
 
             self::assertSame(200, $statuses[0]);
             self::assertSame(429, $statuses[30], 'the 31st request inside the window is shed with 429');
+            // The shed request's Retry-After rides the derivation, not a
+            // literal: a bucket drained the instant before owes the full 2
+            // seconds one token needs at 0.5/s (candy-msteams-019). The
+            // slower-limiter leg below is where derivation discriminates
+            // from a stamped constant.
+            self::assertNotNull($shed);
+            self::assertSame('2', $shed->getHeaderLine('Retry-After'));
+        } finally {
+            $channel->dispose();
+            @unlink($keysFile);
+        }
+    }
+
+    /**
+     * candy-msteams-019: the 429's Retry-After follows the bucket's own debt.
+     * Under an injected slow limiter (capacity 2, refill 0.25/s) the shed
+     * third request is one token short of a quarter-token-per-second refill —
+     * an honest 4 seconds. A stamped '2' fails this pin.
+     */
+    public function testTheShedRequestAdvertisesTheBucketsOwnDebt(): void
+    {
+        $keysFile = self::rosterFixturePath();
+        $channel = $this->bootServedChannel($keysFile);
+        try {
+            $bearer = 'Bearer ' . self::signedToken(self::$fixturePem, 'app-p4b');
+            $limit = new \ReflectionProperty(MsTeamsChannel::class, 'webhookLimit');
+            $limit->setAccessible(true);
+            $limit->setValue($channel, new RateLimiter(2.0, 0.25));
+
+            $first = $channel->handleRequest(self::webhook(self::INVOKE_BODY, $bearer));
+            $second = $channel->handleRequest(self::webhook(self::INVOKE_BODY, $bearer));
+            $third = $channel->handleRequest(self::webhook(self::INVOKE_BODY, $bearer));
+
+            self::assertSame(200, $first->getStatusCode());
+            self::assertSame(200, $second->getStatusCode());
+            self::assertSame(429, $third->getStatusCode());
+            self::assertSame('4', $third->getHeaderLine('Retry-After'), 'one token short at 0.25/s waits 4 seconds, never a stamped 2');
         } finally {
             $channel->dispose();
             @unlink($keysFile);

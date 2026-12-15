@@ -490,9 +490,15 @@ with `why` set to `no bearer` or `token refused`). For a refused token, check:
   anywhere: the ship posture is a direct connection or a TLS-terminating
   tunnel. The refusal logs the bare event
   `channels.msteams.webhook_rate_limited` — the log entry carries no
-  parameters — and answers the caller with an HTTP 429 response carrying a
-  `Retry-After: 2` header. Behind a tunnel or reverse proxy every caller shares
-  the proxy's address, so one busy chat can throttle the rest.
+  parameters — and answers the caller with an HTTP 429 whose `Retry-After`
+  header is derived from the bucket's own outstanding debt (debt divided by
+  the refill rate, rounded up, at least 1 and at most 60 seconds) instead of a
+  stamped constant: with the built-in budget, a request shed the instant a
+  burst drains the bucket waits the full 2 seconds one token needs to refill,
+  a bucket already partway refilled waits proportionally less, and a slower
+  refill setting would honestly wait longer. Behind a tunnel or reverse proxy
+  every caller shares the proxy's address, so one busy chat can throttle the
+  rest.
 - **Outbound (Teams throttling the bot):** a `429` from Bot Framework is retried
   twice, honouring `Retry-After` up to 30 seconds (log `msteams_429`). After
   the last retry that chunk is not delivered, and the failure is logged as

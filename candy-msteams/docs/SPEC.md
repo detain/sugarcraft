@@ -164,10 +164,10 @@ the `dmScope` ladder (`dm:main`, `dm:<peer>`, `dm:<chan>:<peer>`,
 
 ## §9.2 — The queue vocabulary
 
-`steer` — a mention while the turn runs piggybacks on it; `interrupt` — a
-mention while busy cancels then sends; `collect` — plain queued text
-coalesces behind the debounce gate (default window 500 ms, cap 20 prompts);
-`queue` — the default: it waits its turn.
+`steer` — the default: a mention while the turn runs piggybacks on it;
+`interrupt` — a mention while busy cancels then sends; `collect` — plain
+queued text coalesces behind the debounce gate (default window 500 ms, cap 20
+prompts); `queue` — it waits its turn.
 
 ## §9.3 — The one rule
 
