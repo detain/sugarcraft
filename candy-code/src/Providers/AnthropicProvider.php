@@ -14,7 +14,7 @@ use SugarCraft\Code\Tools\ToolLimits;
 use SugarCraft\Code\Tools\Web\Search\SearchBackends;
 
 /**
- * The native `api.anthropic.com/v1/messages` arm (ISS-023).
+ * The native `api.anthropic.com/v1/messages` arm.
  *
  * Before this class, the `anthropic` type was a `CustomProvider` pointed at
  * Anthropic's OpenAI-COMPATIBILITY endpoint: OpenAI envelopes on the wire,
@@ -44,7 +44,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
 {
     use ToolSchema;
     use HttpClientDefaults;
-    // C-PRV-3.a: the Messages wire is shared verbatim by Gemini and Vertex,
+    // The Messages wire is shared verbatim by Gemini and Vertex,
     // so nothing tier-related is edited INTO the trait. The two price doors
     // are overridden class-side below (fast-lane turns answer unpriced) and
     // reach their originals through these aliases; everything else rides
@@ -58,14 +58,14 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
     public const HEADER_ANTHROPIC_VERSION = '2023-06-01';
 
     /**
-     * C-PRV-3.a: the wire value for the fast lane — the Messages `speed`
+     * The wire value for the fast lane — the Messages `speed`
      * field spelling `fast` (verified against the current Messages API
      * request reference: `speed` accepts `standard`|`fast`).
      */
     public const SERVICE_TIER_FAST = 'fast';
 
     /**
-     * C-PRV-3.a: the research-preview beta that gates fast mode on the
+     * The research-preview beta that gates fast mode on the
      * families where it is not yet generally available, and the two family
      * lists the API documents today: every fast-capable family, and the
      * subset that STILL requires the header (a GA family sends `speed`
@@ -86,7 +86,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
     private Client $httpClient;
 
     /**
-     * C-PRV-3.a: whether each transport seam was injected. The default
+     * Whether each transport seam was injected. The default
      * closures are bound to THIS instance, so a rebinder that forwards a
      * default closure to its clone would freeze the clone's wire bytes to
      * the original's state (a stale `$this` read). Recording the origin
@@ -105,11 +105,11 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
      *        tests; null builds the request through the shared Guzzle client.
      * @param (callable(string, array<string, mixed>, ?\Closure): iterable<int, array<string, mixed>>)|null $httpStream
      *        Streaming counterpart: same inputs plus the request's optional
-     *        heartbeat (ISS-076 review fix — a two-parameter seam stays
+     *        heartbeat (review fix — a two-parameter seam stays
      *        legal, the extra positional argument is simply ignored), yields
      *        decoded SSE events.
      * @param array<string, array{0: float, 1: float}|array<string, mixed>> $modelPrices Operator rate overrides, raw-id or family keyed.
-     * @param int|null $thinkingBudget CTX-1 (§6.3): extended-thinking budget
+     * @param int|null $thinkingBudget CTX-1: extended-thinking budget
      *        in tokens, boundary-parsed by
      *        {@see ProviderFactory::configuredAnthropicThinkingBudget()} —
      *        null (or the setting unset) sends no `thinking` field at all.
@@ -128,7 +128,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
         private bool $promptCache = true,
         private ?int $contextWindowOverride = null,
         private ?int $thinkingBudget = null,
-        // C-PRV-3.a: the wire value for the fast service tier ('fast'), or
+        // The wire value for the fast service tier ('fast'), or
         // null for the untouched default lane. Provider state, not a
         // CompleteRequest field — it rides every request the pair shapes,
         // and {@see self::serviceTierFor()} gates it per model family
@@ -165,7 +165,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
             ? \Closure::fromCallable($http)
             /** @param array<string, mixed> $body */
             : function (string $endpoint, array $body): array {
-                // C-PRV-3.a: the fast-mode beta header rides the per-request
+                // The fast-mode beta header rides the per-request
                 // options (see fastModeRequestOptions) because its need is a
                 // property of the MODEL in the body, not of this client.
                 $response = $this->httpClient->post($this->messagesEndpoint(), ['json' => $body] + $this->fastModeRequestOptions($body));
@@ -180,7 +180,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
                 $response = $this->httpClient->post($this->messagesEndpoint(), [
                     'json' => $body,
                     'stream' => true,
-                    // ISS-076 review fix: the native arm rides the SAME
+                    // Review fix: the native arm rides the SAME
                     // shared transport as CustomProvider and was missing
                     // exactly what those two carry - the forward of the
                     // request's heartbeat onto the HTTP progress callback,
@@ -313,7 +313,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
      * never carries `stream`; `speed` re-rides through the same leg the
      * first dial applied it with. Bounded at the caller by
      * {@see AnthropicMessagesWire::MAX_PAUSED_TURN_CONTINUATIONS} — a leg
-     * count, not a clock (E646).
+     * count, not a clock.
      *
      * @param array<string, mixed>                 $body
      * @param list<array<string, mixed>>           $assistantTurns
@@ -335,7 +335,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
 
     public function contextWindow(): int
     {
-        // ISS-073: the operator's override wins; otherwise the family table
+        // The operator's override wins; otherwise the family table
         // (the same pricingFamily normalisation the price tables use, so a
         // versioned `claude-sonnet-4-6@20250929` reads the 1M row); otherwise
         // the flat 200K every pre-table provider answered.
@@ -353,7 +353,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
             // input (an empty transcript), and a caller expects that the same
             // way it expects a transport failure - as an error response.
             $body = $this->anthropicBody($request, stream: false);
-            // C-PRV-3.a: the `speed` leg is applied HERE (not inside the
+            // The `speed` leg is applied HERE (not inside the
             // transport) so every seam sees the same bytes the API sees.
             $body = $this->withFastMode($body, $model);
             $data = ($this->http)($this->messagesEndpoint(), $body);
@@ -413,7 +413,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
             // reject locally-detectable bad input; a generator's caller must
             // see that as an error CHUNK, not an exception on first iteration.
             $body = $this->anthropicBody($request, stream: true);
-            // C-PRV-3.a: same `speed` leg as the non-streaming arm.
+            // Same `speed` leg as the non-streaming arm.
             $body = $this->withFastMode($body, $model);
 
             // Whether the stream reached its terminal event. A transport cut
@@ -425,7 +425,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
             // verdict at the consumer.
             $sawTerminal = false;
 
-            // ISS-076 review fix: the request's heartbeat rides into the
+            // Review fix: the request's heartbeat rides into the
             // transport seam so the head-and-first-frame window beats. An
             // injected two-parameter seam simply ignores the third argument.
             foreach (($this->httpStream)($this->messagesEndpoint(), $body, $request->onHeartbeat) as $event) {
@@ -505,21 +505,21 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
         // The tier becomes a `thinking.budget_tokens` spend, and Anthropic
         // refuses that block on the pre-3.7 families (and on ids outside the
         // claude series entirely). {@see ThinkingCapability} is the one
-        // per-family table of that truth — C-PRV-5.a reuses it for the
+        // Per-family table of that truth — an earlier change reuses it for the
         // budget-window clamps.
         return ThinkingCapability::supportsThinking($model);
     }
 
     /**
-     * CTX-1 (§6.3): this host speaks extended thinking natively, so it feeds
+     * CTX-1: this host speaks extended thinking natively, so it feeds
      * the wire's budget hook from the constructor-parsed setting. The value
-     * arrives at the body shaped >= 1024 or null; C-PRV-5.a added that the
+     * arrives at the body shaped >= 1024 or null; an earlier change added that the
      * wire itself now has the last word - on a family that predates thinking
      * the answer is dropped whole, and on a thinking family it is clamped
      * into the family's published output ceiling - so this hook stays the
      * raw "what was asked" answer the table then judges.
      *
-     * PRV-2 (§6.5): with no configured budget the request's effort tier
+     * With no configured budget the request's effort tier
      * answers — {@see EffortBudget} maps it to a budget at or above the
      * same 1024 floor, so the triangle stays satisfied either way, and a
      * configured budget keeps winning because an operator's number is more
@@ -531,7 +531,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
     }
 
     /**
-     * C-PRV-3.a: the Messages API's `speed` field is a documented family
+     * The Messages API's `speed` field is a documented family
      * property, not a global one. Per the current Messages API reference,
      * fast mode (higher output tokens per second, premium pricing) is live
      * on `claude-opus-5-5` and in research preview on `claude-opus-5` and
@@ -548,7 +548,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
     }
 
     /**
-     * C-PRV-3.a: positional clone mirroring {@see self::withModel()} — the
+     * Positional clone mirroring {@see self::withModel()} — the
      * same stale-`$this` discipline applies, so a rebuilt default transport
      * re-gates the fast-mode legs against THIS object's tier and model.
      */
@@ -558,7 +558,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
     }
 
     /**
-     * C-PRV-3.a: stamp the request-level `speed` leg when (and only when)
+     * Stamp the request-level `speed` leg when (and only when)
      * this pair shapes the model — the tier is armed AND the model's family
      * is on the fast-mode list. Applied at the call site rather than inside
      * the transport so an injected seam observes exactly what the API gets.
@@ -575,7 +575,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
     }
 
     /**
-     * C-PRV-3.a: per-request transport options for the fast lane. The two
+     * Per-request transport options for the fast lane. The two
      * research-preview families (`claude-opus-5`, `claude-opus-4-8`) are
      * documented to reject `speed: "fast"` without the `fast-mode-2026-02-01`
      * beta header — a hard 400 — while the GA family (`claude-opus-5-5`)
@@ -607,7 +607,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
     }
 
     /**
-     * C-PRV-3.a: fast mode bills a premium the model-keyed table cannot
+     * Fast mode bills a premium the model-keyed table cannot
      * derive, so while this pair shapes the model the answer is null — the
      * existing unpricedModel notice, never a guessed rate. A non-shaper
      * model under an armed tier keeps its standard rate: the wire sends it
@@ -620,7 +620,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
             : $this->traitCostPer1kTokens($model, $direction);
     }
 
-    /** C-PRV-3.a: the cache-rate door, same pair-precise premium gate. */
+    /** The cache-rate door, same pair-precise premium gate. */
     public function cacheCostPer1kTokens(string $model, string $kind): ?float
     {
         return ($this->serviceTier !== null && $this->serviceTierFor($model) !== null)
@@ -633,7 +633,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
      * a `httpClient` property that is not a constructor parameter, so the
      * named spread would reject it. Rebuilding positionally keeps every
      * transport seam, price override, cache flag, sizing override, the CTX-1
-     * thinking budget and the C-PRV-3.a service tier intact across a model
+     * Thinking budget and the service tier intact across a model
      * switch. An injected seam is forwarded as-is; the DEFAULT transport is
      * rebuilt so the clone's closures bind to the clone — a forwarded
      * default closure would keep reading the original's `$this` and freeze

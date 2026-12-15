@@ -30,7 +30,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
 
     use ReassemblesStreamedToolCalls;
 
-    // C-PRV-3.a: the Responses body is aliased rather than edited in place —
+    // The Responses body is aliased rather than edited in place —
     // the trait is its own file and both Responses arms (batch and stream)
     // assemble through `responsesBody()`, so one class-side override puts the
     // service tier on that arm without touching a byte of the shared trait.
@@ -39,10 +39,10 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-PRV-2.a: the two wire arms the config block's `api` key picks.
+     * The two wire arms the config block's `api` key picks.
      * `chat` is the historical openai-php SDK path; `responses` speaks
      * `POST {base}/responses` through {@see OpenAiResponsesWire}. The
-     * default keeps every existing config byte-identical. C-PRV-2.b lives
+     * Default keeps every existing config byte-identical. an earlier change lives
      * only on the responses arm: encrypted reasoning items replay through
      * it, and a tool's image renders inside its own output row when the
      * model sees — the chat arm keeps both legs exactly as they shipped.
@@ -58,7 +58,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * PRV-1 (MINOR-1): the public API root the SDK itself defaults to when
+     * The public API root the SDK itself defaults to when
      * no `baseUrl` is configured — the factory threads it so the catalog
      * asks where the wire talks, and {@see askableCatalogBase()} names it
      * as the one base a keyless ask may never target.
@@ -66,7 +66,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     public const SDK_DEFAULT_BASE = 'https://api.openai.com/v1';
 
     /**
-     * C-PRV-2.c: the `type` key this class answers to by default. Azure
+     * The `type` key this class answers to by default. Azure
      * OpenAI mints the same class under its own name via the constructor's
      * `$providerName`; the default keeps every hand-built construction
      * reporting `openai` exactly as before.
@@ -74,7 +74,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     public const DEFAULT_NAME = 'openai';
 
     /**
-     * C-PRV-3.a r1 (MINOR-1): the `type` key Azure mints this class under
+ * R1: the `type` key Azure mints this class under
      * (the factory's `createAzure()` passes it as `$providerName`). Naming
      * the spelling makes the azure leg of the wire checkable at the tier
      * gate instead of only in the factory comment.
@@ -82,7 +82,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     public const AZURE_NAME = 'azure';
 
     /**
-     * C-PRV-3.a: the wire value for the fast lane. OpenAI renamed Priority
+     * The wire value for the fast lane. OpenAI renamed Priority
      * processing to Fast mode mid-2026; both `fast` and `priority` request
      * the same lane and every response reports `service_tier=priority`, so
      * `priority` is the spelling that works on the pre-rename and post-
@@ -91,7 +91,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     public const SERVICE_TIER_PRIORITY = 'priority';
 
     /**
-     * E707 (round 81): the chat-completions `finish_reason` values that mean
+     * The chat-completions `finish_reason` values that mean
      * the reply hit the OUTPUT ceiling rather than ending on its own. OpenAI's
      * documented terminating set is `stop` / `length` / `tool_calls` /
      * `content_filter`, of which only `length` is a capacity stop;
@@ -131,7 +131,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     ];
 
     /**
-     * Audit A14: built-in USD-per-1K rates for CACHED prompt tokens
+     * Built-in USD-per-1K rates for CACHED prompt tokens
      * (`prompt_tokens_details.cached_tokens`), from OpenAI's published
      * cached-input column (per 1M: gpt-4o 1.25, gpt-4o-mini 0.075, gpt-4.1
      * 0.50, gpt-4.1-mini 0.10).
@@ -152,7 +152,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     ];
 
     /**
-     * Audit 15b-15 residual: the model families whose chat-completions
+     * Residual: the model families whose chat-completions
      * endpoint reads `image_url` parts, matched as the exact id or the id
      * followed by `-` (so dated snapshots like `gpt-4o-2024-08-06` and the
      * `-mini`/`-nano` siblings ride along). Anything not listed - `gpt-4`,
@@ -203,7 +203,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      *        optional `cached` rate prices cache-hit prompt tokens; an entry
      *        without it bills them at its own `input` rate (see
      *        {@see cachedInputPer1k()}).
-     * @param int|null $contextWindowOverride Audit A13: the operator's own
+     * @param int|null $contextWindowOverride the operator's own
      *        window for the configured model, from the `contextWindow`
      *        setting ({@see ProviderFactory::createOpenAI()}). It replaces
      *        the built-in table in {@see contextWindow()} - the table cannot
@@ -211,11 +211,11 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      *        unknown model could only fall to ContextWindow's generic
      *        fallback. Null keeps the table.
      *
-     * @param bool|null $supportsVision Audit 15b-15 residual: the `openai`
+     * @param bool|null $supportsVision the `openai`
      *        provider block's `supportsVision` key. Null leaves the answer to
      *        {@see VISION_MODEL_FAMILIES}; a bool overrides it, for a model
      *        the table does not know.
-     * @param ModelMetadata|null $modelMetadata Roadmap 5.13a: the model
+     * @param ModelMetadata|null $modelMetadata the model
      *        database, consulted after the operator's figures and before the
      *        built-in tables ({@see contextWindow()}, {@see costPer1kTokens()}).
      *        Null keeps the tables alone, the pre-5.13a behaviour.
@@ -229,7 +229,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
         private ?int $contextWindowOverride = null,
         private ?bool $supportsVision = null,
         private ?ModelMetadata $modelMetadata = null,
-        // PRV-1 (§6.5): where to ask for the model list. The SDK's
+        // Where to ask for the model list. The SDK's
         // ClientContract is a chat-only seam with no models() route, so the
         // catalog rides its own bounded GET against the same base/key the
         // factory resolved (config `baseUrl`, OPENAI_BASE_URL, or the SDK
@@ -237,14 +237,14 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
         // "no catalog", never a guess at api.openai.com.
         private ?string $modelsBaseUrl = null,
         private ?string $modelsApiKey = null,
-        // C-PRV-2.a: which wire this object speaks. 'chat' (the default,
+        // Which wire this object speaks. 'chat' (the default,
         // so every hand-built 2-arg test construction survives byte-for-
         // byte) routes complete()/completeStream() through the openai-php
         // SDK path; 'responses' routes both through OpenAiResponsesWire.
         // The factory validates the value; an unknown string never reaches
         // here.
         private string $api = self::API_CHAT,
-        // C-PRV-2.a: the block's `organization`, threaded for the raw arm
+        // The block's `organization`, threaded for the raw arm
         // — the SDK client already carries it on the chat arm, the
         // Responses arm needs it as its own header.
         private ?string $organization = null,
@@ -252,19 +252,19 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
         // production passes nothing and guzzleClient() builds bounded
         // transports per call.
         private ?\GuzzleHttp\Client $responsesClient = null,
-        // C-PRV-2.c: the `type` key that minted this provider. Azure
+        // The `type` key that minted this provider. Azure
         // OpenAI reuses this whole class — its endpoint speaks the OpenAI
         // wire — but reports its own name so transcripts, telemetry and
         // price lookups attribute to `azure`. Default 'openai' keeps every
         // existing construction byte-identical.
         private string $providerName = self::DEFAULT_NAME,
-        // C-PRV-2.c: non-null switches this provider to Azure's
+        // Non-null switches this provider to Azure's
         // credential shape — the key travels in an `api-key` header and
         // the `Authorization` header is never sent. The chat arm gets
         // this from the SDK client (built without withApiKey); the flag
         // governs the raw Responses arm and the catalog door.
         private ?string $apiKeyHeader = null,
-        // C-PRV-3.a: the resolved service-tier wire value this provider sends
+        // The resolved service-tier wire value this provider sends
         // as `service_tier` — 'priority' (Fast mode; `fast` is the newer
         // spelling, the API bills and reports both as priority). Null, the
         // default, sends no field at all and every body stays byte-identical
@@ -287,13 +287,13 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
         return $this->providerName;
     }
 
-    /** PRV-1: the version root the factory resolved, normalized for memo identity. */
+    /** The version root the factory resolved, normalized for memo identity. */
     public function catalogKey(): ?string
     {
         return $this->askableCatalogBase();
     }
 
-    /** PRV-1: one bounded `GET {base}/models`; null when the base must not be asked. */
+    /** One bounded `GET {base}/models`; null when the base must not be asked. */
     public function listModels(): ?array
     {
         $base = $this->askableCatalogBase();
@@ -302,7 +302,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-PRV-5.c: the async sibling of {@see listModels()} — the same askable
+     * The async sibling of {@see listModels()} — the same askable
      * door, the same bounded read, answered on the event loop so a palette
      * open never pays for it on the keystroke path. The promise resolves to
      * exactly what {@see listModels()} returns (ids or null) and never
@@ -320,14 +320,14 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
 
     /**
      * The catalog base to ask, or null when it must not be asked at all.
-     * An empty base means "no catalog" (a hand-built provider); PRV-1
-     * MINOR-1 adds the second door — a keyless ask against the public API
+     * An empty base means "no catalog" (a hand-built provider);
+     * Adds the second door — a keyless ask against the public API
      * root is a guaranteed 401, an outbound request that can only fail,
      * so the palette prefetch and `models all` skip it exactly alike.
      * An explicit baseUrl still rides keyless: self-hosted
      * OpenAI-compatible servers commonly speak `/models` without a key,
      * and there the ask is not anonymous-by-guess but configured.
-     * C-PRV-2.c adds the Azure door: an `api-key` provider's deployments
+     * Adds the Azure door: an `api-key` provider's deployments
      * live on Azure's control-plane API, not on `{base}/models`, so the
      * OpenAI-shaped ask can only fail there — the catalog reports closed
      * rather than dialing a 404.
@@ -417,7 +417,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-PRV-2.b ({@see OpenAiResponsesWire}): the tool-image ceiling is
+     * The tool-image ceiling is
      * ANTHROPIC's constant — it shipped the ladder first (SHL-3) — and this
      * is the one legitimate path to it: a trait constant becomes a class
      * constant of the class that uses the trait, and direct `Trait::CONST`
@@ -513,7 +513,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      */
     public function costPer1kTokens(string $model, string $direction): ?float
     {
-        // C-PRV-3.a: while this provider rides the fast lane, nothing here
+        // While this provider rides the fast lane, nothing here
         // can price the turn honestly. Fast mode bills "at a premium relative
         // to Standard" — a per-model multiplier the published table does not
         // carry and no local arithmetic can derive — and every rate consulted
@@ -523,7 +523,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
         // `unpricedModel` notice and the turn bills 0.0 visibly, never
         // silently. Tier-keyed price tables (operator `modelPrices` gaining a
         // tier leg, or the model database carrying fast-lane rates) are the
-        // C-PRV-3.b seam; until then every wire leg above stays true.
+        // Seam; until then every wire leg above stays true.
         if ($this->serviceTier !== null) {
             return null;
         }
@@ -541,7 +541,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
             return $this->declaredRate($model, $direction);
         }
 
-        // Roadmap 5.13a: the model database before the shipped row — it is
+        // The model database before the shipped row — it is
         // the fresher statement, and it prices models this table never named.
         $known = $this->modelMetadata?->costPer1kTokens($model, $direction === 'input' ? 'input' : 'output');
         if ($known !== null) {
@@ -597,7 +597,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
             return $this->declaredRate($model, 'cached');
         }
 
-        // Roadmap 5.13a: the database's cache-read rate is quoted against the
+        // The database's cache-read rate is quoted against the
         // database's own input rate, so it applies only when that is the rate
         // in use; otherwise the shipped discount, otherwise no discount.
         $known = $this->modelMetadata?->costPer1kTokens($model, 'cached');
@@ -609,7 +609,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * ISS-005: the reasoning families whose chat-completions endpoint speaks
+     * The reasoning families whose chat-completions endpoint speaks
      * a different sampling dialect — `o1`/`o3`/`o4-mini` and their dated
      * snapshots (matched as `o` + digit at the start of the id, the same
      * shape {@see VISION_MODEL_FAMILIES} lists), and the `gpt-5*` family
@@ -657,7 +657,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-PRV-3.a: the public OpenAI surface answers `service_tier` for every
+     * The public OpenAI surface answers `service_tier` for every
      * model it speaks for. The field is documented on BOTH arms this class
      * drives (Chat Completions and Responses) with the same value
      * vocabulary, and Fast-mode eligibility is a property of the PROJECT
@@ -668,7 +668,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      * records for effort spellings, so the pair never needs a stale local
      * allowlist here.
      *
-     * C-PRV-3.a r1 (MINOR-1): the Azure leg is gated OFF. Azure deployments
+ * R1: the Azure leg is gated OFF. Azure deployments
      * ride this same class under {@see AZURE_NAME}, and no wire doc cited
      * in-lane records `service_tier` accepted on the Azure endpoint —
      * unlike the public API, a wrong premium guess there could 400 a working
@@ -696,7 +696,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-PRV-3.a: the Responses arm's tier leg. Both Responses routes build
+     * The Responses arm's tier leg. Both Responses routes build
      * their document here (via the aliased trait original), so this single
      * override lands `service_tier` on batch and stream alike. Unset tier =
      * the trait body byte-for-byte.
@@ -715,7 +715,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * ISS-005: the sampling knobs for one request, spelled the way the
+     * The sampling knobs for one request, spelled the way the
      * target family reads them. Legacy models keep the historical pair
      * byte-for-byte; reasoning families get `max_completion_tokens` always,
      * `temperature` only when the operator explicitly set one (the engine
@@ -749,7 +749,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
 
     public function complete(CompleteRequest $request): CompleteResponse
     {
-        // C-PRV-2.a: the Responses arm is a complete wire, not a field
+        // The Responses arm is a complete wire, not a field
         // tweak — everything below (params, the SDK client, parseResponse)
         // is the chat wire and stays byte-identical for it.
         if ($this->api === self::API_RESPONSES) {
@@ -761,7 +761,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
             'messages' => $this->formatMessages($request->messages),
         ], $this->samplingParams($request));
 
-        // C-PRV-3.a: unset tier = no key = the historical body bytes. The
+        // Unset tier = no key = the historical body bytes. The
         // Responses arm gets the same leg from the responsesBody() override.
         if ($this->serviceTier !== null) {
             $params['service_tier'] = $this->serviceTier;
@@ -781,7 +781,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
         try {
             $response = $this->client->chat()->create($params);
         } catch (TransporterException $e) {
-            // rv-enduser-3: openai-php hands the raw Guzzle transport failure
+            // Openai-php hands the raw Guzzle transport failure
             // through unchanged, and its message is the cURL line plus a
             // help-doc URL — readable prose naming the endpoint is what the
             // operator's transcript should carry. The chain is preserved
@@ -821,7 +821,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      */
     public function completeStream(CompleteRequest $request): \Generator
     {
-        // C-PRV-2.a: same split as complete() — the chat generator below
+        // Same split as complete() — the chat generator below
         // is byte-untouched for every `api: chat` config.
         if ($this->api === self::API_RESPONSES) {
             yield from $this->responsesCompleteStream($request);
@@ -842,7 +842,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
             'stream_options' => ['include_usage' => true],
         ]);
 
-        // C-PRV-3.a: same leg as the batch arm, below the historical keys so
+        // Same leg as the batch arm, below the historical keys so
         // an unset tier leaves the streamed body byte-identical.
         if ($this->serviceTier !== null) {
             $params['service_tier'] = $this->serviceTier;
@@ -871,7 +871,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
         $toolCallBuffer = [];
 
         // The LAST non-null finish_reason, read after the loop to decide how
-        // fragments a stream left buffered are flushed (audit 15a A4's rule).
+        // fragments a stream left buffered are flushed.
         $streamFinishReason = null;
 
         // Mid-body transport death (dropped connection, failed read) rides the
@@ -926,7 +926,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * Convert an openai-php transport failure into readable prose (rv-enduser-3).
+     * Convert an openai-php transport failure into readable prose.
      *
      * `TransporterException` is the SDK's wrapper around the PSR-18 client's
      * own exception; left alone it reaches the transcript as
@@ -998,7 +998,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     {
         return array_map(function (Message $msg) {
             return match (true) {
-                // Audit 15b-15: inlined files, plus image_url parts when an
+                // Inlined files, plus image_url parts when an
                 // image was attached (only ever handed to a vision provider).
                 // Opts this chat-only arm into `file` parts for
                 // well-formed PDFs; the Responses arm never reaches here.
@@ -1055,10 +1055,10 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
                     'arguments' => is_string($tc['function']['arguments'] ?? null)
                         ? (is_array($decoded = json_decode($tc['function']['arguments'], true)) ? $decoded : [])
                         : ($tc['function']['arguments'] ?? []),
-                    // Audit A11, as on the Custom and Sglang paths: a broken
+                    // , as on the Custom and Sglang paths: a broken
                     // payload is refused by Runtime, never run as `[]`.
                     'argumentsError' => ToolCall::argumentsErrorFor($tc['function']['arguments'] ?? null),
-                    // Audit A23: replayed verbatim in history, so `{}` stays
+                    // Replayed verbatim in history, so `{}` stays
                     // `{}` (see ToolCall::rawArguments()).
                     'rawArguments' => $tc['function']['arguments'] ?? null,
                 ]),
@@ -1094,7 +1094,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
         // at this method.
         $usage = $this->parseUsage(is_array($data['usage'] ?? null) ? $data['usage'] : [], $pricingModel);
 
-        // E707 (round 81): `finish_reason: length` is the wire saying the reply
+        // `finish_reason: length` is the wire saying the reply
         // ran into max_tokens mid-sentence. The flag rides out on the carrier;
         // Runtime folds it into the assistant message and Chat surfaces one
         // transcript notice.
@@ -1143,7 +1143,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      * Cost: `costUsd` on the returned Usage is exactly
      * {@see calculateCost()}'s figure for `$pricingModel` (falling back to
      * this provider's default NAME only when the caller passes no request
-     * model), and that figure is CACHE-AWARE (audit A14): the cached part of
+     * model), and that figure is CACHE-AWARE: the cached part of
      * `prompt_tokens` bills at the model's cached-input rate, the fresh
      * remainder at the input rate — the same split the buckets below draw.
      * OpenAI bills no cache write, so there is no write premium to add.
@@ -1240,7 +1240,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
 
         [$reasoning, $content] = $this->extractReasoning($delta);
 
-        // E707 (round 81): the chunk that closes a choice carries its
+        // The chunk that closes a choice carries its
         // `finish_reason` beside the delta - `length` on this wire means the
         // server ran out of output budget mid-reply. The flag rides that same
         // chunk; no extra frame is needed because the stop arrives WITH data
@@ -1265,7 +1265,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      * output) / 1000`, where `cached` is
      * `prompt_tokens_details.cached_tokens` and `fresh` the rest of
      * `prompt_tokens` — the wire's prompt count INCLUDES the cached prefix,
-     * so billing all of it at the input rate (the pre-A14 formula)
+ * so billing all of it at the input rate (the formula)
      * overstated long agentic sessions, whose prompts are mostly cache hits,
      * by up to ~2x and tripped `/budget` caps early. Cached is capped at the
      * prompt so a server over-reporting it cannot bill tokens never sent. A

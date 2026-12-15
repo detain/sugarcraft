@@ -20,7 +20,7 @@ use Throwable;
 use function React\Promise\resolve;
 
 /**
- * Captures one microphone take to a WAV file (C-TUI-6.l).
+ * Captures one microphone take to a WAV file.
  *
  * THE BACKEND LADDER IS EXISTENCE, NOT HOPE. `arecord` (ALSA) first, then
  * `sox`, located through {@see ProcessContainment::locateOnPath()} so the
@@ -36,7 +36,7 @@ use function React\Promise\resolve;
  * {@see VoiceConfig}). The recorder child therefore stops itself even when
  * this process dies beside it — an orphaned take is a capped take. That is
  * the only ceiling on the child; there is deliberately NO wall-clock kill
- * of a recording the user is still speaking into (E646's direction: bound
+ * Of a recording the user is still speaking into (direction: bound
  * the operation, do not timeout the user).
  *
  * THE TAKE LANDS AT 0600 UNDER AN OWNED 0700 ROOT. The directory is
@@ -52,7 +52,7 @@ use function React\Promise\resolve;
  * only if the child ignores it does the TERM/KILL escalation ladder run.
  * {@see stop()} returns that sequence as a Cmd whose waits are loop timers
  * ({@see BoundedShutdown::escalateAsync()} for the ladder), so a recorder
- * that ignores SIGINT costs the TUI nothing while the grace runs (AUD §7
+ * that ignores SIGINT costs the TUI nothing while the grace runs (the audio contract
  * rank 6: the old blocking stop froze the UI for up to about 2.5 s). A
  * cancel (Esc) skips the finalize — the take is being thrown away — deletes
  * the file at once and runs the TERM/KILL ladder on the same loop timers, so

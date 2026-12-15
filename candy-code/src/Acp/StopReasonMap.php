@@ -17,7 +17,7 @@ use SugarCraft\Code\Host\SessionEvent;
  * - `spend_cap` → `max_turn_requests`: the turn stopped on a limit the user
  *   set, the same thing the step budget is to an editor — prompting again is
  *   how to go on, once the cap allows it;
- * - `loop_guard` → `max_turn_requests` (ISS-113): the harness cut the turn
+ * - `loop_guard` → `max_turn_requests`: the harness cut the turn
  *   short on repeated identical calls, which is a cap on this prompt's step
  *   count reached from inside — the same next action an editor takes for the
  *   step budget and the spend cap, and the same shape `max_steps` already

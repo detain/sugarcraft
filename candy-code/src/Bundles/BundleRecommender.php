@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Bundles;
 /**
  * Offline, announce-only "you could adopt these" over a marketplace catalog.
  *
- * CC-new #12 (plan_comparison.md §3, C-EXT-4.a). The whole mechanism is a
+ * The mechanism:
  * vocabulary match: the project root is LISTED one level to see which
  * manifest signals exist (composer.json, package.json, go.mod, Dockerfile,
  * Terraform `*.tf` files), each signal contributes a word set, and catalog
@@ -24,7 +24,7 @@ namespace SugarCraft\Code\Bundles;
  * — which this class does not call, because a recommendation that could
  * install something is not a recommendation. There is no model, no network,
  * and therefore no timer anywhere in here: matching runs against a directory
- * listing, so the plan's no-blanket-timeout rule (E646) has nothing to bite
+ * listing, so the plan's no-blanket-timeout rule has nothing to bite
  * and nothing here may grow one.
  *
  * The match is lexical on keywords, per the design's "search is lexical"

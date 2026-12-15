@@ -19,12 +19,12 @@ use SugarCraft\Code\Usage;
 /**
  * Talks to the OpenAI Codex CLI through `codex exec --json`.
  *
- * PRV-4 tier 1, the sibling of {@see ClaudeCodeProvider}: the subscription
+ * Tier 1, the sibling of {@see ClaudeCodeProvider}: the subscription
  * auth rides the upstream CLI (`codex login`, whose token lives in ~/.codex)
  * and never passes through this process, so there is zero secret handling
  * here. The transport template — prompt on stdin, NDJSON events, the
  * deadlock-closed drain loop, the generator-owned reaper — is mirrored from
- * its claude-code twin, including the E672 spawn pre-check and the E27(a)
+ * Its claude-code twin, including the spawn pre-check and the E27(a)
  * typed ProviderException shapes.
  *
  * WHAT THIS PROVIDER IS NOT (AUT-4 honesty doctrine, applied up front):
@@ -32,7 +32,7 @@ use SugarCraft\Code\Usage;
  *   because candy-code's tool set is never bridged into the child: codex runs
  *   its OWN sandboxed agent upstream and we relay its text. Advertising the
  * capability would repeat the exact lie caught in claude-code.
- * - NOT an ADVERTISED schema channel, even though C-PRV-4.b wired the
+ * - NOT an ADVERTISED schema channel, even though an earlier change wired the
  *   `--output-schema` path ({@see options()} carries the temp-file spill):
  *   the flag exists in `codex exec --help` at PROBED_CODEX_VERSION, but
  *   constrained decoding itself has never been observed through an
@@ -89,14 +89,14 @@ final readonly class CodexProvider implements ProviderInterface, RebindsModel, S
     public function __construct(
         private CodexInvocation $invocation,
         private string $defaultModel = self::DEFAULT_MODEL,
-        // C-PRV-4.b rewrote what this dial means. It used to be opt-in: null
+        // Rewrote what this dial means. It used to be opt-in: null
         // said nothing and the child kept whatever sandbox its own
         // ~/.codex/config.toml granted — the widest authority ever granted a
         // spawn, and invisible to the host permission modes. Now options()
         // ALWAYS emits a sandbox (this value, else workspace-write) and the
         // host mode can only pull it tighter.
         private ?string $sandbox = null,
-        // C-PRV-4.b, mirroring the claude-code twin under the §6.2 ruling:
+        // Mirroring the claude-code twin under the §6.2 ruling:
         // isolation ON by default for the codex route. true adds
         // `--ignore-user-config`, which drops $CODEX_HOME/config.toml —
         // foreign MCP servers, profiles, sandbox defaults — while auth keeps
@@ -151,7 +151,7 @@ final readonly class CodexProvider implements ProviderInterface, RebindsModel, S
     }
 
     /**
-     * False — by probe record, not by absence of plumbing. C-PRV-4.b wired
+     * False — by probe record, not by absence of plumbing. an earlier change wired
      * the real channel: {@see options()} spills the request schema to a 0600
      * temp file and {@see CodexInvocation::execArgs()} sends it as
      * `--output-schema`, both verified to exist in `codex exec --help` at
@@ -243,7 +243,7 @@ final readonly class CodexProvider implements ProviderInterface, RebindsModel, S
     {
         $prompt = $this->buildPrompt($request);
 
-        // E672 pre-check, twin of ClaudeCodeInvocation::execute(): under the
+        // Pre-check, twin of ClaudeCodeInvocation::execute(): under the
         // containment wrapper a bogus codexPath would otherwise launder this
         // site's typed throw into an exit-127 inside the stream.
         $codexBinary = $this->invocation->codexPath();
@@ -391,7 +391,7 @@ final readonly class CodexProvider implements ProviderInterface, RebindsModel, S
                 yield $chunk;
             }
         } finally {
-            // Generator-owned teardown, the E366 lesson in full: a consumer
+            // Generator-owned teardown, the lesson in full: a consumer
             // that breaks out of the foreach destroys this generator mid-body,
             // and dropping a proc_open handle whose child still runs leaves an
             // ORPHAN holding every inherited descriptor. BoundedShutdown::terminateBounded()
@@ -428,7 +428,7 @@ final readonly class CodexProvider implements ProviderInterface, RebindsModel, S
     /**
      * The execArgs() options both paths share.
      *
-     * C-PRV-4.b made three of these keys structural rather than optional:
+     * Made three of these keys structural rather than optional:
      * `sandbox` always rides (see {@see effectiveSandbox()}), the isolation
      * flag rides whenever `isolate` is on (its default, per the §6.2 ruling),
      * and a request that carries a schema gets its spill here, where the
@@ -470,7 +470,7 @@ final readonly class CodexProvider implements ProviderInterface, RebindsModel, S
      *
      * Plan and dont-ask are the host modes whose own promise is "no
      * changes" — they force read-only even over a configured workspace-write
-     * (a plan turn whose child edits files is the exact defect C-PRV-4.b
+     * (a plan turn whose child edits files is the exact defect
      * root-caused: the host gated its own tools while the codex child kept
      * the config.toml authority). Every other mode — and no mode at all —
      * runs the configured dial, defaulting to workspace-write instead of the
@@ -569,7 +569,7 @@ final readonly class CodexProvider implements ProviderInterface, RebindsModel, S
             content: '',
             tokensUsed: $usage?->totalTokens ?? 0,
             costUsd: 0.0,
-            // Honest-unflagged: the E707 stop-field doctrine says a ceiling
+            // Honest-unflagged: the stop-field doctrine says a ceiling
             // end must come from the wire, and codex's turn.completed carries
             // no such field (0.154.0 schema) — never guess it from counts.
             truncated: false,

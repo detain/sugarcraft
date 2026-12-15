@@ -29,7 +29,7 @@ use SugarCraft\Code\Tools\Concerns\CapturesProcessOutput;
  * all — it runs `npm --ignore-scripts` with a pinned version, so lifecycle
  * scripts (the arbitrary-code door of the npm path) stay shut.
  *
- * NO BLANKET REQUEST TIMEOUT (E646). The download client carries a connect
+ * NO BLANKET REQUEST TIMEOUT. The download client carries a connect
  * ceiling and a per-read ceiling, mirroring {@see \SugarCraft\Code\Cli\SelfUpdate}
  * and the reasoning recorded there: a slow-but-progressing transfer must be
  * allowed to finish. What bounds total size instead is

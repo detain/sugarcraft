@@ -8,7 +8,7 @@ namespace SugarCraft\Code\MCP;
  * Validation for model-supplied values that {@see GitCommandHandlers} places
  * into a git argv.
  *
- * WHY THIS EXISTS (audit GIT-1): every handler argument arrives from the
+ * WHY THIS EXISTS: every handler argument arrives from the
  * model, and git parses any argv element that starts with `-` as an option
  * wherever options are still being read. Measured before this class:
  * `gitShow(ref: '--output=<file>')` ran `git show --format=… --no-patch

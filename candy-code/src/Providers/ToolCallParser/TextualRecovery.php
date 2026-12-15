@@ -11,7 +11,7 @@ use SugarCraft\Code\Tools\ToolCall;
  * the calls, and the byte spans of the content they were recovered from.
  *
  * The spans are what let the provider cut the envelope out of the text it
- * keeps (audit 15a A8) - see {@see contentWithoutEnvelopes()}.
+ * Keeps - see {@see contentWithoutEnvelopes()}.
  */
 final readonly class TextualRecovery
 {

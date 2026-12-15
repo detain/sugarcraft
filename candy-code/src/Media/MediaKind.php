@@ -7,11 +7,11 @@ namespace SugarCraft\Code\Media;
 /**
  * The modality a media request or artifact carries.
  *
- * Part of plan W1.1 (plan_crush_media.md): the DTO layer knows image and
+ * Part of: the DTO layer knows image and
  * video — the two GENERATIVE modalities every targeted backend (A1111 sdapi
  * today, SGLang-Diffusion/Wan video per W0 findings) actually serves. Backed
  * strings double as the config wire vocabulary: the `mediaKinds`
- * provider-setting list (W1.8) serialises to exactly those values, and
+ * Provider-setting list serialises to exactly those values, and
  * capability detection maps server-advertised output types onto them.
  *
  * `Html` rides the roster for the OTHER half of its job: the enum is also the
@@ -31,7 +31,7 @@ enum MediaKind: string
     case Image = 'image';
 
     /** Time-based output (mp4/gif bytes or a saved file path) — SGLang-Diffusion
-     *  Wan2.2-T2V is video-only per W0.1 probe of skynet2:30001. */
+     * Wan2.2-T2V is video-only per probe of skynet2:30001. */
     case Video = 'video';
 
     /** A self-contained HTML page saved as a session artifact by the `Canvas`

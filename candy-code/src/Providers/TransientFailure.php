@@ -108,7 +108,7 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
  * derives that sum so a test can assert the relationship rather than a
  * literal.
  *
- * ISS-074 keeps that law on both new paths: full jitter only ever DRAWS BELOW
+ * Keeps that law on both new paths: full jitter only ever DRAWS BELOW
  * the derived ceiling (never extends a sequence), and a server's `Retry-After`
  * is honoured only up to {@see RETRY_AFTER_MAX_SECONDS}, a cap chosen against
  * the SMALLEST lawful idle ceiling rather than the default one. A call site
@@ -223,7 +223,7 @@ final class TransientFailure
     public const MAX_BASE_BACKOFF_MS_SETTING = 1000;
 
     /**
-     * The longest wait a server's `Retry-After` may ask for (ISS-074).
+     * The longest wait a server's `Retry-After` may ask for.
      *
      * `EngineBackend::MIN_TURN_IDLE_TIMEOUT_SECONDS` is 30 — the smallest
      * idle ceiling an operator may lawfully choose. Capping one server answer
@@ -270,7 +270,7 @@ final class TransientFailure
      * server has told us it was a 401, an inner transport exception saying
      * "connection reset" would be a lie about the same failure.
      *
-     * Google's gax {@see ApiException} (audit A19) is the one SDK exception
+     * Google's gax {@see ApiException} is the one SDK exception
      * whose verdict is NOT an HTTP status. The vendored REST transport
      * (`RestTransport`, `RestServerStreamingCall`) converts every Guzzle
      * failure that HAS a response into one via
@@ -411,7 +411,7 @@ final class TransientFailure
      * Sleep the backoff owed after `$attempt` failed attempts, where
      * `$attempt` is 1-based.
      *
-     * ISS-074 replaced the deterministic schedule with the two rules servers
+     * Replaced the deterministic schedule with the two rules servers
      * and distributed clients actually have:
      *
      *   - When the failure carries a `Retry-After` (see
@@ -442,7 +442,7 @@ final class TransientFailure
      *        null reads it (see {@see maxAttempts()})
      * @param ?\Throwable $failure the exception being retried, when the call
      *        site has one: its `Retry-After` outranks the schedule. Null
-     *        (every pre-ISS-074 call site) keeps the jittered ladder.
+ * (every call site) keeps the jittered ladder.
      * @param ?\Closure $onBeat progress seam for the silence: called between
      *        one-second sleep slices so a waiter can heartbeat "rate-limited,
      *        retrying" and reset its own idle ceiling instead of going dark
@@ -465,14 +465,14 @@ final class TransientFailure
             return;
         }
 
-        // S-P06 (R9): the deadline-resume nap is sugar-async's Retry::nap —
+        // S-P06: the deadline-resume nap is sugar-async's Retry::nap —
         // the same loop this class hand-rolled (EINTR-surviving, beat-sliced,
         // fail-soft beat); $sleeper stays the test seam for the microseconds owed.
         Retry::nap($owed, $sleeper, null, $onBeat);
     }
 
     /**
-     * Uniform full-jitter draw over `[0, $owed]` — ISS-074.
+     * Uniform full-jitter draw over `[0, $owed]`.
      *
      * `backoffMicroseconds()` stays the deterministic CEILING of the ladder
      * (that is what the idle-timer law is asserted against); this is what the
@@ -487,7 +487,7 @@ final class TransientFailure
             return 0;
         }
 
-        // S-P06 (R9): one jitter law, Backoff's full jitter over [0, ceiling].
+        // S-P06: one jitter law, Backoff's full jitter over [0, ceiling].
         // Backoff speaks whole milliseconds, so the draw is millisecond-granular
         // (a sub-millisecond debt rounds to its nearest ms); the $rng seam keeps
         // its microsecond contract and is clamped to [0, ceiling] by the lib.
@@ -501,7 +501,7 @@ final class TransientFailure
     /**
      * The `Retry-After` a failed provider call carried, in seconds — the
      * server's own instruction, honoured by {@see backoff()} above any
-     * locally computed schedule (ISS-074).
+     * locally computed schedule.
      *
      * Walks `getPrevious()` (bounded) because every provider in this codebase
      * wraps: openai-php's `TransporterException` around the Guzzle exception,
@@ -564,7 +564,7 @@ final class TransientFailure
 
     /**
      * Announce a server-directed wait to the runtime notice sink BEFORE
-     * {@see backoff()} pays for it (ISS-074 review fix).
+     * {@see backoff} pays for it.
      *
      * Honouring `Retry-After` silently was the defect: a capped 25-second
      * sleep is indistinguishable from a hung turn from the operator's chair,
@@ -609,7 +609,7 @@ final class TransientFailure
             return 0;
         }
 
-        // S-P06 (R9): the doubling ladder is Backoff's ceiling schedule.
+        // S-P06: the doubling ladder is Backoff's ceiling schedule.
         return Backoff::new($baseMicroseconds / 1000.0, 2.0)->ceiling($attempt) * 1000;
     }
 
@@ -756,7 +756,7 @@ final class TransientFailure
     }
 
     /**
-     * The gRPC status names that mean "try again" (audit A19).
+     * The gRPC status names that mean "try again".
      *
      * `RESOURCE_EXHAUSTED` is Vertex's quota 429 and `UNAVAILABLE` its
      * overloaded 503 - the two routine failures on a shared project.

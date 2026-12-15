@@ -16,7 +16,7 @@ use SugarCraft\McpClient\McpRouter as LibraryMcpRouter;
 /**
  * The frozen split of one launch's MCP tool roster into bridged and dispatched halves.
  *
- * MCP-7: a launch whose advertised schemas cost more than the lazy floor
+ * A launch whose advertised schemas cost more than the lazy floor
  * would otherwise spend its schema tokens on EVERY request step whether or
  * not the model uses it. Deferred tools get no `mcp__server__tool` bridge;
  * they are reached instead through the two stable dispatcher tools —
@@ -43,7 +43,7 @@ use SugarCraft\McpClient\McpRouter as LibraryMcpRouter;
  * The shape is derived ONCE per client memo key (Bootstrap caches it) and the
  * dispatched roster it carries never re-derives mid-session — adoption of
  * servers or tools that appear later is next session, the same rule the
- * E703-α path applies to the bridge roster itself. `mcp_list` answers from
+ * The refusal path applies to the bridge roster itself. `mcp_list` answers from
  * THESE descriptors, never from a fresh `listTools()`, so the two spellings
  * of one capability can never disagree about what exists.
  *

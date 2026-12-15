@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Skills;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 
 /**
- * The VIS-5 rewrite, as one pure function both front doors call (C-WEB-2.b).
+ * The VIS-5 rewrite, as one pure function both front doors call.
  *
  * A typed `/name args` draft whose name the session's registry answers is the
  * SAME request as the `$name args` mention spelling, and {@see draft()} is the

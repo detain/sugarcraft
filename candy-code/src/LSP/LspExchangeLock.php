@@ -17,7 +17,7 @@ namespace SugarCraft\Code\LSP;
  * Serialising each WHOLE exchange (write the request, read through its
  * response) is what makes one shared server safe.
  *
- * This is the LSP twin of {@see \SugarCraft\McpClient\ExchangeLock} (audit B1/AG-1)
+ * This is the LSP twin of {@see \SugarCraft\McpClient\ExchangeLock}
  * rather than a reuse of it, because `Content-Length` framing needs state that
  * newline framing does not: NDJSON recovers from a half-written line with a
  * leading "\n", but a half-written LSP frame has promised the server bytes that
@@ -54,7 +54,7 @@ namespace SugarCraft\Code\LSP;
  * rewrite of the locked file itself could not give (and the lock file cannot
  * be renamed over, or the flock would move to a different inode).
  *
- * A KILLED OWNER LEAVES ITS FILES BEHIND (audit B8, the LSP twin of R14):
+ * A KILLED OWNER LEAVES ITS FILES BEHIND:
  * {@see destroy()} runs only when the server is stopped, so a TUI that is
  * SIGKILLed, OOM-killed or loses its terminal leaves the lock and its three
  * sidecars per server in the temp dir, forever. The lock's name therefore

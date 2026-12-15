@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Providers;
 
 /**
  * The settings {@see Concerns\HttpClientDefaults} reads, snapshotted once per
- * turn (AUD §7 rank 51).
+ * turn (rank 51 of the audit).
  *
  * The trait reads `connectTimeoutSeconds`, `streamIdleTimeoutSeconds` and
  * `streamHeaderTimeoutSeconds` off the merged settings, and the two stream

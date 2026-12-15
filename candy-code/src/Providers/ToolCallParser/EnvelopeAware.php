@@ -10,7 +10,7 @@ namespace SugarCraft\Code\Providers\ToolCallParser;
  * envelope, MiniMax's XML one - rather than from a structured `tool_calls`
  * array.
  *
- * WHY IT EXISTS (audit 15a A8). Recovering the call is only half of the job.
+ * WHY IT EXISTS. Recovering the call is only half of the job.
  * The envelope it came from is still sitting in the content, so it used to be
  * painted to the user verbatim and stored as the assistant message's text
  * next to the recovered `tool_calls` - and the next request then sent the

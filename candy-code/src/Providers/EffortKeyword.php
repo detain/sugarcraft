@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Providers;
 
 /**
- * C-PRV-3.c: the pure detector behind the `ultrathink` keyword — a word a
+ * The pure detector behind the `ultrathink` keyword — a word a
  * person TYPES in a prompt to ask that one dispatch for the top reasoning
  * tier, the shape Claude Code's product made familiar (the word itself is
  * a tier escalator, kept in the prompt text rather than rewritten out of

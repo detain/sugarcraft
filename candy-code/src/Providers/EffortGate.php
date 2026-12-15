@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Providers;
 use SugarCraft\Code\Lang;
 
 /**
- * C-PRV-1: the single door the `/effort` surface walks through to answer
+ * The single door the `/effort` surface walks through to answer
  * "will the tier actually go anywhere?".
  *
  * Before this class the answer was assembled twice from two partial

@@ -38,7 +38,7 @@ final class HookRegistry
     private const RESERVED = [
         BuiltIn\PermissionGateHook::NAME => [BuiltIn\PermissionGateHook::class, 'the permission gate'],
         BuiltIn\SubAgentGrantHook::NAME => [BuiltIn\SubAgentGrantHook::class, "a sub-agent's tool grant"],
-        // ISS-090(b): the four EngineBackend registers per turn on the SAME
+        // The four EngineBackend registers per turn on the SAME
         // manager the yaml script-hook chain loads into (or into the manager
         // resolveHookManager shares with it). A project hooks.yaml entry
         // claiming one of these names is not an author choosing a pun — the
@@ -62,7 +62,7 @@ final class HookRegistry
     private array $matcherFailures = [];
 
     /**
-     * The hook log ({@see HookLog}, C-EXT-6.b), built on first use: a
+     * The hook log ({@see HookLog}.b), built on first use: a
      * registry that never runs a configured hook never touches the file.
      */
     private ?HookLog $hookLog = null;
@@ -197,7 +197,7 @@ final class HookRegistry
      *
      * Registration order, with ONE exception: the built-in
      * {@see BuiltIn\AuditHook} always runs AFTER every other matching hook of
-     * its event (audit R7). It records what a call produced, and a record
+     * its event. It records what a call produced, and a record
      * written before the rest of the chain has judged that output is a record
      * of output the chain may yet refuse. `registerBuiltIns()` runs ahead of
      * every hook file, so in registration order the audit line — with its
@@ -216,7 +216,7 @@ final class HookRegistry
      * `server`/`tool` arguments resolve to a wire name is matched under
      * EITHER spelling: the dispatcher name the model sent, or the bridged
      * name the dispatcher will actually run. A schema-deferred server is the
-     * same capability seen twice (MCP-7 parity doctrine, mirrored in
+     * Same capability seen twice (parity doctrine, mirrored in
      * {@see \SugarCraft\Code\Permissions\PermissionRule::namesCall()}), and
      * an operator guard naming `mcp__git__*` must not go blind the moment
      * the floor defers `git`. The hook's PAYLOAD is unchanged — scripts
@@ -319,7 +319,7 @@ final class HookRegistry
         // is too expensive to evaluate" is not something the user can act on if
         // nobody records it — see {@see matcherFailures()}.
         //
-        // ISS-090(c): recording was only half the duty. `matcherFailures()`
+        // Recording was only half the duty. `matcherFailures()`
         // had no caller in src/ — the user could ship a pathological matcher,
         // watch it fail-open into "treated as matching" on every guarded call,
         // and never hear a word. So the FIRST failure of each pattern also
@@ -356,7 +356,7 @@ final class HookRegistry
      * screen and a stderr line lands inside a frame the renderer believes it
      * owns. A doctor report or a debug pane can ask; the frame is not written
      * to. The first failure of each pattern is additionally pushed through
-     * {@see RuntimeNoticeSink::warn()} — ISS-090(c) closed the gap where this
+     * {@see RuntimeNoticeSink::warn} — an earlier change closed the gap where this
      * map was the whole of the telling and nobody asked it.
      *
      * @return array<string, string>
@@ -519,7 +519,7 @@ final class HookRegistry
      * A HOOK THAT THROWS propagates out of this method — unless the caller
      * passes $failClosedOnThrow, in which case it is the refusal it amounts
      * to: a DENY whose message names the exception and whose
-     * {@see HookResult::$refusedBy} names the hook (audit R6).
+     * {@see HookResult::$refusedBy} names the hook.
      * {@see HookManager::preToolUse()} and {@see HookManager::postToolUse()}
      * both ask for that; see the note in {@see scan()}.
      */
@@ -989,7 +989,7 @@ final class HookRegistry
                     throw $e;
                 }
 
-                // A HOOK THAT THROWS HAS VETTED NOTHING (audit R6), and every
+                // A HOOK THAT THROWS HAS VETTED NOTHING, and every
                 // hook queued behind it — the secret scanner a user put after
                 // a buggy formatter — never ran at all. Where the caller has
                 // asked for it ({@see HookManager::postToolUse()}: the call
@@ -1012,7 +1012,7 @@ final class HookRegistry
                 'bounded' => $hook instanceof BoundedHookInterface,
             ];
 
-            // C-EXT-6.b: one row per CONFIGURED hook run, in a FILE, because
+            // One row per CONFIGURED hook run, in a FILE, because
             // the run just performed often happens in a forked turn or tool
             // child the parent's memory never sees. It shares the ledger's
             // unconditional point for the same reason: a hook that denies (or
@@ -1026,7 +1026,7 @@ final class HookRegistry
             }
 
             if (!$result->isAsk() && !$result->permitsExecution()) {
-                // STAMPED WITH WHO REFUSED (audit R6), from the hook this loop
+                // STAMPED WITH WHO REFUSED, from the hook this loop
                 // actually ran — overwriting whatever the result carried — so
                 // the text that replaces withheld output can name the hook to
                 // fix without trusting a hook to name itself.
@@ -1078,7 +1078,7 @@ final class HookRegistry
                 $proposal = $result;
             }
 
-            // ...and a plain ALLOW is deliberately NOT a source of proposals,
+            //...and a plain ALLOW is deliberately NOT a source of proposals,
             // even though the constructor lets one be hand-built carrying a
             // `modifiedInput`. A hook that means to change the arguments says
             // MODIFY (or ASK, and gets asked about them); honouring a rewrite

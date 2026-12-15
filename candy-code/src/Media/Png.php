@@ -18,20 +18,20 @@ use SugarCraft\Image\PngMetadata;
  * vocabulary plus the one GD-specific method the library does not carry
  * ({@see encodeGd()}). The laws below are documented where they are enforced.
  *
- * Plan W1.7 (plan_crush_media.md): "stamp/read the `parameters` tEXt chunk
+ *: "stamp/read the `parameters` tEXt chunk
  * ourselves and encode gd→PNG bytes". Payload text itself is produced and
  * consumed by {@see Infotext} — this class only moves opaque strings through
- * the container (W1.6 is the payload origin, so the dependency direction is
+ * the container (is the payload origin, so the dependency direction is
  * callers doing Infotext::emit → Png::writeText and Png::readText →
  * Infotext::parse; Png never calls Infotext).
  *
- * A1111 keyword law (§3.5 container facts, modules/images.py:565,624): the
+ * A1111 keyword law : the
  * generation parameters ride keyword `parameters` as a raw tEXt string
  * (default `pnginfo_section_name='parameters'`); the bare prompt additionally
  * rides keyword `prompt` as an iTXt chunk on modern saves. Both keywords are
  * read from either chunk type, so stamps from either A1111 era round-trip.
  *
- * Encoding choice (plan W1.7 step 2, verbatim): "tEXt (latin1) when
+ * Encoding choice : "tEXt (latin1) when
  * `mb_check_encoding($text,'ASCII')`… precisely: A1111 writes tEXt with the
  * raw str; non-latin1 bytes → iTXt(compressed, language tag '')". Read
  * operationally as the three-arm rule in {@see strategyFor()}: ASCII → tEXt;
@@ -42,7 +42,7 @@ use SugarCraft\Image\PngMetadata;
  * non-ASCII UTF-8, because tEXt cannot legally carry those bytes as UTF-8;
  * {@see writeText()} reports the strategy chosen.
  *
- * CRC law (plan W1.7 step 3, verbatim): "CRC = `crc32($type.$data)` (common
+ * CRC law : "CRC = `crc32($type.$data)` (common
  * trap: type INCLUDED — pin test with a hand-computed expected chunk byte)".
  * PNG spec §5.3: the CRC covers the chunk type and data fields, not the
  * length field. A no-type CRC would compile fine and break every reader —
@@ -52,11 +52,11 @@ use SugarCraft\Image\PngMetadata;
  * the iTXt value wins (PNG spec §4.2.3.1 note); within a chunk type the
  * first occurrence wins.
  *
- * Failure shapes (plan W1.7 step 1, verbatim): "Chunk framing strict:
+ * Failure shapes : "Chunk framing strict:
  * length(4)+type(4)+data+crc(4); stop at IEND; refuse non-PNG, refuse total >
  * 64MiB, refuse truncated tail (Early Exit guards; reader returns null on
  * damage, never throws — mirrors the 'decode failures cost one transcript
- * line' resilience law, crush_media §8.6-4)". The writer keeps its refusals
+ * line' resilience law,)". The writer keeps its refusals
  * loud: an InvalidArgumentException names exactly what was rejected.
  */
 final class Png
@@ -67,7 +67,7 @@ final class Png
     /** Per-chunk text ceiling — see {@see PngMetadata::MAX_TEXT_BYTES}. */
     public const MAX_TEXT_BYTES = PngMetadata::MAX_TEXT_BYTES;
 
-    /** A1111 default `pnginfo_section_name` (§3.5): the full parameters block. */
+ /** A1111 default `pnginfo_section_name` : the full parameters block. */
     public const KEYWORD_PARAMETERS = PngMetadata::KEYWORD_PARAMETERS;
 
     /** Modern-A1111 bare-prompt companion chunk keyword. */
@@ -118,7 +118,7 @@ final class Png
     }
 
     /**
-     * Encode a GD image to PNG bytes (plan W1.7 step 4). Requires ext-gd; the
+ * Encode a GD image to PNG bytes . Requires ext-gd; the
      * produced bytes obey the same 64 MiB ceiling as every other output. Stays
      * app-side: the library codec is pure byte work and carries no GD seam.
      *

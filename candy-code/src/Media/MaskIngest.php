@@ -10,18 +10,18 @@ use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\PngPixels;
 
 /**
- * One mask image admitted into a generation request (crush-media W4.3).
+ * One mask image admitted into a generation request .
  *
- * The mask half of the §2.7 upload conventions: a plain black-and-white PNG
+ * The mask half of the upload conventions: a plain black-and-white PNG
  * where WHITE = inpaint (`processing.py:344` converts PIL "L"/255, bright
  * areas mask) OR a transparent PNG where ANY even slightly transparent area
- * becomes mask (mystage §2.4 Inpaint-upload row). The bytes travel raw —
+ * becomes mask . The bytes travel raw —
  * base64 of the exact file, the same no-re-encode law as
  * {@see ImageIngress} — and the classification below is therefore an
  * ADVISORY label, never a transform: it tells the user which convention the
  * server will read their file by, and warns when the mask covers nothing or
  * everything (both extremes legal server-side — advisory, NOT refusal, per
- * the W4.3 microstep-1 ruling).
+ * the microstep-1 ruling).
  *
  * Loud refusal when the file matches NEITHER convention: opaque and
  * chromatic — the server would read a meaningless luminance mask out of it.
@@ -46,7 +46,7 @@ final readonly class MaskIngest
     /** Opaque grayscale: brightness defines the mask (white = inpaint). */
     public const MODE_LUMINANCE = 'luminance';
 
-    /** Uniform-mask advisory codes — machine values, rendered by the form (§2.7 rows). */
+ /** Uniform-mask advisory codes — machine values, rendered by the form . */
     public const ADVISORY_COVERS_EVERYTHING = 'covers-everything';
     public const ADVISORY_COVERS_NOTHING = 'covers-nothing';
     public const ADVISORY_UNIFORM_LEVEL = 'uniform-level';
@@ -56,7 +56,7 @@ final readonly class MaskIngest
      * English per the ImageIngress::URL_REFUSAL precedent: it names a
      * ruling and must read identically in every log.
      */
-    public const NEITHER_REFUSAL = 'mask must be black-and-white (white = inpaint) or carry transparency — an opaque colour image is not a mask (crush-media W4.3)';
+ public const NEITHER_REFUSAL = 'mask must be black-and-white (white = inpaint) or carry transparency — an opaque colour image is not a mask ';
 
     /**
      * The interactive mask picker's pixel ceiling. {@see PngPixels::decode()} runs
@@ -155,7 +155,7 @@ final readonly class MaskIngest
     // ---- classification ------------------------------------------------------------
 
     /**
-     * §2.7 mode + advisory for an admitted image, refusing the shape that is
+     * Mode + advisory for an admitted image, refusing the shape that is
      * neither convention.
      *
      * A pixel cap has already refused inside ImageIngress ({@see self::pixelVet()}),
@@ -205,7 +205,7 @@ final readonly class MaskIngest
     }
 
     /**
-     * The §2.7 convention decision over PngPixels' straight-alpha RGBA8.
+     * The convention decision over PngPixels' straight-alpha RGBA8.
      *
      * PngPixels has already applied any tRNS key (an exact-match pixel comes back
      * alpha 0), so "carries transparency" is alpha below 255 anywhere, and uniform

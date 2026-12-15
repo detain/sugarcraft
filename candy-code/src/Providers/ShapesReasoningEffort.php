@@ -5,25 +5,25 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Providers;
 
 /**
- * PRV-2 (§6.5): a provider that READS {@see CompleteRequest::$reasoningEffort}
+ * A provider that READS {@see CompleteRequest::$reasoningEffort}
  * and turns it into a real wire control — a `reasoning_effort` string
  * (OpenAI, SGLang), a thinking-token budget ({@see EffortBudget}) on the
  * Anthropic Messages arms or the derived Gemini `thinkingConfig`.
  *
- * C-PRV-1: the marker became a PREDICATE. "This provider shapes effort"
+ * The marker became a PREDICATE. "This provider shapes effort"
  * was never the whole truth — OpenAI shapes it for o-series and gpt-5
  * (non-chat) ids only, Anthropic's family only gained extended thinking
  * at claude-3-7, a Bedrock account running llama has no thinking field to
  * set. A boolean on the class let `/effort high` claim success on
  * `gpt-4o` while the wire silently dropped the tier: the set-but-ignored
- * failure PRV-2 itself bans, wearing a per-model mask. `shapesEffortFor()`
+ * failure the effort ban itself refuses, wearing a per-model mask. `shapesEffortFor`
  * answers the question the command actually asks — does THIS provider put
  * the tier on the wire for THIS model — and {@see EffortGate::verdict()}
  * is the one place the answer is read.
  *
  * The roster is still the refusal's complement, and the roster test still
  * pins it to the implementations: a provider that implements the marker
- * but whose predicate lies per model is the pre-C-PRV-1 failure again.
+ * but whose predicate lies per model is the failure again.
  *
  * Deliberately NOT shapers, now only: `custom` (an operator-defined
  * endpoint: the app cannot know which of its extensions reads the field,

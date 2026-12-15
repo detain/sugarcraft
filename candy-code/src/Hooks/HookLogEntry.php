@@ -8,7 +8,7 @@ use SugarCraft\Code\Memory\SecretRedactor;
 
 /**
  * One line of {@see HookLog}: one configured hook run, reduced to the seven
- * fields a debugging user actually asks about (C-EXT-6.b).
+ * fields a debugging user actually asks about.
  *
  * The shape is a value object over the wire format, not over the hook — the
  * hook object itself can never be here, because the run it describes often

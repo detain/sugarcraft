@@ -12,7 +12,7 @@ namespace SugarCraft\Code\Skills;
  * The LLM decides relevance — no PHP-side keyword matching at this stage.
  *
  * The listing is CURATED, not dumped: tier-grouped (built-in, project, user),
- * newest source file first within a tier (ISS-022 — ties and the pathless
+ * Newest source file first within a tier (ties and the pathless
  * manifest skills fall back to alphabetical by display name, then by full
  * key), and with byte-identical
  * (display name, description) lines collapsed to the shadow-winner — see
@@ -21,7 +21,7 @@ namespace SugarCraft\Code\Skills;
  * resolves back to the exact key (uniquely) or refuses ambiguously with the
  * colliding keys listed.
  *
- * THE LISTING CARRIES AN AGGREGATE BUDGET (ISS-022). Each line is clipped
+ * THE LISTING CARRIES AN AGGREGATE BUDGET. Each line is clipped
  * per line by {@see SkillPromptLine}; this class is the one place that
  * counts the SUM: skills past `skills.listingMaxBytes` (default
  * {@see DEFAULT_LISTING_MAX_BYTES}) are dropped from the tail and replaced
@@ -88,7 +88,7 @@ final readonly class SkillMatcher
      * Each skill renders as "- [{origin}] {name}: {description}" on its own
      * line, preceded by a header — collapsed to one line, fence-escaped and held to
      * {@see SkillPromptLine::LISTING_MAX_BYTES} by {@see SkillPromptLine::render()}. This gives the LLM visibility of the available skills
-     * at session start — bounded in AGGREGATE by $maxTotalBytes (ISS-022),
+     * at session start — bounded in AGGREGATE by $maxTotalBytes,
      * with the overflow collapsed into one line naming the count rather than
      * silently dropped — and it then decides relevance via the Skill tool
      * rather than via any PHP-side heuristic.
@@ -138,7 +138,7 @@ final readonly class SkillMatcher
 
         // Through SkillPromptLine and never interpolated: name and description
         // are repository text from a cloned checkout's skills tree, read with no
-        // trust gate (audit 15d-02). Each line also opens with its provenance
+        // Trust gate. Each line also opens with its provenance
         // badge, so a repository's description cannot pass for one the operator
         // or the harness shipped; Runtime::systemPromptSections() wraps the whole
         // listing in the `available-skills` fence whose preamble explains it.
@@ -147,7 +147,7 @@ final readonly class SkillMatcher
             $curated
         );
 
-        // Spend the aggregate budget (ISS-022) as the longest PREFIX that
+        // Spend the aggregate budget as the longest PREFIX that
         // still leaves room for the collapse line while a tail remains. The
         // first line is kept unconditionally: a budget so small it cannot
         // prove the tail fits still yields a roster of one, never a silent
@@ -203,7 +203,7 @@ final readonly class SkillMatcher
      * ORDER: grouped by {@see SkillOrigin::precedence()} — built-in, project,
      * user — which is the discovery read order and puts the harness's own
      * shipped skills first, then NEWEST source file first inside a tier
-     * (ISS-022: with an aggregate budget the ORDER decides who survives, and
+     * (with an aggregate budget the ORDER decides who survives, and
      * the note most recently touched is the one most likely to matter —
      * memory's index made the same argument for modification time), then
      * alphabetical by display name, then by full key so equal everything

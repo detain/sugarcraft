@@ -9,15 +9,15 @@ use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Code\Media\MediaKind;
 
 /**
- * What one SD endpoint is known/able to do — value object, plan W1.2.
+ * What one SD endpoint is known/able to do — value object,.
  *
- * Two provenance flags carry the whole policy (crush_media §10.1-7): declared
+ * Two provenance flags carry the whole policy : declared
  * (a human told us via config — authority) and probed (a discovery GET
  * observed it). Callers gate features on flags/declares(), never on which
  * path produced the object. The merge rule (config authority > probe) lives
  * in mergedFrom() below and is the reason both flags exist.
  *
- * Secrets law (mystage §6.3 via plan): apiKeyRef stores a '${VAR}' NAME,
+ * Secrets law : apiKeyRef stores a '${VAR}' NAME,
  * never a credential value — capability objects get logged and checkpointed.
  */
 final readonly class MediaCapability
@@ -194,7 +194,7 @@ final readonly class MediaCapability
     }
 
     /**
-     * Config-authority merge (crush_media §10.1-7, plan W1.2): `$this` is the
+ * Config-authority merge : `$this` is the
      * declared capability, $probe is what discovery saw. Identity (family,
      * kinds, baseUrl) always stays with the declaration; the probe may only
      * FILL support flags and bounds the declaration left blank — it can never

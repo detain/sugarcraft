@@ -34,7 +34,7 @@ use SugarCraft\Core\Util\Sanitize;
  *
  *   0  ALLOW   — stdout becomes the result message. ON THIS CLASS ONLY; see
  *                below. A stdout that is a JSON ENVELOPE is read as one
- *                instead (step 3.D-1, {@see allowOrEnvelope()}).
+ * instead ({@see allowOrEnvelope}).
  *   1  DENY    — non-blocking deny. See the note below.
  *   2  DENY    — hard block.
  *   3  ASK     — stdout is the question put to the user, clipped at
@@ -209,7 +209,7 @@ final readonly class ScriptHook implements BoundedHookInterface
     }
 
     /**
-     * ISS-090(d): the byte ceiling PER STREAM on what a hook's run retains.
+     * The byte ceiling PER STREAM on what a hook's run retains.
      *
      * Every downstream bound in this class clips what a verdict CARRIES —
      * deny reasons, ask questions, context notes. None of them clipped what a
@@ -356,7 +356,7 @@ final readonly class ScriptHook implements BoundedHookInterface
 
     /**
      * The keys that make an exit-0 stdout a JSON ENVELOPE rather than a note
-     * (step 3.D-1) — at least one must sit at the top level of the object.
+     *  — at least one must sit at the top level of the object.
      * See {@see allowOrEnvelope()} for why the bar is this high.
      */
     public const ENVELOPE_KEYS = [
@@ -367,7 +367,7 @@ final readonly class ScriptHook implements BoundedHookInterface
         'additionalContext',
         'updatedInput',
         'hookSpecificOutput',
-        // ISS-090(e): Claude Code's two display keys. Before they were known,
+        // Claude Code's two display keys. Before they were known,
         // `{"suppressOutput": true}` matched NOTHING below, failed the bar in
         // allowOrEnvelope(), and fell through as a PLAIN NOTE — the JSON text
         // itself reaching the model as additionalContext, which is precisely
@@ -833,7 +833,7 @@ final readonly class ScriptHook implements BoundedHookInterface
         // >/dev/null 2>&1`) to the same instant. See {@see DEFAULT_TIMEOUT_SECONDS}
         // for the measurement of both halves.
         $budget = $this->timeoutSeconds();
-        // ISS-038: the child's stdin carries the {@see stdinPayload()} JSON, the
+        // The child's stdin carries the {@see stdinPayload()} JSON, the
         // Claude-Code-shaped contract most hook scripts are written against.
         // ChildRun's pump offers it only as a ready pipe takes it (and stages
         // it to a file on the Windows runtime), so a talkative child that never
@@ -844,11 +844,11 @@ final readonly class ScriptHook implements BoundedHookInterface
         // MAX_ENV_ENTRY_BYTES for why this is an attempt rather than a
         // calculation. A refused spawn comes back as null, never as a warning:
         // it is REPORTED, below, as a deny that names the sizes.
-        // E672/E674: the spec and the env come from the ONE choke point —
+        // The spec and the env come from the ONE choke point —
         // `setsid -w` detach over /dev/tty, NONINTERACTIVE forced and
         // SUDO_ASKPASS/GPG_TTY stripped — with the hook's own CRUSH_* keys
         // and staged payloads riding LAST so a site's required keys still
-        // win. scrubbedEnv(), not env() (audit F-E1): a hook's stdout can
+        // Win. scrubbedEnv(), not env(): a hook's stdout can
         // become `additionalContext` the model reads, so credential-shaped
         // variables are dropped unless the operator's `secretEnvAllowlist`
         // names them.
@@ -920,7 +920,7 @@ final readonly class ScriptHook implements BoundedHookInterface
             // prints 200,000 bytes and exits 0 now yields a bounded, non-empty
             // context naming where the rest lives, instead of 0 bytes.
             //
-            // Unless the stdout is a JSON ENVELOPE (step 3.D-1), in which case
+            // Unless the stdout is a JSON ENVELOPE, in which case
             // it is read as one — see allowOrEnvelope() for what qualifies and
             // why only exit 0 is parsed.
             self::EXIT_ALLOW => $this->allowOrEnvelope($output, strlen($context->toolInput)),
@@ -1056,7 +1056,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      * instead of disappearing with the child — and because the row is read
      * between turns rather than interrupting one.
      *
-     * SHARED BY BOTH DOWNGRADES. C-EXT-6.a's `systemMessage` notice is its
+     * SHARED BY BOTH DOWNGRADES. `systemMessage` notice is its
      * sibling — {@see recordSystemMessageNotice()} — not a shape added here:
      * its Lang row carries no `$exitCode` at all, so the two keys stay apart
      * on purpose while riding the same sink.
@@ -1076,7 +1076,7 @@ final readonly class ScriptHook implements BoundedHookInterface
     }
 
     /**
-     * The one-line human notice for a hook's `systemMessage` (C-EXT-6.a).
+     * The one-line human notice for a hook's `systemMessage`.
      *
      * Same carrier as {@see recordDialectNotice()} for the same reasons: the
      * sink crosses forks, and the row lands in an inbox a human scans between
@@ -1094,7 +1094,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      */
     private function recordSystemMessageNotice(string $message): void
     {
-        // C-EXT-6.c (LATE): the showing lives in showSystemMessage(), which
+        // The showing lives in showSystemMessage(), which
         // HttpHook reaches for the same row a `systemMessage` earns here.
         self::showSystemMessage($this->name, $message);
     }
@@ -1102,7 +1102,7 @@ final readonly class ScriptHook implements BoundedHookInterface
     /**
      * Show a hook's `systemMessage` to the human, and only to the human.
      *
-     * Shared by the two transports since C-EXT-6.c: a notice is a line for the
+     * Shared by the two transports since : a notice is a line for the
      * terminal, never model context, and an HTTP hook that reads the same
      * envelope key must not be able to answer it differently. The sweep is the
      * network's fault rather than the hook's — control bytes and zone sentinels
@@ -1333,7 +1333,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      * first and repeats itself afterwards: the sentence naming the file or the
      * rule is at the top of a linter's output, and the ten thousand lines under
      * it are instances of it. Cut on a byte boundary and not a character one,
-     * deliberately — this is arbitrary program output, not guaranteed UTF-8,
+     * deliberately — this is arbitrary program output, not guaranteed UTF-8
      * and the marker that follows makes the seam visible either way.
      */
     public static function clip(string $text, int $limit): string
@@ -1352,7 +1352,7 @@ final readonly class ScriptHook implements BoundedHookInterface
     }
 
     /**
-     * The JSON this hook's child receives on STDIN (ISS-038).
+     * The JSON this hook's child receives on STDIN.
      *
      * THE CLAUDE-CODE-SHAPED CONTRACT, made literal: `session_id`, `cwd`,
      * `hook_event_name`, `tool_name`, `tool_input`, `tool_response`,
@@ -1370,10 +1370,10 @@ final readonly class ScriptHook implements BoundedHookInterface
      * fields were built to move together ({@see HookContext::withRewrittenArgs()}).
      * A pre-event context has run nothing, so `tool_response` is its empty
      * string, and the KEY IS STILL THERE — a fixed seven-key shape is what
-     * makes `jq -r .tool_response` safe on every event instead of an exercise
+     * makes `jq -r.tool_response` safe on every event instead of an exercise
      * in null-guessing per event.
      *
-     * `transcript_path` (C-SES-8.g) is the SAME doctrine one level up: the
+     * `transcript_path` is the SAME doctrine one level up: the
      * key is ALWAYS there and the VALUE answers the `transcriptJsonl`
      * setting — null while the mirror is off, the session's journal path
      * when it is on. The path is the store's own file — derived from the
@@ -1391,7 +1391,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      */
     private function stdinPayload(HookContext $context): string
     {
-        // C-EXT-6.c (LATE): the shape lives in HookPayload::stdin(), which HttpHook
+        // The shape lives in HookPayload::stdin(), which HttpHook
 
         return HookPayload::stdin($context, $this->event->value);
     }
@@ -1522,14 +1522,14 @@ final readonly class ScriptHook implements BoundedHookInterface
      */
     private function modifyOrDeny(string $output, int $replacedBytes): HookResult
     {
-        // C-EXT-6.c (LATE): the derived ceiling is HookEnvelope::rewrite(), shared with
+        // The derived ceiling is HookEnvelope::rewrite(), shared with
 
         return HookEnvelope::rewrite($this->name, $output, $replacedBytes);
     }
 
     /**
      * An exit-0 stdout as a note — or, when it is a JSON envelope, as the
-     * verdict the envelope asks for (step 3.D-1).
+     * Verdict the envelope asks for.
      *
      * THE SHAPE IS CLAUDE CODE'S, so a hook written for that tool carries over:
      * `decision` (`allow`/`approve`, `deny`/`block`, `ask`), `reason`,
@@ -1538,7 +1538,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      * `permissionDecisionReason` spell the first two, and win over the
      * top-level spelling — Claude Code's own precedence). The display keys
      * `suppressOutput` and `systemMessage` join the qualifying set since
-     * ISS-090(e), top-level only — see {@see fromEnvelope()} for what each is
+     * Top-level only — see {@see fromEnvelope} for what each is
      * honoured with here. Every field is the
      * JSON twin of an exit code this class already honours, so the envelope
      * adds no verdict the exit codes could not reach: `deny` is exit 2,
@@ -1596,7 +1596,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      */
     private static function envelope(string $output): ?\stdClass
     {
-        // C-EXT-6.c (LATE): the bar and the decode live in HookEnvelope::read(), which
+        // The bar and the decode live in HookEnvelope::read(), which
 
         return HookEnvelope::read($output);
     }
@@ -1617,7 +1617,7 @@ final readonly class ScriptHook implements BoundedHookInterface
      */
     private function fromEnvelope(\stdClass $envelope, int $replacedBytes): HookResult
     {
-        // C-EXT-6.c (LATE): the precedence and the refusal live in HookEnvelope::verdict(),
+        // The precedence and the refusal live in HookEnvelope::verdict(),
 
         return (new HookEnvelope(
             $this->name,

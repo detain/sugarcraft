@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Media;
 
 /**
- * Process-global holding pen for live-render preview frames (W2.4).
+ * Process-global holding pen for live-render preview frames.
  *
  * A MediaProgress frame lands here from the pump instead of the transcript:
  * the Renderer's running-tool row peeks the slot on every paint, so the
@@ -19,7 +19,7 @@ namespace SugarCraft\Code\Media;
 final class PreviewSlots
 {
     /**
-     * Leak-law backstop (W2.4): settle clears each slot, and a frame for an
+     * Leak-law backstop: settle clears each slot, and a frame for an
      * abandoned call (a turn that died mid-render) can never accumulate -
      * the map holds at most this many newest slots.
      */

@@ -238,7 +238,7 @@ final class Bundle
      * import`; nothing in candy-code starts servers from here.
      *
      * Reads BOTH manifest spellings Claude-format bundles use in the wild —
-     * `mcp` and `mcpServers` (C-EXT-7): a string or list names files, and an
+     * `mcp` and `mcpServers`: a string or list names files, and an
      * INLINE server object (a non-path value) answers the manifest path
      * itself, which is where the declaration actually lives.
      */
@@ -275,7 +275,7 @@ final class Bundle
      * so the operator learns the bundle is not running whole rather than
      * wondering why its statusline vanished. An inline declaration answers
      * the manifest path, because the hooks ride inside plugin.json itself
-     * (C-EXT-7); that path currently refuses itself at parse — the plugin.json
+     * that path currently refuses itself at parse — the plugin.json
      * shape is not the hooks-file shape — and the notice says so (recorded
      * seam: an inline-hooks reader is deferred).
      *

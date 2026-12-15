@@ -255,7 +255,7 @@ final class LspClient
      * here. Cheap and non-blocking by contract (see
      * {@see LspConnection::pumpStderr()}), and mounted at DISPATCH ENTRY
      * inside the `…For()` operations only — never from a timer or the loop,
-     * the hazard the connection's own docblock records (E537). A language
+     * the hazard the connection's own docblock records. A language
      * whose server never connected, or already disconnected, is a no-op for
      * the same reason, which is what makes the blanket fan-out safe to call
      * unconditionally on entry.
@@ -317,7 +317,7 @@ final class LspClient
         }
 
         $cache = $this->caches[$language];
-        // E690: dispatch-entry drain (mirror of McpClient's callTool/
+        // Dispatch-entry drain (mirror of McpClient's callTool/
         // listTools/listResources pumps). Runs for cache hits too — a
         // between-turns visit is exactly the settled gap LspConnection's
         // contract names, and the fan-out is non-blocking.
@@ -370,7 +370,7 @@ final class LspClient
         }
 
         $cache = $this->caches[$language];
-        // E690: dispatch-entry drain (mirror of McpClient's callTool/
+        // Dispatch-entry drain (mirror of McpClient's callTool/
         // listTools/listResources pumps). Runs for cache hits too — a
         // between-turns visit is exactly the settled gap LspConnection's
         // contract names, and the fan-out is non-blocking.
@@ -423,7 +423,7 @@ final class LspClient
         }
 
         $cache = $this->caches[$language];
-        // E690: dispatch-entry drain (mirror of McpClient's callTool/
+        // Dispatch-entry drain (mirror of McpClient's callTool/
         // listTools/listResources pumps). Runs for cache hits too — a
         // between-turns visit is exactly the settled gap LspConnection's
         // contract names, and the fan-out is non-blocking.
@@ -477,7 +477,7 @@ final class LspClient
         }
 
         $cache = $this->caches[$language];
-        // E690: dispatch-entry drain (mirror of McpClient's callTool/
+        // Dispatch-entry drain (mirror of McpClient's callTool/
         // listTools/listResources pumps). Runs for cache hits too — a
         // between-turns visit is exactly the settled gap LspConnection's
         // contract names, and the fan-out is non-blocking.
@@ -537,7 +537,7 @@ final class LspClient
         }
 
         $cache = $this->caches[$language];
-        // E690: dispatch-entry drain (mirror of McpClient's callTool/
+        // Dispatch-entry drain (mirror of McpClient's callTool/
         // listTools/listResources pumps). Runs for cache hits too — a
         // between-turns visit is exactly the settled gap LspConnection's
         // contract names, and the fan-out is non-blocking.

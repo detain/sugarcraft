@@ -23,7 +23,7 @@ use SugarCraft\Code\ToolResult;
 
 /**
  * What the skills invoked THIS turn ask for: tool grants, a model and a
- * thinking tier — R-EXT-1 (C-EXT-2.b), honouring them as written.
+ * thinking tier — R-EXT-1, honouring them as written.
  *
  * A SKILL'S `allowed-tools` was always parsed and carried; what it never had
  * was a reader. This is the reader, and the ruling the reader obeys is the
@@ -92,7 +92,7 @@ use SugarCraft\Code\ToolResult;
  * stops the question on `Read`. That is what the field's shape can say; a
  * skill that wants a tool refused says so through `disallowed-tools`.
  * (`context: fork` used to ride here too: it left the INERT map with
- * C-EXT-2.c, when {@see \SugarCraft\Code\Tools\BuiltIn\SkillTool} gained the
+ * When {@see \SugarCraft\Code\Tools\BuiltIn\SkillTool} gained the
  * forked-run path.)
  *
  * A malformed entry is skipped exactly where {@see

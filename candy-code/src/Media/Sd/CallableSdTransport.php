@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Media\Sd;
 use InvalidArgumentException;
 
 /**
- * Adapts a plain callable to the SdTransport seam (plan W1.2).
+ * Adapts a plain callable to the SdTransport seam .
  *
  * This is the fake-injection door the discovery tests and every later lane's
  * fixtures use — no network, no timers: the callable answers synchronously.

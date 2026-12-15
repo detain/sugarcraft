@@ -417,7 +417,7 @@ final class HookDispatcher
             // permitting result does not stop the scan), while a hook that
             // never runs cannot deny anything.
             //
-            // ISS-090(c): and say it out loud, once per pattern — the byte-
+            // And say it out loud, once per pattern — the byte-
             // identical wording to HookRegistry's notice means a drain batch
             // that sees both keeps one row.
             if (!isset($this->matcherFailures[$pattern])) {
@@ -446,7 +446,7 @@ final class HookDispatcher
      * is reached mid-session on a tool call, where the TUI owns the screen and
      * a stderr line lands inside a frame the renderer believes it owns. "Your
      * matcher is too expensive to evaluate" is not something the user can act
-     * on if nobody records it — and since ISS-090(c) the first failure of each
+     * On if nobody records it — and since (c) the first failure of each
      * pattern is also pushed through {@see RuntimeNoticeSink::warn()}, so the
      * record is not the whole of the telling.
      *

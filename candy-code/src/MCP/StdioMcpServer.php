@@ -17,7 +17,7 @@ use SugarCraft\Code\Support\ProcessContainment;
  * library's StdioMcpServerTest, StderrDrainTest-shape rows and frame-cap rows).
  * What deliberately STAYS here is product policy the library refuses to own:
  *
- *  - E672/E674 containment, injected through the library's `$spawnPlanner`
+ *  - an earlier change containment, injected through the library's `$spawnPlanner`
  *    seam: the PATH pre-check that refuses a bogus binary BEFORE any child
  *    exists, the setsid-wrapped spawn spec, and the curated environment —
  *    see {@see spawnPlan()}.
@@ -42,7 +42,7 @@ use SugarCraft\Code\Support\ProcessContainment;
  * stderr-drain deadlock, and the close-pipes-before-signal ordering load-bearing
  * ride on in the library class; this file does not restate them.
  *
- * FORK SAFETY lives in the library too (audit B1/AG-1): servers start in the
+ * FORK SAFETY lives in the library too : servers start in the
  * TUI parent and are called from every forked turn, sub-agent and parallel
  * Task, so ONE server is shared by the process tree — with process-unique
  * request ids, each exchange serialised under a cross-process lock, the unread
@@ -103,17 +103,17 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
      *        (item 0.5, decision D2, bounded-by-default per cl-4 FIX-C): a
      *        bound on each `tools/call`; null or a non-positive takes
      *        {@see DEFAULT_TOOL_TIMEOUT_SECONDS} — a call is never unbounded
-     * @param string|null $cwd C-MCP-1: the directory the server process
+     * @param string|null $cwd the directory the server process
      *        starts in — resolved by tier BEFORE construction in
      *        {@see McpClient::buildServer()} (user-tier entries spawn in the
      *        user's home, project-tier entries at the project root, an entry
      *        that spells its own absolute `cwd` wins either way). Null means
      *        the historic inherit-the-launch-cwd spawn, which stays exactly
      *        what a single-file launch with no tier provenance gets
-     * @param array<string,mixed> $serverCapabilities C-MCP-3: client
+     * @param array<string,mixed> $serverCapabilities client
      *        capabilities advertised in the initialize handshake (the
      *        library sends them as a JSON object; [] keeps the historic {})
-     * @param \Closure|null $onServerMessage C-MCP-3: connection-wide
+     * @param \Closure|null $onServerMessage connection-wide
      *        answerer for the server's own requests and notifications;
      *        null lets the library default answer ping and refuse the rest
      * @param list<string> $spawnPrefix the sandboxScope `mcp`
@@ -159,17 +159,17 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
      * Containment seam handed to the library: refuse, wrap, scrub — in that
      * order, all BEFORE proc_open sees a byte of it.
      *
-     * E672: the wrapper-fronts-spawn pre-check, symmetric with
+     * The wrapper-fronts-spawn pre-check, symmetric with
      * LspConnection::connect() and ProcessExecutor's worker spawn — a bogus
      * binary under `setsid` starts the WRAPPER fine and the exec failure would
      * otherwise surface only as a missing handshake after the full timeout.
      *
-     * E672/E674: the choke-point spec + env pair — a third-party MCP server
+     * The choke-point spec + env pair — a third-party MCP server
      * from `.mcp.json` is exactly the untrusted command class containment is
      * for; the entry's own env rides as overrides so configured keys still win.
      *
      * The sandboxScope `mcp` jail prefix (ctor) prepends the argv
-     * INSIDE the existing spec wrapper — the E672 pre-check above still names
+     * INSIDE the existing spec wrapper — the pre-check above still names
      * the server binary itself, never the jail fronting it, and no new
      * proc_open site or token appears anywhere.
      *
@@ -249,7 +249,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
         // Drain it here, on the path that starts the server, so the operator
         // sees one log line per poisoned tools/list — the same channel and
         // byte-shape as the config-level partial-start warning in Bootstrap
-        // (`candy-code: MCP ...`), and the sibling of the launch notices that
+        // (`candy-code: MCP...`), and the sibling of the launch notices that
         // name withheld secret variables. Without it a server silently loses
         // tools and nothing anywhere says so.
         $report = $this->transport->malformedToolDefinitionsReport();
@@ -323,7 +323,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
                 $tool->description,
                 $tool->inputSchema,
                 $tool->serverName,
-                // Roadmap 5.11-1: the server's `annotations` ride through, or a
+                // The server's `annotations` ride through, or a
                 // stdio server's `readOnlyHint` would never reach the gate.
                 $tool->annotations,
             ),
@@ -350,7 +350,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
     }
 
     /**
-     * C-MCP-3 ({@see \SugarCraft\McpClient\AnswersServerRequests}): the same bounded call, with an
+     * The same bounded call, with an
      * exchange-scoped answerer for whatever the server asks mid-call. The
      * library pauses this call's deadline while the answerer runs, so an
      * elicitation held open for a human does not eat the toolTimeout budget
@@ -390,7 +390,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
     private const MAX_PROVIDER_PAGES = 32;
 
     /**
-     * MCP-1 wire half. The library transport already exposes a public
+     * Wire half. The library transport already exposes a public
      * `request()` ("resources/list … one call away" in its doc-block) — this
      * method adds only what the adapter owns on top of it: the per-call
      * ceiling ({@see providerDeadline()}, never disableable, exactly the
@@ -418,7 +418,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
     }
 
     /**
-     * MCP-2 wire half. Same machinery as the resources roster — the prompts
+     * Wire half. Same machinery as the resources roster — the prompts
      * capability is the same paginated list shape under different member
      * names, and the same gates therefore apply verbatim.
      *
@@ -478,7 +478,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
      * servers answer -32601 — that is a diagnosis, not "empty"), and a reply
      * whose result is missing or not an object.
      *
-     * MCP-4 (audit re-run F-2): this declaration SHADOWS the trait
+     * This declaration SHADOWS the trait
      * {@see WalksProviderPages::requireProviderResult()} of the same name
      * (class methods win over trait methods) — the stdio reply is a typed
      * McpMessage, not a parsed array, and this family names the server.
@@ -504,7 +504,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
 
     /**
      * Walk a paginated provider list to its end, gating every page the same
-     * way (ISS-093(b) law, product-side): a mid-walk error is as fatal as a
+     * way: a mid-walk error is as fatal as a
      * front one, a repeating cursor is a server lying about its pagination,
      * and a roster still cursing after the page wall is known-truncated —
      * missing entries are invisible downstream, which is the whole defect
@@ -514,7 +514,7 @@ final class StdioMcpServer implements McpServer, \SugarCraft\McpClient\McpResour
      * or non-array row would warn inside `foreach` (the parseTools lesson,
      * measured on the tools path), and junk elements are not rows.
      *
-     * MCP-4 (audit re-run F-2): the loop is the ONE shared
+     * The loop is the ONE shared
      * {@see \SugarCraft\McpClient\WalksProviderPages} implementation; this class contributes only
      * its transport call and its name-embedded refusal bytes. This class also
      * DECLARES its own {@see requireProviderResult()} — by PHP's precedence a

@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Providers;
 use React\Promise\PromiseInterface;
 
 /**
- * PRV-1 (§6.5): the once-per-process cache in front of the two model-catalog
+ * The once-per-process cache in front of the two model-catalog
  * sources, and the merge order the palette and `models all` render.
  *
  * WHY IT EXISTS. The catalog tiers would otherwise mean a network GET and a
@@ -83,7 +83,7 @@ final class ModelCatalog
     }
 
     /**
-     * The async sibling of {@see prefetch()} (C-PRV-5.c): starts the same
+     * The async sibling of {@see prefetch()}: starts the same
      * once-per-process catalog read on the event loop and hands back the
      * promise that will settle the memo, so a palette open answers at once
      * on the tiers already in hand. Null means NOTHING WAS STARTED — every

@@ -8,21 +8,21 @@ use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
 
 /**
- * Turns one live-preview base64 frame into drawable cells (W2.4).
+ * Turns one live-preview base64 frame into drawable cells.
  *
- * BUDGET LAW (plan_crush_media W2.4): a preview never outshouts the chat -
+ * BUDGET LAW : a preview never outshouts the chat -
  * at most 24 columns, or a quarter of the pane, whichever is smaller.
  *
  * CACHE LAW: frames use this class's own tiny bounded memo, NEVER
  * Renderer's transcript $imageCache. Progressive previews are churn - every
  * distinct frame would evict a settled picture from a 16-entry LRU built to
  * hold final images, and the transcript would visibly lose pictures mid-render
- * (crush_media.md §8.6-4). The memo here holds a handful of frames keyed by
+ * . The memo here holds a handful of frames keyed by
  * content hash, and a superseded frame costs an entry, not a picture.
  */
 final class PreviewPaint
 {
-    /** Hard ceiling on preview width in columns, per the W2.4 budget law. */
+ /** Hard ceiling on preview width in columns, per the budget law. */
     public const MAX_COLS = 24;
 
     /** Memo entries kept: newest frames only - previews never repeat across polls. */
@@ -54,7 +54,7 @@ final class PreviewPaint
      */
     public static function paint(string $frameB64, Mosaic $mosaic, int $paneCols, int $rowBudget): ?array
     {
-        // W7.5 perf: the memo is keyed on the b64 payload itself, checked
+        // Perf: the memo is keyed on the b64 payload itself, checked
         // BEFORE the decode — a live-row repaint serves the identical newest
         // frame every poll tick, and the old order paid base64_decode +
         // getimagesizefromstring + a second hash even on hits. Both cols and

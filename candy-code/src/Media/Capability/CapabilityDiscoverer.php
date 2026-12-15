@@ -11,9 +11,9 @@ use Throwable;
 
 /**
  * Resolves "what can this endpoint do" without ever being the reason crush
- * fails to start (plan W1.2).
+ * fails to start .
  *
- * Resolution order is the plan's dialect law (§10.1-7, W0 findings):
+ * Resolution order is the plan's dialect law :
  * CONFIG AUTHORITY first — an explicit mediaKinds/mediaFamily setting is
  * truth, no network needed; PROBE second — a bounded, fail-open GET ladder
  * against the transport when nothing (or only a base URL) is declared;
@@ -30,8 +30,8 @@ use Throwable;
  * DISCOVERY_TIMEOUT_SECONDS governs the GETs below only, and it is THREADED,
  * not decorative: every ladder and diagnose dial passes it as the transport's
  * per-request total-timeout argument (R1 MAJOR-2). Generation POSTs never
- * pass it — they keep the E646 connect-bounded-only shape (no wall-clock
- * total; long renders stay alive via W1.5's ProgressLoop against the tool's
+ * pass it — they keep the connect-bounded-only shape (no wall-clock
+ * Total; long renders stay alive via ProgressLoop against the tool's
  * idle ceiling). The precedent and its GET exemption mirror
  * SglangServerInfo (chat-side discovery, src/Providers).
  */
@@ -49,7 +49,7 @@ final readonly class CapabilityDiscoverer
     ];
 
     /**
-     * @param  array<string, mixed>  $providerConfig  one provider's settings map (W1.8 shape)
+ * @param array<string, mixed> $providerConfig one provider's settings map
      */
     public function forProvider(array $providerConfig, ?SdTransport $transport = null): ?MediaCapability
     {
@@ -136,7 +136,7 @@ final readonly class CapabilityDiscoverer
     /**
      * The bounded GET ladder. Order is deliberate: /sdapi/v1/cmd-flags is
      * unmistakably A1111; /object_info unmistakably ComfyUI; /model_info before
-     * /v1/models because SGLang-Diffusion serves BOTH (W0.1 probe) and the
+ * /v1/models because SGLang-Diffusion serves BOTH and the
      * plain OpenAI door would otherwise shadow it. First affirmative match
      * wins; every failure mode answers null. Every rung demands a decoded
      * JSON ARRAY (a bare `true`/`"ok"`/`42` body is not a dialect fingerprint),
@@ -227,10 +227,10 @@ final readonly class CapabilityDiscoverer
     }
 
     /**
-     * The implemented dialect's floor knowledge (crush_media §4.2-§4.6):
+ * The implemented dialect's floor knowledge :
      * txt2img+img2img are the two API routes, inpaint rides img2img+mask,
      * script-info/alwayson_scripts exist per /sdapi/v1/scripts, progress via
-     * /sdapi/v1/progress (§4.6). Upscale is honestly false-v1: the plan's W
+     * /sdapi/v1/progress. Upscale is honestly false-v1: the plan's W
      * steps model it through img2img hires paths, not a dedicated route.
      */
     private function sdapiCapability(): MediaCapability
@@ -248,7 +248,7 @@ final readonly class CapabilityDiscoverer
     }
 
     /**
-     * Map the W0.1 /model_info shape (per-model task_type / supported_task_types
+ * Map the /model_info shape (per-model task_type / supported_task_types
      * / is_image_gen) onto kinds and flags. Wan2.2-T2V answers is_image_gen
      * false + text-to-video task types — the detectable shape Appendix C-1
      * made famous; since the W7 adapter the family is IMPLEMENTED, and an

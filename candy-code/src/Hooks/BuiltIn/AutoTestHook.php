@@ -16,7 +16,7 @@ use SugarCraft\Code\Lint\TestRunner;
  * hand its output back to the model in Aider's `run_output` shape and keep the
  * turn going, at most {@see MAX_REFLECTIONS} times.
  *
- * WHY A `Stop` HOOK. 3.D-2's continuation is exactly "continue the turn with
+ * WHY A `Stop` HOOK. 3.continuation is exactly "continue the turn with
  * this text": a `Stop` verdict that does not permit appends its reason as the
  * next prompt and takes another step, under the turn's step ceiling, its
  * spend cap, a pending soft cancel and

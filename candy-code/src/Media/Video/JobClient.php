@@ -18,10 +18,9 @@ use SugarCraft\Code\Support\MediaStore;
 
 /**
  * The async video-job transport: submit → status poll → fetch
- * (plan_crush_media.md W5.2).
  *
- * Video is NOT A1111-standard (mystage §7 / crush_media §7): the client
- * speaks whatever the live server proved (W0.1 recorded the sglang-Diffusion
+ * Video is NOT A1111-standard : the client
+ * speaks whatever the live server proved (recorded the sglang-Diffusion
  * contract at plan :1090: POST /v1/videos → VideoResponse
  * {id,status,progress,url,file_path,seconds,fps,num_frames,error}; GET
  * /v1/videos[/{id}][/{id}/content]; DELETE /v1/videos/{id}) — else the
@@ -31,15 +30,15 @@ use SugarCraft\Code\Support\MediaStore;
  * the recorded shapes.
  * A1111 core has no video route at all, so an sdapi-family submit refuses
  * honestly instead of inventing one; the job-level CANCEL fallback for that
- * family is A1111's /interrupt (§4.6 — GLOBAL server state, a co-tenant
+ * family is A1111's /interrupt (GLOBAL server state, a co-tenant
  * hazard: it interrupts whatever the shared instance is running, not only
  * our task).
  *
- * Egress laws inherited from W1.3: every dialled path is server-relative and
+ * Egress laws inherited from : every dialled path is server-relative and
  * resolved by the transport's own {@see UrlGuard} pin to the configured
  * origin; a server-returned URL is validated same-origin before it is ever
  * fetched (response content gets no more freedom than request routing);
- * params ride OPAQUE (§7 law — frame counts and fps are the tool's schema's
+ * params ride OPAQUE (law — frame counts and fps are the tool's schema's
  * business, the client forwards the array verbatim); and fact (f) is
  * enforced HERE — fetch lands bytes in MediaStore and hands back the PATH,
  * nothing downstream ever sees a b64 string.
@@ -50,7 +49,7 @@ use SugarCraft\Code\Support\MediaStore;
  */
 final class JobClient
 {
-    /** Video cadence: 1 s (the 0.5 s image cadence is wrong here — plan W5.2 step 4). */
+ /** Video cadence: 1 s (the 0.5 s image cadence is wrong here —). */
     public const DEFAULT_POLL_INTERVAL_SECONDS = 1.0;
 
     /** The one extension this client writes; artifact typing is the store's business from here on. */
@@ -58,7 +57,7 @@ final class JobClient
 
     /**
      * The family assumed when the launch declares none: the one contract
-     * recorded off a live server (W0.1). The GenerateVideo tool resolves the
+     * Recorded off a live server. The GenerateVideo tool resolves the
      * effective family through this same constant, so the ladder and the
      * transport never disagree about who gets dialed.
      */
@@ -102,7 +101,7 @@ final class JobClient
     /**
      * Build on an explicit base (tests, and any caller that resolved config
      * itself). With no family declared the client defaults to the ONLY video
-     * job contract recorded off a live server (W0.1) — an honest fixture-era
+     * Job contract recorded off a live server — an honest fixture-era
      * default, not a guess about somebody else's fork; the capability door in
      * the tool layer keeps refusal authority either way.
      */
@@ -132,7 +131,7 @@ final class JobClient
     /**
      * Hand the render request to the server and take back its task id.
      *
-     * $params ride unchanged (opaque-params law) except for the W5.0 egress
+ * $params ride unchanged (opaque-params law) except for the egress
      * law: explicit nulls are dropped at this boundary by
      * {@see Client::stripExplicitNulls()}, the same call the image wire made
      * at 44f50a77d and this lane now honestly reuses (R12-m1). The argument
@@ -142,7 +141,7 @@ final class JobClient
      * and nothing in MediaRequest carries set-to-null wire intent (the
      * XSet sentinels distinguish absent, and absent is what the server
      * defaults table wants), and the sglang dialect speaks the W0-openapi
-     * MULTIPART form (plan :1090) — the W7 adapter landed that widening:
+ * MULTIPART form — the W7 adapter landed that widening:
      * the fields are mapped by {@see sglangVideoFields()} and posted as
      * form parts through a {@see MultipartSdTransport}, GuzzleTransport
      * among them; a transport that speaks no multipart refuses loudly
@@ -161,7 +160,7 @@ final class JobClient
             throw SdException::protocol(
                 'video job submit',
                 'the ' . $this->family->value . ' dialect exposes no video job route — '
-                    . 'A1111 core is image-only (mystage §7); video renders need a job-capable '
+ . 'A1111 core is image-only ; video renders need a job-capable '
                     . 'family such as sglang-diffusion',
             );
         }
@@ -296,7 +295,7 @@ final class JobClient
      * with its on-disk path (fact (f): decode → MediaStore.put → path back;
      * the b64 string dies in this method).
      *
-     * Priority mirrors §5.4 rows: inline b64 first (nothing to fetch), then
+     * Priority mirrors the shared-state rows: inline b64 first (nothing to fetch), then
      * a result URL (same-origin-guarded GET), then a server-local path —
      * which is NEVER trusted as a filesystem path but fetched through the
      * dialect's declared download route, or refused honestly when the
@@ -353,10 +352,10 @@ final class JobClient
     }
 
     /**
-     * Cancel the job. Job-level endpoint where the dialect has one (W0.1
+     * Cancel the job. Job-level endpoint where the dialect has one
      * records DELETE /v1/videos/{id} for sglang-diffusion); the sdapi family
      * has NO per-task route, so the fallback is A1111's POST /interrupt —
-     * which is GLOBAL shared-UI state (§4.6 co-tenant hazard: it interrupts
+ * which is GLOBAL shared-UI state (co-tenant hazard: it interrupts
      * whatever the instance is running, not only our task; that is exactly
      * why this is a cancel-fallback and not a silent convenience).
      */
@@ -378,7 +377,7 @@ final class JobClient
     /**
      * Per-family route table (server-root-relative). Only the live-recorded
      * sglang-Diffusion video contract is registered; extending the table is
-     * the same shape as the W1.4 endpoint-registry law — map, never guess.
+ * the same shape as the endpoint-registry law — map, never guess.
      *
      * @return null|array{submit: string, job: string, content?: string}
      */
@@ -389,11 +388,11 @@ final class JobClient
 
     /**
      * The closed route table per dialect — the map-never-guess registry the
-     * capability door reads BEFORE any client exists (plan W5.3: a family
+ * capability door reads BEFORE any client exists (a family
      * without a video job contract is refused by name, zero dials). The
      * image-era `EndpointFamily::isImplemented()` stays the IMAGE authority;
      * for video the truthful surface is whether a job contract is recorded
-     * here at all (ruling disclosed in the W5.3 lane report).
+ * here at all (ruling disclosed in the lane report).
      *
      * @return null|array{submit: string, job: string, content: string}
      */
@@ -447,7 +446,7 @@ final class JobClient
     }
 
     /**
-     * Strict result-base64 gate (plan W5.2 coercion). Measurement pinned in
+ * Strict result-base64 gate . Measurement pinned in
      * the lane REPORT: PHP's `base64_decode($s, true)` SKIPS whitespace
      * rather than refusing it, so the plan's whitespace/newline-laden
      * refusal is implemented as an explicit alphabet+whitespace check in

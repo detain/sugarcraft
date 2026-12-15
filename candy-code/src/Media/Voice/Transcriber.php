@@ -14,7 +14,7 @@ use Throwable;
 
 /**
  * Uploads one take to an OpenAI-compatible `/audio/transcriptions` endpoint
- * and returns the trimmed text (C-TUI-6.l).
+ * And returns the trimmed text.
  *
  * THE URL IS COMPOSED, NOT RESOLVED. `rtrim($base,'/') . '/audio/transcriptions'`
  * — deliberately NOT Guzzle's `base_uri` plus a leading-slash path, which
@@ -23,7 +23,7 @@ use Throwable;
  * transcribes at `/v1/audio/transcriptions`; that sentence is the whole
  * reason this constructor takes no base_uri at all.
  *
- * CONNECT-BOUND, STALL-BOUND, NEVER TOTAL-BOUND (E646). The client rides the
+ * CONNECT-BOUND, STALL-BOUND, NEVER TOTAL-BOUND. The client rides the
  * {@see HttpClientDefaults} policy: a bounded connect, and on the curl
  * transport a low-speed abort (`CURLOPT_LOW_SPEED_*`) that fires only when
  * the socket carries almost no bytes for a full stall window — a dead pipe,

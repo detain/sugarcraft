@@ -104,7 +104,7 @@ final readonly class HookResult
         public array $askedBy = [],
         /**
          * The name of the hook whose result REFUSED in the chain this verdict
-         * settles (audit R6), or null when no single hook did.
+         * settles, or null when no single hook did.
          *
          * Stamped by {@see HookRegistry::executeHooks()} on the DENY (or
          * unrecognised action) it returns, from the hook it actually ran —
@@ -124,8 +124,8 @@ final readonly class HookResult
         public ?string $refusedBy = null,
         /**
          * False when a hook asked the RUN to stop, not merely this call —
-         * a script hook's JSON stdout `"continue": false` (step 3.D-1,
-         * {@see ScriptHook}). Only ever false on a DENY built by
+         * a script hook's JSON stdout `"continue": false`
+         * ({@see ScriptHook}). Only ever false on a DENY built by
          * {@see self::stop()}: a hook that wants the turn to end has, a
          * fortiori, not approved the call in front of it, so the call is
          * refused whatever else the envelope said and the flag rides the
@@ -171,7 +171,7 @@ final readonly class HookResult
 
     /**
      * Refuse the call AND ask the run to stop — the verdict a script hook's
-     * JSON stdout `"continue": false` settles to (step 3.D-1).
+     * JSON stdout `"continue": false` settles to.
      *
      * A DENY, never a softer action: ending the turn is a stronger statement
      * than refusing one call, so it cannot be weaker than a refusal at the

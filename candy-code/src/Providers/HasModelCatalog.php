@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Providers;
 
 /**
- * PRV-1 (§6.5): a provider whose endpoint can answer "which models do you
+ * A provider whose endpoint can answer "which models do you
  * have?" without guessing. Implemented by the OpenAI-compatible transports
  * (`openai`, `custom`, `sglang`), which all speak `GET {root}/v1/models`;
  * Anthropic, Bedrock, Vertex and the offline providers have no such route
@@ -17,7 +17,7 @@ namespace SugarCraft\Code\Providers;
  * failure. {@see \SugarCraft\Code\Providers\ModelCatalog} holds the
  * once-per-process memo so repeated palette opens stay render-path safe.
  *
- * The async sibling C-PRV-5.c added for the non-blocking palette prime is
+ * The async sibling an earlier change added for the non-blocking palette prime is
  * deliberately NOT on this contract: `listModelsAsync(?callable $sender)`
  * lives on the two concrete OpenAI-compatible transports whose catalog
  * reads run on the event loop (`OpenAIProvider`, `SglangProvider`), because

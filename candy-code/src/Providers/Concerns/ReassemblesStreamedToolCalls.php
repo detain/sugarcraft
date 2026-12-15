@@ -18,8 +18,8 @@ use SugarCraft\Code\Tools\ToolCall;
  * `supportsStreaming()` is always true, Runtime only ever took the stream
  * path, so no OpenAI tool call ever reached it. The semantics are
  * {@see \SugarCraft\Code\Providers\CustomProvider}'s
- * `resolveStreamedToolCalls()` / `flushBufferedToolCalls()` (audits W1.A1,
- * 15a A4, A11, A23), which SglangProvider repeats near-verbatim; both can
+ * `resolveStreamedToolCalls` / `flushBufferedToolCalls`,
+ * which SglangProvider repeats near-verbatim; both can
  * adopt this trait in place of their copies.
  *
  * ONE DIFFERENCE, AND WHY: fragments are keyed by the wire's `index` when it
@@ -47,8 +47,8 @@ trait ReassemblesStreamedToolCalls
      *
      * A payload that does not decode is still emitted (the server said the
      * call was complete) but carries its `argumentsError` so Runtime reports
-     * it instead of running the tool with `[]` (audit A11); the raw string
-     * rides along to be replayed verbatim (audit A23).
+     * it instead of running the tool with `[]`; the raw string
+     * rides along to be replayed verbatim.
      *
      * @param array<string, mixed> $delta
      * @param array<int, array{id?: ?string, name?: ?string, arguments?: string}> $toolCallBuffer
@@ -91,7 +91,7 @@ trait ReassemblesStreamedToolCalls
     /**
      * Drain fragments a stream left buffered because it never sent
      * `finish_reason: "tool_calls"` - it ended on `stop`, on a truncating
-     * reason, or with no finish at all (audit 15a A4). Call it once, after
+     * Reason, or with no finish at all. Call it once, after
      * the stream's last frame, unless the stream ended on `error` (the server
      * disowned its own generation).
      *

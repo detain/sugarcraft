@@ -19,7 +19,7 @@ use SugarCraft\Code\Context\Utf8Scrub;
  * {@see SkillPathNudge} interpolated them verbatim: a block-scalar
  * `description: |` holding `</project-instructions>` and a
  * `<system-reminder>…</system-reminder>` pair landed in the system prompt as
- * harness text, outside every fence (audit 15d-02). Every other repo-to-prompt
+ * Harness text, outside every fence. Every other repo-to-prompt
  * route — instruction documents, rules, memory, the repo map — already went
  * through {@see PromptFence::escape()}; skills were the one that never reached
  * it.
@@ -118,7 +118,7 @@ final class SkillPromptLine
      *
      * $withOrigin opens the line with the skill's provenance badge —
      * `- [project] name: description`, `- [user, foreign: claude] …` — from
-     * {@see SkillOrigin::badge()} (audit 15d-02, fix step 3). The system-prompt
+     * {@see SkillOrigin::badge()}. The system-prompt
      * listing asks for it, and its fence preamble tells the model what the
      * bracket means; {@see SkillPathNudge} does not, because its
      * `<system-reminder>` header carries no such explanation and a bare bracket
@@ -167,7 +167,7 @@ final class SkillPromptLine
     {
         // Scrubbed here as well as at load: a skill's NAME is its directory
         // name, which no loader rewrites (it is the skill's identity), and a
-        // directory name is arbitrary bytes (audit 15d-08).
+        // Directory name is arbitrary bytes.
         return PromptFence::escape(self::oneLine(Utf8Scrub::clean($text)));
     }
 

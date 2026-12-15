@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Providers;
 
 /**
- * PRV-2 (§6.5): the Anthropic-family thinking-token mapping of a named
+ * The Anthropic-family thinking-token mapping of a named
  * reasoning-effort tier.
  *
  * `reasoningEffort` is the effort knob spelled as a WORD; `thinkingBudget`
@@ -58,7 +58,7 @@ final class EffortBudget
     }
 
     /**
-     * C-PRV-5.a: the one clamp both thinking wires use, so the ceiling law
+     * The one clamp both thinking wires use, so the ceiling law
      * has a single spelling. A token count (an extended-thinking budget, or
      * the reply ceiling that must leave room for one) is trimmed to the
      * family's published output ceiling from {@see ThinkingCapability}. A

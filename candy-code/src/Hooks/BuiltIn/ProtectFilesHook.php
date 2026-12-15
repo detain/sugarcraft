@@ -49,7 +49,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * They are neither secrets (both are committed) nor policy (nothing in them
      * decides what this session may do), and the entries were unanchored
      * substrings judged against Read paths and whole Bash strings alike, so
-     * they refused `grep -c . sugar-core/composer.json`, a `Read` of any
+     * they refused `grep -c. sugar-core/composer.json`, a `Read` of any
      * manifest, and every `for d in candy-*; do [ -f "$d/composer.json" ]` loop — in
      * a PHP monorepo, the most ordinary inspection there is. A model that
      * wanted to abuse a manifest's `scripts` already holds Bash, so the deny
@@ -58,8 +58,8 @@ final readonly class ProtectFilesHook implements HookInterface
      *
      * THE `.env` PATTERN USED TO BE `/(^|[\s\/])\.env(\s|$)/` (audit F-J2), and
      * both of its boundaries were the bypass. Wanting whitespace or the end of
-     * the string AFTER the name let `cat .env;true`, `cat .env|x` and
-     * `cat .env>&2` through; wanting whitespace or `/` BEFORE it let
+     * the string AFTER the name let `cat.env;true`, `cat.env|x` and
+     * `cat.env>&2` through; wanting whitespace or `/` BEFORE it let
      * `cat ".env"`, `cat '.env'`, `cat <.env` and `--env-file=.env` through;
      * and `.env.local` / `.env.production` — where frameworks put the real
      * credentials — were never covered at all. Both boundaries are now
@@ -82,7 +82,7 @@ final readonly class ProtectFilesHook implements HookInterface
      *    (`foo.env.example`, `process.env.API_KEY`, `dotenv.php`), or followed
      *    by more name (`.environment`, `.env_old`, `.env-local`) — the
      *    lookbehind/lookahead are what keep `grep -rn process.env src` usable.
-     *    Nor a `.env/` DIRECTORY: `python -m venv .env` is a common spelling of
+     *    Nor a `.env/` DIRECTORY: `python -m venv.env` is a common spelling of
      *    a virtualenv, and `.env/bin/python` holds no secret. `prod.env` is
      *    deliberately out of scope for the same reason `process.env` is: the
      *    name shape cannot tell them apart.
@@ -92,7 +92,7 @@ final readonly class ProtectFilesHook implements HookInterface
      *  - `*.pem` and `*.key`, any case: a TLS or signing private key is the
      *    credential itself. The name must have a stem (`server.key`,
      *    `deploy.PEM`), because a BARE `.key` is far more often jq's or a
-     *    template's property path (`jq .key`) than a dotfile; a glob stem
+     *    template's property path (`jq.key`) than a dotfile; a glob stem
      *    (`*.pem`, `?.key`) counts, so `Glob **\/*.key` and `Grep
      *    include=*.pem` are refused as statements of intent. Public
      *    certificates are `.pem` too (`ca.pem`) and are refused all the same:
@@ -107,7 +107,7 @@ final readonly class ProtectFilesHook implements HookInterface
      *    `.pub`/`.public` half, which exists to be shared. Two fixed-length
      *    lookbehinds carry the pair — PCRE refuses a variable-length one.
      *
-     * CREDENTIAL-STORE FILES (rv-sec-2): the SDK/tool keychains that hold real
+     * CREDENTIAL-STORE FILES: the SDK/tool keychains that hold real
      * credentials under names nobody thought to give `.env`, `.pem` or `id_*`.
      * Read- AND write-denied like the rest of this list, in every mode except
      * the disclosed `bypass-permissions` waiver (see {@see self::execute()}).
@@ -139,7 +139,7 @@ final readonly class ProtectFilesHook implements HookInterface
      *  - `~/.docker/config.json` — registry `auths` bearer tokens; and
      *    `~/.git-credentials` — plaintext `user:token@host` lines.
      *  - The tool keychains measured open under the read-only auto-allow
-     *    (ISS-010): `~/.config/gh/hosts.yml` (GitHub CLI tokens),
+     * `~/.config/gh/hosts.yml` (GitHub CLI tokens),
      *    `~/.kube/config` (cluster tokens/certs), `~/.pgpass` and
      *    `~/.pypirc` (plaintext passwords), `composer/auth.json` under any
      *    `COMPOSER_HOME` (repo http-basic credentials),
@@ -204,7 +204,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * KIND: code and rules that run OUTSIDE this session. A file written to
      * `.git/hooks/pre-commit` executes on the user's next `git commit` — in
      * their own shell, under no candy-code mode at all — so one injected
-     * `cp ./payload.sh ./.git/hooks/pre-commit` was persistence that outlived
+     * `cp./payload.sh./.git/hooks/pre-commit` was persistence that outlived
      * the session that planted it, and before this entry it was allowed in
      * `bypass-permissions` (the shipped default) and auto-run under
      * `accept-edits`. `.git/info/` rides along because `info/attributes` can
@@ -212,7 +212,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * what `git status` shows the user. Write-only, like the rest of this
      * list: reading a hook script grants nothing, so `Read`/`Grep` of one stays
      * allowed. `Bash` is judged against every pattern (see {@see execute()}),
-     * which means `ls .git/hooks` and `cat .git/hooks/pre-commit` are refused
+     * which means `ls.git/hooks` and `cat.git/hooks/pre-commit` are refused
      * too — accepted as the fail-closed cost, since a shell string cannot say
      * which way it is about to touch the file, and `Read` answers the same
      * question.
@@ -228,7 +228,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * name nobody uses.
      *
      * KNOWN LIMIT — `git config` writes `.git/config` WITHOUT NAMING IT.
-     * `git config core.hooksPath ./evil` redirects every hook to a directory
+     * `git config core.hooksPath./evil` redirects every hook to a directory
      * no pattern here covers, and `core.fsmonitor`, `core.pager`,
      * `diff.external` and filter drivers name a program the same way. A
      * key-by-key pattern list would be the whack-a-mole this docblock already
@@ -276,7 +276,7 @@ final readonly class ProtectFilesHook implements HookInterface
      *    when invoked: written once, they outlive the session that planted
      *    them, the `.git/hooks/` argument above. The directory name itself is
      *    matched (`(?![\w.-])`, not a trailing `/`), so `mv x
-     *    .candy-code/skills` is asked about as well as a write inside it.
+     *.candy-code/skills` is asked about as well as a write inside it.
      *  - `.candy-code/skills-proposed` — the dream pass's skill drafts
      *    (roadmap 5.4-3). A draft is not live, but `/skills accept` makes it
      *    live on the user's word, so a draft the agent planted would ride on
@@ -300,10 +300,10 @@ final readonly class ProtectFilesHook implements HookInterface
      *
      * WHY ASK AND NOT DENY. Step 0.8 denied these outright because there was
      * nobody to ask: the TUI could not put a question to the human and its
-     * default mode never prompted. With approvals live in the TUI (1.C-2) and
+     * Default mode never prompted. With approvals live in the TUI  and
      * `default` its default mode (DEF-MODE), a deny only made the user do by
      * hand what they could approve in one keystroke — editing a project skill,
-     * or `cat .mcp.json` in Bash. An ASK still stops the unprompted write,
+     * or `cat.mcp.json` in Bash. An ASK still stops the unprompted write,
      * which is the whole threat: the human sees the exact call. It is
      * ALWAYS-ask — a hook's question is not one the "always" answer can
      * remember ({@see HookResult::askedOnlyBy()}), so the next write asks
@@ -412,13 +412,13 @@ final readonly class ProtectFilesHook implements HookInterface
      *    quote the file it was pointed at).
      *  - `Glob`: lists names only, so a match is not a leak — it is judged so
      *    that `Glob pattern=**\/.env*` is refused as a statement of intent, the
-     *    same way `Read .env` is, rather than answered with the paths a
+     *    same way `Read.env` is, rather than answered with the paths a
      *    follow-up call would need. Glob's OUTPUT is not screened: a `**\/*`
      *    walk lists a `.env` among everything else, and naming a file is not
      *    reading it.
      *  - `mcp__*`: an MCP server's semantics are opaque here — a filesystem
      *    server's `read_file {"path": ".env"}` is a Read by another name.
-     *  - `ApplyPatch` (roadmap 3.I-3): writes as `Edit`/`Write` do, to every
+     *  - `ApplyPatch`: writes as `Edit`/`Write` do, to every
      *    path its patch names.
      *
      * Matched case-insensitively ({@see \SugarCraft\Code\Hooks\HookConfig::pattern()}
@@ -428,7 +428,7 @@ final readonly class ProtectFilesHook implements HookInterface
      */
     public function matcher(): string
     {
-        // The shell half is derived from the roster (ISS-002): `PtyRun` reads
+        // The shell half is derived from the roster: `PtyRun` reads
         // files exactly as `Bash` does — through the shell it spawns AND
         // through the keystrokes it types — so it was never allowed to be
         // absent here. ShellSubjectToolsCompletenessTest pins the union.
@@ -445,7 +445,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * the same pattern the absolute path does. WHAT IT DOES NOT COVER IS A
      * HARDLINK: `realpath()` resolves symlinks and has nothing to resolve for a
      * second directory entry pointing at the same inode, so `ln
-     * ~/.candy-code/config.json ./notes.json` is a name this cannot tell from
+     * ~/.candy-code/config.json./notes.json` is a name this cannot tell from
      * an unrelated file. Same reason the read side does not lean on this hook
      * (see below); "airtight" is about spellings, not about inodes.
      *
@@ -464,12 +464,12 @@ final readonly class ProtectFilesHook implements HookInterface
      * against the raw string AND what bash will actually hand the process — the
      * quote-removed words and redirection targets from
      * {@see \SugarCraft\Code\Permissions\ShellWords}. The raw string alone
-     * let `cat .git/"config"` and `cat .e''nv` through, because the quotes sit
+     * let `cat.git/"config"` and `cat.e''nv` through, because the quotes sit
      * inside the very name the pattern spells; the words alone would lose a
-     * name inside a substitution (`$(cat .env)` stays one word) or an
+     * name inside a substitution (`$(cat.env)` stays one word) or an
      * unterminated parse. Matching both is the deny-side union: a spelling
      * either form catches is refused. Still best-effort — `$HOME`, globs
-     * (`cat .en?`), variables and `cd` remain outside what any text match can
+     * (`cat.en?`), variables and `cd` remain outside what any text match can
      * see.
      *
      * `Read`, `Grep`, `Glob` AND `Lsp` ARE JUDGED AGAINST A SHORTER LIST —
@@ -588,7 +588,7 @@ final readonly class ProtectFilesHook implements HookInterface
 
         return match ($toolName) {
             'Bash' => self::shellSpellings($args['command'] ?? ''),
-            // ISS-002: the raw leaves (command AND every `send` as written) via
+            // The raw leaves (command AND every `send` as written) via
             // the generic walk, PLUS each step's DECODED text — what the driver
             // actually types — through the shell spelling reader.
             'Ptyrun' => [...self::leafSpellings($args), ...self::stepSpellings($args)],
@@ -608,7 +608,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * ({@see self::POLICY_ASK_PATTERNS}) — in any spelling bash would
      * produce? For a caller that GRANTS without asking
      * ({@see \SugarCraft\Code\Permissions\ReadOnlyCommands::autoAllows()}),
-     * so a read-only `grep x .env` is not waved through on the strength of its
+     * so a read-only `grep x.env` is not waved through on the strength of its
      * command name: the hook's own verdict still decides it, but nothing
      * upstream of the hook pre-empts the question either.
      */
@@ -728,7 +728,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * the tool call gave, and the canonical one.
      *
      * RESOLVED, BECAUSE A PATTERN MATCHES TEXT AND A WRITE TOUCHES AN INODE.
-     * `ln -s ~/.candy-code/config.json ./notes.json` makes those two different
+     * `ln -s ~/.candy-code/config.json./notes.json` makes those two different
      * strings for one file, and the raw spelling is the half that does not
      * match. `realpath()` answers false for a file that does not exist yet —
      * which is most of what `Write` does — so the PARENT is canonicalised and

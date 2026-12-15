@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Media\Voice;
 
 /**
- * One finished microphone take (C-TUI-6.l). A value object: the WAV path on
+ * One finished microphone take. A value object: the WAV path on
  * disk, which binary made it, the cap that bound it, and when the take began.
  *
  * The handle to the recorder child deliberately lives OUTSIDE this object —

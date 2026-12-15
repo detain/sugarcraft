@@ -99,7 +99,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
     use HttpClientDefaults;
 
     /**
-     * ISS-023: everything about speaking the Anthropic Messages wire - body
+     * Everything about speaking the Anthropic Messages wire - body
      * shaping, cache marks, response and SSE-event parsing, family pricing -
      * lives in {@see AnthropicMessagesWire}, shared with the native
      * {@see AnthropicProvider}. The three hooks below are Vertex's half of
@@ -109,7 +109,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
     use AnthropicMessagesWire;
 
     /**
-     * PRV-3: the Gemini arm's wire lives in
+     * The Gemini arm's wire lives in
      * {@see GeminiGenerateContentWire}, shared with the native
      * {@see GeminiProvider}. The two hooks below are Vertex's half of that
      * contract: which transport its stream walks, and whose name its
@@ -151,7 +151,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
     }
 
     /**
-     * PRV-2 (§6.3→§6.5): the follow-up that {@see __construct()}'s
+     * The follow-up that {@see __construct()}'s
      * `thinkingBudget` note asked for, fed by its OWN key. The Gemini
      * setting number never crosses to this arm — a `-1`, a `0` or a
      * two-digit Gemini value would be a protocol insult as an Anthropic
@@ -196,7 +196,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
     private \Closure $streamer;
 
     /**
-     * Built-in context-window sizes per normalised family (ISS-073), keyed
+     * Built-in context-window sizes per normalised family, keyed
      * exactly like {@see PRICE_TABLE}. The Claude rows mirror the numbers
      * BedrockProvider ships for the same families (1M on the current
      * fable/opus-4-6+/sonnet-5 class, 200K on the previous generations); the
@@ -240,7 +240,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
     /**
      * The window {@see contextWindow()} answers when neither the operator's
      * override nor a table row names one — the flat value this method
-     * returned before the tables existed (ISS-073).
+     * returned before the tables existed.
      */
     private const FALLBACK_CONTEXT_WINDOW = 200_000;
 
@@ -256,27 +256,27 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
      *        {@see declaredRate()}). Overrides/extends {@see PRICE_TABLE}.
      *        Fed from config by {@see ProviderFactory::createVertex()}: the
      *        provider block's own `modelPrices`, else the user-tier
-     *        `modelPrices` setting (audit A15).
-     * @param int|null $thinkingBudget Audit A21 (b): Gemini's
+     *  `modelPrices` setting.
+     * @param int|null $thinkingBudget Gemini's
      *        `generationConfig.thinkingConfig.thinkingBudget`, from the
      *        `thinkingBudget` setting ({@see ProviderFactory::createVertex()}).
      *        -1 asks for dynamic thinking, 0 turns it off (Flash models only;
      *        Pro refuses 0), a positive count caps it. Null sends no
      *        `thinkingConfig`, leaving the model's own default. Sent on the
-     *        Gemini arm only. CORRECTED BY CTX-1 (§6.3): the Anthropic arm's
+     * Gemini arm only. CORRECTED BY CTX-1: the Anthropic arm's
      *        extended thinking IS now buildable on this wire — see
      *        {@see anthropicThinkingBudget()} — but this class deliberately
      *        leaves that hook at its null default: the SAME setting number
      *        counts Gemini thinking tokens (where 0/-1/small values are
      *        ordinary) and would not be a valid Anthropic `budget_tokens`,
      *        so feeding both arms from it would make every Gemini user's
-     *        value an Anthropic-arm surprise. PRV-2 (§6.5) landed that
+     * Value an Anthropic-arm surprise. an earlier change landed that
      *        asked-for follow-up FROM ITS OWN KEY: the Anthropic arm derives
      *        its budget from the `reasoningEffort` tier
      *        ({@see EffortBudget}), never from this number — the arms stay
      *        unbridged and the hook answers non-null only when the request
      *        carries a recognized tier.
-     * @param bool $promptCache Audit A15: whether the Anthropic arm marks
+     * @param bool $promptCache whether the Anthropic arm marks
      *        prompt-cache breakpoints ({@see CacheBreakpoints}: the system
      *        prompt, the last tool and the conversation tail). From the
      *        `promptCache` setting and `CANDY_CODE_DISABLE_PROMPT_CACHE`
@@ -296,7 +296,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
         private array $modelPrices = [],
         private ?int $thinkingBudget = null,
         private bool $promptCache = true,
-        // ISS-073: the operator's `contextWindow` for this model; null for
+        // The operator's `contextWindow` for this model; null for
         // none, in which case the per-family table answers.
         private ?int $contextWindowOverride = null,
     ) {
@@ -438,7 +438,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
 
     public function contextWindow(): int
     {
-        // ISS-073: the operator's override wins; otherwise the family table
+        // The operator's override wins; otherwise the family table
         // (the same pricingFamily normalisation the price tables use, so a
         // versioned `claude-sonnet-4-6@20250929` reads the 1M row); otherwise
         // the flat 200K this method answered before tables existed.
@@ -487,7 +487,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
                 isError: true,
                 // 2.7-1a: classified while the exception (status, body) still
                 // exists, and carried in the text — see ContextOverflow::describe().
-                // PRV-3 CRITICAL-2: a Google JSON error envelope is unwrapped to
+                // CRITICAL-2: a Google JSON error envelope is unwrapped to
                 // its own message by the shared parser; null keeps the old text.
                 errorMessage: ContextOverflow::matches($e)
                     ? ContextOverflow::describe($e->getMessage())
@@ -566,7 +566,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
             $endpoint = $this->endpointFor($model);
             $body = $this->anthropicBody($request, stream: true);
 
-            // Audit 15a A3: whether the stream reached its terminal event. A
+            // Whether the stream reached its terminal event. A
             // transport cut ends the SDK's readAll() quietly, so falling out
             // of the loop proves nothing; `message_stop` (or the
             // `message_delta` carrying `stop_reason`, which precedes it) is
@@ -599,7 +599,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
                 isError: true,
                 // 2.7-1a: classified while the exception (status, body) still
                 // exists, and carried in the text — see ContextOverflow::describe().
-                // PRV-3 CRITICAL-2: a Google JSON error envelope is unwrapped to
+                // CRITICAL-2: a Google JSON error envelope is unwrapped to
                 // its own message by the shared parser; null keeps the old text.
                 errorMessage: ContextOverflow::matches($e)
                     ? ContextOverflow::describe($e->getMessage())
@@ -701,7 +701,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
 
     // -------------------------------------------------------------------------
     // Gemini (generateContent / streamGenerateContent) - the two per-host
-    // hooks. PRV-3 moved the wire itself (body shaping, contents rendering,
+    // hooks. an earlier change moved the wire itself (body shaping, contents rendering
     // response and chunk parsing, usageMetadata folding) intact into
     // {@see Concerns\GeminiGenerateContentWire}, shared with the native
     // GeminiProvider. What cannot live in a shared trait is which transport
@@ -711,7 +711,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
 
     /**
      * The name every Gemini-arm diagnostic carries. Byte-identical to the
-     * literal this arm emitted before the PRV-3 extraction.
+     * literal this arm emitted before the extraction.
      */
     protected function geminiWireHostLabel(): string
     {
@@ -754,8 +754,8 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
      * `context` IS THE STANDING-INSTRUCTION FIELD - OF THE PaLM 2 `chat-bison`
      * ENVELOPE, WHICH IS THE ONE THIS METHOD BUILDS, and naming the model
      * family is the part that used to be missing. The instance shape is
-     * `{"content": ..., "context": ..., "examples": [...], "messages":
-     * [{"author": ..., "content": ...}]}`. The leading instance-level
+     * `{"content":..., "context":..., "examples": [...], "messages":
+     * [{"author":..., "content":...}]}`. The leading instance-level
      * `content` is NOT the per-message one and was omitted from this summary
      * until a second reader re-derived the struct; it is unused by this
      * method, which sends `context` + `messages`. CORROBORATED at code level
@@ -768,7 +768,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
      * (RE-MEASURED 2026-08-29 by a third reader: `Content string` is the
      * struct's FIRST field and was missing from this list), its `payload`
      * struct is `{instances, parameters}` - this envelope exactly - and its
-     * README names the model: "chat-bison is a large language model ... The
+     * README names the model: "chat-bison is a large language model... The
      * PaLM 2 for chat".
      *
      * WHAT THIS PARAGRAPH USED TO SAY, AND WHY THE CITATION MOVED (rule 42).
@@ -786,10 +786,10 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
      * navigation index with none of the described content"; a re-measurement
      * reported a live 200 article; a third reader (2026-08-29) also got an
      * article body, containing "Design chat prompts", a "Context
-     * (recommended)" section describing `context` as what you "use ... to
+     * (recommended)" section describing `context` as what you "use... to
      * customize the behavior of the chat model", and a
-     * "You are Captain Barktholomew ..." example - though as a
-     * best-practices TABLE ROW, not as the worked `"context": ...` JSON
+     * "You are Captain Barktholomew..." example - though as a
+     * best-practices TABLE ROW, not as the worked `"context":...` JSON
      * snippet an earlier revision of this paragraph described. That third
      * reader also measured a SECOND hop the earlier note did not record: the
      * `docs.cloud.google.com/vertex-ai/...` URL itself redirects again, to
@@ -804,7 +804,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
      *
      * WHY IT DOES NOT MATTER TO THE CLAIM. Where the readers who did see an
      * article agree, the page describes `context` but shows a Gemini-shaped
-     * message example (`"contents": [{"role": ..., "parts": {"text": ...}}]`)
+     * message example (`"contents": [{"role":..., "parts": {"text":...}}]`)
      * and carries neither `chat-bison` nor `PaLM`. So even on the reading
      * MOST favourable to it, that page does not identify the WIRE SHAPE this
      * method sends. The `instances`/`context` envelope is established by the
@@ -979,7 +979,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
                     $msg instanceof AssistantMessage => 'assistant',
                     default => 'user',
                 },
-                // Audit 15b-15: the legacy PaLM envelope is text only, so an
+                // The legacy PaLM envelope is text only, so an
                 // attachment rides as text - files inlined, images named.
                 'content' => $msg instanceof UserMessage ? $msg->textOnly() : $msg->content(),
             ];
@@ -998,7 +998,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
             $data = $data['predictions'][0];
         }
 
-        // E707, deliberately NOT widened: the legacy PaLM envelope documents
+        // Deliberately NOT widened: the legacy PaLM envelope documents
         // no stop/finish field this parser could read, so a ceiling stop here
         // stays unobservable rather than guessed from token counts. This
         // answer keeps truncated=false - the field's contract is "the wire

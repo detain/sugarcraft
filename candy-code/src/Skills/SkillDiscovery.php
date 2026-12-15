@@ -71,7 +71,7 @@ final class SkillDiscovery
      */
     public function discoverProjectSkills(string $projectRoot): array
     {
-        // The repository's tier on a subdirectory launch (audit 15d-13 (b)).
+        // The repository's tier on a subdirectory launch ((b)).
         $projectRoot = ProjectRoot::resolve($projectRoot);
         $path = $this->buildProjectPath($projectRoot);
 
@@ -183,7 +183,7 @@ final class SkillDiscovery
      * Returns null when the skill is not found in any of the provided search paths.
      *
      * CONTAINED, THROUGH THE SAME WALK THE REST OF THIS CLASS USES. It used to
-     * concatenate — `rtrim($basePath,'/') . '/' . $skillName` — and ask
+     * concatenate — `rtrim($basePath,'/'). '/'. $skillName` — and ask
      * `is_dir()`, which is the escape this class's own doc-comment warns a
      * future caller would inherit, one method below it: a `$skillName` of
      * `'../../..'` names a directory outside the search path and `is_dir()`

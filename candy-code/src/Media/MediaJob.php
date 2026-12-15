@@ -9,16 +9,16 @@ use InvalidArgumentException;
 use SugarCraft\Core\Concerns\Mutable;
 
 /**
- * One media generation job's bookkeeping record — plan W1.2.
+ * One media generation job's bookkeeping record —.
  *
- * The same skeleton serves both worlds the plan targets (W1.2 goal): an A1111
+ * The same skeleton serves both worlds the plan targets : an A1111
  * sdapi txt2img call is effectively a one-step job (POST, wait, done — the
  * "running" window is the HTTP request), while SGLang-Diffusion video jobs run
  * minutes with a pollable task id. Nothing here assumes either: the state
  * machine, the dual task-id fields and the bounded progress ring are the
  * union of what both dialects need.
  *
- * Correlation law (mystage §1.3 via plan build step 3): the server's task id
+ * Correlation law : the server's task id
  * is stored OPAQUELY (serverTaskId — sdapi returns 'task(image-XXXXXXX)',
  * other backends return whatever they return) alongside OUR OWN job uuid
  * (jobId). All crush-side books — checkpoints, transcripts, artifact
@@ -29,7 +29,7 @@ use SugarCraft\Core\Concerns\Mutable;
  * the sugar-core Mutable trait; the state machine guard lives in
  * withStatus() and throws rather than silently mis-ordering a transition.
  *
- * Honesty note (plan Q-3): no cost/billing fields ride the job — spend
+ * Honesty note : no cost/billing fields ride the job — spend
  * accounting lives in the existing Chat/Usage books, and minting a second,
  * un-sourced cost column here would drift from them.
  */
@@ -38,14 +38,14 @@ final readonly class MediaJob
     use Mutable;
 
     /**
-     * Progress ring capacity. Mirrors the sdapi pending_tasks window crush_media
-     * §4.6 observed (the progress endpoint keeps ~20 recent task entries); a
-     * longer history belongs to checkpoints (W4.5), not to a live job record.
+ * Progress ring capacity. Mirrors the sdapi pending_tasks window
+     * Observed: the progress endpoint keeps ~20 recent task entries); a
+     * Longer history belongs to checkpoints, not to a live job record.
      */
     public const PROGRESS_RING = 20;
 
     /**
-     * Legal transitions (plan W1.2 state machine). Terminal states hold an
+ * Legal transitions . Terminal states hold an
      * empty list — once a job is done/failed/cancelled it never moves, and
      * even a same-status "re-entry" is refused so a buggy poller cannot mask
      * a double-settle by "refreshing" the terminal stamp.
@@ -172,7 +172,7 @@ final readonly class MediaJob
     }
 
     /**
-     * Client-chosen task pin (crush_media §4.2 force_task_id): when set, the
+ * Client-chosen task pin : when set, the
      * transport stamps the sdapi request with it so a crash-restart can point
      * at the same server-side task. Sentinel law: set-to-null is meaningful
      * ("explicitly no pin") and distinct from never-set.
@@ -202,7 +202,7 @@ final readonly class MediaJob
     /**
      * Append one observed progress frame, dropping the oldest past the ring
      * cap. Frames are opaque small arrays ({'ratio'=>0.4,...}) shaped by
-     * W1.5's ProgressSource — the job only carries them.
+     * ProgressSource — the job only carries them.
      *
      * @param array<string,mixed> $frame
      */
@@ -214,9 +214,9 @@ final readonly class MediaJob
     }
 
     /**
-     * Persistence shape for checkpoint state (W4.5). Bytes never cross this
+     * Persistence shape for checkpoint state. Bytes never cross this
      * boundary — only paths and scalars, per the artifact-bytes-never-cross-
-     * wire law (crush_media §10.1-4) this DTO mirrors.
+ * wire law this DTO mirrors.
      *
      * @return array<string,mixed>
      */

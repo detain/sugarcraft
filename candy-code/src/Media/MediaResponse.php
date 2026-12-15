@@ -7,18 +7,18 @@ namespace SugarCraft\Code\Media;
 use SugarCraft\Core\Concerns\Mutable;
 
 /**
- * The aggregate outcome of one generation request — plan W1.1.
+ * The aggregate outcome of one generation request —.
  *
- * Deliberately transport-agnostic (crush_media §4.2/§4.6): an sdapi sync
+ * Deliberately transport-agnostic : an sdapi sync
  * response lands as artifacts + raw `info` + echoed `parameters`; an async
- * video job (SGLang-Diffusion /v1/videos, W0.1) first lands as nothing but a
+ * video job (SGLang-Diffusion /v1/videos,) first lands as nothing but a
  * jobRef the MediaJob state machine polls, then fills artifacts on completion.
- * Parsing the actual sdapi JSON into this shape is W1.4's Response builder —
+ * Parsing the actual sdapi JSON into this shape is Response builder —
  * this step only fixes the vocabulary both halves speak.
  *
  * Unset != empty holds for `info` and `jobRef` (sentinel-paired); `parameters`
  * is an echo bag that defaults to empty, and artifacts is an ordered append
- * list (batch order == server index order, §4.2 index_of_first_image rides
+ * list (batch order == server index order; the sdapi index_of_first_image rides
  * artifact infotext/token values, not this list's shape).
  */
 final readonly class MediaResponse
@@ -56,7 +56,7 @@ final readonly class MediaResponse
         return $this->artifacts === [];
     }
 
-    /** Raw sdapi `info` string (JSON server-side; kept unparsed — W1.4 decodes). */
+ /** Raw sdapi `info` string (JSON server-side; kept unparsed — decodes). */
     public function info(): ?string
     {
         return $this->info;
@@ -79,7 +79,7 @@ final readonly class MediaResponse
     }
 
     /**
-     * Opaque async-job handle (§4.6 task ids, /v1/videos job ids). Distinct
+ * Opaque async-job handle . Distinct
      * from MediaJob::$taskId (client-chosen) and MediaArtifact — it names the
      * SERVER's queue entry for the whole request.
      */

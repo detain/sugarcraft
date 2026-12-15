@@ -82,7 +82,7 @@ final readonly class SglangServerInfo
          */
         public bool $reportsToolCallParser,
         /**
-         * Audit 15b-15: `/model_info`'s `has_image_understanding` - whether
+         * `/model_info`'s `has_image_understanding` - whether
          * the served model reads image content parts - or null when the
          * server did not say (an older SGLang). Feeds
          * {@see SglangProvider::supportsVision()}.

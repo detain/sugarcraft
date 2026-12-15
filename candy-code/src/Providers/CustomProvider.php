@@ -32,8 +32,8 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     use SessionAffinity;
 
     /**
-     * Streamed tool-call reassembly and the end-of-stream flush (audits W1.A1,
-     * 15a A4, A11, A23), shared with OpenAIProvider and SglangProvider since
+     * Streamed tool-call reassembly and the end-of-stream flush,
+     * shared with OpenAIProvider and SglangProvider since
      * X-31a instead of the copy this class carried.
      */
     use ReassemblesStreamedToolCalls;
@@ -56,7 +56,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     public const MAX_TEMPERATURE = 2.0;
 
     /**
-     * E707 (round 81): the `finish_reason` strings on this OpenAI-compatible
+     * The `finish_reason` strings on this OpenAI-compatible
      * wire that mark a capacity cut rather than a clean end. `length` is the
      * protocol's own; `abort` is what the vLLM/SGLang-family servers this
      * generic provider is routinely pointed at emit for the same event, the
@@ -69,7 +69,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     private const TRUNCATED_FINISH_REASONS = ['length', 'abort'];
 
     /**
-     * Audit 15a A10: the body keys complete()/completeStream() write
+     * The body keys complete()/completeStream() write
      * themselves. An `$extraBody` entry naming one is rejected at
      * construction rather than silently overriding (or being overridden by)
      * the provider's own value - either outcome would ship a request the
@@ -88,7 +88,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     ];
 
     /**
-     * C-PRV-2.c: header names the provider builds itself — from `apiKey`
+     * Header names the provider builds itself — from `apiKey`
      * and the JSON wire format — so an extra-headers block naming one is
      * a contradiction, refused instead of silently resolved.
      *
@@ -113,7 +113,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
          */
         private ?string $sessionAffinityId = null,
         /**
-         * Audit 15a A10: server-specific request fields, merged into the TOP
+         * Server-specific request fields, merged into the TOP
          * LEVEL of every chat/completions body.
          *
          * `extra_body` is an OpenAI *Python SDK* client-side argument: the SDK
@@ -137,7 +137,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
          */
         private array $extraBody = [],
         /**
-         * Audit 15b-15: whether this endpoint's model reads `image_url`
+         * Whether this endpoint's model reads `image_url`
          * content parts. Off by default because a custom server is an unknown
          * model and a strict text-only one answers an image part with a 400;
          * the `custom` provider block's `supportsVision` key turns it on, and
@@ -148,24 +148,24 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
          */
         private bool $supportsVision = false,
         /**
-         * Roadmap 5.13a: the model database consulted for the window and the
+         * The model database consulted for the window and the
          * rates when the operator's own settings say nothing. Null (the
          * default, and every direct construction) keeps the pre-5.13a
          * answers: a 128,000-token window and a real $0.
          */
         private ?ModelMetadata $modelMetadata = null,
         /**
-         * Roadmap 5.13a: the operator's `modelPrices` (USD per 1M tokens per
+         * The operator's `modelPrices` (USD per 1M tokens per
          * model, the {@see OpenAIProvider} shape). Naming a model makes the
          * declaration authoritative for it, as there.
          *
          * @var array<string, mixed>
          */
         private array $modelPrices = [],
-        /** Roadmap 5.13a: the operator's `contextWindow` for this model; null for none. */
+        /** The operator's `contextWindow` for this model; null for none. */
         private ?int $contextWindowOverride = null,
         /**
-         * C-PRV-2.c: extra wire headers the factory merged for this
+         * Extra wire headers the factory merged for this
          * endpoint (OpenRouter's `HTTP-Referer`/`X-Title` attribution pair,
          * or an operator's `headers` block on a custom provider). The
          * constructor validates them and the client is built from them;
@@ -225,7 +225,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * C-PRV-2.c: the extra headers this provider was built with (see the
+     * The extra headers this provider was built with (see the
      * constructor's `$defaultHeaders`). Exposed for wiring assertions;
      * the live client already carries them.
      *
@@ -239,7 +239,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     /**
      * @param array<string, mixed> $extraBody Top-level server-specific body
      *        fields; see the constructor's `$extraBody` for the contract.
-     * @param array<string, mixed> $modelPrices Roadmap 5.13a; see the
+     * @param array<string, mixed> $modelPrices; see the
      *        constructor's `$modelPrices`.
      */
     public static function openAiCompatible(
@@ -255,7 +255,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
         ?ModelMetadata $modelMetadata = null,
         array $modelPrices = [],
         ?int $contextWindowOverride = null,
-        // C-PRV-2.c: extra request headers (preset attribution pairs such
+        // Extra request headers (preset attribution pairs such
         // as OpenRouter's HTTP-Referer/X-Title, or an operator `headers`
         // block). Merged after Content-Type and before the Authorization
         // this method builds from $apiKey, so a supplied set can carry
@@ -324,13 +324,13 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
         return $this->name;
     }
 
-    /** PRV-1 (§6.5): the configured base, normalized for memo identity. */
+    /** The configured base, normalized for memo identity. */
     public function catalogKey(): ?string
     {
         return rtrim($this->baseUrl, '/');
     }
 
-    /** PRV-1: one bounded `GET {base}/models`; the server's answer or null. */
+    /** One bounded `GET {base}/models`; the server's answer or null. */
     public function listModels(): ?array
     {
         return OpenAiModelsEndpoint::fetch($this->baseUrl, $this->apiKey);
@@ -373,7 +373,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * Roadmap 5.13a: the operator's `contextWindow` setting, else the model
+     * The operator's `contextWindow` setting, else the model
      * database's figure for this model ({@see ModelMetadata}), else 0 -
      * unknown. A self-hosted id no database lists used to be told 128,000, a
      * guess that read as the model's window; now it takes the labelled
@@ -387,7 +387,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * Roadmap 5.13a: the operator's `modelPrices` row, else the model
+     * The operator's `modelPrices` row, else the model
      * database's rate, else a real 0.0 — a self-hosted model no database
      * lists costs nothing to run, which is a measurement, not a shrug (see
      * {@see ProviderInterface::costPer1kTokens()}). The database matters for
@@ -448,7 +448,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
             'messages' => $this->formatMessages($request->messages, $request->systemPrompt),
             'temperature' => $request->temperature ?? self::temperature(),
             'max_tokens' => $request->maxTokens ?? 4096,
-            // No reasoning-splitting flag by default (audit 15a A10): the old
+ // No reasoning-splitting flag by default: the old
             // literal `extra_body` wrapper was never parsed by SGLang (the
             // self-hosted class of server a CustomProvider instance frequently
             // points at - see SglangProvider) and is a 400 on strict servers.
@@ -468,7 +468,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
         try {
             // 'headers' here (not client defaults) so the affinity header also
             // rides injected clients - see SessionAffinity::sessionAffinityHeaders().
-            // heartbeatOptions() is [] unless E493's caller supplied a
+            // heartbeatOptions() is [] unless caller supplied a
             // progress closure, so the spread is byte-neutral otherwise.
             $response = $this->httpClient->post('chat/completions', [
                 'json' => $this->withExtraBody($params),
@@ -488,7 +488,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                 // re-derived from the message downstream. See
                 // CompleteResponse::$errorTransient.
                 errorTransient: TransientFailure::isTransient($e),
-                // Roadmap 2.7-1b: the overflow verdict rides as a field too,
+                // Roadmap 2.7-1b: the overflow verdict rides as a field too
                 // not only in the text (CompleteResponse::$errorContextOverflow).
                 errorContextOverflow: ContextOverflow::matches($e),
             );
@@ -519,7 +519,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * Audit 15a A10: the one place `$extraBody` reaches the wire, shared by
+     * The one place `$extraBody` reaches the wire, shared by
      * complete() and completeStream() so the two bodies cannot drift. The
      * constructor already rejected every key the provider writes itself;
      * the `+` union additionally keeps the provider's own value should a
@@ -573,7 +573,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                 'json' => $this->withExtraBody($params),
                 'stream' => true,
                 'headers' => $this->sessionAffinityHeaders($request->sessionId),
-                // ISS-076: the batch site above has beaten since E493; the
+                // The batch site above has beaten since; the
                 // streaming path - the one `Runtime` actually drives - did not,
                 // so a server thinking for two minutes before its FIRST frame
                 // had no transport-level mechanism to say "alive" through the
@@ -609,13 +609,13 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
             // reason the loop below no longer returns at `finish_reason`.
             $streamUsage = null;
 
-            // Audit 15a A3: the two signals that a stream was CLOSED rather
+            // The two signals that a stream was CLOSED rather
             // than CUT - Guzzle's StreamHandler reports a dropped connection
             // as a plain eof(), so without them the two look identical.
             $sawFinish = false;
             $sawDone = false;
 
-            // Audit 15a A4: the LAST non-null `finish_reason`, read after the
+            // The LAST non-null `finish_reason`, read after the
             // loop to decide how leftover tool-call fragments are flushed.
             $streamFinishReason = null;
 
@@ -626,7 +626,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                 // (and never re-scans it) until its newline arrives.
                 foreach ($lines->feed($chunk) as $line) {
                     $line = trim($line);
-                    // Audit 15a A5: `data:` with or without the one optional
+                    // `data:` with or without the one optional
                     // space - the spec's reading, which some gateways rely on.
                     $payload = SseData::value($line);
                     if ($payload !== null) {
@@ -640,7 +640,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                             // around) it reach the fold.
                             continue;
                         }
-                        // Audit 15a A2: an error raised after the 200 went out
+                        // An error raised after the 200 went out
                         // (context overflow, abort, OOM) arrives as an SSE
                         // frame and matched neither branch below, so the turn
                         // used to end as a "success". Report it the way this
@@ -663,7 +663,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
 
                             return;
                         }
-                        // E707 (round 81): read the stop value BEFORE the
+                        // Read the stop value BEFORE the
                         // delta gate - the Sglang law that a truncating end
                         // can arrive on a frame carrying no content of its
                         // own. When it does, a flag-only frame tells the fold
@@ -675,7 +675,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                         if ($hasDelta) {
                             yield $this->parseChunk($data, $toolCallBuffer);
                         } elseif ($finishReason !== null && is_array($data['choices'][0] ?? null)) {
-                            // Audit 15a A4: a finish frame with `"delta":
+                            // A finish frame with `"delta":
                             // null` (or none) must still run through
                             // parseChunk(), because a `tool_calls` finish is
                             // what drains the fragment buffer - skipping it
@@ -714,7 +714,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
             // sentinel, and a clean end must not be mistaken for a cut.
             $sawDone = $sawDone || SseData::isDone($lines->partial());
 
-            // Audit 15a A3: EOF with neither a `finish_reason` nor `[DONE]` is
+            // EOF with neither a `finish_reason` nor `[DONE]` is
             // a cut connection (proxy idle-timeout, server restart, reset),
             // and the half-finished text used to stand as the whole answer.
             // Reported as this provider reports every failure - one isError
@@ -734,7 +734,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                 return;
             }
 
-            // Audit 15a A4: fragments still buffered here were never emitted -
+            // Fragments still buffered here were never emitted -
             // the stream ended on `stop` (vLLM historically, some proxies and
             // parser combinations end a tool-call stream that way), on a
             // truncating reason, or on `[DONE]` with no finish frame at all.
@@ -831,7 +831,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     /**
      * Extracts the `data[*].embedding` vectors from a decoded
      * `/v1/embeddings` body, refusing anything that is not that shape (audit
-     * A17) - a non-JSON body, a missing or non-list `data`, or an item with
+ * - a non-JSON body, a missing or non-list `data`, or an item with
      * no array `embedding` used to collapse silently into `[]`.
      *
      * @return list<array<mixed>>
@@ -860,9 +860,9 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * Formats the transcript and places its system content (step 1.A-1).
+     * Formats the transcript and places its system content.
      *
-     * Before 1.A-1 the request-level prompt was prepended by complete() and
+     * Before the hoist the request-level prompt was prepended by complete() and
      * completeStream() and every history SystemMessage stayed a `system` row
      * where it sat - so a cancellation marker or compaction notice produced a
      * `system` row at index > 0, which the Qwen-family templates this class
@@ -883,7 +883,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     {
         return SglangProvider::placeSystemRows(array_map(function (Message $msg) {
             return match (true) {
-                // Audit 15b-15: inlined files, plus image_url parts when an
+                // Inlined files, plus image_url parts when an
                 // image was attached (only ever handed to a vision provider).
                 $msg instanceof UserMessage => ['role' => 'user', 'content' => AttachmentEncoding::openAiContent($msg)],
                 $msg instanceof AssistantMessage => array_filter([
@@ -922,7 +922,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
 
     /**
      * KNOWN GAP, still open: §12 D6 extracted this `tool_calls[]` walk into
-     * {@see ToolCallParser\ToolCallParserInterface}, but W1.A6 converted only
+     * {@see ToolCallParser\ToolCallParserInterface}, but an earlier change converted only
      * {@see SglangProvider::parseResponse()} onto it. This provider and
      * {@see OpenAIProvider} still carry their own byte-identical copies, so
      * the duplication D6 exists to remove survives in two of three providers.
@@ -930,7 +930,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
      * `decodeToolArguments()`/`malformedArgumentsWarning()` decoder into the
      * `ToolCallParser` namespace so all three share it rather than reaching it
      * through {@see SglangProvider::argumentDecoder()}'s static seam - is a
-     * follow-up outside W1.A6's file scope and is unscheduled.
+     * follow-up outside an earlier change file scope and is unscheduled.
      */
     private function parseResponse(array $data): CompleteResponse
     {
@@ -946,11 +946,11 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                     'arguments' => is_string($tc['function']['arguments'] ?? '')
                         ? (is_array($decoded = json_decode($tc['function']['arguments'], true)) ? $decoded : [])
                         : ($tc['function']['arguments'] ?? []),
-                    // Audit A11: an undecodable payload still yields `[]`
+                    // An undecodable payload still yields `[]`
                     // arguments, but the call now says so, and Runtime answers
                     // the model with the JSON error instead of running the tool.
                     'argumentsError' => ToolCall::argumentsErrorFor($tc['function']['arguments'] ?? null),
-                    // Audit A23: replayed verbatim in history, so `{}` stays
+                    // Replayed verbatim in history, so `{}` stays
                     // `{}` (see ToolCall::rawArguments()).
                     'rawArguments' => $tc['function']['arguments'] ?? null,
                 ]),
@@ -968,7 +968,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
         // parse instead of collapsing into the two projections below.
         $usage = $this->parseUsage(is_array($data['usage'] ?? null) ? $data['usage'] : []);
 
-        // E707 (round 81): a `finish_reason` naming the output ceiling means
+        // A `finish_reason` naming the output ceiling means
         // the text stopped mid-thought at the server's budget; arm the
         // carrier so the fold above the provider can surface it once.
         return new CompleteResponse(
@@ -1045,7 +1045,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * Roadmap 5.13a: the dollar figure for one usage document, priced at this
+     * The dollar figure for one usage document, priced at this
      * provider's model through {@see costPer1kTokens()} — 0.0 for a model
      * nothing prices, which is the pre-5.13a answer for every model.
      *
@@ -1099,9 +1099,9 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
-     * Composes two independent per-chunk concerns: W1.A1 (§12 D2) tool-call
-     * fragment reassembly via {@see reassembleStreamedToolCalls()}, and W1.A2
-     * (§12 D3) reasoning/content splitting via {@see extractReasoning()}.
+     * Composes two independent per-chunk concerns: tool-call
+     * fragment reassembly via {@see reassembleStreamedToolCalls()}, and
+     * reasoning/content splitting via {@see extractReasoning()}.
      * Kept as separate methods (rather than one inlined rewrite) so each
      * plan step's logic stays a single, independently reviewable unit - see
      * SglangProvider::parseChunk(), which mirrors this split byte-for-byte.
@@ -1110,21 +1110,21 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
      */
     private function parseChunk(array $data, array &$toolCallBuffer = []): CompleteResponse
     {
-        // Audit 15a A4: `"delta": null` on a finish frame parses as empty.
+        // `"delta": null` on a finish frame parses as empty.
         $delta = is_array($data['choices'][0]['delta'] ?? null) ? $data['choices'][0]['delta'] : [];
         $finishReason = $data['choices'][0]['finish_reason'] ?? null;
 
-        // W1.A1 (§12 D2) fragment reassembly, shared with Sglang/OpenAI since
+        // W1.A1  fragment reassembly, shared with Sglang/OpenAI since
         // X-31a: see ReassemblesStreamedToolCalls::reassembleStreamedToolCalls().
         $toolCalls = $this->reassembleStreamedToolCalls($delta, $finishReason, $toolCallBuffer);
 
-        // W1.A2 (§12 D3), applied per chunk here - see
+        // W1.A2, applied per chunk here - see
         // SglangProvider::parseChunk()'s docblock for the same per-chunk
         // chunk-boundary caveat on Case 2 (<think> stripping), which applies
         // identically here.
         [$reasoning, $content] = $this->extractReasoning($delta);
 
-        // E707 (round 81): this provider already decodes `finish_reason` for
+        // This provider already decodes `finish_reason` for
         // tool-call assembly; the same local arms the carrier when the end
         // names the output ceiling, so the closing delta chunk carries the
         // truth and no extra frame is needed on that shape.

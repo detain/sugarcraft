@@ -240,7 +240,7 @@ final readonly class DsmlToolCallParser implements ToolCallParserInterface, Tool
      * call is logged, visible, and something the model can retry. Refusing is
      * not silent; dropping the argument was.
      *
-     * WHERE EACH DIAGNOSTIC GOES, AND THE RULE IS ONE SENTENCE (E170/E171).
+     * WHERE EACH DIAGNOSTIC GOES, AND THE RULE IS ONE SENTENCE.
      * A notice goes on the mid-session transcript seam,
      * {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()}, IF AND
      * ONLY IF this parser did not produce the call the model asked for.
@@ -268,7 +268,7 @@ final readonly class DsmlToolCallParser implements ToolCallParserInterface, Tool
      * 3 and 6, which count both sides from the token stream.
      *
      * Null when no call was recovered; otherwise the calls plus the span of
-     * every envelope that contributed at least one (audit 15a A8).
+     * Every envelope that contributed at least one.
      */
     private function parseDsml(string $content): ?TextualRecovery
     {
@@ -491,7 +491,7 @@ final readonly class DsmlToolCallParser implements ToolCallParserInterface, Tool
      * THIS IS THE ONE PLACE DSML AND MINIMAX XML DIVERGE MOST, and assuming
      * otherwise is the likely future bug. {@see
      * MinimaxXmlFallbackToolCallParser::coerceValue()} has to look the type
-     * up - its markup carries no type information, so since audit 15a A9 it
+     * Up - its markup carries no type information, so since it
      * types each value by the invoked tool's declared JSON-Schema type and
      * keeps the raw text when no schema says otherwise. That is correct THERE
      * and unnecessary HERE: the ambiguity it works around does not exist in

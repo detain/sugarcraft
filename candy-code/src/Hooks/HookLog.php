@@ -10,7 +10,7 @@ use SugarCraft\Code\Support\WindowsShell;
 
 /**
  * The hook log: a bounded JSONL trail of configured hook RUNS
- * (C-EXT-6.b), read back by `/hooks log [n]`.
+ * read back by `/hooks log [n]`.
  *
  * WHY A FILE. Hooks run inside forked turn and tool children — an in-memory
  * ring in the parent never sees them, which is exactly the audit trail's
@@ -78,7 +78,7 @@ final class HookLog
 
     /**
      * Where an UNCONFIGURED log lives, pinned by `tests/bootstrap.php` for
-     * the suite (the E351 lesson: several suites drive configured hooks, and
+     * The suite (the lesson: several suites drive configured hooks, and
      * an unpinned default would populate the developer's real
      * `~/.candy-code/hooks-log.jsonl` from test traffic). Production never
      * sets this; the seam exists so the guard stays pointed at a sandbox

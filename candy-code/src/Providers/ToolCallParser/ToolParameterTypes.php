@@ -14,7 +14,7 @@ use SugarCraft\Code\Tools\Tool;
  * ({@see MinimaxXmlFallbackToolCallParser}): every parameter value arrives as
  * raw text, so without the declared type a parser can only guess, and a guess
  * of "JSON-looking text is JSON" hands `Write` a PHP array where it declared
- * the `content` of a composer.json to be a string (audit 15a A9). Built ONCE
+ * The `content` of a composer.json to be a string. Built ONCE
  * per request from `CompleteRequest::$tools` by the provider, then handed to
  * the parser through {@see ToolSchemaAware::withParameterTypes()}.
  *

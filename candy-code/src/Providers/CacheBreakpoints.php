@@ -16,7 +16,7 @@ use SugarCraft\Code\Usage;
  * SugarCraft architecture type, not a port — there is no single upstream PHP
  * symbol to mirror, so the repo's "Mirrors charmbracelet/<repo>.<Method>"
  * convention does not apply; the honest lineage is crush's `PrepareStep`
- * closure in Go (§5.8) restated against the Anthropic block shapes this tree
+ * Closure in Go restated against the Anthropic block shapes this tree
  * already builds in {@see VertexProvider::anthropicBlocks()} and
  * {@see BedrockProvider::systemBlocks()}.
  *
@@ -30,7 +30,7 @@ use SugarCraft\Code\Usage;
  *
  * THE DEFAULT MARK PLAN (crush §5.8): last tool + last system + last two
  * messages — exactly four. Render order is `tools` → `system` → `messages`
- * (§4.15), so each mark rides the deepest block of its region:
+ * So each mark rides the deepest block of its region:
  *   - the last block of the last `role: system` turn — §4.15: "a breakpoint on
  *     the last system block caches both tools and system together";
  *   - the last blocks of the final two messages, with the lookback repair below
@@ -91,10 +91,10 @@ use SugarCraft\Code\Usage;
  * `apply(array $messages, array $tools): array` without naming the array
  * shapes or the return shape. This implementation parses Anthropic-wire turns
  * — `['role' => 'system'|'user'|'assistant', 'content' => string|block[]]`,
- * blocks being the `['type' => ..., ...]` arrays {@see VertexProvider} builds
- * and tools the flat `['name' => ..., 'description' => ..., 'input_schema' =>
- * ...]` shape {@see VertexProvider::formatAnthropicTools()} emits. The return
- * is `['tools' => ..., 'messages' => ...]`: both regions receive marks and the
+ * blocks being the `['type' =>...,...]` arrays {@see VertexProvider} builds
+ * and tools the flat `['name' =>..., 'description' =>..., 'input_schema' =>
+ *...]` shape {@see VertexProvider::formatAnthropicTools()} emits. The return
+ * is `['tools' =>..., 'messages' =>...]`: both regions receive marks and the
  * signature returns one value, so the two travel keyed together. System rides
  * INSIDE `$messages` as a `role: system` turn (crush's §5.8 model, and §4.15's
  * mid-conversation-system escape hatch) rather than as a third parameter — the
@@ -110,7 +110,7 @@ use SugarCraft\Code\Usage;
  * SystemMessage rows from `messages` — a mark attached to an in-messages system
  * row is silently discarded on the string arm.
  *
- * WHERE IT IS WIRED (audit A15). Its one production caller is
+ * WHERE IT IS WIRED. Its one production caller is
  * {@see VertexProvider}'s Anthropic arm, which calls `apply()` on every
  * request body it builds - every step of an agentic turn - when the
  * `promptCache` setting is on and the model offers caching. That caller
@@ -133,7 +133,7 @@ use SugarCraft\Code\Usage;
  * providers with breakpoints off when it is set; a provider built that way
  * never calls apply() at all. `new CacheBreakpoints(false)`
  * — what the switch reduces to — still runs every input-derived duty in
- * apply(): shape validation throws, the ephemeral wipe lands, and the F-1
+ * Apply(): shape validation throws, the ephemeral wipe lands, and the
  * over-cap breach on preserved foreign marks still fires, because that story
  * is input-derived. What a disabled instance refuses to do is ADD marks: it
  * returns the wiped, audited input with zero ephemeral breakpoints. Preserved
@@ -221,7 +221,7 @@ final class CacheBreakpoints
      * @param bool $marksEnabled false — what the DISABLE_ENV kill switch
      *                           reduces to — keeps every input-derived duty of
      *                           apply() (shape throws, the ephemeral wipe, the
-     *                           F-1 over-cap breach) and adds zero ephemeral
+     *                           the over-cap breach) and adds zero ephemeral
      *                           breakpoints. Default true keeps every existing
      *                           `new CacheBreakpoints()` call site byte-identical
      *                           to the pre-switch construction.
@@ -294,7 +294,7 @@ final class CacheBreakpoints
         // Defense-in-depth clamp at the automatic == MAX_BREAKPOINTS boundary:
         // the guard above rejects a breach, and keeping max() here means the
         // mark loops below can never be handed a negative budget even if the
-        // two lines are ever reordered (§1.10).
+        // Two lines are ever reordered.
         $budget = max(0, self::MAX_BREAKPOINTS - $automatic);
         $bounds = $this->messageBlockBounds($messages);
         $systemIndex = $this->lastSystemIndex($messages);

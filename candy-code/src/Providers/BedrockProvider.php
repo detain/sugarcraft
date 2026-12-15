@@ -45,7 +45,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     private const REGION_EU = 'eu-west-1';
 
     /**
-     * An INFERENCE-PROFILE id, not the bare foundation-model id (audit A20).
+     * An INFERENCE-PROFILE id, not the bare foundation-model id.
      *
      * Bedrock serves Claude 4.x on-demand throughput only through a
      * cross-region inference profile (`us.` / `eu.` / `apac.` / `global.` +
@@ -59,7 +59,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
      *
      * Public so {@see ProviderFactory::defaultConfig()} can source the
      * `bedrock` default from here instead of repeating a literal: that copy
-     * still said the bare id after this one moved (audit A20, remaining half).
+     * still said the bare id after this one moved.
      */
     public const DEFAULT_MODEL = 'us.anthropic.claude-sonnet-4-6';
 
@@ -69,7 +69,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
      *
      * A family missing here is UNPRICED: {@see costPer1kTokens()} answers
      * null and the turn bills the 0.0 lower bound with
-     * {@see Usage::$unpricedModel} set (audit A15). There is deliberately no
+     * {@see Usage::$unpricedModel} set. There is deliberately no
      * `default` row - the old `default => 0.01` invented $0.01/1k both ways
      * for every model outside the table, which {@see ProviderInterface}
      * names as the pre-billing-fix bug.
@@ -116,7 +116,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
 
     /**
      * Built-in USD-per-1K CACHE rates by normalised family => [read, write]
-     * (audit A15, the cache half): `cacheReadInputTokens` bills at the read
+     * `cacheReadInputTokens` bills at the read
      * rate, `cacheWriteInputTokens` at the write rate.
      *
      * Every row is Anthropic's published multiplier on the family's own
@@ -211,7 +211,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     private const DEFAULT_TEMPERATURE = 0.7;
 
     /**
-     * C-PRV-1: the room the answer keeps once a thinking budget is set.
+     * The room the answer keeps once a thinking budget is set.
      *
      * `budget_tokens` counts toward the Converse `maxTokens` ceiling, so a
      * ceiling equal to (or below) the budget would spend the whole reply on
@@ -223,7 +223,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     private const THINKING_ANSWER_HEADROOM = 4096;
 
     /**
-     * E707 (round 81): of the Converse `StopReason` enum this repo vendors
+     * Of the Converse `StopReason` enum this repo vendors
      * (bedrock-runtime 2023-09-30: end_turn, tool_use, max_tokens,
      * stop_sequence, guardrail_intervened, content_filtered,
      * malformed_model_output, malformed_tool_use,
@@ -244,14 +244,14 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
      *        or its normalised family; overrides/extends {@see PRICE_TABLE}.
      *        Fed from config by {@see ProviderFactory::createBedrock()}: the
      *        provider block's own `modelPrices`, else the user-tier
-     *        `modelPrices` setting (audit A15).
-     * @param bool $promptCache Audit A15: whether requests carry Converse
+     *  `modelPrices` setting.
+     * @param bool $promptCache whether requests carry Converse
      *        cache points - one closing the `system` block list and one
      *        closing the last message - for a model that supports them
      *        ({@see marksPromptCache()}). From the `promptCache` setting and
      *        `CANDY_CODE_DISABLE_PROMPT_CACHE`
      *        ({@see ProviderFactory::createBedrock()}); on by default.
-     * @param ?int $contextWindowOverride ISS-073 review fix: the operator's
+     * @param ?int $contextWindowOverride the operator's
      *        `contextWindow` for this model, null for none, in which case the
      *        family table answers. The `bedrock` TYPE_SCHEMAS row admits the
      *        key; this is the sink that makes the admission mean something.
@@ -262,7 +262,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
         private string $defaultModel = self::DEFAULT_MODEL,
         private array $modelPrices = [],
         private bool $promptCache = true,
-        // ISS-073 review fix: the operator's `contextWindow` for this model;
+        // Review fix: the operator's `contextWindow` for this model;
         // null for none, in which case the family table answers.
         private ?int $contextWindowOverride = null,
     ) {}
@@ -300,7 +300,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
         //
         // The AWS SDK talks to Bedrock over Guzzle too, it just takes its
         // transport options as `http` rather than accepting a client. Same
-        // policy, same reason - see HttpClientDefaults. ISS-075 corrected two
+        // policy, same reason - see HttpClientDefaults. an earlier change corrected two
         // stale claims here: ConverseStream DOES set `@http.stream` (the SDK
         // reassembles the event stream through StreamHandler), so a bare
         // `connect_timeout` was being discarded by that transport and
@@ -391,7 +391,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     }
 
     /**
-     * Roadmap 2.7-2: Converse continues a trailing assistant turn as a
+     * Converse continues a trailing assistant turn as a
      * prefill for Anthropic models, so a cut-off Claude reply is asked for its
      * exact rest; every other family is asked with a user row. A Claude model
      * that refuses prefill outright fails with an error naming it, which
@@ -449,7 +449,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
      * (an exact match on the raw id sized every real versioned or
      * inference-profile id at 8,192). 0 when the family is unknown.
      *
-     * ISS-073 review fix: the operator's `contextWindow` override outranks
+     * Review fix: the operator's `contextWindow` override outranks
      * the table - the same precedence the vertex/custom/anthropic arms give
      * the same key, and the sink that makes the `bedrock` schema row's
      * admission of the key real.
@@ -463,7 +463,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     /**
      * @return null|float USD per 1K tokens, or null when neither the operator
      *         `$modelPrices` map nor {@see PRICE_TABLE} names a rate for the
-     *         model (audit A15/A20: no fabricated $0.01 default).
+     *         model (no fabricated $0.01 default).
      *
      * Lookup order: the operator's entry for the RAW id, then for the
      * normalised family, then the built-in family row. Once the operator
@@ -492,7 +492,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     }
 
     /**
-     * The table key a Bedrock model id belongs to (audit A20).
+     * The table key a Bedrock model id belongs to.
      *
      * Real Bedrock ids carry decorations the family does not:
      * `anthropic.claude-sonnet-4-5-20250929-v1:0` (date + version),
@@ -631,7 +631,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
 
             return $this->parseResponse($data, $model);
         } catch (AwsException $e) {
-            // E664 sweep verdict: STAYS a bare \RuntimeException. This wraps an
+            // Sweep verdict: STAYS a bare \RuntimeException. This wraps an
             // AWS HTTP failure, not a subprocess — no shell exit code to
             // misread. TransientFailure::statusCode() walks the previous chain
             // and AwsException::getStatusCode() is a genuine HTTP status, so
@@ -687,7 +687,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
             // token arrives as a contentBlockDelta event (not the legacy
             // `completion` field). The SDK's EventParsingIterator hands each
             // one over already shaped as [<eventName> => <payload>].
-            // ISS-075: the SDK sets `@http.stream = true` for this operation,
+            // The SDK sets `@http.stream = true` for this operation,
             // so StreamHandler serves it - which discards connect_timeout and
             // needs the explicit header bound. The `@http` key merges over
             // the client defaults (AwsClient::getCommand) and touches THIS
@@ -701,7 +701,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
                 yield $this->parseChunk(is_array($event) ? $event : [], $model);
             }
         } catch (AwsException $e) {
-            // E664 sweep verdict: same as the complete() site — HTTP-shaped
+            // Sweep verdict: same as the complete() site — HTTP-shaped
             // failure, real status via the chained AwsException, no exit-code
             // dimension; the bare throw stays.
             throw new \RuntimeException($this->failureMessage('streaming', $model, $e), 0, $e);
@@ -729,7 +729,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     }
 
     /**
-     * Adds Converse cache points (audit A15): one closing the `system` block
+     * Adds Converse cache points: one closing the `system` block
      * list, so the system prompt is cached, and one closing the last
      * message, so the conversation so far is the prefix the next request
      * reads back. Both request paths call this on the params they are about
@@ -799,7 +799,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
     }
 
     /**
-     * C-PRV-1: shape a named effort tier into Converse's request-side
+     * Shape a named effort tier into Converse's request-side
      * thinking block for the Claude ids that carry one.
      *
      * Two rewrites ride with the block, both documented AWS constraints:
@@ -811,7 +811,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
      * THINKING_ANSWER_HEADROOM}` only when it was smaller, never
      * lowered. When either gate says no — not a Claude id, or no tier
      * word to spend — `$inference` is left byte-identical and null
-     * answers, which is the pre-C-PRV-1 wire shape exactly.
+ * answers, which is the wire shape exactly.
      *
      * Fixture-pinned only: no AWS credentials live in this repo, so
      * every byte here is measured against the request an offline
@@ -859,7 +859,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
 
             return [
                 'role' => $role,
-                // Audit 15b-15: a user turn's inlined files and image blocks.
+                // A user turn's inlined files and image blocks.
                 'content' => $msg instanceof UserMessage
                     ? AttachmentEncoding::bedrockBlocks($msg)
                     : [['text' => $msg->content()]],
@@ -871,7 +871,6 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
      * The `messages` list both request paths send: history SystemMessages
      * hoisted out ({@see withoutSystemMessages()}), every row formatted
      * ({@see formatMessages()}), then reshaped to what Converse validates
-     * (audit A16).
      *
      * Converse requires the turns to ALTERNATE user/assistant and rejects a
      * text block that is blank, and formatMessages() - total over Message
@@ -1006,7 +1005,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
         // buckets survive past this boundary instead of dying at the projection.
         $usage = $this->parseUsage(is_array($data['usage'] ?? null) ? $data['usage'] : [], $model);
 
-        // E707 (round 81): Converse states its ending in the top-level
+        // Converse states its ending in the top-level
         // `stopReason` beside `output`; the ceiling end arms the carrier.
         return new CompleteResponse(
             content: $text,
@@ -1071,7 +1070,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
         $cacheRead = self::usageInt($usage['cacheReadInputTokens'] ?? null);
         $cacheWrite = self::usageInt($usage['cacheWriteInputTokens'] ?? null);
 
-        // Audit A15: an unpriced model bills the 0.0 lower bound with its
+        // An unpriced model bills the 0.0 lower bound with its
         // name carried, never an invented rate and never a silent zero. The
         // cache buckets are priced at their own rates - they are disjoint
         // from `inputTokens` on this wire (see the convention note above).
@@ -1136,7 +1135,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
             $model,
         );
 
-        // E707 (round 81): ConverseStream closes with a `messageStop` event
+        // ConverseStream closes with a `messageStop` event
         // whose payload carries the same `stopReason` enum the unary answer
         // states - every event already flows through this method, so the
         // verdict attaches to the frame the stop arrives on (empty text, no
@@ -1166,7 +1165,7 @@ final readonly class BedrockProvider implements ProviderInterface, MarksPromptCa
      * tokens it never carried. Null rather than 0.0 so the caller can set
      * {@see Usage::$unpricedModel}; the accounting stays at the 0.0 lower
      * bound. Cache reads and writes are priced at their own rates
-     * ({@see cacheCostPer1kTokens()}; audit A15, the cache half) - they used
+     * ({@see cacheCostPer1kTokens};, the cache half) - they used
      * to be left out, harmless while this class sent no cache points and an
      * under-count once it does.
      */

@@ -11,7 +11,7 @@ use SugarCraft\Code\Providers\Concerns\HttpClientDefaults;
 use SugarCraft\Code\Providers\Concerns\ToolSchema;
 
 /**
- * The native `generativelanguage.googleapis.com` Gemini arm (PRV-3).
+ * The native `generativelanguage.googleapis.com` Gemini arm.
  *
  * Before this class the ONLY way to reach a Gemini model was through
  * Vertex — `publishers/google/models/{model}:generateContent` behind ADC
@@ -20,7 +20,7 @@ use SugarCraft\Code\Providers\Concerns\ToolSchema;
  * is transport and authentication, never the wire document. That is why
  * this class composes the exact traits Vertex's Gemini arm was built on:
  * {@see GeminiGenerateContentWire} (lifted out of VertexProvider intact by
- * PRV-3 — body shaping, response/chunk parsing, `usageMetadata` folding,
+ * Body shaping, response/chunk parsing, `usageMetadata` folding,
  * all fixture-proved byte-identical) riding on {@see AnthropicMessagesWire}
  * for the shared constants, pricing family and helpers the arm reuses.
  * A prompt behaves identically on `vertex` (gemini model) and `gemini`;
@@ -51,7 +51,7 @@ use SugarCraft\Code\Providers\Concerns\ToolSchema;
  *
  * PRICING AND SIZING ARE SHIPPED HERE, NOT LOOKED UP — the same doctrine
  * {@see AnthropicProvider} states: the family rows below are the Gemini
- * half of the tables the PRV-3 extraction left in the shared traits, and
+ * half of the tables the extraction left in the shared traits, and
  * an unknown model prices `null` (loud) rather than guessed.
  */
 final readonly class GeminiProvider implements ProviderInterface, RebindsModel, ShapesReasoningEffort
@@ -71,7 +71,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
 
     /**
      * Context windows by normalised family, the Gemini rows of the table
-     * Vertex carries (ISS-073's doctrine reproduced for the native host):
+     * Vertex carries (doctrine reproduced for the native host):
      * Google's published window for the whole 2.x family is 1,048,576
      * tokens. A family with no row keeps the 200,000 status-quo floor —
      * never a fabricated larger budget that would let the compactor
@@ -107,7 +107,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
      *        GenerateContentResponse documents.
      * @param array<string, array{0: float, 1: float}|array<string, mixed>> $modelPrices Operator rate overrides, raw-id or family keyed.
      * @param int|null $thinkingBudget Gemini `thinkingConfig.thinkingBudget`
-     *        (audit A21 (b), the same value the factory already parses for
+ * ((b), the same value the factory already parses for
      *        vertex): -1 asks for dynamic thinking, 0 turns it off (Flash
      *        models only; Pro refuses 0), a positive count caps it. Null
      *        sends no `thinkingConfig`, leaving the model's own default.
@@ -123,7 +123,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
         ?callable $httpStream = null,
         private array $modelPrices = [],
         private ?int $thinkingBudget = null,
-        // ISS-073: the operator's `contextWindow` for this model; null for
+        // The operator's `contextWindow` for this model; null for
         // none, in which case the per-family table answers.
         private ?int $contextWindowOverride = null,
         // The AMW property trio, third leg. The Gemini wire reads no cache
@@ -262,7 +262,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
 
     public function supportsVision(): bool
     {
-        // Audit 15b-15 on the wire: inline images ride `inlineData` parts
+        // On the wire: inline images ride `inlineData` parts
         // built by the shared AttachmentEncoding::geminiParts().
         return true;
     }
@@ -278,7 +278,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
 
     public function supportsJsonSchema(): bool
     {
-        // PRV-3 (3/3): the shared arm emits the native
+        // The shared arm emits the native
         // `responseSchema` + `responseMimeType` pair, so this host honestly
         // claims structured output - feeding AUT-4's honesty regime, which
         // asks the flag instead of assuming the wire.
@@ -317,7 +317,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
                 isError: true,
                 // Classified while the exception (status, body) still
                 // exists, and carried in the text - see ContextOverflow::describe().
-                // PRV-3 CRITICAL-2: without a Google JSON envelope the unwrapper
+                // CRITICAL-2: without a Google JSON envelope the unwrapper
                 // returns null and the message is exactly what it was before.
                 errorMessage: ContextOverflow::matches($e)
                     ? ContextOverflow::describe($e->getMessage())
@@ -334,11 +334,11 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
     /**
      * Streams a turn through `POST models/{model}:streamGenerateContent?alt=sse`.
      *
-     * The whole loop - cumulative-usage park, E707 length-stop frame, the
+     * The whole loop - cumulative-usage park, length-stop frame, the
      * `sawFinish` premature-end guard - is the shared arm's
      * {@see GeminiGenerateContentWire} `streamGemini()`, the same one
      * Vertex drives; only {@see geminiStreamEvents()} differs, and that is
-     * the point of PRV-3.
+     * the point of it.
      *
      * @return \Generator<int, CompleteResponse>
      */

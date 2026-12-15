@@ -15,7 +15,7 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\McpClient\McpMessage;
 
 /**
- * The stdio JSON-RPC host behind `mcp serve` (C-MCP-5.a).
+ * The stdio JSON-RPC host behind `mcp serve`.
  *
  * candy-code normally CONSUMES MCP servers; this class is the mirror image —
  * a server an external MCP client (Claude Desktop, an IDE, another agent)
@@ -104,7 +104,7 @@ final class McpServeHost
      * closure appends one frame line to $stdout per answer, over the roster +
      * hook chain the caller supplies (normally
      * {@see \SugarCraft\Code\Cli\Bootstrap::hooks()} over a headless-surface
-     * gate), so the argv/verb handling that mounts it (C-MCP-5.b) stays a
+     * gate), so the argv/verb handling that mounts it stays a
      * thin shell.
      *
      * @param list<Tool> $tools

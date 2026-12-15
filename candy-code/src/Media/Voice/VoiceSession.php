@@ -7,11 +7,11 @@ namespace SugarCraft\Code\Media\Voice;
 use SugarCraft\Code\Lang;
 
 /**
- * The one microphone take this process is currently holding (C-TUI-6.l).
+ * The one microphone take this process is currently holding.
  *
  * Process-global static state, the {@see \SugarCraft\Code\Config\StatusLineCommand}
  * pattern: there is exactly one terminal, one microphone, and one take, and
- * the TUI key handler that starts it (C-TUI-6.m) reaches it by class name
+ * The TUI key handler that starts it reaches it by class name
  * rather than threading an object through every fold. `resetForTesting()` is
  * part of the contract for the same reason StatusLineCommand has it — the
  * suite must be able to start from a clean slate without process recycling.

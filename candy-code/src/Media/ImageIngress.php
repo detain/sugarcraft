@@ -10,17 +10,17 @@ use SugarCraft\Image\ImageTooLargeException;
 use SugarCraft\Image\PngPixels;
 
 /**
- * One image admitted into a generation request (crush-media W4.1).
+ * One image admitted into a generation request .
  *
  * The ingress boundary between "a file/bytes the user chose" and "a wire
  * `init_images` entry": validation happens HERE, once, and everything past
  * this point is a trusted immutable value — base64 of the EXACT source
- * bytes (no re-encode in v1, plan §W4.1 microstep 3), plus the geometry
+ * bytes (no re-encode in v1,), plus the geometry
  * read by sugar-image's {@see ImageSource} (its decompression-bomb pixel
  * ceiling applies; the byte ceiling is enforced here because
  * `ImageSource::fromFile()` reads before it validates).
  *
- * URLs are refused by ruling (crush_media SSRF ledger, plan W4.1): the
+ * URLs are refused by ruling : the
  * ingress accepts LOCAL paths or in-memory bytes only. A `data:` URI is
  * refused by the same door — the wire field carries raw base64, never a
  * URI, and accepting the scheme shape would train users to expect it.
@@ -35,9 +35,9 @@ final readonly class ImageIngress
      * per the STORE_UNAVAILABLE precedent: it names a ruling, not a locale
      * string, and it must read identically in every log.
      */
-    public const URL_REFUSAL = 'image sources must be local files — URLs and data: URIs are never fetched (crush-media W4.1)';
+ public const URL_REFUSAL = 'image sources must be local files — URLs and data: URIs are never fetched ';
 
-    /** Extensions the picker offers; mirrors ImageSource's accepted mimes (§2.6 v1 ceiling — webp is NOT one of them). */
+ /** Extensions the picker offers; mirrors ImageSource's accepted mimes . */
     public const EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif'];
 
     private function __construct(
@@ -94,7 +94,7 @@ final readonly class ImageIngress
     }
 
     /**
-     * Admit bytes already in memory (the clipboard paste of W4.2). The
+ * Admit bytes already in memory (the clipboard paste of). The
      * origin string is a label only — it never touches the filesystem.
      *
      * @param \Closure(string, int, int): void|null $vetGeometry as for

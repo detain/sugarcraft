@@ -9,7 +9,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 /**
  * The seam for providers whose wire carries its OWN permission dial.
  *
- * C-PRV-4.a (plan_comparison). A CLI-driving provider spawns a second agent
+ * The asymmetry is real:
  * loop — the real `claude` binary answers a print-mode request with tool
  * calls of its own — and that loop enforces ITS permission state, not this
  * process's. Without the seam, Shift+Tab in the host changes the host gate
@@ -17,7 +17,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
  * the user sees is not the dial enforcing the turn. This interface lets
  * {@see \SugarCraft\Code\Backend\EngineBackend} hand each turn's provider
  * clone the gate's CURRENT {@see PermissionMode}, the same per-turn overlay
- * shape C-PRV-3.a shipped for `ShapesServiceTier`.
+ * shape an earlier change shipped for `ShapesServiceTier`.
  *
  * The contract is NARROWING, and "narrowing" names the law: the provider
  * translates the host mode into its own wire vocabulary and never grants

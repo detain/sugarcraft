@@ -12,11 +12,11 @@ use SugarCraft\Code\Cli\Help;
  *
  * Mirrors `modules/images.py::create_infotext` (emit) and
  * `modules/infotext_utils.py` + `infotext_key_and_value.py` (parse-back),
- * per plan_crush_media.md §3.5/§3.6.
+ * per the field layout.
  *
  * Layout: line 1 is the prompt, line 2 is `Negative prompt: …` (omitted when
  * the negative is empty), line 3 is the comma-separated parameter tail. Pairs
- * join with ", "; per §3.5 "any value containing `,` `\n` `:` is
+ * join with ", "; per the quoting rule: "any value containing `,` `\n` `:` is
  * `json.dumps`-quoted" — and un-quoted on parse, which makes the codec
  * round-trip safe against bodies that themselves look like parameter pairs.
  *
@@ -25,7 +25,7 @@ use SugarCraft\Code\Cli\Help;
  * set-to-empty-string is present (`Seed: 0` round-trips; an unset seed never
  * appears). Fixed slot order is {@see InfotextFields::FIELDS}.
  *
- * Version policy (plan W1.6 review-brief): a parsed `Version:` key is replayed
+ * Version policy : a parsed `Version:` key is replayed
  * byte-untouched — the backend's own stamp belongs to the backend. Our stamp
  * rides as an extra_generation_params-style pair `Candy-code: <ver>` spliced
  * immediately BEFORE `Version:`, sourced from Composer install metadata via
@@ -36,7 +36,7 @@ use SugarCraft\Code\Cli\Help;
  * empty field map with the first line kept as the prompt, mirroring upstream's
  * `prompt_from_infotext` fall-through.
  *
- * SECRET-DROP LAW (plan :902, R21 MAJOR-1): keys sourced FROM THE SERVER whose
+ * SECRET-DROP LAW : keys sourced FROM THE SERVER whose
  * label is credential-shaped ({@see self::SECRET_KEY_PATTERN}) are dropped
  * before stamping or hydration — a pasted or embedded A1111 infotext carrying
  * an override `sd_api_key`-shaped pair loses that row, loudly absent rather
@@ -54,7 +54,7 @@ final class Infotext
 
     public const NEGATIVE_KEY = 'negative prompt';
 
-    /** Credential-shaped label stem, matched case-insensitively (plan :902). */
+ /** Credential-shaped label stem, matched case-insensitively . */
     public const string SECRET_KEY_PATTERN = '/api|key|token|secret/i';
 
     private const NEGATIVE_PREFIX = 'Negative prompt:';
@@ -117,7 +117,7 @@ final class Infotext
      * VAE, Clip skip, ENSD, RNG, ControlNet rows, …) plus — for replay — any
      * canonical slot whose value should stand in where the DTO leaves the
      * field unset, and the reserved 'prompt'/'negative prompt' keys. DTO-set
-     * values win the merge; leftover extras (labels outside the §3.5
+     * values win the merge; leftover extras (labels outside the
      * skeleton) splice after the sampler-knob region and before the
      * `Candy-code`/`Version`/`User` bookends.
      *
@@ -215,7 +215,7 @@ final class Infotext
      *
      * Comments (`#…` to EOL) are stripped from the prompt region by default,
      * matching upstream's enable_prompt_comments behaviour; the parameter
-     * region needs no stripping because §3.5 quoting makes '#' inert inside
+     * region needs no stripping because the quoting rule makes '#' inert inside
      * quoted values and bare A1111 values never carry it.
      *
      * @return array<string, string>
@@ -272,7 +272,7 @@ final class Infotext
     /**
      * Load a parsed infotext map onto a MediaRequest through its withers.
      *
-     * OnlyUnset law (plan W1.6 step 5): with `$onlyUnset` the request's own
+ * OnlyUnset law : with `$onlyUnset` the request's own
      * explicit decisions always win — a field already set (and `Seed: 0`
      * counts as SET under the XSet sentinel law) is never overwritten by
      * pasted text. Values the frozen DTOs have no home for are preserved
@@ -436,7 +436,7 @@ final class Infotext
      */
     private static function startsParamLine(string $line): bool
     {
-        // W7.5 perf: one compiled alternation replaces the 41-label scan per
+        // Perf: one compiled alternation replaces the 41-label scan per
         // line. Every starter needs a ':' after it, so a colon-less line (the
         // common prompt body) exits before touching PCRE. Backtracking keeps
         // the prefix-overlapping pairs honest ('Seed' fails its ':' on
@@ -471,7 +471,7 @@ final class Infotext
      */
     private static function splitPairs(string $line): array
     {
-        // W7.5 perf: segment copies between special bytes (strcspn jumps)
+        // Perf: segment copies between special bytes (strcspn jumps)
         // replace the per-byte append loop — the state machine, the split
         // rule (', ' at depth 0 only) and the surviving quotes/backslashes
         // inside each token are byte-for-byte what the walk produced, pinned
@@ -591,7 +591,7 @@ final class Infotext
         if ($field === null) {
             if (self::isSecretKey($label)) {
                 // Defense in depth: maps hand-built past parse() cannot
-                // hydrate a secret-shaped stray either (plan :902).
+ // hydrate a secret-shaped stray either .
                 return $request;
             }
             // Unmodelled stray ('ControlNet 0', 'Face restoration model', …):
@@ -753,7 +753,7 @@ final class Infotext
     // --------------------------------------------------------------- quoting
 
     /**
-     * §3.5 quoting law: any value containing `,` `:` or a newline is
+     * The quoting law: any value containing `,` `:` or a newline is
      * `json.dumps`-quoted (round-trip safe). json_encode with ensure_ascii
      * parity matches Python's json.dumps output for strings byte-for-byte.
      */

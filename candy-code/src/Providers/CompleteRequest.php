@@ -141,10 +141,10 @@ final readonly class CompleteRequest
         /**
          * Optional progress heartbeat for a BATCH (non-streaming) completion.
          *
-         * WHY (E493): a batch `complete()` blocks inside `curl_exec()` for as
+         * WHY: a batch `complete()` blocks inside `curl_exec()` for as
          * long as the server thinks - minutes on a loaded host with a long
          * agentic transcript - and during that window the process looks dead
-         * to whoever is watching it. E524 measured the naive remedy and it
+         * to whoever is watching it. an earlier change measured the naive remedy and it
          * does not exist: pcntl-dispatched signals cannot interrupt a blocking
          * libcurl read (PHP only runs signal handlers at VM tick points, and
          * there are none inside `curl_exec()`), so a SIGALRM-driven writer
@@ -188,7 +188,7 @@ final readonly class CompleteRequest
          * field, so the parent's idle deadline survives a BATCH turn whose
          * transport can fire. No other in-tree caller passes one; a turn with
          * no heartbeat keeps `heartbeatOptions()` answering `[]`, which is the
-         * pre-E493 wire byte-for-byte.
+ * wire byte-for-byte.
          */
         public ?\Closure $onHeartbeat = null,
         /**

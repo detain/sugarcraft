@@ -8,7 +8,7 @@ use SugarCraft\Code\Media\Sd\Response;
 use SugarCraft\Code\Support\MediaStore;
 
 /**
- * The batch fan-out view of one generation response (plan W4.5): `n_iter ×
+ * The batch fan-out view of one generation response : `n_iter ×
  * batch_size` samples plus the optional grid, each paired with ITS OWN raw
  * infotext row and the save-name token map it will be filed under.
  *
@@ -26,7 +26,7 @@ use SugarCraft\Code\Support\MediaStore;
  * infotexts[0], so sample s's text lives at infotexts[s + 1]; without a grid
  * the lists align unshifted. The grid pairs with infotexts[0].
  *
- * THE INCREMENTAL-SEED LAW (§2.3, plan W4.5 step 1): the server hands back
+ * THE INCREMENTAL-SEED LAW : the server hands back
  * `all_seeds` — the i-th artifact ↔ the i-th seed. Response attaches it as
  * the `seed` token value only when the list lines up with the sample count,
  * so a desynced companion never mislabels an image. Where no aligned seed
@@ -36,7 +36,7 @@ use SugarCraft\Code\Support\MediaStore;
  * does. With no request seed either, the token stays unfilled and
  * MediaStore's `missing_tokens` note reports it — degraded, but never wrong.
  *
- * THE GRID NAME (plan W4.5): the grid is a first-class artifact saved with a
+ * THE GRID NAME : the grid is a first-class artifact saved with a
  * `-grid` suffix on the save pattern ({@see self::gridPattern()}), so it
  * reads as the batch's overview instead of competing with sample names; the
  * `[number]` collision tick stays live inside the suffixed pattern, keeping

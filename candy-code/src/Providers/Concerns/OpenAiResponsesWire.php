@@ -19,7 +19,7 @@ use SugarCraft\Code\Tools\ToolCall;
 
 /**
  * The OpenAI Responses wire (`POST {base}/responses`) as the sibling arm of
- * the chat-completions SDK path — C-PRV-2.a.
+ * The chat-completions SDK path.
  *
  * WHY THIS IS A TRAIT AND NOT A SECOND PROVIDER: the arm shares every
  * billing, pricing, cache-bucket and effort-shaping seam the chat arm
@@ -32,7 +32,7 @@ use SugarCraft\Code\Tools\ToolCall;
  * construction; both live in one object.
  *
  * TRANSPORT: raw Guzzle through {@see HttpClientDefaults} (connect-bound,
- * stream-bounded, and emphatically NO total request timeout — E646), the
+ * Stream-bounded, and emphatically NO total request timeout), the
  * same shape SglangProvider/CustomProvider ship, NOT the openai-php typed
  * client: the SDK's `Responses` surface did not exist when this repo's
  * pinned client version was cut, and the chat arm's DTO caveat (its
@@ -40,7 +40,7 @@ use SugarCraft\Code\Tools\ToolCall;
  * the class of seam a raw JSON wire avoids — here the `reasoning` summary
  * items are read whole.
  *
- * C-PRV-2.b extends the arm with the two replay legs the Responses
+ * Extends the arm with the two replay legs the Responses
  * vocabulary uniquely allows: encrypted reasoning items round-trip through
  * `include: ["reasoning.encrypted_content"]` (the chat wire has no place to
  * put them), and `function_call_output` accepts a PARTS LIST, so a tool's
@@ -84,11 +84,11 @@ trait OpenAiResponsesWire
      *    default applies untouched otherwise.
      *  - reasoning lives in `reasoning.effort`, gated by the SAME
      *    {@see \SugarCraft\Code\Providers\OpenAIProvider::shapesEffortFor()}
-     *    predicate the chat arm gates `reasoning_effort` with (C-PRV-1.a),
+     *  predicate the chat arm gates `reasoning_effort` with,
      *    through the same `max`/`xhigh` → `high` round-down.
      *  - `max_output_tokens` is the Responses spelling of the chat arm's
      *    `max_tokens`/`max_completion_tokens` pair — one name, both
-     *    families, no 400 trap (ISS-005 cannot recur here).
+     * families, no 400 trap.
      *
      * @return array<string, mixed>
      */
@@ -121,18 +121,18 @@ trait OpenAiResponsesWire
         if ($request->reasoningEffort !== null && $this->shapesEffortFor($request->model)) {
             $body['reasoning'] = [
                 'effort' => self::openAiReasoningEffort($request->reasoningEffort),
-                // C-PRV-2.b: ask for the public summary alongside the
+                // Ask for the public summary alongside the
                 // effort — the batch arm already folds `summary_text` parts
                 // into the ticker's reasoning channel, but without this
                 // field the endpoint never sends them.
                 'summary' => 'auto',
             ];
-            // C-PRV-2.b: the opaque encrypted blob is what makes a reasoning
+            // The opaque encrypted blob is what makes a reasoning
             // item REPLAYABLE (the item reference contract — a follow-up
             // request that returns the item keeps the model's chain of
             // thought across tool turns). Gated with the effort, never on
             // its own: a session that never asks for reasoning keeps its
-            // exact pre-C-PRV-2.b bytes, and the prompt-cache prefix of
+ // exact bytes, and the prompt-cache prefix of
             // every request in a reasoning session stays byte-stable
             // because this list is a fixed literal, not per-turn state.
             $body['include'] = ['reasoning.encrypted_content'];
@@ -157,7 +157,7 @@ trait OpenAiResponsesWire
         foreach ($request->messages as $msg) {
             if ($msg instanceof ToolResultMessage) {
                 $output = $msg->content();
-                // C-PRV-2.b: this wire's `output` is a parts list, so the
+                // This wire's `output` is a parts list, so the
                 // pixels ride the tool row itself — the chat arm's string
                 // restriction (and its follow-up-turn workaround) does not
                 // apply here.: the PDF leg joins them the same
@@ -166,7 +166,7 @@ trait OpenAiResponsesWire
                 // document-capable turn. Media order matches the Anthropic
                 // arm's blocks leg (caption, then image, then document);
                 // no media keeps the plain-string spelling byte-identical
-                // to the pre-C-PRV-2.b arm.
+ // to the arm.
                 $image = $this->responsesToolResultImage($msg);
                 $document = $this->responsesToolResultDocument($msg);
                 if ($image !== null || $document !== null) {
@@ -194,7 +194,7 @@ trait OpenAiResponsesWire
             }
 
             if ($msg instanceof AssistantMessage) {
-                // C-PRV-2.b: encrypted reasoning items replay FIRST — the
+                // Encrypted reasoning items replay FIRST — the
                 // generation order the endpoint produced was reasoning,
                 // then calls, then (after outputs) the message, and this
                 // arm's own tagged blocks are the only ones it re-sends;
@@ -237,7 +237,7 @@ trait OpenAiResponsesWire
                         'type' => 'function_call',
                         'call_id' => $call->id(),
                         'name' => $call->name(),
-                        // Replay verbatim what the model wrote (Audit A23's
+                        // Replay verbatim what the model wrote (an earlier change
                         // law, same rawArguments carrier as the chat arm);
                         // a call built in-process without a raw string
                         // re-encodes its array.
@@ -452,7 +452,7 @@ trait OpenAiResponsesWire
     abstract protected function responsesDocumentModelGate(): bool;
 
     /**
-     * C-PRV-2.b: the pixels a tool carried, as a data URL for this row's
+     * The pixels a tool carried, as a data URL for this row's
      * `input_image` part. The gate ladder mirrors the Anthropic arm's
      * toolResultImage by DECISION, not by copy-paste habit: every rung is
      * the same judgement about the same untrusted bytes (error rows are
@@ -581,10 +581,10 @@ trait OpenAiResponsesWire
      * The streaming arm: same body, `stream:true`, and the documented
      * Responses SSE vocabulary —
      *   `response.output_text.delta`            → content delta
-     *   `response.reasoning_summary_text.delta` → reasoning-summary delta (C-PRV-2.b)
+     *  `response.reasoning_summary_text.delta` → reasoning-summary delta 
      *   `response.output_item.added/done`       → function_call bookends, and the
      *                                             reasoning item.done carries the
-     *                                             encrypted replay block (C-PRV-2.b)
+     *  encrypted replay block 
      *   `response.function_call_arguments.delta`/`.done` → argument reassembly
      *   `response.completed`                    → the usage carrier frame
      *
@@ -661,7 +661,7 @@ trait OpenAiResponsesWire
                     break;
 
                 case 'response.reasoning_summary_text.delta':
-                    // C-PRV-2.b: the public summary streams on the ticker's
+                    // The public summary streams on the ticker's
                     // reasoning channel (same carrier the batch fold and the
                     // chat arm's `reasoning_content` use) — display text,
                     // protocol state is NOT smuggled in deltas.
@@ -703,7 +703,7 @@ trait OpenAiResponsesWire
                 case 'response.output_item.done':
                     $item = is_array($event['item'] ?? null) ? $event['item'] : [];
 
-                    // C-PRV-2.b: a completed reasoning item is the
+                    // A completed reasoning item is the
                     // protocol-state carrier for this stream — collected
                     // with the same both-fields rule as the batch arm and
                     // handed up on its own frame (Runtime folds the list
@@ -788,7 +788,7 @@ trait OpenAiResponsesWire
         }
 
         // Calls that never saw their item.done frame were cut short by the
-        // stream's end — flush decode-or-drop, the chat arm's audit 15a A4
+        // Stream's end — flush decode-or-drop, the chat arm's
         // rule, BEFORE the usage carrier so the bill stays last.
         if ($pendingCalls !== []) {
             $calls = [];
@@ -813,7 +813,7 @@ trait OpenAiResponsesWire
             );
         }
 
-        // E707 flag law, review round 1: the truncated signal must reach
+        // Flag law, review round 1: the truncated signal must reach
         // the engine even when the `.incomplete` frame carried no usable
         // response document (no usage carrier) and no call was pending to
         // flush it. Without this leg that shape truncates SILENTLY — the
@@ -862,7 +862,7 @@ trait OpenAiResponsesWire
                         $reasoning = ($reasoning === null ? '' : $reasoning . "\n") . implode("\n", $summaryTexts);
                     }
 
-                    // C-PRV-2.b: the same item is protocol state when it
+                    // The same item is protocol state when it
                     // carries its encrypted blob — collected beside the
                     // display fold so the next turn can reference the model's
                     // own reasoning, not just its summary. No blob, no block:
@@ -892,7 +892,7 @@ trait OpenAiResponsesWire
 
         $status = is_string($doc['status'] ?? null) ? $doc['status'] : '';
 
-        // E707's law on this wire's spelling: the Responses endpoint says
+        // law on this wire's spelling: the Responses endpoint says
         // `status: incomplete` where the chat wire says `finish_reason:
         // length` — one name for "the reply was cut off before it
         // finished", whatever `incomplete_details.reason` spelled the
@@ -939,7 +939,7 @@ trait OpenAiResponsesWire
             'arguments' => $isArrayPayload ? $decoded : [],
             'argumentsError' => $error,
             // rawArguments rides ONLY when the replay stays byte-exact to
-            // what the model wrote (A23) — a scalar payload re-encodes to
+            // what the model wrote — a scalar payload re-encodes to
             // different bytes on the next turn, and a rejected argument
             // string has no replay duty: the error prose carries it. Same
             // net effect as the chat arm, where scalar `arguments` never
@@ -993,7 +993,7 @@ trait OpenAiResponsesWire
      * \SugarCraft\Code\Providers\OpenAIProvider}'s `askableCatalogBase()`
      * documents; against the public API root the factory always has a key
      * (the `openai` and `azure` schema rows both require `apiKey`).
-     * C-PRV-2.c: an Azure provider (`apiKeyHeader` set) authenticates
+     * An Azure provider (`apiKeyHeader` set) authenticates
      * with the `api-key` header instead — Azure OpenAI accepts that
      * scheme on its OpenAI-compatible endpoint and never sees an
      * `Authorization` header from us, mirroring how the factory builds
