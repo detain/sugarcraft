@@ -28,7 +28,9 @@ namespace SugarCraft\ColorProfile;
  *     (colorless: color codes dropped, decoration kept)
  *  4. CLICOLOR=0                  → ascii (same colorless routing; the positive
  *     CLICOLOR=1 leg upstream honors is a deliberate omission — the floor answer
- *     is already ansi)
+ *     is already ansi. STEP-36 divergence note, dated 2026-12-15: out-of-family
+ *     TERM + CLICOLOR=1 answers Ascii here vs a color rung upstream — accepted;
+ *     CP-10 floor ruling)
  *  5. TERM=dumb (case-insensitive) → ascii (same colorless routing)
  *  6. TMUX/STY set + base TERM begins "screen" → ansi256 — the
  *     multiplexer cap BEFORE COLORTERM (screen never forwards 24-bit and
@@ -142,7 +144,9 @@ final class DetectionChain
         //    color-off preference, decoration intact). The positive CLICOLOR=1
         //    leg upstream honors is a DELIBERATE omission here (CP-09): this
         //    ladder's floor answer is already ANSI, so reading the leg would
-        //    change behavior on no host that needs it.
+        //    change behavior on no host that needs it. Divergence family, dated
+        //    2026-12-15: out-of-family TERM + CLICOLOR=1 answers Ascii here vs
+        //    a color rung upstream — accepted; CP-10 floor ruling.
         if (Env::value($resolved, 'CLICOLOR') === '0') {
             return new self(self::LEVEL_ASCII, 'env:CLICOLOR=0', $term);
         }
