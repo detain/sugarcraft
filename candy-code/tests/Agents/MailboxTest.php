@@ -449,6 +449,121 @@ final class MailboxTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // read-marker parsing (cc-120: incremental tail, shared lock, rebuild on shrink)
+    // -------------------------------------------------------------------------
+
+    public function testMarkerStateStaysCorrectAsTheMarkerFileGrowsAcrossPasses(): void
+    {
+        $mailbox = new Mailbox($this->basePath);
+        $this->seedInboxLines('teammate-inc', ['i1', 'i2', 'i3']);
+
+        $mailbox->markRead('teammate-inc', 'i1');
+        $this->assertSame(['i1'], $this->readMarkerIds($mailbox, 'teammate-inc'));
+
+        $mailbox->markRead('teammate-inc', 'i2');
+        $this->assertSame(['i1', 'i2'], $this->readMarkerIds($mailbox, 'teammate-inc'));
+
+        // A duplicate marker (re-delivery, retried settle) must stay idempotent
+        // through the tail cache — the same id arriving again re-adds nothing.
+        $mailbox->markRead('teammate-inc', 'i1');
+        $this->assertSame(['i1', 'i2'], $this->readMarkerIds($mailbox, 'teammate-inc'));
+
+        $mailbox->markRead('teammate-inc', 'i3');
+        $this->assertSame(['i1', 'i2', 'i3'], $this->readMarkerIds($mailbox, 'teammate-inc'));
+        $this->assertSame(0, $mailbox->unreadCount('teammate-inc'));
+    }
+
+    public function testAReplacedSmallerMarkerFileIsRebuiltNotTailed(): void
+    {
+        $mailbox = new Mailbox($this->basePath);
+        $this->seedInboxLines('teammate-shrink', ['s1', 's2']);
+        $markersPath = $this->basePath . '/teammate-shrink/inbox.jsonl.read_markers';
+
+        $mailbox->markRead('teammate-shrink', 's1');
+        $mailbox->markRead('teammate-shrink', 's2');
+        $this->assertSame(['s1', 's2'], $this->readMarkerIds($mailbox, 'teammate-shrink'));
+
+        // Rotation stands-in: the file is now SHORTER than the consumed offset.
+        // A cache that only tailed would keep serving the stale s1 marker —
+        // the shrink check must discard and rebuild from byte 0.
+        file_put_contents($markersPath, "s2\n");
+        $this->assertSame(['s2'], $this->readMarkerIds($mailbox, 'teammate-shrink'));
+        $this->assertSame(1, $mailbox->unreadCount('teammate-shrink'));
+    }
+
+    public function testATornTrailingMarkerIsOnlyCountedOnceItsLineCompletes(): void
+    {
+        $mailbox = new Mailbox($this->basePath);
+        $this->seedInboxLines('teammate-torn', ['t1', 't2']);
+        $markersPath = $this->basePath . '/teammate-torn/inbox.jsonl.read_markers';
+
+        // The torn tail is what a writer crashing mid-append leaves behind.
+        // Consuming it (the pre-fix fgets loop did) would mark an id read
+        // that was never fully written — t2 is only trusted after its newline.
+        file_put_contents($markersPath, "t1\nt2");
+        $this->assertSame(['t1'], $this->readMarkerIds($mailbox, 'teammate-torn'));
+
+        file_put_contents($markersPath, "\n", FILE_APPEND);
+        $this->assertSame(['t1', 't2'], $this->readMarkerIds($mailbox, 'teammate-torn'));
+    }
+
+    public function testTheMarkerLoadConsumesOnlyAppendedBytesUnderASharedLock(): void
+    {
+        $source = file(__DIR__ . '/../../src/Agents/Mailbox.php');
+        $method = new \ReflectionMethod(Mailbox::class, 'loadReadMarkers');
+        $body = self::declaredSlice($source, 'loadReadMarkers', $method->getStartLine(), $method->getEndLine());
+
+        // Structural floor of cc-120: steady-state passes must tail from the
+        // cached offset under LOCK_SH and stop at the last newline. Re-wiring
+        // this back to an unguarded whole-file fgets scan — the shape that
+        // cost O(all-markers-ever) per receive() — reddens here first.
+        foreach (["fseek(\$handle, \$entry['offset'])", 'LOCK_SH', 'strrpos($tail, "' . '\n' . '")'] as $needle) {
+            $this->assertStringContainsString($needle, $body, 'loadReadMarkers lost ' . $needle);
+        }
+        $this->assertStringNotContainsString('fgets(', $body, 'loadReadMarkers regressed to a full-file fgets scan');
+    }
+
+    /**
+     * Seed a teammate inbox with one well-formed JSON line per id.
+     *
+     * @param list<string> $ids
+     */
+    private function seedInboxLines(string $teammateId, array $ids): void
+    {
+        $inboxPath = $this->basePath . '/' . $teammateId . '/inbox.jsonl';
+        mkdir(dirname($inboxPath), 0755, true);
+        foreach ($ids as $id) {
+            file_put_contents($inboxPath, json_encode([
+                'id' => $id,
+                'fromTeammateId' => 'teammate-a',
+                'toTeammateId' => $teammateId,
+                'type' => 'idle',
+                'payload' => [],
+                'sentAt' => '2026-01-01T10:00:00+00:00',
+                'read' => false,
+            ]) . "\n", FILE_APPEND);
+        }
+    }
+
+    /**
+     * Ids receive() currently reports as read, in inbox order — the observable
+     * face of the marker cache.
+     *
+     * @return list<string>
+     */
+    private function readMarkerIds(Mailbox $mailbox, string $teammateId): array
+    {
+        $read = [];
+        foreach ($mailbox->receive($teammateId) as $message) {
+            if ($message->read) {
+                $read[] = $message->id;
+            }
+        }
+
+        return $read;
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
