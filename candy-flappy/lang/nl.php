@@ -45,4 +45,10 @@ return [
     'size.resume'            => 'Maak het venster groter en het spel gaat precies hier verder.',
     'config.no_dir'          => 'kan de locatie van uw configuratie niet vinden — stel $HOME of $XDG_CONFIG_HOME in op de map met uw configuratie.',
     'config.problem'         => '{detail} in {path}',
+    'bin.usage'              => "candy-flappy — een Flappy-Bird-spel voor de terminal\n\nUsage:\n  candy-flappy            Play\n  candy-flappy --version  Print the version\n  candy-flappy -h, --help Show this help\n\nspatie/Enter/omhoog/w = fladderen · r = herstart · q/Esc = quit — heeft een terminal van 62x21 nodig",
+    'bin.unknown_argument'   => 'candy-flappy: onbekend argument: {arg}',
+    'bin.missing_extensions' => 'candy-flappy: ontbrekende PHP-uitbreiding(en): {list}',
+    'bin.no_tty'             => "candy-flappy: dit spel heeft een interactieve terminal op stdout nodig.\nDraai het in een terminalvenster, of zet FORCE_COLOR=1 om opzettelijk in een pijp te tekenen.",
+    'bin.keys_ignored'       => 'candy-flappy: sleutelbestand genegeerd: {problem}',
+    'bin.new_best'           => 'candy-flappy: nieuwe recordscore — {score}',
 ];

@@ -23,10 +23,22 @@ final class BinFlagsTest extends TestCase
      */
     private static function drive(array $args): array
     {
+        // STEP-17 (flappy-013): the CLI copy now rides the catalogue, so these
+        // pins are English bytes — the child must NOT inherit the suite runner's
+        // locale. Explicit minimal env without LANG/LC_ALL: Lang's detection
+        // falls back to English (the shape BinNoTtyPreflightTest relies on for
+        // its own deterministic legs, and where a German answer requires an
+        // explicit LANG).
         $handle = proc_open(
             ['php', self::BIN, ...$args],
             [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
+            null,
+            [
+                'PATH' => getenv('PATH') ?: '/usr/bin:/bin',
+                'HOME' => getenv('HOME') ?: sys_get_temp_dir(),
+                'TERM' => getenv('TERM') ?: 'xterm-256color',
+            ],
         );
         self::assertIsResource($handle);
         $stdout = stream_get_contents($pipes[1]);

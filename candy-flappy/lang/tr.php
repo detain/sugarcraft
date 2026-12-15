@@ -45,4 +45,10 @@ return [
     'size.resume'            => 'Pencereyi büyütün, oyun tam burada devam eder.',
     'config.no_dir'          => 'yapılandırmanızın konumu bulunamıyor — $HOME veya $XDG_CONFIG_HOME ortam değişkenini yapılandırma dizininize ayarlayın.',
     'config.problem'         => '{path} içinde: {detail}',
+    'bin.usage'              => "candy-flappy — terminal için bir Flappy Bird tarzı oyun\n\nUsage:\n  candy-flappy            Play\n  candy-flappy --version  Print the version\n  candy-flappy -h, --help Show this help\n\nboşluk/Enter/yukarı/w = çırp · r = yeniden başlat · q/Esc = çık — 62x21 terminal gerekir",
+    'bin.unknown_argument'   => 'candy-flappy: bilinmeyen argüman: {arg}',
+    'bin.missing_extensions' => 'candy-flappy: eksik PHP uzantıları: {list}',
+    'bin.no_tty'             => "candy-flappy: bu oyun stdout üzerinde etkileşimli bir terminal gerektirir.\nBir terminal penceresinde çalıştırın ya da kasıtlı olarak bir pipe'a çizmek için FORCE_COLOR=1 ayarlayın.",
+    'bin.keys_ignored'       => 'candy-flappy: tuş dosyası yoksayıldı: {problem}',
+    'bin.new_best'           => 'candy-flappy: yeni rekor — {score}',
 ];

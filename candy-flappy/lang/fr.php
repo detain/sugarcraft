@@ -45,4 +45,10 @@ return [
     'size.resume'            => 'Redimensionnez la fenêtre et le jeu reprend ici même.',
     'config.no_dir'          => 'impossible de trouver l’emplacement de votre configuration — définissez $HOME ou $XDG_CONFIG_HOME là où vit votre configuration.',
     'config.problem'         => '{detail} dans {path}',
+    'bin.usage'              => "candy-flappy — un jeu de type Flappy Bird pour le terminal\n\nUsage:\n  candy-flappy            Play\n  candy-flappy --version  Print the version\n  candy-flappy -h, --help Show this help\n\nespace/Entrée/haut/w = battre des ailes · r = relancer · q/Esc = quitter — nécessite un terminal de 62x21",
+    'bin.unknown_argument'   => 'candy-flappy: argument inconnu : {arg}',
+    'bin.missing_extensions' => 'candy-flappy: extension(s) PHP manquante(s) : {list}',
+    'bin.no_tty'             => "candy-flappy: ce jeu a besoin d'un terminal interactif sur stdout.\nLancez-le dans une fenêtre de terminal, ou définissez FORCE_COLOR=1 pour dessiner volontairement dans un tube.",
+    'bin.keys_ignored'       => 'candy-flappy: fichier des touches ignoré : {problem}',
+    'bin.new_best'           => 'candy-flappy: nouveau record — {score}',
 ];

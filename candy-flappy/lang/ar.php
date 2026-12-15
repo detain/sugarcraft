@@ -45,4 +45,10 @@ return [
     'size.resume'            => 'غيّر حجم النافذة وستستمر اللعبة من هنا تمامًا.',
     'config.no_dir'          => 'تعذر العثور على موقع الإعدادات — عيّن $HOME أو $XDG_CONFIG_HOME إلى المكان الذي توجد فيه إعداداتك.',
     'config.problem'         => '{detail} في {path}',
+    'bin.usage'              => "candy-flappy — لعبة بأسلوب Flappy Bird للطرفية\n\nUsage:\n  candy-flappy            Play\n  candy-flappy --version  Print the version\n  candy-flappy -h, --help Show this help\n\nمسافة/Enter/سحب/w = رفرفة · r = إعادة تشغيل · q/Esc = خروج — تتطلب طرفية 62x21",
+    'bin.unknown_argument'   => 'candy-flappy: وسيطة غير معروفة: {arg}',
+    'bin.missing_extensions' => 'candy-flappy: امتدادات PHP مفقودة: {list}',
+    'bin.no_tty'             => "candy-flappy: تحتاج هذه اللعبة إلى طرفية تفاعلية على stdout.\nشغّلها في نافذة طرفية أو اضبط FORCE_COLOR=1 للرسم في قناة بشكل مقصود.",
+    'bin.keys_ignored'       => 'candy-flappy: تم تجاهل ملف المفاتيح: {problem}',
+    'bin.new_best'           => 'candy-flappy: رقم قياسي جديد — {score}',
 ];

@@ -28,8 +28,10 @@ final class BinPlayPathTest extends TestCase
         // The settle leg captures the returned model: the banked run's
         // new-record flag is what the ack reads.
         self::assertStringContainsString('$final = $final->settleOnExit();', $src);
-        // The ack itself, brand-prefixed like every other CLI line.
-        self::assertStringContainsString("'candy-flappy: new best — ' . \$final->score", $src);
+        // The ack itself, brand-prefixed like every other CLI line — the
+        // brand now rides inside the bin.new_best value (STEP-17: the ack is
+        // catalogued, so the pin anchors on the call, not the English bytes).
+        self::assertStringContainsString("Lang::t('bin.new_best', ['score' => \$final->score])", $src);
         // Gate law: a crashed board keeps its in-band banner silent-out; the
         // ack is for clean settling exits only.
         self::assertMatchesRegularExpression(
@@ -41,7 +43,7 @@ final class BinPlayPathTest extends TestCase
         // Ctrl+C that banked still says so before 128+signo closes the run.
         self::assertLessThan(
             (int) strpos($src, '$program->stopSignal()'),
-            (int) strpos($src, 'new best — '),
+            (int) strpos($src, "'bin.new_best'"),
             'the ack must precede the signal exit leg',
         );
     }

@@ -45,4 +45,10 @@ return [
     'size.resume'            => 'Změňte velikost okna a hra pokračuje přesně tady.',
     'config.no_dir'          => 'nelze najít umístění vaší konfigurace — nastavte $HOME nebo $XDG_CONFIG_HOME na místo, kde vaše konfigurace je.',
     'config.problem'         => '{detail} v {path}',
+    'bin.usage'              => "candy-flappy — Flappy-Bird podobná hra pro terminál\n\nUsage:\n  candy-flappy            Play\n  candy-flappy --version  Print the version\n  candy-flappy -h, --help Show this help\n\nmezerník/Enter/nahoru/w = máchnout · r = restart · q/Esc = konec — potřebuje terminál 62x21",
+    'bin.unknown_argument'   => 'candy-flappy: neznámý argument: {arg}',
+    'bin.missing_extensions' => 'candy-flappy: chybějící rozšíření PHP: {list}',
+    'bin.no_tty'             => "candy-flappy: tato hra potřebuje na stdout interaktivní terminal.\nSpusťte ji v okně terminalu, nebo nastavením FORCE_COLOR=1 záměrně kreslete do roury.",
+    'bin.keys_ignored'       => 'candy-flappy: ignorován nečitelný soubor kláves: {problem}',
+    'bin.new_best'           => 'candy-flappy: nové rekordní skóre — {score}',
 ];

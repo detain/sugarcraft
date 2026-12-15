@@ -45,4 +45,10 @@ return [
     'size.resume'            => 'ウィンドウを広げると、このままゲームが再開します。',
     'config.no_dir'          => '設定ファイルの場所が見つかりません — $HOME または $XDG_CONFIG_HOME を設定ファイルのあるディレクトリに設定してください。',
     'config.problem'         => '{path} — {detail}',
+    'bin.usage'              => "candy-flappy — ターミナル用 Flappy Bird 風ゲーム\n\nUsage:\n  candy-flappy            Play\n  candy-flappy --version  Print the version\n  candy-flappy -h, --help Show this help\n\nスペース/Enter/上/w = はばたき · r = リスタート · q/Esc = 終了 — 62x21 のターミナルが必要",
+    'bin.unknown_argument'   => 'candy-flappy: 不明な引数: {arg}',
+    'bin.missing_extensions' => 'candy-flappy: 必要な PHP 拡張機能が未インストールです: {list}',
+    'bin.no_tty'             => "candy-flappy: このゲームは stdout 上で対話型ターミナルを必要とします。\nターミナルウィンドウで実行するか、FORCE_COLOR=1 を設定して意図的にパイプへ描画してください。",
+    'bin.keys_ignored'       => 'candy-flappy: キーファイルを無視しました: {problem}',
+    'bin.new_best'           => 'candy-flappy: 新記録 — {score}',
 ];

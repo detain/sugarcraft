@@ -52,7 +52,10 @@ final class LocaleParityTest extends TestCase
         $en = require __DIR__ . '/../lang/en.php';
         // Every string the renderer assembles must live here, never inline
         // in code (flappy-05): the ui./notty./size. families below are the
-        // complete visible surface of src/Renderer.php.
+        // complete visible surface of src/Renderer.php, and the bin. family
+        // (candy-flappy-STEP-17) is the complete printed surface of
+        // bin/candy-flappy (flappy-012/-013) — only the pre-catalogue
+        // autoload bail stays literal.
         foreach (
             [
                 'score', 'best', 'new_best', 'plain_new_best',
@@ -76,6 +79,16 @@ final class LocaleParityTest extends TestCase
         $this->assertArrayHasKey('size.resume', $en);
         // flappy-71: the config-fatal remedy copy.
         $this->assertArrayHasKey('config.no_dir', $en);
+        // STEP-17 (flappy-012/-013): the CLI surface — usage, the three
+        // refusals, the keys-file warning, and the new-best ack.
+        foreach (
+            [
+                'usage', 'unknown_argument', 'missing_extensions',
+                'no_tty', 'keys_ignored', 'new_best',
+            ] as $suffix
+        ) {
+            $this->assertArrayHasKey("bin.$suffix", $en);
+        }
     }
 
     #[DataProvider('localeFiles')]

@@ -45,4 +45,10 @@ return [
     'size.resume'            => 'Измените размер окна, и игра продолжится прямо здесь.',
     'config.no_dir'          => 'не удаётся найти расположение конфигурации — укажите $HOME или $XDG_CONFIG_HOME на каталог с конфигурацией.',
     'config.problem'         => '{detail} в {path}',
+    'bin.usage'              => "candy-flappy — игра в стиле Flappy Bird для терминала\n\nUsage:\n  candy-flappy            Play\n  candy-flappy --version  Print the version\n  candy-flappy -h, --help Show this help\n\nпробел/Enter/вверх/w = взмах · r = перезапуск · q/Esc = выход — нужен терминал 62x21",
+    'bin.unknown_argument'   => 'candy-flappy: неизвестный аргумент: {arg}',
+    'bin.missing_extensions' => 'candy-flappy: отсутствующие расширения PHP: {list}',
+    'bin.no_tty'             => "candy-flappy: этой игре нужен интерактивный терминал на stdout.\nЗапустите её в окне терминала или установите FORCE_COLOR=1, чтобы рисовать в pipe намеренно.",
+    'bin.keys_ignored'       => 'candy-flappy: файл клавиш проигнорирован: {problem}',
+    'bin.new_best'           => 'candy-flappy: новый рекорд — {score}',
 ];

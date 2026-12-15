@@ -75,8 +75,17 @@ use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Core\Util\LegacyPaths;
 use SugarCraft\Flappy\Game;
+use SugarCraft\Flappy\Lang;
 use SugarCraft\Flappy\Support\Keymap;
 use SugarCraft\Flappy\Support\Version;
+
+// Locale first: every tool-printed line below rides the catalogue (STEP-17,
+// findings -012/-013). flappy-05 (finding -005) introduced this setLocale for
+// the in-game renderer (house pattern, cf. candy-minesweeper); it moved up so
+// the usage and refusal lines answer in the detected locale too. The one
+// English exemption is the autoload bail above — the catalogue is not loaded
+// yet there, so no translation machinery can answer it (README, localization).
+\SugarCraft\Core\I18n\T::setLocale(\SugarCraft\Core\I18n\T::detect());
 
 // Diagnostic flags answer before anything else runs — notably before the
 // one-time legacy migration below, which moves directories under $HOME and
@@ -84,13 +93,10 @@ use SugarCraft\Flappy\Support\Version;
 // flappy-10 (finding -060): the tagline never said what the game IS beyond a
 // clone (positioning contradicted README/composer/MATCHUPS), and --help
 // (GAP-08) never revealed how to play. Tagline + one how-to-play line.
-$usage = "candy-flappy — a Flappy-Bird-style game for the terminal\n\n"
-    . "Usage:\n"
-    . "  candy-flappy            Play\n"
-    . "  candy-flappy --version  Print the version\n"
-    . "  candy-flappy -h, --help Show this help\n"
-    . "\n"
-    . "space/Enter/up/w flap · r restart · q/Esc quit — needs a 62x21 terminal\n";
+// STEP-17: the block rides 'bin.usage'; the English value keeps every byte of
+// the old literal (flag table, 'Usage:' anchor), so diagnostic parsing sees
+// the same contract in every locale.
+$usage = Lang::t('bin.usage') . "\n";
 
 $flags = array_slice($argv ?? [], 1);
 if (in_array('--version', $flags, true)) {
@@ -124,18 +130,11 @@ if ($unknown !== []) {
     // (or a CI grep) to re-count a joined blob. Each echo keeps the N3
     // sanitiser; the usage block prints once, after the lines.
     foreach ($safe as $line) {
-        fwrite(STDERR, "candy-flappy: unknown argument: {$line}\n");
+        fwrite(STDERR, Lang::t('bin.unknown_argument', ['arg' => $line]) . "\n");
     }
     fwrite(STDERR, "\n" . $usage);
     exit(2);
 }
-
-// flappy-05 (finding -005): the renderer's in-game text is translated
-// (house pattern, cf. candy-minesweeper): in-game strings route through
-// Lang::t, and without this call T's 'en' default would make the shipped
-// locales unreachable. The bin's OWN usage/refusal prose stays English on
-// purpose — it must be parseable even when the terminal's locale is broken.
-\SugarCraft\Core\I18n\T::setLocale(\SugarCraft\Core\I18n\T::detect());
 
 // flappy-35 (finding -084): the frozen-vendor phar bypasses composer
 // metadata entirely, and sugar-core's cell-width maths hard-requires intl +
@@ -146,7 +145,7 @@ $missing = array_values(array_filter(
     static fn (string $ext): bool => !extension_loaded($ext),
 ));
 if ($missing !== []) {
-    fwrite(STDERR, 'candy-flappy: missing required PHP extension(s): ' . implode(', ', $missing) . "\n");
+    fwrite(STDERR, Lang::t('bin.missing_extensions', ['list' => implode(', ', $missing)]) . "\n");
     exit(2);
 }
 
@@ -167,8 +166,7 @@ $forceRung = static function (string $name): bool {
     return $value !== false && $value !== '' && $value !== '0' && strtolower($value) !== 'false';
 };
 if (!stream_isatty(STDOUT) && !$forceRung('CLICOLOR_FORCE') && !$forceRung('FORCE_COLOR')) {
-    fwrite(STDERR, "candy-flappy: this game needs an interactive terminal on stdout.\n"
-        . "Run it in a terminal window, or set FORCE_COLOR=1 to draw into a pipe on purpose.\n");
+    fwrite(STDERR, Lang::t('bin.no_tty') . "\n");
     exit(1);
 }
 
@@ -204,7 +202,7 @@ $keySlot = $legacyConfigBase !== '' ? $legacyConfigBase . '/.candy-flappy/keys.j
 try {
     $bindings = Keymap::load($keySlot, Keymap::table());
 } catch (\RuntimeException $e) {
-    fwrite(STDERR, 'candy-flappy: keys file ignored: ' . $e->getMessage() . "\n");
+    fwrite(STDERR, Lang::t('bin.keys_ignored', ['problem' => $e->getMessage()]) . "\n");
     $bindings = Keymap::table();
 }
 
@@ -220,6 +218,8 @@ $profile = ColorProfile::detectTerminal(null, STDOUT);
 try {
     $game = Game::start(bindings: $bindings);
 } catch (\RuntimeException $e) {
+    // The body arrives localized (Game::start() throws Lang::t bytes, e.g.
+    // config.no_dir); this wrapper is the brand chrome, not prose.
     fwrite(STDERR, 'candy-flappy: ' . $e->getMessage() . "\n");
     exit(2);
 }
@@ -262,7 +262,7 @@ if ($final instanceof Game) {
     // whose save failed never reaches here (settleOnExit hands back the
     // unstamped model on write failure).
     if ($final->newRecord && $final->crashed === false) {
-        fwrite(STDOUT, 'candy-flappy: new best — ' . $final->score . "\n");
+        fwrite(STDOUT, Lang::t('bin.new_best', ['score' => $final->score]) . "\n");
     }
 }
 // m5: surface a signal death to the shell as the conventional 128+signo.

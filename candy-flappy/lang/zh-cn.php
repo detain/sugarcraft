@@ -46,4 +46,10 @@ return [
     'size.resume'            => '调整窗口大小，游戏就会在此继续。',
     'config.no_dir'          => '找不到配置所在的位置 — 请将 $HOME 或 $XDG_CONFIG_HOME 指向你的配置目录。',
     'config.problem'         => '{path} 中：{detail}',
+    'bin.usage'              => "candy-flappy — 面向终端的 Flappy Bird 风格游戏\n\nUsage:\n  candy-flappy            Play\n  candy-flappy --version  Print the version\n  candy-flappy -h, --help Show this help\n\n空格/回车/上/w 拍击 · r 重新开始 · q/Esc 退出 — 需要 62x21 终端",
+    'bin.unknown_argument'   => 'candy-flappy: 未知参数: {arg}',
+    'bin.missing_extensions' => 'candy-flappy: 缺少必需的 PHP 扩展: {list}',
+    'bin.no_tty'             => "candy-flappy: 这个游戏需要在 stdout 上使用交互式终端。\n请在终端窗口中运行，或设置 FORCE_COLOR=1 以有意绘制到管道。",
+    'bin.keys_ignored'       => 'candy-flappy: 已忽略键位文件: {problem}',
+    'bin.new_best'           => 'candy-flappy: 新纪录 — {score}',
 ];
