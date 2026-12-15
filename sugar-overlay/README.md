@@ -554,8 +554,8 @@ Notes:
   forwards `MouseMsg::$x/$y` straight into `hit()`, and SGR mouse reports
   — what terminals emit and sugar-core's `InputReader` decodes — are
   already 1-based, so construct the message from the report as-is.
-  Convert only if your own event source counts from zero, and subtract
-  one in that case. Shifting blindly puts every edge click one cell off,
+  Convert only if your own event source counts from zero, and **add** one
+  in that case. Shifting blindly puts every edge click one cell off,
   and a click on the canvas border then self-dismisses the modal.
 - `scan()` throws `InvalidArgumentException` when the frame carries two
   zones with the same id (`sugar-mouse` refuses ambiguous zones) — keep
