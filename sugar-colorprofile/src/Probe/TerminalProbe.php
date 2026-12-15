@@ -48,15 +48,27 @@ use SugarCraft\ColorProfile\Env;
  * - BracketedPaste/FocusEvents: RESERVED — reporting them requires the
  *   raw-mode query round-trip this library leaves to the TUI layer
  *
- * @deprecated REMOVED-IN: 2.0.0. This is the synchronous twin of the
- *             capability report: its terminfo leg blocks the calling thread
- *             for up to the 5 s deadline (plus the 1 s grace) when called
- *             from an event-loop thread. Use {@see AsyncProbe::report()}
- *             with the loop you own; it returns the same ProbeReport and
- *             spawns the infocmp child on that loop. For the TrueColor
- *             verdict alone, {@see AsyncProbe::colorProfile()} is the
- *             async equivalent. Runtime behavior is unchanged for BC: no
- *             runtime notice is raised, and every consumer keeps working.
+ * SYNCHRONOUS DOOR — NOT deprecated (cp-S37, finding -019, owner ruling
+ * option (a)). An earlier banner carried a 2.0.0 removal tag here and
+ * pointed at {@see AsyncProbe::report()} as the replacement — but loopless,
+ * that promise surface resolves in place THROUGH this very engine, so the
+ * deprecation named its own replacement's implementation. This class is
+ * the honest full-capability sync door, and the protected seams above
+ * (notably infocmpAvailable/runCommand, faked by sugar-image's
+ * DetectTerminfoTest) are supported surface, not a sunset. The hazard is
+ * WHERE you call from, not the door: the terminfo leg is a blocking
+ * child. Event-loop residents hand their loop to
+ * {@see AsyncProbe::report($loop)}, which spawns the same engine on that
+ * loop; TrueColor-only callers can use {@see AsyncProbe::colorProfile()}.
+ * Loopless callers keep using {@see self::run()} directly. No runtime
+ * notice is raised; every consumer keeps working.
+ *
+ * Wall-clock contract (finding -040): the worst case is the COMPOSED
+ * ceiling of {@see InfocmpBinary::runBounded()} — TIMEOUT_SECONDS (5 s)
+ * plus every GRACE_SECONDS (1 s) rung a stubborn child can force: the
+ * deadline TERM and KILL graces, the post-EOF reap window, and the
+ * finally-path TERM and KILL with their own await windows — up to
+ * 5 s + 5 × 1 s = 10 s. The child is bounded and reaped on every path.
  *
  * @see https://github.com/charmbracelet/colorprofile
  * @see https://sw.kovidgoyal.net/kitty/graphics-protocol/

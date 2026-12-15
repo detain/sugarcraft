@@ -71,8 +71,10 @@ use SugarCraft\ColorProfile\Probe\TerminfoReplayProbe;
  *
  * {@see report()} is the full capability report on the same loop contract
  * (Sixel, KittyKeyboard, ITerm2, Hyperlinks and the TERM_PROGRAM table, not
- * only the TrueColor verdict). It is the async replacement for the
- * deprecated synchronous {@see TerminalProbe}.
+ * only the TrueColor verdict). It is the loop-native door onto the same
+ * engine as the synchronous {@see TerminalProbe}: with a loop the infocmp
+ * child runs on it, loopless the report resolves in place through that
+ * sync door — which is not deprecated (cp-S37/-019).
  *
  * @see Probe for the synchronous baseline detection (chain + terminfo leg)
  */

@@ -15,8 +15,11 @@ use SugarCraft\ColorProfile\Probe\TerminalProbe;
 use SugarCraft\ColorProfile\Probe\TerminfoReplayProbe;
 
 /**
- * Pins the deprecation window on the synchronous TerminalProbe twin (plan
- * P1-15). Structural, like StandardColorsDeprecationTest: the tag is read from
+ * Pins the cp-S37 resolution of the TerminalProbe deprecation story
+ * (findings -019/-040, option (a)): the sync engine carries NO deprecation
+ * tag, the banner names the loop door and the sugar-image fake surface it
+ * documents, and the wall-clock note cites the composed ladder instead of
+ * the false single-grace worst case. Structural: the contract is read from
  * the docblock, and the replacement surface is read through reflection. No
  * runtime notice is raised, because consumers in sibling libraries still call
  * the class and must not start failing under failOnDeprecation.
@@ -25,13 +28,20 @@ use SugarCraft\ColorProfile\Probe\TerminfoReplayProbe;
  */
 final class TerminalProbeDeprecationTest extends TestCase
 {
-    public function testTheSyncTwinCarriesTheRemovalTagAndTheReplacementPointer(): void
+    public function testTheSyncEngineCarriesNoDeprecationAndNamesItsContract(): void
     {
         $doc = (string) (new ReflectionClass(TerminalProbe::class))->getDocComment();
 
-        $this->assertStringContainsString('@deprecated', $doc);
-        $this->assertStringContainsString('REMOVED-IN: 2.0.0', $doc);
-        $this->assertStringContainsString('AsyncProbe::report()', $doc, 'the docblock must name the replacement');
+        // -019, option (a): the self-contradicting sunset is gone — the sync
+        // engine is the honest door, not a deprecated one.
+        $this->assertStringNotContainsString('@deprecated', $doc);
+        $this->assertStringNotContainsString('REMOVED-IN', $doc);
+        $this->assertStringContainsString('AsyncProbe::report(', $doc, 'the banner must still name the loop door');
+        $this->assertStringContainsString('DetectTerminfo', $doc, 'the sugar-image fake surface stays named in the contract');
+        // -040: the wall-clock note must cite the composed GRACE ladder, and
+        // the false single-grace worst case must not return.
+        $this->assertStringContainsString('GRACE_SECONDS', $doc);
+        $this->assertStringNotContainsString('plus the 1 s grace', $doc);
     }
 
     public function testTheAsyncReplacementExposesReportOnTheLoopContract(): void
