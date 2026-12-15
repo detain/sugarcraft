@@ -246,7 +246,12 @@ is not consulted; only paired users pass.
 - `access.ignoreOtherMentions` (default `true`) drops messages that mention
   somebody other than the bot.
 - `access.allowBots` (default `"mentions"`) decides whether another bot's
-  messages count. The bot never answers its own messages.
+  messages count. It is a **string setting**, compared exactly and
+  case-sensitively: `"true"` admits other bots, `"mentions"` admits a bot only
+  when its message also mentions us, `"false"` refuses bots. The bot never
+  answers its own messages. Quote the value: an unquoted JSON `true` arrives
+  as the string `"1"`, matches none of the accepted spellings, and falls to
+  the strictest reading — no bot is ever counted, not even on a mention.
 
 Example: one channel, mention-only, and only two people may prompt there.
 
@@ -378,7 +383,7 @@ tier only). Defaults are what the code uses when a key is absent.
 | `access.dmPolicy` | `pairing` | `pairing`, `allowlist`, `open`, `disabled`. |
 | `access.dmScope` | `per-peer` | `main`, `per-peer`, `per-channel-peer`, `per-account-channel-peer`. |
 | `access.allowFrom` | `[]` | Ids allowed in DMs (see above). |
-| `access.allowBots` | `mentions` | `mentions`, `true`, `false`. |
+| `access.allowBots` | `mentions` | Strings, matched exactly: `"mentions"`, `"true"`, `"false"`. A JSON boolean is not read — `true` arrives as `"1"` and refuses all bots. |
 | `access.ignoreOtherMentions` | `true` | |
 | `access.respondWithoutMention` | `false` | Plain DM-style prompts in a served group without a mention. |
 | `access.botName` | `bot` | Name stripped from own mentions. |
@@ -389,7 +394,7 @@ tier only). Defaults are what the code uses when a key is absent.
 | `groups.rows.<conversationId>.allowFrom` | unset | **New.** Per-user list for one group; unset or empty means anyone. |
 | `streamReplies` | `false` | **New.** Progressive `working…` placeholder. |
 | `outbound.typing` | `true` | |
-| `outbound.textChunkLimit` | `3800` | Minimum 100. |
+| `outbound.textChunkLimit` | `3800` | Integer. Values below 100, or a non-integer, fall back to the default `3800`. |
 | `outbound.maxLinesPerMessage` | `40` | |
 | `media.maxMb` | `100` | Per-attachment cap. |
 | `approvals.enabled` | `true` | `false` leaves `/approve <askId>` as the only answer path. |
