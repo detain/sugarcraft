@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Constraints\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
  * Documentation-executes guard: every fenced php block in README.md is
  * transcribed into one child process and run against the real library, and
- * examples/sidebar.php must print the exact frames the README quotes.
+ * examples/sidebar.php, examples/vertical.php and examples/dock.php must each
+ * print the exact frames their README walkthrough describes.
  *
  * The quickstart used to import Constraint as a top-level class, which fatals
  * on copy-paste because it lives in the Constraint\ namespace — prose fixes
@@ -95,6 +97,49 @@ final class ReadmeSnippetsTest extends TestCase
             . "4-pane  : [x=0 w=24]  [x=24 w=10]  [x=34 w=44]  [x=78 w=22]\n",
             $stdout,
         );
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function exampleFrames(): array
+    {
+        return [
+            'vertical walk' => [
+                'examples/vertical.php',
+                "rows 24: [y=0 h=3]  [y=3 h=20]  [y=23 h=1]\n"
+                . "rows  8: [y=0 h=3]  [y=3 h=4]  [y=7 h=1]\n"
+                . "rows  3: [y=0 h=2]  [y=2 h=1]\n",
+            ],
+            'dock layout' => [
+                'examples/dock.php',
+                "100 x 30:\n"
+                . "  files  => [x=0 y=0 w=32 h=19]\n"
+                . "  git    => [x=0 y=20 w=32 h=10]\n"
+                . "  chat   => [x=33 y=0 w=34 h=30]\n"
+                . "  term   => [x=68 y=0 w=32 h=30]\n"
+                . "divider at x=32 (Left side)\n"
+                . "divider at x=67 (Right side)\n"
+                . "30 x 10:\n"
+                . "  files  => (no region)\n"
+                . "  git    => (no region)\n"
+                . "  chat   => [x=0 y=0 w=30 h=10]\n"
+                . "  term   => (no region)\n",
+            ],
+        ];
+    }
+
+    #[DataProvider('exampleFrames')]
+    public function testExamplePrintsTheFramesTheReadmeDescribes(string $example, string $frames): void
+    {
+        [$code, $stdout, $stderr] = $this->runChild(
+            ['php', dirname(__DIR__) . '/' . $example],
+            dirname(__DIR__),
+        );
+
+        $this->assertSame(0, $code, "$example exited $code; stderr: $stderr");
+        $this->assertSame('', $stderr, "$example must run warning-free");
+        $this->assertSame($frames, $stdout, "$example drifted from the README walkthrough");
     }
 
     /**
