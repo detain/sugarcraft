@@ -280,9 +280,21 @@ final class MailgunTransport implements Transport
         return [$boundary, $body];
     }
 
-    /** Make a value safe inside a quoted Content-Disposition parameter. */
+    /**
+     * Make a value safe inside a quoted Content-Disposition parameter.
+     *
+     * Backslash joins the escape class alongside quote/CR/LF (candy-mail-001):
+     * a raw `\"` inside a filename would terminate the quoted-string at the
+     * NEXT literal quote per RFC 2045, letting a crafted name smuggle extra
+     * part-header parameters. Percent-encoding it — like the `"`/CR/LF legs
+     * already do — keeps the emitted alphabet free of any character that can
+     * close or escape the quoted-string, mirroring the closure the SMTP
+     * sibling (SmtpTransport::quoteMimeParam) settled on. Benign names are
+     * byte-unchanged; ordering is safe because no replacement re-introduces
+     * a needle.
+     */
     private static function quote(string $v): string
     {
-        return \str_replace(['"', "\r", "\n"], ['%22', '%0D', '%0A'], $v);
+        return \str_replace(['\\', '"', "\r", "\n"], ['%5C', '%22', '%0D', '%0A'], $v);
     }
 }
