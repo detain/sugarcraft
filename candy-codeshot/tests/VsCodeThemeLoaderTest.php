@@ -29,6 +29,35 @@ final class VsCodeThemeLoaderTest extends TestCase
         }
     }
 
+    public function testLoadRefusesScalarTopLevelWithThePublishedContract(): void
+    {
+        // Mirror of the FlatPalette pin: a top-level scalar parses fine and
+        // must ride the published InvalidArgumentException contract, not
+        // fromArray's TypeError.
+        $tmp = tempnam(sys_get_temp_dir(), 'vsc_');
+        file_put_contents($tmp, '42');
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage('theme file must contain a JSON object');
+            VsCodeThemeLoader::load($tmp);
+        } finally {
+            unlink($tmp);
+        }
+    }
+
+    public function testLoadRefusesJsonNullTopLevelWithThePublishedContract(): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'vsc_');
+        file_put_contents($tmp, 'null');
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage('theme file must contain a JSON object');
+            VsCodeThemeLoader::load($tmp);
+        } finally {
+            unlink($tmp);
+        }
+    }
+
     public function testFromArrayProducesTheme(): void
     {
         $data = [

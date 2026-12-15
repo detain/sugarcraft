@@ -13,6 +13,8 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: 예상치 못한 인자 '{arg}' - 입력 파일은 최대 하나만 허용",
     'cli.unknown_theme'         => "candy-codeshot: 알 수 없는 테마 '{name}'. 알려진 테마: dark, light, dracula, tokyo-night, nord 또는 JSON 테마 파일 경로",
     'cli.theme_file_unreadable' => "candy-codeshot: 테마 파일 '{path}'을(를) 유효한 JSON 테마로 읽을 수 없습니다",
+    'cli.theme_not_regular_file'  => "candy-codeshot: 테마 경로 '{path}'는 일반 파일이 아닙니다",
+    'cli.theme_too_large'         => "candy-codeshot: 테마 파일 '{path}'이(가) {limit}바이트 한도를 초과하여 로드하지 않습니다",
     'cli.theme_no_recognized_keys' => "candy-codeshot: 테마 파일 '{path}'에 두 테마 형식이 인식하는 키가 없습니다 — 기본값으로 렌더링합니다",
     'cli.unknown_window_style'  => "candy-codeshot: 알 수 없는 창 스타일 '{style}'. 알려진 스타일: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: 알 수 없는 형식 '{format}'. 알려진 형식: svg, png",

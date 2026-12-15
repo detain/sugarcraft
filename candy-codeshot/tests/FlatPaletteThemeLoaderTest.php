@@ -28,6 +28,35 @@ final class FlatPaletteThemeLoaderTest extends TestCase
         }
     }
 
+    public function testLoadRefusesScalarTopLevelWithThePublishedContract(): void
+    {
+        // '42' parses cleanly, so the old shape rode fromArray's typed
+        // parameter and off-contracted as a TypeError. It must throw the
+        // published InvalidArgumentException instead.
+        $tmp = tempnam(sys_get_temp_dir(), 'flatp_');
+        file_put_contents($tmp, '42');
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage('theme file must contain a JSON object');
+            FlatPaletteThemeLoader::load($tmp);
+        } finally {
+            unlink($tmp);
+        }
+    }
+
+    public function testLoadRefusesJsonNullTopLevelWithThePublishedContract(): void
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'flatp_');
+        file_put_contents($tmp, 'null');
+        try {
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage('theme file must contain a JSON object');
+            FlatPaletteThemeLoader::load($tmp);
+        } finally {
+            unlink($tmp);
+        }
+    }
+
     public function testFromArrayProducesTheme(): void
     {
         $data = [

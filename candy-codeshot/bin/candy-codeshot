@@ -345,8 +345,8 @@ function candy_codeshot_looks_like_theme_path(string $name): bool
  * The path rides the gate, never a bypass: confinement first (the
  * same cli.path_outside_cwd refusal as every other path), then the
  * regular-file door. The bytes are read once with the loaders' own doors
- * (10 s timeout, 1 MB cap — a truncated blob fails the parse loudly, it
- * never half-loads) and sniffed by shape, not key presence: a document
+ * (10 s timeout, 1 MB cap — a file filling the cap is refused by size
+ * BEFORE parsing, and a truncated blob never half-loads) and sniffed by shape, not key presence: a document
  * written in the flat-palette dialect (a recognized top-level key or
  * token-named `colors`) goes to FlatPaletteThemeLoader even though VS Code
  * files carry `colors` too; anything else goes to VsCodeThemeLoader. Both
@@ -361,7 +361,21 @@ function candy_codeshot_theme_from_file(string $path, bool $unsafe): Theme
         fwrite(STDERR, Lang::t('cli.path_outside_cwd', ['path' => $path]) . "\n");
         exit(2);
     }
-    if (!is_file($confined['path']) || !is_readable($confined['path'])) {
+    if (!is_file($confined['path'])) {
+        // A directory (or FIFO/socket) named like a theme gets its own
+        // sharper reason — mirroring the loaders' 'path is not a regular
+        // file' door — so the user is never sent to debug the JSON syntax
+        // of a path that cannot hold any. A genuinely missing file keeps
+        // the unreadable refusal; the invalid-JSON wording stays reserved
+        // for parse failures further down.
+        if (file_exists($confined['path'])) {
+            fwrite(STDERR, Lang::t('cli.theme_not_regular_file', ['path' => $path]) . "\n");
+            exit(2);
+        }
+        fwrite(STDERR, Lang::t('cli.theme_file_unreadable', ['path' => $path]) . "\n");
+        exit(2);
+    }
+    if (!is_readable($confined['path'])) {
         fwrite(STDERR, Lang::t('cli.theme_file_unreadable', ['path' => $path]) . "\n");
         exit(2);
     }
@@ -374,6 +388,18 @@ function candy_codeshot_theme_from_file(string $path, bool $unsafe): Theme
         1_000_000,
         stream_context_create(['options' => ['timeout' => 10]]),
     );
+    if ($json === false) {
+        fwrite(STDERR, Lang::t('cli.theme_file_unreadable', ['path' => $path]) . "\n");
+        exit(2);
+    }
+    // The read caps at the same 1 MB as the loaders' doors: filling the cap
+    // means the file is at least that big. Say so BY SIZE, instead of letting
+    // the truncated blob die in the generic invalid-JSON arm with the wrong
+    // reason (a too-large-but-otherwise-valid theme was refused as unparseable).
+    if (strlen($json) >= 1_000_000) {
+        fwrite(STDERR, Lang::t('cli.theme_too_large', ['path' => $path, 'limit' => '1000000']) . "\n");
+        exit(2);
+    }
 
     try {
         $data = $json === false ? null : json_decode($json, true, 512, JSON_THROW_ON_ERROR);

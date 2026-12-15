@@ -13,6 +13,8 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: 意外参数 '{arg}' - 最多只能指定一个输入文件",
     'cli.unknown_theme'         => "candy-codeshot：未知的主题 '{name}'。已知：dark, light, dracula, tokyo-night, nord，或 JSON 主题文件的路径",
     'cli.theme_file_unreadable' => "candy-codeshot: 主题文件 '{path}' 无法作为有效的 JSON 主题读取",
+    'cli.theme_not_regular_file'  => "candy-codeshot: 主题路径 '{path}' 不是常规文件",
+    'cli.theme_too_large'         => "candy-codeshot: 主题文件 '{path}' 超过 {limit} 字节限制；拒绝加载",
     'cli.theme_no_recognized_keys' => "candy-codeshot: 主题文件 '{path}' 不包含任何一种主题格式可识别的键 — 使用内置默认值渲染",
     'cli.unknown_window_style'  => "candy-codeshot：未知的窗口样式 '{style}'。已知：macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot：未知的格式 '{format}'。已知：svg, png",

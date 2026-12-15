@@ -13,6 +13,8 @@ return [
 'cli.unexpected_argument'  => "candy-codeshot: nieoczekiwany argument '{arg}' - można podać co najwyżej jeden plik wejściowy",
     'cli.unknown_theme'         => "candy-codeshot: nieznany motyw '{name}'. Znane: dark, light, dracula, tokyo-night, nord lub ścieżka do pliku motywu JSON",
     'cli.theme_file_unreadable' => "candy-codeshot: plik motywu '{path}' nie mógł zostać odczytany jako prawidłowy motyw JSON",
+    'cli.theme_not_regular_file'  => "candy-codeshot: ścieżka motywu '{path}' nie jest zwykłym plikiem",
+    'cli.theme_too_large'         => "candy-codeshot: plik motywu '{path}' przekracza limit {limit} bajtów; wczytanie odrzucone",
     'cli.theme_no_recognized_keys' => "candy-codeshot: plik motywu '{path}' nie zawierał żadnego klucza rozpoznawanego przez oba formaty motywów — renderowanie z wbudowanymi wartościami domyślnymi",
     'cli.unknown_window_style'  => "candy-codeshot: nieznany styl okna '{style}'. Znane: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: nieznany format '{format}'. Znane: svg, png",

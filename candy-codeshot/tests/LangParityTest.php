@@ -49,12 +49,19 @@ final class LangParityTest extends TestCase
         return $cases;
     }
 
-    public function testEnglishCatalogCarriesTheTwentyNineCliKeys(): void
+    /**
+     * STEP-17 grew the English catalog 30 -> 32 keys: the theme read leg now
+     * names its own refusals ('cli.theme_not_regular_file' for a directory
+     * that merely looks like a theme file, 'cli.theme_too_large' for a file
+     * filling the 1 MB cap), so the pinned size and the roster of bin-message
+     * keys move together, live-derived, in the same commit.
+     */
+    public function testEnglishCatalogCarriesTheThirtyTwoCliKeys(): void
     {
         $en = require self::LANG_DIR . '/en.php';
-        $this->assertCount(30, $en);
+        $this->assertCount(32, $en);
         $this->assertArrayHasKey('cli.usage', $en);
-        foreach (['missing_value', 'bad_number', 'png_ignores', 'highlight_rejected', 'format_mismatch', 'input_too_large', 'render_failed', 'pixels_exceeded', 'font_too_large', 'read_failed_stdin', 'unexpected_argument', 'theme_file_unreadable', 'gd_image_failed', 'gd_write_failed'] as $key) {
+        foreach (['missing_value', 'bad_number', 'png_ignores', 'highlight_rejected', 'format_mismatch', 'input_too_large', 'render_failed', 'pixels_exceeded', 'font_too_large', 'read_failed_stdin', 'unexpected_argument', 'theme_file_unreadable', 'theme_not_regular_file', 'theme_too_large', 'gd_image_failed', 'gd_write_failed'] as $key) {
             $this->assertArrayHasKey('cli.' . $key, $en, "new bin message '$key' must live in en.php");
         }
     }

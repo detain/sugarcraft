@@ -1035,6 +1035,48 @@ final class CliTest extends TestCase
         }
     }
 
+    public function testDirectoryNamedLikeThemeFileRefusesAsNotRegular(): void
+    {
+        // A directory is not a JSON syntax problem: it gets the loaders' own
+        // 'not a regular file' reason, never the invalid-JSON wording that
+        // sends users hunting for a missing brace in a path that cannot hold
+        // any bytes to parse.
+        $dir = $this->makeTempDir();
+        try {
+            file_put_contents($dir . '/in.txt', "x\n");
+            mkdir($dir . '/adir.json');
+
+            $result = $this->runCli(['--theme', 'adir.json', 'in.txt'], null, $dir);
+            $this->assertSame(2, $result['exitCode'], $result['stderr']);
+            $this->assertStringContainsString("theme path 'adir.json' is not a regular file", $result['stderr']);
+            $this->assertStringNotContainsString('valid JSON theme', $result['stderr']);
+        } finally {
+            $this->rmTree($dir);
+        }
+    }
+
+    public function testOversizedThemeRefusesBySizeNamingTheLimit(): void
+    {
+        // A valid theme larger than the 1 MB read cap used to die in the
+        // generic invalid-JSON arm with the wrong reason. The cap is now a
+        // refusal BY SIZE, stated before the parse is ever attempted.
+        $dir = $this->makeTempDir();
+        try {
+            file_put_contents($dir . '/in.txt', "x\n");
+            $big = (string) json_encode(['background' => '#101020', 'filler' => str_repeat('x', 1_500_000)]);
+            file_put_contents($dir . '/big.json', $big);
+            $this->assertGreaterThanOrEqual(1_000_000, strlen($big));
+
+            $result = $this->runCli(['--theme', 'big.json', 'in.txt'], null, $dir);
+            $this->assertSame(2, $result['exitCode'], $result['stderr']);
+            $this->assertStringContainsString('1000000', $result['stderr']);
+            $this->assertStringContainsString('big.json', $result['stderr']);
+            $this->assertStringNotContainsString('valid JSON theme', $result['stderr']);
+        } finally {
+            $this->rmTree($dir);
+        }
+    }
+
     public function testThemeFileOutsideCwdIsRefusedByConfinement(): void
     {
         // The gate rides the new lane, never bypassed: the file may

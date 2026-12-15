@@ -67,7 +67,7 @@ final class FlatPaletteThemeLoader
      * JSON then fails to parse (JsonException) rather than silently loading
      * half a palette.
      *
-     * @throws \InvalidArgumentException if the path is not a regular readable file, or cannot be read.
+     * @throws \InvalidArgumentException if the path is not a regular readable file, cannot be read, or the decoded contents are not a JSON object.
      * @throws \JsonException if the (possibly truncated) contents are not valid JSON.
      */
     public static function load(string $path): Theme
@@ -95,9 +95,17 @@ final class FlatPaletteThemeLoader
             throw new \InvalidArgumentException("Failed to read flat palette theme file: {$path}");
         }
 
-        /** @var array<string, mixed> $data */
         $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
 
+        // A top-level scalar or null decodes fine but is not a theme: it
+        // rides the published InvalidArgumentException contract here, before
+        // the typed fromArray could turn it into an off-contract TypeError
+        // for library-direct callers.
+        if (!is_array($data)) {
+            throw new \InvalidArgumentException('theme file must contain a JSON object');
+        }
+
+        /** @var array<string, mixed> $data */
         return self::fromArray($data);
     }
 
