@@ -62,6 +62,19 @@ final class HandlerAdapter implements BulkPrintHandler
     }
 
     /**
+     * Sole instance-construction carrier for the fluent side (finding
+     * sugar-ansi-parser-043): every with*() returns a new adapter through
+     * here, per the AGENTS.md S-X06 immutable-fluent law. With only three
+     * promoted readonly fields this stays below the >=7 threshold where
+     * sugar-core's Concerns\Mutable trait applies, so the tiny carrier lives
+     * in-class. A null argument keeps the current value.
+     */
+    private function mutate(?CsiHandler $csi = null, ?OscHandler $osc = null, ?Handler $fallback = null): self
+    {
+        return new self($csi ?? $this->csi, $osc ?? $this->osc, $fallback ?? $this->fallback);
+    }
+
+    /**
      * A NEW adapter whose sieve-unconsumed events route to $fallback, sharing
      * this one's csi/osc sides (finding sugar-ansi-parser-007, arm b). The
      * swap constructs rather than mutates — the adapter is stateless — so
@@ -69,7 +82,7 @@ final class HandlerAdapter implements BulkPrintHandler
      */
     public function withFallback(Handler $fallback): self
     {
-        return new self($this->csi, $this->osc, $fallback);
+        return $this->mutate(fallback: $fallback);
     }
 
     public function printChar(string $rune): void
