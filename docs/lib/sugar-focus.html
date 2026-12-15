@@ -373,7 +373,7 @@ $label = Sanitize::untrusted((string) $ring-&gt;current());</code></pre>
 <tbody>
 <tr><td><code>static new(): self</code></td><td>An empty map — the seed before addRegion() calls.</td></tr>
 <tr><td><code>static of(string ...$regions): self</code></td><td>A map with regions but no bindings yet — the shape a host builds when the region names are known up front (usually: the ring&#039;s enabled ids).</td></tr>
-<tr><td><code>static restore(array $snapshot): self</code></td><td></td></tr>
+<tr><td><code>static restore(array $snapshot): self</code></td><td>An empty regions list is legal — it restores an empty map, the exact read-back of new().</td></tr>
 <tr><td><code>static fromJson(string $json): ?self</code></td><td>The restore()/jsonSerialize() pair read back from JSON text — the shape a session store keeps, one compact snapshot instead of two hand-built tables.</td></tr>
 <tr><td><code>regions(): array</code></td><td>Regions in registration order — the iteration order a settings editor would show, and the order restore() round-trips.</td></tr>
 <tr><td><code>hasRegion(string $region): bool</code></td><td></td></tr>

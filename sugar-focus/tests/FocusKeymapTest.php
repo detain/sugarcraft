@@ -386,6 +386,24 @@ final class FocusKeymapTest extends TestCase
         self::assertSame(0, $decoded->totalBindings());
     }
 
+    public function testSerializedEmptyMapRoundTripsThroughFromJson(): void
+    {
+        $decoded = FocusKeymap::fromJson(json_encode(FocusKeymap::new(), JSON_THROW_ON_ERROR));
+
+        self::assertNotNull($decoded);
+        self::assertSame([], $decoded->regions());
+        self::assertCount(0, $decoded);
+        self::assertSame(0, $decoded->totalBindings());
+    }
+
+    public function testRestoreRejectsASnapshotWithoutARegionsKey(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The snapshot regions must be an ordered list of names.');
+
+        FocusKeymap::restore(['bindings' => []]);
+    }
+
     public function testTotalBindingsCountsAcrossRegions(): void
     {
         $map = FocusKeymap::of('a', 'b')

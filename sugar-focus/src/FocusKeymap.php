@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use JsonSerializable;
 
 use function array_fill_keys;
+use function array_is_list;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -119,17 +120,22 @@ final class FocusKeymap implements Countable, JsonSerializable
     }
 
     /**
-     * @throws InvalidArgumentException on malformed input (empty name, repeated name)
+     * An empty regions list is legal — it restores an empty map, the exact
+     * read-back of new().
+     *
+     * @throws InvalidArgumentException on malformed input (regions missing
+     * or not a list, empty name, repeated name)
      */
     public static function restore(array $snapshot): self
     {
         $rawRegions = $snapshot['regions'] ?? null;
-        if (!is_array($rawRegions) || array_keys($rawRegions) !== range(0, count($rawRegions) - 1)) {
+        if (!is_array($rawRegions) || !array_is_list($rawRegions)) {
             throw new InvalidArgumentException(self::RESTORE_REGIONS_SHAPE);
         }
 
         $regions = [];
         $ordered = [];
+        $bindings = [];
         foreach ($rawRegions as $region) {
             if (!is_string($region) && !is_int($region)) {
                 throw new InvalidArgumentException(self::RESTORE_REGIONS_SHAPE);
