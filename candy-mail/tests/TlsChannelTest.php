@@ -155,7 +155,7 @@ final class TlsChannelTest extends TestCase
             $this->assertGreaterThanOrEqual(0, $start, 'EHLO seen: ' . $transcript);
             $this->assertGreaterThan($start, $tls, 'STARTTLS after first EHLO');
             $this->assertGreaterThan($tls, $upg, 'handshake completed after STARTTLS');
-            $this->assertGreaterThan($upg, $auth, 'AUTH travelled ONLY over the encrypted leg');
+            $this->assertGreaterThan($upg, $auth, 'AUTH traveled ONLY over the encrypted leg');
             // Re-EHLO after upgrade (post-TLS capability list is the trusted one):
             $reEhlo = 0;
             foreach ($lines as $line) {

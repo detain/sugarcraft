@@ -29,7 +29,7 @@ final class Mailer
      * transport ever pays a connection for an empty envelope.
      *
      * @throws \InvalidArgumentException if the message has no recipients or no sender.
-     * @throws \RuntimeException         if the transport fails (or the token was already cancelled).
+     * @throws \RuntimeException         if the transport fails (or the token was already canceled).
      */
     public function send(Email $email, ?CancellationToken $token = null): void
     {

@@ -711,7 +711,7 @@ function senderFromEnvironment(): string
  * cli.invalid_env_flag.
  *
  * A typo like 'ture' once silently disabled REQUIRE_TLS — the safe
- * reading of an unrecognised switch is a loud refusal, never a guess.
+ * reading of an unrecognized switch is a loud refusal, never a guess.
  */
 function envFlag(string $name, bool $default): bool
 {
@@ -803,7 +803,7 @@ function buildEmail(array $opts, string $stdinBody): Email
  * Maps --helo/CANDY_MAIL_SMTP_HELO, --ca-file/CANDY_MAIL_SMTP_CA_FILE
  * and --timeout/CANDY_MAIL_SMTP_TIMEOUT close the gap where the README
  * advertised withCaFile() and the Message-ID identity while the CLI offered
- * no way to reach either. Flags win over env; envString() normalises the
+ * no way to reach either. Flags win over env; envString() normalizes the
  * getenv() false-vs-'' asymmetry.
  *
  * @param array<string, mixed> $flags parsed --option values (buildEmail shape)
@@ -859,7 +859,7 @@ function buildTransport(array $flags = []): Transport
         // CM-15: the Resend leg ignores every SMTP-scoped input — say so
         // once, loudly, naming each supplied one, instead of letting the
         // operator believe --timeout/--helo/--ca-file configured the send
-        // that is actually dialling api.resend.com. The env-var NAMES are
+        // that is actually dialing api.resend.com. The env-var NAMES are
         // attacker-settable and the flag values are user bytes, so the
         // whole line rides Sanitize::untrusted.
         $ignored = [];
@@ -893,7 +893,7 @@ function buildTransport(array $flags = []): Transport
         // Tri-state: the constructor infers implicit TLS from port 465, so an
         // ABSENT CANDY_MAIL_SMTP_IMPLICIT_TLS must leave that inference alone.
         // An unconditional ->withImplicitTls(envFlag(..., false)) used to call
-        // the override with the default, silently cancelling the auto-detect
+        // the override with the default, silently canceling the auto-detect
         // the README TLS table sells. Only a value actually set may override,
         // in either direction (envFlag still refuses unknown words).
         $implicitRaw = $_ENV['CANDY_MAIL_SMTP_IMPLICIT_TLS'] ?? \getenv('CANDY_MAIL_SMTP_IMPLICIT_TLS', true);
@@ -984,7 +984,7 @@ function hostArchive(): string
  * build time) and falls through, fail-closed, like candy-code's
  * Version::fromPharMetadata(). Outside an archive nothing is consulted and
  * the Composer-metadata resolution below answers, byte-unchanged composer
- * behaviour: from the library's own install when present, else the host
+ * behavior: from the library's own install when present, else the host
  * app's root package, else 'dev'.
  */
 function cliVersion(): string

@@ -288,7 +288,7 @@ final class SmtpMimeStructureTest extends TestCase
 
     public function testEightBitCapabilityIsSnapshottedAfterTheEhloReply(): void
     {
-        // Behaviour half: hasExtension() reads lastResponse live, and the AUTH
+        // Behavior half: hasExtension() reads lastResponse live, and the AUTH
         // 235 reply clobbers the EHLO capability list — a live read at MAIL
         // FROM time would always answer "no".
         $transport = new SmtpTransport('smtp.example.com', 587);

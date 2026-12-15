@@ -11,7 +11,7 @@ declare(strict_types=1);
  *      php examples/smtp.php
  *
  * Without CANDY_MAIL_SMTP_HOST it prints an offline MIME preview instead of
- * dialling. Gmail (and similar providers) require an APP PASSWORD — account
+ * dialing. Gmail (and similar providers) require an APP PASSWORD — account
  * passwords stopped working for SMTP AUTH.
  */
 

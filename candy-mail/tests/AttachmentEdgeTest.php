@@ -97,7 +97,7 @@ final class AttachmentEdgeTest extends TestCase
         \file_put_contents($file, 'content');
         try {
             // The explicit file:// form is the same intent stated verbosely:
-            // it loads, and the stored path is normalised to native.
+            // it loads, and the stored path is normalized to native.
             $attachment = Attachment::fromPath('file://' . $file);
             $this->assertSame('content', $attachment->content());
             $this->assertSame($file, $attachment->__debugInfo()['path'], 'the file:// prefix is stripped on store');

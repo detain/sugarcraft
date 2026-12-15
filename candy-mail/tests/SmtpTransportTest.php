@@ -14,10 +14,10 @@ use SugarCraft\Mail\SmtpTransport;
  */
 final class SmtpTransportTest extends TestCase
 {
-    // transport-name and TLS-flag projections removed here: the behaviour
+    // transport-name and TLS-flag projections removed here: the behavior
     // homes are the security-suite context pins and the later transportName
     // wave (the old arms asserted name() strings — shape tautologies that
-    // broke on rename, not on behaviour).
+    // broke on rename, not on behavior).
 
     public function testDotStuffsLeadingDot(): void
     {
@@ -132,7 +132,7 @@ final class SmtpTransportTest extends TestCase
         $email = new Email(['from@example.com'], ['to@example.com'], 'Subject', 'Body');
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('SMTP send cancelled before it started');
+        $this->expectExceptionMessage('SMTP send canceled before it started');
 
         $transport->send($email, $source->token());
     }
