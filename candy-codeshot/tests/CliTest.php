@@ -1063,7 +1063,10 @@ final class CliTest extends TestCase
         $result = $this->runCli(['--theme', 'monokai'], "x\n");
         $this->assertSame(2, $result['exitCode']);
         $this->assertStringContainsString("unknown theme 'monokai'", $result['stderr']);
-        $this->assertStringNotContainsString('theme file', $result['stderr']);
+        // candy-codeshot-031: the known list now names the JSON theme file as
+        // an option, so the file-lane tell is its refusal verb, not "theme
+        // file" — a name-shaped typo never reaches "could not be read".
+        $this->assertStringNotContainsString('could not be read', $result['stderr']);
     }
 
     private function makeTempDir(): string

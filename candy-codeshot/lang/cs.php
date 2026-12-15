@@ -11,7 +11,7 @@ declare(strict_types=1);
 return [
     'cli.unknown_flag'          => "candy-codeshot: neznámý příznak '{flag}'",
 'cli.unexpected_argument'  => "candy-codeshot: neočekávaný argument '{arg}' - jako vstup lze zadat nejvýše jeden soubor",
-    'cli.unknown_theme'         => "candy-codeshot: neznámé téma '{name}'. Známá: dark, light, dracula, tokyo-night, nord",
+    'cli.unknown_theme'         => "candy-codeshot: neznámé téma '{name}'. Známá: dark, light, dracula, tokyo-night, nord, nebo cesta k souboru tématu JSON",
     'cli.theme_file_unreadable' => "candy-codeshot: soubor tématu '{path}' nelze přečíst jako platné téma JSON",
     'cli.unknown_window_style'  => "candy-codeshot: neznámý styl okna '{style}'. Známé: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: neznámý formát '{format}'. Známé: svg, png",

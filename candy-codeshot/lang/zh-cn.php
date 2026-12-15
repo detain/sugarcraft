@@ -11,7 +11,7 @@ declare(strict_types=1);
 return [
     'cli.unknown_flag'          => "candy-codeshot：无法识别的标志 '{flag}'",
 'cli.unexpected_argument'  => "candy-codeshot: 意外参数 '{arg}' - 最多只能指定一个输入文件",
-    'cli.unknown_theme'         => "candy-codeshot：未知的主题 '{name}'。已知：dark, light, dracula, tokyo-night, nord",
+    'cli.unknown_theme'         => "candy-codeshot：未知的主题 '{name}'。已知：dark, light, dracula, tokyo-night, nord，或 JSON 主题文件的路径",
     'cli.theme_file_unreadable' => "candy-codeshot: 主题文件 '{path}' 无法作为有效的 JSON 主题读取",
     'cli.unknown_window_style'  => "candy-codeshot：未知的窗口样式 '{style}'。已知：macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot：未知的格式 '{format}'。已知：svg, png",

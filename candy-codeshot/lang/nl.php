@@ -11,7 +11,7 @@ declare(strict_types=1);
 return [
     'cli.unknown_flag'          => "candy-codeshot: onbekende vlag '{flag}'",
 'cli.unexpected_argument'  => "candy-codeshot: onverwacht argument '{arg}' - maximaal één invoerbestand",
-    'cli.unknown_theme'         => "candy-codeshot: onbekend thema '{name}'. Bekend: dark, light, dracula, tokyo-night, nord",
+    'cli.unknown_theme'         => "candy-codeshot: onbekend thema '{name}'. Bekend: dark, light, dracula, tokyo-night, nord of een pad naar een JSON-themabestand",
     'cli.theme_file_unreadable' => "candy-codeshot: temabestand '{path}' kon niet als geldig JSON-thema worden gelezen",
     'cli.unknown_window_style'  => "candy-codeshot: onbekende vensterstijl '{style}'. Bekend: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: onbekend formaat '{format}'. Bekend: svg, png",

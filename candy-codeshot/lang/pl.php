@@ -11,7 +11,7 @@ declare(strict_types=1);
 return [
     'cli.unknown_flag'          => "candy-codeshot: nierozpoznana flaga '{flag}'",
 'cli.unexpected_argument'  => "candy-codeshot: nieoczekiwany argument '{arg}' - można podać co najwyżej jeden plik wejściowy",
-    'cli.unknown_theme'         => "candy-codeshot: nieznany motyw '{name}'. Znane: dark, light, dracula, tokyo-night, nord",
+    'cli.unknown_theme'         => "candy-codeshot: nieznany motyw '{name}'. Znane: dark, light, dracula, tokyo-night, nord lub ścieżka do pliku motywu JSON",
     'cli.theme_file_unreadable' => "candy-codeshot: plik motywu '{path}' nie mógł zostać odczytany jako prawidłowy motyw JSON",
     'cli.unknown_window_style'  => "candy-codeshot: nieznany styl okna '{style}'. Znane: macos, windows-terminal, iterm, hyper, none",
     'cli.unknown_format'        => "candy-codeshot: nieznany format '{format}'. Znane: svg, png",
