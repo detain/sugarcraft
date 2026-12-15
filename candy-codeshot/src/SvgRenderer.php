@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CodeShot;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -30,6 +31,7 @@ use SugarCraft\Core\Util\Width;
  */
 final class SvgRenderer
 {
+    use Mutable;
     public readonly int $padding;
 
     public readonly int $borderRadius;
@@ -50,14 +52,6 @@ final class SvgRenderer
      * `width="42000048"` non-renderable document while PNG refused.
      */
     public const MAX_SVG_PIXELS = 40_000_000;
-
-    /**
-     * "Not passed" marker for copy()'s `mixed $fontPath` leg. A path string
-     * containing a NUL byte can never be a real filename, and null is a VALUE
-     * on this leg — `withFont(null)` means "clear" — so the unset case needs
-     * its own sentinel (cures the can't-clear bug, lineage #58 origin).
-     */
-    private const FONT_UNSET = "\0font-path-unset";
 
     /**
      * The bytes {@see xmlEscape()} provably leaves untouched: TAB/LF/CR,
@@ -109,18 +103,18 @@ final class SvgRenderer
     public static function tokyoNight(): self { return new self(theme: Theme::tokyoNight()); }
     public static function nord():       self { return new self(theme: Theme::nord()); }
 
-    public function withTheme(Theme $t):     self { return $this->copy(theme: $t); }
-    public function withPadding(int $p):     self { return $this->copy(padding: max(0, min(self::MAX_PADDING, $p))); }
-    public function withWindow(bool $on):    self { return $this->copy(window: $on); }
-    public function withShadow(bool $on):    self { return $this->copy(shadow: $on); }
-    public function withBorder(bool $on):    self { return $this->copy(border: $on); }
-    public function withLineNumbers(bool $on): self { return $this->copy(lineNumbers: $on); }
-    public function withBorderRadius(int $r): self { return $this->copy(borderRadius: max(0, min(self::MAX_BORDER_RADIUS, $r))); }
-    public function withLigatures(bool $on): self { return $this->copy(ligatures: $on); }
+    public function withTheme(Theme $t):     self { return $this->mutate(['theme' => $t]); }
+    public function withPadding(int $p):     self { return $this->mutate(['padding' => max(0, min(self::MAX_PADDING, $p))]); }
+    public function withWindow(bool $on):    self { return $this->mutate(['window' => $on]); }
+    public function withShadow(bool $on):    self { return $this->mutate(['shadow' => $on]); }
+    public function withBorder(bool $on):    self { return $this->mutate(['border' => $on]); }
+    public function withLineNumbers(bool $on): self { return $this->mutate(['lineNumbers' => $on]); }
+    public function withBorderRadius(int $r): self { return $this->mutate(['borderRadius' => max(0, min(self::MAX_BORDER_RADIUS, $r))]); }
+    public function withLigatures(bool $on): self { return $this->mutate(['ligatures' => $on]); }
     public function withWindowStyle(WindowStyle|string $style): self
     {
         $style = $style instanceof WindowStyle ? $style : WindowStyle::from($style);
-        return $this->copy(windowStyle: $style);
+        return $this->mutate(['windowStyle' => $style]);
     }
 
     /**
@@ -134,7 +128,7 @@ final class SvgRenderer
         if ($path !== null && !file_exists($path)) {
             throw new \InvalidArgumentException("Font file not found: {$path}");
         }
-        return $this->copy(fontPath: $path);
+        return $this->mutate(['fontPath' => $path]);
     }
 
     /**
@@ -192,7 +186,7 @@ final class SvgRenderer
         if ($color !== null && preg_match('/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/', $color) !== 1) {
             throw new \InvalidArgumentException("Highlight color must be a #rgb, #rrggbb or #rrggbbaa hex value, got {$color}");
         }
-        return $this->copy(highlight: ['range' => [$start, $end], 'color' => $color]);
+        return $this->mutate(['highlight' => ['range' => [$start, $end], 'color' => $color]]);
     }
 
     /**
@@ -201,7 +195,7 @@ final class SvgRenderer
      */
     public function withTitle(string $title): self
     {
-        return $this->copy(title: $title);
+        return $this->mutate(['title' => $title]);
     }
 
     /**
@@ -578,42 +572,5 @@ final class SvgRenderer
         $s = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{80}-\x{9F}\x{FDD0}-\x{FDEF}\x{FFFE}\x{FFFF}]/u', '', $s) ?? '';
 
         return htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-    }
-
-    private function copy(
-        ?Theme $theme = null,
-        ?int $padding = null,
-        ?bool $window = null,
-        ?bool $shadow = null,
-        ?bool $border = null,
-        ?bool $lineNumbers = null,
-        ?int $borderRadius = null,
-        ?WindowStyle $windowStyle = null,
-        ?bool $ligatures = null,
-        mixed $fontPath = self::FONT_UNSET,
-        mixed $highlight = null,
-        ?string $title = null,
-    ): self {
-        return new self(
-            theme:        $theme        ?? $this->theme,
-            padding:      $padding      ?? $this->padding,
-            window:       $window       ?? $this->window,
-            shadow:       $shadow       ?? $this->shadow,
-            border:       $border       ?? $this->border,
-            lineNumbers:  $lineNumbers  ?? $this->lineNumbers,
-            borderRadius: $borderRadius ?? $this->borderRadius,
-            windowStyle:  $windowStyle  ?? $this->windowStyle,
-            ligatures:    $ligatures    ?? $this->ligatures,
-            // Dedicated sentinel (not null): null is a VALUE here — withFont(null)
-            // must clear — so "not passed" needs its own marker.
-            fontPath:     $fontPath === self::FONT_UNSET ? $this->fontPath : $fontPath,
-            // The null-conflation is safe on this leg and kept as-is: copy() is
-            // private and withHighlight() always passes a non-null range array
-            // (the inner 'color' may be null), and there is no highlight-removal
-            // API — an explicit-null highlight is unreachable, so no can't-clear
-            // bug exists here to cure.
-            highlight:    is_null($highlight) ? $this->highlight : $highlight,
-            title:        $title        ?? $this->title,
-        );
     }
 }

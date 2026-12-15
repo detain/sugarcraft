@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CodeShot;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -39,6 +40,8 @@ use SugarCraft\Core\Util\Width;
  */
 final class PngRenderer
 {
+    use Mutable;
+
     /** Built-in font size mapping: font number => [width, height] */
     private const FONT_SIZE = [
         1 => [5, 8],
@@ -105,17 +108,17 @@ final class PngRenderer
     public static function tokyoNight(): self { return new self(theme: Theme::tokyoNight()); }
     public static function nord():       self { return new self(theme: Theme::nord()); }
 
-    public function withTheme(Theme $t):       self { return $this->copy(theme: $t); }
-    public function withPadding(int $p):       self { return $this->copy(padding: max(0, min(self::MAX_PADDING, $p))); }
-    public function withWindow(bool $on):      self { return $this->copy(window: $on); }
-    public function withShadow(bool $on):      self { return $this->copy(shadow: $on); }
-    public function withBorder(bool $on):      self { return $this->copy(border: $on); }
-    public function withLineNumbers(bool $on): self { return $this->copy(lineNumbers: $on); }
-    public function withBorderRadius(int $r):  self { return $this->copy(borderRadius: max(0, min(self::MAX_BORDER_RADIUS, $r))); }
+    public function withTheme(Theme $t):       self { return $this->mutate(['theme' => $t]); }
+    public function withPadding(int $p):       self { return $this->mutate(['padding' => max(0, min(self::MAX_PADDING, $p))]); }
+    public function withWindow(bool $on):      self { return $this->mutate(['window' => $on]); }
+    public function withShadow(bool $on):      self { return $this->mutate(['shadow' => $on]); }
+    public function withBorder(bool $on):      self { return $this->mutate(['border' => $on]); }
+    public function withLineNumbers(bool $on): self { return $this->mutate(['lineNumbers' => $on]); }
+    public function withBorderRadius(int $r):  self { return $this->mutate(['borderRadius' => max(0, min(self::MAX_BORDER_RADIUS, $r))]); }
     public function withWindowStyle(WindowStyle|string $style): self
     {
         $style = $style instanceof WindowStyle ? $style : WindowStyle::from($style);
-        return $this->copy(windowStyle: $style);
+        return $this->mutate(['windowStyle' => $style]);
     }
 
     /**
@@ -414,26 +417,13 @@ final class PngRenderer
             imagefilledellipse($img, $geo->base + $i * $geo->gap, $geo->cy, $geo->r * 2, $geo->r * 2, $color);
         }
     }
-
-    private function copy(
-        ?Theme $theme = null,
-        ?int $padding = null,
-        ?bool $window = null,
-        ?bool $shadow = null,
-        ?bool $border = null,
-        ?bool $lineNumbers = null,
-        ?int $borderRadius = null,
-        ?WindowStyle $windowStyle = null,
-    ): self {
-        return new self(
-            theme:        $theme        ?? $this->theme,
-            padding:      $padding      ?? $this->padding,
-            window:       $window       ?? $this->window,
-            shadow:       $shadow       ?? $this->shadow,
-            border:       $border       ?? $this->border,
-            lineNumbers:  $lineNumbers  ?? $this->lineNumbers,
-            borderRadius: $borderRadius ?? $this->borderRadius,
-            windowStyle:  $windowStyle  ?? $this->windowStyle,
-        );
+    protected function mutate(array $changes): static
+    {
+        // The per-image GD palette cache is allocator state, not a
+        // construction input: a derived renderer starts with a fresh WeakMap
+        // (the constructor owns it), so it never rides the copy.
+        $vars = get_object_vars($this);
+        unset($vars['colorCache']);
+        return new static(...array_merge($vars, $changes));
     }
 }

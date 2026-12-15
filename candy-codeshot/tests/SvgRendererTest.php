@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\CodeShot\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\CodeShot\SvgRenderer;
 use SugarCraft\CodeShot\Tests\Support\SvgOracle;
 use SugarCraft\CodeShot\WindowStyle;
@@ -375,5 +376,15 @@ final class SvgRendererTest extends TestCase
         self::assertSame(1, $count, 'root svg must carry a width attribute');
 
         return $matches[1];
+    }
+
+    public function testTheFluentCarriersRideTheSharedMutableTrait(): void
+    {
+        // A hand-rolled copy() with positional legs drifts from the
+        // constructor the moment a knob is added; the shared sugar-core
+        // trait is the canonical carrier and the private copy() is gone
+        // (and with it the fontPath sentinel it needed).
+        self::assertTrue(in_array(Mutable::class, class_uses(SvgRenderer::class), true));
+        self::assertFalse(method_exists(SvgRenderer::class, 'copy'));
     }
 }
