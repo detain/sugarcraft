@@ -10,6 +10,9 @@ namespace CandyCode\Bundles\MsTeams\Support;
  * and never a JWKS dial. A bucket is a float token count refilled at a
  * steady rate, capped at its capacity; the map is reset outright past a
  * size bound so a spray of spoofed sources cannot grow it without limit.
+ * The bucket key is opaque to the limiter and wholly caller-supplied — the
+ * webhook door passes the peer's `REMOTE_ADDR` server param — this class
+ * derives no identity, parses no address, and reads no header of its own.
  */
 final class RateLimiter
 {

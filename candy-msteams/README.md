@@ -471,7 +471,12 @@ with `why` set to `no bearer` or `token refused`). For a refused token, check:
 **429 errors.** There are two different sources.
 
 - **Inbound (the webhook):** more than 30 requests in a burst, refilled at 30 a
-  minute, per remote address. Logged as `channels.msteams.webhook_rate_limited`
+  minute, per remote address. The bucket key is the `REMOTE_ADDR` server
+  parameter the host hands the request (`getServerParams()['REMOTE_ADDR']`) —
+  an identity supplied by the transport, never one read from the activity
+  payload. The bundle parses no `X-Forwarded-For` or `Forwarded` header
+  anywhere: the ship posture is a direct connection or a TLS-terminating
+  tunnel. Logged as `channels.msteams.webhook_rate_limited`
   with `Retry-After: 2`. Behind a tunnel or reverse proxy every caller shares
   the proxy's address, so one busy chat can throttle the rest.
 - **Outbound (Teams throttling the bot):** a `429` from Bot Framework is retried
