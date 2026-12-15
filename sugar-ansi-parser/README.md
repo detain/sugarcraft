@@ -32,7 +32,7 @@ The lib stops at abstract events: it recognizes bytes and hands them over. Cell 
 
 🟢 Working. The VT500 state machine plus the abstract `Handler`, `CsiHandler`, and `OscHandler` boundaries live here as the shared source of truth. The `src/Codec/` decoders are the canonical extraction home for inspector-grade sequence semantics; `candy-ansi-inspect` already consumes the DCS one — see [Decoders](#decoders-codec).
 
-**Consumers** — `sugar-vterm`, `candy-ansi-inspect`, `candy-codeshot`, `sugar-pty`, `candy-vcr`.
+**Consumers** — `sugar-vterm`, `candy-ansi-inspect`, `candy-codeshot`, `candy-vcr`. `sugar-pty` is no longer a direct consumer (its unused require was pruned 2026-12-11); it reaches this lib only transitively, via sugar-core's deprecated `Util\Parser` shim.
 
 **Coverage (unmapped finals)** — `CsiHandler` covers the **renderer's working CSI set** — CUU/CUD/CUF/CUB, CUP/HVP, SGR, ED/EL, DECSTBM, DECSET/DECRST, TBC, CBT/CHT, SU/SD, IL/DL, ICH/DCH, REP, SCO save/restore, CR/LF — deliberately not every ECMA-48 final: HPA (`G`), VPA (`d`), ECH (`X`), DSR (`n`), DECSCUSR (`SP q`) and DA (`c`) have no method. That set is what `sugar-vterm` implements directly instead of forking its own parser.
 
