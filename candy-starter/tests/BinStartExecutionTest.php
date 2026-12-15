@@ -39,6 +39,7 @@ final class BinStartExecutionTest extends TestCase
         if (!is_dir($this->scratchDir) && !mkdir($this->scratchDir, 0700) && !is_dir($this->scratchDir)) {
             $this->fail('could not create scratch dir ' . $this->scratchDir);
         }
+        $this->pinChildLocaleToEnglish();
     }
 
     protected function tearDown(): void
@@ -153,6 +154,42 @@ final class BinStartExecutionTest extends TestCase
         $this->assertStringContainsString('count: 0', (string) @file_get_contents($this->scratchDir . '/out.txt'));
     }
 
+    public function testTheLocalePinProtectsTheGrepsEvenOnAHostileForeignLangHost(): void
+    {
+        $this->requireLinuxPtyTooling();
+
+        // Control half (candy-starter-004): arm the whole detect() chain
+        // hostile — what a de_DE.UTF-8 host naturally carries — and the
+        // bin really does paint the German frame. The i18n boot door is
+        // live, so the English half below witnesses the PIN, not a dead
+        // translation path; the 'count:' readiness grep cannot match in
+        // this launch, and its spin-to-exhaustion is part of the control.
+        putenv('LC_ALL=de_DE.UTF-8');
+        putenv('LC_MESSAGES=de_DE.UTF-8');
+        putenv('LANG=de_DE.UTF-8');
+        [, $german] = $this->runBinInPty('printf %s q');
+        $this->assertStringContainsString(
+            'Anzahl: 0',
+            $german,
+            'the hostile-locale control must render the German frame — if it paints English the sanitized half below proves nothing',
+        );
+
+        // Sanitized half: re-asserting the setUp pin is exactly what every
+        // other arm in this file relies on. Because the hostile env was
+        // restored first, this launch would paint German (and fail) if the
+        // pin mechanism were broken or removed — a hardcoded or merely
+        // passive English expectation cannot pass both halves.
+        $this->pinChildLocaleToEnglish();
+        [$status, $frame] = $this->runBinInPty('printf %s q');
+        $this->assertSame(0, $status, 'the pinned quit must still exit cooperatively: ' . $frame);
+        $this->assertStringContainsString(
+            'count: 0',
+            $frame,
+            'the pinned child must render English even after the host env was poisoned with a foreign LANG',
+        );
+        $this->assertStringNotContainsString('Anzahl:', $frame);
+    }
+
     /**
      * Drive bin/start under script(1) in a pty. The feeder subshell does
      * NOT blind-sleep: it waits until the captured output carries the
@@ -194,5 +231,23 @@ final class BinStartExecutionTest extends TestCase
         if ($probeStatus !== 0 || !str_contains(implode(' ', $probe), 'util-linux')) {
             $this->markTestSkipped('util-linux script(1) is not available on this Linux box — pty legs gated off (disclosed, not silently green): ' . implode(' ', $probe));
         }
+    }
+
+    /**
+     * WHY: bin/start sets its UI language from T::detect(), which walks
+     * LC_ALL → LC_MESSAGES → LANG and skips only '', 'C' and 'POSIX'
+     * (bin/start:57-59) — a de_DE.UTF-8 host therefore paints 'Anzahl:'
+     * and the 'count:' readiness greps below spin to exhaustion (finding
+     * candy-starter-004). Pinning all three chain variables to 'C' in
+     * setUp makes every child launch inherit the English fallback that
+     * detect() promises for C/POSIX, so the greps stay locale-hermetic
+     * on any runner; the frame itself is NOT touched — locale-driven
+     * output is by design.
+     */
+    private function pinChildLocaleToEnglish(): void
+    {
+        putenv('LC_ALL=C');
+        putenv('LC_MESSAGES=C');
+        putenv('LANG=C');
     }
 }
