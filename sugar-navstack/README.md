@@ -265,7 +265,12 @@ cell ranges, is `php examples/mouse.php`. The failure shapes form ONE rule table
 crash on a stray click; the missing `withScanner()` surfaces loudly at the
 scan call, not at the first click); scanner attached but the current render
 unscanned — both lookups THROW (stale geometry would misroute); scanned —
-geometry live until the next render. Omitting the viewport width at `scan()`
+geometry live until the next render; stampless `renderTitles()` render — its
+zones are title-list positions and `hitItem()` on that render resolves
+POSITIONALLY against ANY stack handed to it, on the host's honor (NS-08
+cannot police it: no stack was consumed, so there is no stamp to check —
+pinned by `ZoneGeometryTest::testRenderTitlesLeavesDispatchUntampedLegacyShape`).
+Omitting the viewport width at `scan()`
 is now a `TypeError`, not a policy (NS-20 made it required).
 
 The `…` elision marker is deliberately NOT a clickable zone — it rides

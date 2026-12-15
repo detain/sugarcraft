@@ -561,6 +561,12 @@ final class Breadcrumb
      * of misrouting silently. Clicks landing outside every crumb still
      * return null quietly (that's the hit() contract, not staleness).
      *
+     * STAMPLESS LEGACY STATE: zones minted by {@see renderTitles()} carry no
+     * stamp — no stack was consumed at render time — so on that path this
+     * guard cannot fire and resolution stays POSITIONAL against the stack
+     * handed in: the clicked zone indexes that stack's own items, on the
+     * host's honor.
+     *
      * @throws \LogicException When the stack handed in is not the one (or
      *                         the un-mutated same generation of the one)
      *                         the current zones were rendered from
