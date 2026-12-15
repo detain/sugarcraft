@@ -19,6 +19,8 @@ Tetris built on the SugarCraft stack: SugarCraft runtime, SugarStyle for the rou
 
 From a source checkout (run the commands below from this `candy-tetris/` directory):
 
+Requires PHP 8.3+ with mbstring and intl; Composer.
+
 ```bash
 composer install
 ./bin/candy-tetris         # Single player mode
