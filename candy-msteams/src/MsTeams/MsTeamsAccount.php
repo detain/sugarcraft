@@ -450,7 +450,10 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             return;
         }
 
-        $rawAttachments = \is_array($activity['attachments'] ?? null) ? $activity['attachments'] : [];
+        $rawAttachments = \array_values(\array_filter(
+            \is_array($activity['attachments'] ?? null) ? $activity['attachments'] : [],
+            static fn (mixed $attachment): bool => !\is_array($attachment) || !self::isRichTextCopyOrBlank($attachment),
+        ));
         if ($text === '' && $rawAttachments === []) {
             return;
         }
@@ -866,6 +869,31 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             }
             $this->finishMedia($key, $ref, $text, $isMention, $images, $documents, $notes);
         });
+    }
+
+    /**
+     * Teams mirrors a rich-text message as a `text/html` attachment carrying
+     * the same body the activity's `text` already holds, and sends an
+     * attachment with nothing in it at all. Neither is a file the user sent,
+     * so neither may reach the media path, where each would be listed as an
+     * unsupported or unfetchable item. A typed file or a Graph-hosted share
+     * still carries a declared type or a non-empty payload and is left alone.
+     *
+     * @param array<mixed> $attachment
+     */
+    private static function isRichTextCopyOrBlank(array $attachment): bool
+    {
+        $contentUrl = \is_string($attachment['contentUrl'] ?? null) ? \trim($attachment['contentUrl']) : '';
+        if ($contentUrl !== '') {
+            return false;
+        }
+        $declared = \is_string($attachment['contentType'] ?? null) ? \strtolower(\trim($attachment['contentType'])) : '';
+        if ($declared === 'text/html') {
+            return true;
+        }
+        $content = $attachment['content'] ?? null;
+
+        return $declared === '' && ($content === null || (\is_string($content) && \trim($content) === ''));
     }
 
     /** The inline url of one attachment: contentUrl, else a string content. Non-string content is absent. */

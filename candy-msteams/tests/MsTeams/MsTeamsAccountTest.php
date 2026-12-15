@@ -607,6 +607,39 @@ final class MsTeamsAccountTest extends TestCase
         self::assertStringContainsString('weird: no inline content', $this->served->seenText);
     }
 
+    public function testTeamsRichTextCopyOfTheMessageIsDroppedSilently(): void
+    {
+        $this->serveFace();
+        $this->face->handleActivity($this->withAttachments($this->activity('u1', 'hello there'), [
+            ['contentType' => 'text/html', 'content' => '<p>hello there</p>'],
+        ]));
+        $this->awaitSends(1);
+
+        self::assertSame('hello there', $this->served->seenText, 'the body copy must not be listed as a skipped item');
+    }
+
+    public function testABlankAttachmentIsDroppedSilently(): void
+    {
+        $this->serveFace();
+        $this->face->handleActivity($this->withAttachments($this->activity('u1', 'just words'), [
+            ['content' => ''],
+        ]));
+        $this->awaitSends(1);
+
+        self::assertSame('just words', $this->served->seenText);
+    }
+
+    public function testARealUnsupportedFileIsStillDisclosed(): void
+    {
+        $this->serveFace();
+        $this->face->handleActivity($this->withAttachments($this->activity('u1', 'see this'), [
+            ['name' => 'data.zip', 'contentType' => 'application/zip', 'contentUrl' => $this->serviceUrl() . '/media/data.zip'],
+        ]));
+        $this->awaitSends(1);
+
+        self::assertStringContainsString('data.zip: unsupported type application/zip', $this->served->seenText);
+    }
+
     public function testACommandActivityReachesTheRouterNotTheModel(): void
     {
         $this->store->writeMsteamsPairing('default', [], ['u1']);
