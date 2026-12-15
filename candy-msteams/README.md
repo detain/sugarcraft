@@ -479,7 +479,9 @@ with `why` set to `no bearer` or `token refused`). For a refused token, check:
   minute, per remote address. The bucket key is the `REMOTE_ADDR` server
   parameter the host hands the request (`getServerParams()['REMOTE_ADDR']`) —
   an identity supplied by the transport, never one read from the activity
-  payload. The bundle parses no `X-Forwarded-For` or `Forwarded` header
+  payload. Tenant scoping is a separate axis — the activity's conversation
+  tenant is checked against the configured `tenantId`, never against a bucket
+  key. The bundle parses no `X-Forwarded-For` or `Forwarded` header
   anywhere: the ship posture is a direct connection or a TLS-terminating
   tunnel. Logged as `channels.msteams.webhook_rate_limited`
   with `Retry-After: 2`. Behind a tunnel or reverse proxy every caller shares
