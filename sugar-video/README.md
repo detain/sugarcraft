@@ -415,9 +415,8 @@ pre-encoded full-resolution PNG for the graphics rungs (a PNG-only frame uses
 `GifDecoder` and `AnimatedWebpDecoder` additionally answer
 `loopCount(): ?int` over the authored container bytes with one shared shape —
 **infinite is null, an authored play count is its integer total** (raw-0
-means forever; libnsgif's reading, mirrored by the WebP RIFF walk) — plus
-`playOnce()` for the explicitly-authored single playthrough. This is file
-state, not playback policy: the Player's own `loop` flag still decides
+means forever; libnsgif's reading, mirrored by the WebP RIFF walk). This is
+file state, not playback policy: the Player's own `loop` flag still decides
 restart-at-EOF.
 
 Two traps worth knowing before you write the host loop:
