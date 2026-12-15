@@ -22,3 +22,4 @@ candy-code/tests/fixtures/prompt/** whitespace=-trailing-space
 # where a CRLF shebang line would fail with "no such file or directory".
 candy-code/bin/candy-code text eol=lf
 candy-code/docker/entrypoint.sh text eol=lf
+candy-codeshot/bin/candy-codeshot text eol=lf
