@@ -36,17 +36,19 @@ use SugarCraft\QuickPick\Selection;
  * inputs (fewer than seven, so exempt from the mutate() sweep); the ruling and
  * its guard live in tests/Support/MutateDriftGuardTest.php.
  *
- * Twin machinery census (candy-code-STEP-88, candy-code-094): this is the
+ * Twin machinery census (candy-code-STEP-88, candy-code-094): this was the
  * fleet's second selection/filter state machine beside sugar-quickpick
  * (consumed by Tui/HistorySearch and Tui/MessagePicker). KEPT LOCAL ON
- * PURPOSE: the overlay must carry app-mode state — the mode tag, the N-P3b
- * provider identity, the E3 queryCursor — that sugar-quickpick does not
- * model, so merging into it would push app concepts into the lib. The
- * selection-cursor algebra (clamp-into-range, move-with-wrap, width-capped
- * filter text, the VO clamp here) is the honest extraction candidate for a
- * future sugar-quickpick public API — a cross-lib design move deliberately
- * NOT taken in an app lane. Pinned laws: PaletteStateQueryCapTest (cap and
- * caret clamp), PaletteScrollAnchorTest (row painting invariants).
+ * PURPOSE for what sugar-quickpick does not model — the mode tag, the
+ * N-P3b provider identity, the E3 queryCursor — but the selection-cursor
+ * algebra (clamp-into-range, move-with-wrap, width-capped filter tail)
+ * IS extracted by this step: {@see Selection} of sugar-quickpick is now
+ * the single machine all three consumers drive — the overlays' arrow and
+ * ctrl+G steps and painted query tails ride it directly, and the
+ * delegators below route the palette's cursor through it. Pinned laws:
+ * PaletteStateQueryCapTest (cap, caret clamp, shared-algebra identity),
+ * PaletteScrollAnchorTest (row painting invariants), PaletteClickTest
+ * (the accept-side refusal law that stays with the caller).
  */
 final class PaletteState
 {

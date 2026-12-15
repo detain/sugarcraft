@@ -14,6 +14,7 @@ use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
 use SugarCraft\QuickPick\Item;
 use SugarCraft\QuickPick\QuickPick;
+use SugarCraft\QuickPick\Selection;
 
 use function array_map;
 use function count;
@@ -57,7 +58,9 @@ use function str_pad;
  * ride as {@see MessageRowItem}s walked by the engine's predicate, while
  * this class keeps the visible rules (unanchored containment, newest-first
  * rank, wrapping highlight) pinned in tests/Tui/PickerParityPinsTest.php.
- * The reported row shapes are the same contract the host reads.
+ * The reported row shapes are the same contract the host reads. The wrap
+ * step and the tail clip of the painted query ride the shared
+ * {@see Selection} VO since STEP-88 (finding candy-code-094).
  */
 final class MessagePicker
 {
@@ -116,7 +119,8 @@ final class MessagePicker
      * while the lib's own filter text stays empty so neither
      * MAX_FILTER_LENGTH nor the anchored substring path ever engages
      * (recency stays the rank: containment anywhere, newest first). The
-     * wrapping highlight stays here too — quickpick's cursor clamps.
+     * wrapping highlight rides the shared {@see Selection} VO since
+     * STEP-88 (finding candy-code-094) — quickpick's own cursor clamps.
      *
      * @param list<array{stepsBack: int, prompt: string}> $rows
      */
@@ -264,8 +268,8 @@ final class MessagePicker
         return match (true) {
             $msg->type === KeyType::Escape => [$this, MessagePickerAction::close()],
             $msg->type === KeyType::Enter => $this->accept(),
-            $msg->type === KeyType::Up => [$this->select($this->selected - 1), null],
-            $msg->type === KeyType::Down => [$this->select($this->selected + 1), null],
+            $msg->type === KeyType::Up => [$this->move(-1), null],
+            $msg->type === KeyType::Down => [$this->move(1), null],
             $msg->type === KeyType::Backspace => [$this->withQuery(mb_substr($this->query, 0, max(0, mb_strlen($this->query, 'UTF-8') - 1))), null],
             $msg->type === KeyType::Space => [$this->withQuery($this->query . ' '), null],
             $msg->type === KeyType::Char && !$msg->ctrl && !$msg->alt && $msg->rune !== '' => [$this->withQuery($this->query . $msg->rune), null],
@@ -319,7 +323,7 @@ final class MessagePicker
         $title = Style::new()->foreground($theme->shellPrimary)->bold()
             ->render(self::fit(' ' . Lang::t('tui.msgpicker.title'), $width + 4));
         $rule = Style::new()->foreground($theme->border)->render(str_repeat('─', max(0, $width + 4)));
-        $caret = self::fit(self::clipFromRight($this->query . '▏', max(1, $width + 1)), max(1, $width + 1));
+        $caret = self::fit(Selection::filterTail($this->query . '▏', max(1, $width + 1)), max(1, $width + 1));
         $queryLine = Style::new()->foreground($theme->shellPrimary)->render(' ' . $caret);
         $footer = Style::new()->foreground($theme->shellMuted)
             ->render(self::fit(' ' . Lang::t('tui.msgpicker.hints'), $width + 4));
@@ -356,15 +360,15 @@ final class MessagePicker
         return new self($this->rows, $query, 0, self::engine($this->rows, $query));
     }
 
-    /** Move the highlight with wrap; vacuous on an empty hit list. */
-    private function select(int $index): self
+    /** Step the highlight with wrap; vacuous on an empty hit list. */
+    private function move(int $delta): self
     {
         $count = count($this->matches());
         if ($count === 0) {
             return $this;
         }
 
-        return new self($this->rows, $this->query, (($index % $count) + $count) % $count, $this->pick);
+        return new self($this->rows, $this->query, Selection::at($this->selected)->movedBy($delta, $count)->index, $this->pick);
     }
 
     /**
@@ -407,17 +411,4 @@ final class MessagePicker
         return $text;
     }
 
-    /** Keep the query's TAIL (where typing happens) inside $cells cells. */
-    private static function clipFromRight(string $text, int $cells): string
-    {
-        if (Width::string($text) <= $cells) {
-            return $text;
-        }
-        $keep = ltrim($text, ' ');
-        while ($keep !== '' && Width::string('…' . $keep) > $cells) {
-            $keep = mb_substr($keep, 1);
-        }
-
-        return $keep === '' ? '…' : '…' . $keep;
-    }
 }

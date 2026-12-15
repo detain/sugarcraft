@@ -10,6 +10,8 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Tui\HistorySearch;
 use SugarCraft\Code\Tui\MessagePicker\MessagePicker;
+use SugarCraft\Code\Theme;
+use SugarCraft\QuickPick\Selection;
 
 /**
  * CC2-PICKERS (plan :202) parity pins: the externally observable rules the
@@ -23,6 +25,13 @@ use SugarCraft\Code\Tui\MessagePicker\MessagePicker;
  * matches, its cursor clamps where these overlays wrap, its filter text caps
  * at MAX_FILTER_LENGTH where these queries are unbounded, and a keystroke
  * resets the highlight here. Each pin names the rule it guards.
+ *
+ * STEP-88 (finding candy-code-094): the wrap-move, accept-clamp, and
+ * tail-clip algebra these pins guard now rides the shared
+ * {@see Selection} VO in sugar-quickpick, so both overlays, the command
+ * palette, and the paint path are one machine. The last pins in this file
+ * assert that routing — a green run proves the diff moved nothing visible,
+ * not that a second algebra was re-declared in place of the first.
  */
 final class PickerParityPinsTest extends TestCase
 {
@@ -221,5 +230,74 @@ final class PickerParityPinsTest extends TestCase
         [$typed] = $typed->update(new KeyMsg(KeyType::Char, 'm'));
         [$typed] = $typed->update(new KeyMsg(KeyType::Char, 'e'));
         $this->assertSame([1, 3], \array_column($typed->matches(), 'stepsBack'), 'both duplicates survive the filter with distinct positions');
+    }
+
+    public function testTheCursorAlgebraRidesTheSharedSelectionMachine(): void
+    {
+        // STEP-88 routing proof, scanned at the source: the three operations
+        // the class docblock names — wrap step, accept clamp, tail clip —
+        // must have NO private copy left in any of the four seats. Each
+        // helper that used to hold one must now import and call the VO.
+        $src = static fn (string $file): string => (string) file_get_contents(\dirname(__DIR__, 2) . '/' . $file);
+
+        $overlays = [
+            'HistorySearch' => $src('src/Tui/HistorySearch.php'),
+            'MessagePicker' => $src('src/Tui/MessagePicker/MessagePicker.php'),
+        ];
+        foreach ($overlays as $name => $body) {
+            $this->assertStringContainsString('use SugarCraft\QuickPick\Selection;', $body, $name . ' imports the shared cursor algebra');
+            $this->assertStringContainsString('Selection::filterTail(', $body, $name . ' clips its painted query through the shared tail rule');
+            $this->assertStringNotContainsString('clipFromRight', $body, $name . ' keeps no private copy of the tail clip');
+            $this->assertStringNotContainsString('(($index % $count) + $count) % $count', $body, $name . ' keeps no private copy of the wrap step');
+        }
+
+        $this->assertStringContainsString('Selection::at(', $src('src/Palette/PaletteState.php'), 'the palette VO routes its cursor through the shared algebra');
+        $this->assertStringContainsString('->moveSelected(', $src('src/Chat.php'), 'Chat moves the palette selection through the shared algebra');
+        $this->assertStringContainsString('->clampedSelectedIndex(', $src('src/Chat.php'), 'Chat clamps the palette accept position through the shared algebra');
+        $this->assertStringNotContainsString('($this->palette->selectedIndex + $direction + $count) % $count', $src('src/Chat.php'), 'Chat keeps no private copy of the palette wrap step');
+    }
+
+    public function testHistorySearchWrapStepsMirrorTheSharedAlgebra(): void
+    {
+        // Key-driven equivalence, not a restatement: every Down/Up step the
+        // overlay answers must equal Selection::movedBy over the same hit
+        // count — the wrapping the pin above says quickpick itself refuses
+        // to do, now produced by the shared VO.
+        $picker = HistorySearch::open(['entry one', 'entry two', 'entry three', 'entry four'], '', 0);
+        $cursor = Selection::at(0);
+
+        foreach ([1, -1, 1, 1, 1, -1] as $delta) {
+            [$picker] = $picker->update($delta > 0 ? new KeyMsg(KeyType::Down) : new KeyMsg(KeyType::Up));
+            $cursor = $cursor->movedBy($delta, 4);
+            $this->assertSame($cursor->index, $picker->selectedIndex(), 'the cursor equals movedBy(' . $delta . ', 4)');
+        }
+    }
+
+    public function testMessagePickerWrapStepsMirrorTheSharedAlgebra(): void
+    {
+        $picker = MessagePicker::open(['prompt one', 'prompt two', 'prompt three']);
+        $cursor = Selection::at(0);
+
+        foreach ([1, 1, -1, 1, 1, 1, -1, -1] as $delta) {
+            [$picker] = $picker->update($delta > 0 ? new KeyMsg(KeyType::Down) : new KeyMsg(KeyType::Up));
+            $cursor = $cursor->movedBy($delta, 3);
+            $this->assertSame($cursor->index, $picker->selectedIndex(), 'the cursor equals movedBy(' . $delta . ', 3)');
+        }
+    }
+
+    public function testHistorySearchPaintsTheQueryThroughTheSharedTailClip(): void
+    {
+        // The typed tail survives the paint byte-for-byte: strip the SGR,
+        // take the physical query line, and it must be exactly what the
+        // shared clip answers for the same query and the same cell budget.
+        $picker = HistorySearch::open(['anything'], '', 0);
+        $pasted = $picker->withPaste(str_repeat('a', 30) . 'b');
+
+        $rendered = (string) preg_replace('/\e\[[0-9;]*m/', '', $pasted->render(18, 8, Theme::dark()));
+        $lines = explode("\n", $rendered);
+
+        $expected = ' ' . Selection::filterTail($pasted->query() . '▏', 19);
+        $this->assertSame($expected, $lines[2] ?? '', 'the painted query line IS the shared tail clip');
+        $this->assertStringEndsWith('▏', (string) ($lines[2] ?? ''), 'and the caret stays on screen');
     }
 }

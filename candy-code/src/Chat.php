@@ -18386,7 +18386,7 @@ final class Chat implements Model
             return [$this->mutate(['palette' => null]), null];
         }
 
-        $label = $matches[min($this->palette->selectedIndex, count($matches) - 1)];
+        $label = $matches[$this->palette->clampedSelectedIndex(count($matches))];
 
         return match (PaletteAction::byLabel($label)) {
             PaletteAction::Exit => [$this->mutate(['palette' => null]), Cmd::quit()],
@@ -18499,9 +18499,7 @@ final class Chat implements Model
             return $this;
         }
 
-        $next = ($this->palette->selectedIndex + $direction + $count) % $count;
-
-        return $this->mutate(['palette' => $this->palette->withSelectedIndex($next)]);
+        return $this->mutate(['palette' => $this->palette->moveSelected($direction, $count)]);
     }
 
     /**
@@ -18514,7 +18512,7 @@ final class Chat implements Model
             return [$this->mutate(['palette' => null]), null];
         }
 
-        $label = $matches[min($this->palette->selectedIndex, count($matches) - 1)];
+        $label = $matches[$this->palette->clampedSelectedIndex(count($matches))];
 
         return match ($this->palette->mode) {
             'providers' => $this->pickPaletteProvider($label),

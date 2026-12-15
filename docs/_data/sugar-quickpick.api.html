@@ -121,6 +121,17 @@
 <tr><td><code>view(QuickPick $model): string</code></td><td>Render the view given the current QuickPick state.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-quickpick-selection"><code>Selection</code> <small>final class</small></h4>
+<p>The selection-cursor algebra the filter UIs all need: a position in a hit list, moved, clamped, and displayed.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static at(int $index): self</code></td><td>Wrap a cursor position. No range is implied here — the position means what it says; the ops that need a list take its count as an argument.</td></tr>
+<tr><td><code>movedBy(int $delta, int $count): self</code></td><td>Step by $delta (either sign, any magnitude) and wrap at both ends, modulo $count. With zero (or fewer) rows the cursor parks where it was — the vacuous step the overlays answer with the same instance.</td></tr>
+<tr><td><code>clampedInto(int $count): self</code></td><td>Bring the cursor into a hit list of $count rows: negatives land on the first, oversize on the last, and an empty list answers position zero (the accept-side shape — the refuse-the-click law is the caller&#039;s, which is why the overlays still reject out-of-range clicks outright).</td></tr>
+<tr><td><code>static filterTail(string $text, int $cells): string</code></td><td>Cut $text to $cells DISPLAY CELLS keeping its tail: if it already fits it returns byte-identical, otherwise leading spaces go first (indent is not content the user is typing) and characters are dropped from the left until the kept suffix fits beside the ellipsis. A budget too small to keep even one character answers the ellipsis alone.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-quickpick-statusbar"><code>StatusBar</code> <small>final class</small></h4>
 <p>StatusBar — renders a single-line status message for the QuickPick overlay.</p>
 <table class="api-table">

@@ -13,6 +13,7 @@ use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
 use SugarCraft\QuickPick\Item;
 use SugarCraft\QuickPick\QuickPick;
+use SugarCraft\QuickPick\Selection;
 
 use function array_map;
 use function array_reverse;
@@ -52,7 +53,9 @@ use function str_repeat;
  * the current query, while the overlay keeps the rules its users can see —
  * unbounded queries, late-half hits, and a wrapping highlight — pinned in
  * tests/Tui/PickerParityPinsTest.php. The public surface is the same
- * contract `Chat` was written against.
+ * contract `Chat` was written against. The wrap step and the tail clip of
+ * the painted query have ridden the shared {@see Selection} VO since
+ * STEP-88 (finding candy-code-094); only the visible rules live here.
  */
 final class HistorySearch
 {
@@ -100,8 +103,10 @@ final class HistorySearch
      * PickerParityPinsTest.php) keeps late-half hits and unbounded queries,
      * so the query rides the predicate instead — and with empty text the
      * walk is the pass-all loop, preserving newest-first order. The wrap
-     * highlight stays owned by this class for the same reason: quickpick's
-     * cursor clamps at both ends.
+     * highlight now rides the shared {@see Selection} VO (STEP-88, finding
+     * candy-code-094): quickpick's own cursor clamps at both ends, so the
+     * stepping lives in the machine the palette shares instead of a private
+     * copy here — the parity pins drive both and compare.
      *
      * @param list<string> $entries
      */
@@ -169,11 +174,11 @@ final class HistorySearch
         return match (true) {
             $msg->type === KeyType::Escape => [$this, 'close'],
             $msg->type === KeyType::Enter => $this->selectedEntry() === null ? [$this, null] : [$this, 'accept'],
-            $msg->type === KeyType::Up => [$this->select($this->selected - 1), null],
-            $msg->type === KeyType::Down => [$this->select($this->selected + 1), null],
+            $msg->type === KeyType::Up => [$this->move(-1), null],
+            $msg->type === KeyType::Down => [$this->move(1), null],
             $msg->type === KeyType::Backspace => [$this->with(query: mb_substr($this->query, 0, max(0, mb_strlen($this->query, 'UTF-8') - 1))), null],
             $msg->type === KeyType::Space => [$this->with(query: $this->query . ' '), null],
-            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'g' => [$this->select($this->selected + 1), null],
+            $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'g' => [$this->move(1), null],
             $msg->type === KeyType::Char && !$msg->ctrl && !$msg->alt && $msg->rune !== '' => [$this->with(query: $this->query . $msg->rune), null],
             default => [$this, null],
         };
@@ -278,7 +283,7 @@ final class HistorySearch
         $title = Style::new()->foreground($theme->shellPrimary)->bold()
             ->render(self::fit(' ' . Lang::t('tui.history.title'), $width + 4));
         $rule = Style::new()->foreground($theme->border)->render(str_repeat('─', max(0, $width + 4)));
-        $caret = self::fit(self::clipFromRight($this->query . '▏', max(1, $width + 1)), max(1, $width + 1));
+        $caret = self::fit(Selection::filterTail($this->query . '▏', max(1, $width + 1)), max(1, $width + 1));
         $queryLine = Style::new()->foreground($theme->shellPrimary)->render(' ' . $caret);
         $footer = Style::new()->foreground($theme->shellMuted)
             ->render(self::fit(' ' . Lang::t('tui.history.hints'), $width + 4));
@@ -296,15 +301,15 @@ final class HistorySearch
         return $next;
     }
 
-    /** Move the highlight with wrap; vacuous on an empty hit list. */
-    private function select(int $index): self
+    /** Step the highlight with wrap; vacuous on an empty hit list. */
+    private function move(int $delta): self
     {
         $count = count($this->matches());
         if ($count === 0) {
             return $this;
         }
 
-        return new self($this->entries, $this->query, (($index % $count) + $count) % $count, $this->seedDraft, $this->seedCursor, $this->pick);
+        return new self($this->entries, $this->query, Selection::at($this->selected)->movedBy($delta, $count)->index, $this->seedDraft, $this->seedCursor, $this->pick);
     }
 
     /**
@@ -339,17 +344,4 @@ final class HistorySearch
         return $text;
     }
 
-    /** Keep the query's TAIL (where typing happens) inside $cells cells. */
-    private static function clipFromRight(string $text, int $cells): string
-    {
-        if (Width::string($text) <= $cells) {
-            return $text;
-        }
-        $keep = ltrim($text, ' ');
-        while ($keep !== '' && Width::string('…' . $keep) > $cells) {
-            $keep = mb_substr($keep, 1);
-        }
-
-        return $keep === '' ? '…' : '…' . $keep;
-    }
 }
