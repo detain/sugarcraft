@@ -17,8 +17,8 @@ use SugarCraft\Tetris\VsGame;
 use SugarCraft\Tetris\VsRenderer;
 
 /**
- * MA-12 colour posture: an Ascii profile (NO_COLOR / CLICOLOR=0 / TERM
- * without colour) must yield a frame with ZERO SGR bytes where SHAPE
+ * MA-12 color posture: an Ascii profile (NO_COLOR / CLICOLOR=0 / TERM
+ * without color) must yield a frame with ZERO SGR bytes where SHAPE
  * carries every fact — previews and VS blocks carry real glyphs, the
  * exhausted-hold state carries a word, and the empty hold slot carries a
  * visible rule instead of blank space.
@@ -55,10 +55,10 @@ final class ColourPostureTest extends TestCase
 
     public function testAsciiPreviewsCarryGlyphs(): void
     {
-        // The colour posture previews with styled SPACES; colourless, those
+        // The color posture previews with styled SPACES; colorless, those
         // render as blank nothing. The plain posture must show blocks.
         $frame = Renderer::render($this->asciiGame());
-        $this->assertGreaterThan(0, substr_count($frame, '█'), 'next previews must be shape-visible without colour');
+        $this->assertGreaterThan(0, substr_count($frame, '█'), 'next previews must be shape-visible without color');
     }
 
     public function testEmptyHoldSlotIsVisibleAndStaysAtPreviewWidth(): void
@@ -81,7 +81,7 @@ final class ColourPostureTest extends TestCase
 
         $colored = Renderer::render(Game::start($this->bag())->mutate(['hold' => Tetromino::T, 'canHold' => false]));
         $this->assertStringContainsString('hold: (used)', $colored);
-        $this->assertStringContainsString("\x1b[2m", $colored, 'the colour posture keeps its dim as well as the word');
+        $this->assertStringContainsString("\x1b[2m", $colored, 'the color posture keeps its dim as well as the word');
     }
 
     public function testVsAsciiFrameCarriesZeroSgrBytes(): void
@@ -96,7 +96,7 @@ final class ColourPostureTest extends TestCase
         // MA-12: the VS locked/falling cells used to be two styled SPACES —
         // where the background SGR did not land, the board inverted (holes
         // looked like blocks, the falling piece vanished). They now carry
-        // '█' on top of the colour. Place a visible piece to have blocks.
+        // '█' on top of the color. Place a visible piece to have blocks.
         $vs = VsGame::start();
         $player = $vs->player->mutate(['piece' => new Piece(Tetromino::T, 0, 3, 10)]);
         $mutate = new \ReflectionMethod(VsGame::class, 'mutate');
@@ -104,7 +104,7 @@ final class ColourPostureTest extends TestCase
         $vs = $mutate->invoke($vs, ['player' => $player]);
 
         $frame = VsRenderer::render($vs);
-        $this->assertStringContainsString('██', $frame, 'a visible VS block must be shape-carried, not colour-only');
+        $this->assertStringContainsString('██', $frame, 'a visible VS block must be shape-carried, not color-only');
     }
 
     public function testNullProfileRendersTheFrozenColourPath(): void
@@ -113,6 +113,6 @@ final class ColourPostureTest extends TestCase
         // not-yet-reported) posture; a bare Ascii decision must not leak
         // into it.
         $frame = Renderer::render(Game::start($this->bag()));
-        $this->assertStringContainsString("\x1b[0;48;2;", $frame, 'unreported profile keeps the full-colour path');
+        $this->assertStringContainsString("\x1b[0;48;2;", $frame, 'unreported profile keeps the full-color path');
     }
 }

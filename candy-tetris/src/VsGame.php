@@ -77,7 +77,7 @@ final class VsGame implements Model
         public readonly ?string $scoresPath = null,
         /**
          * Identity tag of the live VS tick chain (candy-tetris-003: the
-         * solo game's epoch defence, mirrored). Restarts bump it so a
+         * solo game's epoch defense, mirrored). Restarts bump it so a
          * tick still in flight from the dead chain lands inert on the
          * fresh pair instead of stepping it and re-arming a second
          * chain. The inner Games keep their OWN chain domain — the
@@ -245,7 +245,7 @@ final class VsGame implements Model
         }
 
         // The tick chain is generation-tagged (candy-tetris-003, mirroring
-        // the solo defence): an arrival from a superseded chain is inert
+        // the solo defense): an arrival from a superseded chain is inert
         // BEFORE any branch may treat it as a heartbeat — a stale tick
         // must not step the fresh pair, drive the computer, or re-arm the
         // dead chain into a second concurrent timer.

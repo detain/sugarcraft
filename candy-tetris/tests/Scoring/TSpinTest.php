@@ -41,7 +41,7 @@ final class TSpinTest extends TestCase
 
     public function testAllFourCornersFilledIsFullSpin(): void
     {
-        // T at (5,15) rotation 2: centre (6,16); corners (5,15) (7,15)
+        // T at (5,15) rotation 2: center (6,16); corners (5,15) (7,15)
         // (5,17) (7,17). Fill all four — both nub-side corners among them
         // — → full T-Spin.
         $rows = array_fill(0, Board::ROWS, array_fill(0, Board::COLS, null));
@@ -59,7 +59,7 @@ final class TSpinTest extends TestCase
 
     public function testTPieceWithTwoFrontCornersIsTSpinMini(): void
     {
-        // T rotation 0 at (5,15): centre (6,16) → corners at rows 15 and 17.
+        // T rotation 0 at (5,15): center (6,16) → corners at rows 15 and 17.
         // Front corners for rotation 0 = TL (5,15) and TR (7,15).
         $rows = array_fill(0, Board::ROWS, array_fill(0, Board::COLS, null));
         $rows[15][5] = Tetromino::I;  // TL corner
@@ -76,8 +76,8 @@ final class TSpinTest extends TestCase
 
     public function testOutOfBoundsCornerCountsAsFilled(): void
     {
-        // T at rotation 0 with its centre diagonals one row from the floor:
-        // piece (5,22) → centre (6,23); corners (5,22) (7,22) (5,24) (7,24).
+        // T at rotation 0 with its center diagonals one row from the floor:
+        // piece (5,22) → center (6,23); corners (5,22) (7,22) (5,24) (7,24).
         // Rows 24+ are off-board (Board::ROWS = 24) → floor counts filled,
         // so BL/BR are filled; both painted front corners plus the two
         // floor corners reach four = full.
@@ -115,9 +115,9 @@ final class TSpinTest extends TestCase
     }
 
     /**
-     * Guideline corners are the four diagonals around the T's CENTRE cell
+     * Guideline corners are the four diagonals around the T's CENTER cell
      * (box (1,1)), not an expansion of the occupied bounding box. Cells far
-     * outside the centre diagonals must never arm a spin — the pre-fix
+     * outside the center diagonals must never arm a spin — the pre-fix
      * bbox rule read the row-14 pair as rotation 0's front corners and
      * returned a Mini here.
      */
@@ -130,19 +130,19 @@ final class TSpinTest extends TestCase
 
         $piece = new Piece(Tetromino::T, 0, 5, 15);
         $tspin = TSpin::detect(new Board($rows), $piece, true);
-        $this->assertFalse($tspin->active, 'row-14 cells are not corners of the centre at (6,16)');
+        $this->assertFalse($tspin->active, 'row-14 cells are not corners of the center at (6,16)');
     }
 
     /**
-     * Three of four centre diagonals filled WITH BOTH nub-side corners =
-     * full T-Spin, and the check must follow the centre in EVERY rotation.
+     * Three of four center diagonals filled WITH BOTH nub-side corners =
+     * full T-Spin, and the check must follow the center in EVERY rotation.
      * The pre-fix bbox rule found zero corners for this rot-1 pocket (it
      * watched (5,13), (8,13), (5,17), (8,17)) and refused the spin outright.
      */
     public function testThreeCornersWithCompleteNubPairIsFullSpin(): void
     {
         $rows = array_fill(0, Board::ROWS, array_fill(0, Board::COLS, null));
-        // T rot 1 at (5,14): centre (6,15); front corners TR (7,14) and BR (7,16)
+        // T rot 1 at (5,14): center (6,15); front corners TR (7,14) and BR (7,16)
         $rows[14][5] = Tetromino::I;  // TL (back)
         $rows[14][7] = Tetromino::I;  // TR (front)
         $rows[16][7] = Tetromino::I;  // BR (front)
@@ -163,7 +163,7 @@ final class TSpinTest extends TestCase
     public function testThreeCornersWithOneFrontIsKickOutMini(): void
     {
         $rows = array_fill(0, Board::ROWS, array_fill(0, Board::COLS, null));
-        // T rot 1 at (5,14): centre (6,15); TL, BL (backs) + BR (one front)
+        // T rot 1 at (5,14): center (6,15); TL, BL (backs) + BR (one front)
         $rows[14][5] = Tetromino::I;  // TL (back)
         $rows[16][5] = Tetromino::I;  // BL (back)
         $rows[16][7] = Tetromino::I;  // BR (front) — TR stays open
@@ -248,7 +248,7 @@ final class TSpinTest extends TestCase
     public function testTwoFrontCornersInLeftFacingRotationIsMini(): void
     {
         $rows = array_fill(0, Board::ROWS, array_fill(0, Board::COLS, null));
-        // T rot 3 at (5,14): centre (6,15); front corners (5,14), (5,16)
+        // T rot 3 at (5,14): center (6,15); front corners (5,14), (5,16)
         $rows[14][5] = Tetromino::I;  // TL (front for nub-left)
         $rows[16][5] = Tetromino::I;  // BL (front for nub-left)
 
@@ -267,7 +267,7 @@ final class TSpinTest extends TestCase
     public function testOnlyBackCornersFilledIsNotASpin(): void
     {
         $rows = array_fill(0, Board::ROWS, array_fill(0, Board::COLS, null));
-        // T rot 0 at (5,15): centre (6,16); back corners (5,17), (7,17)
+        // T rot 0 at (5,15): center (6,16); back corners (5,17), (7,17)
         $rows[17][5] = Tetromino::I;  // BL
         $rows[17][7] = Tetromino::I;  // BR
 

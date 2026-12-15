@@ -96,14 +96,14 @@ $game = $game->addGarbageRows(2);     // push two garbage rows from the bottom</
     <tr><td>One token bound to two actions</td><td>Allowed. Each screen dispatches in one context, so <code>space</code> can be both hard drop and begin.</td></tr>
     <tr><td>Modifiers</td><td>A <code>ctrl</code> press fires only <code>ctrl+</code> tokens, and a plain press fires only plain tokens. One exception: Shift over a named key other than <code>space</code>, such as Shift+Left or Shift+Enter, still fires the bare token unless an action binds that exact <code>shift+</code> chord. Alt never falls back. A bare <code>q</code> binding does not answer <code>Ctrl+Q</code>.</td></tr>
     </table>
-    <p>The key reference <code>h</code> paints the full card over the frame, even on a floor-sized terminal, and the world freezes while the card is open. <code>docs/ACCESSIBILITY.md</code> lists the same key vocabulary for screen-reader and colour-free use.</p>
+    <p>The key reference <code>h</code> paints the full card over the frame, even on a floor-sized terminal, and the world freezes while the card is open. <code>docs/ACCESSIBILITY.md</code> lists the same key vocabulary for screen-reader and color-free use.</p>
 
     <h3 style="margin-top: 24px;">Terminal contracts</h3>
     <ul>
       <li><strong>The frame.</strong> The full single-player frame is 40 columns by 33 rows, and the floor is 40 by 24. Between the two the sidebar reflows by budget, not by scrolling. The help card goes first, and a one-row key pointer replaces it, so a floor terminal never loses every key at once. Below the floor a resize notice paints, and play freezes until the terminal is tall enough. Widening the columns does not restore a short frame.</li>
       <li><strong>The duel.</strong> The VS board has a floor of 54 by 33. There is no compact versus frame, so a smaller terminal shows the resize notice.</li>
       <li><strong>No terminal, no game.</strong> A launch with stdin or stdout redirected, or with <code>TERM=dumb</code>, is refused before anything paints. It writes one line to stderr, no escape bytes, and it exits 1.</li>
-      <li><strong>No colour, still playable.</strong> <code>NO_COLOR</code> and <code>CLICOLOR=0</code> redraw the frame with no SGR codes. Shape carries every fact that colour carried, and empty cells draw as <code>·</code>.</li>
+      <li><strong>No color, still playable.</strong> <code>NO_COLOR</code> and <code>CLICOLOR=0</code> redraw the frame with no SGR codes. Shape carries every fact that color carried, and empty cells draw as <code>·</code>.</li>
     </ul>
 
     <h2 style="margin-top: 40px;">Scoring</h2>
@@ -132,7 +132,7 @@ gravity (frames per row):
     <p>Soft drop pays 1 point per cell moved, and hard drop pays 2 points per cell fallen. These awards are flat, so they are not multiplied by the level. A soft drop that cannot move the piece pays nothing.</p>
 
     <h3 style="margin-top: 24px;">T-Spin</h3>
-    <p>A T-Spin counts when the last successful input before the T locks was a rotation, and at least three of the four diagonal cells around the T's centre are filled. The walls and the floor count as filled, and both corners on the nub side must be among them. A full T-Spin scores 400 times (level + 1). A Mini scores 100 times (level + 1), and a Mini that clears two or more lines is promoted to a full T-Spin.</p>
+    <p>A T-Spin counts when the last successful input before the T locks was a rotation, and at least three of the four diagonal cells around the T's center are filled. The walls and the floor count as filled, and both corners on the nub side must be among them. A full T-Spin scores 400 times (level + 1). A Mini scores 100 times (level + 1), and a Mini that clears two or more lines is promoted to a full T-Spin.</p>
 
     <h3 style="margin-top: 24px;">Back-to-back and combo</h3>
     <p>A back-to-back chain multiplies the bonus of a difficult clear by 1.5. A difficult clear is a four-line Tetris, or a full T-Spin that cleared at least one line. An ordinary one-to-three-line clear breaks the chain. A lock with no clear leaves the chain alone. Each combo step adds the combo count times 10 times (level + 1), and a lock that clears nothing resets the combo.</p>
@@ -157,7 +157,7 @@ gravity (frames per row):
     <p>The public classes live in <code>SugarCraft\Tetris\</code>, with the kick table under <code>Rotation\</code>, the T-Spin rule under <code>Scoring\</code>, and the stores under <code>Support\</code>. Every value object is immutable, so each method returns a new value.</p>
     <table class="api-table">
     <tr><th>Class</th><th>Method</th><th>Description</th></tr>
-    <tr><td>Tetromino</td><td><code>cases()</code>, <code>color()</code>, <code>rgbColor()</code>, <code>cells(int $rotation)</code></td><td>The seven shapes as a backed enum. <code>color()</code> is the 256-colour code, and <code>rgbColor()</code> is the 24-bit value.</td></tr>
+    <tr><td>Tetromino</td><td><code>cases()</code>, <code>color()</code>, <code>rgbColor()</code>, <code>cells(int $rotation)</code></td><td>The seven shapes as a backed enum. <code>color()</code> is the 256-color code, and <code>rgbColor()</code> is the 24-bit value.</td></tr>
     <tr><td>Piece</td><td><code>rotated(int $delta = 1)</code>, <code>moved(int $dx, int $dy)</code>, <code>withX()</code>, <code>withY()</code></td><td>Immutable transforms of a placed piece.</td></tr>
     <tr><td>Piece</td><td><code>rotationsWithKicks(int $delta = 1)</code></td><td>The candidate positions in SRS kick order, with the naive rotation first. It does not look at the board, so callers filter the list with <code>Board::fits()</code>.</td></tr>
     <tr><td>Board</td><td><code>__construct(?array $cells = null)</code>, <code>place(Piece $piece)</code>, <code>fits(Piece $piece)</code>, <code>dropPiece(Piece $piece)</code></td><td>The grid, which is ten wide with four hidden rows above the twenty visible ones. Placement is legal only where <code>fits()</code> says so, and <code>dropPiece()</code> gives the resting position.</td></tr>
@@ -191,16 +191,16 @@ gravity (frames per row):
     <tr><th>Name</th><th>Effect</th></tr>
     <tr><td><code>XDG_CONFIG_HOME</code>, <code>HOME</code></td><td>The base for <code>keys.json</code> and <code>scores.json</code>. With neither resolvable, nothing persists, and the game plays as if no record existed.</td></tr>
     <tr><td><code>LC_ALL</code>, <code>LC_MESSAGES</code>, <code>LANG</code></td><td>The interface locale, read in that order. An empty value, <code>C</code> or <code>POSIX</code> does not count, and an unknown value falls back to English.</td></tr>
-    <tr><td><code>NO_COLOR</code>, <code>CLICOLOR=0</code></td><td>Turn the colour off.</td></tr>
-    <tr><td><code>CLICOLOR_FORCE=1</code>, <code>FORCE_COLOR</code></td><td>Vouch for the terminal's colour support, and let stdout be redirected. Escapes are then painted into a redirect as if a terminal were there. Stdin must still be a terminal, so a redirected stdin still refuses the launch.</td></tr>
+    <tr><td><code>NO_COLOR</code>, <code>CLICOLOR=0</code></td><td>Turn the color off.</td></tr>
+    <tr><td><code>CLICOLOR_FORCE=1</code>, <code>FORCE_COLOR</code></td><td>Vouch for the terminal's color support, and let stdout be redirected. Escapes are then painted into a redirect as if a terminal were there. Stdin must still be a terminal, so a redirected stdin still refuses the launch.</td></tr>
     <tr><td><code>TERM</code></td><td>Set to <code>dumb</code> to refuse the launch.</td></tr>
     </table>
 
-    <h2 style="margin-top: 40px;">Theme and colour</h2>
-    <p>The frame uses SugarStyle rounded borders, and each piece has its own colour. <code>Tetromino::color()</code> gives the 256-colour code, and <code>Tetromino::rgbColor()</code> gives the 24-bit value. The playfield is a <code>sugar-cellbuffer</code> grid, and the sidebar and the VS panels are <code>sugar-style</code> cards.</p>
-    <p>The palette is fixed. There is no theme file. The colour is decorative, because shape carries every fact that colour used to carry. Turn it off with <code>NO_COLOR=1</code> and the game stays fully playable, with empty cells drawn as <code>·</code>.</p>
+    <h2 style="margin-top: 40px;">Theme and color</h2>
+    <p>The frame uses SugarStyle rounded borders, and each piece has its own color. <code>Tetromino::color()</code> gives the 256-color code, and <code>Tetromino::rgbColor()</code> gives the 24-bit value. The playfield is a <code>sugar-cellbuffer</code> grid, and the sidebar and the VS panels are <code>sugar-style</code> cards.</p>
+    <p>The palette is fixed. There is no theme file. The color is decorative, because shape carries every fact that color used to carry. Turn it off with <code>NO_COLOR=1</code> and the game stays fully playable, with empty cells drawn as <code>·</code>.</p>
     <pre class="code"><code class="language-shell">NO_COLOR=1 ./bin/candy-tetris           # no SGR at all
-CLICOLOR_FORCE=1 ./bin/candy-tetris    # colour even when stdout is not a terminal</code></pre>
+CLICOLOR_FORCE=1 ./bin/candy-tetris    # color even when stdout is not a terminal</code></pre>
 
     <h2 style="margin-top: 40px;">Examples</h2>
     <p>The <code>examples/</code> directory holds two PHP programs. They load the Composer autoloader, so run them from a checkout after <code>composer install</code>. Neither needs a terminal.</p>
@@ -239,7 +239,7 @@ points 100, lines 0, level 0</code></pre>
     <h2 style="margin-top: 40px;">Testing</h2>
     <p>The suite runs under PHPUnit 10. Run it once from the package root, with stdin redirected:</p>
     <pre class="code"><code class="language-shell">cd candy-tetris &amp;&amp; composer install &amp;&amp; vendor/bin/phpunit &lt; /dev/null</code></pre>
-    <p>The tests are grouped by layer. <code>BoardTest</code>, <code>PieceTest</code>, <code>BagTest</code>, <code>TetrominoTest</code> and <code>ScoreTest</code> cover the value objects. <code>GameTest</code>, <code>GameGravityChainTest</code>, <code>KeyActuationTest</code> and <code>VsGameTest</code> drive the models with scripted messages. <code>SeedReproducibilityTest</code> checks the replay contract. <code>ColourPostureTest</code> and <code>PaintContractTest</code> check the colour and terminal rules. <code>GoldenRenderTest</code> compares rendered frames against fixtures, and <code>LocaleParityTest</code> checks that every catalog has the same keys. <code>PharBuildScriptTest</code> covers the phar build.</p>
+    <p>The tests are grouped by layer. <code>BoardTest</code>, <code>PieceTest</code>, <code>BagTest</code>, <code>TetrominoTest</code> and <code>ScoreTest</code> cover the value objects. <code>GameTest</code>, <code>GameGravityChainTest</code>, <code>KeyActuationTest</code> and <code>VsGameTest</code> drive the models with scripted messages. <code>SeedReproducibilityTest</code> checks the replay contract. <code>ColourPostureTest</code> and <code>PaintContractTest</code> check the color and terminal rules. <code>GoldenRenderTest</code> compares rendered frames against fixtures, and <code>LocaleParityTest</code> checks that every catalog has the same keys. <code>PharBuildScriptTest</code> covers the phar build.</p>
 
     <h2 style="margin-top: 40px;">Troubleshooting</h2>
 
@@ -293,7 +293,7 @@ points 100, lines 0, level 0</code></pre>
       <li><a href="sugar-core.html">sugar-core</a>: the runtime, the Model and the key messages the game runs on.</li>
       <li><a href="sugar-style.html">sugar-style</a>: the rounded borders and the cards for the sidebar and the VS panels.</li>
       <li><a href="sugar-cellbuffer.html">sugar-cellbuffer</a>: the cell grid the playfield is painted into.</li>
-      <li><a href="sugar-colorprofile.html">sugar-colorprofile</a>: the colour depth detection behind the colour rules.</li>
+      <li><a href="sugar-colorprofile.html">sugar-colorprofile</a>: the color depth detection behind the color rules.</li>
     </ul>
 
     <p style="margin-top: 48px;"><a href="../#quickstart" class="btn btn-primary">Try the quickstart →</a></p>

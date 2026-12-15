@@ -5,7 +5,7 @@
  *
  * candy-tetris-054/-083: destructive inputs pay a toll in live play and
  * nothing else. A single stray q used to vaporise a run silently — and
- * q is the direct neighbour of the whole pause family on the keyboard —
+ * q is the direct neighbor of the whole pause family on the keyboard —
  * while r did nothing at all until the game was already dead. Now the
  * first press of either asks (a confirm line on the frame, naming the
  * LIVE binding), the same key again carries the act out, and any other

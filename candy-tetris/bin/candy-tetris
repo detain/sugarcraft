@@ -159,7 +159,7 @@ $game = match ($mode) {
 };
 
 // One capability profile, probed once at launch, drives BOTH the
-// alt-screen contract and the model's colour posture. STDOUT is passed so
+// alt-screen contract and the model's color posture. STDOUT is passed so
 // detect() can see a pipe or redirect: without the handle its isatty rung
 // never runs and a redirected launch was classified by TERM alone, painting
 // the alt-screen and full frames into the file. ColorProfile::detect() also

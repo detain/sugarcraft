@@ -22,8 +22,8 @@ use SugarCraft\Tetris\Lang;
 final class Paint
 {
     /**
-     * Replace the vertically-centred band of full-width rows through the
-     * body with the given plain-text lines, each centred across that
+     * Replace the vertically-centered band of full-width rows through the
+     * body with the given plain-text lines, each centered across that
      * width. The frame's row and column counts NEVER change — an overlay
      * is a stripe across the playfield, not content appended past the
      * fold (the C-2 below-the-bend defect this posture cured).
@@ -32,9 +32,9 @@ final class Paint
      * border cells included, for the rows it covers — it is a pause-sign,
      * not a translucent band. A repaint that kept the side borders alive
      * underneath SGR-carrying frame bytes measured as a style-lie (the
-     * border colour would belong to cells the eye reads as erased); the
+     * border color would belong to cells the eye reads as erased); the
      * contract here is instead exact: same row count, same width budget,
-     * centred text, truncated to width when a locale's line outgrows the
+     * centered text, truncated to width when a locale's line outgrows the
      * board. The README framing follows this wording (chain step -36).
      *
      * @param list<string> $lines
@@ -66,8 +66,8 @@ final class Paint
     /**
      * Plain-text refusal for a terminal with no rendering capability at
      * all (MA-12): zero SGR bytes, nothing to misparse. The floor is the
-     * TTY itself — colour is optional (NO_COLOR/CLICOLOR=0 play fine),
-     * so the copy must not demand colour (candy-tetris-041); one line
+     * TTY itself — color is optional (NO_COLOR/CLICOLOR=0 play fine),
+     * so the copy must not demand color (candy-tetris-041); one line
      * now answers for both modes (candy-tetris-027).
      */
     public static function refusal(): string
@@ -94,7 +94,7 @@ final class Paint
     }
 
     /**
-     * Greedy word wrap of plain text honouring existing newlines. A word
+     * Greedy word wrap of plain text honoring existing newlines. A word
      * wider than the whole width is hard-split by codepoints (width-aware:
      * an east-asian cell consumes two) — below 20 columns the notice's
      * longest words outgrow the terminal, and a wrap that lets them

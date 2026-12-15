@@ -11,7 +11,7 @@ use SugarCraft\Tetris\Tetromino;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Behavioural oracle suite for the VS-mode AI (candy-tetris-001).
+ * Behavioral oracle suite for the VS-mode AI (candy-tetris-001).
  *
  * Every pin here asserts a concrete decision outcome — a completed line,
  * a flat landing, a strictly-better candidate score — never a return

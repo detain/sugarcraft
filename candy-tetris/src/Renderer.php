@@ -9,7 +9,6 @@ use SugarCraft\CellBuffer\Buffer;
 use SugarCraft\CellBuffer\Cell;
 use SugarCraft\CellBuffer\Style;
 use SugarCraft\Core\Util\ColorProfile;
-use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Layout;
 use SugarCraft\Style\Style as SugarStyle;
@@ -39,7 +38,7 @@ use SugarCraft\Style\Style as SugarStyle;
  * affordance that's been in every Tetris since the late '90s.
  *
  * Rendering uses a {@see Buffer} for the playfield interior:
- * each cell carries a per-tetromino style (background colour) for
+ * each cell carries a per-tetromino style (background color) for
  * crisp Buffer-backed ANSI output. The sidebar is built from
  * sugar-style cards stacked with Layout::joinVertical(), then
  * composited beside the framed playfield with Layout::joinHorizontal().
@@ -97,11 +96,11 @@ final class Renderer
             );
         }
 
-        // MA-12 colour posture: Ascii (NO_COLOR / CLICOLOR=0 / plain ANSI)
-        // gets a zero-SGR frame where SHAPE carries every fact colour used
+        // MA-12 color posture: Ascii (NO_COLOR / CLICOLOR=0 / plain ANSI)
+        // gets a zero-SGR frame where SHAPE carries every fact color used
         // to carry alone — the old colored-space previews rendered as blank
-        // nothing without colour. Null (profile not yet reported) renders
-        // the full-colour path, byte-identical to the frozen pins.
+        // nothing without color. Null (profile not yet reported) renders
+        // the full-color path, byte-identical to the frozen pins.
         $plain = $game->colorProfile === ColorProfile::Ascii;
 
         $playfield = self::renderBoard($game, $plain);
@@ -177,7 +176,7 @@ final class Renderer
      */
     /**
      * The pending slot (candy-tetris-025/-092) appended under whatever
-     * banner the posture already paints; the banner machinery centres the
+     * banner the posture already paints; the banner machinery centers the
      * combined band on the visible board, so the row-count contract holds.
      *
      * @param list<string> $lines
@@ -310,7 +309,7 @@ final class Renderer
                 $key = "$dx,$y";
                 $cellKind = $rows[$y][$dx] ?? null;
                 // '·' (matching the VS board's empty-cell vocabulary) keeps
-                // the playfield readable on terminals without colour.
+                // the playfield readable on terminals without color.
                 $rune = '·';
                 $style = null;
 
@@ -424,7 +423,7 @@ final class Renderer
                 // riding the LABEL row — an extra body line would resize the
                 // card mid-play (the very reflow m35 complains of), and the
                 // dim SGR alone was a visible no-op where style does not
-                // land. Colour posture keeps the dim over the whole card.
+                // land. Color posture keeps the dim over the whole card.
                 $hold = Lang::t('hold_label') . ' ' . Lang::t('hold_used') . "\n" . self::renderMini($game->hold, $plain);
                 if ($plain === false) {
                     $hold = SugarStyle::new()->dim(true)->render($hold);
@@ -488,7 +487,7 @@ final class Renderer
 
     private static function renderMini(Tetromino $kind, bool $plain = false): string
     {
-        // candy-tetris-009: the preview of a kind in a colour posture is a
+        // candy-tetris-009: the preview of a kind in a color posture is a
         // deterministic string — fourteen in all. Built once, reused every
         // frame; the sidebar asks for three-plus-one of them per render.
         $cacheKey = $kind->name . ($plain === true ? '/plain' : '/colour');
@@ -504,8 +503,8 @@ final class Renderer
         // (same path as renderBoard) instead of hand-rolled SGR strings.
         //
         // MA-12: the plain posture carries the shape in the GLYPH ('█')
-        // with no style — the colour posture's styled SPACE is invisible
-        // once colour is off, which is exactly how a no-colour preview used
+        // with no style — the color posture's styled SPACE is invisible
+        // once color is off, which is exactly how a no-color preview used
         // to read as an empty card.
         $buf = Buffer::new(8, 2);
         for ($y = 0; $y < 2; $y++) {
@@ -554,7 +553,7 @@ final class Renderer
     private static array $GHOST_STYLES = [];
 
     /**
-     * Style for a filled block cell using the tetromino's colour as background.
+     * Style for a filled block cell using the tetromino's color as background.
      */
     private static function blockStyle(Tetromino $kind): Style
     {

@@ -127,7 +127,7 @@ final class Game implements Model
         public readonly int          $frameRows = Renderer::NATURAL_ROWS,
         /**
          * Terminal capability reported by ColorProfileMsg (null until the
-         * Program answers — null renders the full-colour path, which is
+         * Program answers — null renders the full-color path, which is
          * what every pre-feature frame and golden was built on).
          */
         public readonly ?ColorProfile $colorProfile = null,
@@ -816,7 +816,7 @@ final class Game implements Model
     }
 
     /**
-     * A completely fresh run that honours the live session's invariants
+     * A completely fresh run that honors the live session's invariants
      * (candy-tetris-054/-083: shared by the over-screen restart and the
      * confirmed mid-run surrender, so the epoch guards can never be
      * carried by one path and forgotten by the other). The score does
@@ -837,7 +837,7 @@ final class Game implements Model
             // (monotonic, never reset): a superseded window's
             // in-flight LockDelayMsg can never collide with the
             // tag a window on the fresh board later arms
-            // (candy-tetris-065 — gravity got this defence in
+            // (candy-tetris-065 — gravity got this defense in
             // -003's lineage, the lock chain never did).
             'lockGeneration' => $this->lockGeneration,
             // The live terminal size survives the restart: the
@@ -1138,7 +1138,7 @@ final class Game implements Model
         }
         // Soft drop awards 1 point per cell and counts as a movement
         // input: it clears the rotation flag and re-arms the grounded
-        // window like any other successful move (SRS behaviour).
+        // window like any other successful move (SRS behavior).
         $moved = $this->mutate([
             'piece' => $next,
             'score' => $this->score->withDropPoints(1),
@@ -1398,7 +1398,7 @@ final class Game implements Model
             ]);
         } else {
             // Swap current piece with held piece. The held piece re-enters
-            // through the same centred spawn a fresh piece gets: carrying the
+            // through the same centered spawn a fresh piece gets: carrying the
             // replaced piece's column would drop a returned piece wherever the
             // piece it replaces had walked to, so a hold swap would land in a
             // different place depending on input history.

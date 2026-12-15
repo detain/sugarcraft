@@ -63,8 +63,8 @@ final class PieceTest extends TestCase
         $this->assertSame(1, $candidates[0]->rotation);
         $this->assertSame($kind, $candidates[0]->kind);
 
-        // JLSTZ/O have 5 kick offsets → 6 candidates; I has 5 offsets → 6 candidates
-        $expectedCount = $kind === Tetromino::I ? 6 : 6;
+        // One shared kick law: every family has 5 offsets → 6 candidates.
+        $expectedCount = 6;
         $this->assertCount($expectedCount, $candidates);
     }
 
@@ -82,7 +82,7 @@ final class PieceTest extends TestCase
         $this->assertSame(0, $candidates[0]->rotation);
         $this->assertSame($kind, $candidates[0]->kind);
 
-        $expectedCount = $kind === Tetromino::I ? 6 : 6;
+        $expectedCount = 6;
         $this->assertCount($expectedCount, $candidates);
     }
 
