@@ -23,6 +23,8 @@ Separately, it plays back `.ansi` ANSI-art documents — parse, catalog, and tim
 composer require sugarcraft/sugar-animation
 ```
 
+Used by: **candy-gifview** (viewer CLI), **candy-top** (logo `.ansi` playback through `AnsiArt`/`ArtLibrary`/`ArtLoop`), and **sugar-image** (bounded GIF ingress via `Decoder::decodeBytes`).
+
 Want a ready-made viewer command? **candy-gifview** is the CLI front end built on this library, shipped as its own package ([source](https://github.com/detain/sugarcraft/tree/master/candy-gifview)):
 
 ```bash
@@ -33,6 +35,24 @@ composer require sugarcraft/candy-gifview
 candy-gifview my-animation.gif         # solid preset (default)
 candy-gifview my-animation.gif density # ASCII luminance ramp
 ```
+
+## Playing a GIF
+
+The headline GIF→Player flow is a five-line core — decode the file to a cell grid, hand the frames to a `Player`, run it as a program:
+
+```php
+use SugarCraft\Animation\Decoder;
+use SugarCraft\Animation\Player;
+use SugarCraft\Core\Program;
+use SugarCraft\Core\ProgramOptions;
+
+$frames = Decoder::decode('my-animation.gif', cellsW: 60, cellsH: 18);
+$player = new Player($frames);
+
+(new Program($player, new ProgramOptions(useAltScreen: true)))->run();
+```
+
+This needs `ext-gd` and a terminal: without a controlling terminal (stdout not a TTY) a run like this is headless-only — it decodes but cannot play — exactly the disclosure `examples/play.php` prints in (it reports the frame count and exits instead of launching the UI). Size `cellsW`/`cellsH` to your surface: the grid is fixed at decode time, resizing clips, it never re-scales.
 
 ## Requirements
 
