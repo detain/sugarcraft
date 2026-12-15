@@ -126,6 +126,13 @@ inline — see the contract in *Data layout*):
 (`%` is escaped for cron; the day file is named with the machine's local
 calendar date, matching the store layout.)
 
+Once a door is wired, the read-side counterpart is
+`php examples/headless-report.php < /dev/null`: a worked terminal-free script
+run that seeds its own throwaway demo directory with two days of heartbeats,
+folds them with the same math the `summary` command uses, and prints the
+total plus the by-project and by-language breakdown (exit 0 — it never reads
+your real store).
+
 ## Keys (dashboard)
 
 | Key            | Action                       |
