@@ -98,8 +98,8 @@ The terminal contracts, each pinned by its own suite:
   restore a short frame; rows are what the notice waits for.
 - **The duel.** The VS board has one posture: 54x33, exact. There is no
   compact versus frame — the match strip, both boards and the banners all
-  need every row, so anything smaller answers the resize notice
-  (`tests/VsRendererTest.php`).
+  need every row: at or above 54x33 the match plays, below it the resize
+  notice paints (`tests/VsRendererTest.php`).
 - **No TTY, no game.** A launch with no terminal to play on — stdin or
   stdout a pipe or redirect, or `TERM=dumb` — is refused before anything
   paints: one plain line on stderr, zero escape bytes, exit code 1
