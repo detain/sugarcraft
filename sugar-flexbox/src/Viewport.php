@@ -670,12 +670,15 @@ final readonly class Viewport implements Model
     public function pageUp(): self   { return $this->mutate(['inner' => $this->inner->pageUp()]); }
     public function pageDown(): self { return $this->mutate(['inner' => $this->inner->pageDown()]); }
 
-    public function scrollLeft(int $n = 1): self
+    // Default 0 (not 1) so a bare call forwards the delegate's own sentinel and
+    // resolves to horizontalStep — a wrapper default of 1 silently defeated
+    // withHorizontalStep(), contradicting the README's scroll-verbs row.
+    public function scrollLeft(int $n = 0): self
     {
         return $this->mutate(['inner' => $this->inner->scrollLeft($n)]);
     }
 
-    public function scrollRight(int $n = 1): self
+    public function scrollRight(int $n = 0): self
     {
         return $this->mutate(['inner' => $this->inner->scrollRight($n)]);
     }

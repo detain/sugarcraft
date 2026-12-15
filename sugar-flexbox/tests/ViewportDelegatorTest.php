@@ -34,6 +34,20 @@ final class ViewportDelegatorTest extends TestCase
         $this->assertNotSame($vp, $vp2);
     }
 
+    public function testNoArgScrollVerbsAdvanceTheConfiguredHorizontalStep(): void
+    {
+        // The wrappers must forward the delegate's own 0-sentinel, never a hard 1:
+        // a bare scrollRight()/scrollLeft() shifts by horizontalStep (default 6),
+        // while an explicit positive argument still wins.
+        $wideContent = str_repeat("Very long line content here\n", 10);
+        $vp = Viewport::fromContent($wideContent, 20, 10);
+
+        $this->assertSame(6, $vp->scrollRight()->xOffset());
+        $this->assertSame(0, $vp->scrollRight()->scrollLeft()->xOffset());
+        $this->assertSame(2, $vp->withHorizontalStep(2)->scrollRight()->xOffset());
+        $this->assertSame(3, $vp->scrollRight(3)->xOffset());
+    }
+
     public function testAtLeftmostReturnsTrueAtZeroOffset(): void
     {
         $vp = Viewport::fromContent(\implode("\n", \range(1, 50)), 20, 10);
