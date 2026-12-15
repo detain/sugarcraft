@@ -29,7 +29,8 @@ The plain-text surfaces that exist on purpose:
 Play itself requires a terminal at the documented posture: the solo frame
 is 40 columns wide with an honest 40x24 floor (the sidebar reflows by
 budget; below the floor a resize notice paints and play freezes until the
-terminal is wide *enough rows* again — columns alone do not restore it).
+terminal is wide and tall enough again — and it is the *rows* that bind:
+the duel needs all 33 of them, so columns alone do not restore a frame).
 The duel is one posture only: 54x33, exact.
 
 ## Key vocabulary
