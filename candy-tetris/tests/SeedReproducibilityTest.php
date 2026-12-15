@@ -212,6 +212,44 @@ final class SeedReproducibilityTest extends TestCase
         self::assertStringNotContainsString('SEED', Game::start()->view());
     }
 
+    public function testTheSeedStampPrintsTheResolvedRingValue(): void
+    {
+        // candy-tetris-028: the bag folds its seed through the 31-bit ring
+        // (Bag::stream()'s `& 0x7FFFFFFF`) before the first draw, so
+        // aliased spellings replay byte-identically. A stamp echoing the
+        // pre-fold integer advertised a number whose replay it could not
+        // prove — what a run prints must be the number to retype.
+        $aliased = Game::start(seed: 2_147_483_649, reproducible: true)->view();
+        self::assertStringContainsString('SEED 1', $aliased);
+        self::assertStringNotContainsString('2147483649', $aliased, 'the pre-fold spelling must not survive into the stamp');
+        self::assertSame(
+            Game::start(seed: 1, reproducible: true)->view(),
+            $aliased,
+            'aliased seeds share the ring, the streams, and now the printed line',
+        );
+
+        // The finding's measured alias pairs: same ring value, same stamp.
+        self::assertSame('SEED 2147483647', self::seedStampOf(-1));
+        self::assertSame('SEED 2147483647', self::seedStampOf(2_147_483_647));
+        self::assertSame('SEED 0', self::seedStampOf(PHP_INT_MIN));
+        self::assertSame('SEED 0', self::seedStampOf(0));
+    }
+
+    /**
+     * The seed stamp as the player reads it — the one 'SEED <n>' line the
+     * reproducible frame carries.
+     */
+    private static function seedStampOf(int $seed): string
+    {
+        self::assertSame(
+            1,
+            preg_match('/SEED -?\d+/', Game::start(seed: $seed, reproducible: true)->view(), $match),
+            "seed {$seed} must stamp exactly one line",
+        );
+
+        return $match[0];
+    }
+
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------

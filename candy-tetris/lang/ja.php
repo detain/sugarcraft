@@ -82,6 +82,7 @@ return [
   (なし)     ワンプレーヤーを開始
   -v, --vs   コンピューター対戦
   -h, --help このヘルプを表示
+  --seed=N   シード N で同じ展開を再現
   --version  バージョンを表示
 ',
     // candy-tetris-006/-095 (ja): --help keys section header.

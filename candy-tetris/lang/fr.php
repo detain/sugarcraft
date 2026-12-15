@@ -76,7 +76,7 @@ quitter',
 
     // Launch screen
     'mode.unknown' => 'candy-tetris : mode inconnu "{flag}"',
-    'help_text'    => "candy-tetris - clone de Tetris\n\nUtilisation : candy-tetris [options]\n  (aucun)    Démarrer une partie solo\n  -v, --vs   Mode contre l'ordinateur\n  -h, --help Afficher cette aide\n  --version  Afficher la version\n",
+    'help_text'    => "candy-tetris - clone de Tetris\n\nUtilisation : candy-tetris [options]\n  (aucun)    Démarrer une partie solo\n  -v, --vs   Mode contre l'ordinateur\n  -h, --help Afficher cette aide\n  --seed=N   Rejouer la partie avec la graine N\n  --version  Afficher la version\n",
     // candy-tetris-006/-095 (fr): --help keys section header.
     'help.keys' => 'touches :',
     // candy-tetris-006/-095 (fr): the press that closes the key reference.

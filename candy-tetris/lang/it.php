@@ -82,6 +82,7 @@ Uso: candy-tetris [opzioni]
   (vuoto)    Avvia gioco singolo
   -v, --vs   Modalità contro il computer
   -h, --help Mostra questo aiuto
+  --seed=N   Partita ripetibile con il seme N
   --version  Stampa la versione
 ',
     // candy-tetris-006/-095 (it): --help keys section header.

@@ -82,6 +82,7 @@ Aufruf: candy-tetris [Optionen]
   (ohne)     Einzelspieler starten
   -v, --vs   Gegen den Computer
   -h, --help Diese Hilfe anzeigen
+  --seed=N   Nachspielbarer Durchlauf mit Seed N
   --version  Version ausgeben
 ',
     // candy-tetris-006/-095 (de): --help keys section header.

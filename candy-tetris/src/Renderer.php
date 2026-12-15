@@ -396,10 +396,15 @@ final class Renderer
         // and golden stays byte-identical. 'SEED <n>' is developer-facing
         // replay data (a number to retype), kept raw English on purpose:
         // translating the token would make it unsearchable in help text.
+        // candy-tetris-028: the stamp names the RESOLVED 31-bit ring value
+        // — the seed the bag actually runs on (Bag::stream() folds its
+        // input through the same mask) — so spellings that replay
+        // byte-identically (1 and 2147483649; -1 and 2147483647) also
+        // print identically: what a run shows is always the number to retype.
         // Under the candy-tetris-004 budget this is the LAST casualty (it
         // is dropped only at the MIN_ROWS floor), so the stamp is built
         // apart from the card body to keep that rung addressable.
-        $seedStamp = $game->reproducible === true ? "\nSEED " . $game->seed : '';
+        $seedStamp = $game->reproducible === true ? "\nSEED " . ($game->seed & Game::SEED_MASK) : '';
         // candy-tetris-006: the compact key line — one row, naming the
         // live 'help' binding — replaces the full card wherever the budget
         // has to drop it, so a floor-sized terminal always shows at least

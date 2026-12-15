@@ -80,9 +80,11 @@ use SugarCraft\Tetris\VsGame;
     exit(1);
 })();
 
-// UI language from $LANG / $LC_ALL. Fifteen non-en catalogues ship, so
-// this is load-bearing today; the 'en' values stay byte-identical to the
-// literals the first i18n pass replaced.
+// UI language from the environment: T::detect() reads LC_ALL first, then
+// LC_MESSAGES, then LANG — the first value that is neither empty nor C /
+// POSIX wins, and 'en' is the last-resort fallback. Fifteen non-en
+// catalogues ship, so this is load-bearing today; the 'en' values stay
+// byte-identical to the literals the first i18n pass replaced.
 \SugarCraft\Core\I18n\T::setLocale(\SugarCraft\Core\I18n\T::detect());
 
 // The version line answers before the argv contract: `--version` is not a

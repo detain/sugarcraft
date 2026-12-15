@@ -82,6 +82,7 @@ return [
   (无参数)   开始单人游戏
   -v, --vs   电脑对战模式
   -h, --help 显示此帮助
+  --seed=N   使用种子 N 重放本局
   --version  显示版本
 ',
     // candy-tetris-006/-095 (zh-cn): --help keys section header.

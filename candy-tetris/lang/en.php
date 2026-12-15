@@ -92,6 +92,7 @@ return [
         . "  (no args)    Start single player game\n"
         . "  -v, --vs     Start VS Computer mode\n"
         . "  -h, --help   Show this help\n"
+        . "  --seed=N     Make the run replayable with seed N\n"
         . "  --version    Print the version\n",
     // candy-tetris-006/-095 (en): --help keys section header.
     'help.keys' => 'keys:',

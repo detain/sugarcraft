@@ -82,6 +82,7 @@ Použití: candy-tetris [volby]
   (bez)      Spustí hru jednoho hráče
   -v, --vs   Režim proti počítači
   -h, --help Zobrazí tuto nápovědu
+  --seed=N   Opakovatelná hra se seedem N
   --version  Vytiskne verzi
 ',
     // candy-tetris-006/-095 (cs): --help keys section header.

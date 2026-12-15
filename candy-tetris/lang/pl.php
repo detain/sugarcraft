@@ -82,6 +82,7 @@ Użycie: candy-tetris [opcje]
   (bez arg.) Gra pojedyncza
   -v, --vs   Tryb przeciw komputerowi
   -h, --help Pokaż tę pomoc
+  --seed=N   Powtarzalna rozgrywka z ziarnem N
   --version  Wypisz wersję
 ',
     // candy-tetris-006/-095 (pl): --help keys section header.

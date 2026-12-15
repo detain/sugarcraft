@@ -82,6 +82,7 @@ return [
   (없음)     1인 게임 시작
   -v, --vs   컴퓨터 대전 모드
   -h, --help 이 도움말 표시
+  --seed=N   시드 N으로 같은 진행을 재현
   --version  버전 출력
 ',
     // candy-tetris-006/-095 (ko): --help keys section header.

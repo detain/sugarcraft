@@ -317,10 +317,13 @@ window's re-arm rule, not the cap, is what a normal player ever meets.
 `--seed=N` makes the whole run replayable: every RNG stream the game owns —
 the bag permutation and the garbage hole positions — derives from the seed,
 so the same seed with the same inputs produces the same pieces and the same
-holes (grammar: a single `--seed=` token, negative numbers included). The
-score card then carries a `SEED n` stamp (developer replay data, English on
-purpose so it stays searchable). A plain launch captures fresh entropy
-instead and stamps nothing. See `tests/SeedReproducibilityTest.php`.
+holes (grammar: a single `--seed=` token, negative numbers included). Seeds
+fold through a 31-bit ring before the first draw, so aliased spellings such
+as `1` and `2147483649` replay identically. The score card then carries a
+`SEED n` stamp naming that resolved ring value — what the run prints is
+always the number to retype (developer replay data, English on purpose so
+it stays searchable). A plain launch captures fresh entropy instead and
+stamps nothing. See `tests/SeedReproducibilityTest.php`.
 
 ## Scoring
 

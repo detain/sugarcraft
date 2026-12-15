@@ -153,7 +153,7 @@ final class LocaleParityTest extends TestCase
     {
         $locale = require $path;
         $help = (string) $locale['help_text'];
-        foreach (['candy-tetris', '-v', '--vs', '-h', '--help', '--version'] as $flag) {
+        foreach (['candy-tetris', '-v', '--vs', '-h', '--help', '--version', '--seed='] as $flag) {
             $this->assertStringContainsString($flag, $help, "locale '$code' usage screen must name '$flag'");
         }
     }

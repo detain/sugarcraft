@@ -82,6 +82,7 @@ Gebruik: candy-tetris [opties]
   (geen)     Eenpersoonsspel starten
   -v, --vs   Modus tegen de computer
   -h, --help Toon deze hulp
+  --seed=N   Herhaalbare partij met seed N
   --version  Toon de versie
 ',
     // candy-tetris-006/-095 (nl): --help keys section header.

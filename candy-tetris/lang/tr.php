@@ -82,6 +82,7 @@ Kullanım: candy-tetris [seçenekler]
   (yok)      Tek kişilik oyun
   -v, --vs   Bilgisayara karşı mod
   -h, --help Bu yardımı göster
+  --seed=N   Tohum N ile yeniden oynanabilir
   --version  Sürümü yazdır
 ',
     // candy-tetris-006/-095 (tr): --help keys section header.

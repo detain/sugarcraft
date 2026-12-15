@@ -82,6 +82,7 @@ Uso: candy-tetris [opciones]
   (sin args) Iniciar un jugador
   -v, --vs   Modo contra el ordenador
   -h, --help Mostrar esta ayuda
+  --seed=N   Fijar la semilla de una partida repetible
   --version  Imprimir la versión
 ',
     // candy-tetris-006/-095 (es): --help keys section header.
