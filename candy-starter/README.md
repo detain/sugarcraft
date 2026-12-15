@@ -51,7 +51,7 @@ my-app/
 
 `bin/start` is a handful of meaningful lines: load the autoloader, build your `Model`, wrap it — `new Program(new Counter())` — and call `run()` on the instance. The Program harness owns the event loop, render tick, signal installation, raw-mode setup, and alt-screen lifecycle; you only write Models.
 
-The exit tail then checks `stopSignal()`: a signal-stopped run exits `128+N` (130 after SIGINT, 143 after `kill`) while cooperative quits keep their `0` — Ctrl+C included: on a raw-mode tty the keypress reaches `update()` as a `KeyMsg` and the demo exits through `Cmd::quit()`, so 130 is the OS-delivered-signal path only (`kill -INT`, or a terminal whose raw-mode setup never landed).
+The exit tail then checks `stopSignal()`: a signal-stopped run exits `128+N` (130 after SIGINT, 143 after `kill`) while cooperative quits keep their `0` — Ctrl+C included: on a raw-mode tty the keypress reaches `update()` as a `KeyMsg` and the demo exits through `Cmd::quit()`, so 130 is the OS-delivered-signal path only (`kill -INT`, or a terminal whose raw-mode setup never landed). That tail presumes `ext-pcntl`: without it `sugar-core` installs no POSIX handlers, so a signal takes its default disposition and kills the process mid-run — the tail never executes and `stopSignal()` never answers, leaving only the cooperative `0` reachable (on Windows, where pcntl never exists, the console Ctrl handler stops the program through that same cooperative path).
 
 Inside the monorepo the same script runs as `cd candy-starter && bin/start` once the package-local vendor exists (per-lib `composer install`, or `php ../scripts/refresh-deps.php --mode=linked` from inside the package — equivalently `php scripts/refresh-deps.php --mode=linked` from the repo root).
 
