@@ -901,6 +901,59 @@ final class CliTest extends TestCase
     }
 
     /**
+     * The byte-guard ceiling is a documented promise: the README "Limits"
+     * section quotes `Cli::MAX_INPUT_BYTES` as 64 MiB. Pin the value and the
+     * quote together so either side drifting alone goes red here — change
+     * both, or neither.
+     */
+    public function testTheInputByteCeilingIsTheDocumentedConstant(): void
+    {
+        $this->assertSame(
+            64 * 1024 * 1024,
+            Cli::MAX_INPUT_BYTES,
+            'The README "Limits" quotes 64 MiB for this constant — change both, or neither.'
+        );
+        $readme = (string) file_get_contents(__DIR__ . '/../README.md');
+        $this->assertStringContainsString('(`Cli::MAX_INPUT_BYTES`, 64 MiB)', $readme);
+    }
+
+    /**
+     * The resident-cell ceiling is likewise a documented promise: the README
+     * "Limits" section names `Cli::MAX_RESIDENT_CELLS` and quotes "6 million
+     * frame cells" (the two wrap across lines in the sentence, so pin them as
+     * separate fragments). Change both, or neither.
+     */
+    public function testTheResidentCellCeilingIsTheDocumentedConstant(): void
+    {
+        $this->assertSame(
+            6_000_000,
+            Cli::MAX_RESIDENT_CELLS,
+            'The README "Limits" quotes 6 million frame cells for this constant — change both, or neither.'
+        );
+        $readme = (string) file_get_contents(__DIR__ . '/../README.md');
+        $this->assertStringContainsString('(`Cli::MAX_RESIDENT_CELLS`', $readme);
+        $this->assertStringContainsString('6 million frame cells', $readme);
+    }
+
+    /**
+     * The inner total-cell gate belongs to sugar-animation: the README quotes
+     * the symbol and relays its refusal wording honestly, but this repository
+     * must not own the value. Pin the DOCUMENTED status — the constant still
+     * exists upstream and the README still names it — and nothing more. The
+     * value assertions live in the animation library's own suite, so a
+     * re-value there only surfaces here if the README quote is left stale.
+     */
+    public function testTheEngineTotalCellGateIsDocumentedNotRepinned(): void
+    {
+        $this->assertTrue(
+            (new \ReflectionClass(Decoder::class))->hasConstant('MAX_TOTAL_CELLS'),
+            'sugar-animation must keep shipping the total-cell gate the README quotes.'
+        );
+        $readme = (string) file_get_contents(__DIR__ . '/../README.md');
+        $this->assertStringContainsString('(`Decoder::MAX_TOTAL_CELLS`)', $readme);
+    }
+
+    /**
      * collectFrames() drains lazily and refuses one frame past the cap, so
      * an over-cap file never buffers its full stream. Driven directly with
      * generators: the cap logic is value-generic, only the walk matters.
