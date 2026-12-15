@@ -209,8 +209,13 @@ final class ManagerWatchTest extends TestCase
         // The flag must be consumed AND dropped from the positional scan
         // (same shape as --print-cd), or `candy-files --watch /tmp` would
         // refuse a path named '--watch'.
-        self::assertStringContainsString("in_array('--watch', \$flags, true)", $bin);
-        self::assertStringContainsString("\$arg !== '--print-cd' && \$arg !== '--watch'", $bin);
+        // candy-files-007: the consumption/drop spelling moved to the
+        // root-matched $flagPresent/$flagRoot pair — `--watch=1` must answer
+        // to --watch and never re-enter the scan as a path. Same law, new
+        // canonical text; strict-equality pins here would legitimize the
+        // wrong-noun class the 007 sweep refuses.
+        self::assertStringContainsString("\$flagPresent('--watch')", $bin);
+        self::assertStringContainsString("!in_array(\$flagRoot(\$arg), ['--print-cd', '--watch'], true)", $bin);
         $langDir = __DIR__ . '/../lang';
         $checked = 0;
         foreach (scandir($langDir) ?: [] as $file) {

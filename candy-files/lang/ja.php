@@ -120,6 +120,8 @@ return [
     'cli.reason_unreadable' => 'を読み取れません',
     'cli.need_tty' => 'このプログラムは対話型端末を必要とします (stdout が TTY ではありません)。--version と --help はパイプでも動作します',
     'cli.printcd_need_tty' => '--print-cd は stdout がディレクトリを出力するため制御端末 (/dev/tty) を必要とします。対話型シェルで実行してください',
+    'cli.unknown_flag' => '不明なフラグ {flag} です。使用できるフラグは --print-cd、--watch、--version、--help です',
+    'cli.extras_ignored' => '{count} 個の余分なパスを無視します。最初に無視されたもの: {first}',
     'status.deleted_trash_hint' => 'セッショントラッシュに移動 — 終了すると完全削除されます (それまでは u で復元)',
     'info.title' => 'ファイル情報',
     'info.path' => 'パス',

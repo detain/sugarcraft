@@ -120,6 +120,8 @@ Gebruik:
     'cli.reason_unreadable' => 'is niet leesbaar',
     'cli.need_tty' => 'dit programma heeft een interactieve terminal nodig (stdout is geen TTY); --version en --help werken via een pipe',
     'cli.printcd_need_tty' => '--print-cd heeft een controlerende terminal (/dev/tty) nodig terwijl stdout de directory doorgeeft; voer het uit vanuit een interactieve shell',
+    'cli.unknown_flag' => 'onbekende vlag {flag}; de geaccepteerde vlaggen zijn --print-cd, --watch, --version, --help',
+    'cli.extras_ignored' => '{count} extra pad(en) worden genegeerd; eerst genegeerd: {first}',
     'status.deleted_trash_hint' => 'verplaatst naar de sessie-prullenmand — definitief verwijderd zodra u stopt (u herstelt tot dan)',
     'info.title' => 'Bestandsinformatie',
     'info.path' => 'Pad',

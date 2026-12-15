@@ -120,6 +120,8 @@ Uso:
     'cli.reason_unreadable' => 'non è leggibile',
     'cli.need_tty' => 'questo programma richiede un terminale interattivo (stdout non è un TTY); --version e --help funzionano tramite pipe',
     'cli.printcd_need_tty' => '--print-cd richiede un terminale di controllo (/dev/tty) mentre stdout trasporta la directory; eseguilo da una shell interattiva',
+    'cli.unknown_flag' => 'flag sconosciuto {flag}; i flag accettati sono --print-cd, --watch, --version, --help',
+    'cli.extras_ignored' => 'ignorati {count} percorso/i extra; primo ignorato: {first}',
     'status.deleted_trash_hint' => 'spostato nel cestino della sessione — eliminato per sempre alla chiusura (u ripristina fino a quel momento)',
     'info.title' => 'Informazioni sul file',
     'info.path' => 'Percorso',

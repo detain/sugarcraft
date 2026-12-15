@@ -120,6 +120,8 @@ return [
     'cli.reason_unreadable' => 'غير قابل للقراءة',
     'cli.need_tty' => 'هذا البرنامج يحتاج إلى طرفية تفاعلية (stdout ليست TTY)؛ يعمل --version و--help عبر pipe',
     'cli.printcd_need_tty' => 'يحتاج --print-cd إلى طرفية تحكم (/dev/tty) بينما تُخرج stdout الدليل؛ شغّله من shell تفاعلي',
+    'cli.unknown_flag' => 'علم غير معروف {flag}؛ الأعلام المقبولة هي --print-cd و--watch و--version و--help',
+    'cli.extras_ignored' => 'جارٍ تجاهل {count} مسار إضافي؛ أول مسار تم تجاهله: {first}',
     'status.deleted_trash_hint' => 'إلى سلة المهملات لهذه الجلسة — تُحذف نهائيًا عند الخروج (u يسترجع حتى ذلك الحين)',
     'info.title' => 'معلومات الملف',
     'info.path' => 'المسار',

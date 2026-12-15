@@ -54,21 +54,57 @@ T::setLocale(T::detect());
 // bug report runs these first, possibly from a directory that is not meant
 // to be opened at all.
 $flags = array_slice($argv ?? [], 1);
+// candy-files-007: the four long flags carry no values, but a `--flag=value`
+// slip used to sail past recognition and land in the positional scan below
+// — `--watch=1` became a directory path refused under the wrong noun. A
+// token answers to its flag when the root (everything before any '=')
+// equals the flag name; the `=x` tail is tolerated.
+$flagRoot = static fn (string $arg): string => str_contains($arg, '=') ? substr($arg, 0, strpos($arg, '=')) : $arg;
+$flagPresent = static fn (string $name): bool => in_array($name, array_map($flagRoot, $flags), true);
 // CF-34 (closes 047): the cd-on-quit handshake reserves stdout for the
 // final working directory, so the interface itself must ride /dev/tty
 // (ProgramOptions openTty). Absent a controlling terminal that split is
 // impossible — the refusal below keeps the CF-19 soup guarantee intact.
-$printCd = in_array('--print-cd', $flags, true);
+$printCd = $flagPresent('--print-cd');
 // P4-7 (G11 residual): opt-in directory watch — OFF is the shipped
 // default, so the fixed `r`-refresh path stays byte-identical.
-$watch = in_array('--watch', $flags, true);
-if (in_array('--version', $flags, true)) {
+$watch = $flagPresent('--watch');
+if ($flagPresent('--version')) {
     fwrite(STDOUT, Version::line());
     exit(0);
 }
-if (in_array('--help', $flags, true) || in_array('-h', $flags, true)) {
+if ($flagPresent('--help') || in_array('-h', $flags, true)) {
     fwrite(STDOUT, Lang::t('cli.usage') . "\n");
     exit(0);
+}
+
+// candy-files-007: a `--anything` token that is not one of the four known
+// flags is refused by its own name here — a decade-old shape answered
+// 'left directory does not exist: --bogus', naming the wrong noun for the
+// mistake made. The sweep sits above the TTY gate so a headless launch
+// still hears the true refusal. Only the '--' family is swept: '-h' is a
+// flag, but a lone '-x' is ambiguous enough to stay a path candidate.
+foreach ($flags as $arg) {
+    if (str_starts_with($arg, '--') && !in_array($flagRoot($arg), ['--print-cd', '--watch', '--version', '--help'], true)) {
+        fwrite(STDERR, 'candy-files: ' . Lang::t('cli.unknown_flag', ['flag' => $arg]) . "\n");
+        exit(1);
+    }
+}
+
+// The --print-cd handshake flag is consumed above; drop it from the
+// positional scan so `candy-files --print-cd /tmp` opens /tmp rather than
+// refusing a path named '--print-cd' (same flag-before-scan design the
+// --version/--help paragraph documents). --watch is consumed the same way
+// for the same reason — root-matched, so the value-shaped slips answered
+// above never re-enter the scan as paths either. Computed before the TTY
+// gate so the extras warning below is headless-observable too.
+$positional = array_values(array_filter($flags, static fn (string $arg): bool => !in_array($flagRoot($arg), ['--print-cd', '--watch'], true)));
+// candy-files-007: two panes are the whole interface, so a third and every
+// later positional used to be silently dropped. Name the count and the
+// first discarded token once, then launch on the first two as before —
+// warn and proceed; refusing a bad path remains the directory probe's job.
+if (count($positional) > 2) {
+    fwrite(STDERR, 'candy-files: ' . Lang::t('cli.extras_ignored', ['count' => (string) (count($positional) - 2), 'first' => $positional[2]]) . "\n");
 }
 
 // Refuse at the door (CF-19, closes audit 027): the UI is a full-screen
@@ -106,12 +142,6 @@ $cwd = getcwd() ?: '/';
 // pane at the drive root on Windows shells without MSYS — the cascade lives in
 // Support\Home where the unit can pin it.
 $home = Home::resolve();
-// The --print-cd handshake flag is consumed above; drop it from the
-// positional scan so `candy-files --print-cd /tmp` opens /tmp rather than
-// refusing a path named '--print-cd' (same flag-before-scan design the
-// --version/--help paragraph documents). --watch is consumed the same
-// way for the same reason.
-$positional = array_values(array_filter($flags, static fn (string $arg): bool => $arg !== '--print-cd' && $arg !== '--watch'));
 $leftCwd  = $positional[0] ?? $cwd;
 $rightCwd = $positional[1] ?? $home;
 

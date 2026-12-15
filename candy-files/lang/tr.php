@@ -120,6 +120,8 @@ Kullanım:
     'cli.reason_unreadable' => 'okunamıyor',
     'cli.need_tty' => 'bu program etkileşimli bir uçbirim gerektirir (stdout bir TTY değil); --version ve --help boru hattıyla da çalışır',
     'cli.printcd_need_tty' => '--print-cd, stdout dizini taşırken bir denetim uçbirimi (/dev/tty) gerektirir; etkileşimli bir kabukta çalıştırın',
+    'cli.unknown_flag' => 'bilinmeyen bayrak {flag}; kabul edilen bayraklar --print-cd, --watch, --version, --help',
+    'cli.extras_ignored' => '{count} fazladan yol yok sayılıyor; ilk yok sayılan: {first}',
     'status.deleted_trash_hint' => 'oturum çöpüne taşındı — çıkıldığında kalıcı olarak silinir (o zamana kadar u ile geri alınır)',
     'info.title' => 'Dosya bilgisi',
     'info.path' => 'Yol',

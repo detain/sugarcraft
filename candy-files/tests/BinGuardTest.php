@@ -157,6 +157,87 @@ final class BinGuardTest extends TestCase
     }
 
     /**
+     * candy-files-007: value-shaped flags. None of the long flags carries a
+     * value, so a `--flag=value` slip is the user's — but it must not be
+     * answered with the wrong noun: `--print-cd=x` is still the print-cd
+     * handshake, and a session-less launch is refused by the handshake's
+     * own sentence, never as a directory named '--print-cd=x'. Reverting
+     * the root-matched recognition to strict equality reddens this arm
+     * (the generic door guard never says 'controlling terminal').
+     */
+    public function testAValueShapedFlagStillAnswersToItsFlag(): void
+    {
+        if (PHP_OS_FAMILY !== 'Linux' || !is_executable('/usr/bin/setsid')) {
+            self::markTestSkipped('the session-less launch probe needs Linux setsid');
+        }
+
+        $bin = realpath(__DIR__ . '/../bin/candy-files');
+        self::assertIsString($bin);
+        $spec = [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+        $proc = proc_open(['/usr/bin/setsid', PHP_BINARY, $bin, '--print-cd=x'], $spec, $pipes, sys_get_temp_dir());
+        self::assertIsResource($proc);
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('controlling terminal', $err);
+        self::assertStringNotContainsString('does not exist', $err);
+        self::assertSame('', $out, 'no path line may escape a refused launch');
+    }
+
+    /**
+     * candy-files-007: an unknown flag names itself. The old shape filtered
+     * exact strings only, so '--bogus' fell through to the directory probe
+     * and answered 'left directory does not exist: --bogus' — the wrong
+     * noun for the wrong input. The sweep sits above the TTY gate, so even
+     * a headless probe hears the honest refusal. Deleting the sweep
+     * reddens the naming leg (the door-guard sentence has no '--bogus').
+     */
+    public function testAnUnknownFlagIsRefusedByItsOwnName(): void
+    {
+        [$exit, $out, $err] = self::spawn(['--bogus']);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('--bogus', $err, 'the refusal must name the actual token');
+        self::assertStringNotContainsString('does not exist', $err, 'a flag is not a directory');
+        self::assertSame('', $out);
+    }
+
+    /**
+     * candy-files-007: the new refusal rides the catalogue like the STEP-05
+     * pair — a German terminal is refused in German.
+     */
+    public function testTheUnknownFlagRefusalIsLocalized(): void
+    {
+        [$exit, $out, $err] = self::spawn(['--bogus'], ['LC_ALL' => '', 'LC_MESSAGES' => '', 'LANG' => 'de_DE.UTF-8']);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('unbekannter Schalter --bogus', $err);
+        self::assertStringNotContainsString('unknown flag --bogus', $err);
+        self::assertSame('', $out);
+    }
+
+    /**
+     * candy-files-007: two positionals fill two panes; everything past
+     * them used to vanish without a word. One warning names the count and
+     * the first discarded token, then the launch proceeds — headless, the
+     * door guard still refuses, so the observable is the added stderr
+     * line. Deleting the extras block reddens the naming leg.
+     */
+    public function testAThirdPositionalIsNamedThenIgnored(): void
+    {
+        [$exit, $out, $err] = self::spawn(['/tmp', '/tmp', '/definitely/not/here-candy-files-extra']);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('/definitely/not/here-candy-files-extra', $err, 'the first ignored extra must be named');
+        self::assertStringNotContainsString('does not exist', $err);
+        self::assertSame('', $out);
+    }
+
+    /**
      * @param list<string> $args
      * @param list<string> $extraEnv appended to the inherited environment
      * @return array{0:int, 1:string, 2:string} exit, stdout, stderr
