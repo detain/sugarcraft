@@ -46,11 +46,11 @@ candy-codeshot - 将代码或终端输出渲染为 SVG 或 PNG 截图
   --no-shadow             禁用阴影
   --no-border             隐藏边框
   --line-numbers          显示行号
-  --border-radius <n>     圆角半径（默认：8）
+  --border-radius <n>     圆角半径（默认：8；仅限 SVG）
   --window-style <style>  窗口样式：macos, windows-terminal, iterm, hyper, none（默认：macos）
   --ligatures             启用连字（font-variant-ligatures: normal；仅限 SVG）
   --font <path>           要嵌入 SVG 的 TTF/OTF/WOFF/WOFF2 字体文件路径（仅限 SVG）
-  --unsafe-paths          允许输入/--font/--output 路径位于当前目录之外
+  --unsafe-paths          允许输入/--font/--output/--theme 路径位于当前目录之外
   --highlight <start:end[:color]>
                           以可选颜色高亮行 start:end（默认颜色：主题高亮色；仅限 SVG）
   --format <svg|png>      输出格式（默认：svg；png 需要 ext-gd）
@@ -60,7 +60,7 @@ candy-codeshot - 将代码或终端输出渲染为 SVG 或 PNG 截图
   -v, --version           打印版本并退出
 
 注意:
-  除非提供 --unsafe-paths，输入和输出路径必须保持在当前工作目录内。
+  除非提供 --unsafe-paths，输入、--font、--output 和 --theme 路径必须保持在当前工作目录内。
   PNG 输出会忽略上述仅限 SVG 的选项，并在 stderr 上逐一宣布被丢弃的选项。
   当 stdout 是终端时，缺少 --output 文件的 PNG 输出会被拒绝；
   交互式读取 stdin 会打印提示并等待 Ctrl-D。
@@ -70,7 +70,7 @@ candy-codeshot - 将代码或终端输出渲染为 SVG 或 PNG 截图
 退出码:
   0  成功
   1  I/O 失败 (不可读输入、不可写输出、缺少 autoload)
-  2  用法或输入错误 (无效参数、缺少值、无效数字、未知主题/格式/样式、被拒路径或字体、被拒高亮、目录输入、缺少 ext-gd、拒绝 PNG 输出到终端、渲染中途拒绝)
+  2  用法或输入错误 (无效参数、缺少值、无效数字、未知主题/格式/样式、被拒路径或字体、被拒高亮、目录输入、输入超出大小上限、缺少 ext-gd、拒绝 PNG 输出到终端、渲染中途拒绝)
 
 示例:
   cat script.php | candy-codeshot --theme dracula

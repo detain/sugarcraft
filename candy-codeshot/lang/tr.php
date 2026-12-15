@@ -46,11 +46,11 @@ Seçenekler:
   --no-shadow             Gölgeyi kapat
   --no-border             Çerçeveyi gizle
   --line-numbers          Satır numaralarını göster
-  --border-radius <n>     Köşe yarıçapı (varsayılan: 8)
+  --border-radius <n>     Köşe yarıçapı (varsayılan: 8; yalnız SVG)
   --window-style <tarz>   Pencere tarzı: macos, windows-terminal, iterm, hyper, none (varsayılan: macos)
   --ligatures             Ligatürleri aç (font-variant-ligatures: normal; yalnız SVG)
   --font <yol>            SVG'ye yerleştirilecek TTF/OTF/WOFF/WOFF2 yazı tipi dosyası yolu (yalnız SVG)
-  --unsafe-paths          girdi/--font/--output yollarının CWD dışına çıkmasına izin ver
+  --unsafe-paths          girdi/--font/--output/--theme yollarının CWD dışına çıkmasına izin ver
   --highlight <baş:bitiş[:renk]>
                           baş:bitiş satırlarını isteğe bağlı renkle vurgula (varsayılan renk: temanın vurgu rengi; yalnız SVG)
   --format <svg|png>      Çıkış biçemi (varsayılan: svg; png, ext-gd gerektirir)
@@ -60,8 +60,8 @@ Seçenekler:
   -v, --version           Sürümü yaz ve çık
 
 Notlar:
-  Girdi ve çıktı yolları --unsafe-paths verilmedikçe geçerli çalışma dizininin
-  içinde kalmalıdır. PNG çıktısı yukarıdaki yalnız-SVG seçenekleri yoksayar ve
+  Girdi, --font, --output ve --theme yolları --unsafe-paths verilmedikçe
+  geçerli çalışma dizininin içinde kalmalıdır. PNG çıktısı yukarıdaki yalnız-SVG seçenekleri yoksayar ve
   bıraktığı her birini stderr üzerinde duyurur. stdout bir terminalse
   --output dosyasız PNG reddedilir; etkileşimli stdin okuma bir uyarı
   yazdırır ve Ctrl-D bekler.
@@ -72,7 +72,7 @@ Notlar:
 Çıkış kodları:
   0  başarılı
   1  G/Ç hatası (okunamayan girdi, yazılamayan çıktı, eksik autoload)
-  2  kullanım veya girdi hatası (bilinmeyen bayrak, eksik değer, geçersiz sayı, bilinmeyen tema/biçim/stil, reddedilen yol veya yazı tipi, reddedilen vurgu, dizin girdisi, eksik ext-gd, terminale PNG reddi, oluşturulma sırasında red)
+  2  kullanım veya girdi hatası (bilinmeyen bayrak, eksik değer, geçersiz sayı, bilinmeyen tema/biçim/stil, reddedilen yol veya yazı tipi, reddedilen vurgu, dizin girdisi, aşırı büyük girdi, eksik ext-gd, terminale PNG reddi, oluşturulma sırasında red)
 
 Örnekler:
   cat script.php | candy-codeshot --theme dracula

@@ -46,11 +46,11 @@ Optionen:
   --no-shadow             Schlagschatten deaktivieren
   --no-border             Rahmen ausblenden
   --line-numbers          Zeilennummern im Gutter anzeigen
-  --border-radius <n>     Eckenradius (Standard: 8)
+  --border-radius <n>     Eckenradius (Standard: 8; nur SVG)
   --window-style <stil>   Fensterstil: macos, windows-terminal, iterm, hyper, none (Standard: macos)
   --ligatures             Ligaturen aktivieren (font-variant-ligatures: normal; nur SVG)
   --font <pfad>           Pfad zu einer TTF/OTF/WOFF/WOFF2-Schriftdatei zum Einbetten ins SVG (nur SVG)
-  --unsafe-paths          Eingabe-/--font-/--output-Pfade außerhalb des CWD erlauben
+  --unsafe-paths          Eingabe-/--font-/--output-/--theme-Pfade außerhalb des CWD erlauben
   --highlight <start:end[:farbe]>
                           Zeilen start:end mit optionaler Farbe hervorheben (Standardfarbe: die Highlight-Farbe des Themas; nur SVG)
   --format <svg|png>      Ausgabeformat (Standard: svg; png benötigt ext-gd)
@@ -60,7 +60,7 @@ Optionen:
   -v, --version           Version anzeigen und beenden
 
 Hinweise:
-  Eingabe- und Ausgabepfade müssen innerhalb des aktuellen Arbeitsverzeichnisses
+  Eingabe-, --font-, --output- und --theme-Pfade müssen innerhalb des aktuellen Arbeitsverzeichnisses
   bleiben, außer --unsafe-paths wird angegeben. PNG-Ausgabe ignoriert die genannten
   SVG-only-Optionen und meldet jede verworfene Option auf stderr. PNG ohne
   --output-Datei wird abgelehnt, wenn stdout ein Terminal ist; interaktives
@@ -73,7 +73,7 @@ Hinweise:
 Exit-Codes:
   0  Erfolg
   1  E/A-Fehler (unlesbare Eingabe, nicht schreibbare Ausgabe, fehlender Autoload)
-  2  Benutzungs- oder Eingabefehler (ungültiger Flag, fehlender Wert, ungültige Zahl, unbekanntes Thema/Format/Stil, abgelehnter Pfad oder Font, abgelehnte Hervorhebung, Verzeichnis als Eingabe, fehlende ext-gd, abgelehntes PNG-ins-Terminal, Ablehnung während des Renderns)
+  2  Benutzungs- oder Eingabefehler (ungültiger Flag, fehlender Wert, ungültige Zahl, unbekanntes Thema/Format/Stil, abgelehnter Pfad oder Font, abgelehnte Hervorhebung, Verzeichnis als Eingabe, verwerflich große Eingabe, fehlende ext-gd, abgelehntes PNG-ins-Terminal, Ablehnung während des Renderns)
 
 Beispiele:
   cat script.php | candy-codeshot --theme dracula

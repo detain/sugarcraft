@@ -46,11 +46,11 @@ candy-codeshot - コードやターミナル出力をSVGまたはPNGのスクリ
   --no-shadow             ドロップシャドウを無効化
   --no-border             枠線を非表示
   --line-numbers          行番号を表示
-  --border-radius <n>     角の半径（既定: 8）
+  --border-radius <n>     角の半径（既定: 8; SVGのみ）
   --window-style <style>  ウィンドウスタイル: macos, windows-terminal, iterm, hyper, none（既定: macos）
   --ligatures             リガチャを有効化（font-variant-ligatures: normal; SVGのみ）
   --font <path>           SVGに埋め込むTTF/OTF/WOFF/WOFF2フォントファイルのパス（SVGのみ）
-  --unsafe-paths          入力/--font/--outputパスのCWD外へのアクセスを許可
+  --unsafe-paths          入力/--font/--output/--themeパスのCWD外へのアクセスを許可
   --highlight <start:end[:color]>
                           指定行 start:end を任意の色でハイライト（既定色: テーマのハイライト色; SVGのみ）
   --format <svg|png>      出力形式（既定: svg; pngにはext-gdが必要）
@@ -60,7 +60,7 @@ candy-codeshot - コードやターミナル出力をSVGまたはPNGのスクリ
   -v, --version           バージョンを表示して終了
 
 注意:
-  入力・出力パスは --unsafe-paths を指定しない限り現在の作業ディレクトリ内に
+  入力・--font・--output・--themeパスは --unsafe-paths を指定しない限り現在の作業ディレクトリ内に
   限られます。PNG出力は上記のSVG専用オプションを無視し、破棄した各オプションを
   stderrに通知します。stdout が端末のとき --output ファイルなしの
   PNG 出力は拒否されます。標準入力を対話的に読む場合は通知を
@@ -72,7 +72,7 @@ candy-codeshot - コードやターミナル出力をSVGまたはPNGのスクリ
 終了コード:
   0  成功
   1  I/O 失敗 (入力読み込み不可、出力書き込み不可、autoload 欠落)
-  2  使い方のエラーまたは入力エラー (不正なフラグ、値の欠落、不正な数値、不明なテーマ/形式/スタイル、拒否されたパスまたはフォント、拒否されたハイライト、ディレクトリ入力、ext-gd の欠如、ターミナルへの PNG 出力拒否、描画中の拒否)
+  2  使い方のエラーまたは入力エラー (不正なフラグ、値の欠落、不正な数値、不明なテーマ/形式/スタイル、拒否されたパスまたはフォント、拒否されたハイライト、ディレクトリ入力、入力サイズ上限超過、ext-gd の欠如、ターミナルへの PNG 出力拒否、描画中の拒否)
 
 例:
   cat script.php | candy-codeshot --theme dracula

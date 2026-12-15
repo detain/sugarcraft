@@ -46,11 +46,11 @@ Options :
   --no-shadow             Désactiver l'ombre portée
   --no-border             Masquer la bordure
   --line-numbers          Afficher les numéros de ligne
-  --border-radius <n>     Rayon des coins (défaut : 8)
+  --border-radius <n>     Rayon des coins (défaut : 8 ; SVG uniquement)
   --window-style <style>  Style de fenêtre : macos, windows-terminal, iterm, hyper, none (défaut : macos)
   --ligatures             Activer les ligatures (font-variant-ligatures: normal ; SVG uniquement)
   --font <chemin>         Chemin d'un fichier de police TTF/OTF/WOFF/WOFF2 à intégrer dans le SVG (SVG uniquement)
-  --unsafe-paths          Autoriser les chemins entrée/--font/--output hors du répertoire courant
+  --unsafe-paths          Autoriser les chemins entrée/--font/--output/--theme hors du répertoire courant
   --highlight <debut:fin[:couleur]>
                           Surbrillance des lignes debut:fin avec couleur optionnelle (couleur par défaut : la couleur de surbrillance du thème ; SVG uniquement)
   --format <svg|png>      Format de sortie (défaut : svg ; png requiert ext-gd)
@@ -60,7 +60,7 @@ Options :
   -v, --version           Afficher la version et quitter
 
 Remarques :
-  Les chemins d'entrée et de sortie doivent rester dans le répertoire de travail
+  Les chemins d'entrée, de --font, de --output et de --theme doivent rester dans le répertoire de travail
   courant, sauf avec --unsafe-paths. La sortie PNG ignore les options SVG uniquement
   ci-dessus et annonce chaque option ignorée sur stderr. PNG sans fichier
   --output est refusé quand stdout est un terminal ; la lecture interactive
@@ -72,7 +72,7 @@ Remarques :
 Codes de sortie :
   0  succès
   1  échec d'E/S (entrée illisible, sortie non inscriptible, autoload manquant)
-  2  erreur d'utilisation ou d'entrée (option inconnue, valeur manquante, nombre invalide, thème/format/style inconnu, chemin ou police refusé, surlignage refusé, répertoire en entrée, ext-gd manquant, PNG vers terminal refusé, refus pendant le rendu)
+  2  erreur d'utilisation ou d'entrée (option inconnue, valeur manquante, nombre invalide, thème/format/style inconnu, chemin ou police refusé, surlignage refusé, répertoire en entrée, entrée trop volumineuse, ext-gd manquant, PNG vers terminal refusé, refus pendant le rendu)
 
 Exemples :
   cat script.php | candy-codeshot --theme dracula

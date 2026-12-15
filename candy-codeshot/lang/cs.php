@@ -46,11 +46,11 @@ Volby:
   --no-shadow             Vypnout stín
   --no-border             Skrýt rámeček
   --line-numbers          Zobrazit čísla řádků
-  --border-radius <n>     Poloměr rohů (výchozí: 8)
+  --border-radius <n>     Poloměr rohů (výchozí: 8; pouze SVG)
   --window-style <styl>   Styl okna: macos, windows-terminal, iterm, hyper, none (výchozí: macos)
   --ligatures             Povolit ligatury (font-variant-ligatures: normal; pouze SVG)
   --font <cesta>          Cesta ke souboru písma TTF/OTF/WOFF/WOFF2 pro vložení do SVG (pouze SVG)
-  --unsafe-paths          Povolit cesty vstupu/--font/--output mimo CWD
+  --unsafe-paths          Povolit cesty vstupu/--font/--output/--theme mimo CWD
   --highlight <start:konec[:barva]>
                           Zvýraznit řádky start:konec s volitelnou barvou (výchozí barva: zvýrazňovací barva tématu; pouze SVG)
   --format <svg|png>      Formát výstupu (výchozí: svg; png vyžaduje ext-gd)
@@ -60,7 +60,7 @@ Volby:
   -v, --version           Vypsat verzi a skončit
 
 Poznámky:
-  Cesty vstupu a výstupu musí zůstat uvnitř aktuálního pracovního adresáře,
+  Cesty vstupu, --font, --output a --theme musí zůstat uvnitř aktuálního pracovního adresáře,
   pokud není zadáno --unsafe-paths. Výstup PNG ignoruje výše uvedené pouze-SVG
   volby a každou vynechanou volbu oznámí na stderr. PNG bez souboru
   --output je odmítnuto, když je stdout terminál; interaktivní čtení ze
@@ -72,7 +72,7 @@ Poznámky:
 Návratové kódy:
   0  úspěch
   1  chyba I/O (nečitelný vstup, nezapisovatelný výstup, chybějící autoload)
-  2  chyba použití nebo vstupu (neznámý příznak, chybějící hodnota, neplatné číslo, neznámé téma/formát/styl, zamítnutá cesta nebo písmo, zamítnuté zvýraznění, adresář jako vstup, chybějící ext-gd, zamítnut výstup PNG do terminálu, zamítnutí při vykreslování)
+  2  chyba použití nebo vstupu (neznámý příznak, chybějící hodnota, neplatné číslo, neznámé téma/formát/styl, zamítnutá cesta nebo písmo, zamítnuté zvýraznění, adresář jako vstup, vstup nad limit, chybějící ext-gd, zamítnut výstup PNG do terminálu, zamítnutí při vykreslování)
 
 Příklady:
   cat script.php | candy-codeshot --theme dracula

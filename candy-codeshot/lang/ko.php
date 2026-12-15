@@ -46,11 +46,11 @@ candy-codeshot - 코드 또는 터미널 출력을 SVG 또는 PNG 스크린샷�
   --no-shadow             그림자 효과 비활성화
   --no-border             테두리 숨김
   --line-numbers          줄 번호 표시
-  --border-radius <n>     모서리 반지름 (기본: 8)
+  --border-radius <n>     모서리 반지름 (기본: 8; SVG 전용)
   --window-style <style>  창 스타일: macos, windows-terminal, iterm, hyper, none (기본: macos)
   --ligatures             합자(Ligature) 활성화 (font-variant-ligatures: normal; SVG 전용)
   --font <path>           SVG에 포함할 TTF/OTF/WOFF/WOFF2 글꼴 파일 경로 (SVG 전용)
-  --unsafe-paths          입력/--font/--output 경로의 CWD 외부 접근 허용
+  --unsafe-paths          입력/--font/--output/--theme 경로의 CWD 외부 접근 허용
   --highlight <start:end[:color]>
                           시작:끝 줄을 선택적 색으로 강조 (기본 색: 테마의 강조 색; SVG 전용)
   --format <svg|png>      출력 형식 (기본: svg; png는 ext-gd 필요)
@@ -60,7 +60,7 @@ candy-codeshot - 코드 또는 터미널 출력을 SVG 또는 PNG 스크린샷�
   -v, --version           버전 출력 후 종료
 
 주의:
-  입력 및 출력 경로는 --unsafe-paths가 없으면 현재 작업 디렉터리 내에
+  입력, --font, --output 및 --theme 경로는 --unsafe-paths가 없으면 현재 작업 디렉터리 내에
   있어야 합니다. PNG 출력은 위 SVG 전용 옵션을 무시하며 각 생략된 옵션을
   stderr로 알림니다. stdout이 터미널이면 --output 파일 없는 PNG 출력은
   거부됩니다. 대화형 stdin 읽기는 알림을 출력하고 Ctrl-D를 기다립니다.
@@ -71,7 +71,7 @@ candy-codeshot - 코드 또는 터미널 출력을 SVG 또는 PNG 스크린샷�
 종료 코드:
   0  성공
   1  I/O 실패 (입력 읽기 실패, 출력 쓰기 실패, autoload 없음)
-  2  사용법 또는 입력 오류 (잘못된 플래그, 값 누락, 잘못된 숫자, 알 수 없는 테마/형식/스타일, 거부된 경로 또는 글꼴, 거부된 강조 표시, 디렉터리 입력, ext-gd 누락, 터미널로 PNG 출력 거부, 렌더링 중 거부)
+  2  사용법 또는 입력 오류 (잘못된 플래그, 값 누락, 잘못된 숫자, 알 수 없는 테마/형식/스타일, 거부된 경로 또는 글꼴, 거부된 강조 표시, 디렉터리 입력, 입력 크기 초과, ext-gd 누락, 터미널로 PNG 출력 거부, 렌더링 중 거부)
 
 예시:
   cat script.php | candy-codeshot --theme dracula

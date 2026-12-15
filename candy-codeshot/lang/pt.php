@@ -46,11 +46,11 @@ Opções:
   --no-shadow             Desativar a sombra
   --no-border             Ocultar a borda
   --line-numbers          Mostrar números de linha
-  --border-radius <n>     Raio dos cantos (padrão: 8)
+  --border-radius <n>     Raio dos cantos (padrão: 8; somente SVG)
   --window-style <estilo> Estilo de janela: macos, windows-terminal, iterm, hyper, none (padrão: macos)
   --ligatures             Ativar ligaduras (font-variant-ligatures: normal; somente SVG)
   --font <caminho>        Caminho de um arquivo de fonte TTF/OTF/WOFF/WOFF2 para incorporar no SVG (somente SVG)
-  --unsafe-paths          Permitir caminhos de entrada/--font/--output fora do CWD
+  --unsafe-paths          Permitir caminhos de entrada/--font/--output/--theme fora do CWD
   --highlight <início:fim[:cor]>
                           Destaca linhas início:fim com cor opcional (cor padrão: a cor de destaque do tema; somente SVG)
   --format <svg|png>      Formato de saída (padrão: svg; png requer ext-gd)
@@ -60,7 +60,7 @@ Opções:
   -v, --version           Mostrar a versão e sair
 
 Notas:
-  Os caminhos de entrada e saída devem permanecer dentro do diretório de trabalho
+  Os caminhos de entrada, --font, --output e --theme devem permanecer dentro do diretório de trabalho
   atual, salvo com --unsafe-paths. A saída PNG ignora as opções somente-SVG e anuncia
   cada opção descartada em stderr. PNG sem ficheiro --output é recusado
   quando o stdout é um terminal; a leitura interativa do stdin imprime um
@@ -72,7 +72,7 @@ Notas:
 Códigos de saída:
   0  sucesso
   1  falha de E/S (entrada ilegível, saída não gravável, autoload ausente)
-  2  erro de uso ou de entrada (opção desconhecida, valor ausente, número inválido, tema/formato/estilo desconhecidos, caminho ou fonte rejeitados, destaque rejeitado, diretório como entrada, ext-gd ausente, PNG para terminal rejeitado, rejeição durante a renderização)
+  2  erro de uso ou de entrada (opção desconhecida, valor ausente, número inválido, tema/formato/estilo desconhecidos, caminho ou fonte rejeitados, destaque rejeitado, diretório como entrada, entrada acima do limite, ext-gd ausente, PNG para terminal rejeitado, rejeição durante a renderização)
 
 Exemplos:
   cat script.php | candy-codeshot --theme dracula

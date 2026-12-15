@@ -46,11 +46,11 @@ Opciones:
   --no-shadow             Desactivar la sombra
   --no-border             Ocultar el borde
   --line-numbers          Mostrar números de línea
-  --border-radius <n>     Radio de las esquinas (por defecto: 8)
+  --border-radius <n>     Radio de las esquinas (por defecto: 8; solo SVG)
   --window-style <estilo> Estilo de ventana: macos, windows-terminal, iterm, hyper, none (por defecto: macos)
   --ligatures             Activar ligaduras (font-variant-ligatures: normal; solo SVG)
   --font <ruta>           Ruta a un archivo de fuente TTF/OTF/WOFF/WOFF2 para incrustar en el SVG (solo SVG)
-  --unsafe-paths          Permitir rutas de entrada/--font/--output fuera del CWD
+  --unsafe-paths          Permitir rutas de entrada/--font/--output/--theme fuera del CWD
   --highlight <inicio:fin[:color]>
                           Resalta líneas inicio:fin con color opcional (color por defecto: el color de resaltado del tema; solo SVG)
   --format <svg|png>      Formato de salida (por defecto: svg; png requiere ext-gd)
@@ -60,7 +60,7 @@ Opciones:
   -v, --version           Imprimir la versión y salir
 
 Notas:
-  Las rutas de entrada y salida deben permanecer dentro del directorio de trabajo
+  Las rutas de entrada, --font, --output y --theme deben permanecer dentro del directorio de trabajo
   actual salvo con --unsafe-paths. La salida PNG ignora las opciones solo-SVG y
   anuncia cada opción descartada en stderr. PNG sin archivo --output se
   rechaza cuando stdout es una terminal; la lectura interactiva de stdin
@@ -72,7 +72,7 @@ Notas:
 Códigos de salida:
   0  éxito
   1  fallo de E/S (entrada ilegible, salida no escribible, autoload ausente)
-  2  error de uso o de entrada (opción desconocida, valor ausente, número no válido, tema/formato/estilo desconocidos, ruta o fuente rechazada, resaltado rechazado, directorio como entrada, falta ext-gd, PNG a terminal rechazado, rechazo durante el renderizado)
+  2  error de uso o de entrada (opción desconocida, valor ausente, número no válido, tema/formato/estilo desconocidos, ruta o fuente rechazada, resaltado rechazado, directorio como entrada, entrada sobredimensionada, falta ext-gd, PNG a terminal rechazado, rechazo durante el renderizado)
 
 Ejemplos:
   cat script.php | candy-codeshot --theme dracula

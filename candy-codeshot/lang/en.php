@@ -46,11 +46,11 @@ Options:
   --no-shadow             Disable drop shadow
   --no-border             Hide frame border
   --line-numbers          Show line numbers in gutter
-  --border-radius <n>     Corner radius (default: 8)
+  --border-radius <n>     Corner radius (default: 8; SVG only)
   --window-style <style>  Window style: macos, windows-terminal, iterm, hyper, none (default: macos)
   --ligatures             Enable ligatures (font-variant-ligatures: normal; SVG only)
   --font <path>           Path to a TTF/OTF/WOFF/WOFF2 font file to embed in the SVG (SVG only)
-  --unsafe-paths          Allow input/--font/--output paths outside the CWD
+  --unsafe-paths          Allow input/--font/--output/--theme paths outside the CWD
   --highlight <start:end[:color]>
                           Highlight lines start:end with optional color (default: the theme's highlight color; SVG only)
   --format <svg|png>      Output format (default: svg; png requires ext-gd)
@@ -60,8 +60,8 @@ Options:
   -v, --version           Print version and exit
 
 Notes:
-  Input and output paths must stay inside the current working directory
-  unless --unsafe-paths is given. PNG output ignores the SVG-only options
+  Input, --font, --output and --theme paths must stay inside the current working
+  directory unless --unsafe-paths is given. PNG output ignores the SVG-only options
   above and announces each one it drops on stderr. PNG without an --output
   file is refused when stdout is a terminal; reading stdin interactively
   prints a notice and waits for Ctrl-D. A lone "-" names stdin (the default
@@ -75,7 +75,8 @@ Exit codes:
   1  I/O failure (unreadable input, unwritable output, missing autoload)
   2  usage or input error (bad flag, missing value, bad number, unknown
      theme/format/window-style, refused path or font, refused highlight,
-     directory input, missing ext-gd, refused PNG-to-terminal, mid-render refusal)
+     directory input, oversized input, missing ext-gd, refused PNG-to-terminal,
+     mid-render refusal)
 
 Examples:
   cat script.php | candy-codeshot --theme dracula

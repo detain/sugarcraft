@@ -96,11 +96,11 @@ unexpected argument).
 - `--no-shadow` — drop the drop-shadow.
 - `--no-border` — drop the frame outline.
 - `--line-numbers` — render a left-gutter line counter.
-- `--border-radius <n>` — corner radius of the frame (default 8).
+- `--border-radius <n>` — corner radius of the frame (default 8). **SVG only.**
 - `--window-style <style>` — chrome style: `macos` (default), `windows-terminal`, `iterm`, `hyper`, `none`. `none` collapses the title-bar band (no empty 36 px strip).
 - `--ligatures` — enable ligatures (`font-variant-ligatures: normal`). **SVG only.** Freeze's spelling of this flag is renamed here; see [Ligatures](#ligatures).
 - `--font <path>` — embed a TTF/OTF/WOFF/WOFF2 font in the SVG. **SVG only.** The CLI validates the file's signature; the library-level `SvgRenderer::withFont()` only checks existence and falls back to `font/ttf` for unknown MIME at render time.
-- `--unsafe-paths` — allow input / `--font` / `--output` paths outside the CWD (see Path confinement).
+- `--unsafe-paths` — allow input / `--font` / `--output` / `--theme` paths outside the CWD (see Path confinement).
 - `--highlight <start:end[:color]>` — highlight lines `start:end` with an optional color (default: the theme's own highlight color). Ranges are validated at parse time, whichever output format you chose: `start >= 1`, `end >= start`, else a friendly refusal, exit 2. The highlight itself is **SVG only.**
 - `--format <svg|png>` — output format (default `svg`; `png` requires `ext-gd`). Upstream freeze also exports WebP; codeshot deliberately does not — the format vocabulary stays two deep.
 - `-t`, `--type <lang>` — force the syntax-highlighting language (default: filename, then shebang, then content detection). The value is not validated: any string is accepted, and a name with no grammar renders as plain text rather than erroring.
@@ -120,14 +120,15 @@ unexpected argument).
     unparseable or non-array `--theme` file, a refused `--format` or
     `--window-style` name, path refused by confinement (input, `--font`,
     `--output` or `--theme`), refused font (not a file, or not a
-    TTF/OTF/WOFF/WOFF2 signature), directory as input.
+    TTF/OTF/WOFF/WOFF2 signature), directory as input, or oversized input beyond
+    the 32 MiB read cap.
   - **Output and mid-render refusals:** missing `ext-gd` for PNG, PNG output
     refused to a terminal, or a render the engine refuses mid-flight (PNG
     pixel ceiling, font read failure).
 
 ### Path confinement
 
-For security, the input path, `--font` path and `--output` path must resolve
+For security, the input path, `--font` path, `--output` path and `--theme` path must resolve
 inside the current working directory; anything outside (including `..`
 traversal) is refused with exit 2. A path that does not exist yet (a new
 `--output` file) is confined through its nearest existing ancestor, so a
@@ -429,7 +430,10 @@ Matching the upstream surface: the five window styles (`macos`,
   answers `"text"`): a multi-megabyte paste loses the shebang/signature tiers
   and renders unhighlighted, though file input with a known extension is
   unaffected — the filename tier never looks inside.
-- **Font embedding caps at 32 MiB** — unreadable or oversized font files
+- **Input read cap** — the CLI refuses input larger than 32 MiB (33,554,432 bytes)
+  before reading a byte — both the file and stdin legs — with exit 2.
+- **Font embedding caps at 32 MiB** (a separate limit from the input read cap
+  above) — unreadable or oversized font files
   raise a loud `RuntimeException` (CLI exit 2); SVG never silently drops
   the `@font-face`. The CLI verifies the font's signature before reading it;
   a font deleted between that check and the read is caught by the same loud

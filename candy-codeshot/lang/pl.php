@@ -46,11 +46,11 @@ Opcje:
   --no-shadow             Wyłącz cień
   --no-border             Ukryj ramkę
   --line-numbers          Pokaż numery linii
-  --border-radius <n>     Promień rogów (domyślnie: 8)
+  --border-radius <n>     Promień rogów (domyślnie: 8; tylko SVG)
   --window-style <styl>   Styl okna: macos, windows-terminal, iterm, hyper, none (domyślnie: macos)
   --ligatures             Włącz ligatury (font-variant-ligatures: normal; tylko SVG)
   --font <ścieżka>        Ścieżka do pliku czcionki TTF/OTF/WOFF/WOFF2 do osadzenia w SVG (tylko SVG)
-  --unsafe-paths          Zezwól na ścieżki wejścia/--font/--output poza CWD
+  --unsafe-paths          Zezwól na ścieżki wejścia/--font/--output/--theme poza CWD
   --highlight <start:koniec[:kolor]>
                           Podświetl linie start:koniec z opcjonalnym kolorem (domyślny kolor: kolor podświetlenia motywu; tylko SVG)
   --format <svg|png>      Format wyjściowy (domyślnie: svg; png wymaga ext-gd)
@@ -60,7 +60,7 @@ Opcje:
   -v, --version           Wypisz wersję i zakończ
 
 Uwagi:
-  Ścieżki wejścia i wyjścia muszą pozostać w bieżącym katalogu roboczym,
+  Ścieżki wejścia, --font, --output i --theme muszą pozostać w bieżącym katalogu roboczym,
   chyba że podano --unsafe-paths. Wyjście PNG ignoruje opcje tylko-SVG i zgłasza
   każdą odrzuconą opcję na stderr. PNG bez pliku --output jest odrzucany,
   gdy stdout jest terminalem; interaktywne odczytywanie stdin wyświetla
@@ -72,7 +72,7 @@ Uwagi:
 Kody wyjścia:
   0  sukces
   1  błąd I/O (nieczytelne wejście, niezapisywalne wyjście, brakujący autoload)
-  2  błąd użycia lub wejścia (zła flaga, brak wartości, błędny numer, nieznany motyw/format/styl, odrzucona ścieżka lub czcionka, odrzucone podświetlenie, katalog jako wejście, brak ext-gd, odmowa PNG do terminala, odrzucenie podczas renderowania)
+  2  błąd użycia lub wejścia (zła flaga, brak wartości, błędny numer, nieznany motyw/format/styl, odrzucona ścieżka lub czcionka, odrzucone podświetlenie, katalog jako wejście, za duże wejście, brak ext-gd, odmowa PNG do terminala, odrzucenie podczas renderowania)
 
 Przykłady:
   cat script.php | candy-codeshot --theme dracula

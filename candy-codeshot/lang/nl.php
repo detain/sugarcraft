@@ -46,11 +46,11 @@ Opties:
   --no-shadow             slagschad uitschakelen
   --no-border             Verberg kader
   --line-numbers          Laat regelnummers zien
-  --border-radius <n>     Hoekradius (standaard: 8)
+  --border-radius <n>     Hoekradius (standaard: 8; alleen SVG)
   --window-style <stijl>  Vensterstijl: macos, windows-terminal, iterm, hyper, none (standaard: macos)
   --ligatures             Ligaturen inschakelen (font-variant-ligatures: normal; alleen SVG)
   --font <pad>            Pad naar een TTF/OTF/WOFF/WOFF2-lettertypebestand om in de SVG te bedden (alleen SVG)
-  --unsafe-paths          Invoer-/--font-/--output-paden buiten de CWD toestaan
+  --unsafe-paths          Invoer-/--font-/--output-/--theme-paden buiten de CWD toestaan
   --highlight <begin:einde[:kleur]>
                           Markeer regels begin:einde met optionele kleur (standaardkleur: de markeerkleur van het thema; alleen SVG)
   --format <svg|png>      Uitvoerformaat (standaard: svg; png vereist ext-gd)
@@ -60,7 +60,7 @@ Opties:
   -v, --version           Versie tonen en afsluiten
 
 Opmerkingen:
-  Invoer- en uitvoerpaden moeten binnen de huidige werkmap blijven, tenzij
+  Invoer-, --font-, --output- en --theme-paden moeten binnen de huidige werkmap blijven, tenzij
   --unsafe-paths wordt gegeven. PNG-uitvoer negeert de SVG-only-opties hierboven
   en meldt elke weggelaten optie op stderr. PNG zonder --output-bestand
   wordt geweigerd als stdout een terminal is; interactief stdin lezen
@@ -73,7 +73,7 @@ Opmerkingen:
 Exitcodes:
   0  succes
   1  I/O-fout (onleesbare invoer, niet-schrijfbare uitvoer, ontbrekende autoload)
-  2  gebruiksfout of invoerfout (onbekende vlag, ontbrekende waarde, ongeldig getal, onbekend thema/format/stijl, geweigerd pad of lettertype, geweigerde markering, map als invoer, ext-gd ontbreekt, PNG naar terminal geweigerd, weigering tijdens het renderen)
+  2  gebruiksfout of invoerfout (onbekende vlag, ontbrekende waarde, ongeldig getal, onbekend thema/format/stijl, geweigerd pad of lettertype, geweigerde markering, map als invoer, te grote invoer, ext-gd ontbreekt, PNG naar terminal geweigerd, weigering tijdens het renderen)
 
 Voorbeelden:
   cat script.php | candy-codeshot --theme dracula
