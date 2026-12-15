@@ -275,6 +275,38 @@ final class SpringTest extends TestCase
     }
 
     /**
+     * sugar-spring-001: finite and positive ζ can still be DEGENERATE.
+     * Past ζ ≈ 2^26.5 the float difference ζ² − 1 rounds back to ζ², the
+     * two over-damped roots collapse to one number, and the baked
+     * coefficients freeze the position forever — every coefficient stays
+     * FINITE, so the overflow belt below cannot see this class and only a
+     * boundary refusal catches it. The Spring-side mirror of
+     * SpringConfig's numerically-degenerate derived refusal.
+     */
+    public function testDegenerateDampingIsRefusedAtConstruction(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('freeze the position forever');
+
+        new Spring(1.0 / 60.0, 6.0, 1.0e14);
+    }
+
+    /**
+     * The refuse line is float resolution (ζ² − 1 ≠ ζ²), not
+     * plausibility — the accept-side control of the pin above, mirroring
+     * SpringConfig's high-but-representable pin: ζ = 1e7 keeps the two
+     * over-damped roots distinguishable and must still construct with
+     * finite frames.
+     */
+    public function testHighButRepresentableDampingStillConstructs(): void
+    {
+        $s = new Spring(1.0 / 60.0, 6.0, 1.0e7);
+        [$pos, $vel] = $s->update(0.0, 0.0, 100.0);
+
+        $this->assertTrue(is_finite($pos) && is_finite($vel));
+    }
+
+    /**
      * SPR-11 (finding 017): the tuning triple is readable off the object —
      * persist/restore/debug no longer needs a shadow copy of what the
      * constructor was fed.

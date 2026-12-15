@@ -80,8 +80,11 @@ final class Spring
         // A spring that cannot converge is ILLEGAL, not slow: ω below the
         // numeric floor carries no restoring force (the former identity
         // transform froze position forever), ζ = 0 oscillates with
-        // undecaying amplitude, and ζ < 0 diverges. All three make the
-        // documented `while (!Spring::settled(...))` loop spin forever.
+        // undecaying amplitude, ζ < 0 diverges, and a ζ so huge that
+        // ζ² − 1 rounds back to ζ² collapses the two over-damped roots
+        // into one — the baked coefficients freeze the position forever.
+        // All four make the documented `while (!Spring::settled(...))`
+        // loop spin forever.
         //
         // CONSEQUENCE: the constructor refuses every one of them here, and
         // every frame downstream is trusted.
@@ -106,6 +109,17 @@ final class Spring
         }
         if ($dampingRatio <= 0.0) {
             throw new \InvalidArgumentException(Lang::t('spring.damping_positive', ['dampingRatio' => $dampingRatio]));
+        }
+        // ζ-degeneracy (sugar-spring-001), the Spring-side mirror of
+        // SpringConfig's derived guard: once ζ² − 1 rounds back to ζ²
+        // (past ζ ≈ 2^26.5) the two over-damped roots are numerically
+        // indistinguishable, the baked coefficients freeze position, and
+        // every coefficient stays FINITE — the belt below cannot see it.
+        // A ζ² that itself overflows to INF is non-finite-overflow class:
+        // left to the belt, which is armed for exactly that.
+        if (is_finite($dampingRatio * $dampingRatio)
+            && $dampingRatio * $dampingRatio - 1.0 === $dampingRatio * $dampingRatio) {
+            throw new \InvalidArgumentException(Lang::t('spring.damping_degenerate', ['dampingRatio' => $dampingRatio]));
         }
 
         // Inputs are parsed-and-trusted from here down; remember them raw.
@@ -165,6 +179,9 @@ final class Spring
         // of 1e155 overflows the intermediates (ω·ζ, exp(z·dt), the sqrt
         // argument under ζ²) into NAN, and a NAN coefficient corrupts every
         // later frame in silence. Refuse such a spring at construction.
+        // Vocabulary check against the ζ-degeneracy guard above: that
+        // refusal catches the frozen-but-finite root collapse; this belt
+        // catches the non-finite overflow. Neither stands in for the other.
         foreach ([$this->posPosCoef, $this->posVelCoef, $this->velPosCoef, $this->velVelCoef] as $coefficient) {
             if (!is_finite($coefficient)) {
                 throw new \InvalidArgumentException(Lang::t('spring.coeffs_finite', [

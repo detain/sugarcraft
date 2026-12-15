@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime 必须 > 0；实际：{deltaTime}',
     'spring.angular_too_small' => 'angularFrequency 必须 >= 1e-9；无法振荡的弹簧永远不会稳定；得到 {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio 必须 > 0；无阻尼弹簧永远振荡且永不稳定；得到 {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio 必须足够小，使得 dampingRatio 的平方减一仍可区分；坍缩的过阻尼根会永远冻结位置；得到 {dampingRatio}',
     'spring.coeffs_finite' => '弹簧系数溢出为非有限值；得到 deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => '弹簧更新输入必须为有限值；得到 pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'SpringConfig 输入必须为有限值；得到 tension={tension}, friction={friction}, mass={mass}',

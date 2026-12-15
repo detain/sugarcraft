@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime tem de ser > 0; obtido: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency deve ser >= 1e-9; uma mola que não pode oscilar nunca se estabiliza; obtido {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio deve ser > 0; uma mola sem amortecimento oscila para sempre e nunca se estabiliza; obtido {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio deve ser suficientemente pequeno para que dampingRatio ao quadrado menos um continue distinguível; as raízes sobreamortecidas colapsadas congelam a posição para sempre; obtido {dampingRatio}',
     'spring.coeffs_finite' => 'os coeficientes da mola estouraram para valores não finitos; obtido deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'os valores de atualização da mola devem ser finitos; obtido pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'os valores de SpringConfig devem ser finitos; obtido tension={tension}, friction={friction}, mass={mass}',

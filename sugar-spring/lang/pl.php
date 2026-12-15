@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime musi być > 0; otrzymano: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency musi wynosić >= 1e-9; sprężyna, która nie może drgać, nigdy się nie wyciszy; otrzymano {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio musi wynosić > 0; sprężyna bez tłumienia drży wiecznie i nigdy się nie wycisza; otrzymano {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio musi być wystarczająco małe, aby kwadrat dampingRatio pomniejszony o jeden pozostał rozróżnialny; zapadnięte pierwiastki nadmiernego tłumienia zamrażają pozycję na zawsze; otrzymano {dampingRatio}',
     'spring.coeffs_finite' => 'współczynniki sprężyny przebrały się do wartości nieskończonych; otrzymano deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'dane aktualizacji sprężyny muszą być skończone; otrzymano pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'dane SpringConfig muszą być skończone; otrzymano tension={tension}, friction={friction}, mass={mass}',

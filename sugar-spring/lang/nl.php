@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime moet > 0 zijn; gekregen: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency moet >= 1e-9 zijn; een veer die niet kan oscilleren komt nooit tot rust; gekregen {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio moet > 0 zijn; een ongedempte veer oscilleert eeuwig en komt nooit tot rust; gekregen {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio moet klein genoeg zijn zodat dampingRatio in het kwadraat min één onderscheidbaar blijft; ingestorte overdempte wortels bevriezen de positie voor altijd; gekregen {dampingRatio}',
     'spring.coeffs_finite' => 'veercoëfficiënten zijn geoverload naar niet-eindige waarden; gekregen deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'invoer voor de veerupdate moet eindig zijn; gekregen pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'invoer van SpringConfig moet eindig zijn; gekregen tension={tension}, friction={friction}, mass={mass}',

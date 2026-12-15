@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime должен быть > 0; получено: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency должен быть >= 1e-9; пружина, не способная колебаться, никогда не успокоится; получено {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio должен быть > 0; незатухающая пружина колеблется вечно и никогда не успокаивается; получено {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio должен быть достаточно мал, чтобы квадрат dampingRatio минус один оставался различимым; схлопнувшиеся корни передемпфирования навсегда замораживают позицию; получено {dampingRatio}',
     'spring.coeffs_finite' => 'коэффициенты пружины переполнились до бесконечных значений; получено deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'данные обновления пружины должны быть конечными; получено pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'параметры SpringConfig должны быть конечными; получено tension={tension}, friction={friction}, mass={mass}',

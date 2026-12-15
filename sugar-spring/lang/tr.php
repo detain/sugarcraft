@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime > 0 olmalıdır; alınan: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency >= 1e-9 olmalı; salınamayan bir yay asla yatışmaz; alınan {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio > 0 olmalı; sönümsüz yay sonsuza dek salınır ve asla yatışmaz; alınan {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio, dampingRatio karesi eksi bir ayrıştırılabilir kalacak kadar küçük olmalı; çöken aşır sönümlü kökler konumu sonsuza dek dondurur; alınan {dampingRatio}',
     'spring.coeffs_finite' => 'yay katsayıları sonlu olmayan değerlere taştı; alınan deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'yay güncelleme girdileri sonlu olmalı; alınan pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'SpringConfig girdileri sonlu olmalı; alınan tension={tension}, friction={friction}, mass={mass}',

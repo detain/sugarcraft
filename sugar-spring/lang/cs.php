@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime musí být > 0; obdrženo: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency musí být >= 1e-9; pružina, která nemůže kmitat, se nikdy neustálí; obdrženo {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio musí být > 0; netlumená pružina kmitá věčně a nikdy se neustálí; obdrženo {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio musí být dostatečně malé, aby druhá mocnina dampingRatio minus jedna zůstala rozlišitelná; kolabující kořeny přetlumeného režimu navždy zmrazí pozici; obdrženo {dampingRatio}',
     'spring.coeffs_finite' => 'koeficienty pružiny přetekly do nekonečných hodnot; obdrženo deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'vstupy aktualizace pružiny musí být konečné; obdrženo pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'vstupy SpringConfig musí být konečné; obdrženo tension={tension}, friction={friction}, mass={mass}',

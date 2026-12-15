@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime muss > 0 sein; erhalten: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency muss >= 1e-9 sein; eine Feder, die nicht schwingen kann, setzt sich nie; erhalten: {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio muss > 0 sein; eine ungedämpfte Feder schwingt ewig und setzt sich nie; erhalten: {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio muss klein genug sein, damit dampingRatio im Quadrat minus eins unterscheidbar bleibt; kollabierte überdämpfte Wurzeln frieren die Position für immer ein; erhalten: {dampingRatio}',
     'spring.coeffs_finite' => 'Federkoeffizienten sind zu nicht-endlichen Werten übergelaufen; erhalten: deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'Eingaben der Feder-Aktualisierung müssen endlich sein; erhalten: pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'SpringConfig-Eingaben müssen endlich sein; erhalten: tension={tension}, friction={friction}, mass={mass}',

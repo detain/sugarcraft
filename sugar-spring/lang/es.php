@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime debe ser > 0; obtenido: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency debe ser >= 1e-9; un resorte que no puede oscilar nunca se estabiliza; se obtuvo {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio debe ser > 0; un resorte sin amortiguación oscila para siempre y nunca se estabiliza; se obtuvo {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio debe ser lo suficientemente pequeño para que dampingRatio al cuadrado menos uno siga siendo distinguible; las raíces sobreamortiguadas colapsadas congelan la posición para siempre; se obtuvo {dampingRatio}',
     'spring.coeffs_finite' => 'los coeficientes del resorte desbordaron a valores no finitos; se obtuvo deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'los valores de actualización del resorte deben ser finitos; se obtuvo pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'los valores de SpringConfig deben ser finitos; se obtuvo tension={tension}, friction={friction}, mass={mass}',

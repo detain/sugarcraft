@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime は > 0 である必要があります；取得：{deltaTime}',
     'spring.angular_too_small' => 'angularFrequency は 1e-9 以上である必要があります。振動できないばねは決して安定しません。取得値: {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio は 0 より大である必要があります。減衰のないばねは永遠に振動し、決して安定しません。取得値: {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio は、dampingRatio の2乗マイナス1が区別可能に残る十分小さい値でなければなりません。つぶれた過減衰の2根は位置を永久に凍結します。取得値: {dampingRatio}',
     'spring.coeffs_finite' => 'ばねの係数が非有限値にオーバーフローしました。取得値: deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'ばねの更新入力は有限値でなければなりません。取得値: pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'SpringConfig の入力は有限値でなければなりません。取得値: tension={tension}, friction={friction}, mass={mass}',

@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'deltaTime must be > 0; got {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency must be >= 1e-9; a spring that cannot oscillate never settles; got {angularFrequency}',
     'spring.damping_positive' => 'dampingRatio must be > 0; an undamped spring oscillates forever and never settles; got {dampingRatio}',
+    'spring.damping_degenerate' => 'dampingRatio must be small enough that dampingRatio squared minus one stays distinguishable; collapsed over-damped roots freeze the position forever; got {dampingRatio}',
     'spring.coeffs_finite' => 'Spring coefficients overflowed to non-finite values; got deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'Spring update inputs must be finite; got pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'SpringConfig inputs must be finite; got tension={tension}, friction={friction}, mass={mass}',

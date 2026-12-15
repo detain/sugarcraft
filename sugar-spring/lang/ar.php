@@ -15,6 +15,7 @@ return [
     'spring.dt_positive' => 'يجب أن يكون deltaTime > 0؛ تم الحصول على: {deltaTime}',
     'spring.angular_too_small' => 'يجب أن تكون angularFrequency أكبر من أو تساوي 1e-9؛ النابض الذي لا يستطيع التذبذب لا يهدأ أبدًا؛ المُدخل {angularFrequency}',
     'spring.damping_positive' => 'يجب أن تكون dampingRatio أكبر من 0؛ النابض غير المخمَّد يتذبذب إلى الأبد ولا يهدأ أبدًا؛ المُدخل {dampingRatio}',
+    'spring.damping_degenerate' => 'يجب أن يكون dampingRatio صغيرًا بما يكفي ليبقى مربعه ناقص واحد قابلًا للتمييز؛ جذورا الإفراط في التخميد المنهارتان تجمّدان الموضع إلى الأبد؛ المُدخل {dampingRatio}',
     'spring.coeffs_finite' => 'فاضت معاملات النابض إلى قيم غير منتهية؛ المُدخل deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.update_finite' => 'يجب أن تكون مُدخلات تحديث النابض منتهية؛ المُدخل pos={pos}, vel={vel}, target={target}',
     'spring.config_inputs_finite' => 'يجب أن تكون مُدخلات SpringConfig منتهية؛ المُدخل tension={tension}, friction={friction}, mass={mass}',
