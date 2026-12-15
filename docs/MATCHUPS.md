@@ -160,9 +160,9 @@ History: the `Honey-` math/physics family was retired with the 2026-10
 rename. <!-- @rename-keep -->
 
 Don't mint new prefixes without a discussion in
-[`PROJECT_NAMES.md`](../PROJECT_NAMES.md). `candy-top` is the law's own
-example — an app carrying `candy-`; its pre-law owner ruling is recorded in
-[`PROJECT_NAMES.md`](../PROJECT_NAMES.md).
+[`PROJECT_NAMES.md`](../PROJECT_NAMES.md). Apps keep `candy-` even when the
+name reads as a library — `candy-top` is that case, and its pre-law owner
+ruling is recorded in [`PROJECT_NAMES.md`](../PROJECT_NAMES.md).
 
 ---
 
