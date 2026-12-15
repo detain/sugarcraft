@@ -591,6 +591,14 @@ final class TreeWideGuardRosterTest extends TestCase
         // classification (same shape as the Cli/LaunchFlagsTest row). ScreenReaderModeTest carries an identical removeTree but does
         // not name the root, so its residue is never consulted — no row there.
         'Agents/Live/AgentLiveRegistryTest.php' => ['scandir($dir)'],
+        // cc-120: tearDown()'s recursiveDelete() empties only the sys_get_temp_dir()
+        // mailbox_test_* basePath the test itself uniqid'd, before its own rmdir —
+        // the walk never leaves the test's sandbox. The file began naming the
+        // package root when the structural slice that reads src/Agents/Mailbox.php
+        // through __DIR__ joined the marker-parsing pins; that root-name is what
+        // puts the pre-existing scandir($path) up for classification (same shape
+        // as the Agents/Live/AgentLiveRegistryTest.php row above).
+        'Agents/MailboxTest.php' => ['scandir($path)'],
         'Agents/WorktreeConfigTest.php' => ['scandir($dir)'],
         'Agents/WorktreeManagerConfigOriginTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // W4.2: tearDown() lists the clipboard-paste PNGs the test itself landed
