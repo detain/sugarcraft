@@ -18,7 +18,11 @@ use SugarCraft\Diff\Reader\UnifiedScan;
  *                                  it; see hunkIndex() for the 0-based position)
  * @param string       $path       The file path this diff belongs to
  *
- * Mirrors jesseduffield/lazygit pkg/gui/patches — hunk cursor with per-hunk stage over unified diff. */
+ * Mirrors jesseduffield/lazygit pkg/gui/patches — hunk cursor with per-hunk stage over unified diff.
+ *
+ * S-X06 (2026-12-14): this class's with*() methods hand-carry their constructor inputs
+ * (four, so exempt from the mutate() sweep); the ruling and its guard live in
+ * candy-code/tests/Support/MutateDriftGuardTest.php. */
 final readonly class DiffViewer
 {
     /**
