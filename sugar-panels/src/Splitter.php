@@ -110,13 +110,17 @@ final class Splitter
     /**
      * Set the pane sizes explicitly (cells along the axis). The list is
      * fitted to the span: a short or long total is rescaled, and no pane goes
-     * below the minimum while the span can hold every pane at the minimum.
+     * below the minimum while the span can hold every pane at the minimum
+     * (under a tight viewport the partition degrades honestly — see
+     * {@see fit()} — and {@see minHonored()} reports which regime is live).
      * Called before {@see withBounds()} (no span yet), the list is kept and
      * fitted once bounds arrive, so the call order does not matter.
      *
      * @throws \InvalidArgumentException when a size is negative: the minimum
      *         floor cannot repair it on a span too small to hold every pane,
      *         so it would put dividers on off-screen cells.
+     * @throws \InvalidArgumentException when the list length does not match
+     *         the pane count: a silent re-share would discard the request.
      */
     public function withSizes(int ...$sizes): self
     {
@@ -126,19 +130,49 @@ final class Splitter
                 throw new \InvalidArgumentException("Pane sizes must not be negative, got {$size} at index {$i}");
             }
         }
+        $count = \count($this->panes);
+        if (\count($sizes) !== $count) {
+            throw new \InvalidArgumentException("withSizes() got " . \count($sizes) . " size(s) for {$count} pane(s)");
+        }
         if ($this->span() <= 0) {
             return $this->mutate(pending: $sizes);
         }
 
-        return $this->mutate(sizes: self::fit($sizes, \count($this->panes), $this->span(), $this->minPaneSize), pending: []);
+        return $this->mutate(sizes: self::fit($sizes, $count, $this->span(), $this->minPaneSize), pending: []);
     }
 
-    /** Smallest size a drag may leave a pane with (clamped to at least 1). */
+    /**
+     * Smallest size a drag may leave a pane with (clamped to at least 1).
+     * Best-effort under a tight viewport: when the span cannot hold every
+     * pane at the minimum, {@see fit()} partitions honestly instead (at
+     * least one cell per pane that fits), and {@see minHonored()} reports
+     * whether the floor currently holds.
+     */
     public function withMinPaneSize(int $cells): self
     {
         $min = \max(1, $cells);
 
         return $this->mutate(minPaneSize: $min, sizes: self::fit($this->sizes, \count($this->panes), $this->span(), $min));
+    }
+
+    /**
+     * Whether every pane currently sits at or above {@see withMinPaneSize()}.
+     * True while no sizes are fitted yet (nothing is being violated); false
+     * exactly when a tight viewport or a clamped drag has pushed the
+     * partition under the floor.
+     */
+    public function minHonored(): bool
+    {
+        if ($this->sizes === []) {
+            return true;
+        }
+        foreach ($this->sizes as $size) {
+            if ($size < $this->minPaneSize) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -148,7 +182,10 @@ final class Splitter
      * The divider moved is $divider when given, else the one being dragged,
      * else the one nearest $position. Only the two panes beside it change
      * size, and the move clamps so both keep at least the minimum. Without
-     * bounds (no span yet) or with a single pane there is nothing to move.
+     * bounds (no span yet) or with a single pane there is nothing to move; a
+     * pair of zero-cell panes cannot pay for a move, so the drag declines
+     * deterministically (the returned splitter carries identical sizes) and
+     * stays recoverable — the next live divider over can still widen them.
      */
     public function withDividerDrag(int $position, ?int $divider = null): self
     {
@@ -275,7 +312,8 @@ final class Splitter
      * whose panes are weighted by their sizes, so SugarPanels gives each pane
      * exactly its cells when the tree is rendered at the splitter's span. A
      * pane's own flex weight is cleared and its min* along the axis becomes
-     * its size (the splitter owns that axis). Before bounds are known the
+     * its size, capped by the matching max* so a claim cannot re-inflate past
+     * the slot (the splitter owns that axis). Before bounds are known the
      * panes are returned unweighted.
      */
     public function node(): Node
@@ -285,8 +323,8 @@ final class Splitter
             foreach ($panes as $i => $pane) {
                 $pane = $pane->withFlex(0);
                 $panes[$i] = $this->axis === Node::HORIZONTAL
-                    ? $pane->withMinWidth($this->sizes[$i])
-                    : $pane->withMinHeight($this->sizes[$i]);
+                    ? $pane->withMinWidth($this->sizes[$i])->withMaxWidth($this->sizes[$i])
+                    : $pane->withMinHeight($this->sizes[$i])->withMaxHeight($this->sizes[$i]);
             }
         }
         $node = $this->axis === Node::HORIZONTAL ? Node::horizontal(...$panes) : Node::vertical(...$panes);
@@ -326,6 +364,18 @@ final class Splitter
      * the span can hold every pane at $min (cells are taken from the largest
      * panes to pay for the floor).
      *
+     * When the span cannot hold every pane at $min, the floor is dropped and
+     * the span is partitioned honestly instead: every pane that fits gets at
+     * least one cell (shares as equal as whole cells allow), and only the
+     * trailing `count - span` panes sit at zero. A zero share then paints and
+     * hit-tests as a genuinely absent pane rather than inflating to a
+     * weight-one ghost the dividers cannot see.
+     *
+     * Cost: the proportional pass is O(count); the floor pass donates one
+     * cell at a time from the largest pane, each donation an O(count) scan
+     * bounded by the total deficit — never the per-cell triple scan the
+     * naive max lookup carried.
+     *
      * @param list<int> $sizes
      * @return list<int>
      */
@@ -334,9 +384,25 @@ final class Splitter
         if ($count === 0 || $span <= 0) {
             return [];
         }
+        // A wrong-length non-empty request cannot reach fit() through the
+        // public API: withSizes() refuses it and withPanes() re-fits on a
+        // count change. Empty (or zero-sum) means "no request yet" — equal
+        // shares.
         if (\count($sizes) !== $count || \array_sum($sizes) <= 0) {
             $sizes = \array_fill(0, $count, 1);
         }
+
+        if ($min * $count > $span) {
+            $honest = [];
+            $base   = \intdiv($span, $count);
+            $extra  = $span % $count;
+            for ($i = 0; $i < $count; $i++) {
+                $honest[] = $base + ($i < $extra ? 1 : 0);
+            }
+
+            return $honest;
+        }
+
         $total = \array_sum($sizes);
 
         $out = [];
@@ -348,17 +414,35 @@ final class Splitter
         }
         $out[] = $span - $used;
 
-        if ($min * $count <= $span) {
-            foreach ($out as $i => $size) {
-                while ($out[$i] < $min) {
-                    $donor = \array_keys($out, \max($out))[0];
-                    $out[$donor]--;
-                    $out[$i]++;
-                }
+        foreach ($out as $i => $size) {
+            while ($out[$i] < $min) {
+                $donor = self::largestIndex($out);
+                $out[$donor]--;
+                $out[$i]++;
             }
         }
 
         return $out;
+    }
+
+    /**
+     * Index of the largest cell — first occurrence on a tie, matching the
+     * `array_keys($out, max($out))[0]` lookup it replaces, in a single pass.
+     *
+     * @param list<int> $out
+     */
+    private static function largestIndex(array $out): int
+    {
+        $best = 0;
+        $bestSize = \PHP_INT_MIN;
+        foreach ($out as $i => $size) {
+            if ($size > $bestSize) {
+                $best = $i;
+                $bestSize = $size;
+            }
+        }
+
+        return $best;
     }
 
     /** @param list<Node>|null $panes @param list<int>|null $sizes @param list<int>|null $pending */

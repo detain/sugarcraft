@@ -235,4 +235,104 @@ final class SplitterTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         Splitter::horizontal(Node::leaf('a'), Node::leaf('b'))->withSizes(3, -2);
     }
+
+    public function testWithSizesRejectsALengthMismatch(): void
+    {
+        $split = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'), Node::leaf('c'))->withBounds(0, 0, 30, 4);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('withSizes() got 2 size(s) for 3 pane(s)');
+        $split->withSizes(10, 20);
+    }
+
+    public function testWithSizesRejectsALengthMismatchBeforeBounds(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('withSizes() got 1 size(s) for 2 pane(s)');
+        Splitter::horizontal(Node::leaf('a'), Node::leaf('b'))->withSizes(30);
+    }
+
+    public function testWithSizesAcceptsTheExactPaneCount(): void
+    {
+        $split = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'))->withBounds(0, 0, 40, 4)->withSizes(10, 30);
+
+        $this->assertSame([10, 30], $split->sizes);
+    }
+
+    public function testUnderTheFloorFitPartitionsHonestlyWithoutNegativeDividers(): void
+    {
+        $split = Splitter::horizontal(Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false))
+            ->withBounds(0, 0, 2, 3);
+
+        $this->assertSame([1, 1, 0], $split->sizes, 'one cell each to the panes that fit; the tail is honestly absent, not a weight-1 ghost');
+        $this->assertSame([0, 1], $split->dividerPositions());
+        $this->assertFalse($split->minHonored());
+
+        $moved = $split->withDividerDrag(0, 1);
+        $this->assertSame([1, 0, 1], $moved->sizes, 'the last pane recovers its cell through the drag API');
+
+        $stacked = Splitter::vertical(Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false))
+            ->withBounds(0, 0, 4, 2);
+        $this->assertSame([1, 1, 0], $stacked->sizes);
+        $this->assertSame([0, 1], $stacked->dividerPositions());
+    }
+
+    public function testDividersUnderTheFloorStayInsideTheSplitterAndMatchThePaint(): void
+    {
+        $split = Splitter::horizontal(Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false))
+            ->withBounds(5, 0, 2, 3);
+
+        $this->assertSame([5, 6], $split->dividerPositions());
+        $this->assertSame(0, $split->dividerAt(5, 1));
+        $this->assertSame(1, $split->dividerAt(6, 1));
+        $this->assertNull($split->dividerAt(4, 1), 'off the splitter is off the splitter');
+
+        $rows = self::rowsOf(SugarPanels::new()->render($split->node(), 2, 3), strip: true);
+        foreach ($rows as $row) {
+            $this->assertSame('│ ', $row, 'the only painted rule is the one dividerAt names');
+        }
+        $this->assertSame(0, $split->dividerAt(5, 1), 'the painted rule column is grabbable');
+        $this->assertSame(1, $split->dividerAt(6, 1), 'the second divider is real and inside the splitter, at pane 1\'s last cell');
+    }
+
+    public function testASpanOfOneCellPaintsNoPhantomRuleAndRefusesTheDeadPair(): void
+    {
+        $split = Splitter::horizontal(Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false), Node::leaf('')->withBorder(false))
+            ->withBounds(0, 0, 1, 2);
+
+        $this->assertSame([1, 0, 0], $split->sizes);
+        $refused = $split->withDividerDrag(1, 1);
+        $this->assertSame([1, 0, 0], $refused->sizes, 'a pair of zero-cell panes declines deterministically');
+
+        $rows = self::rowsOf(SugarPanels::new()->render($split->node(), 1, 2), strip: true);
+        $this->assertSame(' ', $rows[0], 'no rule is painted that hit-test could not see at pane edges');
+    }
+
+    public function testMinHonoredTracksTheRegime(): void
+    {
+        $bare = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'), Node::leaf('c'));
+        $this->assertTrue($bare->minHonored(), 'nothing is fitted yet, so nothing is violated');
+
+        $tight = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'), Node::leaf('c'))->withBounds(0, 0, 10, 4)->withMinPaneSize(5);
+        $this->assertSame([4, 3, 3], $tight->sizes, 'under the floor the partition is honest even shares, never zero while cells remain');
+        $this->assertFalse($tight->minHonored());
+
+        $roomy = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'), Node::leaf('c'))->withBounds(0, 0, 30, 4)->withMinPaneSize(5);
+        $this->assertTrue($roomy->minHonored());
+        $this->assertSame([10, 10, 10], $roomy->sizes);
+    }
+
+    public function testTheSinglePassDonorLoopKeepsTheFloorByteIdentical(): void
+    {
+        // A list of deficits that forces many donations; the result must match
+        // the historical max-lookup arithmetic exactly (first-largest donor,
+        // ties by first occurrence).
+        $split = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'), Node::leaf('c'), Node::leaf('d'), Node::leaf('e'))
+            ->withBounds(0, 0, 20, 4)
+            ->withSizes(10, 1, 1, 8, 0)
+            ->withMinPaneSize(3);
+
+        $this->assertSame([5, 3, 3, 6, 3], $split->sizes, 'donations raised every short pane to the floor, paying the largest first (first occurrence on ties)');
+        $this->assertTrue($split->minHonored());
+    }
 }

@@ -306,6 +306,14 @@ divider, else the nearest one). `Splitter::vertical()` stacks the panes and
 drags by row. `node()` is an ordinary `Node` tree: the dividers are the usual
 spacing-0 separators, or the panes' own frame edges.
 
+`withMinPaneSize()` is best-effort under a tight viewport: when the span
+cannot hold every pane at the minimum, the fit partitions honestly instead —
+at least one cell per pane that fits, zeros only at the tail — so
+`dividerPositions()` never name off-screen columns and a painted rule always
+hit-tests as grabbable. `minHonored()` reports which regime is live. A pair
+of zero-cell panes cannot pay for a drag: that move declines deterministically
+and the panes stay recoverable through the divider on their other side.
+
 ## API Reference
 
 ### `SugarPanels`
@@ -357,11 +365,12 @@ spacing-0 separators, or the panes' own frame edges.
 |--------|-------------|
 | `Splitter::horizontal(Node ...)` / `Splitter::vertical(Node ...)` | Panes side by side (drag by column) / stacked (drag by row) |
 | `->withBounds(int $x, int $y, int $w, int $h)` | Where the splitter is painted, in screen cells; sizes rescale to the new span |
-| `->withSizes(int ...)` / `->withMinPaneSize(int)` | Explicit pane sizes (fitted to the span) / smallest size a drag leaves |
+| `->withSizes(int ...)` / `->withMinPaneSize(int)` | Explicit pane sizes (fitted to the span; throws on a negative size or a list whose length does not match the pane count) / smallest size a drag leaves — best-effort under a tight viewport (see `minHonored()`) |
 | `->withPanes(Node ...)` | Replace the panes (sizes kept when the count is unchanged) |
 | `->withDividerDrag(int $position, ?int $divider = null)` | Move a divider to a screen column (row) |
 | `->update(Msg): array{Splitter, ?Closure}` | Left press on a divider grabs it, motion moves it, release lets go |
 | `->dividerAt(int $col, int $row)` / `->dividerPositions()` / `->isDragging()` | Hit test and divider positions |
+| `->minHonored(): bool` | Whether every pane currently sits at or above the minimum (false exactly when a tight viewport or a clamped drag has pushed the partition under the floor) |
 | `->node()` | The `Node` tree for the current sizes |
 
 ### `Sanitize`
@@ -463,7 +472,7 @@ the whole grid.
 |-------|-----------|
 | `render()` viewport width/height | Negative, or larger than `MAX_VIEWPORT_DIMENSION` per side, or more than `MAX_VIEWPORT_CELLS` in total → `InvalidArgumentException` **before** anything is allocated. A viewport is host input (a winsize read, a tmux resize), so the failure is loud rather than an out-of-memory death |
 | `render()` zero width or height | Valid: nothing paints, no escape bytes are emitted, and no diff state is left behind — a collapsed pane cannot poison the next size. The raw shape is degenerate though: zero height returns the empty string, zero width returns `height - 1` bare newlines — still no protocol, but a host that writes them to a real terminal will scroll |
-| `withMin*` / `withMax*` / `withPadding` / `withSpacing` / `withMargin` / `withFlex` | Negative values clamp to `0`; `max*` of `0` means "no cap". Nothing throws — a hint is a hint |
+| `withMin*` / `withMax*` / `withPadding` / `withSpacing` / `withMargin` / `withFlex` | Negative values clamp to `0`; `max*` of `0` means "no cap". Nothing throws — a hint is a hint. The one exception in the library is `Splitter::withSizes()`: a size is not a hint there, so negatives **and** a list whose length does not match the pane count both throw `InvalidArgumentException` (only `withSizes()` throws; the Node-side knobs above still clamp) |
 | A container whose children collapse to zero columns | The container's own frame is painted first, then the children are skipped, so the layout still reads as a panel |
 | Leaf / title content | Repaired, not rejected (see *Trust boundary*) |
 
