@@ -78,6 +78,15 @@ final class Rest
 
     private int $timerSeq = 0;
 
+    /**
+     * One-shot bound on the deferred re-arm in drain(): the first time the
+     * loop reports itself running, drain defers to a future tick; a second
+     * consecutive running hit terminal-cancels instead of re-arming again,
+     * so a perpetually-busy loop can never livelock the tick queue
+     * (candy-msteams-007).
+     */
+    private bool $drainDeferred = false;
+
     public function __construct(
         private readonly TokenBroker $tokens,
         private readonly Log $log,
@@ -125,14 +134,48 @@ final class Rest
      * EVERY exit — a disposed Rest never leaves a timer live (candy-msteams-004).
      * The reactor runs only while waiting — callers are shutdown paths, not
      * request handlers.
+     *
+     * Re-entry guard (candy-msteams-007, 2026-12-15): a caller invoking drain()
+     * from inside a timer or stream callback of the SAME loop would nest a
+     * second run() frame over one deadline, and the inner stop() releases only
+     * the nested frame — the outer driver keeps the caller's own budget alive
+     * past it. So drain runs its reactor only when the loop is idle; when the
+     * loop reports itself running, the settle/cancel pass is re-armed via
+     * futureTick() instead of driving (no wall-clock timers, E646-clean). The
+     * re-arm is one-shot: if the loop is still running when the deferred pass
+     * lands, open arms are cancelled on the spot — exactly like an expired
+     * deadline — so a busy loop can never livelock the tick queue. The
+     * isRunning() probe is a wrapper-protocol courtesy: stock React loops do
+     * not publish it, and the idle drive leg below runs byte-identical for
+     * them.
      */
     public function drain(float $seconds): void
     {
         if ($this->inFlight === 0) {
+            $this->drainDeferred = false;
             $this->clearRetryTimers();
 
             return;
         }
+        if (\method_exists($this->loop, 'isRunning') && $this->loop->isRunning()) {
+            if (!$this->drainDeferred) {
+                $this->drainDeferred = true;
+                $this->loop->futureTick(function () use ($seconds): void {
+                    $this->drain($seconds);
+                });
+
+                return;
+            }
+            $this->drainDeferred = false;
+            $this->log->warn('msteams_drain_cancelled', ['open' => $this->inFlight, 'deferred' => true]);
+            $this->clearRetryTimers();
+            foreach ($this->flights as $flight) {
+                $flight->cancel();
+            }
+
+            return;
+        }
+        $this->drainDeferred = false;
         $deadline = \microtime(true) + $seconds;
         $check = $this->loop->addPeriodicTimer(0.05, function () use ($deadline): void {
             if ($this->inFlight === 0 || \microtime(true) >= $deadline) {

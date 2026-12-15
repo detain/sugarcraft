@@ -16,6 +16,7 @@ use CandyCode\Bundles\MsTeams\Tests\Fixture\LoopbackConnector;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\Loop;
+use React\EventLoop\TimerInterface;
 use React\Http\Browser;
 use React\Socket\Connector;
 
@@ -645,6 +646,133 @@ final class RestGuardsTest extends TestCase
         self::assertSame($body, $bytes);
     }
 
+    /**
+     * candy-msteams-007: a drain() call from inside a live driver of the same
+     * loop must defer, not nest. The fake reports isRunning()===true, so the
+     * settle pass rides a futureTick and the reactor is never entered.
+     */
+    public function testDrainDefersInsteadOfNestingARunningLoop(): void
+    {
+        $loop = new DrainSuspendLoop();
+        [$rest, $sink] = $this->armedRestOn($loop);
+
+        $rest->drain(0.2);
+
+        self::assertSame(0, $loop->runCalls, 'drain must never enter run() on a loop that reports itself running');
+        self::assertSame(0, $loop->periodicArmed, 'the deadline check belongs to the drive leg only');
+        self::assertSame(1, $loop->tickRegistrations, 'the settle pass was re-armed exactly once');
+        self::assertCount(1, $loop->futureTicks);
+        self::assertTrue(self::readRestProp($rest, 'drainDeferred'), 'the one-shot bound is now armed');
+        self::assertFalse($sink->cancelled, 'the open arm survives the deferral untouched');
+        self::assertCount(1, self::readRestProp($rest, 'flights'), 'deferral keeps the ledger entry live for the re-armed pass');
+    }
+
+    /**
+     * candy-msteams-007: the deferred pass is one-shot. If the loop is still
+     * running when the tick lands, open arms are terminal-cancelled in place —
+     * the same shape as an expired deadline, logged with a deferred flag so
+     * the two causes stay distinguishable and the re-arm can never starve.
+     */
+    public function testAStillRunningDeferredDrainTerminalCancelsInOneShot(): void
+    {
+        $lines = [];
+        $log = new Log(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        });
+        $loop = new DrainSuspendLoop();
+        [$rest, $sink] = $this->armedRestOn($loop, $log);
+
+        $rest->drain(0.2);
+        self::assertSame(1, $loop->tickRegistrations);
+
+        $loop->fireTicks();
+
+        self::assertSame(1, $loop->tickRegistrations, 'the deferred pass never re-arms a second tick');
+        self::assertSame(0, $loop->runCalls, 'the terminal path cancels in place; it does not drive');
+        self::assertTrue($sink->cancelled, 'the open arm reaches the transport canceller on the terminal path');
+        $joined = implode("\n", $lines);
+        self::assertStringContainsString('msteams_drain_cancelled', $joined);
+        self::assertStringContainsString('"deferred":true', $joined, 'the abort is distinguishable from a deadline expiry');
+
+        self::runFor($this->loop, 120);
+        self::assertSame([], self::readRestProp($rest, 'flights'), 'the abort settles its ledger entry');
+        self::assertSame(0, self::readRestProp($rest, 'inFlight'));
+        self::assertFalse(self::readRestProp($rest, 'drainDeferred'), 'the one-shot bound disarms with the cancel');
+    }
+
+    /**
+     * candy-msteams-007: once the loop is idle when the deferred pass lands,
+     * drain resumes the ordinary drive leg — reactor entered exactly once,
+     * deadline check armed, and an unmet window aborts with the legacy
+     * expiry shape (no deferred flag), byte-identical to the old behaviour.
+     */
+    public function testADeferredDrainResumesTheOrdinaryDriveLegOnceTheLoopIsIdle(): void
+    {
+        $lines = [];
+        $log = new Log(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        });
+        $loop = new DrainSuspendLoop();
+        [$rest, $sink] = $this->armedRestOn($loop, $log);
+
+        $rest->drain(0.2);
+        $loop->running = false;
+        $loop->fireTicks();
+
+        self::assertSame(1, $loop->runCalls, 'the re-armed pass enters the reactor exactly once');
+        self::assertSame(1, $loop->periodicArmed, 'the deadline check rides the resumed drive leg');
+        self::assertTrue($sink->cancelled, 'the fake reactor returns with the arm still open, so the drive leg aborts it');
+        $joined = implode("\n", $lines);
+        self::assertStringContainsString('msteams_drain_cancelled', $joined);
+        self::assertStringNotContainsString('"deferred"', $joined, 'a resumed drive miss is the legacy expiry shape, not the deferred one');
+
+        self::runFor($this->loop, 120);
+        self::assertSame([], self::readRestProp($rest, 'flights'), 'the abort settles its ledger entry');
+        self::assertSame(0, self::readRestProp($rest, 'inFlight'));
+    }
+
+    /**
+     * Build a Rest over the fake loop with one in-flight updateActivity arm,
+     * mirroring the candy-msteams-003 abort pins: the fake transport promise
+     * stays pending until cancelled.
+     *
+     * @return array{0: Rest, 1: \stdClass}
+     */
+    private function armedRestOn(DrainSuspendLoop $loop, ?Log $log = null): array
+    {
+        $sink = new \stdClass();
+        $sink->cancelled = false;
+        $http = new class ($sink) extends Browser {
+            public function __construct(private readonly \stdClass $sink)
+            {
+            }
+
+            public function request($method, $url, array $headers = [], $body = null)
+            {
+                return new \React\Promise\Promise(static function (): void {
+                }, function ($_resolve, $reject): void {
+                    $this->sink->cancelled = true;
+                    $reject(new \RuntimeException('msteams fake transport aborted'));
+                });
+            }
+        };
+        $this->broker = new TokenBroker(
+            ['appId' => 'a', 'appPassword' => 'p', 'tenantId' => 't'],
+            Log::silent(),
+            'http://127.0.0.1:' . $this->api->port,
+        );
+        $rest = new Rest($this->broker, $log ?? Log::silent(), true, $loop, null, $http);
+
+        // Warm the token on the REAL loop first: with a settled token the PUT
+        // arm builds its transport promise synchronously, as the existing
+        // candy-msteams-003 abort pins do before a dispose drain.
+        $this->broker->token();
+        self::runFor($this->loop, 300);
+        $rest->updateActivity('http://127.0.0.1:' . $this->api->port, 'c', 'act_1', ['type' => 'message']);
+
+        return [$rest, $sink];
+    }
+
     private static function readRestProp(Rest $rest, string $property): mixed
     {
         $reflection = new \ReflectionProperty(Rest::class, $property);
@@ -658,6 +786,113 @@ final class RestGuardsTest extends TestCase
         $reflection = new \ReflectionProperty(Rest::class, $property);
         $reflection->setAccessible(true);
         $reflection->setValue($rest, $value);
+    }
+}
+
+/**
+ * candy-msteams-007 fake: a loop wrapper that reports itself running and
+ * COUNTS reactor entries without ever executing them. Timer and stream calls
+ * forward to a private StreamSelectLoop that is never run (handles stay real
+ * for cancelTimer()); futureTick() registrations are captured for the test to
+ * fire by hand, and run() only tallies. isRunning() is a wrapper protocol that
+ * stock React loops never publish — exactly why Rest::drain() probes it with
+ * method_exists(), and why the guard binds here but stays inert in production.
+ */
+final class DrainSuspendLoop implements LoopInterface
+{
+    public bool $running = true;
+    public int $runCalls = 0;
+    public int $periodicArmed = 0;
+    public int $tickRegistrations = 0;
+
+    /** @var list<callable> */
+    public array $futureTicks = [];
+
+    private LoopInterface $inner;
+
+    public function __construct()
+    {
+        $this->inner = new \React\EventLoop\StreamSelectLoop();
+    }
+
+    public function isRunning(): bool
+    {
+        return $this->running;
+    }
+
+    /**
+     * Drain-and-fire in snapshot form: a guard that wrongly re-armed a second
+     * tick fails LOUD via tickRegistrations instead of hanging the test.
+     */
+    public function fireTicks(): void
+    {
+        $pending = $this->futureTicks;
+        $this->futureTicks = [];
+        foreach ($pending as $tick) {
+            $tick();
+        }
+    }
+
+    public function addReadStream($stream, $listener)
+    {
+        $this->inner->addReadStream($stream, $listener);
+    }
+
+    public function addWriteStream($stream, $listener)
+    {
+        $this->inner->addWriteStream($stream, $listener);
+    }
+
+    public function removeReadStream($stream)
+    {
+        $this->inner->removeReadStream($stream);
+    }
+
+    public function removeWriteStream($stream)
+    {
+        $this->inner->removeWriteStream($stream);
+    }
+
+    public function addTimer($interval, $callback)
+    {
+        return $this->inner->addTimer($interval, $callback);
+    }
+
+    public function addPeriodicTimer($interval, $callback)
+    {
+        ++$this->periodicArmed;
+
+        return $this->inner->addPeriodicTimer($interval, $callback);
+    }
+
+    public function cancelTimer(TimerInterface $timer)
+    {
+        $this->inner->cancelTimer($timer);
+    }
+
+    public function futureTick($listener)
+    {
+        ++$this->tickRegistrations;
+        $this->futureTicks[] = $listener;
+    }
+
+    public function addSignal($signal, $listener)
+    {
+        $this->inner->addSignal($signal, $listener);
+    }
+
+    public function removeSignal($signal, $listener)
+    {
+        $this->inner->removeSignal($signal, $listener);
+    }
+
+    public function run()
+    {
+        ++$this->runCalls;
+    }
+
+    public function stop()
+    {
     }
 }
 
