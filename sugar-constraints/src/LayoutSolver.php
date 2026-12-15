@@ -36,7 +36,7 @@ namespace SugarCraft\Constraints;
  * guarantee, ladder step 6).
  *
  * The contract is `solve()` alone. Construction lives on the concrete classes
- * (`GreedySolver::new()`/`::greedy()`/`::compat()`, the deprecated
+ * (`GreedySolver::new()`/`::greedy()`/`::compat()`, the opt-in
  * `CassowarySolver::new()`), so an implementer never has to know — or build —
  * any other solver. PHP interface methods are instance methods: the static
  * factories above are NOT part of this contract, and calling one through the
@@ -50,7 +50,7 @@ interface LayoutSolver
      *
      * @param Region $region      The available region to split.
      * @param Direction $dir    Horizontal or vertical split.
-     * @param list<Constraint> $constraints  Ordered list of constraints.
+     * @param list<\SugarCraft\Constraints\Constraint\Constraint> $constraints  Ordered list of constraints.
      * @return list<Region>      Sub-regions in order.
      */
     public function solve(Region $region, Direction $dir, array $constraints): array;

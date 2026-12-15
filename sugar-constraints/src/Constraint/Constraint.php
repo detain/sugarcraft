@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace SugarCraft\Constraints\Constraint;
 
 /**
- * Abstract base class for all constraint types used by {@see LayoutSolver::solve()}.
+ * Abstract base class for all constraint types used by {@see \SugarCraft\Constraints\LayoutSolver::solve()}.
  *
  * The static factories below are the public spelling; the concrete types live
  * in this namespace (Length, Percentage, Min, Max, Ratio, Fill) and each has a
  * value-refusing constructor.
  *
- * Mirrors ratatui's `Constraint` enum — solved by {@see GreedySolver}
- * (the default) or by {@see CassowarySolver}, a real two-phase simplex
+ * Mirrors ratatui's `Constraint` enum — solved by {@see \SugarCraft\Constraints\GreedySolver}
+ * (the default) or by {@see \SugarCraft\Constraints\CassowarySolver}, a real two-phase simplex
  * re-armed as a solver option per the 2026-12 owner ruling.
  */
 abstract class Constraint
