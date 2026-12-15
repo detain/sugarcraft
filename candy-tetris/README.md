@@ -13,7 +13,7 @@
 
 ![demo](.vhs/play.gif)
 
-Tetris built on the SugarCraft stack: SugarCraft runtime, SugarStyle for the rounded borders and per-piece colours, a uniform-shuffled 7-bag (with an injectable source for deterministic tests), ghost piece, hard drop, hold, and a level-driven gravity ramp. Scoring is NES-style at its base; the Guideline bonuses ride on top — T-Spin, back-to-back, combo, and perfect clear.
+Tetris built on the SugarCraft stack: SugarCraft runtime, SugarStyle for the rounded borders and per-piece colors, a uniform-shuffled 7-bag (with an injectable source for deterministic tests), ghost piece, hard drop, hold, and a level-driven gravity ramp. Scoring is NES-style at its base; the Guideline bonuses ride on top — T-Spin, back-to-back, combo, and perfect clear.
 
 ## Run it
 
@@ -80,9 +80,9 @@ one from `$LC_ALL`, then `$LC_MESSAGES`, then `$LANG` at start-up — an empty n
 `C`/`POSIX` does not count; an unset or unknown environment falls back to English.
 
 `--version` short-circuits wherever it appears in the argv — even alongside a
-bogus flag — and exits 0. Any *other* unrecognised flag is refused with a usage
+bogus flag — and exits 0. Any *other* unrecognized flag is refused with a usage
 note on stderr and exit code 1. The refusal is also how a *combination* of
-recognised flags is refused: at most one mode flag is accepted, so `-v -h`
+recognized flags is refused: at most one mode flag is accepted, so `-v -h`
 exits 1 naming every flag after the first (the first is taken as the
 mode; the surplus is what the refusal lists) rather than silently
 preferring one.
@@ -105,10 +105,10 @@ The terminal contracts, each pinned by its own suite:
   stdout a pipe or redirect, or `TERM=dumb` — is refused before anything
   paints: one plain line on stderr, zero escape bytes, exit code 1
   (`tests/PaintContractTest.php`).
-- **No colour, still playable.** `NO_COLOR` and `CLICOLOR=0` re-render the
-  whole frame with zero SGR; shape carries every fact colour used to carry,
+- **No color, still playable.** `NO_COLOR` and `CLICOLOR=0` re-render the
+  whole frame with zero SGR; shape carries every fact color used to carry,
   and empty cells render as `·` so the grid stays readable (`·` rides the
-  colour postures too) (`tests/ColourPostureTest.php`).
+  color postures too) (`tests/ColourPostureTest.php`).
 
 The zero-escape promise covers the default environment. The escape hatches
 `CLICOLOR_FORCE=1` and `FORCE_COLOR` vouch for the terminal and skip the
@@ -189,7 +189,7 @@ where the sidebar card cannot fit — and the world freezes while it reads.
 `--help` carries the same derived card plus the terminal floor, read from
 the renderer's own constants, so help and code cannot drift.
 `docs/ACCESSIBILITY.md` spells the same vocabulary in remap form and states
-the screen-reader, colour-free and motion cautions; the three tables are
+the screen-reader, color-free and motion cautions; the three tables are
 pinned to the shipped map by `tests/KeysVocabReferenceTest.php`, so adding
 a token anywhere without teaching it goes red.
 
@@ -338,6 +338,8 @@ stamps nothing. See `tests/SeedReproducibilityTest.php`.
 
 Level rises every 10 lines. Gravity speeds up as levels climb, though consecutive levels can share a speed — by level 9 the row interval is 6 frames (≈100 ms), by level 29+ it is a single frame (≈16.7 ms). `Score::framesPerRow()` sets the interval, and the game treats it as an ABSOLUTE deadline: each fall stamps the next arrival on a monotonic clock and chains from the stamp, so a lagging terminal may delay a piece's arrival but never compresses the cadence or burst-catches-up; a piece that just spawned starts its chain on a fresh baseline.
 
+The level ladder is the only pacing axis: the Guideline's named marathon formats — sprint, 40-lines, master, ultra — are not modes here. There is no goal clock to end them on (candy-tetris-057; the shared monotonic clock work is tracked as candy-tetris-021).
+
 ### Drop points
 
 Drops pay too, and the award is flat (never scaled by level):
@@ -357,7 +359,7 @@ awards are applied in `src/Game.php` (`softDrop()` / `hardDrop()`) through
 When the **last successful input before a T piece locks was a rotation** (moves,
 drops and holds clear that flag; gravity's fall neither sets nor clears it, so a
 rotate-then-settle spin is legal) and the guideline **nub-pair three-corner rule**
-holds — at least three of the four cells diagonal to the T's centre are filled,
+holds — at least three of the four cells diagonal to the T's center are filled,
 walls and floor counting as filled, and both **nub-side** corners are among
 them — it scores as a **T-Spin**:
 
@@ -379,7 +381,7 @@ clears as much as the guideline's full-spin double.
 **Last-input rule:** the flag is `Game::$lastActionWasRotation` — set by
 rotate, cleared by move/soft drop/hard drop; gravity steps leave it alone. The
 corner test runs against the board **before** the piece is written, on the four
-diagonals of the T's centre cell. See `Scoring\TSpin::detect()`.
+diagonals of the T's center cell. See `Scoring\TSpin::detect()`.
 
 ### Back-to-Back (B2B) bonus
 

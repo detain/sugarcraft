@@ -157,7 +157,7 @@ final class RendererTest extends TestCase
     public function testRenderShowsNextPiecesInSidebar(): void
     {
         $out = Renderer::render($this->deterministicGame());
-        // Next-piece minis are Buffer-rendered coloured-space cells; the
+        // Next-piece minis are Buffer-rendered colored-space cells; the
         // Buffer SGR emitter uses ESC[0;48;2;R;G;Bm (background RGB).
         $this->assertStringContainsString("\x1b[0;48;2;", $out);
     }

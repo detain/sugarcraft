@@ -10,7 +10,7 @@
  * ("fixed… nowhere, twice") grew in. The contract pinned here: one home
  * (Support\Paint), zero helper-body copies in either renderer, both frames
  * answering byte-identically off the shared machinery, the notice wrapped
- * to the ACTUAL width, and the refusal copy naming the TTY — never colour.
+ * to the ACTUAL width, and the refusal copy naming the TTY — never color.
  */
 
 declare(strict_types=1);
@@ -61,9 +61,10 @@ final class PaintContractTest extends TestCase
 
         self::assertSame($solo, $versus, 'one refusal line answers for both modes');
         self::assertStringNotContainsString("\x1b[", $solo, 'the refusal is zero-SGR');
-        // candy-tetris-041: colour is optional, the TTY is not — the copy
-        // must never DEMAND what the app does not need. (Naming colour in
-        // the "plays without colour" sentence is the cure, not the bug.)
+        // candy-tetris-041: color is optional, the TTY is not — the copy
+        // must never DEMAND what the app does not need. candy-tetris-001:
+        // the NO_COLOR line states the color posture declaratively; it must
+        // never read as a remedy for the missing TTY.
         self::assertStringContainsString('interactive terminal', $solo);
         self::assertStringContainsString('NO_COLOR', $solo);
         $lower = strtolower($solo);
@@ -144,10 +145,10 @@ final class PaintContractTest extends TestCase
                 $changed[] = $i;
             }
         }
-        self::assertSame([$band], $changed, 'exactly the centred band row is covered');
+        self::assertSame([$band], $changed, 'exactly the centered band row is covered');
         self::assertStringContainsString('HI', $rows[$band]);
         self::assertStringNotContainsString('│', $rows[$band], 'the stripe covers BOTH border cells — the Paint docblock says so (candy-tetris-055)');
-        self::assertSame('HI', trim($rows[$band]), 'the line is centred by leading pad, not fenced in');
+        self::assertSame('HI', trim($rows[$band]), 'the line is centered by leading pad, not fenced in');
     }
 
     public function testAWideBannerLineIsTruncatedToTheBodyWidthInsteadOfWideningTheFrame(): void

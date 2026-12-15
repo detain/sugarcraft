@@ -12,7 +12,7 @@ namespace SugarCraft\Tetris;
  * Cells are stored packed (P4-3a residual, 2026-12-10): ONE flat
  * list of ROWS * COLS nullable {@see Tetromino} values addressed as
  * `y * COLS + x`. `null` = empty; a Tetromino value = locked-in
- * cell painted that piece's colour. The row-of-lists shape callers
+ * cell painted that piece's color. The row-of-lists shape callers
  * pass to the constructor (and read back from `rows()`) is derived,
  * never stored — the packed store makes `isOccupied()` a single
  * index and keeps `place()` / `clearLines()` copying one array

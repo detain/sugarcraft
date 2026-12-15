@@ -37,7 +37,7 @@ final class Paths
 
     private static function dir(): ?string
     {
-        // Only absolute values are honoured: the XDG spec defines a relative
+        // Only absolute values are honored: the XDG spec defines a relative
         // $XDG_CONFIG_HOME as invalid (it would resolve differently from every
         // working directory, so the same user's config would depend on where
         // the game was launched), and a relative $HOME is no home at all.

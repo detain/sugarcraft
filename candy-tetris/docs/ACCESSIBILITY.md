@@ -20,7 +20,7 @@ The plain-text surfaces that exist on purpose:
 - The refusal line and the per-launch record line on stderr, which name
   what happened in sentences.
 - With `NO_COLOR` or `CLICOLOR=0` the whole frame renders with zero SGR:
-  shape carries every fact colour used to carry, and empty cells render as
+  shape carries every fact color used to carry, and empty cells render as
   `·` so the grid stays readable as text-ish structure.
   Caveat kept honest: `CLICOLOR_FORCE=1` / `FORCE_COLOR` vouch for the
   terminal and skip the no-TTY refusal, so under either one a redirected

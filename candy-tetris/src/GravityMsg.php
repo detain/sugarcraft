@@ -21,7 +21,7 @@ use SugarCraft\Core\Msg;
  * stack ticks. When a lock-delay window owns the timing the handler
  * parks the chain instead of re-arming; the input path revives it.
  * $deadlineUs is null for hand-built test shapes — a null answers
- * "arm a fresh baseline", exactly the pre-deadline behaviour.
+ * "arm a fresh baseline", exactly the pre-deadline behavior.
  */
 final class GravityMsg implements Msg
 {

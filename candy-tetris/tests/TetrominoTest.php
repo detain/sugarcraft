@@ -137,7 +137,7 @@ final class TetrominoTest extends TestCase
         $rgb = array_map(static fn(Tetromino $t) => $t->rgbColor(), Tetromino::cases());
         $this->assertSame(count($rgb), count(array_unique($rgb)));
 
-        // The two palettes must describe the SAME seven colours in the
+        // The two palettes must describe the SAME seven colors in the
         // same declaration order — the renderer switched to rgbColor()
         // and must not have picked up a different mapping.
         $ansi = array_map(static fn(Tetromino $t) => $t->color(), Tetromino::cases());

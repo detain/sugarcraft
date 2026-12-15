@@ -33,7 +33,7 @@ final class VsRendererTest extends TestCase
 
     /**
      * -011 cure: the 373-line VS renderer had zero byte-exact coverage —
-     * split-screen widths, colour posture and strip copy all lived inside
+     * split-screen widths, color posture and strip copy all lived inside
      * contains-substring asserts. One fixed versus state pinned at both
      * TrueColor and Ascii gives the whole frame (boards, divider, strip) a
      * cannot-fail-proof oracle, and gates tetris-10's zero-byte migration
@@ -228,9 +228,9 @@ final class VsRendererTest extends TestCase
         }
         $computerPalette = array_values(VsRenderer::COMPUTER_COLORS);
 
-        self::assertCount(7, $computerPalette, 'every kind needs a computer colour');
-        self::assertSame($computerPalette, array_values(array_unique($computerPalette)), 'computer colours must not repeat each other');
-        self::assertSame([], array_values(array_intersect($playerPalette, $computerPalette)), 'no computer colour may collide with the player palette');
+        self::assertCount(7, $computerPalette, 'every kind needs a computer color');
+        self::assertSame($computerPalette, array_values(array_unique($computerPalette)), 'computer colors must not repeat each other');
+        self::assertSame([], array_values(array_intersect($playerPalette, $computerPalette)), 'no computer color may collide with the player palette');
 
         $vs = new VsGame(Game::start(), Game::start());
         $output = VsRenderer::render($vs);

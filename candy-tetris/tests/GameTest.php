@@ -38,7 +38,7 @@ final class GameTest extends TestCase
     /**
      * The guideline KICK-OUT slot (candy-tetris-022): a T piece rotating
      * into (5,15) rotation 1 rests on the (7,17) nub blocker with three of
-     * the four centre-diagonal corners filled — TL (5,15), BL (5,17),
+     * the four center-diagonal corners filled — TL (5,15), BL (5,17),
      * BR (7,17) — but only ONE of them is a front (nub-side) corner: TR
      * (7,15) stays open, so the nub pair is incomplete and the guideline
      * scores this as a T-Spin Mini, never the full 400. The T's body
@@ -64,7 +64,7 @@ final class GameTest extends TestCase
     /**
      * The same seated rot-1 position, but as a FULL nub-pair pocket: the
      * TR (7,15) front corner joins the base slot's three so all four
-     * centre diagonals are filled — both nub-side corners included — and
+     * center diagonals are filled — both nub-side corners included — and
      * the guideline pays the full award. Row 15 keeps a shelf escape at
      * (0,15) and row 16 is opened per test, so the pocket's clears are
      * controlled by each caller, never by the corner paint itself.
@@ -84,7 +84,7 @@ final class GameTest extends TestCase
      * below a right-facing fall corridor. Rows 11-14 keep cols 3-6 open so
      * the piece can pass; row 15 seals the corridor except (4,15),(5,15);
      * the final rot-2 seat at box (3,15) sees three filled corners around
-     * its centre (4,16) — TL (3,15), BL (3,17), BR (5,17) — with BOTH
+     * its center (4,16) — TL (3,15), BL (3,17), BR (5,17) — with BOTH
      * rotation-2 front corners (the bottom pair) filled. The bar row 16
      * completes; the nub row 17 keeps its hole at col 6.
      *
@@ -367,7 +367,7 @@ final class GameTest extends TestCase
         $this->assertSame(
             (int) ((Board::COLS - 4) / 2),
             $swapped->piece->x,
-            'a swapped-in piece re-enters centred like a fresh spawn, not on the column the replaced piece had walked to',
+            'a swapped-in piece re-enters centered like a fresh spawn, not on the column the replaced piece had walked to',
         );
         $this->assertSame(Tetromino::S, $swapped->hold, 'the displaced piece goes back into hold');
     }
@@ -1023,7 +1023,7 @@ final class GameTest extends TestCase
     {
         // MAJ(3): rotation → settle → lock through the REAL key path. The
         // piece rotates at (5,12), gravity (not an input) settles it into the
-        // slot at (5,15) rotation 1 with three centre-diagonal corners
+        // slot at (5,15) rotation 1 with three center-diagonal corners
         // filled — but only one of them is a front corner: the kick-out
         // shape candy-tetris-022 demotes from full (450) to Mini. The flag
         // riding the gravity settle still earns the spin bonus (that was the
@@ -1058,7 +1058,7 @@ final class GameTest extends TestCase
         // The full-award sibling of the kick-out pin, driven through the
         // real key path: rot 0 falls to (3,13), rotates right-facing in
         // the corridor, settles to box (3,15), rotates once more (nub
-        // down) and locks there — three filled corners around the centre
+        // down) and locks there — three filled corners around the center
         // (4,16) with BOTH nub-side corners (BL, BR) painted, so the
         // nub-pair gate pays the full award. 40 + 400 + 10, level 0.
         $g = $this->deterministicGame()->mutate([
@@ -1176,9 +1176,9 @@ final class GameTest extends TestCase
     {
         // C-1 farm guard: under the retired bbox-expansion rule these four
         // far blocks read as all-corners-filled and paid +400 (and armed
-        // back-to-back) on a quiet lock. Under the guideline centre-diagonal
+        // back-to-back) on a quiet lock. Under the guideline center-diagonal
         // rule the T at (5,14) rot1 sees ZERO corners around its (6,15)
-        // centre — nothing is earned. This test is red on the old detector.
+        // center — nothing is earned. This test is red on the old detector.
         $rows = $this->emptyGrid();
         $rows[13][5] = Tetromino::I;
         $rows[13][8] = Tetromino::I;
@@ -1362,7 +1362,7 @@ final class GameTest extends TestCase
     }
 
     /**
-     * candy-tetris-065: gravity got the epoch defence, the lock chain
+     * candy-tetris-065: gravity got the epoch defense, the lock chain
      * did not — a restart used to mint a fresh `lockGeneration` space
      * while a superseded window's LockDelayMsg could still be in flight,
      * letting the fresh board's first window arm under a tag the dead
@@ -1446,7 +1446,7 @@ final class GameTest extends TestCase
      * Floor notch sized for the rotation-2 (nub-down) T at x = $gap:
      * row 22 open at $gap..$gap+2 (the flat row) and row 23 open only at
      * $gap+1 (the nub). The flanking row-23 cells are exactly the front
-     * corners BL/BR of the T's centre, and row 21 stays clear, so the
+     * corners BL/BR of the T's center, and row 21 stays clear, so the
      * guideline read is a 2-corner FRONT touch — a Mini whose cleared
      * line count alone decides Mini vs promoted full spin.
      *

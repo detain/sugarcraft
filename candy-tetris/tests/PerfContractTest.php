@@ -345,7 +345,7 @@ final class PerfContractTest extends TestCase
         foreach (Tetromino::cases() as $kind) {
             // Both postures for the SAME kind must be distinct entries:
             // a memo key that forgets the posture leaks plain bytes into
-            // the colour asks (or vice versa) — stability alone would
+            // the color asks (or vice versa) — stability alone would
             // never notice. (Spotted exactly this way: the mutation
             // "$cacheKey = $kind->name" survived the first draft.)
             $plainOne = $ref->invoke(null, $kind, true);
@@ -354,9 +354,9 @@ final class PerfContractTest extends TestCase
             $colourTwo = $ref->invoke(null, $kind, false);
 
             self::assertSame($plainOne, $plainTwo, $kind->name . ' plain preview must be stable');
-            self::assertSame($colourOne, $colourTwo, $kind->name . ' colour preview must be stable');
+            self::assertSame($colourOne, $colourTwo, $kind->name . ' color preview must be stable');
             self::assertStringNotContainsString("\x1b", $plainOne, 'plain previews carry no SGR');
-            self::assertStringContainsString("\x1b", $colourOne, $kind->name . ' colour preview paints SGR');
+            self::assertStringContainsString("\x1b", $colourOne, $kind->name . ' color preview paints SGR');
             self::assertNotSame($plainOne, $colourOne, 'the two postures are separate memo entries');
         }
     }

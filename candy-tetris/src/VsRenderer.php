@@ -26,7 +26,7 @@ use SugarCraft\Style\Style;
  *   └──────────────────────────────────────────────────┘
  *
  * Player pieces use the shared `Tetromino::color()` palette; computer pieces
- * use `VsRenderer::COMPUTER_COLORS` — an explicit 256-colour map deliberately
+ * use `VsRenderer::COMPUTER_COLORS` — an explicit 256-color map deliberately
  * DISJOINT from it, because the old `(color + 150) % 256` hue shift made
  * computer S land on player Z's red (see that constant's docblock). The two
  * boards never paint the same kind identically.
@@ -77,7 +77,7 @@ final class VsRenderer
             );
         }
 
-        // MA-12 colour posture, mirror of Renderer (see its comment).
+        // MA-12 color posture, mirror of Renderer (see its comment).
         $plain = $game->colorProfile === ColorProfile::Ascii;
 
         $playerBoard = self::renderBoard($game->player, false, $plain);
@@ -212,7 +212,7 @@ final class VsRenderer
      * exchange rule (candy-tetris-015). Deliberately ONE card: per-panel
      * cards under 23-row boards would overshoot the height budget far
      * worse, and the computer's queue is kept private on purpose.
-     * Plain-text rows (no SGR) so the card is identical in both colour
+     * Plain-text rows (no SGR) so the card is identical in both color
      * postures.
      */
     private static function renderStrip(Game $player, Game $computer): string
@@ -236,7 +236,7 @@ final class VsRenderer
         // assembled ATOMIC-tail: a segment that would push the row past
         // the 50-cell card is dropped whole, lowest priority first, so
         // nothing ever half-cuts into 'TETR' (the truncator law from -06,
-        // now honoured by construction). 'x99'/'B2B' are locale-neutral
+        // now honored by construction). 'x99'/'B2B' are locale-neutral
         // notation, the raw-ASCII vocabulary the solo badges themselves
         // use — no lang keys to drift. Both seats carry their own
         // moments: the computer's tension is part of the duel too.
@@ -337,7 +337,7 @@ final class VsRenderer
 
     /**
      * Filled cell. MA-12: the block carries the '█' GLYPH as well as the
-     * colour — the old two styled spaces made every locked cell (and the
+     * color — the old two styled spaces made every locked cell (and the
      * falling piece) disappear wherever the background SGR did not land,
      * inverting the board so holes looked like blocks.
      */
@@ -377,7 +377,7 @@ final class VsRenderer
     }
 
     /**
-     * Computer-field palette: one 256-colour code per kind, deliberately
+     * Computer-field palette: one 256-color code per kind, deliberately
      * DISJOINT from the player palette ({@see Tetromino::color()}) so the
      * two boards never paint the same kind identically. The previous
      * `(color + 150) % 256` shift collided — computer S landed exactly on

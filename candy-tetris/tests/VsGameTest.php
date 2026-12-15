@@ -749,7 +749,7 @@ final class VsGameTest extends TestCase
     }
 
     /**
-     * MA-11: parity restart. The versus board honours 'r' once the match is
+     * MA-11: parity restart. The versus board honors 'r' once the match is
      * over — a fresh pair, cleared plan state, and exactly one re-armed
      * tick chain (mirroring the solo game).
      */
