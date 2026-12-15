@@ -34,7 +34,7 @@ With a project-local install, invoke the binary as `./vendor/bin/candy-gifview`.
 A rolling latest phar is published on GitHub Releases under
 [`candy-gifview/latest`](https://github.com/detain/sugarcraft/releases/tag/candy-gifview/latest)
 as `candy-gifview.phar`. **The channel is FROZEN at the 2026-11-04 build
-(commit `f1c90bb34`)**: the sibling-pin CI wave (OD-14) has blocked phar
+(commit `f1c90bb34`)**: the sibling-pin CI wave has blocked phar
 rebuilds fleet-wide, and rolling builds resume only with the fleet
 phar-workflow cure. Until the release page shows an artifact newer than
 2026-11-04, prefer `composer require sugarcraft/candy-gifview`.
@@ -87,6 +87,8 @@ The flag grammar is one rule per bullet:
 
 - **Flag order** — flags may appear before or after the positional `<gif>`
   and preset token.
+- **Value attachment** — value flags require the attached `--name=value`
+  spelling; the space form (`--fps 10`) is refused.
 - **Positional order** — the two positionals themselves are ordered: the
   first is the file, the second the preset slot. `candy-gifview my.gif
   density` plays density, while `candy-gifview density my.gif` refuses with
@@ -260,7 +262,7 @@ which this viewer does not expose) — lives in
 |-------------------|----------------------------------------------------------------------|
 | `bin/candy-gifview` | Autoload probe, locale wiring (`T::setLocale(T::detect())` before the first message), and a `Cli::main()` hand-off — deliberately a thin shim. |
 | `src/Cli.php`         | Argv parsing, gd preflight, viewport sizing, intake caps, decode-failure exits, Player wiring, Program launch, and signal re-encoding (`stopSignal()` → 128+N). |
-| `vendor/sugarcraft/sugar-releases/src/PharVersion.php` | Resolves the version stamp (P3-8c: the hand-copied `src/Support/Version.php` retired onto the shared class): the phar's embedded `metadata['version']` when running from a phar (release `x.y.z` or an honest `dev-<sha>`/`dev-build` stamp), falling back to the compiled `Cli::CURRENT`; the same grammar `tools/build-phar.php` validates every stamp against. |
+| `vendor/sugarcraft/sugar-releases/src/PharVersion.php` | Resolves the version stamp (the hand-copied `src/Support/Version.php` retired onto the shared class): the phar's embedded `metadata['version']` when running from a phar (release `x.y.z` or an honest `dev-<sha>`/`dev-build` stamp), falling back to the compiled `Cli::CURRENT`; the same grammar `tools/build-phar.php` validates every stamp against. |
 | `src/Lang.php`    | i18n facade over the shared `T` registry, namespace `gifview` — the localized-refusal surface. The key list is `lang/en.php` and parity is enforced by `tests/LocaleParityTest.php`, so every key ships in all 16 locale files; `cli.no_autoload` exists so the parity census sees the string the bin shim prints before autoload, where translation cannot run. |
 
 Four cross-cutting behaviors of `src/Cli.php` worth knowing before reading
@@ -278,7 +280,7 @@ the source:
   `could not play` line.
 - The `$play` and `$decode` closure seams keep every branch testable
   without entering the blocking loop; the `--watch` change detector is a real
-  sugar-async `PollingWatcher` over the real file (P4-3d retired the stat
+  sugar-async `PollingWatcher` over the real file (which retired the stat
   seam — the watcher is final, so watch tests mutate temp files).
 
 ## Test
