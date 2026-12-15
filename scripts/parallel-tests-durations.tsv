@@ -1105,6 +1105,7 @@ candy-code/tests/Chat/VerboseToggleKeyTest.php	0.104	5
 candy-code/tests/Skills/BuiltInSkillsTest.php	0.103	146
 candy-code/tests/Chat/PrimaryAgentSwitchTest.php	0.102	11
 candy-code/tests/Support/ForkedChildTest.php	0.102	2
+candy-code/tests/Session/SessionRowHydrationLeniencyTest.php	0.102	8
 candy-code/tests/Server/TokenStoreFailClosedTest.php	0.101	2
 candy-code/tests/Context/InstructionBudgetTest.php	0.101	14
 candy-code/tests/Tui/RendererTest.php	0.101	23
