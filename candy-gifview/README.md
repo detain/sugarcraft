@@ -174,8 +174,8 @@ The key table is fixed in the player model; keys are not rebindable.
 - **Platforms**: Linux, macOS and WSL2 are supported. Because sizing now goes
   through the façade, sugar-pty's `SUGARCRAFT_LIBC` rescue environment variable
   is no longer load-bearing for the viewer. On hosts with `ffi.enable=0` the
-  size probe cannot fatal: the COLUMNS/LINES hatch or the 60×24 fallback
-  answers instead.
+  size probe cannot raise a fatal error: the COLUMNS/LINES hatch or the
+  60×24 fallback answers instead.
 - GIF transparency is composited against the terminal's own background —
   transparent cells render as whatever color your terminal uses there.
 
@@ -185,9 +185,10 @@ The key table is fixed in the player model; keys are not rebindable.
   (`Decoder::MAX_FRAMES`); longer files are truncated to the first 256 at
   intake and an explicit notice is printed on stderr. The notice fires
   whenever the decoded list fills the window — a file with exactly 256
-  frames also gets it, because until the engine reports the total seen,
-  "256 decoded" cannot tell a full window from a truncated stream, and
-  over-disclosing is the honest direction. `Cli::MAX_FRAMES`
+  frames also gets it. The count may therefore over-report. Until the
+  engine reports the total frames seen, "256 decoded" cannot distinguish a
+  full window from a truncated stream — and over-disclosing is the honest
+  direction. `Cli::MAX_FRAMES`
   (4096) is only the outer ceiling.
 - Rate pacing bottoms out at the scheduler's tick floor: sugar-animation's
   `Player` arms every tick at no less than `MIN_TICK_CS` — 1 centisecond —
@@ -199,8 +200,8 @@ The key table is fixed in the player model; keys are not rebindable.
   bytes are ever pulled and the length actually seen decides — so there is
   no check-then-read window for a growing file to slip through, and a host
   whose stat cannot express the size (32-bit over 2 GiB) fails closed, not
-  open. FIFOs and devices are blocked by the `is_file()` gate ahead of the
-  open, with the engine's own refusal wording. The other axis is governed by
+  open. FIFOs and devices are blocked by the `is_file()` gate before any
+  open is attempted; the refusal reuses the engine's wording. The other axis is governed by
   the engine's eager preflight: a total-cell budget of 2,000,000 frame cells
   across the whole decoded window (`Decoder::MAX_TOTAL_CELLS`), checked from
   the header before any frame drains. A file over it is refused with the
@@ -211,7 +212,7 @@ The key table is fixed in the player model; keys are not rebindable.
   and is defense-in-depth below that gate: any well-formed file the engine
   accepts has already passed the smaller 2,000,000-cell ceiling, so the
   6 million figure never binds first. The engine separately bounds the
-  requested OUTPUT grid at 100,000 cells (`Decoder::MAX_CELLS`) and gates the
+  requested output grid at 100,000 cells (`Decoder::MAX_CELLS`) and gates the
   source GIF's own canvas at 2 million pixels (`Decoder::MAX_TOTAL_PIXELS`).
 - `--watch`: the reload's decode runs synchronously inside the poll tick — a
   large replacement file can stall one tick — and a reload that trips any cap
@@ -235,12 +236,13 @@ The key table is fixed in the player model; keys are not rebindable.
 
 ## Accessibility
 
-- The `density` preset encodes luminance as character ramp density, not
-  only as color, so it survives color-blindness and poor-color
-  terminals better than `solid`.
+- The `density` preset encodes luminance as character-ramp density, not
+  through color alone, so it survives color-blindness and poor-color
+  terminals.
 - Playback can start paused (`--paused`) and is fully steppable by key
   (`←`/`→`) — motion is never mandatory to see content.
-- The player caps frame rate at its own scheduler floors; `--speed=max` is
+- The player's frame rate is bounded by the scheduler's minimum tick
+  interval (see `--fps`); `--speed=max` is
   opt-in, never the default.
 - All CLI messages are localised into 16 locales. The bin shim calls
   `T::setLocale(T::detect())` before its first message; `T::detect()`
