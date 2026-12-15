@@ -65,7 +65,7 @@ final class LoggerTest extends TestCase
         $this->assertCount(1, $params);
         $this->assertTrue($params[0]->isVariadic(), 'new() must spread-forward');
 
-        // Behaviour: identical named arguments through both doors produce
+        // Behavior: identical named arguments through both doors produce
         // byte-identical records.
         $viaNew = \fopen('php://memory', 'r+');
         $viaCtor = \fopen('php://memory', 'r+');
@@ -1290,7 +1290,7 @@ final class LoggerTest extends TestCase
             'both logical lines must be recoverable: the torn fragment is terminated, not merged',
         );
 
-        // Notice behaviour unchanged: one sanitized line per failed record,
+        // Notice behavior unchanged: one sanitized line per failed record,
         // the same text shape as the already-pinned single-record case —
         // and the excerpt carries the record without the marker byte.
         $this->assertSame(2, Support\StderrNoticeCapture::lineCount($result['stderr']));

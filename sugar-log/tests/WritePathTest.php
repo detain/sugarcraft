@@ -130,7 +130,7 @@ final class WritePathTest extends TestCase
 
     public function testExistingRegularPathStillAppends(): void
     {
-        // Anti-over-rejection: the documented append-to-path behaviour still
+        // Anti-over-rejection: the documented append-to-path behavior still
         // lands on an existing regular file.
         $path = $this->dir . '/append.log';
         \file_put_contents($path, 'before|');
@@ -146,7 +146,7 @@ final class WritePathTest extends TestCase
 
     public function testRotatorKeepZeroRefusesSymlinkAndStillTruncatesRegular(): void
     {
-        // [L-042] The in-place truncate honours the same shape rule: a
+        // [L-042] The in-place truncate honors the same shape rule: a
         // regular file still truncates; a planted symlink is refused and
         // the target's bytes stay untouched.
         $regular = $this->dir . '/truncate.log';

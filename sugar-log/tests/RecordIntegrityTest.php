@@ -33,7 +33,7 @@ final class RecordIntegrityTest extends TestCase
     }
 
     /**
-     * Minimal logfmt value parser honouring quoted forms and backslash
+     * Minimal logfmt value parser honoring quoted forms and backslash
      * escapes — the decoder-side oracle proving the record boundary survives.
      *
      * @return array<string,string>

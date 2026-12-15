@@ -164,7 +164,7 @@ final class FormatterValueCoercionTest extends TestCase
     public function testJsonFormatterOrdinaryContextAlwaysWritesValidJsonLine(): void
     {
         // The name this test carried claimed an encode-failure scenario; there is
-        // none — ValueCoercion normalises everything the encoder could choke on
+        // none — ValueCoercion normalizes everything the encoder could choke on
         // (non-finite floats to 'INF'/'-INF'/'NAN', resources to null, cycles to
         // '[...]') BEFORE encoding, which is exactly why the per-field belt in
         // JsonFormatter is a by-construction-unreachable defence. What this pins
@@ -295,7 +295,7 @@ final class FormatterValueCoercionTest extends TestCase
 
     public function testFloatsStringifyWithShortestRoundtripDigits(): void
     {
-        // The text arm used to honour php.ini `precision` (this host: 14),
+        // The text arm used to honor php.ini `precision` (this host: 14),
         // so 1.0000000000000002 collapsed to "1" on some distros and not
         // others. serialize_precision=-1 digits are now pinned for the
         // representative cases, including the exponent form Go's %v prints.

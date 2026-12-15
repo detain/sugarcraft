@@ -113,7 +113,7 @@ final class Logger
      * @param Level|null     $errorStreamAt Routing threshold; defaults to
      *                                   {@see Level::Error} when $errorStream is given.
      * @param Rotator|null   $rotation    Size rotation applied to path-opened streams (SL-ROT-1);
-     *                                   null keeps the write-forever-without-rotating behaviour.
+     *                                   null keeps the write-forever-without-rotating behavior.
      *
      * The $reportTimestamp/$timeFormat/$reportCaller flags shape the library's
      * own TextFormatter (the default, and any formatter a later setReport*()
@@ -425,7 +425,7 @@ final class Logger
     // like `print`, it bypasses the level filter and must always render.
     //
     // [M14] Slot two is `mixed`: an array there is context (the historic
-    // behaviour), anything else is the first sprintf argument — so
+    // behavior), anything else is the first sprintf argument — so
     // infof('count %d', 7) formats the way the name promises instead of
     // TypeError-ing. Context alongside real arguments:
     // infof('count %d', ['id' => 1], 7).
@@ -724,7 +724,7 @@ final class Logger
      * ({@see Styles::snapshot()}), so mutating what logger->styles() returns
      * changes THIS logger only. The process-wide shared instance stays
      * opt-in: whoever passes {@see Styles::shared()} to setStyles() rides
-     * (and recolours) the singleton.
+     * (and recolors) the singleton.
      */
     public function styles(): Styles
     {

@@ -36,7 +36,7 @@ final class TextFormatterTest extends TestCase
 
     // -------------------------------------------------------------------------
     // Color snapshots (exact SGR bytes, one record per arm)
-    // The palette slots reach the wire as the canonical 16-colour SGR codes
+    // The palette slots reach the wire as the canonical 16-color SGR codes
     // (slot 8 grey -> 90, 4 blue -> 34, 3 yellow -> 33, 1 red -> 31,
     // 5 magenta -> 35, 7 white -> 37; background slot 1 -> 41) so a terminal
     // theme owns the exact shades. Bytes re-derived from disk at SL-12.
@@ -85,8 +85,8 @@ final class TextFormatterTest extends TestCase
         // now reaches the wire as the palette code rather than as an absolute
         // value: SGR 37/41, not 38;5;7/48;5;1. Pinning the 48; form asserted
         // the up-conversion this test was written under, which is the
-        // behaviour that made a 16-colour theme stop deferring to the
-        // terminal's own 16 colours.
+        // behavior that made a 16-color theme stop deferring to the
+        // terminal's own 16 colors.
         $this->assertSame("\x1b[1m\x1b[37m\x1b[41mFTL\x1b[0m msg\n", $line);
     }
 

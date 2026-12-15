@@ -68,10 +68,10 @@ final class ValueCoercion
     /**
      * Shortest-roundtrip float rendering for the text/logfmt arms.
      *
-     * A bare (string) cast honours php.ini `precision` (14 on some distros, 16
+     * A bare (string) cast honors php.ini `precision` (14 on some distros, 16
      * or 17 on others), so the same float could log different bytes on
      * different hosts - 1.0000000000000002 collapses to "1" at precision 14.
-     * json_encode instead honours serialize_precision (-1 upstream default):
+     * json_encode instead honors serialize_precision (-1 upstream default):
      * the fewest digits that read back as the identical double, which is what
      * the JSON arm already emits and what Go's %v prints. Non-finite floats
      * keep their NAN/INF/-INF names (json_encode would refuse them).

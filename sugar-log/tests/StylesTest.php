@@ -32,7 +32,7 @@ final class StylesTest extends TestCase
     {
         // [SL-35] DISCLOSED FLIP: before this row, two default-built
         // TextFormatters rode the same mutable singleton, so tinting one
-        // recoloured the other. Defaults now land on independent
+        // recolored the other. Defaults now land on independent
         // snapshots; explicit Styles::shared() passers stay coupled.
         $a = new TextFormatter(reportTimestamp: false, useColors: true);
         $b = new TextFormatter(reportTimestamp: false, useColors: true);

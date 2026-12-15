@@ -25,7 +25,7 @@ sugar-log — a minimal, colorful leveled logging library for PHP 8.3+.
 - **Threshold-friendly levels** — integer values (-4/0/4/8/12, charmbracelet/log-aligned deltas — not RFC 5424 severities) for easy threshold filtering
 - **stdlog adapter** — `StandardLogAdapter` offers a Go-style call pattern (`print`/`printLn`/`fatal`/`panic`) over a sugar-log logger — a shape, not an interface: it implements no external contract (see [Stdlog adapter](#stdlog-adapter))
 - **PSR-3 bridge** — `PsrBridge` implements `Psr\Log\LoggerInterface`; the eight severity methods never throw (a failed write lands as an internal notice, not an exception), while `log()` rejects unknown level strings by throwing an `InvalidArgumentException`, as PSR-3 itself prescribes
-- **Record integrity** — colliding context keys are namespaced (`ctx_`), logfmt values escape `\` and `"`, control bytes are neutralised (see [Record integrity](#record-integrity))
+- **Record integrity** — colliding context keys are namespaced (`ctx_`), logfmt values escape `\` and `"`, control bytes are neutralized (see [Record integrity](#record-integrity))
 - **Error-stream routing** — optional second stream for severe records (threshold defaults to `Error`) while keeping all other output on `STDOUT`
 - **Hook system** — register callbacks per log level via `HookRegistry::onLevel()` — fired via `PsrBridge` (direct `Logger` calls never dispatch hooks)
 - **Configurable log-part ordering** — `PartsOrder` DTO controls which parts appear and in what sequence
@@ -240,7 +240,7 @@ associative keys not shown — use JSON or logfmt when key names matter.
 
 ### Writing a formatter
 
-`Formatter` is a single method — `format(Level, string, array, DateTimeImmutable, ?string $caller, ?string $prefix): string` — and you own the entire rendered line: label, layout, escaping and the terminator, which must be a **bare `\n`** (`Logger::emit()` writes your bytes untouched, and `PHP_EOL` would bake CRLF into shared logs; the interface docblock carries the same contract). Two record-integrity rules are yours to reproduce: fold context keys through `RecordKeys::claim()`, which namespaces reserved names, empty keys and repeats to a `ctx_…` spelling, and note that the `PartsOrder` honour contract is `TextFormatter`-only — a custom formatter's part order is whatever `format()` emits.
+`Formatter` is a single method — `format(Level, string, array, DateTimeImmutable, ?string $caller, ?string $prefix): string` — and you own the entire rendered line: label, layout, escaping and the terminator, which must be a **bare `\n`** (`Logger::emit()` writes your bytes untouched, and `PHP_EOL` would bake CRLF into shared logs; the interface docblock carries the same contract). Two record-integrity rules are yours to reproduce: fold context keys through `RecordKeys::claim()`, which namespaces reserved names, empty keys and repeats to a `ctx_…` spelling, and note that the `PartsOrder` honor contract is `TextFormatter`-only — a custom formatter's part order is whatever `format()` emits.
 
 ```php
 use SugarCraft\Log\Formatter;
@@ -497,7 +497,7 @@ non-fresh chunk. `LogTailWindow` and `LogViewer` follow the same rule.
 
 Untrusted data can never forge or reshape a record:
 
-- **Sanitisation** — text reaching `TextFormatter` and `LogfmtFormatter` passes
+- **Sanitization** — text reaching `TextFormatter` and `LogfmtFormatter` passes
   through `Sanitize::untrusted()`, stripping ESC-based injection (terminal
   repositioning, hyperlinks, image markers) before anything is written;
   `JsonFormatter` sweeps the same control bytes from message, prefix, caller
