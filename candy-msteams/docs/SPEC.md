@@ -187,7 +187,7 @@ timer body is guarded, and housekeeping (binding prune, 6 h cadence over a
 
 The card-side window of the co-TTL pair (see §11.6): an unanswered ask
 expires after thirty minutes and its card retires; the verdict vocabulary is
-`once | always | reject` (`deny` aliases `reject`).
+`once | always | deny` (`deny` maps to an internal `reject` verdict).
 
 ## §11.6 — The co-TTL ruling
 

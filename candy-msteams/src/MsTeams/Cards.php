@@ -29,7 +29,7 @@ use CandyCode\Bundles\MsTeams\Lang;
  */
 final class Cards
 {
-    /** Text/command vocabulary → serve verdict (docs/SPEC.md §9.6: once|always|reject). */
+    /** Text/command vocabulary → serve verdict (docs/SPEC.md §9.6: once|always|deny; deny maps to the internal reject verdict). */
     public const VERDICTS = ['once' => 'once', 'always' => 'always', 'deny' => 'reject'];
 
     /** Action.Submit data key that marks an approval answer. */
