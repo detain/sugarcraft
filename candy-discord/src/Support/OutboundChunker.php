@@ -18,9 +18,7 @@ use SugarCraft\Plugins\Support\MessageChunker;
  * The engine moved to the bridge lib under P4-10C — Teams carried a
  * drift-only twin of the same walker. What stays bundle-side is exactly
  * what is Discord-shaped: the UTF-16 counting currency, the 2000/17 door,
- * and the measured single-pass floor below. The two private walk names
- * stay as thin delegators so this bundle's mirror suite keeps resolving
- * them by reflection.
+ * and the measured single-pass floor below.
  */
 final class OutboundChunker implements ChunkSplitter
 {
@@ -67,22 +65,5 @@ final class OutboundChunker implements ChunkSplitter
     public static function len(string $text): int
     {
         return MessageChunker::utf16Units($text);
-    }
-
-    /** @return list<string> */
-    private static function wordSplit(string $line, int $limit): array
-    {
-        return MessageChunker::wordSplit(
-            $line,
-            $limit,
-            [MessageChunker::class, 'utf16Units'],
-            self::SINGLE_PASS_MIN_UNITS,
-        );
-    }
-
-    /** @return list<string> */
-    private static function wordSplitSinglePass(string $line, int $limit): array
-    {
-        return MessageChunker::wordSplitSinglePass($line, $limit, [MessageChunker::class, 'utf16Units']);
     }
 }

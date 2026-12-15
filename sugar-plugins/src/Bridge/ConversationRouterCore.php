@@ -14,7 +14,7 @@ use React\Promise\PromiseInterface;
  * presented on whichever platform its conversation belongs to (docs/SPEC.md §9.3's
  * one rule: "an incoming message is a prompt, an outgoing event is a reply").
  *
- * Delivery choice (docs/SPEC.md §9.3's queue/debounce mapping): idle → `queue` (the
+ * Delivery choice (docs/SPEC.md §9.2's queue/debounce mapping): idle → `queue` (the
  * server admits it as a fresh turn); busy + mention → `steer` (hand it to
  * the running turn, the protocol's own vocabulary); busy without a
  * mention → `queue` (park it after the turn).
