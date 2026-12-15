@@ -208,7 +208,8 @@ final class Renderer
                 $scoreText . $highScorePlain,
                 Lang::t('ui.crash_full', ['why' => $why]),
                 Lang::t('ui.crash_short', ['why' => $why]),
-                Lang::t('ui.crash_floor'),
+                // finding -008: cause-first inside the floor tier.
+                [Lang::t('ui.crash_cause_floor', ['why' => $why]), Lang::t('ui.crash_floor')],
             );
             $hint = self::crashStyle()->render($hintPlain);
             return self::fit($g, $framed . "\n " . $score . $highScoreLine . '    ' . $hint . "\n");
@@ -326,7 +327,8 @@ final class Renderer
                 $scoreText . $recordPlain,
                 Lang::t('ui.plain_crash_full', ['why' => $why]),
                 Lang::t('ui.plain_crash_short', ['why' => $why]),
-                Lang::t('ui.plain_crash_floor'),
+                // finding -008: cause-first inside the floor tier.
+                [Lang::t('ui.plain_crash_cause_floor', ['why' => $why]), Lang::t('ui.plain_crash_floor')],
             );
             return self::fit($g, implode("\n", $rows) . "\n " . $scoreText . $recordPlain . '    ' . $hint . "\n");
         }
@@ -412,17 +414,35 @@ final class Renderer
      * dropped) keeps a COMPLETE hint whole. When even that cannot fit the
      * hint is omitted whole rather than clipped — a missing affordance is
      * honest, a mid-word 'q qu' is the m6 defect class.
+     *
+     * finding -008: $hintFloor is an ORDERED candidate list, tried
+     * cause-first. A 5-digit score with the 🏆 banner leaves the short
+     * tier no room at the 62-col floor, and the keys-only floor used to
+     * win — exactly the record-setters lost their death cause. The crash
+     * sites now offer a compact cause floor ('💥 {why} · r restart')
+     * BEFORE the keys floor, so the cause survives whenever the budget
+     * carries it; the keys floor stays the fallback (no board loses an
+     * affordance it had) and the omit branch is untouched. The full→short
+     * precedence of the earlier tiers does not move.
+     *
+     * @param string|array<int, string> $hintFloor
      */
-    private static function pickHint(Game $g, string $prefixPlain, string $hintFull, string $hintShort, string $hintFloor = ''): string
+    private static function pickHint(Game $g, string $prefixPlain, string $hintFull, string $hintShort, string|array $hintFloor = ''): string
     {
         $used = Width::of(' ' . $prefixPlain) + 4;
         if ($used + Width::of($hintFull) <= $g->frameCols) {
             return $hintFull;
         }
-        if ($hintFloor === '' || $used + Width::of($hintShort) <= $g->frameCols) {
+        $floors = is_array($hintFloor) ? $hintFloor : ($hintFloor === '' ? [] : [$hintFloor]);
+        if ($floors === [] || $used + Width::of($hintShort) <= $g->frameCols) {
             return $hintShort;
         }
-        return $used + Width::of($hintFloor) <= $g->frameCols ? $hintFloor : '';
+        foreach ($floors as $floor) {
+            if ($used + Width::of($floor) <= $g->frameCols) {
+                return $floor;
+            }
+        }
+        return '';
     }
 
     /**

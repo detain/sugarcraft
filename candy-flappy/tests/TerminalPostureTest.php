@@ -302,11 +302,13 @@ final class TerminalPostureTest extends TestCase
             'colour' => [$g, [
                 $expand('ui.crash_full', 'ui.why_splat'),
                 $expand('ui.crash_short', 'ui.why_splat'),
+                $expand('ui.crash_cause_floor', 'ui.why_splat'),
                 $en['ui.crash_floor'],
             ]],
             'plain' => [$plain, [
                 $expand('ui.plain_crash_full', 'ui.plain_why_splat'),
                 $expand('ui.plain_crash_short', 'ui.plain_why_splat'),
+                $expand('ui.plain_crash_cause_floor', 'ui.plain_why_splat'),
                 $en['ui.plain_crash_floor'],
             ]],
         ];
@@ -362,7 +364,7 @@ final class TerminalPostureTest extends TestCase
         $colourRows = explode("\n", rtrim($coloredSized->view(), "\n"));
         $colourStatus = (string) end($colourRows);
         $this->assertLessThanOrEqual(62, Width::of($colourStatus));
-        foreach (['ui.crash_full', 'ui.crash_short', 'ui.crash_floor'] as $key) {
+        foreach (['ui.crash_full', 'ui.crash_short', 'ui.crash_cause_floor', 'ui.crash_floor'] as $key) {
             // flappy-78: expand the {why} templates as the splat fallback
             // would, so this pins the ACTUAL tier text at this budget.
             $tier = str_replace('{why}', $en['ui.why_splat'], $en[$key]);
@@ -374,7 +376,7 @@ final class TerminalPostureTest extends TestCase
         $plainStatus = (string) end($plainRows);
         $this->assertLessThanOrEqual(62, Width::of($plainStatus), 'plain status spills past 62 cols');
         $plainWhole = false;
-        foreach (['ui.plain_crash_full', 'ui.plain_crash_short', 'ui.plain_crash_floor'] as $key) {
+        foreach (['ui.plain_crash_full', 'ui.plain_crash_short', 'ui.plain_crash_cause_floor', 'ui.plain_crash_floor'] as $key) {
             if (str_contains($plainStatus, str_replace('{why}', $en['ui.plain_why_splat'], $en[$key])) === true) {
                 $plainWhole = true;
             }
@@ -390,6 +392,57 @@ final class TerminalPostureTest extends TestCase
                 $plainStatus,
                 'a clipped hint remnant must not ride the plain row',
             );
+        }
+    }
+
+    public function testCrashFloorTierKeepsTheCauseWhenTheRecordBannerLands(): void
+    {
+        // finding -008: at the 62-col floor with a 5-digit score and the 🏆
+        // record banner, the keys-only floor displaced the death CAUSE —
+        // the floor tier now tries cause-first so the why survives. The
+        // full->short precedence is untouched: the wider tiers still win
+        // wherever they fit (short at 70 cols, full at 80).
+        $en = require __DIR__ . '/../lang/en.php';
+        $expand = static function (string $key, string $why) use ($en): string {
+            return str_replace('{why}', $en[$why], $en[$key]);
+        };
+        $g = new Game(
+            bird: $this->sized(62, 24)->bird,
+            pipes: [],
+            score: 12345,
+            crashed: true,
+            highScores: [12345],
+            newRecord: true,
+            configDir: $this->hermeticConfigDir(),
+        );
+        [$plain,] = $g->update(new ColorProfileMsg(ColorProfile::Ascii));
+        $arms = [
+            'colour' => [$g, 'ui.crash_cause_floor', 'ui.why_splat', 'ui.crash_short', 'ui.crash_full'],
+            'plain' => [$plain, 'ui.plain_crash_cause_floor', 'ui.plain_why_splat', 'ui.plain_crash_short', 'ui.plain_crash_full'],
+        ];
+        foreach ($arms as $posture => [$board, $causeKey, $whyKey, $shortKey, $fullKey]) {
+            [$sized,] = $board->update(new WindowSizeMsg(62, 24));
+            $rows = explode("\n", rtrim($sized->view(), "\n"));
+            $status = (string) end($rows);
+            $this->assertLessThanOrEqual(62, Width::of($status), "$posture status spills past the 62-col floor");
+            $cause = $expand($causeKey, $whyKey);
+            $short = $expand($shortKey, $whyKey);
+            $this->assertStringContainsString($cause, $status, "$posture floor tier dropped the death cause (finding -008)");
+            $this->assertStringNotContainsString($short, $status, "$posture short tier cannot fit at the floor");
+            // Precedence outside the floor tier is untouched: where the
+            // short tier fits (70 cols) it is still the one chosen (the
+            // plain cause text is a prefix of the plain short text, so
+            // presence of the whole short tier is the discriminating leg),
+            // and where the full tier fits (80 cols) it wins over all.
+            [$mid,] = $board->update(new WindowSizeMsg(70, 24));
+            $midRows = explode("\n", rtrim($mid->view(), "\n"));
+            $midStatus = (string) end($midRows);
+            $this->assertStringContainsString($short, $midStatus, "$posture must still prefer the short tier at 70 cols");
+            [$wide,] = $board->update(new WindowSizeMsg(80, 24));
+            $wideRows = explode("\n", rtrim($wide->view(), "\n"));
+            $wideStatus = (string) end($wideRows);
+            $full = $expand($fullKey, $whyKey);
+            $this->assertStringContainsString($full, $wideStatus, "$posture must still prefer the full tier at 80 cols");
         }
     }
 
