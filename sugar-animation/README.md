@@ -23,7 +23,7 @@ Separately, it plays back `.ansi` ANSI-art documents — parse, catalog, and tim
 composer require sugarcraft/sugar-animation
 ```
 
-Used by: **candy-gifview** (viewer CLI), **candy-top** (logo `.ansi` playback through `AnsiArt`/`ArtLibrary`/`ArtLoop`), and **sugar-image** (bounded GIF ingress via `Decoder::decodeBytes`).
+Used by: **candy-gifview** (viewer CLI), **candy-top** (logo `.ansi` playback through `AnsiArt`/`ArtLibrary`/`ArtLoop`), **sugar-image** (bounded GIF ingress via `Decoder::decodeBytes`), **candy-image** (GIF playback CLI through the `Decoder`→`Player`→`Renderer` flow, as in the example below), **candy-vcr** (GIF encoding delegated to the canonical `GifEncoder`/`GifFrame` via `Encode/PhpGifEncoder`), **sugar-dashboard** (time-addressable GIF presenter `Components/Media/AnimationPresenter`), and **sugar-video** (`Decode/GifDecoder` wraps `Decoder::decodeBytes()` to feed frames to the video player).
 
 Want a ready-made viewer command? **candy-gifview** is the CLI front end built on this library, shipped as its own package ([source](https://github.com/detain/sugarcraft/tree/master/candy-gifview)):
 
