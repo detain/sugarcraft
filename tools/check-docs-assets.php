@@ -291,6 +291,31 @@ final class CheckDocsAssets
     }
 
     /**
+     * (a2, docs-STEP-06) Site icons deliberately WITHOUT a catalog page:
+     * the key is the docs/img/icons/ basename, the value why the parity leg
+     * exempts it. Same law as SITEMAP_EXCLUSIONS — the roster must not lie
+     * about what it exempts, in either direction.
+     *
+     * @var array<string,string>
+     */
+    private const ICON_PAGE_EXCLUSIONS = [
+        'sugar-plugin-installer.png' => 'listed package with no catalog page — the site names it in the #outside-catalog section instead (D-1(b))',
+        'sugarcraft.png' => 'site branding mark, not a package icon',
+        'sugarcraft.github.io.png' => 'site branding mark, not a package icon',
+    ];
+
+    /**
+     * RT-43-style window: the dead-path roster check in the CLI main reads
+     * the otherwise private ICON_PAGE_EXCLUSIONS through this method.
+     *
+     * @return array<string,string>
+     */
+    public static function iconPageExclusions(): array
+    {
+        return self::ICON_PAGE_EXCLUSIONS;
+    }
+
+    /**
      * RT-43 (repo-tooling-055): the legs enumerate the same corpus up to
      * 6-7 times (chrome membership per leg, the sitemap walk, the gif/link
      * passes). Reads are memoized PER derive() call — fixtures mutate
@@ -389,6 +414,7 @@ final class CheckDocsAssets
         self::$readCache = [];
         $findings = array_merge(
             self::iconSetEquality($root),
+            self::iconPageParity($root),
             self::demoGifRefs($root),
             self::localLinks($root),
             self::vhsStat($root),
@@ -737,6 +763,34 @@ final class CheckDocsAssets
         }
         foreach (array_diff($docs, $media) as $icon) {
             $findings[] = "icons: docs/img/icons/$icon has no source in media/icons/";
+        }
+
+        return $findings;
+    }
+
+    /**
+     * (a2) docs-STEP-06 / docs-003: every served site icon must have a
+     * catalog page docs/lib/<stem>.html, or be rostered in
+     * ICON_PAGE_EXCLUSIONS with a reason. Fail-closed both ways: an
+     * unrostered icon without a page is a finding, and a rostered icon
+     * whose page has since appeared stales the roster.
+     *
+     * @return list<string>
+     */
+    public static function iconPageParity(string $root): array
+    {
+        $findings = [];
+        foreach (self::basenames("$root/docs/img/icons/*.png") as $icon) {
+            $stem = substr($icon, 0, -4);
+            if (isset(self::ICON_PAGE_EXCLUSIONS[$icon])) {
+                if (is_file("$root/docs/lib/$stem.html")) {
+                    $findings[] = "icons: parity: roster entry docs/img/icons/$icon (" . self::ICON_PAGE_EXCLUSIONS[$icon] . ") now has a catalog page docs/lib/$stem.html — the roster is stale";
+                }
+                continue;
+            }
+            if (!is_file("$root/docs/lib/$stem.html")) {
+                $findings[] = "icons: parity: docs/img/icons/$icon has no catalog page docs/lib/$stem.html";
+            }
         }
 
         return $findings;
@@ -1857,6 +1911,15 @@ if (PHP_SAPI === 'cli' && realpath((string) ($argv[0] ?? '')) === realpath(__FIL
         foreach (CheckDocsAssets::sitemapExclusions() as $sitePath => $why) {
             if (!is_file("$root/docs/$sitePath")) {
                 fwrite(STDERR, "check-docs-assets: exclusion roster entry docs/$sitePath ($why) names a path that no longer exists — the roster lies about the tree\n");
+                exit(2);
+            }
+        }
+        // docs-STEP-06: same lie-check for the icon-parity roster — a
+        // rostered icon whose file vanished from docs/img/icons/ is dead
+        // weight the leg can no longer see.
+        foreach (CheckDocsAssets::iconPageExclusions() as $icon => $why) {
+            if (!is_file("$root/docs/img/icons/$icon")) {
+                fwrite(STDERR, "check-docs-assets: icon-parity roster entry docs/img/icons/$icon ($why) names a file that no longer exists — the roster lies about the tree\n");
                 exit(2);
             }
         }

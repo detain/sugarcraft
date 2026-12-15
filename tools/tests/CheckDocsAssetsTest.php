@@ -95,9 +95,41 @@ final class CheckDocsAssetsTest extends TestCase
         $root = $this->makeCleanFixture();
         copy("$root/media/icons/alpha.png", "$root/docs/img/icons/ghost.png");
 
+        // docs-STEP-06 flipped this expectation: the ghost icon is now
+        // accused by BOTH legs — set equality (no media source) and the
+        // icon-vs-page parity leg (no catalog page). One finding per leg.
+        $findings = \CheckDocsAssets::derive($root);
+        $this->assertCount(2, $findings);
+        $this->assertStringContainsString('docs/img/icons/ghost.png has no source in media/icons/', $findings[0]);
+        $this->assertStringContainsString('docs/img/icons/ghost.png has no catalog page docs/lib/ghost.html', $findings[1]);
+    }
+
+    public function testAPackageIconWithoutACatalogPageIsNamed(): void
+    {
+        $root = $this->makeCleanFixture();
+        // A coherent icon pair (set equality stays green) that simply never
+        // got its catalog page — the sugar-plugin-installer class of gap.
+        copy("$root/media/icons/alpha.png", "$root/media/icons/beta.png");
+        copy("$root/media/icons/alpha.png", "$root/docs/img/icons/beta.png");
+
         $findings = \CheckDocsAssets::derive($root);
         $this->assertCount(1, $findings);
-        $this->assertStringContainsString('docs/img/icons/ghost.png has no source in media/icons/', $findings[0]);
+        $this->assertStringContainsString('docs/img/icons/beta.png has no catalog page docs/lib/beta.html', $findings[0]);
+    }
+
+    public function testARosteredIconThatGainsAPageStalesTheRoster(): void
+    {
+        $root = $this->makeCleanFixture();
+        // The fail-closed direction: roster entries are licensés, not
+        // permanent exemptions — a page appearing for a rostered icon must
+        // redden until the roster is corrected.
+        copy("$root/media/icons/alpha.png", "$root/media/icons/sugar-plugin-installer.png");
+        copy("$root/media/icons/alpha.png", "$root/docs/img/icons/sugar-plugin-installer.png");
+        $this->put("$root/docs/lib/sugar-plugin-installer.html", 'now it exists');
+
+        $findings = $this->filter($root, 'parity: roster entry docs/img/icons/sugar-plugin-installer.png');
+        $this->assertCount(1, $findings);
+        $this->assertStringContainsString('the roster is stale', $findings[0]);
     }
 
     public function testADeadDemoGifReferenceIsNamedWithItsFile(): void
