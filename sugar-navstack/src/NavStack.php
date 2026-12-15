@@ -50,7 +50,7 @@ final class NavStack
     /**
      * The shipped default separator — THE single source for the glyph
      * (NS-13). {@see Breadcrumb}'s default and {@see Escape}'s
-     * DEFAULT_SEPARATOR reference this const; {@see ../lang/en.php} keeps
+     * DEFAULT_SEPARATOR reference this const; `lang/en.php` itself keeps
      * a byte-identical registry COPY whose agreement with these consts is
      * pinned by LangCoverageTest.
      */
