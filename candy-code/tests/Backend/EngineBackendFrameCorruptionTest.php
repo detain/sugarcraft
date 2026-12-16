@@ -8,7 +8,11 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Providers\EmbeddingsRequest;
+use SugarCraft\Code\Providers\EmbeddingsResponse;
+use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
@@ -234,6 +238,156 @@ final class EngineBackendFrameCorruptionTest extends TestCase
         }
 
         self::assertFileDoesNotExist($marker, 'writeFrame() returned after a failed write and the child ran on');
+    }
+
+    /**
+     * P0-4: one readable callback takes everything the child has queued, not
+     * one read's worth. Before, each callback read once (8 KiB in practice,
+     * the PHP buffer's chunk), so a parent painting slow frames drained the
+     * socket a chunk per loop iteration and the child sat in its blocking
+     * writeFrame() for the rest. The child here writes a burst of 96,000
+     * bytes of reply — past any single read — and holds the turn open, so
+     * the exit timer's own drain cannot be what delivers it; one loop
+     * iteration then has to hand every byte to $onToken.
+     */
+    public function testABurstPastOneReadIsConsumedInOneReadableCallback(): void
+    {
+        if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
+            self::markTestSkipped('completeAsync() only forks with ext-pcntl + ext-posix.');
+        }
+
+        // Two side channels the turn child inherits through the fork: it says
+        // "burst written" on one and waits for "release" on the other, so
+        // neither side has to guess with a sleep.
+        $signal = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        $release = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        self::assertIsArray($signal);
+        self::assertIsArray($release);
+        $chunks = 12;
+        $chunkBytes = 8000;
+        $provider = new class ($signal[1], $release[1], $chunks, $chunkBytes) implements ProviderInterface {
+            /**
+             * @param resource $signal
+             * @param resource $release
+             */
+            public function __construct(private $signal, private $release, private int $chunks, private int $chunkBytes)
+            {
+            }
+
+            public function name(): string { return 'burst'; }
+            public function supportsStreaming(): bool { return true; }
+            public function supportsFunctionCalling(): bool { return false; }
+            public function supportsVision(): bool { return false; }
+            public function supportsDocuments(): bool { return false; }
+            public function supportsJsonSchema(): bool { return false; }
+            public function contextWindow(): int { return 100000; }
+            public function costPer1kTokens(string $model, string $direction): float { return 0.0; }
+
+            public function complete(CompleteRequest $request): CompleteResponse
+            {
+                return new CompleteResponse(content: '');
+            }
+
+            public function completeStream(CompleteRequest $request): \Generator
+            {
+                for ($i = 0; $i < $this->chunks; $i++) {
+                    yield new CompleteResponse(content: \str_repeat('b', $this->chunkBytes));
+                }
+                // Every chunk's frame is on the wire once the generator is
+                // resumed past the last one.
+                \fwrite($this->signal, 's');
+                $read = [$this->release];
+                $write = null;
+                $except = null;
+                @\stream_select($read, $write, $except, 10);
+                yield new CompleteResponse(content: '', tokensUsed: 1);
+            }
+
+            public function embeddings(EmbeddingsRequest $request): EmbeddingsResponse
+            {
+                return new EmbeddingsResponse([]);
+            }
+        };
+        $backend = EngineBackend::new($provider, 'm');
+
+        $received = 0;
+        $promise = $backend->completeAsync([Message::user('go')], static function (string $text) use (&$received): void {
+            $received += \strlen($text);
+        });
+
+        $read = [$signal[0]];
+        $write = null;
+        $except = null;
+        self::assertSame(1, \stream_select($read, $write, $except, 10), 'the turn child never finished its burst');
+
+        $loop = Loop::get();
+        $loop->futureTick(static fn () => $loop->stop());
+        $loop->run();
+
+        self::assertSame($chunks * $chunkBytes, $received, 'one loop iteration left part of the burst on the socket');
+
+        \fwrite($release[0], 'r');
+        [$error, $message] = $this->settle($promise);
+        foreach ([...$signal, ...$release] as $end) {
+            \fclose($end);
+        }
+
+        self::assertNull($error, 'the turn failed: ' . ($error?->getMessage() ?? ''));
+        self::assertInstanceOf(Message::class, $message);
+        self::assertSame($chunks * $chunkBytes, \strlen($message->content));
+    }
+
+    public function testReadAvailableTakesEverythingQueuedThenReportsEmpty(): void
+    {
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, \STREAM_SOCK_STREAM, \STREAM_IPPROTO_IP);
+        self::assertIsArray($pair);
+        [$reader, $writer] = $pair;
+        \stream_set_blocking($reader, false);
+        \stream_set_read_buffer($reader, 0);
+        \stream_set_blocking($writer, false);
+        $written = 0;
+        while ($written < 200_000) {
+            $n = @\fwrite($writer, \str_repeat('q', 8192));
+            if ($n === false || $n === 0) {
+                break;
+            }
+            $written += $n;
+        }
+        self::assertGreaterThan(65536, $written, 'the socket buffer took less than one read');
+
+        self::assertSame($written, \strlen((string) self::readAvailable($reader)));
+        // Nothing queued and the writer alive: EAGAIN, which reads as ''.
+        self::assertSame('', self::readAvailable($reader));
+        \fwrite($writer, 'tail');
+        \fclose($writer);
+        self::assertSame('tail', self::readAvailable($reader));
+        self::assertSame('', self::readAvailable($reader));
+        self::assertTrue(\feof($reader));
+        \fclose($reader);
+    }
+
+    public function testReadAvailableStopsAtItsBudget(): void
+    {
+        $budget = (int) (new \ReflectionClassConstant(EngineBackend::class, 'READ_BUDGET_BYTES'))->getValue();
+        $stream = \fopen('php://memory', 'w+b');
+        self::assertIsResource($stream);
+        \fwrite($stream, \str_repeat('m', $budget * 2 + 5));
+        \rewind($stream);
+
+        self::assertSame($budget, \strlen((string) self::readAvailable($stream)));
+        self::assertSame($budget, \strlen((string) self::readAvailable($stream)));
+        self::assertSame(5, \strlen((string) self::readAvailable($stream)));
+        \fclose($stream);
+    }
+
+    /**
+     * @param resource $stream
+     */
+    private static function readAvailable($stream): string|false
+    {
+        $read = new \ReflectionMethod(EngineBackend::class, 'readAvailable');
+
+        return $read->invoke(null, $stream);
     }
 
     /**

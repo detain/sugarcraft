@@ -444,6 +444,36 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     private const EXIT_POLL_SECONDS = 0.1;
 
     /**
+     * P0-4: the largest single fread() {@see readAvailable()} issues on the
+     * parent's end of the frame socket. The socket's PHP read buffer is off
+     * (`stream_set_read_buffer(…, 0)`), so this is the recv() size; with the
+     * buffer on, MEASURED on PHP 8.3, every fread() returned at most 8,192
+     * bytes whatever it asked for.
+     */
+    private const READ_CHUNK_BYTES = 65536;
+
+    /**
+     * P0-4: how many bytes one readable callback may take off the frame
+     * socket before it hands the loop back. Reading once per callback capped
+     * the parent at one chunk per loop iteration, so a parent painting slow
+     * frames left the child parked in its blocking writeFrame() — unable to
+     * reap, settle or dispatch — while the backlog grew. Draining to EAGAIN
+     * removes that ceiling; the budget only keeps a child that writes as fast
+     * as the parent reads from holding the loop forever.
+     *
+     * Why 1 MiB: it is about five times a stock Linux AF_UNIX send buffer
+     * (212,992 bytes), so on a default host everything the child could have
+     * queued while the parent was away drains in one callback, and it is some
+     * twenty seconds of the heaviest relay traffic measured (about 48 KB/s,
+     * four foreground members). The cost stays inside one 60 fps frame:
+     * MEASURED, drainFrames() over 1 MiB of 40-byte token frames (the worst
+     * case, 11,398 frames) took 12.6 ms, and 1.8 ms at 1,000-byte frames.
+     * Hosts with larger socket buffers (16 MiB is common on tuned servers)
+     * drain a full one over a few iterations instead of one.
+     */
+    private const READ_BUDGET_BYTES = 1024 * 1024;
+
+    /**
      * PIDs {@see completeAsync()} forked that {@see reapChild()} has not yet
      * confirmed reaped, swept opportunistically at the top of the next turn.
      *
@@ -4461,6 +4491,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // walk away holding a copy of it.
         ProcessContainment::closeOnExec($parentSocket);
         stream_set_blocking($parentSocket, false);
+        // P0-4: no PHP-side read buffer, so readAvailable()'s fread() is one
+        // recv() of up to READ_CHUNK_BYTES rather than 8 KiB, and no frame
+        // bytes can sit in a userland buffer the loop's select() cannot see.
+        stream_set_read_buffer($parentSocket, 0);
 
         $loop = Loop::get();
         $buffer = '';
@@ -5012,7 +5046,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         };
 
         $loop->addReadStream($parentSocket, function ($stream) use ($finalize, $consume): void {
-            $chunk = fread($stream, 65536);
+            $chunk = self::readAvailable($stream);
             if ($chunk === '' || $chunk === false) {
                 $finalize();
 
@@ -5195,6 +5229,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         fclose($childSocket);
         ProcessContainment::closeOnExec($parentSocket);
         stream_set_blocking($parentSocket, false);
+        stream_set_read_buffer($parentSocket, 0);
 
         $loop = Loop::get();
         $buffer = '';
@@ -5281,7 +5316,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         };
 
         $loop->addReadStream($parentSocket, static function ($stream) use ($finalize, $consume): void {
-            $chunk = fread($stream, 65536);
+            $chunk = self::readAvailable($stream);
             if ($chunk === '' || $chunk === false) {
                 $finalize();
 
@@ -5926,6 +5961,38 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             }
             $written += $n;
         }
+    }
+
+    /**
+     * P0-4: everything the parent's end of the frame socket holds right now,
+     * up to {@see READ_BUDGET_BYTES}, for a readable callback to hand to its
+     * frame parser in one go.
+     *
+     * When the FIRST read comes back empty it is returned as is, so a caller
+     * keeps reading `''` on a readable socket as EOF and `false` as a dead
+     * one, exactly as a single fread() told it before. After that an empty
+     * read is EAGAIN (the socket is non-blocking) and ends the drain; were it
+     * EOF instead, the socket stays readable and the next callback's first
+     * read says so. Errors are suppressed for the same reason: they surface
+     * as `false`, which the caller already settles on.
+     *
+     * @param resource $stream
+     */
+    private static function readAvailable($stream): string|false
+    {
+        $bytes = @fread($stream, self::READ_CHUNK_BYTES);
+        if ($bytes === '' || $bytes === false) {
+            return $bytes;
+        }
+        while (strlen($bytes) < self::READ_BUDGET_BYTES) {
+            $chunk = @fread($stream, min(self::READ_CHUNK_BYTES, self::READ_BUDGET_BYTES - strlen($bytes)));
+            if ($chunk === '' || $chunk === false) {
+                break;
+            }
+            $bytes .= $chunk;
+        }
+
+        return $bytes;
     }
 
     /**
