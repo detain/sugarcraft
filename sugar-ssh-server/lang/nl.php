@@ -10,7 +10,7 @@ declare(strict_types=1);
 
 return [
     'middleware.cannot_open_stderr' => 'kan php://stderr niet openen',
-    'logger.cannot_open_target'      => 'kan logbestemming niet openen: {target}',
+    'logger.cannot_open_target'      => 'kan logbestemming niet openen',
     'logger.invalid_target'          => 'Loggerbestemming moet een pad, resource of null zijn',
     'bubbletea.bad_factory'          => 'BubbleTea-fabriek moet een object met run()-methode retourneren; gekregen: {got}',
     'middleware.cannot_open_stream'   => 'Kan {target} niet openen',

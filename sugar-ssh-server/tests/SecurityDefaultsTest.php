@@ -9,6 +9,7 @@ use SugarCraft\SshServer\Context;
 use SugarCraft\SshServer\Middleware;
 use SugarCraft\SshServer\Middleware\Auth;
 use SugarCraft\SshServer\Middleware\Auth\KeyboardInteractive;
+use SugarCraft\SshServer\Middleware\Logger;
 use SugarCraft\SshServer\Middleware\RateLimit;
 use SugarCraft\SshServer\Server;
 use SugarCraft\SshServer\Session;
@@ -105,6 +106,44 @@ final class SecurityDefaultsTest extends TestCase
         // path -- see the Logger sink note in the README.
         \rewind($notice);
         $this->assertStringContainsString('fail-open', (string) \stream_get_contents($notice));
+    }
+
+    public function testLoggerSinkRefusalIsPathFreeLikeTheRateLimitNotice(): void
+    {
+        // The other half of the same leak family (audit 017, 2026-12): the
+        // RateLimit notice above is path-free because under ForceCommand its
+        // stream is the connecting client's extended-data channel, and the
+        // Logger constructor's RuntimeException rides that same channel as a
+        // fatal trace (README, "Defaults that are open until you close
+        // them"). A sink failure must name the category, never the path.
+        $blocker = \sys_get_temp_dir() . '/wish-security-logger-blocked-' . \uniqid('', true);
+        $this->assertNotFalse(\file_put_contents($blocker, ''));
+        $this->planted[] = $blocker;
+
+        try {
+            Logger::toFile($blocker . '/nested/wish.jsonl');
+            $this->fail('expected RuntimeException for an unopenable log sink');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('cannot open log target', $e->getMessage());
+            $this->assertStringNotContainsString(
+                $blocker,
+                $e->getMessage(),
+                'the sink refusal must not leak the configured log path to the client channel'
+            );
+        }
+
+        // Every catalogue agrees, all sixteen or none: a stray {target}
+        // placeholder in any locale's cannot_open_target string reopens the
+        // leak the code closed, because Lang::t interpolates it.
+        foreach (glob(\dirname(__DIR__) . '/lang/*.php') ?: [] as $file) {
+            $loc = include $file;
+            $this->assertIsArray($loc);
+            $this->assertStringNotContainsString(
+                '{target}',
+                (string) ($loc['logger.cannot_open_target'] ?? ''),
+                \basename($file) . ' must keep the sink refusal path-free'
+            );
+        }
     }
 
     public function testServerRunsOnlyTheStackItIsGivenAndAnEmptyStackReturnsZero(): void

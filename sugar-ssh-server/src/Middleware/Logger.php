@@ -196,7 +196,7 @@ final class Logger implements Middleware
         // mode — the syscall detour would be a behavior change spent on a
         // defense-in-depth finding. Comment and code agree: no fix lands.
         if (\is_link($path)) {
-            throw new \RuntimeException(Lang::t('logger.cannot_open_target', ['target' => $path]));
+            $this->refuseTarget();
         }
         $directory = dirname($path);
         $existed = is_file($path);
@@ -208,7 +208,7 @@ final class Logger implements Middleware
         }
         $stream = @fopen($path, 'a');
         if ($stream === false) {
-            throw new \RuntimeException(Lang::t('logger.cannot_open_target', ['target' => $path]));
+            $this->refuseTarget();
         }
         if (!$existed) {
             // Audit 037, second half: mode lands on the inode we opened,
@@ -218,6 +218,24 @@ final class Logger implements Middleware
         $this->stream = $stream;
         $this->owns = true;
         $this->describedAs = 'file:' . $path;
+    }
+
+    /**
+     * Refuse an unopenable log sink (audit 017, 2026-12): the thrown
+     * message names the failure category only, never the configured
+     * path. Under `ForceCommand` the fatal trace of this constructor
+     * rides the connecting client's channel — the README's open-defaults
+     * section documents exactly that vehicle — so an unauthenticated
+     * prober must not learn where the log lives. The path is not
+     * repeated on stderr either: under the same ForceCommand that stderr
+     * IS the client channel and cannot be told apart from an admin-side
+     * surface from inside the child, and the operator who set
+     * SSH_SERVER_LOG already knows the name. The deploy-time preflight
+     * in the README is the surface that resolves the path safely.
+     */
+    private function refuseTarget(): never
+    {
+        throw new \RuntimeException(Lang::t('logger.cannot_open_target'));
     }
 
     public function __destruct()

@@ -10,7 +10,7 @@ declare(strict_types=1);
 
 return [
     'middleware.cannot_open_stderr' => 'невозможно открыть php://stderr',
-    'logger.cannot_open_target'      => 'невозможно открыть цель лога: {target}',
+    'logger.cannot_open_target'      => 'невозможно открыть цель лога',
     'logger.invalid_target'          => 'Цель логгера должна быть путём, ресурсом или null',
     'bubbletea.bad_factory'          => 'Фабрика BubbleTea должна возвращать объект с методом run(); получено: {got}',
     'middleware.cannot_open_stream'   => 'Не удалось открыть {target}',

@@ -142,9 +142,18 @@ final class LoggerTest extends TestCase
         try {
             $this->assertNotFalse(file_put_contents($victim, 'do-not-touch'));
             $this->assertTrue(symlink($victim, $link));
-            $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('cannot open log target');
-            new Logger($link);
+            try {
+                new Logger($link);
+                $this->fail('expected RuntimeException for a symlinked log target');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('cannot open log target', $e->getMessage());
+                // Audit 017 (2026-12): the refusal names the category only.
+                // Under ForceCommand this trace rides the connecting client's
+                // channel, so neither the link name nor its victim belongs in
+                // the message.
+                $this->assertStringNotContainsString($link, $e->getMessage());
+                $this->assertStringNotContainsString($victim, $e->getMessage());
+            }
         } finally {
             @unlink($link);
             @unlink($victim);
@@ -372,10 +381,14 @@ final class LoggerTest extends TestCase
 
     /**
      * Audit K7: an unprovisioned path is a constructor failure, not a silent
-     * one -- and the message has to name the path, because under ForceCommand
-     * that trace is the only record anyone gets.
+     * one. Audit 017 (2026-12) flipped the second half of the old note: the
+     * message names the failure category, never the path -- under
+     * ForceCommand that trace rides the connecting client's channel, so it
+     * is the wrong recipient for the name, not the only record anyone gets.
+     * The deploy-time preflight in the README is where the path resolves
+     * safely.
      */
-    public function testAnUnwritableTargetRefusesAtConstructionNamingThePath(): void
+    public function testAnUnwritableTargetRefusesAtConstructionWithAPathFreeMessage(): void
     {
         $blocked = \sys_get_temp_dir() . '/wish-logger-blocked-' . \uniqid();
         $this->assertNotFalse(fopen($blocked, 'w'));
@@ -387,7 +400,7 @@ final class LoggerTest extends TestCase
             $this->fail('expected RuntimeException for an unwritable parent');
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('cannot open log target', $e->getMessage());
-            $this->assertStringContainsString($path, $e->getMessage());
+            $this->assertStringNotContainsString($blocked, $e->getMessage(), 'the refusal must not leak the configured log path');
         }
     }
 

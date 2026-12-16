@@ -10,7 +10,7 @@ declare(strict_types=1);
 
 return [
     'middleware.cannot_open_stderr' => 'nie można otworzyć php://stderr',
-    'logger.cannot_open_target'      => 'nie można otworzyć celu logowania: {target}',
+    'logger.cannot_open_target'      => 'nie można otworzyć celu logowania',
     'logger.invalid_target'          => 'Cel loggera musi być ścieżką, zasobem lub null',
     'bubbletea.bad_factory'          => 'Fabryka BubbleTea musi zwracać obiekt z metodą run(); otrzymano: {got}',
     'middleware.cannot_open_stream'   => 'Nie można otworzyć {target}',

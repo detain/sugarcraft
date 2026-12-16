@@ -10,7 +10,7 @@ declare(strict_types=1);
 
 return [
     'middleware.cannot_open_stderr' => 'php://stderr açılamadı',
-    'logger.cannot_open_target'      => 'günlük hedefi açılamadı: {target}',
+    'logger.cannot_open_target'      => 'günlük hedefi açılamadı',
     'logger.invalid_target'          => 'Günlükçü hedefi bir yol, kaynak veya null olmalıdır',
     'bubbletea.bad_factory'          => 'BubbleTea fabrikası run() metodu olan bir nesne döndürmelidir; alınan: {got}',
     'middleware.cannot_open_stream'   => '{target} açılamıyor',

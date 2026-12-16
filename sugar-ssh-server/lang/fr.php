@@ -10,7 +10,7 @@ declare(strict_types=1);
 
 return [
     'middleware.cannot_open_stderr' => 'impossible d\'ouvrir php://stderr',
-    'logger.cannot_open_target'      => 'impossible d\'ouvrir la cible du journal : {target}',
+    'logger.cannot_open_target'      => 'impossible d\'ouvrir la cible du journal',
     'logger.invalid_target'          => 'La cible du logger doit être un chemin, une ressource ou null',
     'bubbletea.bad_factory'          => 'La fabrique BubbleTea doit retourner un objet avec une méthode run() ; reçu : {got}',
     'middleware.cannot_open_stream'   => 'Impossible d\'ouvrir {target}',
