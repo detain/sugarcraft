@@ -8,6 +8,7 @@ use Countable;
 use InvalidArgumentException;
 use JsonException;
 use JsonSerializable;
+use SugarCraft\Focus\Support\IdDescriptor;
 
 use function array_fill_keys;
 use function array_is_list;
@@ -58,16 +59,20 @@ use const JSON_THROW_ON_ERROR;
  * Errors follow the query doctrine the ring established: mutations demand
  * their target (binding into an unregistered region is a bug caught at the
  * call), while queries answer about what is (actionFor() on an unknown region
- * reports null because asking is harmless). Message literals are fixed
- * sentences — an arbitrary string reaching stderr is the injection vector,
- * so nothing interpolated from the caller ever appears in a message here.
+ * reports null because asking is harmless). Message literals carry a
+ * fixed-sentence core, and where a message names the offending region or key
+ * the caller text arrives only as a quoted, clipped descriptor through the
+ * shared Support\IdDescriptor sanitizer — the same mechanism the ring's
+ * ofStrict() error proves safe — so a hostile name can never forge terminal
+ * output through an error the host prints verbatim.
  */
 final class FocusKeymap implements Countable, JsonSerializable
 {
     /**
-     * Error message literals. The sentences are stable; the invalid value is
-     * deliberately never named (see the class docblock — no caller data in
-     * messages at all, sanitized or otherwise).
+     * Error message literals. The sentences are stable; where a message names
+     * an offending region or key (see the class docblock), the caller text is
+     * appended as a quoted descriptor through IdDescriptor::describe() —
+     * escaped and clipped, never raw.
      */
     private const string EMPTY_REGION = 'A region name cannot be empty.';
     private const string EMPTY_KEY = 'A keymap binding needs a non-empty key.';
@@ -81,6 +86,16 @@ final class FocusKeymap implements Countable, JsonSerializable
     private const string RESTORE_KEY_MAP_SHAPE = 'Each snapshot key map must be an associative array of non-empty keys to actions.';
     private const string RESTORE_ACTION_SHAPE = 'Every snapshot binding needs a non-empty string action.';
     private const string REPLACE_BINDINGS_SHAPE = 'Bindings must be an associative array of non-empty keys to non-empty actions.';
+
+    /**
+     * Context phrases appended to the fixed-sentence cores above, each
+     * followed by the quoted descriptor of the offending region/key.
+     */
+    private const string CONTEXT_UNLISTED_REGION = 'Unlisted region:';
+    private const string CONTEXT_KEY_MAP_REGION = 'Region with the malformed key map:';
+    private const string CONTEXT_KEY_MAP_KEY = 'Malformed key:';
+    private const string CONTEXT_ACTION_KEY = 'Key with the malformed action:';
+    private const string CONTEXT_UNKNOWN_REGION = 'Unknown region:';
 
     /**
      * @param list<string> $regionOrder every region this map knows, in registration order
@@ -166,21 +181,21 @@ final class FocusKeymap implements Countable, JsonSerializable
         foreach ($rawBindings as $region => $keys) {
             $name = strval($region);
             if (!isset($regions[$name])) {
-                throw new InvalidArgumentException(self::RESTORE_UNLISTED_REGION);
+                throw new InvalidArgumentException(self::RESTORE_UNLISTED_REGION . ' ' . self::CONTEXT_UNLISTED_REGION . ' "' . IdDescriptor::describe($name) . '"');
             }
             if (!is_array($keys)) {
-                throw new InvalidArgumentException(self::RESTORE_KEY_MAP_SHAPE);
+                throw new InvalidArgumentException(self::RESTORE_KEY_MAP_SHAPE . ' ' . self::CONTEXT_KEY_MAP_REGION . ' "' . IdDescriptor::describe($name) . '"');
             }
             $stored = [];
             foreach ($keys as $key => $action) {
                 if (!is_string($key) && !is_int($key)) {
-                    throw new InvalidArgumentException(self::RESTORE_KEY_MAP_SHAPE);
+                    throw new InvalidArgumentException(self::RESTORE_KEY_MAP_SHAPE . ' ' . self::CONTEXT_KEY_MAP_KEY . ' "' . IdDescriptor::describe(strval($key)) . '"');
                 }
                 if (strval($key) === '') {
                     throw new InvalidArgumentException(self::EMPTY_KEY);
                 }
                 if (!is_string($action) || $action === '') {
-                    throw new InvalidArgumentException(self::RESTORE_ACTION_SHAPE);
+                    throw new InvalidArgumentException(self::RESTORE_ACTION_SHAPE . ' ' . self::CONTEXT_ACTION_KEY . ' "' . IdDescriptor::describe(strval($key)) . '"');
                 }
                 $stored[$key] = $action;
             }
@@ -303,7 +318,7 @@ final class FocusKeymap implements Countable, JsonSerializable
 
         foreach ($regions as $region) {
             if (!array_key_exists($region, $bindings)) {
-                throw new InvalidArgumentException(self::UNKNOWN_REGION);
+                throw new InvalidArgumentException(self::UNKNOWN_REGION . ' ' . self::CONTEXT_UNKNOWN_REGION . ' "' . IdDescriptor::describe($region) . '"');
             }
             unset($bindings[$region]);
             $at = array_search($region, $order, true);
@@ -531,6 +546,6 @@ final class FocusKeymap implements Countable, JsonSerializable
             return;
         }
 
-        throw new InvalidArgumentException(self::UNKNOWN_REGION);
+        throw new InvalidArgumentException(self::UNKNOWN_REGION . ' ' . self::CONTEXT_UNKNOWN_REGION . ' "' . IdDescriptor::describe($region) . '"');
     }
 }

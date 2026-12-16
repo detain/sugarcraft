@@ -326,7 +326,7 @@ final class FocusKeymapTest extends TestCase
         FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => ['k' => 1]]]);
     }
 
-    public function testForgedNamesNeverReachExceptionMessages(): void
+    public function testForgedNamesNeverReachExceptionMessagesRaw(): void
     {
         $forged = "\x1b[2NmALICE\x07";
 
@@ -334,14 +334,55 @@ final class FocusKeymapTest extends TestCase
             FocusKeymap::of('editor')->bind('ghost' . $forged, 'tab', 'submit');
             self::fail('expected an unknown-region refusal');
         } catch (InvalidArgumentException $e) {
-            self::assertSame('The region is not registered in this keymap.', $e->getMessage());
+            $msg = $e->getMessage();
+            self::assertStringStartsWith('The region is not registered in this keymap.', $msg, 'the fixed-sentence core is unchanged');
+            self::assertStringNotContainsString(chr(27), $msg, 'no raw ESC reaches the message');
+            self::assertStringNotContainsString(chr(7), $msg, 'no raw BEL reaches the message');
+            self::assertStringContainsString('Unknown region: "ghost\033[2NmALICE\a"', $msg, 'the offender is named, fully escaped');
         }
 
         try {
             FocusKeymap::of('editor')->addRegion($forged, $forged);
             self::fail('expected a duplicate-region refusal');
         } catch (InvalidArgumentException $e) {
+            // DUPLICATE_REGION is not one of the named-context messages; its
+            // core stays a bare fixed sentence.
             self::assertSame('A region can only be registered once.', $e->getMessage());
+        }
+    }
+
+    public function testRestoreContextLegsNameTheOffendingRegionAndKey(): void
+    {
+        $hostile = chr(27) . '[31mBOB' . chr(7);
+
+        try {
+            FocusKeymap::restore(['regions' => ['a'], 'bindings' => [$hostile => ['k' => 'v']]]);
+            self::fail('expected the unlisted-region refusal');
+        } catch (InvalidArgumentException $e) {
+            $msg = $e->getMessage();
+            self::assertStringStartsWith('The snapshot binds keys for a region its list does not name.', $msg, 'the fixed-sentence core is unchanged');
+            self::assertStringContainsString('Unlisted region: "\033[31mBOB\a"', $msg, 'the hostile region arrives as an escaped descriptor');
+            self::assertStringNotContainsString(chr(27), $msg);
+            self::assertStringNotContainsString(chr(7), $msg);
+        }
+
+        try {
+            FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => [$hostile => 1]]]);
+            self::fail('expected the malformed-action refusal');
+        } catch (InvalidArgumentException $e) {
+            $msg = $e->getMessage();
+            self::assertStringStartsWith('Every snapshot binding needs a non-empty string action.', $msg, 'the fixed-sentence core is unchanged');
+            self::assertStringContainsString('Key with the malformed action: "\033[31mBOB\a"', $msg, 'the hostile key arrives as an escaped descriptor');
+            self::assertStringNotContainsString(chr(27), $msg);
+            self::assertStringNotContainsString(chr(7), $msg);
+        }
+
+        try {
+            FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => 'not-a-map']]);
+            self::fail('expected the malformed-key-map refusal');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringStartsWith('Each snapshot key map must be an associative array of non-empty keys to actions.', $e->getMessage(), 'the fixed-sentence core is unchanged');
+            self::assertStringContainsString('Region with the malformed key map: "a"', $e->getMessage(), 'the offending region is named');
         }
     }
 
