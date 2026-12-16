@@ -175,7 +175,7 @@
             <li class="toc-h3"><a href="#sugarcraft-minesweeper-ui">SugarCraft\Minesweeper\Ui</a></li>
             <li class="toc-h3"><a href="#configuration">Configuration</a></li>
             <li class="toc-h3"><a href="#keys">Keys</a></li>
-            <li class="toc-h3"><a href="#theming-and-colour">Theming and colour</a></li>
+            <li class="toc-h3"><a href="#theming-and-color">Theming and color</a></li>
             <li class="toc-h3"><a href="#examples">Examples</a></li>
             <li class="toc-h3"><a href="#testing">Testing</a></li>
             <li class="toc-h3"><a href="#troubleshooting-and-faq">Troubleshooting and FAQ</a></li>
@@ -190,7 +190,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">CandyMinesweeper is Minesweeper for the terminal, built on the SugarCraft stack. It has a customisable board, an iterative flood-fill, win and loss detection, vim-style movement, mouse support, a mid-game save and resume, opt-in statistics and a 16-locale interface. It is a PHP 8.3+ port of the design of <a href="https://github.com/maxpaulus43/go-sweep">maxpaulus43/go-sweep</a>, a Go game in the Charm ecosystem. The game logic lives in a pure <code>Board</code> class, so every reveal can be tested and driven without a terminal.</p>
+<p class="lede" style="margin-top: 28px;">CandyMinesweeper is Minesweeper for the terminal, built on the SugarCraft stack. It has a customizable board, an iterative flood-fill, win and loss detection, vim-style movement, mouse support, a mid-game save and resume, opt-in statistics and a 16-locale interface. It is a PHP 8.3+ port of the design of <a href="https://github.com/maxpaulus43/go-sweep">maxpaulus43/go-sweep</a>, a Go game in the Charm ecosystem. The game logic lives in a pure <code>Board</code> class, so every reveal can be tested and driven without a terminal.</p>
 
     <h3 id="install" style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/candy-minesweeper
@@ -224,16 +224,16 @@ after revealing every safe cell:
 123#2#1.
 1#21211.
 won: yes</code></pre>
-    <p>In the text grid, <code>#</code> is a hidden cell, <code>F</code> is a flag, <code>.</code> is a revealed empty cell, a digit is the count of neighbouring mines, and <code>*</code> is a revealed mine. The six <code>#</code> left at the end are the six mines.</p>
+    <p>In the text grid, <code>#</code> is a hidden cell, <code>F</code> is a flag, <code>.</code> is a revealed empty cell, a digit is the count of neighboring mines, and <code>*</code> is a revealed mine. The six <code>#</code> left at the end are the six mines.</p>
 
     <h3 id="concepts" style="margin-top: 40px;">Concepts</h3>
-    <p>The board is a grid of immutable <code>Cell</code> values. Each cell records whether it holds a mine, whether it is revealed, whether it carries a flag or a question mark, and how many of its eight neighbours hide mines. <code>Board</code> is the only place that changes that state. Every transition returns a new board: <code>reveal()</code>, <code>cycleMarker()</code> and <code>chord()</code>.</p>
-    <p><strong>Numbers are the clue.</strong> A revealed cell shows how many of its eight neighbours hide mines. The in-game help footer teaches that rule on its first line.</p>
-    <p><strong>The first reveal is always safe.</strong> Mines are placed after the first click, so the clicked cell and its 3x3 neighbourhood start mine-free. At edges and corners the zone is smaller, with 6 or 4 guaranteed-safe cells. A board too dense for the full zone falls back to keeping only the clicked cell clear. The custom-board limits prevent that from happening in a normal game.</p>
-    <p><strong>Flood-fill.</strong> Revealing a zero cell reveals its neighbours, and so on across the connected empty region. The fill is iterative and stack-based, so a large open board cannot overflow the call stack.</p>
+    <p>The board is a grid of immutable <code>Cell</code> values. Each cell records whether it holds a mine, whether it is revealed, whether it carries a flag or a question mark, and how many of its eight neighbors hide mines. <code>Board</code> is the only place that changes that state. Every transition returns a new board: <code>reveal()</code>, <code>cycleMarker()</code> and <code>chord()</code>.</p>
+    <p><strong>Numbers are the clue.</strong> A revealed cell shows how many of its eight neighbors hide mines. The in-game help footer teaches that rule on its first line.</p>
+    <p><strong>The first reveal is always safe.</strong> Mines are placed after the first click, so the clicked cell and its 3x3 neighborhood start mine-free. At edges and corners the zone is smaller, with 6 or 4 guaranteed-safe cells. A board too dense for the full zone falls back to keeping only the clicked cell clear. The custom-board limits prevent that from happening in a normal game.</p>
+    <p><strong>Flood-fill.</strong> Revealing a zero cell reveals its neighbors, and so on across the connected empty region. The fill is iterative and stack-based, so a large open board cannot overflow the call stack.</p>
     <p><strong>Winning.</strong> You win by revealing every cell that is not a mine. Flags are notes. The win check counts revealed safe cells only, so a board can be won with no flags at all. <code>Board::isWon()</code> compares a counter with <code>width x height - mines</code>, so the check is constant-time on any board size.</p>
     <p><strong>Markers.</strong> <kbd>f</kbd> cycles a cell through flag, question mark and clear. A question mark is a free memo that never counts toward the mine total and never takes part in a chord. Flagging is refused once the flags equal the mine count, and un-flagging stays free.</p>
-    <p><strong>Chords.</strong> When a revealed number has exactly that many flagged neighbours, <kbd>c</kbd>, a middle-click or a double left-click reveals the remaining neighbours. The flags must match exactly. If any flag is wrong, the chord detonates on it. A revealed zero is never chordable.</p>
+    <p><strong>Chords.</strong> When a revealed number has exactly that many flagged neighbors, <kbd>c</kbd>, a middle-click or a double left-click reveals the remaining neighbors. The flags must match exactly. If any flag is wrong, the chord detonates on it. A revealed zero is never chordable.</p>
     <p><strong>The clock.</strong> The timer starts at the first successful reveal or chord. It is wall-clock time and has no pause, so an idle spell inflates a game in progress. Saves restore the elapsed time but never record a best time.</p>
 
     <h3 id="tasks-and-how-to" style="margin-top: 24px;">Tasks and how-to</h3>
@@ -322,17 +322,17 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static fromRows(int $width, int $height, int $mineCount, array $rows, bool $minesPlaced = false, bool $exploded = false, int $revealedCount = 0, int $flaggedCount = 0): self</code></td><td>Public direct-construction boundary: the grid census for callers that hand us a full $rows map. Fail fast on a misshapen grid: a 5×5-claim over 2×2 data would silently produce an un-winnable board (win threshold unreachable, reveals outside the real data no-op). unserialize() runs its own stricter wire pass and constructs directly; both honour the same promise.</td></tr>
-<tr><td><code>static blank(int $width, int $height, int $mineCount): self</code></td><td>Empty board — all cells unrevealed, no mines. The first reveal triggers mine placement, avoiding the clicked cell + its eight neighbours whenever the mine count leaves room (so the player gets a non-trivial flood-fill on click 1). A board dense enough that the exclusion would starve the placement falls back to keeping only the clicked cell mine-free — see placeMines(). That regime is unreachable through the CLI: the launcher caps mines at cells − 9.</td></tr>
+<tr><td><code>static fromRows(int $width, int $height, int $mineCount, array $rows, bool $minesPlaced = false, bool $exploded = false, int $revealedCount = 0, int $flaggedCount = 0): self</code></td><td>Public direct-construction boundary: the grid census for callers that hand us a full $rows map. Fail fast on a misshapen grid: a 5×5-claim over 2×2 data would silently produce an un-winnable board (win threshold unreachable, reveals outside the real data no-op). unserialize() runs its own stricter wire pass and constructs directly; both honor the same promise.</td></tr>
+<tr><td><code>static blank(int $width, int $height, int $mineCount): self</code></td><td>Empty board — all cells unrevealed, no mines. The first reveal triggers mine placement, avoiding the clicked cell + its eight neighbors whenever the mine count leaves room (so the player gets a non-trivial flood-fill on click 1). A board dense enough that the exclusion would starve the placement falls back to keeping only the clicked cell mine-free — see placeMines(). That regime is unreachable through the CLI: the launcher caps mines at cells − 9.</td></tr>
 <tr><td><code>cell(int $x, int $y): ?Cell</code></td><td></td></tr>
 <tr><td><code>rows(): array</code></td><td></td></tr>
-<tr><td><code>reveal(int $x, int $y, \Closure $rand): self</code></td><td>Reveal the cell at (x, y). If it has no adjacent mines, also reveal every neighbour transitively (classic flood fill). If mines aren&#039;t yet placed, place them first, excluding the clicked cell&#039;s 3×3 neighbourhood — or, on a board too dense for that exclusion to leave enough candidates, the clicked cell alone (placeMines()).</td></tr>
+<tr><td><code>reveal(int $x, int $y, \Closure $rand): self</code></td><td>Reveal the cell at (x, y). If it has no adjacent mines, also reveal every neighbor transitively (classic flood fill). If mines aren&#039;t yet placed, place them first, excluding the clicked cell&#039;s 3×3 neighborhood — or, on a board too dense for that exclusion to leave enough candidates, the clicked cell alone (placeMines()).</td></tr>
 <tr><td><code>cycleMarker(int $x, int $y): self</code></td><td></td></tr>
 <tr><td><code>isWon(): bool</code></td><td>True exactly when every non-mine cell has been revealed. O(1) via revealedCount.</td></tr>
 <tr><td><code>flagCount(): int</code></td><td>Number of flagged cells. O(1) via the incrementally-tracked counter.</td></tr>
 <tr><td><code>serialize(): string</code></td><td>Serialize the board to a string for save/load mid-game.</td></tr>
 <tr><td><code>static unserialize(string $data): self</code></td><td>Reconstruct a Board from a string produced by serialize().</td></tr>
-<tr><td><code>chord(int $x, int $y): self</code></td><td>Chord click — reveal all unflagged neighbours of a &quot;satisfied&quot; number.</td></tr>
+<tr><td><code>chord(int $x, int $y): self</code></td><td>Chord click — reveal all unflagged neighbors of a &quot;satisfied&quot; number.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-minesweeper-cell"><code>Cell</code> <small>final class</small></h4>
@@ -380,12 +380,12 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><code>stats(): Stats</code></td><td></td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
-<tr><td><code>static presetKeys(): array</code></td><td>The picker&#039;s digit → preset table in display order (msw-09). One source for both the renderer&#039;s rows and the model&#039;s key handling: a re-ordered enum can never make key <code>2</code> start what the screen labelled <code>3</code> (finding 058&#039;s same-table-different-meaning class).</td></tr>
+<tr><td><code>static presetKeys(): array</code></td><td>The picker&#039;s digit → preset table in display order (msw-09). One source for both the renderer&#039;s rows and the model&#039;s key handling: a re-ordered enum can never make key <code>2</code> start what the screen labeled <code>3</code> (finding 058&#039;s same-table-different-meaning class).</td></tr>
 <tr><td><code>static savePath(): ?string</code></td><td>Absolute path of the single-slot savegame, resolved from the environment at call time (never cached — tests sandbox HOME per test, and a process that learned its HOME after boot should still find the file). XDG_CONFIG_HOME wins when set AND absolute; a relative value is ignored and the slot falls to $HOME/.config (finding -064: the docblock promises an absolute path, and a relative XDG leg would make the slot CWD-dependent — the XDG spec bars relative values too). Null when neither carries a usable value: save then degrades to a no-op and load keeps the current game, mirroring the best-effort stats writes.</td></tr>
 <tr><td><code>view(): string</code></td><td></td></tr>
 <tr><td><code>elapsed(): ?float</code></td><td>Elapsed seconds: the live wall clock while the game runs, the frozen $elapsedSeconds stamp once it is over (set at the transition or restored from a finished save), null before the first reveal.</td></tr>
 <tr><td><code>recordResult(?float $elapsed): self</code></td><td>Record the result of this game and return a new Game with updated stats. The returned Game has the same board state but updated stats.</td></tr>
-<tr><td><code>subscriptions(): ?\SugarCraft\Core\Subscriptions</code></td><td>Arm the 1 Hz &#039;clock&#039; tick while — and only while — the timer is live: from the first actual reveal (startedAt set; dud keypresses and refused clicks never arm it) to the win/lose transition (board over, elapsed frozen into elapsedSeconds). The runtime reconciles subscriptions after every update cycle, so the tick starts on the first reveal and is cancelled when this method stops listing the id.</td></tr>
+<tr><td><code>subscriptions(): ?\SugarCraft\Core\Subscriptions</code></td><td>Arm the 1 Hz &#039;clock&#039; tick while — and only while — the timer is live: from the first actual reveal (startedAt set; dud keypresses and refused clicks never arm it) to the win/lose transition (board over, elapsed frozen into elapsedSeconds). The runtime reconciles subscriptions after every update cycle, so the tick starts on the first reveal and is canceled when this method stops listing the id.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-minesweeper-lang"><code>Lang</code> <small>final class</small></h4>
@@ -438,7 +438,7 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static table(): KeyBindings</code></td><td>The shipped default registry (memoised — bind() validates every token, so building it can only succeed once, at first call).</td></tr>
+<tr><td><code>static table(): KeyBindings</code></td><td>The shipped default registry (memoized — bind() validates every token, so building it can only succeed once, at first call).</td></tr>
 <tr><td><code>static load(?string $path): KeyBindings</code></td><td>The registry a session boots with: defaults when no slot is named (or it is simply absent/blank — the first-run shape), the user&#039;s overrides folded onto defaults otherwise. A broken slot THROWS rather than half-applying: an unusable keys.json must never silently strand a binding mid-map (the caller decides how loud to be — the bin warns on stderr and boots on table()).</td></tr>
 </tbody>
 </table>
@@ -506,7 +506,7 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><code>CANDY_MINES_STATS</code></td><td>The pre-rename variable. Still read, with a deprecation warning.</td></tr>
 <tr><td><code>XDG_CONFIG_HOME</code></td><td>Changes the directory of the save slot.</td></tr>
 <tr><td><code>NO_COLOR</code>, <code>CLICOLOR=0</code>, <code>TERM=dumb</code></td><td>Drop to plain text. The board switches to its narrow glyph set.</td></tr>
-<tr><td><code>FORCE_COLOR</code>, <code>CLICOLOR_FORCE</code></td><td>Assert colour to a host that misdetects as dumb.</td></tr>
+<tr><td><code>FORCE_COLOR</code>, <code>CLICOLOR_FORCE</code></td><td>Assert color to a host that misdetects as dumb.</td></tr>
 <tr><td><code>COLORFGBG</code></td><td>A background report ending in <code>;7</code> selects the darkened light-console palette.</td></tr>
 <tr><td><code>LC_ALL</code>, <code>LC_MESSAGES</code>, <code>LANG</code></td><td>Choose the interface locale. The game falls back to English.</td></tr>
 </tbody>
@@ -529,19 +529,19 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><kbd>n</kbd></td><td>New game. Pick a preset with <kbd>1</kbd> to <kbd>4</kbd>, or open the custom form with <kbd>c</kbd>.</td></tr>
 <tr><td><kbd>q</kbd> / <kbd>Esc</kbd></td><td>Quit. On a live board with an unsaved position, the first press asks for confirmation.</td></tr>
 <tr><td><kbd>Ctrl+C</kbd></td><td>Quit at once.</td></tr>
-<tr><td>Left click / right click</td><td>Reveal / flag. Terminals that do not honour cell motion tracking simply never send mouse rows, and the keyboard still works.</td></tr>
+<tr><td>Left click / right click</td><td>Reveal / flag. Terminals that do not honor cell motion tracking simply never send mouse rows, and the keyboard still works.</td></tr>
 </tbody>
 </table>
     <p>Ctrl and Alt letters are inert, so an editor habit cannot restart or save the game by accident. Some control combinations arrive as plain bytes and act as Enter or Escape. Ctrl+J and Ctrl+M reveal like <kbd>Space</kbd>, and Ctrl+[ quits like <kbd>Esc</kbd>.</p>
 
-    <h3 id="theming-and-colour" style="margin-top: 40px;">Theming and colour</h3>
-    <p>The board uses a number palette in which each adjacent count has its own hue. The count is also drawn as the digit itself, so the board reads correctly without colour. Flags are a bold gold <code>F</code>, hidden cells are a width-safe colon, and the cursor is reverse video.</p>
-    <p>Colour follows the terminal. Setting <code>NO_COLOR</code>, <code>CLICOLOR=0</code> or <code>TERM=dumb</code> drops the output to plain text. The renderer then uses an ASCII glyph set: an <code>x</code> for a wrong flag and a <code>+</code> border. On a light console, a background report ending in <code>;7</code> in <code>COLORFGBG</code> selects darkened versions of every ink, each of which clears 4.5:1 contrast against white. Terminals that declare neither keep the dark palette.</p>
+    <h3 id="theming-and-color" style="margin-top: 40px;">Theming and color</h3>
+    <p>The board uses a number palette in which each adjacent count has its own hue. The count is also drawn as the digit itself, so the board reads correctly without color. Flags are a bold gold <code>F</code>, hidden cells are a width-safe colon, and the cursor is reverse video.</p>
+    <p>Color follows the terminal. Setting <code>NO_COLOR</code>, <code>CLICOLOR=0</code> or <code>TERM=dumb</code> drops the output to plain text. The renderer then uses an ASCII glyph set: an <code>x</code> for a wrong flag and a <code>+</code> border. On a light console, a background report ending in <code>;7</code> in <code>COLORFGBG</code> selects darkened versions of every ink, each of which clears 4.5:1 contrast against white. Terminals that declare neither keep the dark palette.</p>
     <p>The always-on help legend uses a dim lavender that sits below WCAG AA for body text against the dark background. <code>NO_COLOR</code> paints every line in the terminal's own ink, which is the highest-contrast option.</p>
 
     <h3 id="examples" style="margin-top: 40px;">Examples</h3>
     <ul>
-      <li><code>examples/play.php</code>: the interactive game wired by hand, with the same locale, colour and mouse setup as the binary. Run it in a terminal with <code>php examples/play.php</code>. With stdin at <code>/dev/null</code> it draws one frame and exits with status 0.</li>
+      <li><code>examples/play.php</code>: the interactive game wired by hand, with the same locale, color and mouse setup as the binary. Run it in a terminal with <code>php examples/play.php</code>. With stdin at <code>/dev/null</code> it draws one frame and exits with status 0.</li>
       <li><code>examples/headless.php</code>: the pure <code>Board</code> API with no terminal and no event loop. It takes no input, uses a fixed seed and prints the output shown in the Quickstart. Run it with <code>php examples/headless.php</code>.</li>
     </ul>
     <p>The gameplay recordings at the foot of this page are the <code>.vhs/play.tape</code> and <code>.vhs/flagging.tape</code> tapes, each of which drives <code>./bin/candy-minesweeper</code>.</p>
@@ -560,7 +560,7 @@ vendor/bin/phpunit</code></pre>
       <li><strong>The save refuses to load.</strong> The message <code>save refused (unreadable or tampered)</code> means the file failed validation. The reader re-checks every field and refuses foreign versions, so a hand-edited slot leaves the game untouched.</li>
       <li><strong>Best times look wrong.</strong> The clock is wall-clock time with no pause, so an idle spell inflates a game in progress. A best time is a minimum, so one dishonestly slow first entry stands until a faster run beats it.</li>
       <li><strong>Two instances lose statistics.</strong> Writes are atomic, but two processes sharing one stats file resolve as last-writer-wins. Give each parallel session its own <code>CANDY_MINESWEEPER_STATS</code> path.</li>
-      <li><strong>Screen readers cannot read the board.</strong> The board is conveyed only through the visual frame, and there is no text-dump mode. Keyboard play works, and the digits, <code>F</code> and cursor reverse video carry the meaning without colour.</li>
+      <li><strong>Screen readers cannot read the board.</strong> The board is conveyed only through the visual frame, and there is no text-dump mode. Keyboard play works, and the digits, <code>F</code> and cursor reverse video carry the meaning without color.</li>
     </ul>
 
     <h3 id="architecture" style="margin-top: 40px;">Architecture</h3>
@@ -602,7 +602,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td>Timers</td><td>Whole seconds</td><td>Sub-second, shown by a 1 Hz tick</td></tr>
 </tbody>
 </table>
-    <p>The shape of the 10 x 10 default board, the picker, the custom form, the save payload and the colour degradation have no upstream counterpart.</p>
+    <p>The shape of the 10 x 10 default board, the picker, the custom form, the save payload and the color degradation have no upstream counterpart.</p>
 
     <h3 id="versioning-and-changelog" style="margin-top: 40px;">Versioning and changelog</h3>
     <p>The version is reported by <code>--version</code>, and a phar build reads it from the archive metadata. The package was published as <code>sugarcraft/candy-mines</code> until the 2026-10 rename. The namespace moved from <code>SugarCraft\Mines\</code> to <code>SugarCraft\Minesweeper\</code>. The old <code>CANDY_MINES_STATS</code> variable is still read, with a deprecation warning, and nothing under the old name receives updates.</p>
@@ -610,7 +610,7 @@ vendor/bin/phpunit</code></pre>
     <h3 id="related" style="margin-top: 40px;">Related</h3>
     <ul>
       <li><a href="sugar-core.html">sugar-core</a>: the Model and Program runtime, the translator and the atomic JSON file.</li>
-      <li><a href="sugar-style.html">sugar-style</a>: the styled frame and the colour profile.</li>
+      <li><a href="sugar-style.html">sugar-style</a>: the styled frame and the color profile.</li>
       <li><a href="sugar-testing.html">sugar-testing</a>: the golden-file helpers behind the render tests.</li>
     </ul>
 

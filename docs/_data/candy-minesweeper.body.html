@@ -1,4 +1,4 @@
-<p class="lede" style="margin-top: 28px;">CandyMinesweeper is Minesweeper for the terminal, built on the SugarCraft stack. It has a customisable board, an iterative flood-fill, win and loss detection, vim-style movement, mouse support, a mid-game save and resume, opt-in statistics and a 16-locale interface. It is a PHP 8.3+ port of the design of <a href="https://github.com/maxpaulus43/go-sweep">maxpaulus43/go-sweep</a>, a Go game in the Charm ecosystem. The game logic lives in a pure <code>Board</code> class, so every reveal can be tested and driven without a terminal.</p>
+<p class="lede" style="margin-top: 28px;">CandyMinesweeper is Minesweeper for the terminal, built on the SugarCraft stack. It has a customizable board, an iterative flood-fill, win and loss detection, vim-style movement, mouse support, a mid-game save and resume, opt-in statistics and a 16-locale interface. It is a PHP 8.3+ port of the design of <a href="https://github.com/maxpaulus43/go-sweep">maxpaulus43/go-sweep</a>, a Go game in the Charm ecosystem. The game logic lives in a pure <code>Board</code> class, so every reveal can be tested and driven without a terminal.</p>
 
     <h3 style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/candy-minesweeper
@@ -32,16 +32,16 @@ after revealing every safe cell:
 123#2#1.
 1#21211.
 won: yes</code></pre>
-    <p>In the text grid, <code>#</code> is a hidden cell, <code>F</code> is a flag, <code>.</code> is a revealed empty cell, a digit is the count of neighbouring mines, and <code>*</code> is a revealed mine. The six <code>#</code> left at the end are the six mines.</p>
+    <p>In the text grid, <code>#</code> is a hidden cell, <code>F</code> is a flag, <code>.</code> is a revealed empty cell, a digit is the count of neighboring mines, and <code>*</code> is a revealed mine. The six <code>#</code> left at the end are the six mines.</p>
 
     <h3 style="margin-top: 40px;">Concepts</h3>
-    <p>The board is a grid of immutable <code>Cell</code> values. Each cell records whether it holds a mine, whether it is revealed, whether it carries a flag or a question mark, and how many of its eight neighbours hide mines. <code>Board</code> is the only place that changes that state. Every transition returns a new board: <code>reveal()</code>, <code>cycleMarker()</code> and <code>chord()</code>.</p>
-    <p><strong>Numbers are the clue.</strong> A revealed cell shows how many of its eight neighbours hide mines. The in-game help footer teaches that rule on its first line.</p>
-    <p><strong>The first reveal is always safe.</strong> Mines are placed after the first click, so the clicked cell and its 3x3 neighbourhood start mine-free. At edges and corners the zone is smaller, with 6 or 4 guaranteed-safe cells. A board too dense for the full zone falls back to keeping only the clicked cell clear. The custom-board limits prevent that from happening in a normal game.</p>
-    <p><strong>Flood-fill.</strong> Revealing a zero cell reveals its neighbours, and so on across the connected empty region. The fill is iterative and stack-based, so a large open board cannot overflow the call stack.</p>
+    <p>The board is a grid of immutable <code>Cell</code> values. Each cell records whether it holds a mine, whether it is revealed, whether it carries a flag or a question mark, and how many of its eight neighbors hide mines. <code>Board</code> is the only place that changes that state. Every transition returns a new board: <code>reveal()</code>, <code>cycleMarker()</code> and <code>chord()</code>.</p>
+    <p><strong>Numbers are the clue.</strong> A revealed cell shows how many of its eight neighbors hide mines. The in-game help footer teaches that rule on its first line.</p>
+    <p><strong>The first reveal is always safe.</strong> Mines are placed after the first click, so the clicked cell and its 3x3 neighborhood start mine-free. At edges and corners the zone is smaller, with 6 or 4 guaranteed-safe cells. A board too dense for the full zone falls back to keeping only the clicked cell clear. The custom-board limits prevent that from happening in a normal game.</p>
+    <p><strong>Flood-fill.</strong> Revealing a zero cell reveals its neighbors, and so on across the connected empty region. The fill is iterative and stack-based, so a large open board cannot overflow the call stack.</p>
     <p><strong>Winning.</strong> You win by revealing every cell that is not a mine. Flags are notes. The win check counts revealed safe cells only, so a board can be won with no flags at all. <code>Board::isWon()</code> compares a counter with <code>width x height - mines</code>, so the check is constant-time on any board size.</p>
     <p><strong>Markers.</strong> <kbd>f</kbd> cycles a cell through flag, question mark and clear. A question mark is a free memo that never counts toward the mine total and never takes part in a chord. Flagging is refused once the flags equal the mine count, and un-flagging stays free.</p>
-    <p><strong>Chords.</strong> When a revealed number has exactly that many flagged neighbours, <kbd>c</kbd>, a middle-click or a double left-click reveals the remaining neighbours. The flags must match exactly. If any flag is wrong, the chord detonates on it. A revealed zero is never chordable.</p>
+    <p><strong>Chords.</strong> When a revealed number has exactly that many flagged neighbors, <kbd>c</kbd>, a middle-click or a double left-click reveals the remaining neighbors. The flags must match exactly. If any flag is wrong, the chord detonates on it. A revealed zero is never chordable.</p>
     <p><strong>The clock.</strong> The timer starts at the first successful reveal or chord. It is wall-clock time and has no pause, so an idle spell inflates a game in progress. Saves restore the elapsed time but never record a best time.</p>
 
     <h3 style="margin-top: 24px;">Tasks and how-to</h3>
@@ -148,7 +148,7 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><code>CANDY_MINES_STATS</code></td><td>The pre-rename variable. Still read, with a deprecation warning.</td></tr>
 <tr><td><code>XDG_CONFIG_HOME</code></td><td>Changes the directory of the save slot.</td></tr>
 <tr><td><code>NO_COLOR</code>, <code>CLICOLOR=0</code>, <code>TERM=dumb</code></td><td>Drop to plain text. The board switches to its narrow glyph set.</td></tr>
-<tr><td><code>FORCE_COLOR</code>, <code>CLICOLOR_FORCE</code></td><td>Assert colour to a host that misdetects as dumb.</td></tr>
+<tr><td><code>FORCE_COLOR</code>, <code>CLICOLOR_FORCE</code></td><td>Assert color to a host that misdetects as dumb.</td></tr>
 <tr><td><code>COLORFGBG</code></td><td>A background report ending in <code>;7</code> selects the darkened light-console palette.</td></tr>
 <tr><td><code>LC_ALL</code>, <code>LC_MESSAGES</code>, <code>LANG</code></td><td>Choose the interface locale. The game falls back to English.</td></tr>
 </tbody>
@@ -171,19 +171,19 @@ $cell = $board->cell(0, 0);                    // Cell|null, read-only</code></p
 <tr><td><kbd>n</kbd></td><td>New game. Pick a preset with <kbd>1</kbd> to <kbd>4</kbd>, or open the custom form with <kbd>c</kbd>.</td></tr>
 <tr><td><kbd>q</kbd> / <kbd>Esc</kbd></td><td>Quit. On a live board with an unsaved position, the first press asks for confirmation.</td></tr>
 <tr><td><kbd>Ctrl+C</kbd></td><td>Quit at once.</td></tr>
-<tr><td>Left click / right click</td><td>Reveal / flag. Terminals that do not honour cell motion tracking simply never send mouse rows, and the keyboard still works.</td></tr>
+<tr><td>Left click / right click</td><td>Reveal / flag. Terminals that do not honor cell motion tracking simply never send mouse rows, and the keyboard still works.</td></tr>
 </tbody>
 </table>
     <p>Ctrl and Alt letters are inert, so an editor habit cannot restart or save the game by accident. Some control combinations arrive as plain bytes and act as Enter or Escape. Ctrl+J and Ctrl+M reveal like <kbd>Space</kbd>, and Ctrl+[ quits like <kbd>Esc</kbd>.</p>
 
-    <h3 style="margin-top: 40px;">Theming and colour</h3>
-    <p>The board uses a number palette in which each adjacent count has its own hue. The count is also drawn as the digit itself, so the board reads correctly without colour. Flags are a bold gold <code>F</code>, hidden cells are a width-safe colon, and the cursor is reverse video.</p>
-    <p>Colour follows the terminal. Setting <code>NO_COLOR</code>, <code>CLICOLOR=0</code> or <code>TERM=dumb</code> drops the output to plain text. The renderer then uses an ASCII glyph set: an <code>x</code> for a wrong flag and a <code>+</code> border. On a light console, a background report ending in <code>;7</code> in <code>COLORFGBG</code> selects darkened versions of every ink, each of which clears 4.5:1 contrast against white. Terminals that declare neither keep the dark palette.</p>
+    <h3 style="margin-top: 40px;">Theming and color</h3>
+    <p>The board uses a number palette in which each adjacent count has its own hue. The count is also drawn as the digit itself, so the board reads correctly without color. Flags are a bold gold <code>F</code>, hidden cells are a width-safe colon, and the cursor is reverse video.</p>
+    <p>Color follows the terminal. Setting <code>NO_COLOR</code>, <code>CLICOLOR=0</code> or <code>TERM=dumb</code> drops the output to plain text. The renderer then uses an ASCII glyph set: an <code>x</code> for a wrong flag and a <code>+</code> border. On a light console, a background report ending in <code>;7</code> in <code>COLORFGBG</code> selects darkened versions of every ink, each of which clears 4.5:1 contrast against white. Terminals that declare neither keep the dark palette.</p>
     <p>The always-on help legend uses a dim lavender that sits below WCAG AA for body text against the dark background. <code>NO_COLOR</code> paints every line in the terminal's own ink, which is the highest-contrast option.</p>
 
     <h3 style="margin-top: 40px;">Examples</h3>
     <ul>
-      <li><code>examples/play.php</code>: the interactive game wired by hand, with the same locale, colour and mouse setup as the binary. Run it in a terminal with <code>php examples/play.php</code>. With stdin at <code>/dev/null</code> it draws one frame and exits with status 0.</li>
+      <li><code>examples/play.php</code>: the interactive game wired by hand, with the same locale, color and mouse setup as the binary. Run it in a terminal with <code>php examples/play.php</code>. With stdin at <code>/dev/null</code> it draws one frame and exits with status 0.</li>
       <li><code>examples/headless.php</code>: the pure <code>Board</code> API with no terminal and no event loop. It takes no input, uses a fixed seed and prints the output shown in the Quickstart. Run it with <code>php examples/headless.php</code>.</li>
     </ul>
     <p>The gameplay recordings at the foot of this page are the <code>.vhs/play.tape</code> and <code>.vhs/flagging.tape</code> tapes, each of which drives <code>./bin/candy-minesweeper</code>.</p>
@@ -202,7 +202,7 @@ vendor/bin/phpunit</code></pre>
       <li><strong>The save refuses to load.</strong> The message <code>save refused (unreadable or tampered)</code> means the file failed validation. The reader re-checks every field and refuses foreign versions, so a hand-edited slot leaves the game untouched.</li>
       <li><strong>Best times look wrong.</strong> The clock is wall-clock time with no pause, so an idle spell inflates a game in progress. A best time is a minimum, so one dishonestly slow first entry stands until a faster run beats it.</li>
       <li><strong>Two instances lose statistics.</strong> Writes are atomic, but two processes sharing one stats file resolve as last-writer-wins. Give each parallel session its own <code>CANDY_MINESWEEPER_STATS</code> path.</li>
-      <li><strong>Screen readers cannot read the board.</strong> The board is conveyed only through the visual frame, and there is no text-dump mode. Keyboard play works, and the digits, <code>F</code> and cursor reverse video carry the meaning without colour.</li>
+      <li><strong>Screen readers cannot read the board.</strong> The board is conveyed only through the visual frame, and there is no text-dump mode. Keyboard play works, and the digits, <code>F</code> and cursor reverse video carry the meaning without color.</li>
     </ul>
 
     <h3 style="margin-top: 40px;">Architecture</h3>
@@ -244,7 +244,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td>Timers</td><td>Whole seconds</td><td>Sub-second, shown by a 1 Hz tick</td></tr>
 </tbody>
 </table>
-    <p>The shape of the 10 x 10 default board, the picker, the custom form, the save payload and the colour degradation have no upstream counterpart.</p>
+    <p>The shape of the 10 x 10 default board, the picker, the custom form, the save payload and the color degradation have no upstream counterpart.</p>
 
     <h3 style="margin-top: 40px;">Versioning and changelog</h3>
     <p>The version is reported by <code>--version</code>, and a phar build reads it from the archive metadata. The package was published as <code>sugarcraft/candy-mines</code> until the 2026-10 rename. The namespace moved from <code>SugarCraft\Mines\</code> to <code>SugarCraft\Minesweeper\</code>. The old <code>CANDY_MINES_STATS</code> variable is still read, with a deprecation warning, and nothing under the old name receives updates.</p>
@@ -252,7 +252,7 @@ vendor/bin/phpunit</code></pre>
     <h3 style="margin-top: 40px;">Related</h3>
     <ul>
       <li><a href="sugar-core.html">sugar-core</a>: the Model and Program runtime, the translator and the atomic JSON file.</li>
-      <li><a href="sugar-style.html">sugar-style</a>: the styled frame and the colour profile.</li>
+      <li><a href="sugar-style.html">sugar-style</a>: the styled frame and the color profile.</li>
       <li><a href="sugar-testing.html">sugar-testing</a>: the golden-file helpers behind the render tests.</li>
     </ul>
 

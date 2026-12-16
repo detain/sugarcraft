@@ -181,7 +181,7 @@ final class SaveTamperTest extends TestCase
         $cells[0][1][3] = 12;
         $this->expectRefusal(
             self::payload(3, 3, 1, true, false, $cells),
-            'adjacency above the recomputed neighbour count',
+            'adjacency above the recomputed neighbor count',
         );
     }
 
@@ -259,7 +259,7 @@ final class SaveTamperTest extends TestCase
     public function testHonestQuestionMarkLoads(): void
     {
         // Positive control for the conditional 5-tuple: a placed board with
-        // one flagged mine and a questioned neighbour loads with the memo
+        // one flagged mine and a questioned neighbor loads with the memo
         // intact and the census recomputed from cells.
         $cells = self::blankCells(3, 3);
         $cells[0][0] = [true, false, true, 0];
@@ -285,7 +285,7 @@ final class SaveTamperTest extends TestCase
     public function testRevealedMineWithoutExplosionIsRefused(): void
     {
         // A revealed mine with EVERY adjacency consistent: (0,0) planted and
-        // revealed, its three non-mine neighbours all claiming 1. Only the
+        // revealed, its three non-mine neighbors all claiming 1. Only the
         // exploded ⇔ revealed-mine coherence guard refuses this.
         $cells = self::blankCells(3, 3);
         $cells[0][0][0] = true;

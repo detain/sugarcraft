@@ -27,11 +27,11 @@ use SugarCraft\Style\Style as SugarStyle;
  * positions on click/flag events.
  *
  * Board + status + help layout follows the go-sweep screen model;
- * glyphs, colours and mouse zones are SugarCraft-native.
+ * glyphs, colors and mouse zones are SugarCraft-native.
  */
 final class Renderer
 {
-    // Adjacent count → colour (0xRRGGBB).
+    // Adjacent count → color (0xRRGGBB).
     private const ADJ_COLORS = [
         1 => 0x7dd3fc,  // sky blue
         2 => 0x6ee7b7,  // mint
@@ -49,7 +49,7 @@ final class Renderer
      * white — invisible. Every entry here clears WCAG 4.5:1 on #ffffff
      * (LightPaletteTest recomputes the ratios from the rendered bytes), and
      * the hue order keeps Windows-classic memory: 1 blue, 2 green, 3 red,
-     * 4 purple, 5 brown, 6 teal, 7 slate, 8 grey.
+     * 4 purple, 5 brown, 6 teal, 7 slate, 8 gray.
      */
     private const ADJ_COLORS_LIGHT = [
         1 => 0x1d4ed8,  // blue   6.3:1
@@ -59,7 +59,7 @@ final class Renderer
         5 => 0x92400e,  // brown  7.3:1
         6 => 0x0f766e,  // teal   5.2:1
         7 => 0x1f2937,  // slate 12.6:1
-        8 => 0x4b5563,  // grey   7.6:1
+        8 => 0x4b5563,  // gray   7.6:1
     ];
 
     /**
@@ -87,11 +87,11 @@ final class Renderer
     }
 
     /**
-     * Test/host seam pinning whether the minefield may paint colour,
+     * Test/host seam pinning whether the minefield may paint color,
      * independent of the ambient environment (hermeticity): null consults
      * the fleet authority {@see ColorProfile}, true/false forces the answer.
      * The suite pins TRUE from tests/bootstrap.php so the goldens and every
-     * colour-substring pin see the same bytes on any runner, while
+     * color-substring pin see the same bytes on any runner, while
      * {@see NoColorTest} flips the knob to prove the strip. Production code
      * never calls this; the binary routes capability through
      * {@see ColorProfile::detect()} at boot.
@@ -99,7 +99,7 @@ final class Renderer
      * Since msw-16 (candy-minesweeper-021) the same answer bin also selects
      * the glyph set: the downgrade swaps the post-mortem wrong-flag dingbat
      * for a plain 'x' and the rounded border for its ASCII twin, because a
-     * terminal refusing colour is the closest proxy the fleet ships for one
+     * terminal refusing color is the closest proxy the fleet ships for one
      * whose east-asian-width handling would double those glyphs. The
      * dominant hidden-cell glyph is width-safe in BOTH bins.
      */
@@ -117,8 +117,8 @@ final class Renderer
 
     /**
      * Terminal-background probe for palette selection: COLORFGBG's BOTTOM
-     * field declares the background colour index, and index 7 is the light
-     * grey/white every classic terminal assigns it. Unset, malformed, or any
+     * field declares the background color index, and index 7 is the light
+     * gray/white every classic terminal assigns it. Unset, malformed, or any
      * other answer means "dark" — which keeps every shipped byte sequence
      * identical on hosts that never declare a light background (zero golden
      * movement by default).
@@ -156,10 +156,10 @@ final class Renderer
     {
         $b = $g->board;
 
-        // The board's colours ride CellBuffer styles, which know nothing
+        // The board's colors ride CellBuffer styles, which know nothing
         // about capability — gate them here on the fleet authority's answer
         // (or the test seam). NO_COLOR/CLICOLOR=0/TERM=dumb strip the fg/bg
-        // (no-color.org asks for colour OFF, decorations may stay); a capable
+        // (no-color.org asks for color OFF, decorations may stay); a capable
         // terminal renders the full 24-bit chain byte-identically to the
         // pre-fix frames.
         $canColor = self::colourBoards();
@@ -292,7 +292,7 @@ final class Renderer
     /**
      * The new-game picker overlay (msw-09/G5-b ruling (b): a `n` shortcut
      * and post-game banner, never a pre-launch gate — plain boot keeps the
-     * documented 10×10/12 contract). Four labelled presets, the custom
+     * documented 10×10/12 contract). Four labeled presets, the custom
      * form door, and a walk-back hint. Zero hardcoded English: every word
      * is a Lang::t key and the shapes ride the same translated
      * {@see CustomDifficulty::labelShape()} the status head uses. Wrapped
@@ -435,7 +435,7 @@ final class Renderer
      *
      * $canColor=false (NO_COLOR / CLICOLOR=0 / TERM=dumb) drops the
      * fg/bg to the buffer default while keeping the ATTR_* decorations —
-     * bold/reverse are not colour.
+     * bold/reverse are not color.
      */
     private static function cellBufferCell(Board $b, int $col, int $row, int $cx, int $cy, bool $mark = false, bool $canColor = true): \SugarCraft\CellBuffer\Cell
     {
@@ -457,7 +457,7 @@ final class Renderer
     }
 
     /**
-     * The wrong-flag mark for the active bin (msw-16/-021): the colour
+     * The wrong-flag mark for the active bin (msw-16/-021): the color
      * downgrade is the fleet's proxy for a terminal that may double
      * east-asian-ambiguous glyphs, so that bin also sheds the dingbat '✗'
      * for a width-safe ASCII 'x'. GlyphEawCensusTest pins that no live
@@ -479,7 +479,7 @@ final class Renderer
         // bin, plain 'x' on the downgrade) instead of 'F' so a correct flag
         // (still gold F) and a wrong one are never the same glyph. Mines the
         // player missed keep the '*' reveal but light up in the mine red
-        // instead of the dim hidden-colon grey, which on a lost board is
+        // instead of the dim hidden-colon gray, which on a lost board is
         // information the overlay owes them. Mid-play nothing changes: flags
         // stay 'F' and hidden cells stay colons — no spoilers before the boom.
         $wrongFlag  = $b->exploded && $cell->flagged && !$cell->mine;

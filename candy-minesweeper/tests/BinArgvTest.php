@@ -384,7 +384,7 @@ final class BinArgvTest extends TestCase
         foreach (['space/enter', 'q/Esc', 'Ctrl+C', 'left click', 'right flags', 'middle chords', 'double-click'] as $token) {
             $this->assertStringContainsString($token, $out, "--help must teach '{$token}'");
         }
-        // -109's orphan is now a labelled notes line with -30's honesty.
+        // -109's orphan is now a labeled notes line with -30's honesty.
         $this->assertStringContainsString('notes:  there is no pause', $out);
         $this->assertStringContainsString('wall-clock', $out);
         // msw-40 (finding -113): the reduced-motion position must survive

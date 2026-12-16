@@ -7,7 +7,7 @@ declare(strict_types=1);
  *   php examples/play.php
  *
  * Construction mirrors bin/candy-minesweeper: translated UI, the fleet
- * colour authority applied before any Style is minted, and the same
+ * color authority applied before any Style is minted, and the same
  * alt-screen / mouse / bracketed-paste promise set.
  */
 require __DIR__ . '/../vendor/autoload.php';

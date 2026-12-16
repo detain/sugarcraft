@@ -200,7 +200,7 @@ final class GoldenRenderTest extends TestCase
 
         // Replace the zone covering that coordinate with one whose id
         // matches no "cell:r:c" pattern on a FRESH scan of the same layout
-        // (Scanner::hit() memoises its lookup grid at first touch — the
+        // (Scanner::hit() memoizes its lookup grid at first touch — the
         // positive leg above has already warmed this object's, and the
         // Renderer reuses one Scanner per board). Without the regex guard
         // the hit would resolve to a guessed [0, 0] from uninitialized

@@ -16,7 +16,7 @@ use SugarCraft\Style\Style;
 
 /**
  * msw-06 (gate G2, ruling arms a+c): COLORFGBG declares the terminal's
- * background index, and index 7 is the classic light grey/white. Every
+ * background index, and index 7 is the classic light gray/white. Every
  * dark-host ink that would wash out there has a darkened twin, so a light
  * host must NEVER see a sub-4.5:1 foreground and a dark host must keep
  * seeing byte-identical frames (the goldens pin the dark path; these legs
@@ -187,9 +187,9 @@ final class LightPaletteTest extends TestCase
 
     public function testColourStripStillWinsOverTheLightArm(): void
     {
-        // Armed exactly as the binary arms a colour-refused boot: the board
+        // Armed exactly as the binary arms a color-refused boot: the board
         // knob AND the process-global style downgrade — the light arm may
-        // not smuggle colour past either of them.
+        // not smuggle color past either of them.
         putenv('COLORFGBG=15;7');
         Renderer::setBoardColourOverride(false);
         Style::setDefaultProfile(ColorProfile::Ascii);
@@ -199,10 +199,10 @@ final class LightPaletteTest extends TestCase
             Style::setDefaultProfile(null);
             Renderer::setBoardColourOverride(true);
         }
-        $this->assertStringNotContainsString('38;2;', $view, 'an explicit no-colour host paints no 24-bit ink light or dark');
+        $this->assertStringNotContainsString('38;2;', $view, 'an explicit no-color host paints no 24-bit ink light or dark');
     }
 
-    /** WCAG 2.1 contrast of an 8-bit colour against #ffffff. */
+    /** WCAG 2.1 contrast of an 8-bit color against #ffffff. */
     private static function contrastOnWhite(int $r, int $g, int $b): float
     {
         $channel = static function (int $v): float {

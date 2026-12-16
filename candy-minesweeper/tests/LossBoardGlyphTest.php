@@ -12,13 +12,13 @@ use SugarCraft\Minesweeper\Game;
 /**
  * M21 (lib-reviews-1103): post-mortem legibility. On a LOST board the overlay
  * must grade the player's work — a flag on safe ground was WRONG and wears
- * the bin's wrong-flag mark ('✗' on the colour-capable bin, 'x' on the
+ * the bin's wrong-flag mark ('✗' on the color-capable bin, 'x' on the
  * narrow one — msw-16), and a mine they missed lights up in mine-red instead
- * of sharing the hidden-mark grey. Mid-play nothing changes (flags are 'F',
+ * of sharing the hidden-mark gray. Mid-play nothing changes (flags are 'F',
  * hidden cells are colons — no spoilers), and a WON board keeps the classic
  * dim-mine overlay untouched.
  *
- * The suite default pins the colour-capable bin (tests/bootstrap.php), so
+ * The suite default pins the color-capable bin (tests/bootstrap.php), so
  * the ✗ arm is what these raw-SGR reads see; the narrow bin's 'x' is census-
  * proved in GlyphEawCensusTest.
  *
@@ -94,7 +94,7 @@ final class LossBoardGlyphTest extends TestCase
         self::assertStringNotContainsString(self::GOLD_FLAG, $view, 'no gold F survives as a wrong flag on a lost board');
         self::assertStringContainsString(self::RED_PLAIN, $view, 'a missed mine lights up in mine red');
         self::assertStringContainsString(self::RED_BOLD, $view, 'sanity: the detonated mine stays bold red');
-        self::assertStringNotContainsString(self::DIM_STAR, $view, 'no missed mine may hide in the hidden-dot grey');
+        self::assertStringNotContainsString(self::DIM_STAR, $view, 'no missed mine may hide in the hidden-dot gray');
         self::assertStringContainsString(self::DIM_DOT, $view, 'sanity: safe hidden cells keep the dim colon mark');
     }
 
@@ -138,7 +138,7 @@ final class LossBoardGlyphTest extends TestCase
         // msw-28: '?' is a player memo, not a board spoiler — it rides the
         // hidden-cell ink in every phase, distinct from F and the mark.
         // The memo cell is parked under the cursor on purpose: the writer
-        // merges same-style neighbours into one run, so the cursor's
+        // merges same-style neighbors into one run, so the cursor's
         // reverse attribute is what forces this cell's own escape and makes
         // the ink pin byte-exact.
         $mid = (new Game(board: self::board(exploded: false, questionedSafe: [[0, 2]]), cursorX: 0, cursorY: 2))->view();

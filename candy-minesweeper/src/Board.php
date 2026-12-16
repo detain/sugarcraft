@@ -71,7 +71,7 @@ final class Board
      * over 2×2 data would silently produce an un-winnable board (win
      * threshold unreachable, reveals outside the real data no-op).
      * unserialize() runs its own stricter wire pass and constructs directly;
-     * both honour the same promise.
+     * both honor the same promise.
      *
      * @param list<list<Cell>> $rows
      */
@@ -105,7 +105,7 @@ final class Board
     /**
      * Empty board — all cells unrevealed, no mines. The first reveal
      * triggers mine placement, avoiding the clicked cell + its eight
-     * neighbours whenever the mine count leaves room (so the player
+     * neighbors whenever the mine count leaves room (so the player
      * gets a non-trivial flood-fill on click 1). A board dense enough
      * that the exclusion would starve the placement falls back to
      * keeping only the clicked cell mine-free — see
@@ -138,9 +138,9 @@ final class Board
 
     /**
      * Reveal the cell at (x, y). If it has no adjacent mines, also
-     * reveal every neighbour transitively (classic flood fill). If
+     * reveal every neighbor transitively (classic flood fill). If
      * mines aren't yet placed, place them first, excluding the clicked
-     * cell's 3×3 neighbourhood — or, on a board too dense for that
+     * cell's 3×3 neighborhood — or, on a board too dense for that
      * exclusion to leave enough candidates, the clicked cell alone
      * ({@see placeMines()}).
      *
@@ -395,7 +395,7 @@ final class Board
      *    (placeMines() is the only source of either), killing the
      *    "mines already sitting on a fresh board" first-click detonation;
      *  - adjacency equals a full recompute from the planted bits (mine
-     *    cells 0, non-mine cells the neighbour-mine count), so numbers
+     *    cells 0, non-mine cells the neighbor-mine count), so numbers
      *    cannot lie about the layout;
      *  - exploded is true exactly when a revealed mine exists (explosions reveal their mine;
      *    a revealed mine sets exploded), and exploded implies placement;
@@ -528,7 +528,7 @@ final class Board
         // bits — the win threshold (revealedCount === w*h - m) is only
         // meaningful if m cannot be under-declared to fake a win or
         // over-declared to make the board un-winnable. An UNPLACED board
-        // carries m as a promise only: placeMines() honours it exactly when
+        // carries m as a promise only: placeMines() honors it exactly when
         // the first reveal runs, and its cells must be mine-free until then
         // (checked in that branch below).
         if ($placed && $plantedBits !== $m) {
@@ -564,7 +564,7 @@ final class Board
             }
         } else {
             // Full adjacency recompute: every claimed number must equal the
-            // planted-neighbour count (mine cells themselves stay 0), so a
+            // planted-neighbor count (mine cells themselves stay 0), so a
             // tampered "8" over an empty corner or a 2-char glyph value
             // cannot survive.
             for ($y = 0; $y < $h; $y++) {
@@ -598,17 +598,17 @@ final class Board
     }
 
     /**
-     * Chord click — reveal all unflagged neighbours of a "satisfied" number.
+     * Chord click — reveal all unflagged neighbors of a "satisfied" number.
      *
      * A cell is satisfied when its (positive) adjacent count equals the number
-     * of flagged neighbours — EQUALS, not go-sweep's transcribed `adjFlags >=
-     * adjMines`: upstream chorded an over-flagged number, here it is refused. The chord then reveals every unflagged neighbour
+     * of flagged neighbors — EQUALS, not go-sweep's transcribed `adjFlags >=
+     * adjMines`: upstream chorded an over-flagged number, here it is refused. The chord then reveals every unflagged neighbor
      * — safe ONLY while those flags are correct: a wrong flag leaves its mine
      * unflagged, and the reveal flood detonates on it.
      *
      * A zero-adjacent cell can satisfy the letter of that definition vacuously
-     * (0 flagged neighbours around a 0), but it is deliberately NOT chordable:
-     * a revealed 0 has already flood-filled every neighbour it owns, so a
+     * (0 flagged neighbors around a 0), but it is deliberately NOT chordable:
+     * a revealed 0 has already flood-filled every neighbor it owns, so a
      * chord there could never reveal anything new, and treating it as
      * "satisfied" would let a stray click on empty ground look like a move
      * that did something. Chording an unrevealed cell likewise does nothing.
@@ -626,7 +626,7 @@ final class Board
             return $this;
         }
 
-        // Count flagged neighbours.
+        // Count flagged neighbors.
         $flagCount = 0;
         for ($dy = -1; $dy <= 1; $dy++) {
             for ($dx = -1; $dx <= 1; $dx++) {
@@ -647,9 +647,9 @@ final class Board
             return $this;
         }
 
-        // Reveal all unflagged, unrevealed neighbours, cascading through
+        // Reveal all unflagged, unrevealed neighbors, cascading through
         // floodReveal so any zero-adjacent pocket adjacent to a chorded
-        // neighbour is fully cleared.
+        // neighbor is fully cleared.
         $b = $this;
         for ($dy = -1; $dy <= 1; $dy++) {
             for ($dx = -1; $dx <= 1; $dx++) {

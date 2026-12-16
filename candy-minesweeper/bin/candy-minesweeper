@@ -105,12 +105,12 @@ foreach (\SugarCraft\Core\Util\LegacyEnv::import([
     fwrite(STDERR, "candy-minesweeper: " . cliVisible($legacyVar) . " is deprecated; set " . cliVisible('CANDY_MINESWEEPER_' . substr($legacyVar, strlen('CANDY_MINES_'))) . " instead.\n"); // @rename-keep
 }
 
-// Honour NO_COLOR / CLICOLOR=0 / TERM=dumb through the fleet colour authority
+// Honor NO_COLOR / CLICOLOR=0 / TERM=dumb through the fleet color authority
 // (house pattern, cf. candy-git and candy-sql boots): sugar-style's default
 // profile is process-global, so every Style minted afterwards — including the
 // board's frame, banner and footer decorations — renders within the detected
 // capability. Only the downgrades (Ascii / NoTty) are applied; the default
-// profile stays untouched so a plain TrueColor terminal keeps the colours the
+// profile stays untouched so a plain TrueColor terminal keeps the colors the
 // style layer already renders. STDOUT is passed so detect() can see a pipe or
 // redirect: without the handle its isatty rung never runs and a redirected
 // launch was classified by TERM alone. The deeper in-session renegotiation
@@ -173,7 +173,7 @@ $args   = array_slice($argv ?? [], 1);
 
 // Diagnostic flags answer before any board or stats file is touched, and
 // bypass the unknown-option refusal below — that door exists for game flags.
-// msw-32 (finding -070): they honour the POSIX end-of-options door too —
+// msw-32 (finding -070): they honor the POSIX end-of-options door too —
 // after a standalone '--' every token is positional, so '-v' back there is
 // a word, not a flag.
 $endOfOptions = array_search('--', $args, true);
@@ -207,7 +207,7 @@ if (in_array('--help', $flagTokens, true) || in_array('-h', $flagTokens, true)) 
  * bytes (ESC, BEL, newlines…) become '?' and anything past $cap cells
  * (default 40) is clipped. Deliberately NOT sugar-core's Sanitize — its
  * ANSI-arena handling targets terminal-payload trust boundaries; argv
- * echoes want printable-but-recognisable names, and the '?' substitution
+ * echoes want printable-but-recognizable names, and the '?' substitution
  * keeps a pasted escape sequence from reformatting the very error message
  * that reports it. msw-31 added the cap parameter: the save-slot echo
  * carries a path whose whole job is being complete, so it passes the

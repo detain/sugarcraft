@@ -22,8 +22,8 @@ use SugarCraft\Minesweeper\Renderer;
  * doubles and the grid shatters. U+00B7 MIDDLE DOT — the shipped hidden
  * mark until this row — fails that census; the regression net never
  * releases it. The post-mortem dingbat '✗' and the rounded border stay on
- * the colour-capable bin (they are the G6(b) profile-keyed set's FULL-bin
- * members) and shed to 'x'/ASCII alongside the colour strip; the narrow bin
+ * the color-capable bin (they are the G6(b) profile-keyed set's FULL-bin
+ * members) and shed to 'x'/ASCII alongside the color strip; the narrow bin
  * must therefore be pure ASCII.
  *
  * The census walks the renderer's own glyph table through cellStyleData

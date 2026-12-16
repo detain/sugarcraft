@@ -57,7 +57,7 @@
     "extra": {
         "sugarcraft": {
             "deferred-wiring": {
-                "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer colour; without it the call falls back to Ascii (no colour, text kept).",
+                "sugarcraft/sugar-colorprofile": "P1-10a: ColorProfile::detect() delegates to sugarcraft/sugar-colorprofile's DetectionChain when that package is installed, behind a class_exists guard, so src/ never names its namespace. The require is what makes the chain answer color; without it the call falls back to Ascii (no color, text kept).",
                 "sugarcraft/sugar-releases": "2026-12-11 PATHREPO-r1: bin/candy-minesweeper's --version arm is a PRODUCTION consumer of SugarCraft\\Releases\\PharVersion (import :85, call :186), and tools/build-phar.php refuses to bake when vendor/sugarcraft/sugar-releases is absent under the release workflow's --no-dev install, so the require must stay in production. The --unused scan walks only src/ (the guard's bin/ blind spot), which is why the dep surfaces as a prune candidate despite its shipped consumer; hand-confirmed KEEP per the guard's own candidates-need-confirmation rule."
             }
         }

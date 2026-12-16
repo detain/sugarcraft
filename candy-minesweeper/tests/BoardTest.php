@@ -45,7 +45,7 @@ final class BoardTest extends TestCase
         // → equivalent to no-shuffle.
         $rand = static fn(int $max): int => $max;
         $b = Board::blank(5, 5, 5)->reveal(2, 2, $rand);
-        // Centre cell + its 8 neighbours must not be mined.
+        // Center cell + its 8 neighbors must not be mined.
         for ($dy = -1; $dy <= 1; $dy++) {
             for ($dx = -1; $dx <= 1; $dx++) {
                 $cell = $b->cell(2 + $dx, 2 + $dy);
@@ -214,7 +214,7 @@ final class BoardTest extends TestCase
 
     public function testDenseBoardPlacesAllMinesWithSafeFirstClick(): void
     {
-        // 3×3 with 8 mines: the full 3×3 safe zone around a centre click would
+        // 3×3 with 8 mines: the full 3×3 safe zone around a center click would
         // leave zero candidates. The fallback must still place all 8 mines and
         // keep the clicked cell safe — before the fix, array_slice() silently
         // placed zero mines.
@@ -472,18 +472,18 @@ final class BoardTest extends TestCase
     }
 
     /**
-     * Regression test: chord into a zero-adjacent neighbour must cascade
-     * through the full empty pocket, not just reveal the single neighbour.
+     * Regression test: chord into a zero-adjacent neighbor must cascade
+     * through the full empty pocket, not just reveal the single neighbor.
      *
      * Setup — 5×3 board, mines at (0,0) and (0,2):
      *   Row 0: [mine@flagged, adj=2, mine,  adj=0,  adj=0 ]
      *   Row 1: [adj=1,       revealed@adj=1, adj=1, adj=0,  adj=0 ]
      *   Row 2: [adj=0,       adj=1,        adj=0, adj=0,  adj=0 ]
      *
-     * (1,1) is revealed with adj=1 and has exactly one flagged neighbour at (0,0).
+     * (1,1) is revealed with adj=1 and has exactly one flagged neighbor at (0,0).
      * (1,2) is an unrevealed safe cell with adj=0 — neither mine at (0,0) nor (0,2)
      * touches it. When chord(1,1) fires, floodReveal runs on (1,2), sees adj=0, and
-     * cascades to its zero-adjacent neighbours including (2,2).
+     * cascades to its zero-adjacent neighbors including (2,2).
      *
      * This test fails before the flood-fill chord fix and passes after.
      */
@@ -491,7 +491,7 @@ final class BoardTest extends TestCase
     {
         // Build the 5×3 grid by hand with exact adjacent values.
         // Rows[y][x] — y=0 is top row; mines are at (0,0) and (0,2).
-        // Cell (0,0): mine (flagged), so adj values of its neighbours are affected.
+        // Cell (0,0): mine (flagged), so adj values of its neighbors are affected.
         // Cell (0,2): mine (unflagged), affects adj values too.
         $rows = [
             // y=0: two mines (one flagged), the rest clear.
@@ -505,11 +505,11 @@ final class BoardTest extends TestCase
         // minesPlaced=true, exploded=false, revealedCount=1 (only (1,1) revealed).
         $board = Board::fromRows(5, 3, 2, $rows, true, false, 1);
 
-        // Chord at (1,1): adj=1, one flagged neighbour → satisfied.
+        // Chord at (1,1): adj=1, one flagged neighbor → satisfied.
         $next = $board->chord(1, 1);
 
-        // The immediate unflagged neighbour (1,2) must be revealed.
-        $this->assertTrue($next->cell(1, 2)->revealed, 'Immediate neighbour must be revealed by chord');
+        // The immediate unflagged neighbor (1,2) must be revealed.
+        $this->assertTrue($next->cell(1, 2)->revealed, 'Immediate neighbor must be revealed by chord');
 
         // A cell two steps deeper — (2,2) — must also be revealed (proves cascade,
         // not just single-cell reveal).
@@ -723,7 +723,7 @@ final class BoardTest extends TestCase
         // '?' is uncapped BY DESIGN — the F→? step frees its flag slot, so
         // a player can walk every hidden cell of a 50×50 board into a memo.
         // This fixture IS that reachable worst case (mine (0,0) flagged,
-        // its three neighbours counting it, 2,496 memos at 25 bytes per
+        // its three neighbors counting it, 2,496 memos at 25 bytes per
         // tuple = 67,651 B measured): the honest save must walk in the
         // front door, and the -34 defense still stands against bigger
         // crawls (100 KiB fixtures refuse in SaveTamper/BoardTest).

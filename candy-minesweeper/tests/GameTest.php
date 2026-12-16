@@ -545,7 +545,7 @@ final class GameTest extends TestCase
      * Build a 9×9 Easy board that is exactly one safe reveal away from a win,
      * with the cursor on the last unrevealed safe cell (8,8). The target has a
      * non-zero adjacent count so revealing it does not cascade. Presets are
-     * required because recordResult() only records for recognised difficulties.
+     * required because recordResult() only records for recognized difficulties.
      */
     private static function nearWinEasyGame(?string $statsPath = null): Game
     {
@@ -667,7 +667,7 @@ final class GameTest extends TestCase
 
     /**
      * 'c' key chords at cursor position: a satisfied revealed number with
-     * correctly-flagged neighbours must reveal the remaining neighbours.
+     * correctly-flagged neighbors must reveal the remaining neighbors.
      */
     public function testChordKeyChordsAtCursor(): void
     {
@@ -689,7 +689,7 @@ final class GameTest extends TestCase
 
         // Press 'c' to chord at cursor (1,1).
         [$g, ] = $game->update(self::key(KeyType::Char, 'c'));
-        $this->assertTrue($g->board->cell(1, 2)->revealed, 'Chord must reveal the unflagged neighbour');
+        $this->assertTrue($g->board->cell(1, 2)->revealed, 'Chord must reveal the unflagged neighbor');
         // The flagged mine — rows[0][1], i.e. cell(x=1, y=0) — must stay unrevealed.
         $this->assertFalse($g->board->cell(1, 0)->revealed);
     }
@@ -779,7 +779,7 @@ final class GameTest extends TestCase
 
     public function testMiddleClickChords(): void
     {
-        // Build a board where (1,1) is a satisfied revealed number with one flagged neighbour.
+        // Build a board where (1,1) is a satisfied revealed number with one flagged neighbor.
         $rows = [
             [new \SugarCraft\Minesweeper\Cell(false, false, false, 0), new \SugarCraft\Minesweeper\Cell(true, false, true, 0), new \SugarCraft\Minesweeper\Cell(false, false, false, 1)],
             [new \SugarCraft\Minesweeper\Cell(false, false, false, 1), new \SugarCraft\Minesweeper\Cell(false, true, false, 1), new \SugarCraft\Minesweeper\Cell(false, false, false, 0)],
@@ -793,7 +793,7 @@ final class GameTest extends TestCase
         [$next, ] = $g->update(self::mouseClick(4, 3, MouseButton::Middle));
 
         $this->assertTrue($next->board->cell(1, 2)->revealed,
-            'Middle-click chord must reveal the unflagged neighbour (1,2)');
+            'Middle-click chord must reveal the unflagged neighbor (1,2)');
         // The flagged mine — rows[0][1], i.e. cell(x=1, y=0) — stays unrevealed.
         $this->assertFalse($next->board->cell(1, 0)->revealed);
     }
@@ -1093,7 +1093,7 @@ final class GameTest extends TestCase
         $this->assertSame(0, $next->cursorY, 'a dud left-click must not move the cursor');
 
         // Same refusal through the chord guard: (2,2) is unrevealed, so the
-        // chord is refused (its flagged mine neighbour is irrelevant).
+        // chord is refused (its flagged mine neighbor is irrelevant).
         [$chorded, ] = $g->update(self::mouseClick(5, 4, MouseButton::Middle));
         $this->assertNull($chorded->startedAt, 'a refused chord click must not arm the clock');
         $this->assertSame(0, $chorded->cursorX, 'a refused chord click must not move the cursor');

@@ -457,7 +457,7 @@ final class Game implements Model
      * The picker's digit → preset table in display order (msw-09). One
      * source for both the renderer's rows and the model's key handling:
      * a re-ordered enum can never make key `2` start what the screen
-     * labelled `3` (finding 058's same-table-different-meaning class).
+     * labeled `3` (finding 058's same-table-different-meaning class).
      *
      * @return array<string,Difficulty> digit key => preset
      */
@@ -848,7 +848,7 @@ final class Game implements Model
     }
 
     /**
-     * @param int $direction -1 for PageUp (towards row 0), +1 for PageDown
+     * @param int $direction -1 for PageUp (toward row 0), +1 for PageDown
      */
     private function pageRows(int $direction): self
     {
@@ -1090,7 +1090,7 @@ final class Game implements Model
      * clicks never arm it) to the win/lose transition (board
      * over, elapsed frozen into elapsedSeconds). The runtime reconciles
      * subscriptions after every update cycle, so the tick starts on the first
-     * reveal and is cancelled when this method stops listing the id.
+     * reveal and is canceled when this method stops listing the id.
      */
     public function subscriptions(): ?\SugarCraft\Core\Subscriptions
     {

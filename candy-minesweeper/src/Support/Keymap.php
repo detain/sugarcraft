@@ -70,7 +70,7 @@ final class Keymap
     private static ?KeyBindings $table = null;
 
     /**
-     * The shipped default registry (memoised — bind() validates every
+     * The shipped default registry (memoized — bind() validates every
      * token, so building it can only succeed once, at first call).
      */
     public static function table(): KeyBindings

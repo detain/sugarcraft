@@ -12,15 +12,15 @@ use SugarCraft\Minesweeper\Renderer;
 use SugarCraft\Style\Style;
 
 /**
- * M12 (lib-reviews-1103): the board rendered full 24-bit colour regardless of
- * NO_COLOR / CLICOLOR=0 / TERM=dumb — no-color.org asks for colour OFF, and a
+ * M12 (lib-reviews-1103): the board rendered full 24-bit color regardless of
+ * NO_COLOR / CLICOLOR=0 / TERM=dumb — no-color.org asks for color OFF, and a
  * dumb terminal cannot carry the escapes at all. Two layers answer that ask:
  * the binary arms sugar-style's process-global default profile at boot (frame,
- * status, toast, footer), and the Renderer gates the CellBuffer board colours
+ * status, toast, footer), and the Renderer gates the CellBuffer board colors
  * on the same authority (CellBuffer knows nothing about capability — it just
  * writes the SGR bytes it is handed). The board glyphs are plain Unicode and
  * survive either way; bold/reverse decorations stay, because they are not
- * colour.
+ * color.
  */
 final class NoColorTest extends TestCase
 {
@@ -49,7 +49,7 @@ final class NoColorTest extends TestCase
         // with an explicit env array the answer comes from the variables alone,
         // which keeps these pins hermetic.
         $this->assertSame(ColorProfile::Ascii, ColorProfile::detect(['NO_COLOR' => '1']),
-            'NO_COLOR is the no-color.org ask: colour off, escapes kept');
+            'NO_COLOR is the no-color.org ask: color off, escapes kept');
         $this->assertSame(ColorProfile::Ascii, ColorProfile::detect(['CLICOLOR' => '0']),
             'the BSD-family opt-out means the same');
         $this->assertSame(ColorProfile::NoTty, ColorProfile::detectTerminal(['TERM' => 'dumb']),
@@ -67,7 +67,7 @@ final class NoColorTest extends TestCase
             $frame = Renderer::render(Game::withDifficulty(Difficulty::Easy, static fn(int $max): int => 0));
 
             $this->assertStringNotContainsString('38;2;', $frame,
-                'no TrueColor sequences may survive a colour-refused boot');
+                'no TrueColor sequences may survive a color-refused boot');
             $this->assertStringContainsString(':', $frame,
                 'board glyphs are plain Unicode and must render anyway (the hidden colon)');
             $this->assertStringContainsString('mines: 10', $frame,
@@ -75,11 +75,11 @@ final class NoColorTest extends TestCase
             $clean = explode("\n", preg_replace('/\x1b\[[0-9;]*m/', '', $frame) ?? $frame);
             $hiddenRow = mb_substr($clean[Renderer::INTERIOR_ROW_OFFSET], Renderer::INTERIOR_COL_OFFSET, 9);
             $this->assertSame(str_repeat(':', 9), $hiddenRow,
-                'the hidden mark is the width-safe colon — never the middle dot, and a colour-free board still paints its grid');
+                'the hidden mark is the width-safe colon — never the middle dot, and a color-free board still paints its grid');
             $this->assertStringNotContainsString('✗', $frame,
                 'the downgrade bin paints the ASCII wrong-flag mark only (msw-16)');
             $this->assertStringContainsString("\x1b[0;7m", $frame,
-                'decorations are not colour: the reverse cursor stays');
+                'decorations are not color: the reverse cursor stays');
         } finally {
             Style::setDefaultProfile(null);
             Renderer::setBoardColourOverride(true); // suite default (tests/bootstrap.php)
@@ -91,7 +91,7 @@ final class NoColorTest extends TestCase
         $frame = Renderer::render(Game::withDifficulty(Difficulty::Easy, static fn(int $max): int => 0));
 
         $this->assertStringContainsString('38;2;', $frame,
-            'sanity for the pin above: a capable terminal keeps the colours');
+            'sanity for the pin above: a capable terminal keeps the colors');
         $this->assertStringContainsString('38;2;90;74;120m', $frame,
             'hidden cells keep the documented dim violet');
     }
