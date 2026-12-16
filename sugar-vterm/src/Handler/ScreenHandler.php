@@ -2133,11 +2133,19 @@ final class ScreenHandler implements SubparamsAwareHandler
     /**
      * Enter the alt screen without saving cursor or SGR (DECSET 47, 1047).
      * Only swaps the buffer — cursor visibility is preserved.
-     * Idempotent within the same variant.
+     *
+     * No-op while ANY alt-screen variant is live, not just this one: the
+     * `?1049h ?47h` interleave would overwrite the single saved-buffer slot
+     * with the alt buffer itself and strand the variant at ALT_NO_SAVE, so
+     * the matching `?1049l` early-returns and the main screen is lost (and
+     * `?47l` then hands back the alt buffer). Same protection the
+     * {@see self::enterAltScreen()} guard gives the reverse direction;
+     * unlike 1049 there is no upgrade to allow — DEC 47/1047 has nothing to
+     * gain from a cursor-only or full alt that is already live.
      */
     public function enterAltScreenNoSave(): void
     {
-        if ($this->mode->altScreenVariant === Mode::ALT_NO_SAVE) {
+        if ($this->mode->isAltScreen()) {
             return;
         }
         $this->savedBuffer = $this->buffer;
@@ -2167,15 +2175,21 @@ final class ScreenHandler implements SubparamsAwareHandler
      * to a fresh blank one and cursor is reset to origin, keeping its
      * DECTCEM visibility and DECSCUSR shape. On exit, only
      * the cursor is restored.
+     *
+     * No-op while ANY alt-screen variant is live, mirroring the
+     * {@see self::enterAltScreen()} cross-variant guard: the `?1049h ?1048h`
+     * interleave would overwrite the AUX saved cursor with the alt one and
+     * re-swap the buffer, then the matching `?1049l` early-returns against
+     * the stranded ALT_CURSOR_ONLY variant and the main screen never comes
+     * back. 1048 has nothing to upgrade (1049 is the one that upgrades FROM
+     * it), so every non-ALT_NONE variant — including its own — is inert.
      */
     public function enterAltScreenCursorOnly(): void
     {
-        if ($this->mode->altScreenVariant === Mode::ALT_CURSOR_ONLY) {
+        if ($this->mode->isAltScreen()) {
             return;
         }
-        if (!$this->mode->isAltScreen()) {
-            $this->parkGeneralCompanions();
-        }
+        $this->parkGeneralCompanions();
         $this->savedCursor = $this->cursor;
         $this->savedWrapPending = $this->wrapPending;
         $this->buffer = new Buffer($this->buffer->cols, $this->buffer->rows);
