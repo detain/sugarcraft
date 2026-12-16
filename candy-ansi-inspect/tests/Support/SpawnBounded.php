@@ -129,23 +129,4 @@ trait SpawnBounded
 
         return ['stdout' => $stdout, 'stderr' => $stderr, 'exit' => $exit, 'timedOut' => $timedOut];
     }
-
-    /**
-     * Spawn `php bin/candy-ansi-inspect <args>` against an isolated XDG_CONFIG_HOME.
-     *
-     * @param list<string> $args
-     *
-     * @return array{stdout: string, stderr: string, exit: int, timedOut: bool}
-     */
-    protected static function spawnKv(array $args, string $xdgConfigHome, ?string $stdin = null): array
-    {
-        $env = \getenv();
-        $env['XDG_CONFIG_HOME'] = $xdgConfigHome;
-
-        return self::spawnBounded(
-            \array_merge([\PHP_BINARY, \dirname(__DIR__, 2) . '/bin/candy-ansi-inspect'], $args),
-            $env,
-            $stdin,
-        );
-    }
 }
