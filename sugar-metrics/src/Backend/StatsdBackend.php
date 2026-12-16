@@ -245,7 +245,13 @@ final class StatsdBackend implements Backend
         // the service-check grammar `_sc{<check>}:<status>|...` — the last
         // two are prefix-dispatched and need no banned byte, so braces fold
         // in wireName (052). See wireToken()/wireName()/wireTagKey() for
-        // the exact per-position separator alphabets.
+        // the exact per-position separator alphabets. The sweep folds every
+        // banned byte to a single `_`, so distinct hostile values (e.g.
+        // "a\x01b" and "a\x02b") emit identical bytes and merge into ONE
+        // server-side series — a deliberate asymmetry (2026-12-16) with the
+        // Prometheus backend, which refuses this class of silent fold
+        // outright (prom.name_collision): over fire-and-forget UDP a merge
+        // is the cheaper failure than a per-emit ledger.
         $line = ($this->wireNames[$name] ??= self::wireName($name)) . ':' . self::wireToken($valueStr) . '|' . $kind;
         if ($tags !== [] && $this->dogstatsd) {
             // sugar-metrics-015: the name and tag-KEY sweeps are pure
@@ -285,11 +291,14 @@ final class StatsdBackend implements Backend
 
     /**
      * Write the pending pack as one payload joined by `\n` and reset it.
-     * The drain is TOTAL-or-refused (1076-class partial-write audit): a
-     * short or failed write raises through writeBytes() in loud mode (the
-     * un-acked tail stays queued so a retry re-sends it) or discards
-     * quietly in silent mode. On a blocking UDP socket fwrite() completes
-     * or fails whole — the loop below is posture, not fiction.
+     * The drain is TOTAL-or-refused (1076-class partial-write audit): the
+     * pack is cleared before writeBytes() runs, so a short or failed write
+     * DROPS the payload — fire-and-forget UDP posture. Loud mode hands the
+     * caller the throw that names the loss (writeBytes() docblock); silent
+     * mode discards quietly. Nothing is re-queued: a caller acting on the
+     * throw only ever puts bytes from that point on on the wire.
+     * On a blocking UDP socket fwrite() completes or fails whole — the
+     * loop in writeBytes() is posture, not fiction.
      */
     private function emitPack(): void
     {
