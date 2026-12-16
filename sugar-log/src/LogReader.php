@@ -608,16 +608,9 @@ final readonly class LogReader
      */
     private static function readExactly(mixed $handle, int $length): string
     {
-        $bytes = '';
-        while (\strlen($bytes) < $length) {
-            $chunk = \fread($handle, $length - \strlen($bytes));
-            if ($chunk === false || $chunk === '') {
-                break; // truncated under us: parse what we have
-            }
-            $bytes .= $chunk;
-        }
-
-        return $bytes;
+        // [SL-034] The loop lives once, in the shared helper, so every
+        // buffered reader in the library answers short reads the same way.
+        return \SugarCraft\Log\Support\ExactRead::read($handle, $length);
     }
 
     private function parse(string $line): LogRecord

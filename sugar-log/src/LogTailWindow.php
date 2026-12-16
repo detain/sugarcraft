@@ -32,6 +32,9 @@ namespace SugarCraft\Log;
  *   like any other.
  * - The offset is the file's size, read from the same handle the window was
  *   read through, so it is the byte just past what this read saw.
+ * - The window is read through the shared exact-read loop
+ *   ({@see Support\ExactRead}), so a short read is retried and only a
+ *   stream that truly runs out truncates it [SL-034].
  * - A path that cannot be opened (missing, unreadable, or not a regular
  *   file) answers no lines and offset 0, never an error: a log nobody has
  *   written yet is an answer.
@@ -135,7 +138,7 @@ final readonly class LogTailWindow
             $size = (int) (\fstat($handle)['size'] ?? 0);
             $from = \max(0, $size - $this->windowBytes);
             \fseek($handle, $from);
-            $text = $size > $from ? (string) \stream_get_contents($handle, $size - $from) : '';
+            $text = \SugarCraft\Log\Support\ExactRead::read($handle, $size - $from);
         } finally {
             \fclose($handle);
         }
@@ -188,7 +191,7 @@ final readonly class LogTailWindow
             $size = (int) (\fstat($handle)['size'] ?? 0);
             $from = \max(0, $size - $this->windowBytes);
             \fseek($handle, $from);
-            $text = $size > $from ? (string) \stream_get_contents($handle, $size - $from) : '';
+            $text = \SugarCraft\Log\Support\ExactRead::read($handle, $size - $from);
         } finally {
             \fclose($handle);
         }

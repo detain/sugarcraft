@@ -6,6 +6,9 @@ namespace SugarCraft\Log\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Log\LogTailWindow;
+use SugarCraft\Log\Support\ExactRead;
+use SugarCraft\Log\Tests\Support\CountingReadStream;
+use SugarCraft\Log\Tests\Support\ShortReadStream;
 
 /**
  * Pins the rules LogTailWindow shares with candy-code's server log tail
@@ -369,5 +372,125 @@ final class LogTailWindowTest extends TestCase
             [['deep', 'mid', 'now'], 4],
             LogTailWindow::new($current)->withMaxGenerations(2)->lines(10),
         );
+    }
+
+    /**
+     * [SL-034] shape: both windowed read sites go through the shared
+     * exact-read loop, and the loop lives in exactly one place in src/.
+     * The raw `(string) stream_get_contents(...)` shape (which hid a false
+     * answer as '') must not return to LogTailWindow, and LogReader's
+     * private readExactly must stay a delegation, not a second copy.
+     */
+    public function testTheWindowedReadsUseTheSharedExactReadLoopNotARawCast(): void
+    {
+        $tail = $this->ownSource('src/LogTailWindow.php');
+        self::assertStringNotContainsString('stream_get_contents', $tail);
+        self::assertSame(2, substr_count($tail, 'ExactRead::read('), 'both window sites must read through the helper');
+
+        $reader = $this->ownSource('src/LogReader.php');
+        self::assertStringContainsString('ExactRead::read($handle, $length)', $reader);
+        self::assertStringNotContainsString('while (\strlen($bytes) < $length)', $reader);
+
+        $loop = $this->ownSource('src/Support/ExactRead.php');
+        self::assertStringContainsString('while (\strlen($bytes) < $length)', $loop);
+    }
+
+    /**
+     * [SL-034] helper contract on a real handle: the budget is exact, a
+     * zero length answers '', and a stream with fewer bytes than asked
+     * answers what it has (the truncation law LogReader always applied).
+     */
+    public function testTheSharedHelperAnswersTheBudgetAndHonoursTruncation(): void
+    {
+        $path = $this->file('exact.log', "alpha\nbravo\ncharlie\n");
+        $handle = fopen($path, 'rb');
+        self::assertIsResource($handle);
+        try {
+            fseek($handle, 6);
+            self::assertSame("bravo\n", ExactRead::read($handle, 6));
+            self::assertSame('', ExactRead::read($handle, 0));
+            // Past the real end: partial answer, never an error.
+            self::assertSame("charlie\n", ExactRead::read($handle, 4096));
+            self::assertSame('', ExactRead::read($handle, 4096));
+        } finally {
+            fclose($handle);
+        }
+    }
+
+    /**
+     * [SL-034] truncation boundary through the stall double: when the
+     * stream truly stops yielding bytes mid-window, the window answers
+     * the bytes actually read and the offset is still the file size —
+     * the documented boundary, pinned so a future "optimisation" cannot
+     * silently turn a short read into a wrong answer.
+     */
+    public function testAStalledWindowAnswersTheBytesItGotAndKeepsTheSizeOffset(): void
+    {
+        $path = $this->file('stall.log', "alpha\nbravo\ncharlie\ndelta\n");
+        ShortReadStream::register($path, 3);
+        try {
+            // from = 26 - 16 = 10; the stall answers 3 bytes ("o\nc") and the
+            // stream then runs out, so the window is that partial head plus
+            // nothing else — the head line is dropped, the truncated stub of
+            // "charlie" is what the read actually got, and the offset is the
+            // size regardless [SL-034].
+            self::assertSame([['c'], 26], LogTailWindow::new(ShortReadStream::url($path))->withWindowBytes(16)->lines(5));
+            self::assertSame(1, ShortReadStream::$shortReads, 'the stall arm must be exercised');
+        } finally {
+            ShortReadStream::unregister();
+        }
+    }
+
+    /**
+     * [SL-034] byte budget: the window read consumes no more than the
+     * budget, proven through the counting wrapper that already guards
+     * LogReader's budget law.
+     */
+    public function testTheWindowReadConsumesNoMoreBytesThanItsBudget(): void
+    {
+        $path = $this->file('budget.log', str_repeat("l\n", 100));
+        CountingReadStream::register();
+        try {
+            $window = LogTailWindow::new(CountingReadStream::PROTOCOL . '://' . $path)->withWindowBytes(10);
+            self::assertSame([['l', 'l', 'l', 'l'], 200], $window->lines(10));
+            self::assertSame(10, CountingReadStream::$bytesRead, 'a 10-byte window may not slurp the whole file');
+        } finally {
+            CountingReadStream::unregister();
+        }
+    }
+
+    /**
+     * [SL-034] offset arithmetic re-pinned after the helper swap: for
+     * every window size, the returned offset is the file's size and the
+     * head-drop rule still applies exactly at the window boundary.
+     */
+    public function testTheOffsetStaysTheFileSizeAcrossEveryWindowSize(): void
+    {
+        $data = str_repeat("x\n", 50); // 100 bytes, one line per 2 bytes
+        $path = $this->file('offsets.log', $data);
+        foreach ([1, 16, 64, 100, 200] as $bytes) {
+            $window = LogTailWindow::new($path)->withWindowBytes($bytes);
+            [, $offset] = $window->lines(100);
+            self::assertSame(100, $offset, "offset must be the file size for a {$bytes}-byte window");
+            [$lines, ] = $window->lines(100);
+            $from = max(0, 100 - $bytes);
+            $expected = explode("\n", rtrim(substr($data, $from), "\n"));
+            if ($from > 0) {
+                array_shift($expected);
+            }
+            self::assertSame($expected, $lines, "window content at {$bytes} bytes");
+        }
+    }
+
+    /**
+     * Read one of this library's own source files, for the shape pins.
+     */
+    private function ownSource(string $relative): string
+    {
+        $src = \dirname(__DIR__) . '/' . $relative;
+        $text = file_get_contents($src);
+        self::assertIsString($text, $src);
+
+        return $text;
     }
 }

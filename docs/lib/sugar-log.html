@@ -709,6 +709,14 @@ $log-&gt;info('where am I');</code></pre>
 </tbody>
 </table>
 <h3 id="sugarcraft-log-support">SugarCraft\Log\Support</h3>
+<h4 id="api-sugarcraft-log-support-exactread"><code>ExactRead</code> <small>final class</small></h4>
+<p>The one exact-read loop shared by every buffered reader in this library.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static read(mixed $handle, int $length): string</code></td><td>Up to $length bytes from $handle, re-reading after each short answer.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-log-support-stdio"><code>Stdio</code> <small>final class</small></h4>
 <p>SAPI-safe access to the process STDIO channels.</p>
 <table class="api-table">
