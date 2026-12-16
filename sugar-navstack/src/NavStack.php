@@ -43,16 +43,18 @@ use SugarCraft\Core\Util\Sanitize;
 final class NavStack
 {
     /**
-     * The gutter {@see view()} uses by default. viewHtml() deliberately
-     * emits no text separator at all (CSS styles the gutter), so this
-     * const serves exactly one consumer (NS-30).
-     */
-    /**
      * The shipped default separator — THE single source for the glyph
-     * (NS-13). {@see Breadcrumb}'s default and {@see Escape}'s
+     * (NS-13). {@see Breadcrumb}'s default (seeded through
+     * {@see BreadcrumbSettings}::new()) and {@see Escape}'s
      * DEFAULT_SEPARATOR reference this const; `lang/en.php` itself keeps
      * a byte-identical registry COPY whose agreement with these consts is
      * pinned by LangCoverageTest.
+     *
+     * It is also the gutter {@see view()} uses by default. viewHtml()
+     * deliberately emits no text separator at all — CSS styles the
+     * gutter, and the old ` &gt; ` text made screen readers announce
+     * noise between crumbs — so the HTML surface never consumes this
+     * const (NS-30).
      */
     public const SEPARATOR = ' › ';
 

@@ -484,7 +484,7 @@ echo $shell->renderBreadcrumb();</code></pre>
 <tr><td><code>withPush(string $title, mixed $data = null): self</code></td><td>Push a new navigation item and return a new Shell.</td></tr>
 <tr><td><code>withPop(): self</code></td><td>Pop the top item and return a new Shell.</td></tr>
 <tr><td><code>withPopTo(int $index): self</code></td><td>Truncate the stack to the item at $index (inclusive), removing newer items, and return a new Shell. A negative $index THROWS (see NavStack::popTo()); NavStack::popToRoot() names the keep-only-the-root intent the old silent clamp used to swallow.</td></tr>
-<tr><td><code>withBreadcrumb(Breadcrumb $breadcrumb): self</code></td><td></td></tr>
+<tr><td><code>withBreadcrumb(Breadcrumb $breadcrumb): self</code></td><td>Return a new Shell carrying a DELIBERATELY chosen Breadcrumb — the opt-in door for hosts that want one mutable bar shared across Shells (the <code>with*()</code> family otherwise copies the breadcrumb so configuration cannot leak sideways).</td></tr>
 <tr><td><code>renderBreadcrumb(): string</code></td><td></td></tr>
 <tr><td><code>withDirectory(string $path): self</code></td><td>Parse a directory path and push each segment as a navigation item. e.g. &quot;/home/user/projects&quot; pushes &quot;home&quot;, then &quot;user&quot;, then &quot;projects&quot; Each segment&#039;s data is the full path up to that segment.</td></tr>
 <tr><td><code>pushDirectory(string $path): self</code></td><td></td></tr>

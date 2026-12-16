@@ -109,12 +109,6 @@ final class Shell
     }
 
     /**
-     * Return a new Shell carrying a DELIBERATELY chosen Breadcrumb — the
-     * opt-in door for hosts that want one mutable bar shared across
-     * Shells (the `with*()` family otherwise copies the breadcrumb so
-     * configuration cannot leak sideways).
-     */
-    /**
      * The single copy mechanism for the whole `with*()` family (NS-25).
      *
      * Four call sites used to inline `new self($newStack, clone
@@ -135,6 +129,12 @@ final class Shell
         return new self($newStack, clone $this->breadcrumb);
     }
 
+    /**
+     * Return a new Shell carrying a DELIBERATELY chosen Breadcrumb — the
+     * opt-in door for hosts that want one mutable bar shared across
+     * Shells (the `with*()` family otherwise copies the breadcrumb so
+     * configuration cannot leak sideways).
+     */
     public function withBreadcrumb(Breadcrumb $breadcrumb): self
     {
         return new self($this->stack, $breadcrumb);
