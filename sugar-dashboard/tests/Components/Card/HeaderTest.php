@@ -7,6 +7,7 @@ namespace SugarCraft\Dashboard\Tests\Components\Card;
 use SugarCraft\Dashboard\Components\Card\Header;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
+use SugarCraft\Dashboard\Layout\HAlign;
 use SugarCraft\Core\Util\Color;
 use PHPUnit\Framework\TestCase;
 
@@ -110,7 +111,7 @@ final class HeaderTest extends TestCase
 
     public function testCenterAlignment(): void
     {
-        $header = Header::new('Centered')->withAlignment('center');
+        $header = Header::new('Centered')->withAlignment(HAlign::Center);
         $rendered = $header->render();
 
         $this->assertStringContainsString('Centered', $rendered);
@@ -118,7 +119,7 @@ final class HeaderTest extends TestCase
 
     public function testRightAlignment(): void
     {
-        $header = Header::new('Right Aligned')->withAlignment('right');
+        $header = Header::new('Right Aligned')->withAlignment(HAlign::Right);
         $rendered = $header->render();
 
         $this->assertStringContainsString('Right Aligned', $rendered);
@@ -212,7 +213,7 @@ final class HeaderTest extends TestCase
     public function testWithAlignmentReturnsNewInstance(): void
     {
         $original = Header::new('Title');
-        $updated = $original->withAlignment('center');
+        $updated = $original->withAlignment(HAlign::Center);
 
         $this->assertNotSame($original, $updated);
     }

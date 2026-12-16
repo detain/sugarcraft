@@ -7,6 +7,7 @@ namespace SugarCraft\Dashboard\Tests\Components\Card;
 use SugarCraft\Dashboard\Components\Card\Footer;
 use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
+use SugarCraft\Dashboard\Layout\HAlign;
 use SugarCraft\Core\Util\Color;
 use PHPUnit\Framework\TestCase;
 
@@ -85,7 +86,7 @@ final class FooterTest extends TestCase
 
     public function testWithAlignLeft(): void
     {
-        $footer = Footer::new('Test')->withAlign(Footer::ALIGN_LEFT);
+        $footer = Footer::new('Test')->withAlign(HAlign::Left);
         $rendered = $footer->render();
 
         $this->assertStringContainsString('Test', $rendered);
@@ -93,7 +94,7 @@ final class FooterTest extends TestCase
 
     public function testWithAlignCenter(): void
     {
-        $footer = Footer::new('Test')->withAlign(Footer::ALIGN_CENTER);
+        $footer = Footer::new('Test')->withAlign(HAlign::Center);
         $rendered = $footer->render();
 
         $this->assertStringContainsString('Test', $rendered);
@@ -101,7 +102,7 @@ final class FooterTest extends TestCase
 
     public function testWithAlignRight(): void
     {
-        $footer = Footer::new('Test')->withAlign(Footer::ALIGN_RIGHT);
+        $footer = Footer::new('Test')->withAlign(HAlign::Right);
         $rendered = $footer->render();
 
         $this->assertStringContainsString('Test', $rendered);
