@@ -134,7 +134,7 @@ final class Renderer
         if ($a->branchSummary !== '') {
             $gap    = '   ';
             $budget = $a->barWidth();
-            $avail  = $budget === PHP_INT_MAX ? PHP_INT_MAX : max(0, $budget - Width::of(Lang::t('ui.title.app')) - strlen($gap));
+            $avail  = $budget === PHP_INT_MAX ? PHP_INT_MAX : max(0, $budget - Width::of(Lang::t('ui.title.app')) - Width::of($gap));
             $badge  = self::truncate(self::sanitize("[{$a->branchSummary}]"), $avail);
             if ($badge !== '') {
                 $header = $title . $gap . Style::new()->foreground(Color::hex('#a78bfa'))->render($badge);

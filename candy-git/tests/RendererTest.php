@@ -1139,4 +1139,92 @@ final class RendererTest extends TestCase
         $this->assertStringContainsString('Log pane:', $plain);
         $this->assertStringContainsString('enter  open commit details', $plain);
     }
+
+    /**
+     * Every strlen( call in src/Renderer.php, keyed by enclosing method,
+     * derived live and pinned against this roster. The width-budget band
+     * counts CELLS with Width::of; a raw strlen( there would silently
+     * mis-measure the moment a gap label stops being ASCII — the drift trap
+     * candy-git-STEP-09 closed, made un-spellable here. tailWindow()'s pair
+     * is the legitimate survivor: it advances $i over UTF-8 source by BYTE
+     * length while splitting clusters with Width::nextCluster, and measures
+     * display width separately via Width::string; neither length enters a
+     * budget. Adjudication dated 2026-12-15; new strlen( sites fail closed
+     * until judged in here.
+     */
+    private const RAW_STRLEN_ROSTER = [
+        'tailWindow' => 2,
+    ];
+
+    public function testNoRawStrlenCountsTheWidthBudgetOnlyTheRosteredByteWalkerSurvives(): void
+    {
+        $counts = $this->rawStrlensByMethod(__DIR__ . '/../src/Renderer.php');
+
+        $this->assertSame(
+            self::RAW_STRLEN_ROSTER,
+            $counts,
+            'strlen( in src/Renderer.php drifted outside the dated roster — width '
+            . 'budgets must count cells with Width::of (candy-git-STEP-09)',
+        );
+    }
+
+    /**
+     * @return array<string,int> enclosing method => strlen( call count
+     */
+    private function rawStrlensByMethod(string $file): array
+    {
+        // Token-based, so comments and quoted prose carry no weight: a
+        // strlen( mention survives only as real code.
+        $tokens = \PhpToken::tokenize((string) file_get_contents($file), TOKEN_PARSE);
+        $n      = count($tokens);
+        $counts = [];
+        $method = '<top>';
+
+        for ($i = 0; $i < $n; $i++) {
+            if ($tokens[$i]->id === T_FUNCTION) {
+                $method = '<anonymous>';
+                for ($j = $i + 1; $j < $n; $j++) {
+                    if ($tokens[$j]->id === T_WHITESPACE) {
+                        continue;
+                    }
+                    if ($tokens[$j]->id === T_STRING) {
+                        $method = $tokens[$j]->text;
+                    }
+                    break;
+                }
+                continue;
+            }
+
+            if ($tokens[$i]->id !== T_STRING || $tokens[$i]->text !== 'strlen') {
+                continue;
+            }
+
+            $next = $i + 1;
+            while ($next < $n && $tokens[$next]->id === T_WHITESPACE) {
+                $next++;
+            }
+            if ($next >= $n || $tokens[$next]->text !== '(') {
+                continue; // bare mention, not a call
+            }
+
+            $prev = $i - 1;
+            while ($prev >= 0 && $tokens[$prev]->id === T_WHITESPACE) {
+                $prev--;
+            }
+            $owners = [
+                T_OBJECT_OPERATOR,
+                T_NULLSAFE_OBJECT_OPERATOR,
+                T_DOUBLE_COLON,
+                T_NS_SEPARATOR,
+                T_FUNCTION,
+            ];
+            if ($prev >= 0 && in_array($tokens[$prev]->id, $owners, true)) {
+                continue; // a method/member reference or a declaration, not the global call
+            }
+
+            $counts[$method] = ($counts[$method] ?? 0) + 1;
+        }
+
+        return $counts;
+    }
 }
