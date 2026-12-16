@@ -82,7 +82,6 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly string $cwd, public readonly float $timeout = self::DEFAULT_TIMEOUT, public readonly float $mutateTimeout = self::MUTATE_TIMEOUT, ?bool $strictFilters = null)</code></td><td></td></tr>
-<tr><td><code>withStrictFilters(bool $strict = true): self</code></td><td>Immutable derive: the same instance in strict (or relaxed) filter mode.</td></tr>
 <tr><td><code>static verbOf(array $args): string</code></td><td>The git verb of an argv: the first non-flag argument (candy-git-091 - global flags like --no-optional-locks may now precede it). &#039;&#039; when the invocation carries no verb at all.</td></tr>
 <tr><td><code>static isMutatingVerb(string $verb): bool</code></td><td></td></tr>
 <tr><td><code>budgetFor(array $args): float</code></td><td>Wall-clock budget for this argv (candy-git-121): reads vs mutators.</td></tr>

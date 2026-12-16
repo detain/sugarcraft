@@ -90,7 +90,12 @@ final class Git implements GitDriver
         $this->strictFilters = $strictFilters ?? self::strictFiltersFromEnv();
     }
 
-    /** Immutable derive: the same instance in strict (or relaxed) filter mode. */
+    /**
+     * Immutable derive: the same instance in strict (or relaxed) filter mode.
+     *
+     * @internal Test seam (GitHardeningTest, FilterNoticeChild), not a supported
+     * application API: the production toggle is the environment read at construction.
+     */
     public function withStrictFilters(bool $strict = true): self
     {
         return new self($this->cwd, $this->timeout, $this->mutateTimeout, $strict);
