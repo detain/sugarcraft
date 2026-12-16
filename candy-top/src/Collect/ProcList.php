@@ -89,6 +89,8 @@ final class ProcList implements TunableProcList
      * @param \Closure(int): ?string $userLookup uid → login name
      * @param array<int, array{start: int, cpuT: int, cmd: string, user: string, uid: int, argv0: int, container: ?ContainerRef, ioR?: int, ioW?: int}> $known
      * @param array<int, string> $users uid → resolved name cache
+     * @param list<string>|null $pidNames raw /proc listing of the last scan (delta memo, candy-top-003)
+     * @param list<int> $pidList filtered, sorted pids matching $pidNames
      */
     private function __construct(
         private readonly Paths $paths,
@@ -105,6 +107,8 @@ final class ProcList implements TunableProcList
         private readonly ?int $detailPid = null,
         private readonly int $scanBudgetUs = self::SCAN_BUDGET_US,
         private readonly array $pending = [],
+        private readonly ?array $pidNames = null,
+        private readonly array $pidList = [],
     ) {
     }
 
@@ -211,7 +215,8 @@ final class ProcList implements TunableProcList
         $scanStart = hrtime(true);
         $budgetSpent = false;
         $pendingNew = [];
-        foreach (self::pids($root) as $i => $pid) {
+        [$pidNames, $pidList] = $this->scanPids($root);
+        foreach ($pidList as $i => $pid) {
             $dir = $root . '/' . $pid;
 
             $stat = self::parseStat(Read::file($dir . '/stat'));
@@ -304,6 +309,8 @@ final class ProcList implements TunableProcList
                 'users' => $users,
                 'previousUptime' => $uptime >= 0.0 ? $uptime : null,
                 'pending' => $pendingNew,
+                'pidNames' => $pidNames,
+                'pidList' => $pidList,
             ]),
         ];
     }
@@ -346,15 +353,26 @@ final class ProcList implements TunableProcList
     /**
      * The numeric /proc entries in ascending pid order. Cheaper than
      * Read::entries (no natsort over every entry, no array_filter closure),
-     * which matters at a thousand-plus pids per scan.
+     * which matters at a thousand-plus pids per scan. The filtered, sorted
+     * list is additionally memoized across scans (candy-top-003): when the
+     * raw directory listing replays unchanged — the steady state the proc
+     * box sees on most ticks — the digit-filter walk and the numeric sort
+     * are skipped. The memo covers the LIST only; the scan law is
+     * untouched: stat/cpu/rss are still read for every live pid on every
+     * tick, so no column can go stale on a reused scan. A changed readdir
+     * order merely misses the memo — the rebuilt list is sorted from the
+     * raw names, so ordering never depends on replay history.
      *
-     * @return list<int>
+     * @return array{0: list<string>|null, 1: list<int>} raw names (null on unreadable dir) + sorted pids
      */
-    private static function pids(string $root): array
+    private function scanPids(string $root): array
     {
         $names = @scandir($root, SCANDIR_SORT_NONE);
         if ($names === false) {
-            return [];
+            return [null, []];
+        }
+        if ($names === $this->pidNames) {
+            return [$names, $this->pidList];
         }
         $pids = [];
         foreach ($names as $name) {
@@ -364,7 +382,7 @@ final class ProcList implements TunableProcList
         }
         sort($pids, SORT_NUMERIC);
 
-        return $pids;
+        return [$names, $pids];
     }
 
     /**
