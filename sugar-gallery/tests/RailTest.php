@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Gallery\CardSize;
 use SugarCraft\Gallery\PosterCard;
 use SugarCraft\Gallery\Rail;
 
@@ -475,6 +476,20 @@ final class RailTest extends TestCase
         // And the degenerate poster height rides the same floor render() does.
         self::assertSame(3, $rail->frameHeight(0));
         self::assertSame(3, count(explode("\n", $rail->render(46, true, 10, 0))));
+    }
+
+    public function testTheEmptyRailFramesAtTwoLinesForEveryPosterHeight(): void
+    {
+        // sugar-gallery-017: an empty rail paints the head line and the
+        // 'no items' note — nothing else. frameHeight() must say 2 BEFORE
+        // the paint, or a diff-paint host reserves rows the frame never
+        // fills. The declared poster height scales nothing here.
+        $empty = new Rail('Browse', []);
+
+        self::assertSame(2, $empty->frameHeight(2));
+        self::assertSame(2, $empty->frameHeight(0));
+        self::assertSame(2, $empty->frameHeight(CardSize::new(10, 16)));
+        self::assertSame(2, count(explode("\n", $empty->render(46, true, 10, 2))));
     }
 
     public function testTheFullRailFrameIsTheGoldenItWasAlwaysDocumentedToBe(): void

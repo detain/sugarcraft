@@ -380,7 +380,10 @@ final readonly class Rail
     /**
      * Lines {@see render()} will emit: one head line, the poster block, the
      * title row, plus a progress-bar row when ANY loaded card carries
-     * progress. sugar-gallery-026 (G-4 default-leg): the height is reserved
+     * progress. sugar-gallery-017: an EMPTY rail is the standing exception —
+     * it paints the head line and the 'no items' note and nothing else, so
+     * the reservation is 2 for every declared poster height.
+     * sugar-gallery-026 (G-4 default-leg): the height is reserved
      * from declared geometry instead of measured off a first paint — and
      * `Layout::joinHorizontalWithSpacing()` pads the uneven blocks to the
      * tallest one, so one bar anywhere raises the whole rail.
@@ -392,6 +395,13 @@ final readonly class Rail
      */
     public function frameHeight(int|CardSize $posterHeight): int
     {
+        // sugar-gallery-017: the empty rail's paint is the head line plus the
+        // 'no items' note — no poster block, no title row, no bar. The
+        // declared poster height scales nothing; answer before unwrapping it.
+        if ($this->cards === []) {
+            return 2;
+        }
+
         if ($posterHeight instanceof CardSize) {
             $posterHeight = $posterHeight->height();
         }
