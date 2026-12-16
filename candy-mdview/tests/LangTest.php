@@ -124,6 +124,10 @@ final class LangTest extends TestCase
             Lang::t('render.input_too_large')
         );
         $this->assertSame(
+            'refusing to render {path}: emphasis delimiter run longer than {run} characters',
+            Lang::t('render.pathological_input')
+        );
+        $this->assertSame(
             'invalid --width value: {value} (expected an integer between 0 and 9999; 0 disables wrapping)',
             Lang::t('render.width_invalid')
         );
@@ -146,6 +150,14 @@ final class LangTest extends TestCase
         $this->assertStringContainsString(
             '/big.md',
             Lang::t('render.input_too_large', ['path' => '/big.md', 'limit' => 67_108_864])
+        );
+        $this->assertStringContainsString(
+            '4096',
+            Lang::t('render.pathological_input', ['path' => '/p.md', 'run' => 4096])
+        );
+        $this->assertStringContainsString(
+            '/p.md',
+            Lang::t('render.pathological_input', ['path' => '/p.md', 'run' => 4096])
         );
         $this->assertStringContainsString(
             'abc',

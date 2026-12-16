@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'nie można otworzyć {path}: plik nieczytelny',
     'render.binary_input' => 'odmowa renderowania {path}: to nie plik tekstowy',
     'render.input_too_large' => 'wejście przekracza {limit}-bajtowy limit: {path}',
+    'render.pathological_input' => 'odmowa renderowania {path}: ciąg ograniczników pogrubienia dłuższy niż {run} znaków',
     'render.fetch_failed' => 'nie można pobrać {url}: {reason}',
     'render.directory_empty' => 'brak dokumentu Markdown w {path}: szukano README.md, README.markdown, index.md lub pojedynczego *.md',
     'render.directory_ambiguous' => 'brak pojedynczego dokumentu w {path}: znaleziono {found} — wskaż jeden jawnie',

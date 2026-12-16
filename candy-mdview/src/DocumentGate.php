@@ -6,8 +6,9 @@ namespace SugarCraft\MdView;
 
 /**
  * The ONE document door: `is_file` → regular-file re-check on the opened
- * handle → size cap → capped read → binary refusal, in that order, used by
- * every path bytes take to enter a render — the file argument, piped stdin,
+ * handle → size cap → capped read → binary refusal → pathological
+ * delimiter-run refusal, in that order, used by every path bytes take to
+ * enter a render — the file argument, piped stdin,
  * and the pager's reload sweep alike. Before this consolidation the sweep
  * bypassed all of it (a 20 MB replacement grew past the "64 MiB contract"
  * into an OOM of the live pager, and an ELF swapped onto the watched path
@@ -30,6 +31,22 @@ final class DocumentGate
     /** Maximum document size accepted through ANY door (file, pipe, sweep). */
     public const MAX_INPUT_BYTES = 67_108_864; // 64 MiB
 
+    /**
+     * Ceiling for one run of a single emphasis delimiter (`*` or `_`).
+     *
+     * The parser under this gate dies on long unmatched delimiter runs: the
+     * pair fixture `str_repeat("*",N)."x".str_repeat("*",N)` SIGSEGVs the
+     * process (rc=139 — uncatchable in-process, so only a pre-parse refusal
+     * helps) at N=32,768 on the current sugar-markdown and renders clean at
+     * N=32,256 (binary-searched 2026-12-16; the 2×524,288 pair from the
+     * original finding still crashes). 4096 sits 8x below the measured
+     * onset — the register demands at least 2x margin — and orders of
+     * magnitude above any real document's emphasis runs, so honest Markdown
+     * never sees the refusal. The posture flip is deliberate: even a single
+     * run this long is unbounded-cost pathological input, same class.
+     */
+    public const MAX_DELIMITER_RUN = 4096;
+
     /** Head window sampled for the control-character ratio probe. */
     private const BINARY_PROBE_BYTES = 8192;
 
@@ -44,7 +61,8 @@ final class DocumentGate
      * Read a local document path under the full gate.
      *
      * @throws \InvalidArgumentException on directory, missing/unreadable,
-     *                                   over-cap, or binary input
+     *                                   over-cap, binary, or pathological
+     *                                   delimiter-run input
      */
     public static function readFile(string $path): string
     {
@@ -94,18 +112,21 @@ final class DocumentGate
         }
 
         self::refuseBinary($raw, $path);
+        self::refusePathologicalRuns($raw, $path);
 
         return $raw;
     }
 
     /**
-     * Read a piped document stream under the same size and binary contract.
+     * Read a piped document stream under the same size, binary and
+     * delimiter-run contract.
      * The read itself is bounded (MAX+1 bytes), so an endless producer is
      * refused, not slurped.
      *
      * @param resource $stream
      *
-     * @throws \InvalidArgumentException on empty, over-cap, or binary input
+     * @throws \InvalidArgumentException on empty, over-cap, binary, or
+     *                                   pathological delimiter-run input
      */
     public static function readStream($stream, string $label): string
     {
@@ -121,6 +142,7 @@ final class DocumentGate
         }
 
         self::refuseBinary($raw, $label);
+        self::refusePathologicalRuns($raw, $label);
 
         return $raw;
     }
@@ -150,6 +172,32 @@ final class DocumentGate
             if ($controlCount !== false && $controlCount / strlen($probe) > self::BINARY_CONTROL_RATIO) {
                 throw new \InvalidArgumentException(Lang::t('render.binary_input', ['path' => $label]));
             }
+        }
+    }
+
+    /**
+     * Refuse pathological emphasis delimiter runs BEFORE any parse: the
+     * renderer's delimiter matching dies on a long enough single-character
+     * `*`/`_` run with an uncatchable rc=139 (see
+     * {@see self::MAX_DELIMITER_RUN}), so the only defence left for the
+     * host is this door. A run of MAX+1 identical delimiters contains, as
+     * its own prefix, MAX+1 of them that are not preceded by that
+     * character — the negative lookbehind pins every attempt to a run
+     * start, which keeps the scan linear even on a document that is one
+     * huge near-miss (a lookbehind-less pattern would rescan each run from
+     * every offset).
+     *
+     * @throws \InvalidArgumentException on a run longer than MAX_DELIMITER_RUN
+     */
+    private static function refusePathologicalRuns(string $raw, string $label): void
+    {
+        $exceed = self::MAX_DELIMITER_RUN + 1;
+        $run    = '/(?<!\*)\*{' . $exceed . '}|(?<!_)_{' . $exceed . '}/';
+        if (preg_match($run, $raw) === 1) {
+            throw new \InvalidArgumentException(Lang::t('render.pathological_input', [
+                'path' => $label,
+                'run'  => self::MAX_DELIMITER_RUN,
+            ]));
         }
     }
 }

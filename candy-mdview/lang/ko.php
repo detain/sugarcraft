@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => '{path} 열 수 없음: 파일을 읽을 수 없습니다',
     'render.binary_input' => '{path} 렌더링 거부: 텍스트 파일이 아닙니다',
     'render.input_too_large' => '입력이 {limit}바이트를 초과합니다: {path}',
+    'render.pathological_input' => '{path} 렌더링 거부: 강조 구분자 연속이 {run}자보다 깁니다',
     'render.fetch_failed' => '가져올 수 없음 {url}: {reason}',
     'render.directory_empty' => '{path}에 Markdown 문서가 없음: README.md, README.markdown, index.md, 단일 *.md를 검색했습니다',
     'render.directory_ambiguous' => '{path}에 단일 문서가 없음: {found} — 하나를 명시하세요',

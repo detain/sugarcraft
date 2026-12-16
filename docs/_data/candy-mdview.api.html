@@ -22,12 +22,12 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-mdview-documentgate"><code>DocumentGate</code> <small>final class</small></h4>
-<p>The ONE document door: <code>is_file</code> → regular-file re-check on the opened handle → size cap → capped read → binary refusal, in that order, used by every path bytes take to enter a render — the file argument, piped stdin, and the pager&#039;s reload sweep alike. Before this consolidation the sweep bypassed all of it (a 20 MB replacement grew past the &quot;64 MiB contract&quot; into an OOM of the live pager, and an ELF swapped onto the watched path rendered as a success frame), and stdin was an unbounded slurp while the file lane refused the same bytes cleanly.</p>
+<p>The ONE document door: <code>is_file</code> → regular-file re-check on the opened handle → size cap → capped read → binary refusal → pathological delimiter-run refusal, in that order, used by every path bytes take to enter a render — the file argument, piped stdin, and the pager&#039;s reload sweep alike. Before this consolidation the sweep bypassed all of it (a 20 MB replacement grew past the &quot;64 MiB contract&quot; into an OOM of the live pager, and an ELF swapped onto the watched path rendered as a success frame), and stdin was an unbounded slurp while the file lane refused the same bytes cleanly.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static readFile(string $path): string</code></td><td>Read a local document path under the full gate.</td></tr>
-<tr><td><code>static readStream($stream, string $label): string</code></td><td>Read a piped document stream under the same size and binary contract. The read itself is bounded (MAX+1 bytes), so an endless producer is refused, not slurped.</td></tr>
+<tr><td><code>static readStream($stream, string $label): string</code></td><td>Read a piped document stream under the same size, binary and delimiter-run contract. The read itself is bounded (MAX+1 bytes), so an endless producer is refused, not slurped.</td></tr>
 <tr><td><code>static refuseBinary(string $raw, string $label): void</code></td><td>Refuse to render binary payloads. Mistyping onto a PNG/PDF/ELF must not spray escape sequences (possible cursor/color-state changes) at the terminal with a success code. Probe: a NUL byte ANYWHERE in the document is conclusive (the cap already holds it whole and str_contains is a memchr-class scan — the old head-only probe let 9000 printable bytes hide an ELF tail); beyond that, a control-character ratio above 5% of the 8 KiB head window is refusal-grade for anything a human would call a text file (UTF-8 text and its multi-byte sequences contain no C0 bytes).</td></tr>
 </tbody>
 </table>

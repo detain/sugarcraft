@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => '无法打开 {path}：文件不可读',
     'render.binary_input' => '拒绝渲染 {path}：不是文本文件',
     'render.input_too_large' => '输入超过 {limit} 字节：{path}',
+    'render.pathological_input' => '拒绝渲染 {path}：强调分隔符连续串超过 {run} 个字符',
     'render.fetch_failed' => '无法获取 {url}：{reason}',
     'render.directory_empty' => '{path} 中没有 Markdown 文档：已查找 README.md、README.markdown、index.md 及单个 *.md',
     'render.directory_ambiguous' => '{path} 中没有唯一文档：找到 {found} —— 请显式指定其一',

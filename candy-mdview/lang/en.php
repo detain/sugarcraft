@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'open {path}: cannot read file',
     'render.binary_input' => 'refusing to render {path}: not a text file',
     'render.input_too_large' => 'input exceeds {limit} bytes: {path}',
+    'render.pathological_input' => 'refusing to render {path}: emphasis delimiter run longer than {run} characters',
     'render.fetch_failed' => 'cannot fetch {url}: {reason}',
     'render.directory_chosen' => 'rendering {chosen} from directory argument {path}',
     'render.directory_ambiguous' => 'no single document in {path}: found {found} — pass one of them explicitly',

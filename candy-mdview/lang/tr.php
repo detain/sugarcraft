@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => '{path} açılamadı: dosya okunamıyor',
     'render.binary_input' => '{path} işlemesi reddedildi: metin dosyası değil',
     'render.input_too_large' => 'girdi {limit} baytı aşıyor: {path}',
+    'render.pathological_input' => '{path} işlemesi reddedildi: {run} karakterden uzun vurgu ayırıcısı dizisi',
     'render.fetch_failed' => 'alınamadı {url}: {reason}',
     'render.directory_empty' => '{path} içinde Markdown belgesi yok: README.md, README.markdown, index.md veya tek bir *.md arandı',
     'render.directory_ambiguous' => '{path} içinde tek belge yok: bulunan {found} — birini açıkça verin',

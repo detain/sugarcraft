@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'não foi possível abrir {path}: arquivo não legível',
     'render.binary_input' => 'renderização de {path} recusada: não é um arquivo de texto',
     'render.input_too_large' => 'a entrada excede {limit} bytes: {path}',
+    'render.pathological_input' => 'renderização de {path} recusada: sequência de delimitadores de ênfase maior que {run} caracteres',
     'render.fetch_failed' => 'não foi possível buscar {url}: {reason}',
     'render.directory_empty' => 'nenhum documento Markdown em {path}: procurou README.md, README.markdown, index.md ou um único *.md',
     'render.directory_ambiguous' => 'nenhum documento único em {path}: encontrado {found} — especifique um explicitamente',

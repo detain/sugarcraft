@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'impossibile aprire {path}: file illeggibile',
     'render.binary_input' => 'rendering rifiutato per {path}: non è un file di testo',
     'render.input_too_large' => 'l\'input supera {limit} byte: {path}',
+    'render.pathological_input' => 'rendering rifiutato per {path}: sequenza di delimiteri di enfasi più lunga di {run} caratteri',
     'render.fetch_failed' => 'impossibile recuperare {url}: {reason}',
     'render.directory_empty' => 'nessun documento Markdown in {path}: cercati README.md, README.markdown, index.md o un singolo *.md',
     'render.directory_ambiguous' => 'nessun documento unico in {path}: trovato {found} — indicane uno esplicitamente',

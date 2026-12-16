@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'impossible d\'ouvrir {path} : fichier illisible',
     'render.binary_input' => 'rendu refusé pour {path} : ce n\'est pas un fichier texte',
     'render.input_too_large' => 'l\'entrée dépasse {limit} octets : {path}',
+    'render.pathological_input' => 'rendu refusé pour {path} : suite de délimiteurs d\'accentuation de plus de {run} caractères',
     'render.fetch_failed' => 'impossible de récupérer {url} : {reason}',
     'render.directory_empty' => 'aucun document Markdown dans {path} : recherche README.md, README.markdown, index.md ou un unique *.md',
     'render.directory_ambiguous' => 'aucun document unique dans {path} : trouvé {found} — précisez l\'un d\'eux',
