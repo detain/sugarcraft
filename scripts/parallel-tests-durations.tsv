@@ -1039,7 +1039,7 @@ candy-code/tests/Context/InstructionFileLoaderTest.php	0.144	63
 candy-code/tests/Tools/ToolPromptGuidanceTest.php	0.144	6
 candy-code/tests/Backend/CacheReusingSummaryBackendTest.php	0.143	11
 candy-code/tests/App/KittyKeyboardNegotiationTest.php	0.143	4
-candy-code/tests/Tui/DiffSplitRenderTest.php	0.142	12
+candy-code/tests/Tui/DiffSplitRenderTest.php	0.142	13
 candy-code/tests/Backend/SessionPromptMemoPrimeTest.php	0.142	3
 candy-code/tests/Backend/UiOnlyWireFilterTest.php	0.142	5
 candy-code/tests/Renderer/C1ControlFrameTest.php	0.142	39

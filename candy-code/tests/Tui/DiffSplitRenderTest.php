@@ -183,6 +183,30 @@ final class DiffSplitRenderTest extends TestCase
         self::assertStringContainsString('alpha', Ansi::strip($painted));
     }
 
+    /**
+     * Every half is padded to the half width by display width, so the centre
+     * divider sits in one column on every paired row: short lines, lines cut
+     * at the budget, lone sides, and a wide-glyph line whose cut leaves the
+     * half one cell short of its budget.
+     */
+    public function testTheCentreDividerHoldsOneColumnAcrossMixedLengthRows(): void
+    {
+        foreach ([130, 200] as $width) {
+            $columns = [];
+            foreach (self::frameRows(self::paint(self::mixedLengthFixture(), $width)) as $i => $row) {
+                $cells = self::dividerCells(Ansi::strip($row));
+                // Frame border, left gutter, centre, right gutter, frame
+                // border: only paired rows carry all five.
+                if (count($cells) === 5) {
+                    $columns[$i] = $cells[2];
+                }
+            }
+
+            self::assertCount(6, $columns, "every hunk body row is paired at width {$width}");
+            self::assertCount(1, array_unique($columns), "the centre divider drifts at width {$width}: " . json_encode($columns));
+        }
+    }
+
     public function testTheSplitCarriesTwoPerSideGutters(): void
     {
         $context = self::strippedRow(self::paint(self::phpFixture(), 130), '<?php');
@@ -302,6 +326,42 @@ final class DiffSplitRenderTest extends TestCase
             ' function greet() {',
             '     return true;',
             ' }',
+        ]) . "\n";
+    }
+
+    /**
+     * Cell columns of every `│` in a stripped row, measured by display width.
+     *
+     * @return list<int>
+     */
+    private static function dividerCells(string $row): array
+    {
+        $cells = [];
+        $column = 0;
+        foreach (mb_str_split($row) as $char) {
+            if ($char === '│') {
+                $cells[] = $column;
+            }
+            $column += Width::string($char);
+        }
+
+        return $cells;
+    }
+
+    private static function mixedLengthFixture(): string
+    {
+        return implode("\n", [
+            '--- a/mixed.txt',
+            '+++ b/mixed.txt',
+            '@@ -1,5 +1,6 @@',
+            ' a',
+            '-short',
+            '+a considerably longer replacement line that runs well past the half width budget of the split view',
+            ' medium length context line',
+            '-x' . str_repeat('日本語', 20),
+            '+x',
+            ' tail',
+            '+lone',
         ]) . "\n";
     }
 

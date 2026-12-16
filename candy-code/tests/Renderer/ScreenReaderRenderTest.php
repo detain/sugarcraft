@@ -28,6 +28,7 @@ use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Width;
 
 /**
  * C-TUI-6.j: the screen-reader wiring in `Renderer`. With `screenReader`
@@ -279,11 +280,16 @@ final class ScreenReaderRenderTest extends TestCase
         $this->writeConfig(['screenReader' => true]);
         $sr = $this->lineContaining($needle, $this->plainLines($this->stripAnsi(Renderer::render($this->splitDiffChat()))));
         self::assertStringNotContainsString('= 1;│', $sr, 'the centre divider between the halves must shed — the side row-number columns are unwired design scope and keep their │');
-        self::assertMatchesRegularExpression('/= 1; 2│/', $sr, 'the shed centre sits flush before the right half');
+        self::assertMatchesRegularExpression('/= 1; + 2│/', $sr, 'the shed centre is a blank cell between the padded left half and the right-hand row number');
 
         $this->writeConfig(['screenReader' => false]);
         $off = $this->lineContaining($needle, $this->plainLines($this->stripAnsi(Renderer::render($this->splitDiffChat()))));
-        self::assertMatchesRegularExpression('/= 1;│2│/', $off, 'off mode keeps the centre divider fused to the right-hand row number');
+        self::assertMatchesRegularExpression('/= 1; +│2│/', $off, 'off mode keeps the centre divider fused to the right-hand row number');
+
+        // Shedding swaps the divider glyph for a blank of the same width, so
+        // the right half starts in the same column either way.
+        $rightHalf = static fn (string $row): int => Width::string(mb_substr($row, 0, (int) mb_strpos($row, '2│ +$newline')));
+        self::assertSame($rightHalf($off), $rightHalf($sr), 'the shed divider must not move the right half');
     }
 
     public function testTheDiffReviewRuleUnderScreenReaderIsBlankPaper(): void

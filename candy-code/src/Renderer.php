@@ -6429,9 +6429,10 @@ final class Renderer
 
     /**
      * One half of a split pair: marker column restored from the line kind,
-     * truncated into the half's budget, then tinted like any body row. A null
-     * side (a deletion has no new-file line and vice versa) is blank padding
-     * so the centre divider stays put across the hunk.
+     * truncated into the half's budget, tinted like any body row, then padded
+     * out to exactly $half cells. Every half — a null side (a deletion has no
+     * new-file line and vice versa) included — is $half cells wide, so the
+     * centre divider stays put across the hunk.
      */
     private static function renderDiffHalf(?DiffLine $line, Theme $theme, ?string $language, RegexHighlighter $highlighter, int $half): string
     {
@@ -6445,12 +6446,14 @@ final class Renderer
             default => ' ',
         };
 
-        return self::renderDiffBody(
-            Width::truncate($marker . $line->text, $half),
-            $theme,
-            $language,
-            $highlighter,
-        );
+        $text = Width::truncate($marker . $line->text, $half);
+
+        // The pad rides outside the tint: it is filler, not diff content, and
+        // it is measured on the plain text by display width because a short
+        // line — or a wide glyph the cut could not split — leaves the half
+        // narrower than its budget, which would drag the divider left.
+        return self::renderDiffBody($text, $theme, $language, $highlighter)
+            . str_repeat(' ', max(0, $half - Width::string($text)));
     }
 
     /**
