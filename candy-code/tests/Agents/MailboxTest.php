@@ -510,6 +510,8 @@ final class MailboxTest extends TestCase
     public function testTheMarkerLoadConsumesOnlyAppendedBytesUnderASharedLock(): void
     {
         $source = file(__DIR__ . '/../../src/Agents/Mailbox.php');
+        // Census law: name the file whose line numbers the slice reads.
+        self::assertSame((string) realpath(__DIR__ . '/../../src/Agents/Mailbox.php'), (new \ReflectionMethod(Mailbox::class, 'loadReadMarkers'))->getFileName(), 'the sliced lines come from a different file than the source array');
         $method = new \ReflectionMethod(Mailbox::class, 'loadReadMarkers');
         $body = self::declaredSlice($source, 'loadReadMarkers', $method->getStartLine(), $method->getEndLine());
 
