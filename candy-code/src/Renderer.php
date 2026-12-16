@@ -2119,6 +2119,10 @@ final class Renderer
 
         $tabStrip = self::renderSessionTabStrip($chat);
 
+        // The outbox: messages sent mid-turn that have not gone out yet, one
+        // row each, right above the box they were typed in (Tui\Outbox).
+        $outbox = \SugarCraft\Code\Tui\Outbox::render($chat->queuedEntries(), $chat->cols(), $theme);
+
         // The footer shows only when it is the frame's sole agent listing:
         // not while the live strip above the input paints one (pre-existing),
         // and — CL-2 FIX 2 — not while a docked Agents sidebar paints one.
@@ -2135,7 +2139,7 @@ final class Renderer
         // the clip drops from the head anyway — pays, rather than the box
         // being pushed off its own frame.
         $frameRows = max(1, $rows - 1 - ($agentHeaderUp ? 1 : 0));
-        $popup = self::blockRows($input) + self::blockRows($agentStrip)
+        $popup = self::blockRows($input) + self::blockRows($agentStrip) + self::blockRows($outbox)
             + self::blockRows($tabStrip) + self::blockRows($agentView);
         $slashMenu = self::renderSlashMenu(
             $chat,
@@ -2152,6 +2156,7 @@ final class Renderer
 
         $content = $shell . "\n"
             . ($agentStrip !== '' ? $agentStrip . "\n" : '')
+            . ($outbox !== '' ? $outbox . "\n" : '')
             . $input . ($slashMenu !== '' ? "\n" . $slashMenu : ($mentionMenu !== '' ? "\n" . $mentionMenu : ''));
 
         if ($tabStrip !== '') {

@@ -1386,7 +1386,9 @@ final class Chat implements Model
          * {@see enqueuePrompt()} writes IS checkpointed, so a revived session still
          * shows what was queued even though it will not send it.
          *
-         * @var list<string>
+         * A bare string is a plain follow-up ({@see Chat\QueuedPrompt::of()}).
+         *
+         * @var list<string|Chat\QueuedPrompt>
          */
         private readonly array $queuedPrompts = [],
     /**
@@ -4258,22 +4260,6 @@ final class Chat implements Model
     }
 
     /**
-     * Prompts typed and sent while a turn was in flight, oldest first — see the
-     * constructor param's docblock.
-     *
-     * {@see Renderer::renderStatusBar()} reads this so the count sits beside the
-     * "thinking…" spinner: a queued message the user cannot see is a lost
-     * message, and the transcript notice {@see enqueuePrompt()} writes scrolls
-     * away while the status bar does not.
-     *
-     * @return list<string>
-     */
-    public function queuedPrompts(): array
-    {
-        return $this->queuedPrompts;
-    }
-
-    /**
      * Drain ONE entry from the live inbox and fold it into the transcript,
      * re-scheduling itself while anything is left (§1 E1).
      *
@@ -4451,7 +4437,7 @@ final class Chat implements Model
             $sameTurn = $this->liveStepGeneration === $generation;
             $this->turnRunner()->recordEvent($this->liveTurn($generation), $event);
 
-            return [$this->mutate([
+            return [$this->withDeliveredSteersNoted()->mutate([
                 'liveStep' => $event instanceof \SugarCraft\Code\Events\StepStarted ? $event : ($sameTurn ? $this->liveStep : null),
                 'liveUsage' => $event instanceof \SugarCraft\Code\Events\UsageUpdated ? $event : ($sameTurn ? $this->liveUsage : null),
                 'liveStepGeneration' => $generation,
@@ -9318,7 +9304,7 @@ final class Chat implements Model
     /**
      * @return array{0:Chat,1:?\Closure}
      */
-    private function submit(): array
+    private function submit(bool $fromPaste = false): array
     {
         // ISS-051: this is where the draft becomes SENT TEXT — the chip (if
         // any) expands here and the model never sees the marker.
@@ -9332,7 +9318,9 @@ final class Chat implements Model
         // and the `!` shell line — must not claim it. The expansion changing
         // the bytes is the whole signal: a hand-typed chip shape with no
         // filed payload expands to itself and stays typed text.
-        $fromPaste = $expanded !== $this->inputBuf;
+        // A released queue entry passes its own flag: its chip expanded
+        // when it was queued.
+        $fromPaste = $fromPaste || $expanded !== $this->inputBuf;
 
         // Invisible bidi and zero-width format characters are
         // neutralised HERE, at the one TUI choke a draft becomes sent text,
@@ -9445,9 +9433,9 @@ final class Chat implements Model
                 \SugarCraft\Code\Host\TurnController::ROUTE_SIDE_QUESTION => $this->resolveCustomCommand($text) === null
                     ? $this->handleBtwCommand($text)
                     : $this->refuseInFlightCommand($text),
-                \SugarCraft\Code\Host\TurnController::ROUTE_STEER => $this->steerPrompt($text),
-                \SugarCraft\Code\Host\TurnController::ROUTE_INTERRUPT => $this->steerPrompt($text, interrupt: true),
-                default => $this->enqueuePrompt($text),
+                \SugarCraft\Code\Host\TurnController::ROUTE_STEER => $this->steerPrompt($text, false, $fromPaste),
+                \SugarCraft\Code\Host\TurnController::ROUTE_INTERRUPT => $this->steerPrompt($text, true, $fromPaste),
+                default => $this->enqueuePrompt($text, $fromPaste),
             };
         }
 

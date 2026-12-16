@@ -6,6 +6,8 @@ namespace SugarCraft\Code\Chat\Handlers;
 
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend;
+use SugarCraft\Code\Chat\QueuedPrompt;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Core\Cmd;
 
@@ -18,6 +20,37 @@ use SugarCraft\Core\Cmd;
  */
 trait HandlesPromptQueue
 {
+    /**
+     * Prompts typed and sent while a turn was in flight, oldest first — see the
+     * constructor param's docblock.
+     *
+     * {@see \SugarCraft\Code\Renderer::renderStatusBar()} reads this so the count sits beside the
+     * "thinking…" spinner: a queued message the user cannot see is a lost
+     * message, and the transcript notice {@see enqueuePrompt()} writes scrolls
+     * away while the status bar does not. A steer the running turn has
+     * already read is no longer waiting, so it is not counted.
+     *
+     * @return list<string>
+     */
+    public function queuedPrompts(): array
+    {
+        return array_map(static fn (QueuedPrompt $e): string => $e->text, $this->queuedEntries());
+    }
+
+    /**
+     * The entries still waiting to go out, oldest first — what the outbox
+     * above the input draws ({@see \SugarCraft\Code\Tui\Outbox}).
+     *
+     * @return list<QueuedPrompt>
+     */
+    public function queuedEntries(): array
+    {
+        return array_values(array_filter(
+            array_map(QueuedPrompt::of(...), $this->queuedPrompts),
+            static fn (QueuedPrompt $e): bool => !$e->delivered(),
+        ));
+    }
+
     /**
      * Hold a prompt the user sent while a turn was running, to be dispatched by
      * {@see releaseQueuedPrompts()} when that turn ends.
@@ -39,21 +72,34 @@ trait HandlesPromptQueue
      * NOT echoed as a Message::user(): a second user turn appended before the
      * first one's reply would leave the reply attached to the wrong prompt in the
      * pair grouping {@see Context\ContextCompactor} builds. The quoted excerpt in
-     * the notice is what makes the message visible in the transcript, and
-     * {@see Renderer::renderStatusBar()} carries the live count.
+     * the notice is the in-order record, the outbox above the input
+     * ({@see \SugarCraft\Code\Tui\Outbox}) shows the full line until it goes out,
+     * and {@see Renderer::renderStatusBar()} carries the live count.
+     *
+     * $fromPaste rides the entry so its release still knows the text came
+     * from a paste chip (C-paste): a released paste is never a `#` note.
      *
      * @return array{0:self,1:?\Closure}
      */
-    private function enqueuePrompt(string $text): array
+    private function enqueuePrompt(string $text, bool $fromPaste = false, string $kind = QueuedPrompt::FOLLOWUP): array
     {
-        $queue = [...$this->queuedPrompts, $text];
+        $entry = QueuedPrompt::new($text)->withKind($kind)->withFromPaste($fromPaste);
 
+        return $this->withQueuedEntry($entry, $this->turnController()->queuedNotice(count($this->queuedPrompts()) + 1, $text));
+    }
+
+    /**
+     * $entry appended to the queue, with $notice as its transcript record,
+     * and the box consumed.
+     *
+     * @return array{0:self,1:?\Closure}
+     */
+    private function withQueuedEntry(QueuedPrompt $entry, string $notice): array
+    {
         return [$this->mutate([
-            'queuedPrompts' => $queue,
+            'queuedPrompts' => [...$this->queuedPrompts, $entry],
             'inputBuf' => '',
-            'history' => [...$this->history, Message::notice(
-                $this->turnController()->queuedNotice(count($queue), $text),
-            )],
+            'history' => [...$this->history, Message::notice($notice)],
         ]), null];
     }
 
@@ -80,22 +126,57 @@ trait HandlesPromptQueue
      *
      * @return array{0:self,1:?\Closure}
      */
-    private function steerPrompt(string $text, bool $interrupt = false): array
+    private function steerPrompt(string $text, bool $interrupt = false, bool $fromPaste = false): array
     {
-        if (!$this->backend instanceof Backend\InteractiveTurn
-            || $this->inFlightCancellation?->steer($text, $interrupt) === null) {
-            return $this->enqueuePrompt($text);
+        $steerId = $this->backend instanceof Backend\InteractiveTurn
+            ? $this->inFlightCancellation?->steer($text, $interrupt)
+            : null;
+        if ($steerId === null) {
+            return $this->enqueuePrompt($text, $fromPaste);
         }
 
-        $queue = [...$this->queuedPrompts, $text];
+        return $this->withQueuedEntry(
+            QueuedPrompt::new($text)->withSteerId($steerId)->withFromPaste($fromPaste),
+            $this->turnController()->steeringNotice($text, $interrupt),
+        );
+    }
 
-        return [$this->mutate([
+    /**
+     * Read the running turn's delivery receipts (`steer_ack`, recorded on its
+     * {@see CancellationSource}) and mark each steer the turn has now read:
+     * it leaves the outbox and the status-bar count at once instead of at
+     * the turn's end, and the transcript gains a `↪ steered at step N` row
+     * carrying the user's whole message where it landed. Called on each
+     * step event — the child acknowledges at the top of a step, ahead of
+     * that step's event on the same socket.
+     *
+     * The row is UI-only: the model already has the hidden `[steering]` row.
+     * The entry stays on the queue, marked, so the settle can still account
+     * for that hidden row ({@see releaseQueuedPrompts()}).
+     */
+    private function withDeliveredSteersNoted(): static
+    {
+        $receipts = $this->inFlightCancellation?->acknowledgedSteers() ?? [];
+        if ($receipts === [] || $this->queuedPrompts === []) {
+            return $this;
+        }
+
+        $queue = [];
+        $rows = [];
+        foreach ($this->queuedPrompts as $raw) {
+            $entry = QueuedPrompt::of($raw);
+            $step = $entry->steerId === null ? null : ($receipts[$entry->steerId] ?? null);
+            if ($step !== null && !$entry->delivered()) {
+                $entry = $entry->withDeliveredAtStep($step);
+                $rows[] = Message::user(Lang::t('host.turn.steered', ['step' => $step, 'text' => $entry->text]))->withUiOnly();
+            }
+            $queue[] = $entry;
+        }
+
+        return $rows === [] ? $this : $this->mutate([
             'queuedPrompts' => $queue,
-            'inputBuf' => '',
-            'history' => [...$this->history, Message::notice(
-                $this->turnController()->steeringNotice($text, $interrupt),
-            )],
-        ]), null];
+            'history' => [...$this->history, ...$rows],
+        ]);
     }
 
     /**
@@ -131,7 +212,9 @@ trait HandlesPromptQueue
      */
     private function queueDraft(): array
     {
-        return $this->enqueuePrompt(trim($this->expandPasteChips($this->inputBuf)));
+        $expanded = $this->expandPasteChips($this->inputBuf);
+
+        return $this->enqueuePrompt(trim($expanded), $expanded !== $this->inputBuf);
     }
 
     /**
@@ -145,9 +228,9 @@ trait HandlesPromptQueue
      * steer an earlier turn delivered cannot swallow the same words queued
      * now; each delivered row cancels one queued entry.
      *
-     * @param list<string>  $queue
-     * @param list<Message> $history
-     * @return list<string>
+     * @param list<string|QueuedPrompt> $queue
+     * @param list<Message>             $history
+     * @return list<string|QueuedPrompt>
      */
     private static function withoutDeliveredSteers(array $queue, array $history): array
     {
@@ -259,6 +342,10 @@ trait HandlesPromptQueue
 
         // Roadmap 1.C-3: a steer the turn delivered mid-turn is done; only
         // the ones it never read (and the Tab-queued follow-ups) go out now.
+        // One the outbox already marked delivered is consumed here by its
+        // `[steering]` row like any other; if the settled transcript carries
+        // no such row (the turn's transcript was lost), it goes out as the
+        // next prompt, so it is never lost.
         $queue = self::withoutDeliveredSteers($chat->queuedPrompts, $chat->history);
         if ($queue !== $chat->queuedPrompts) {
             $chat = $chat->mutate(['queuedPrompts' => $queue]);
@@ -272,19 +359,21 @@ trait HandlesPromptQueue
 
         while (!$chat->inFlight && $chat->queuedPrompts !== []) {
             $queue = $chat->queuedPrompts;
-            $text = (string) array_shift($queue);
+            $entry = QueuedPrompt::of(array_shift($queue));
 
+            // The entry's paste flag goes back in with it (C-paste): the
+            // text is expanded now, so submit() could not tell on its own.
             [$after, $next] = $chat->mutate([
                 'queuedPrompts' => $queue,
-                'inputBuf' => $text,
-            ])->submit();
+                'inputBuf' => $entry->text,
+            ])->submit($entry->fromPaste);
 
             if ($next !== null) {
                 $cmds[] = $next;
             }
 
-            if (trim($after->inputBuf) === $text) {
-                $chat = $after->mutate(['queuedPrompts' => [$text, ...$queue]]);
+            if (trim($after->inputBuf) === $entry->text) {
+                $chat = $after->mutate(['queuedPrompts' => [$entry, ...$queue]]);
                 break;
             }
 

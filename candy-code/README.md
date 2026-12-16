@@ -566,6 +566,10 @@ to cancel:
   as the next prompt.
 - **`Tab` queues** the draft for after the turn instead, and queued messages
   go out in order as each turn ends.
+- Everything still waiting is pinned above the input box, one row each:
+  `↪ steering ›` for a steer, `⧗ queued ›` for a queued message or command.
+  A steer's row goes as soon as the agent reads it, and the transcript then
+  shows your whole message as `↪ steered at step N`.
 - `"queueMode": "followup"` makes `Enter` queue like `Tab`;
   `"queueMode": "interrupt"` steers too, but the current step's tool calls
   that have not started are skipped (drawn `⊘ skipped`) so the agent reads

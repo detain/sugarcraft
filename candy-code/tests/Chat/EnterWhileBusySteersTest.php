@@ -145,7 +145,144 @@ final class EnterWhileBusySteersTest extends TestCase
         $this->assertSame('again', $next->history[array_key_last(array_filter($next->history, static fn (Message $m): bool => $m->userVisible && $m->role->value === 'user'))]->content);
     }
 
-    private function busy(CancellationSource $token, string $draft): Chat
+    /**
+     * The owner's report: "1 queued" stayed up for the rest of a long turn
+     * after the turn had read the steer. The child's receipt is read on the
+     * next step event: the entry leaves the count and the outbox, the
+     * transcript gains a UI-only `↪ steered at step N` row with the whole
+     * message, and the settle does not send it again.
+     */
+    public function testAnAcknowledgedSteerLeavesTheQueueBeforeTheTurnSettles(): void
+    {
+        $token = new CancellationSource();
+        $long = 'check the fixtures first, and ' . str_repeat('keep going ', 10) . 'until the end';
+        [$steered] = $this->busy($token, $long, liveToolEvents: $inbox = new \ArrayObject())->update(new KeyMsg(KeyType::Enter));
+        [$steer] = $token->takeSteers();
+        $this->assertSame([$long], $steered->queuedPrompts(), 'waiting until the turn reads it');
+        $this->assertSame(1, \count($steered->queuedEntries()));
+
+        $token->acknowledgeSteer($steer['steerId'], 3);
+        $inbox[] = [1, new \SugarCraft\Code\Events\StepStarted(3, 50)];
+        [$read] = $steered->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+
+        $this->assertTrue($read->inFlight);
+        $this->assertSame([], $read->queuedPrompts(), 'the count drops as soon as the turn read it');
+        $this->assertSame([], $read->queuedEntries(), 'and the outbox row is gone');
+        $row = $read->history[array_key_last($read->history)];
+        $this->assertTrue($row->uiOnly, 'shown, never sent: the model has its own [steering] row');
+        $this->assertSame('user', $row->role->value);
+        $this->assertStringContainsString('steered at step 3', $row->content);
+        $this->assertStringContainsString($long, $row->content, 'the whole message, not a 60-character excerpt');
+
+        // The settle folds the turn's hidden [steering] row in: nothing is re-sent.
+        $settledHistory = [...$read->history, Message::user(SocketSteerInbox::content($long))->withUserVisible(false), Message::assistant('done')];
+        [$next] = self::release(new Chat(history: $settledHistory, backend: new EchoBackend(), queuedPrompts: (new \ReflectionProperty(Chat::class, 'queuedPrompts'))->getValue($read)));
+        $this->assertFalse($next->inFlight, 'the delivered steer did not start a second turn');
+        $this->assertSame([], $next->queuedPrompts());
+    }
+
+    /** Receipts match by steer id: two identical steers, one read, leave one waiting. */
+    public function testTwoIdenticalSteersOneReadLeaveOneWaiting(): void
+    {
+        $token = new CancellationSource();
+        $inbox = new \ArrayObject();
+        [$one] = $this->busy($token, 'same words', liveToolEvents: $inbox)->update(new KeyMsg(KeyType::Enter));
+        [$typed] = $one->update(new \SugarCraft\Core\Msg\PasteMsg('same words'));
+        [$two] = $typed->update(new KeyMsg(KeyType::Enter));
+        [$first] = $token->takeSteers();
+
+        $token->acknowledgeSteer($first['steerId'], 2);
+        $inbox[] = [1, new \SugarCraft\Code\Events\StepStarted(2, 50)];
+        [$after] = $two->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+
+        $this->assertSame(['same words'], $after->queuedPrompts(), 'the second is still waiting');
+        $this->assertNotNull($after->queuedEntries()[0]->steerId);
+        $this->assertNotSame($first['steerId'], $after->queuedEntries()[0]->steerId, 'and it is the second one');
+    }
+
+    /**
+     * The outbox: one row per waiting entry above the input, labelled by kind
+     * in the theme's info/warning tones (never the grey notice tone), the
+     * text muted and italic, capped at three rows plus `+N more`, and never
+     * wider than the pane.
+     */
+    public function testTheOutboxShowsEachWaitingEntryDistinctlyAndFitsThePane(): void
+    {
+        $theme = (new Chat())->theme();
+        $entries = [
+            \SugarCraft\Code\Chat\QueuedPrompt::new('run the tests')->withSteerId('st_1'),
+            \SugarCraft\Code\Chat\QueuedPrompt::new('then the docs'),
+            \SugarCraft\Code\Chat\QueuedPrompt::new('/compact')->withKind(\SugarCraft\Code\Chat\QueuedPrompt::COMMAND),
+            \SugarCraft\Code\Chat\QueuedPrompt::new('fourth'),
+            \SugarCraft\Code\Chat\QueuedPrompt::new('fifth'),
+        ];
+
+        $block = \SugarCraft\Code\Tui\Outbox::render($entries, 80, $theme);
+        $rows = explode("\n", $block);
+        $this->assertCount(4, $rows, 'three rows, then one +N more row');
+        $this->assertStringContainsString(
+            \SugarCraft\Style\Style::new()->foreground($theme->shellInfo)->bold()->render('↪ steering › '),
+            $rows[0],
+        );
+        $this->assertStringContainsString(
+            \SugarCraft\Style\Style::new()->foreground($theme->shellWarning)->bold()->render('⧗ queued › '),
+            $rows[1],
+        );
+        $this->assertStringContainsString(
+            \SugarCraft\Style\Style::new()->foreground($theme->shellMuted)->italic()->render('then the docs'),
+            $rows[1],
+        );
+        $this->assertStringContainsString('+2 more', $rows[3]);
+        $this->assertNotEquals($theme->systemLabel, $theme->shellInfo, 'fixture: a steer row must not take the notice tone');
+
+        $long = [\SugarCraft\Code\Chat\QueuedPrompt::new(str_repeat('wide ', 80))->withSteerId('st_9')];
+        foreach ([1, 5, 12, 20, 40, 79] as $cols) {
+            foreach (explode("\n", \SugarCraft\Code\Tui\Outbox::render($long, $cols, $theme)) as $row) {
+                $this->assertLessThanOrEqual($cols, \SugarCraft\Core\Util\Width::string(\SugarCraft\Core\Util\Ansi::strip($row)), "an outbox row fits {$cols} columns");
+            }
+        }
+        $this->assertSame('', \SugarCraft\Code\Tui\Outbox::render([], 80, $theme), 'nothing waiting draws nothing');
+    }
+
+    /** The frame paints the outbox right above the input while entries wait. */
+    public function testTheFramePaintsTheOutboxAboveTheInput(): void
+    {
+        TuiRenderer::setSize(100, 30);
+        $token = new CancellationSource();
+        [$steered] = $this->busy($token, 'look at the fixtures')->update(new KeyMsg(KeyType::Enter));
+
+        $frame = \SugarCraft\Core\Util\Ansi::strip(\SugarCraft\Code\Renderer::render($steered));
+        $this->assertStringContainsString('↪ steering › look at the fixtures', $frame);
+    }
+
+    /**
+     * Leftover of the paste fix: a one-line `# ` paste over 2 KB sent mid-turn
+     * is stored expanded, so its release could not see the chip any more and
+     * offered it as a quick-add note. The entry carries the flag; released,
+     * it goes out as a turn.
+     */
+    public function testAQueuedPasteIsSentAsATurnNotOfferedAsANote(): void
+    {
+        $paste = '# Heading of a long pasted document ' . str_repeat('lorem ipsum ', 300);
+        $this->assertGreaterThan(2048, \strlen($paste));
+        $chat = (new Chat(
+            history: [Message::user('go')],
+            backend: new EchoBackend(),
+            inFlight: true,
+            generation: 1,
+        ))->withSize(120, 20);
+        [$pasted] = $chat->update(new \SugarCraft\Core\Msg\PasteMsg($paste));
+        $this->assertNotSame($paste, $pasted->inputBuf, 'fixture: a paste this long sits under a chip');
+        [$queued] = $pasted->update(new KeyMsg(KeyType::Enter));
+        $this->assertTrue($queued->queuedEntries()[0]->fromPaste, 'the entry remembers it was a paste');
+
+        $held = (new \ReflectionProperty(Chat::class, 'queuedPrompts'))->getValue($queued);
+        [$next] = self::release((new Chat(history: [Message::user('go'), Message::assistant('done')], backend: new EchoBackend(), queuedPrompts: $held))->withSize(120, 20));
+        $this->assertTrue($next->inFlight, 'released as a turn');
+        $this->assertNull((new \ReflectionProperty(Chat::class, 'pendingQuickAdd'))->getValue($next), 'never offered as a note');
+    }
+
+    private function busy(CancellationSource $token, string $draft, ?\ArrayObject $liveToolEvents = null): Chat
     {
         return (new Chat(
             history: [Message::user('go')],
@@ -154,6 +291,7 @@ final class EnterWhileBusySteersTest extends TestCase
             generation: 1,
             inFlightCancellation: $token,
             inputBuf: $draft,
+            liveToolEvents: $liveToolEvents,
         ))->withSize(120, 20);
     }
 
