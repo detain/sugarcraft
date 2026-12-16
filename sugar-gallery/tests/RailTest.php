@@ -598,6 +598,70 @@ final class RailTest extends TestCase
         ]), $frame, 'md5 2504c6713e6eb66531d5ab0e5c4f36a0 — the whole rail, stamped after SG-S23 settled the yield priority');
     }
 
+    public function testTheFocusMarkerAnchorsToTheCardNotTheSlot(): void
+    {
+        // sugar-gallery-018: the '▸' used to drift when art landed in the
+        // rail — it rides the title row, which followed whatever height the
+        // focused card's body happened to paint, so a skeleton→poster
+        // transition moved the marker. The cure is PosterCard's geometry
+        // law: EVERY body state — skeleton, padded or cropped poster rows,
+        // the failed notice, an overlay reservation — emits exactly
+        // $posterHeight rows, so the title row (and its marker) is pinned
+        // to the card, never to the card's load state. This pin holds that
+        // law: the marker's (row, cell) must survive splicing art into any
+        // card at or before the cursor, under both clamp legs. Located
+        // structurally, not by hand-spelled row math (the rail S12 lesson).
+        $rail = new Rail('Browse', $this->cards(6), 3);
+        $short = "AAAA\nBBBB\nCCCC"; // 3 < 4: the pad leg fires
+        $tall = "1\n2\n3\n4\n5\n6";  // 6 > 4: the crop leg fires
+
+        $frame = $rail->render(60, true, 10, 4, 2);
+        $expect = self::markerCell($frame);
+        $rows = count(explode("\n", $frame));
+        self::assertSame([5, 36], $expect, 'head line + posterHeight lands the marker on card 3 column 0');
+
+        foreach ([0, 1, 2, 3] as $j) { // every index at or before the cursor
+            foreach ([$short, $tall] as $art) {
+                $cards = $rail->cards;
+                $cards[$j] = $cards[$j]->withPoster($art);
+                $loaded = (new Rail('Browse', $cards, 3))->render(60, true, 10, 4, 2);
+
+                self::assertSame($rows, count(explode("\n", $loaded)), 'loading card ' . $j . ' adds and sheds no rows');
+                self::assertSame($expect, self::markerCell($loaded), 'the marker stayed on card 3, slot-deep');
+            }
+        }
+
+        // And it really is the FOCUSED CARD's title row it stayed on — the
+        // anchor is the card, marker glyph adjacent to its title, whatever
+        // the other cards now paint.
+        $late = $rail->cards;
+        $late[0] = $late[0]->withPoster($tall);
+        $late[1] = $late[1]->withPoster($short);
+        self::assertStringContainsString('▸ Card 3', explode("\n", (new Rail('Browse', $late, 3))->render(60, true, 10, 4, 2))[$expect[0]]);
+    }
+
+    /**
+     * Row index and visible-cell column of the single '▸' focus marker in a
+     * rendered frame — ANSI-aware (each glyph advances by its own width),
+     * so the pin locates the marker rather than counting bytes.
+     *
+     * @return array{int, int}
+     */
+    private static function markerCell(string $frame): array
+    {
+        foreach (explode("\n", $frame) as $row => $line) {
+            $col = 0;
+            foreach (preg_split('//u', $line, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $glyph) {
+                if ($glyph === '▸') {
+                    return [$row, $col];
+                }
+                $col += Width::string($glyph);
+            }
+        }
+
+        self::fail('rendered frame carries no focus marker');
+    }
+
     public function testAnOverWideRailIsCellClippedIntoTheRail(): void
     {
         // sugar-gallery-016: the perRow() floor of 1 let a card wider than
