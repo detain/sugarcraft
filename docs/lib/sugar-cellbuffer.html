@@ -568,6 +568,8 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <tr><td><code>static repByteCost(int $count): int</code></td><td>Wire size of the REP encoding for $count repeats (3 frame bytes plus the decimal digits of the count). Public so the break-even ladder in tests/RepeatGateTest derives its expectations instead of re-spelling the arithmetic.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-cellbuffer-support-serializedpayload"><code>SerializedPayload</code> <small>trait</small></h4>
+<p>The one shared home for the deserialization refusal surface of the value-object family (Position, Region, Hyperlink, Style, Cell, Buffer).</p>
 <h4 id="api-sugarcraft-cellbuffer-support-sgremitter"><code>SgrEmitter</code> <small>final class</small></h4>
 <p>Shared SGR (Select Graphic Rendition) sequence emitter.</p>
 <table class="api-table">

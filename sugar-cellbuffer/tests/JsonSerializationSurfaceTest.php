@@ -64,4 +64,23 @@ final class JsonSerializationSurfaceTest extends TestCase
 
         Buffer::new(4, 4)->copy($region);
     }
+
+    /**
+     * The round-trip half of the surface (sugar-cellbuffer-006 acceptance):
+     * every payload the family's __serialize mints must ride the new
+     * typed-refusal door of __unserialize WITHOUT tripping it — the
+     * stricter gate is for forged payloads only, and a lawful round trip
+     * (serialize → unserialize) restores a value whose JSON shape is
+     * byte-identical to the original's.
+     *
+     * @param object&\JsonSerializable $subject
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('serializableSurfaceProvider')]
+    public function testTheSerializeUnserializeRoundTripSurvivesTheTypedDoor(\JsonSerializable $subject): void
+    {
+        $restored = unserialize(serialize($subject));
+
+        $this->assertSame($subject::class, $restored::class);
+        $this->assertSame(json_encode($subject), json_encode($restored));
+    }
 }

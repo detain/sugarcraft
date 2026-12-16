@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CellBuffer;
 
+use SugarCraft\CellBuffer\Support\SerializedPayload;
 use SugarCraft\CellBuffer\Support\SgrEmitter;
 
 /**
@@ -37,6 +38,8 @@ use SugarCraft\CellBuffer\Support\SgrEmitter;
  */
 final class Style implements \JsonSerializable
 {
+    use SerializedPayload;
+
     /** Attribute bits: bold=1, italic=2, underline=4, strike=8, … */
     public const ATTR_BOLD      = 1 << 0;
     public const ATTR_ITALIC   = 1 << 1;
@@ -843,57 +846,31 @@ final class Style implements \JsonSerializable
     /**
      * Unserialization hook for caching/IPC use cases.
      *
-     * Fail-closed: palette-slot bounds are re-checked here, so a forged
-     * payload cannot mint a style carrying an out-of-range slot.
+     * Fail-closed: shape gates come from SerializedPayload (a missing key
+     * or a wrong-typed value — `attrs:'bold'` — is a named refusal, never
+     * a TypeError leak or a cast tolerance), and the FULL channel law
+     * (slot bounds + RGB saturation + belt pairing) is the constructor's,
+     * so the rebuilt style rides __construct instead of re-spelling those
+     * checks here. A forged payload cannot mint a style the constructor
+     * itself would refuse.
+     *
+     * fg/bg/attrs are required (the keys __serialize always emits); the
+     * five late keys stay optional so the pre-palette-slot legacy shape
+     * keeps restoring — optional never means untyped.
      *
      * @param array{fg: ?int, bg: ?int, attrs: int, fgSlot?: ?int, bgSlot?: ?int, ul?: ?int, ulSlot?: ?int} $data
      */
     public function __unserialize(array $data): void
     {
-        $fgSlot = $data['fgSlot'] ?? null;
-        $bgSlot = $data['bgSlot'] ?? null;
-        $ulSlot = $data['ulSlot'] ?? null;
-        self::checkSlot($fgSlot, 'foreground');
-        self::checkSlot($bgSlot, 'background');
-        self::checkSlot($ulSlot, 'underline-slot');
-
-        // The constructor's full channel law (RGB saturation + belt pairing)
-        // re-runs here, not just the slot bounds: a forged payload cannot
-        // mint a style the constructor itself would refuse. Shape first —
-        // the keys __serialize always emits must exist (a payload missing
-        // one is foreign or forged, not merely empty).
-        $this->fg = self::clampRgb(self::requireKey($data, 'fg', 'Style'));
-        $this->bg = self::clampRgb(self::requireKey($data, 'bg', 'Style'));
-        $this->attrs = self::requireKey($data, 'attrs', 'Style');
-        $this->fgSlot = $fgSlot;
-        $this->bgSlot = $bgSlot;
-        // ul rides ?? null: it joined the payload after the three-key
-        // pre-palette-slot shape this hook still restores.
-        $this->ul = self::clampRgb($data['ul'] ?? null);
-        $this->ulSlot = $ulSlot;
-
-        self::checkBelt($this->fg, $fgSlot, 'foreground');
-        self::checkBelt($this->bg, $bgSlot, 'background');
-        self::checkBelt($this->ul, $ulSlot, 'underline');
-    }
-
-    /**
-     * Shape guard shared by the family's __unserialize hooks: every key
-     * `__serialize` emits is required, and a miss is a NAMED refusal — never
-     * an undefined-key warning, a null-to-typed-readonly TypeError, or a
-     * silent zero-cast (the three historical outcomes of one bad payload).
-     *
-     * @param array<array-key, mixed> $data
-     *
-     * @throws \InvalidArgumentException naming the payload and the key
-     */
-    private static function requireKey(array $data, string $key, string $payload): mixed
-    {
-        if (!array_key_exists($key, $data)) {
-            throw new \InvalidArgumentException("{$payload} payload missing key '{$key}'");
-        }
-
-        return $data[$key];
+        $this->__construct(
+            self::requireInt($data, 'fg', 'Style', allowNull: true),
+            self::requireInt($data, 'bg', 'Style', allowNull: true),
+            self::requireInt($data, 'attrs', 'Style'),
+            self::optionalInt($data, 'fgSlot', 'Style'),
+            self::optionalInt($data, 'bgSlot', 'Style'),
+            self::optionalInt($data, 'ul', 'Style'),
+            self::optionalInt($data, 'ulSlot', 'Style'),
+        );
     }
 
     /**

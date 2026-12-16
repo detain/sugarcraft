@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\CellBuffer;
 
+use SugarCraft\CellBuffer\Support\SerializedPayload;
+
 /**
  * A rectangular sub-region of a Buffer, identified by its top-left
  * {@see Position} and dimensions.
@@ -27,6 +29,8 @@ namespace SugarCraft\CellBuffer;
  */
 final class Region implements \JsonSerializable
 {
+    use SerializedPayload;
+
     /**
      * @throws \InvalidArgumentException when $width or $height is negative
      */
@@ -147,15 +151,18 @@ final class Region implements \JsonSerializable
      */
     public function __unserialize(array $data): void
     {
-        $width = (int) ($data['width'] ?? 0);
-        $height = (int) ($data['height'] ?? 0);
-        if ($width < 0 || $height < 0) {
-            throw new \InvalidArgumentException("Region dimensions must not be negative: {$width}x{$height}");
-        }
+        // Shape gates come from SerializedPayload (a missing key or a
+        // wrong-typed value is a named refusal, never an `(int)`-cast
+        // tolerance); the dimension invariant itself is the CONSTRUCTOR's
+        // law, so the rebuilt region rides __construct rather than
+        // re-deriving the check a second time. The origin sub-payload is
+        // Position's shape law too: requireArray gates the slot and
+        // inflate() hands the array to Position's own hook.
+        $width = self::requireInt($data, 'width', 'Region');
+        $height = self::requireInt($data, 'height', 'Region');
+        $origin = self::inflate(Position::class, self::requireArray($data, 'origin', 'Region'));
 
-        $this->origin = new Position((int) $data['origin']['col'], (int) $data['origin']['row']);
-        $this->width = $width;
-        $this->height = $height;
+        $this->__construct($origin, $width, $height);
     }
 
     /**

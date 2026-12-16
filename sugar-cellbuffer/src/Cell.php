@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CellBuffer;
 
+use SugarCraft\CellBuffer\Support\SerializedPayload;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -59,6 +60,8 @@ use SugarCraft\Core\Util\Width;
  */
 final class Cell implements \JsonSerializable
 {
+    use SerializedPayload;
+
     /**
      * @param string      $rune   Displayed grapheme(s) — empty string for continuation cells.
      *                            Stored verbatim and emitted unescaped; the caller must strip
@@ -354,59 +357,32 @@ final class Cell implements \JsonSerializable
     /**
      * Unserialization hook for caching/IPC use cases.
      *
+     * Every gate is a named refusal from the shared SerializedPayload
+     * surface: a missing key, a wrong-typed rune/width (`width:'banana'`
+     * no longer zero-casts), or a non-array nested payload. The style and
+     * link sub-payloads are inflated through their OWN hooks, so the shape
+     * law of each type lives in one place. The rune-vs-width contract is a
+     * constructor invariant, so it re-runs on the wire door (and again in
+     * __construct, whose check the wire-door pass already guarantees).
+     * The wire door keeps the historic SHORT span refusal (no ", got N"
+     * tail) so its message stays byte-identical to the pre-STEP-104 one.
+     *
      * @param array{rune: string, style: ?array, link: ?array, width: int} $data
      */
     public function __unserialize(array $data): void
     {
-        $rune = self::requireKey($data, 'rune', 'Cell');
-        $style = self::requireKey($data, 'style', 'Cell');
-        $link = self::requireKey($data, 'link', 'Cell');
-        $width = (int) self::requireKey($data, 'width', 'Cell');
-        // The rune-vs-width contract is a constructor invariant, so it is
-        // re-applied here: a forged payload cannot mint a desyncing cell.
-        // The wire door keeps the historic SHORT span refusal (no ", got N"
-        // tail) so its message stays byte-identical to the pre-STEP-104 one.
-        self::assertRuneWidthContract((string) $rune, $width, wireDoor: true);
+        $rune = self::requireString($data, 'rune', 'Cell');
+        $style = self::requireArray($data, 'style', 'Cell', allowNull: true);
+        $link = self::requireArray($data, 'link', 'Cell', allowNull: true);
+        $width = self::requireInt($data, 'width', 'Cell');
+        self::assertRuneWidthContract($rune, $width, wireDoor: true);
 
-        $this->rune = $rune;
-        if ($style !== null && !is_array($style)) {
-            throw new \InvalidArgumentException('Cell style payload must be an array or null');
-        }
-        if ($link !== null && !is_array($link)) {
-            throw new \InvalidArgumentException('Cell link payload must be an array or null');
-        }
-        $this->style = $style !== null ? new Style(
-            self::requireKey($style, 'fg', 'Style'),
-            self::requireKey($style, 'bg', 'Style'),
-            self::requireKey($style, 'attrs', 'Style'),
-            $style['fgSlot'] ?? null,
-            $style['bgSlot'] ?? null,
-            $style['ul'] ?? null,
-            $style['ulSlot'] ?? null,
-        ) : null;
-        $this->link = $link !== null ? new Hyperlink(
-            self::requireKey($link, 'url', 'Hyperlink'),
-            self::requireKey($link, 'id', 'Hyperlink'),
-        ) : null;
-        $this->width = $width;
-    }
-
-    /**
-     * Shape guard shared by the family's __unserialize hooks — a missing
-     * key is a named refusal, not an undefined-key warning or a TypeError
-     * from null into a readonly property.
-     *
-     * @param array<array-key, mixed> $data
-     *
-     * @throws \InvalidArgumentException naming the payload and the key
-     */
-    private static function requireKey(array $data, string $key, string $payload): mixed
-    {
-        if (!array_key_exists($key, $data)) {
-            throw new \InvalidArgumentException("{$payload} payload missing key '{$key}'");
-        }
-
-        return $data[$key];
+        $this->__construct(
+            $rune,
+            $style !== null ? self::inflate(Style::class, $style) : null,
+            $link !== null ? self::inflate(Hyperlink::class, $link) : null,
+            $width,
+        );
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CellBuffer;
 
+use SugarCraft\CellBuffer\Support\SerializedPayload;
 use SugarCraft\CellBuffer\Support\WidePairPlacement;
 use SugarCraft\Core\Util\Width;
 
@@ -25,6 +26,7 @@ use SugarCraft\Core\Util\Width;
 final class Buffer implements \JsonSerializable
 {
     use WidePairPlacement;
+    use SerializedPayload;
 
     /**
      * Per-row structural digests (CB-17 unchanged-row prefilter), computed
@@ -1341,79 +1343,40 @@ final class Buffer implements \JsonSerializable
     /**
      * Unserialization hook for caching/IPC use cases.
      *
-     * Fail-closed: the dimension and grid-size invariants are re-checked
-     * here (and every inner Cell/Hyperlink rebuild routes its own
-     * constructor guards), so a forged payload cannot mint a structurally
-     * invalid buffer.
+     * Fail-closed through the shared SerializedPayload surface: width and
+     * height are required ints (the `?? 0` zero-cast is gone — a missing
+     * key is a named refusal, not a silently collapsed 0x0), the grid must
+     * be a present array AND a list (a keyed grid cannot address cells by
+     * position, so array_is_list re-checks it), and every entry is
+     * inflated through Cell's OWN hook — the cell shape law has exactly
+     * one home instead of a re-spelled copy in this walk. The dimension
+     * and grid-size invariants still re-run here (and every inner
+     * Cell/Style/Hyperlink rebuild routes its own constructor guards), so
+     * a forged payload cannot mint a structurally invalid buffer.
      *
      * @param array{width: int, height: int, grid: list<array>} $data
      */
     public function __unserialize(array $data): void
     {
-        $width = (int) ($data['width'] ?? 0);
-        $height = (int) ($data['height'] ?? 0);
-        $grid = $data['grid'] ?? [];
+        $width = self::requireInt($data, 'width', 'Buffer');
+        $height = self::requireInt($data, 'height', 'Buffer');
         if ($width <= 0 || $height <= 0) {
             throw new \InvalidArgumentException("Buffer dimensions must be positive (got {$width}x{$height})");
         }
-        if (!is_array($grid) || count($grid) !== $width * $height) {
-            throw new \InvalidArgumentException('Buffer grid must contain exactly ' . ($width * $height) . " cells ({$width}x{$height}), got " . (is_array($grid) ? count($grid) : '???'));
+        $grid = self::requireArray($data, 'grid', 'Buffer');
+        if (!\array_is_list($grid)) {
+            throw new \InvalidArgumentException('Buffer grid must be a list (sequential integer keys from 0), got a keyed array');
+        }
+        if (\count($grid) !== $width * $height) {
+            throw new \InvalidArgumentException('Buffer grid must contain exactly ' . ($width * $height) . " cells ({$width}x{$height}), got " . \count($grid));
         }
 
         $this->width = $width;
         $this->height = $height;
-        $this->grid = array_map(function (array $cellData): Cell {
-            // Shape guards for every key Cell::__serialize emits; a
-            // nested style/link must be null or a full payload array.
-            $rune = self::requireKey($cellData, 'rune', 'Buffer cell');
-            $style = self::requireKey($cellData, 'style', 'Buffer cell');
-            $link = self::requireKey($cellData, 'link', 'Buffer cell');
-            $cellWidth = (int) self::requireKey($cellData, 'width', 'Buffer cell');
-            if ($style !== null && !is_array($style)) {
-                throw new \InvalidArgumentException('Buffer cell style payload must be an array or null');
-            }
-            if ($link !== null && !is_array($link)) {
-                throw new \InvalidArgumentException('Buffer cell link payload must be an array or null');
-            }
-            // The span law and width bounds re-run inside new Cell() — the
-            // constructor is the single source, not re-derived here.
-
-            return new Cell(
-                $rune,
-                $style !== null ? new Style(
-                    self::requireKey($style, 'fg', 'Style'),
-                    self::requireKey($style, 'bg', 'Style'),
-                    self::requireKey($style, 'attrs', 'Style'),
-                    $style['fgSlot'] ?? null,
-                    $style['bgSlot'] ?? null,
-                    $style['ul'] ?? null,
-                    $style['ulSlot'] ?? null,
-                ) : null,
-                $link !== null ? new Hyperlink(
-                    self::requireKey($link, 'url', 'Hyperlink'),
-                    self::requireKey($link, 'id', 'Hyperlink'),
-                ) : null,
-                $cellWidth,
-            );
-        }, $data['grid']);
-    }
-
-    /**
-     * Shape guard shared by the family's __unserialize hooks: keys the
-     * matching `__serialize` emits are required; a miss is a named
-     * refusal, not a warning or a TypeError deep in the grid walk.
-     *
-     * @param array<array-key, mixed> $data
-     *
-     * @throws \InvalidArgumentException naming the payload and the key
-     */
-    private static function requireKey(array $data, string $key, string $payload): mixed
-    {
-        if (!array_key_exists($key, $data)) {
-            throw new \InvalidArgumentException("{$payload} payload missing key '{$key}'");
-        }
-
-        return $data[$key];
+        $this->grid = array_map(
+            fn (mixed $entry): Cell => self::inflate(Cell::class, self::requireArrayValue($entry, 'Buffer cell payload')),
+            $grid,
+        );
     }
 
     /**

@@ -2311,10 +2311,13 @@ final class BufferTest extends TestCase
             try {
                 $fresh->__unserialize(['width' => 1, 'height' => 1, 'grid' => [$cellData]]);
             } catch (\InvalidArgumentException $e) {
-                $threw = $e->getMessage() === "Buffer cell payload missing key '{$missing}'";
+                // STEP-111: the grid walk inflates each entry through
+                // Cell's OWN hook, so the refusal carries Cell's name —
+                // the shape law has one home, not a Buffer-spelled copy.
+                $threw = $e->getMessage() === "Cell payload missing key '{$missing}'";
                 $this->assertTrue($threw, 'unexpected message: ' . $e->getMessage());
             }
-            $this->assertTrue($threw, "missing '{$missing}' must raise the named Buffer-cell refusal");
+            $this->assertTrue($threw, "missing '{$missing}' must raise the named Cell refusal through the Buffer walk");
         }
     }
 
@@ -2327,13 +2330,15 @@ final class BufferTest extends TestCase
                 ['rune' => 'a', 'style' => 'x', 'link' => null, 'width' => 1],
             ]]);
         } catch (\InvalidArgumentException $e) {
-            $threw = $e->getMessage() === 'Buffer cell style payload must be an array or null';
+            // The style gate is Cell's requireArray (allowNull): named by
+            // the payload that owns the key, reached through Buffer's walk.
+            $threw = $e->getMessage() === "Cell key 'style' must be an array or null, got string";
         }
         $this->assertTrue($threw, 'string style payload must raise the named refusal');
 
         $cell = (new \ReflectionClass(Cell::class))->newInstanceWithoutConstructor();
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Cell link payload must be an array or null');
+        $this->expectExceptionMessage("Cell key 'link' must be an array or null, got int");
         $cell->__unserialize(['rune' => 'a', 'style' => null, 'link' => 7, 'width' => 1]);
     }
 }
