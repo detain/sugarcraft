@@ -872,6 +872,120 @@ final class VariablesPageTest extends TestCase
         $this->assertFalse($this->getPrivateField($afterTab, 'categoryFocused')); // a pane change releases the ring
     }
 
+    // ─── STEP-12: egress neutralization of server-controlled text ──────────
+
+    public function testEditDialogHeadCannotSmuggleAnsiFromServerNameAndValue(): void
+    {
+        $this->db->setQueryResult([
+            ['Variable_name' => "\x1b[31mPWN", 'Value' => "\x1b[32mOK"],
+        ]);
+
+        $page = new VariablesPage(
+            $this->context,
+            editDialogPhase: 'input',
+            editVarName: "\x1b[31mPWN",
+        );
+        $frame = $page->view();
+
+        // The chrome's own SGR codes are truecolor; a bare 31m/32m sequence in
+        // the frame could only have arrived via the raw name/current embeds.
+        $this->assertStringNotContainsString("\x1b[31mPWN", $frame);
+        $this->assertStringNotContainsString("\x1b[32mOK", $frame);
+        $this->assertStringContainsString("\u{00B7}[31mPWN", $frame);
+    }
+
+    public function testConfirmFallbackPreviewCannotSmuggleAnsiFromName(): void
+    {
+        $this->db->setQueryResult([
+            ['Variable_name' => 'Uptime', 'Value' => '3600'],
+        ]);
+
+        // No editor wired: the "SET <mode> `name` = ?" fallback embeds the name
+        // directly — it must be neutralized the same way.
+        $page = new VariablesPage(
+            $this->context,
+            editDialogPhase: 'confirm',
+            editVarName: "\x1b[31mPWN",
+        );
+        $frame = $page->view();
+
+        $this->assertStringNotContainsString("\x1b[31mPWN", $frame);
+        $this->assertStringContainsString("\u{00B7}[31mPWN", $frame);
+    }
+
+    public function testDialogErrorArmCannotSmuggleAnsiFromDriverMessage(): void
+    {
+        $this->db->setQueryResult([
+            ['Variable_name' => 'Uptime', 'Value' => '3600'],
+        ]);
+
+        $page = new VariablesPage(
+            $this->context,
+            editDialogPhase: 'confirm',
+            editVarName: 'max_connections',
+            editErrorMessage: "Access denied \x1b[31mEX",
+        );
+        $frame = $page->view();
+
+        $this->assertStringNotContainsString("\x1b[31mEX", $frame);
+        $this->assertStringContainsString("Access denied \u{00B7}[31mEX", $frame);
+    }
+
+    public function testEditPreviewNeutralizesControlBytesBeforeQuoting(): void
+    {
+        $editor = VariableEditor::new($this->context);
+
+        $preview = $editor->editPreview("\x1b[31mPWN", "v\x1bal", 'global');
+
+        // Identifier::quote wraps in backticks but does not neutralize control
+        // bytes; editPreview is display-only, so both legs are sanitized first.
+        $this->assertSame(0, \preg_match('/\x1b/', $preview));
+        $this->assertStringContainsString('SET GLOBAL `', $preview);
+        $this->assertStringContainsString("\u{00B7}[31mPWN", $preview);
+    }
+
+    public function testGridTruncationNeverSplitsMultibyteClusters(): void
+    {
+        $value = \str_repeat('a', 19) . 'é' . \str_repeat('b', 5); // 25 cells, 26 bytes
+        $this->db->setQueryResult([
+            ['Variable_name' => 'mb_test', 'Value' => $value],
+        ]);
+
+        $frame = (new VariablesPage($this->context))->view();
+
+        // The old raw substr(0, 20) landed mid-é; sanitize then rendered the
+        // orphan lead byte as U+FFFD garbage. The new path sanitizes first and
+        // cuts on display cells, so é survives whole.
+        $this->assertStringNotContainsString("\u{FFFD}", $frame);
+        $this->assertStringContainsString(\str_repeat('a', 19) . 'é', $frame);
+    }
+
+    public function testGridTruncationMeasuresDisplayCellsNotRawBytes(): void
+    {
+        $value = \str_repeat('漢', 11); // 33 bytes but only 22 cells — fits the budget
+        $this->db->setQueryResult([
+            ['Variable_name' => 'cjk_test', 'Value' => $value],
+        ]);
+
+        $frame = (new VariablesPage($this->context))->view();
+
+        $this->assertStringNotContainsString("\u{FFFD}", $frame);
+        $this->assertStringContainsString(\str_repeat('漢', 11), $frame);
+    }
+
+    public function testGridNameLegIsCellBudgetedLikeTheValueLeg(): void
+    {
+        $this->db->setQueryResult([
+            ['Variable_name' => \str_repeat('n', 40), 'Value' => 'x'],
+        ]);
+
+        $frame = (new VariablesPage($this->context))->view();
+
+        // The name leg used to pass 40 raw characters into the 30-wide column.
+        $this->assertStringNotContainsString(\str_repeat('n', 24), $frame);
+        $this->assertStringContainsString(\str_repeat('n', 20) . '...', $frame);
+    }
+
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
     /**

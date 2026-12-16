@@ -10,6 +10,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Forms\ItemList\ItemList;
 use SugarCraft\Forms\ItemList\StringItem;
 use SugarCraft\Forms\TextInput\TextInput;
@@ -53,6 +54,9 @@ final class VariablesPage extends PageBase implements RowNavigable
     // Edit dialog phase constants
     private const DLG_INPUT  = 'input';
     private const DLG_CONFIRM = 'confirm';
+
+    /** Cell budget for the name/value grid legs (SQL-O12): 23 display cells. */
+    private const GRID_CELL_BUDGET = 23;
 
     // Persist mode constants for SET statement variants
     private const MODE_GLOBAL = 'global';
@@ -1048,15 +1052,25 @@ final class VariablesPage extends PageBase implements RowNavigable
         foreach ($window as $varName) {
             $value = $this->variables[$varName] ?? '';
 
-            // Truncate long values for display
-            if (\strlen($value) > 23) {
-                $value = \substr($value, 0, 20) . '...';
-            }
+            // SQL-O12 (candy-sql-012, STEP-12): measure and cut on DISPLAY
+            // CELLS of sanitized text, not raw bytes. The old leg counted
+            // strlen/substr(23) on unsanitized server text, so a multibyte
+            // or ESC-bearing value could be sliced mid-cluster — the orphan
+            // fragment then defeats sanitize's byte-recognition (a lone
+            // "[31m" tail paints as garbage) and raw bytes under-count the
+            // ↵/· expansions and wide glyphs against the 25-wide column.
+            // Sanitize first, let Width::truncateEllipsis walk whole
+            // grapheme clusters, and keep the codified cut→sanitize order
+            // (adminpages-006) literally true at the seat — the trailing
+            // sanitize is idempotent on the clean text the cut returns.
+            // The name leg gets the same budget it never had.
+            $name = Width::truncateEllipsis(CellValue::sanitize($varName), self::GRID_CELL_BUDGET);
+            $value = Width::truncateEllipsis(CellValue::sanitize($value), self::GRID_CELL_BUDGET);
 
             // Names and values both come from SHOW VARIABLES (server text) —
             // sanitize the display copy; $varName stays the raw lookup key.
             $rows[] = Row::new(RowData::from([
-                'name' => CellValue::sanitize($varName),
+                'name' => CellValue::sanitize($name),
                 'value' => CellValue::sanitize($value),
                 'editable' => $this->isDynamic($varName) ? 'rw' : '',
             ]));
@@ -1119,7 +1133,15 @@ final class VariablesPage extends PageBase implements RowNavigable
         };
 
         if ($phase === self::DLG_INPUT) {
-            $prompt = '  ' . Lang::t('vars.edit_head', ['mode' => $modeLabel, 'name' => $varName, 'current' => $currentValue]) . "\n";
+            // SQL-O12 (candy-sql-012, STEP-12): name and current value are
+            // SHOW VARIABLES text — sanitize both embeds before they ride
+            // the header line, or a control byte smuggles terminal writes
+            // through Lang::t's placeholder substitution.
+            $prompt = '  ' . Lang::t('vars.edit_head', [
+                'mode' => $modeLabel,
+                'name' => CellValue::sanitize($varName),
+                'current' => CellValue::sanitize($currentValue),
+            ]) . "\n";
             // D-M28: the raw scope tokens meant nothing on screen — spell the
             // semantics out, the one place an explainer is load-bearing.
             $prompt .= '  ' . Lang::t('vars.scope_explain') . "\n";
@@ -1131,17 +1153,23 @@ final class VariablesPage extends PageBase implements RowNavigable
             $lines = [];
             $lines[] = '';
 
-            // Generate the correct SQL preview using the editor's preview method
+            // Generate the correct SQL preview using the editor's preview
+            // method. SQL-O12: the no-preview fallback embeds the name in
+            // backticks too — neutralize it on the same leg the editor's
+            // own preview sanitizes (editPreview, VariableEditor).
             $preview = $this->editor !== null
                 ? $this->editor->editPreview($varName, $newValue, $persistMode)
-                : "SET {$modeLabel} `{$varName}` = ?";
+                : "SET {$modeLabel} `" . CellValue::sanitize($varName) . "` = ?";
 
             $lines[] = Style::new()->foreground(Color::hex('#22d3ee'))->render("  {$preview}");
             $lines[] = '  ' . Style::new()->foreground(Color::hex('#4ade80'))->render("[Enter] execute   [Esc] cancel");
 
             if ($errorMsg !== null) {
+                // SQL-O12: editErrorMessage carries VariableEditor::lastError()
+                // verbatim — server/driver text. Neutralize at egress like
+                // ReportsPage::renderErrorScreen does for its errorMessage.
                 $lines[] = '';
-                $lines[] = Style::new()->foreground(Color::hex('#f87171'))->render("  {$errorMsg}");
+                $lines[] = Style::new()->foreground(Color::hex('#f87171'))->render('  ' . CellValue::sanitize($errorMsg));
             }
 
             return \implode("\n", $lines);

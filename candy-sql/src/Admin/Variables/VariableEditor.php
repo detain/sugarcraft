@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Sql\Admin\Variables;
 
 use SugarCraft\Sql\Admin\ServerContextInterface;
+use SugarCraft\Sql\CellValue;
 use SugarCraft\Sql\Db\DatabaseInterface;
 use SugarCraft\Sql\Db\Flavor;
 use SugarCraft\Sql\Db\Identifier;
@@ -250,6 +251,16 @@ final class VariableEditor
      */
     public function editPreview(string $variableName, string $newValue, string $mode = 'global'): string
     {
+        // SQL-O12 (candy-sql-012, STEP-12): the preview string is the only
+        // leg of this method that reaches a terminal, and Identifier::quote
+        // / quoteLiteral WRAP without NEUTRALIZING control bytes — a server-
+        // sourced name or value carrying an ESC sequence would paint through
+        // the backticks. Sanitize both embeds first. The SET legs that
+        // actually execute (edit/persist/persistOnly) are deliberately
+        // untouched: this is egress neutralization, not SQL construction.
+        $variableName = CellValue::sanitize($variableName);
+        $newValue = CellValue::sanitize($newValue);
+
         $escapedName = Identifier::quote(Flavor::MySQL, $variableName);
         $keyword = match ($mode) {
             'persist' => 'SET PERSIST',
