@@ -28,22 +28,28 @@ use function React\Promise\resolve;
  *    the driver shadows the working /usr/lib/wsl/lib one), and on each
  *    candidate the extended query first, then the base query (an older
  *    driver rejects an unknown field with exit 2 — that must not read as
- *    "no GPU"). Only when every candidate × query fails without a timeout
- *    is the GPU memoized absent — a GPU-less host never spawns again;
+ *    "no GPU"). Only when every candidate × query fails as a plain
+ *    absence — no timeout, no output-cap overrun — is the GPU memoized
+ *    absent: a binary that spewed megabytes exists and reached the
+ *    driver, so its account alone can never silence the host;
  *  - a timeout ends the sweep at once: a binary that hangs reached a driver
  *    and the driver hung, and every other candidate talks to that same
  *    driver, so trying them would cost N × (TIMEOUT + REAP_WAIT) per sample
  *    and leave up to N stuck children. The sweep is retried from the top
- *    after the backoff below;
+ *    after the backoff below. A cap overrun does NOT end it: that child was
+ *    killed and reaped at the cap, and a spewing binary (btop #1869's WSL2
+ *    shadowing story) must not hide a candidate that would answer;
  *  - the first working (binary, query) pair is pinned — until it fails
- *    PIN_MAX_FAILURES times in a row without a timeout (the binary was
- *    removed or replaced by a driver upgrade, which a timeout never
- *    indicates: a hang means the binary reached the driver). Then the pin
+ *    PIN_MAX_FAILURES times in a row with neither a timeout nor a cap
+ *    overrun (the binary was removed or replaced by a driver upgrade,
+ *    which neither transient arm indicates: both mean the binary reached
+ *    the driver). Then the pin
  *    is dropped and, at the next due query (the backoff still applies),
  *    the full candidate × query sweep runs again — over a freshly
  *    discovered candidate list when new() discovered it. A host that ever
  *    answered still never goes absent: a failed re-sweep only backs off;
- *  - a timeout is always transient, and so is any failure once a query has
+ *  - a timeout is always transient, and so is a cap overrun and any failure
+ *    once a query has
  *    succeeded (a driver reload or GPU reset on a host that HAS a GPU): it
  *    yields an empty snapshot and the next query is pushed back
  *    exponentially (interval × 2^n, capped at 2^5), so a wedged driver costs
@@ -67,7 +73,8 @@ use function React\Promise\resolve;
  * query but hangs on the apps one would otherwise block every interval. It
  * keeps its own consecutive-timeout counter — each timeout pushes it back
  * interval × 2^n, and after APPS_MAX_TIMEOUTS in a row it is switched off for
- * APPS_RETRY_AFTER seconds before one more try — and never touches the
+ * APPS_RETRY_AFTER seconds before one more try — a cap overrun only costs the
+ * current round and never builds that counter, and never touches the
  * device schedule. Once opted in, a third spawn, `nvidia-smi pmon -c 1 -s
  * um` (~0.25 s on skynet2's 4 GPUs), adds per-process utilization (btop
  * #1552's nvmlDeviceGetProcessUtilization, without NVML) and the graphics
@@ -341,7 +348,10 @@ final class Gpu implements Backend
                     return $this->succeed($now, $binary, $query, $devices, $run);
                 }
                 [$empty, $next] = $this->backoff($now);
-                if ($outcome === GpuOutcome::Timeout) {
+                // Neither transient arm costs the pin: a hang means the
+                // driver was reached, and so does a spew capped mid-write —
+                // the binary is there either way.
+                if ($outcome === GpuOutcome::Timeout || $outcome === GpuOutcome::TooLarge) {
                     return [$empty, $next->with(pinFailures: 0)];
                 }
                 if ($this->pinFailures + 1 >= self::PIN_MAX_FAILURES) {
@@ -359,13 +369,15 @@ final class Gpu implements Backend
      * Candidate × query pair `$at` onwards, in order, until one answers.
      *
      * @param \Closure(list<string>): PromiseInterface $run
+     * @param bool $runaway sticky for this round: a candidate answered the
+     *   spawn but capped out, so this sweep's failures must not memoize absent.
      * @return PromiseInterface<array{0: GpuSnapshot, 1: self}>
      */
-    private function sweep(float $now, \Closure $run, int $at): PromiseInterface
+    private function sweep(float $now, \Closure $run, int $at, bool $runaway = false): PromiseInterface
     {
         $perBinary = \count($this->queries);
         if ($at >= \count($this->candidates) * $perBinary) {
-            if (!$this->everSucceeded) {
+            if (!$this->everSucceeded && !$runaway) {
                 $empty = new GpuSnapshot([]);
 
                 return resolve([$empty, $this->with(absent: true, timeouts: 0, last: $empty)]);
@@ -376,19 +388,28 @@ final class Gpu implements Backend
         $binary = $this->candidates[intdiv($at, $perBinary)];
         $query = $this->queries[$at % $perBinary];
 
-        return $run(self::argv($binary, $query))->then(function (array $result) use ($now, $run, $at, $binary, $query): PromiseInterface|array {
+        return $run(self::argv($binary, $query))->then(function (array $result) use ($now, $run, $at, $binary, $query, $runaway): PromiseInterface|array {
             [$outcome, $output] = $result;
             if ($outcome === GpuOutcome::Timeout) {
                 // A driver was reached and hung; every other candidate
                 // and query would hang on it too. Stop here and back off.
                 return $this->backoff($now);
             }
+            if ($outcome === GpuOutcome::TooLarge) {
+                // A runaway output is a misbehaving driver call, not
+                // "no nvidia-smi" — and unlike a hang the child was killed
+                // AND reaped at the cap, so no stuck-child penalty. A spewing
+                // binary must not shadow a candidate that would answer
+                // (btop #1869's WSL2 story): continue the sweep, but this
+                // round can never memoize the fleet absent.
+                return $this->sweep($now, $run, $at + 1, true);
+            }
             $devices = $outcome === GpuOutcome::Ok ? self::parse($output, $query) : [];
             if ($devices !== []) {
                 return $this->succeed($now, $binary, $query, $devices, $run);
             }
 
-            return $this->sweep($now, $run, $at + 1);
+            return $this->sweep($now, $run, $at + 1, $runaway);
         });
     }
 
@@ -528,6 +549,14 @@ final class Gpu implements Backend
                 '--format=csv,noheader,nounits',
             ])->then(function (array $result) use ($now, $byUuid): array {
                 [$outcome, $output] = $result;
+                if ($outcome === GpuOutcome::TooLarge) {
+                    // A capped spew is transient: the binary exists and
+                    // reached the driver, it just misbehaved. Retry on the
+                    // next interval without building the hang-backoff and
+                    // without switching the query off; skip pmon this round
+                    // (the binary is untrustworthy this tick).
+                    return [false, null, [0, $now]];
+                }
                 if ($outcome === GpuOutcome::Timeout) {
                     $n = min($this->appsTimeouts + 1, self::APPS_MAX_TIMEOUTS);
                     $wait = $n >= self::APPS_MAX_TIMEOUTS ? self::APPS_RETRY_AFTER : $this->interval * (2 ** $n);
@@ -547,6 +576,11 @@ final class Gpu implements Backend
             return $run([$binary, ...self::PMON_ARGS])->then(function (array $result) use ($now, $processes, $apps, $uuidByIndex): array {
                 [$outcome, $output] = $result;
                 $rows = $outcome === GpuOutcome::Ok ? self::parsePmon($output) : null;
+                if ($outcome === GpuOutcome::TooLarge) {
+                    // Same law as the apps arm: a capped pmon is retried on
+                    // the next interval and never counts toward unsupported.
+                    return [$processes, $apps, [0, $now, $this->pmonFailures]];
+                }
                 if ($outcome === GpuOutcome::Timeout) {
                     $n = min($this->pmonTimeouts + 1, self::PMON_MAX_TIMEOUTS);
                     $wait = $n >= self::PMON_MAX_TIMEOUTS ? self::APPS_RETRY_AFTER : $this->interval * (2 ** $n);

@@ -17,8 +17,8 @@ use SugarCraft\Top\Collect\GpuOutcome;
  * The nvidia-smi child, driven for real against shell scripts: the
  * blocking form and the loop-driven form must agree on every outcome,
  * the loop form must keep the loop turning while the child runs, and no
- * child may be left running or unreaped (killed on timeout, killed by the
- * exit hook).
+ * child may be left running or unreaped (killed on timeout, killed at the
+ * output cap, killed by the exit hook).
  */
 final class SmiProcessTest extends TestCase
 {
@@ -113,6 +113,14 @@ final class SmiProcessTest extends TestCase
         $this->assertSame(0, SmiProcess::liveCount(), 'SIGKILLed and reaped');
     }
 
+    public function testRunReportsACapOverrunAsItsOwnVerdict(): void
+    {
+        $result = SmiProcess::run([$this->script('head -c 5000 /dev/zero | tr "\\0" x')], maxBytes: 1024);
+
+        $this->assertSame([GpuOutcome::TooLarge, ''], $result, 'a runaway output answers TooLarge, not the hang vocabulary (STEP-10)');
+        $this->assertSame(0, SmiProcess::liveCount(), 'killed and reaped at the cap');
+    }
+
     /** @param \Closure(): LoopInterface $make */
     #[DataProvider('loops')]
     public function testLaunchResolvesWithTheOutputWithoutBlocking(\Closure $make): void
@@ -169,6 +177,20 @@ final class SmiProcessTest extends TestCase
         $loop->addTimer(0.5, static fn () => $loop->stop());
         $loop->run();
         $this->assertSame(0, SmiProcess::liveCount(), 'the killed child was reaped');
+    }
+
+    /** @param \Closure(): LoopInterface $make */
+    #[DataProvider('loops')]
+    public function testLaunchReportsACapOverrunAsItsOwnVerdict(\Closure $make): void
+    {
+        $loop = $make();
+        [$result] = self::await($loop, SmiProcess::launch([$this->script('head -c 5000 /dev/zero | tr "\\0" x')], $loop, maxBytes: 1024));
+
+        $this->assertSame([GpuOutcome::TooLarge, ''], $result, 'the loop form agrees with the blocking one (STEP-10)');
+        // The reap poll runs on the loop: let it finish.
+        $loop->addTimer(0.5, static fn () => $loop->stop());
+        $loop->run();
+        $this->assertSame(0, SmiProcess::liveCount(), 'the capped child was reaped');
     }
 
     public function testShutdownKillsAndReapsEveryLiveChild(): void

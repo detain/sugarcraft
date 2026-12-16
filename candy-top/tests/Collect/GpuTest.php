@@ -546,6 +546,111 @@ final class GpuTest extends TestCase
         $this->assertSame(['/a/nvidia-smi', '/a/nvidia-smi', '/b/nvidia-smi'], array_column($this->argvs, 0));
     }
 
+    /**
+     * STEP-10: a capped spew is its own verdict — same transient device
+     * schedule as a hang (exponential backoff, never memoized absent), but
+     * the two failure kinds stay distinguishable downstream.
+     */
+    public function testCapOverrunIsTransientWithExponentialBackoff(): void
+    {
+        $this->script = [[GpuOutcome::TooLarge, ''], [GpuOutcome::TooLarge, '']];
+        [$snap, $gpu] = $this->gpu()->sample();
+        $this->assertFalse($snap->available());
+        $this->assertFalse($gpu->absent(), 'a cap overrun is never memoized as absent');
+
+        // First backoff: 5 × 2¹ = 10 s.
+        $this->now += 9.0;
+        $gpu->sample();
+        $this->assertSame(1, $this->calls);
+        $this->now += 1.0;
+        [, $gpu] = $gpu->sample();
+        $this->assertSame(2, $this->calls);
+
+        // Second backoff: 5 × 2² = 20 s; then the GPU answers again.
+        $this->now += 19.0;
+        $gpu->sample();
+        $this->assertSame(2, $this->calls);
+        $this->now += 1.0;
+        [$snap, $gpu] = $gpu->sample();
+        $this->assertTrue($snap->available());
+    }
+
+    public function testPinnedCapOverrunsResetTheUnpinCount(): void
+    {
+        $this->script = [
+            [GpuOutcome::Ok, self::CSV],
+            [GpuOutcome::Absent, ''], [GpuOutcome::Absent, ''], [GpuOutcome::TooLarge, ''],
+            [GpuOutcome::Absent, ''], [GpuOutcome::Absent, ''], [GpuOutcome::Ok, self::CSV],
+            [GpuOutcome::Absent, ''], [GpuOutcome::Absent, ''],
+        ];
+        [, $gpu] = $this->gpu()->sample();
+        for ($i = 0; $i < 8; $i++) {
+            $this->now += 1000.0; // past any backoff
+            [, $gpu] = $gpu->sample();
+            $this->assertSame('nvidia-smi', $gpu->binary(), "step {$i}: never three permanent failures in a row");
+        }
+        $this->assertSame(9, $this->calls);
+    }
+
+    /**
+     * A capped candidate must not abort the sweep the way a hang does: the
+     * child was killed and reaped at the cap, and btop #1869's WSL2 story
+     * is exactly a shadowing binary that spews while a working candidate
+     * waits further down the list.
+     */
+    public function testCapOverrunContinuesTheSweepToTheNextCandidate(): void
+    {
+        $runner = function (array $argv): array {
+            $this->argvs[] = $argv;
+
+            return match ($argv[0]) {
+                '/a/nvidia-smi' => [GpuOutcome::TooLarge, ''],
+                default => [GpuOutcome::Ok, self::CSV],
+            };
+        };
+        [$snap, $gpu] = Gpu::new($runner, fn (): float => $this->now, candidates: ['/a/nvidia-smi', '/b/nvidia-smi'], queries: [Gpu::QUERY])->sample();
+
+        $this->assertTrue($snap->available(), 'the second candidate answered');
+        $this->assertSame('/b/nvidia-smi', $gpu->binary());
+        $this->assertSame(['/a/nvidia-smi', '/b/nvidia-smi'], array_column($this->argvs, 0));
+    }
+
+    public function testCapOverrunsNeverMemoizeTheFleetAbsent(): void
+    {
+        $runner = function (array $argv): array {
+            $this->calls++;
+
+            return [GpuOutcome::TooLarge, ''];
+        };
+        [, $gpu] = Gpu::new($runner, fn (): float => $this->now, candidates: ['/a/nvidia-smi', '/b/nvidia-smi'])->sample();
+        $this->assertFalse($gpu->absent(), 'a spewing binary exists and reached the driver — the fleet is not GPU-less');
+        $this->assertSame(4, $this->calls, 'the sweep ran out over both candidates × queries');
+
+        $this->now += 1000.0;
+        $gpu->sample();
+        $this->assertSame(8, $this->calls, 'still retrying every backoff window, never memoized');
+    }
+
+    /**
+     * The cap warning is sticky for the round: even if every remaining
+     * candidate after the spewer fails as a plain absence, a host whose
+     * nvidia-smi once printed megabytes clearly has an nvidia-smi.
+     */
+    public function testCapOverrunThenPlainAbsenceStillNeverMemoizesAbsent(): void
+    {
+        $runner = function (array $argv): array {
+            $this->argvs[] = $argv;
+
+            return $argv[0] === '/a/nvidia-smi'
+                ? [GpuOutcome::TooLarge, '']
+                : [GpuOutcome::Absent, ''];
+        };
+        [, $gpu] = Gpu::new($runner, fn (): float => $this->now, candidates: ['/a/nvidia-smi', '/b/nvidia-smi'], queries: [Gpu::QUERY])->sample();
+
+        $this->assertFalse($gpu->absent(), 'the spewer outranks the quiet candidates for this round');
+        $this->assertSame(['/a/nvidia-smi', '/b/nvidia-smi'], array_column($this->argvs, 0));
+    }
+
     public function testProcessesAreOptIn(): void
     {
         [$snap, $gpu] = Gpu::new($this->skynet2(), fn (): float => $this->now, candidates: ['nvidia-smi'])->sample();
@@ -962,6 +1067,68 @@ final class GpuTest extends TestCase
 
         $this->assertNull($snap->processes);
         $this->assertSame(['--query-gpu=' . implode(',', Gpu::QUERY_EXTENDED)], array_column($this->argvs, 1), 'one bounded wait per interval');
+    }
+
+    /**
+     * STEP-10: a capped compute-apps spew is not a hang — the device
+     * schedule is untouched, apps retries on the NEXT plain interval with
+     * no exponential stall and no disable-memo, and pmon is skipped that
+     * round (the binary just misbehaved).
+     */
+    public function testComputeAppsCapOverrunRetriesNextIntervalWithoutBackoff(): void
+    {
+        $appsCalls = 0;
+        $pmonCalls = 0;
+        $runner = function (array $argv) use (&$appsCalls, &$pmonCalls): array {
+            if (str_starts_with($argv[1], '--query-compute-apps=')) {
+                $appsCalls++;
+
+                return [GpuOutcome::TooLarge, ''];
+            }
+            if ($argv[1] === 'pmon') {
+                $pmonCalls++;
+            }
+
+            return $this->skynet2()($argv);
+        };
+        $gpu = Gpu::new($runner, fn (): float => $this->now, candidates: ['nvidia-smi'], processes: true);
+        [$snap, $gpu] = $gpu->sample();
+        $this->assertNull($snap->processes);
+        $this->assertSame(1, $appsCalls);
+        $this->assertSame(0, $pmonCalls, 'a capped apps query skips pmon that round');
+
+        $this->now += 5.0;
+        [, $gpu] = $gpu->sample();
+        $this->assertSame(2, $appsCalls, 'retried on the next plain interval — no hang-backoff built');
+        $this->now += 5.0;
+        $gpu->sample();
+        $this->assertSame(3, $appsCalls, 'and again: the cap never switches the query off');
+    }
+
+    public function testPmonCapOverrunRetriesNextIntervalAndStaysSupported(): void
+    {
+        $pmonCalls = 0;
+        $runner = function (array $argv) use (&$pmonCalls): array {
+            if ($argv[1] === 'pmon') {
+                $pmonCalls++;
+
+                return [GpuOutcome::TooLarge, ''];
+            }
+
+            return $this->skynet2()($argv);
+        };
+        $gpu = Gpu::new($runner, fn (): float => $this->now, candidates: ['nvidia-smi'], processes: true);
+        [$snap, $gpu] = $gpu->sample();
+        $this->assertCount(6, $snap->processes, 'compute-apps rows survive a capped pmon');
+        $this->assertSame(1, $pmonCalls);
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->now += 5.0;
+            [$snap, $gpu] = $gpu->sample();
+            $this->assertCount(6, $snap->processes ?? []);
+        }
+        $this->assertSame(11, $pmonCalls, 'a cap overrun is retried every interval, never exponentially backed off');
+        $this->assertTrue($gpu->pmonSupported(), 'a capped pmon never counts toward unsupported');
     }
 
     public function testWindowsDiscoveryProbesTheExeNameOnlyUnderTheSeam(): void
