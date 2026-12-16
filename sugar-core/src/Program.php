@@ -1586,12 +1586,6 @@ final class Program
     }
 
     /**
-     * Run an external command with the TTY released. Tears down
-     * terminal state, runs the child, restores state, then dispatches
-     * the result as `ExecMsg` (and optionally a model-shaped follow-up
-     * via the `$onComplete` callback).
-     */
-    /**
      * Resolve one entry of a {@see proc_open()} descriptor array.
      *
      * Preference order: the program's own handle, then the process-wide
@@ -1863,6 +1857,50 @@ final class Program
         return $out;
     }
 
+    /**
+     * Name an exec command for a failure message without reproducing it
+     * (sugar-core-038): program basename + argument count, length-capped.
+     * The full command line can carry inline credentials, and these
+     * messages travel into ExecMsg->error — logs, crash transcripts, the
+     * screen a model paints from it — so the raw line must never be
+     * interpolated.
+     *
+     * @param string|list<string> $command
+     */
+    private static function execFailureLabel(string|array $command): string
+    {
+        $argv = is_array($command)
+            ? $command
+            : (preg_split('/\s+/', trim($command), -1, PREG_SPLIT_NO_EMPTY) ?: []);
+        $program = basename(str_replace('\\', '/', (string) ($argv[0] ?? '')));
+        $args    = max(0, count($argv) - 1);
+        $label   = match (true) {
+            $program === '' => '<empty command>',
+            $args === 0     => $program,
+            default         => $program . ' (+' . $args . ' args)',
+        };
+        return strlen($label) > 80 ? substr($label, 0, 80) . '...' : $label;
+    }
+
+    /**
+     * Run an exec child with the terminal handed over (sugar-core-007,
+     * -010, -038).
+     *
+     * TRUST: an argv-list command never reaches a shell; a string command
+     * line is run by proc_open through `/bin/sh -c`. The named entry
+     * points record the provenance — {@see Cmd::execArgv()} is the arm for
+     * anything carrying a token from outside, {@see Cmd::execShell()} is
+     * for program-authored lines only.
+     *
+     * REDACTION: the proc_open_failed / exec_deadline_exceeded messages
+     * name the child via {@see execFailureLabel()} only, never the full
+     * line, so an inline credential cannot leak into logs or transcripts.
+     *
+     * ROUTING: the default ExecMsg dispatches unconditionally; a throwing
+     * user $onComplete is surfaced as an ExceptionMsg and handed to
+     * routeThrowable() (the TickRequest seat law in dispatch()) instead of
+     * swallowing the result the model is owed.
+     */
     private function runExec(ExecRequest $req): void
     {
         $this->teardownTerminal();
@@ -1918,8 +1956,11 @@ final class Program
                 // message as the bare \RuntimeException it replaces; the
                 // class extends \RuntimeException so existing catches at
                 // this site keep their meaning.
+                // sugar-core-038: the label names the child without
+                // reproducing its command line — an inline credential in
+                // $cmd must not ride this message into a log or transcript.
                 throw ProgramException::fromKey('program.proc_open_failed', [
-                    'cmd' => is_array($cmd) ? implode(' ', $cmd) : $cmd,
+                    'cmd' => self::execFailureLabel($cmd),
                 ]);
             }
             if ($req->captureOutput === true) {
@@ -1937,8 +1978,10 @@ final class Program
                     // froze the TUI with the input reader suspended.
                     $bytes = strlen($stdout) + strlen($stderr);
                     self::terminateAndReap($proc, 2.0);
+                    // sugar-core-038: redacted label, same law as the
+                    // proc_open_failed arm above.
                     throw new \RuntimeException(Lang::t('program.exec_deadline_exceeded', [
-                        'cmd'     => is_array($cmd) ? implode(' ', $cmd) : $cmd,
+                        'cmd'     => self::execFailureLabel($cmd),
                         'seconds' => self::EXEC_WAIT_DEADLINE_SECONDS,
                         'bytes'   => $bytes,
                     ]));
@@ -1956,12 +1999,25 @@ final class Program
         $this->lastImageRows = [];
         $this->markDirty();
 
-        $produced = $req->onComplete !== null
-            ? ($req->onComplete)($exit, $stdout, $stderr, $err)
-            : null;
+        // sugar-core-007: the default ExecMsg is what the model is OWED for
+        // every exec, so it dispatches before the optional user closure
+        // runs — a throwing $onComplete can no longer swallow the child's
+        // exit/output. The closure itself is a user-code seat: its throw is
+        // surfaced as an ExceptionMsg and routed through routeThrowable()
+        // (the AsyncCmd reject-path law), so withExceptionHandler() keeps
+        // its promise and the default handler still crashes loudly.
         $this->dispatch(new ExecMsg($exit, $err, $stdout, $stderr));
-        if ($produced !== null) {
-            $this->dispatch($produced);
+        if ($req->onComplete !== null) {
+            try {
+                $produced = ($req->onComplete)($exit, $stdout, $stderr, $err);
+            } catch (\Throwable $t) {
+                $this->dispatch(new ExceptionMsg($t));
+                $this->routeThrowable($t);
+                return;
+            }
+            if ($produced !== null) {
+                $this->dispatch($produced);
+            }
         }
     }
 

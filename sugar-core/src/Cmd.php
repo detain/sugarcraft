@@ -234,7 +234,46 @@ final class Cmd
         bool $captureOutput = false,
         ?\Closure $onComplete = null,
     ): \Closure {
-        return static fn (): Msg => new ExecRequest($command, $captureOutput, $onComplete);
+        // sugar-core-010: BC delegator — the union arm still decides
+        // shell-vs-argv, but the named factories below are the preferred
+        // doors because they record the provenance on the request.
+        return is_array($command)
+            ? self::execArgv($command, $captureOutput, $onComplete)
+            : self::execShell($command, $captureOutput, $onComplete);
+    }
+
+    /**
+     * Run an argv list with the TTY released — the shell-free arm of
+     * {@see exec()}. `proc_open()` receives the list directly, so no
+     * metacharacter in any argument is ever interpreted: this is the arm
+     * for anything carrying a token from outside (user input, paths,
+     * search terms). Mirrors the list half of `tea.ExecCommand`.
+     *
+     * @param list<string>        $argv
+     * @param ?\Closure(int, string, string, ?\Throwable): ?Msg $onComplete
+     */
+    public static function execArgv(
+        array $argv,
+        bool $captureOutput = false,
+        ?\Closure $onComplete = null,
+    ): \Closure {
+        return static fn (): Msg => new ExecRequest($argv, $captureOutput, $onComplete, ExecRequest::TRUST_ARGV);
+    }
+
+    /**
+     * Run a command LINE through the shell (`/bin/sh -c` on POSIX) — the
+     * string half of {@see exec()}, named so the trust decision is made
+     * at the call site. Only program-authored lines belong here: a shell
+     * line assembled from untrusted text is an injection by design.
+     *
+     * @param ?\Closure(int, string, string, ?\Throwable): ?Msg $onComplete
+     */
+    public static function execShell(
+        string $commandLine,
+        bool $captureOutput = false,
+        ?\Closure $onComplete = null,
+    ): \Closure {
+        return static fn (): Msg => new ExecRequest($commandLine, $captureOutput, $onComplete, ExecRequest::TRUST_SHELL);
     }
 
     /**

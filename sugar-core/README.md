@@ -801,7 +801,7 @@ maps common orchestration needs to the PHP combinators:
 | Print text above the program region | `Cmd::println($s)` / `Cmd::printf($fmt, ...)` |
 | Drop bytes onto the wire | `Cmd::raw($bytes)` |
 | Suspend on Ctrl+Z, resume on SIGCONT | `Cmd::suspend()` (returns to a `ResumeMsg`) |
-| Run an external program (`$EDITOR`) | `Cmd::exec($command, captureOutput: false, onComplete: fn (int $exit, string $out, string $err, ?\Throwable $error): ?Msg)` → `ExecMsg` (a string runs via the shell, an argv list does not — prefer the list when args carry user input) |
+| Run an external program (`$EDITOR`) | `Cmd::exec($command, captureOutput: false, onComplete: fn (int $exit, string $out, string $err, ?\Throwable $error): ?Msg)` → `ExecMsg` — or name the trust at the call site: `Cmd::execArgv($list, ...)` never touches a shell (use it whenever args carry user input), `Cmd::execShell($line, ...)` runs `$line` via `/bin/sh -c` and is for program-authored lines only. A throwing `onComplete` is routed to the exception handler and the default `ExecMsg` still dispatches; exec failure messages name the child by redacted label (program basename + arg count), never the full command line, so inline credentials cannot leak into logs. |
 | Offload to a worker subprocess | `WorkerCmd::run($pool, $task)` (`callable|string $task`) → `WorkerResultMsg` |
 | Replace the subscription set for this cycle | `new SubscribeCmd($subscriptions)` |
 
@@ -821,6 +821,12 @@ inherited write ends open), the child is terminated (SIGTERM, escalating to
 SIGKILL) and reaped inside a bounded window, and the resulting `ExecMsg`
 carries a `RuntimeException` with the localized
 `program.exec_deadline_exceeded` message — the TUI never freezes there.
+Both that message and `program.proc_open_failed` name the child through a
+redacted label (program basename + argument count, capped at 80 chars),
+never the full command line: exec failures land in `ExecMsg->error` and from
+there into logs and crash transcripts, where an inline credential (a
+`--password=...` token, say) must not be reproduced. Put secrets in the
+child's environment or a config file, not in its argv.
 On Windows, `stream_select()` cannot watch `proc_open()` pipes at all, so
 the capture polls both pipes through `Util\Proc\WindowsPipes` (reads sized
 by `fstat()`, which never block) until the child exits, interleaved and

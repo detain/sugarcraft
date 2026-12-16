@@ -29,6 +29,8 @@
 <tr><td><code>static println(string $text): \Closure</code></td><td>Print a line above the Program&#039;s region. Convenient for non- alt-screen &quot;inline&quot; programs that want to log progress without disturbing their rendered view. Mirrors <code>tea.Println</code>.</td></tr>
 <tr><td><code>static printf(string $fmt, mixed ...$args): \Closure</code></td><td><code>printf</code>-style companion to println() — formats <code>$fmt</code> with <code>$args</code> and prints the result above the program region. Mirrors <code>tea.Printf</code>.</td></tr>
 <tr><td><code>static exec(string|array $command, bool $captureOutput = false, ?\Closure $onComplete = null): \Closure</code></td><td>Run an external command with the TTY released, then resume the program. The runtime tears down raw mode + alt screen + cursor hide before launching the child, and restores them once it exits. The result is dispatched to the model as \SugarCraft\Core\Msg\ExecMsg.</td></tr>
+<tr><td><code>static execArgv(array $argv, bool $captureOutput = false, ?\Closure $onComplete = null): \Closure</code></td><td>Run an argv list with the TTY released — the shell-free arm of exec(). <code>proc_open()</code> receives the list directly, so no metacharacter in any argument is ever interpreted: this is the arm for anything carrying a token from outside (user input, paths, search terms). Mirrors the list half of <code>tea.ExecCommand</code>.</td></tr>
+<tr><td><code>static execShell(string $commandLine, bool $captureOutput = false, ?\Closure $onComplete = null): \Closure</code></td><td>Run a command LINE through the shell (<code>/bin/sh -c</code> on POSIX) — the string half of exec(), named so the trust decision is made at the call site. Only program-authored lines belong here: a shell line assembled from untrusted text is an injection by design.</td></tr>
 <tr><td><code>static requestCursorPosition(): \Closure</code></td><td>Ask the terminal where the cursor currently is. The reply will be parsed by the input reader and dispatched as a \SugarCraft\Core\Msg\CursorPositionMsg. Mirrors <code>tea.RequestCursorPosition</code>.</td></tr>
 <tr><td><code>static requestForegroundColor(): \Closure</code></td><td>Ask the terminal for its current default foreground colour. The reply (OSC 10) becomes a \SugarCraft\Core\Msg\ForegroundColorMsg.</td></tr>
 <tr><td><code>static requestBackgroundColor(): \Closure</code></td><td>Ask the terminal for its current default background colour. The reply (OSC 11) becomes a \SugarCraft\Core\Msg\BackgroundColorMsg. Pair with \SugarCraft\Core\Msg\BackgroundColorMsg::isDark() to pick a contrasting theme.</td></tr>
@@ -119,7 +121,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly string|array $command, public readonly bool $captureOutput = false, public readonly ?\Closure $onComplete = null)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly string|array $command, public readonly bool $captureOutput = false, public readonly ?\Closure $onComplete = null, ?string $trust = null)</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-imageplacement"><code>ImagePlacement</code> <small>final readonly class</small></h4>
