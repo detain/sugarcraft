@@ -27,11 +27,22 @@ use SugarCraft\Releases\PharVersion;
  *  4. the RENAMED, suffix-less archive boots through the Phar::mapPhar()
  *     door, whose alias the builder stamps — both sides pinned, and a
  *     faithful stub subprocess actually executes it (flappy-34).
+ *  5. the PACKAGED SET carries the `lang/` catalogue and a built archive
+ *     resolves translations from INSIDE itself (candy-flappy-STEP-03,
+ *     findings -001/-003/-004): `src/Lang.php` reads `__DIR__ . '/../lang'`,
+ *     so a lang-less phar silently emits dotted keys across every locale.
+ *     Both arms drive the REAL build script through a hermetic scratch
+ *     package (a verbatim copy of tools/build-phar.php at scratch/tools/),
+ *     so dropping 'lang' from INCLUDE_ROOTS reddens the --list-files pin
+ *     AND the boot-smoke pin — the suite never seals the linked vendor/.
  */
 final class PharBuildScriptTest extends TestCase
 {
     /** @var list<string> temp dirs holding synthetic stamped archives */
     private static array $stampDirs = [];
+
+    /** @var list<string> temp dirs holding the scratch packaging fixture */
+    private static array $scratchDirs = [];
 
     public static function tearDownAfterClass(): void
     {
@@ -42,6 +53,22 @@ final class PharBuildScriptTest extends TestCase
             @rmdir($dir);
         }
         self::$stampDirs = [];
+        foreach (self::$scratchDirs as $dir) {
+            self::deleteTree($dir);
+        }
+        self::$scratchDirs = [];
+    }
+
+    private static function deleteTree(string $dir): void
+    {
+        $entries = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($entries as $entry) {
+            $entry->isDir() ? @rmdir($entry->getPathname()) : @unlink($entry->getPathname());
+        }
+        @rmdir($dir);
     }
 
     public function testTheBinaryCarriesTheStubShapeAndThePharGuard(): void
@@ -171,17 +198,19 @@ final class PharBuildScriptTest extends TestCase
      * boot must not inherit the phpunit CWD, whose vendor/ would boot it
      * through the bare-leg no matter what the door does).
      *
-     * @param list<string> $argv
+     * @param list<string>      $argv
+     * @param array<string, string>|null $env replaced environment, when the boot pins a locale
      *
      * @return array{0: int, 1: string, 2: string} exit code, stdout, stderr
      */
-    private static function runCwd(string $cwd, array $argv): array
+    private static function runCwd(string $cwd, array $argv, ?array $env = null): array
     {
         $proc = proc_open(
             $argv,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             $cwd,
+            $env,
         );
         self::assertIsResource($proc);
         fclose($pipes[0]);
@@ -309,6 +338,251 @@ final class PharBuildScriptTest extends TestCase
             $builder,
             'the describe --match filter no longer agrees with the tag prefix'
         );
+    }
+
+    public function testThePackagedSetCarriesEveryLangCatalogueFile(): void
+    {
+        // STEP-03 (findings -001/-003/-004): src/Lang.php resolves its
+        // catalogue through `__DIR__ . '/../lang'`, so an archive without
+        // lang/ silently emits dotted keys across every locale — sugar-core's
+        // lookup chain (exact → base → en → raw key) never errors. The
+        // packaging arm drives the REAL build script (copied verbatim into a
+        // scratch package) in --list-files mode: dropping 'lang' from
+        // INCLUDE_ROOTS reddens this pin AND the boot arm below.
+        $builder = self::readBuilder();
+        self::assertStringContainsString(
+            "const INCLUDE_ROOTS = ['bin', 'src', 'vendor', 'lang'];",
+            $builder,
+            "INCLUDE_ROOTS must carry 'lang' — the catalogue is data the archive ships",
+        );
+
+        $scratch = self::scratchPackage();
+        if ($scratch === null) {
+            self::markTestSkipped('scratch package could not be assembled on this host');
+        }
+
+        [$exit, $out, $err] = self::runPhp([
+            '-d', 'phar.readonly=0', $scratch . '/tools/build-phar.php', '--vendor=monorepo', '--list-files',
+        ]);
+        self::assertSame(0, $exit, "--list-files must succeed against the scratch package: $err");
+
+        $packaged = array_values(array_filter(
+            explode("\n", trim($out)),
+            static fn (string $line): bool => str_starts_with($line, 'lang/'),
+        ));
+        sort($packaged);
+
+        $onDisk = array_map(
+            static fn (string $path): string => 'lang/' . basename($path),
+            glob(__DIR__ . '/../lang/*.php') ?: [],
+        );
+        sort($onDisk);
+
+        self::assertNotEmpty($onDisk, 'sanity: the checkout carries lang catalogues');
+        self::assertSame(
+            $onDisk,
+            $packaged,
+            'the archive must package every catalogue the checkout ships, and nothing else '
+            . '(the plan body counted 16; disk carries ' . count($onDisk) . ' — disk governs)',
+        );
+        self::assertContains('lang/en.php', $packaged);
+    }
+
+    public function testTheBuiltArchiveBootsResolvingTranslationsFromInsideItself(): void
+    {
+        // The functional arm: build the scratch package through the REAL
+        // script and drive the sealed archive. --help answers before the
+        // NoTty preflight, so the boot is pipe-safe, and LANG=de proves the
+        // bytes came from the archive's own lang/ — a lang-less phar would
+        // print the raw key 'flappy.bin.usage' instead (the silent failure
+        // this step exists to make impossible).
+        if (!extension_loaded('phar')) {
+            self::markTestSkipped('ext-phar unavailable');
+        }
+        $scratch = self::scratchPackage();
+        if ($scratch === null) {
+            self::markTestSkipped('scratch package could not be assembled on this host');
+        }
+
+        $archive = $scratch . '/dist/candy-flappy.phar';
+        [$exit, $out, $err] = self::runPhp([
+            '-d', 'phar.readonly=0', $scratch . '/tools/build-phar.php',
+            '--vendor=monorepo', '--out=' . $archive,
+        ]);
+        self::assertSame(0, $exit, "scratch build must succeed: $err$out");
+        self::assertFileExists($archive);
+
+        // Vendorless CWD: the archive's own vendor is then the only autoload
+        // door (the renamed-arm law above), so a filesystem leak cannot keep
+        // this green.
+        $boot = $scratch . '/boot';
+        self::assertTrue(is_dir($boot) || mkdir($boot, 0o700, true), 'boot dir must be creatable');
+
+        [$exit, $help, $helpErr] = self::runCwd($boot, [PHP_BINARY, $archive, '--help'], [
+            'PATH' => (string) getenv('PATH'),
+            'LANG' => 'de',
+        ]);
+        self::assertSame(0, $exit, "the built archive must boot --help, got: $helpErr");
+        self::assertStringContainsString('Schlagen', $help, 'the flap legend must render in German from inside the archive');
+        self::assertStringNotContainsString('bin.usage', $help, 'the raw-key symptom of a lang-less archive must not appear');
+        self::assertStringNotContainsString('r restart', $help, 'the English legend must not survive under de');
+
+        [$exit, $version] = self::runCwd($boot, [PHP_BINARY, $archive, '--version'], [
+            'PATH' => (string) getenv('PATH'),
+        ]);
+        self::assertSame(0, $exit, 'the built archive must answer --version');
+        self::assertStringContainsString('candy-flappy', $version);
+
+        // Class-identity evidence: the rendered-German bytes above already
+        // reddened under the no-lang mutation (the boot answered the raw key
+        // 'flappy.bin.usage' — see the STEP log), but the sharpest statement
+        // of the leak this arm exists to kill is ReflectionClass: the booted
+        // SugarCraft\Flappy\Lang MUST be defined inside the archive. The
+        // checkout's composer autoload classmaps that very class to the
+        // working tree, so an archive loader armed BEFORE composer's require
+        // loses the race (composer registers with $prepend=true) and the
+        // class resolves from disk — measured 2026-12-16, and the reason
+        // scratchPackage() requires composer FIRST and prepends after.
+        $reflect = $boot . '/reflect-lang.php';
+        self::assertNotFalse(file_put_contents(
+            $reflect,
+            "<?php\n"
+            . "require 'phar://' . \$argv[1] . '/vendor/autoload.php';\n"
+            . "echo (new ReflectionClass('SugarCraft\\\\Flappy\\\\Lang'))->getFileName();\n",
+        ), 'reflect probe must be writable');
+        [$exit, $langFile] = self::runCwd($boot, [PHP_BINARY, $reflect, $archive], [
+            'PATH' => (string) getenv('PATH'),
+        ]);
+        self::assertSame(0, $exit, "the reflect probe must run, got: $langFile");
+        self::assertStringStartsWith('phar://', $langFile, 'the booted Lang class must be defined INSIDE the archive, not by the checkout classmap');
+    }
+
+    /**
+     * Assemble a scratch package the REAL build script can run against:
+     * tools/build-phar.php and bin/candy-flappy copied verbatim from the
+     * checkout, src/ and lang/ copied wholesale, and a vendor/ whose stub
+     * autoload resolves SugarCraft\Flappy\ from INSIDE the archive while
+     * delegating every other namespace to the checkout's installed
+     * dependencies (the same technique the renamed-archive arm uses). The
+     * scratch is not a git repository, so the build runs under
+     * --vendor=monorepo — the integrity door is the one thing this fixture
+     * deliberately does not model; the symlink guard still stands, which is
+     * why every entry is a real copy, never a link. Returns the scratch
+     * root, or null when the host cannot assemble it.
+     */
+    private static function scratchPackage(): ?string
+    {
+        $package = realpath(__DIR__ . '/..');
+        if ($package === false) {
+            return null;
+        }
+        $root = sys_get_temp_dir() . '/flappy-scratch-phar-' . bin2hex(random_bytes(6));
+        if (!mkdir($root . '/tools', 0o700, true)) {
+            return null;
+        }
+        self::$scratchDirs[] = $root;
+
+        $copyFile = static function (string $from, string $to) use (&$copyFile): ?bool {
+            $bytes = @file_get_contents($from);
+            if ($bytes === false) {
+                return false;
+            }
+            if (!is_dir(dirname($to)) && !@mkdir(dirname($to), 0o700, true)) {
+                return false;
+            }
+
+            return file_put_contents($to, $bytes) !== false;
+        };
+
+        if ($copyFile($package . '/tools/build-phar.php', $root . '/tools/build-phar.php') !== true) {
+            return null;
+        }
+        if ($copyFile($package . '/bin/candy-flappy', $root . '/bin/candy-flappy') !== true) {
+            return null;
+        }
+        if (!self::copyTree($package . '/src', $root . '/src')) {
+            return null;
+        }
+        if (!self::copyTree($package . '/lang', $root . '/lang')) {
+            return null;
+        }
+        // The grammar gate reads the vendored PharVersion (and its Version
+        // sibling) at its packaged path before any build work.
+        foreach (['PharVersion.php', 'Version.php'] as $release) {
+            if ($copyFile(
+                $package . '/vendor/sugarcraft/sugar-releases/src/' . $release,
+                $root . '/vendor/sugarcraft/sugar-releases/src/' . $release,
+            ) !== true) {
+                return null;
+            }
+        }
+
+        $repoAutoload = realpath($package . '/vendor/autoload.php');
+        if ($repoAutoload === false) {
+            return null;
+        }
+        // The stub is the archive's vendor/autoload.php: SugarCraft\Flappy\
+        // resolves INSIDE the archive (that is the whole point of the pin —
+        // the catalogue read rides the same phar:// layout), and every other
+        // namespace delegates to the checkout's installed dependencies.
+        // ORDER IS LOAD-BEARING: the checkout's composer autoload classmaps
+        // SugarCraft\Flappy\* to the WORKING TREE, and composer's ClassLoader
+        // registers with $prepend=true (autoload_real.php) — measured on this
+        // host, an archive loader armed BEFORE the composer require loses the
+        // race and a lang-less archive kept rendering German from the
+        // checkout's lang/, keeping the boot arm falsely green under
+        // mutation. So composer is required FIRST, and the archive loader is
+        // PREPENDED after it (spl_autoload_register third arg true), which
+        // measurably wins: ReflectionClass::getFileName() then names a
+        // phar:// path. The bytes are assembled with concatenation, not a
+        // heredoc, so the single-quoted PHP literals below stay exactly as
+        // the generated file needs them.
+        $stub = '<?php' . "\n"
+            . 'require ' . var_export($repoAutoload, true) . ';' . "\n"
+            . 'spl_autoload_register(static function (string $class): void {' . "\n"
+            . "    if (!str_starts_with(\$class, 'SugarCraft\\\\Flappy\\\\')) {" . "\n"
+            . '        return;' . "\n"
+            . '    }' . "\n"
+            . "    \$path = __DIR__ . '/../src/' . str_replace('\\\\', '/', substr(\$class, strlen('SugarCraft\\\\Flappy\\\\'))) . '.php';" . "\n"
+            . '    if (is_file($path)) {' . "\n"
+            . '        require $path;' . "\n"
+            . '    }' . "\n"
+            . '}, true, true);' . "\n";
+        if (!is_dir($root . '/vendor') && !mkdir($root . '/vendor', 0o700, true)) {
+            return null;
+        }
+        if (file_put_contents($root . '/vendor/autoload.php', $stub) === false) {
+            return null;
+        }
+
+        return $root;
+    }
+
+    private static function copyTree(string $from, string $to): bool
+    {
+        // The root itself is not an item of the iterator below (SKIP_DOTS
+        // starts at the children), so it must exist before the first copy.
+        if (!is_dir($to) && !@mkdir($to, 0o700, true)) {
+            return false;
+        }
+        $items = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($from, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::SELF_FIRST,
+        );
+        foreach ($items as $item) {
+            $target = $to . '/' . $items->getSubPathname();
+            if ($item->isDir()) {
+                if (!is_dir($target) && !@mkdir($target, 0o700, true)) {
+                    return false;
+                }
+                continue;
+            }
+            if (!@copy($item->getPathname(), $target)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static function readVendoredPharVersion(): string

@@ -60,10 +60,19 @@ declare(strict_types=1);
  *
  * WHAT IS PACKAGED, and why the entry point is special
  * ====================================================
- * The archive root mirrors the package root (bin/, src/, vendor/, LICENSE) so the binary's
+ * The archive root mirrors the package root (bin/, src/, vendor/, lang/, LICENSE) so the binary's
  * autoload guard resolves inside the archive with no composer-mode change,
  * and so every `__DIR__`-relative DATA read keeps the layout it was written
- * against: neither the app nor sugar-core reads any packaged data through `__DIR__` for this tool (no `lang/` catalog; game state lives under the user's config dir), and `src/` carries no `glob()`, so nothing inside the archive is stream-wrapper-hostile.
+ * against: `src/Lang.php` resolves its catalogue through `__DIR__ . '/../lang'`
+ * (STEP-03, findings -001/-003/-004), so `lang/` MUST stay in INCLUDE_ROOTS —
+ * without it sugar-core's lookup chain (exact → base → en → raw key) silently
+ * emits dotted keys across all 17 shipped locales with zero error. The `..`
+ * segment in
+ * a `phar://` path resolves through the stream wrapper (measured on PHP 8.3.37:
+ * is_file() and require both answer for `phar://…/src/../lang/en.php`), so the
+ * archive keeps the exact layout `Lang::DIR` was written against. Game state
+ * lives under the user's config dir, never in the archive, and `src/` carries
+ * no `glob()`, so nothing inside the archive is stream-wrapper-hostile.
  *
  * The STUB is the source of bin/candy-flappy itself, byte-for-byte, with
  * `__HALT_COMPILER();` appended — not a generated `require
@@ -174,7 +183,7 @@ if (!is_file($package . '/vendor/autoload.php')) {
 }
 
 /** Roots packaged at the archive, verbatim. Everything else stays out. */
-const INCLUDE_ROOTS = ['bin', 'src', 'vendor'];
+const INCLUDE_ROOTS = ['bin', 'src', 'vendor', 'lang'];
 /** Loose files packaged at the archive root. */
 const INCLUDE_FILES = ['LICENSE'];
 /** Never shipped, at any depth. */
@@ -263,7 +272,10 @@ foreach (INCLUDE_FILES as $loose) {
 sort($files);
 if ($listOnly) {
     // Packaging-set inspection for PharBuildScriptTest: the exact walk the
-    // archive would contain, without touching git, vendor mode or the disk.
+    // archive would contain, without writing to the disk. The guards above
+    // still stand — git integrity is skipped only via --vendor=monorepo, and
+    // a LINKED vendor/ refuses at the symlink guard (the test builds against
+    // a hermetic copy of this script for exactly that reason).
     foreach ($files as $listed) {
         fwrite(STDOUT, ltrim(substr($listed, strlen($package)), '/') . "\n");
     }
