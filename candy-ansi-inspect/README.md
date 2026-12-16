@@ -248,6 +248,43 @@ zero. Run them from this library's root (after `composer install`):
   chunks that split escape sequences mid-byte, and the `finish()` tail flush
   that reports the dangling sequence.
 
+## Known limitations
+
+Two memory behaviors are disclosed here as of 2026-12-16. Neither changes
+what the tool reports; both bound how much of the input it holds while
+doing so.
+
+- **`--json` retains the whole input; there is no input ceiling.** The JSON
+  arm collects every segment of a source in memory and encodes one array
+  when the source ends — a partial array is not parseable, so there is no
+  live form to stream to (see `--json` under CLI). Peak memory therefore
+  grows with the size of the input: a multi-megabyte capture that line mode
+  reports inside a bounded chunk window can drive `--json` deep into the
+  gigabytes and have the process OOM-killed. For large captures, use line
+  mode with `--show-offsets` — that is the arm built for the
+  multi-megabyte-capture workflow — or split the capture before inspecting
+  it. The code fix (streaming the JSON per source, or a loud enforced
+  ceiling) is tracked in the remediation plan as candy-ansi-inspect-STEP-02;
+  until it lands, whole-input retention is the `--json` contract.
+- **Unterminated sequences are retained 1:1, and a completed flooded CSI
+  echoes 1:1.** Every byte fed while a sequence is still open accumulates
+  in the handler's byte window, and the window is cleared only when a
+  sequence dispatches, so a hostile or corrupt capture that opens a
+  sequence and never closes it grows the inspector's memory linearly with
+  the junk that follows. The parser caps the byte-fidelity contract lists
+  (32 parameter slots, values saturating at 65535, 64 KiB of string
+  payload) clamp the parsed fields, not this window. And a dispatched CSI
+  replays its window tail verbatim — the fidelity contract, not a bug — so
+  a completed-but-flooded sequence (`ESC [` plus megabytes of digits plus
+  `m`) arrives on stdout at full size: the inspector's own output
+  amplifies the volume of the capture it is inspecting. What the tool
+  bounds is what it parses; it does not yet bound what it retains
+  mid-sequence or what it replays at dispatch. The open fix is a retention
+  cap that re-anchors at the introducer with a disclosed truncation marker,
+  so the no-byte-lost law stays honest; no landed commit changes this
+  posture, so treat 1:1 retention and 1:1 replay as the contract for
+  untrusted captures.
+
 ## What it decodes
 
 - **SGR** — foreground / background / underline colour (16, 256, 24-bit
