@@ -209,8 +209,20 @@ echo Inspector::reportAsJson("\e[1;31mboom");  // pretty JSON:
 ```
 
 ```text
-{ "type": "sequence", "content": "\u001b[1;31m", "description": "ESC[1;31m  SGR bold, foreground red", "byteOffset": 0 },
-{ "type": "text",     "content": "boom",         "description": "boom",                               "byteOffset": 7 }
+[
+    {
+        "type": "sequence",
+        "content": "\u001b[1;31m",
+        "description": "ESC[1;31m  SGR bold, foreground red",
+        "byteOffset": 0
+    },
+    {
+        "type": "text",
+        "content": "boom",
+        "description": "boom",
+        "byteOffset": 7
+    }
+]
 ```
 
 For incremental sources — reading a log or a live pipe chunk by chunk —
