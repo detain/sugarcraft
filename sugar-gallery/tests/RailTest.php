@@ -427,6 +427,90 @@ final class RailTest extends TestCase
         $carrying->invoke($rail, ['scrollRow' => 1]);
     }
 
+    public function testCarryingCarriesAllFiveConstructorFieldsIncludingGeometry(): void
+    {
+        // sugar-gallery-021: the snapshot rides get_object_vars, so EVERY
+        // state field — including geometry, which the old hand-spelled list
+        // could silently drop on a sixth-field addition — survives a carry.
+        $rail = (new Rail('T', $this->cards(3), 1, 0))->withGeometry(40, 12, 3);
+        $carrying = new \ReflectionMethod(Rail::class, 'carrying');
+        $moved = $carrying->invoke($rail, ['cursor' => 2]);
+
+        self::assertSame('T', $moved->title, 'title survives a cursor-only carry');
+        self::assertSame($rail->cards, $moved->cards, 'cards survive a cursor-only carry');
+        self::assertSame(2, $moved->cursorIndex());
+        self::assertSame(0, $moved->scrollIndex(), 'scroll survives a cursor-only carry');
+        self::assertSame(
+            ['railWidth' => 40, 'cardWidth' => 12, 'spacing' => 3],
+            $moved->geometry,
+            'geometry survives a cursor-only carry',
+        );
+    }
+
+    public function testTheConstructorCarriesFiveStateFieldsIntoEveryMutation(): void
+    {
+        // sugar-gallery-021 field-count word-pin (PosterGrid discipline): the
+        // carry snapshot has exactly the constructor's fields as its source
+        // of truth. A sixth constructor field lands here first.
+        $ctor = new \ReflectionMethod(Rail::class, '__construct');
+
+        self::assertCount(
+            5,
+            $ctor->getParameters(),
+            'FIVE constructor fields — carrying() derives its snapshot from the properties themselves',
+        );
+    }
+
+    public function testPartialGeometryRefusesAtConstructionNotAtMoveTime(): void
+    {
+        // sugar-gallery-036 base-red: `['railWidth' => 80]` sailed through
+        // the constructor, then moveCursor() raw-read the missing keys —
+        // undefined-index warnings plus a TypeError from perRow().
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("geometry is missing the 'cardWidth' key");
+
+        new Rail('t', $this->cards(2), 0, 0, ['railWidth' => 80]);
+    }
+
+    public function testNonIntGeometryValueRefusesAtConstruction(): void
+    {
+        // sugar-gallery-036: the tuple is type-checked key-by-key at admission.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("geometry['cardWidth'] must be int, string given");
+
+        new Rail('t', $this->cards(2), 0, 0, ['railWidth' => 80, 'cardWidth' => 'wide', 'spacing' => 2]);
+    }
+
+    public function testNegativeGeometryValueRefusesAtConstruction(): void
+    {
+        // sugar-gallery-036: negatives never reach perRow()'s flooring.
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage("geometry['spacing'] must be non-negative, -1 given");
+
+        new Rail('t', $this->cards(2), 0, 0, ['railWidth' => 80, 'cardWidth' => 12, 'spacing' => -1]);
+    }
+
+    public function testMoveCursorSaturatesAtSentinelDeltasBeforeTheAddition(): void
+    {
+        // sugar-gallery-037, the PosterGrid::forward() saturation law on the
+        // rail side: sentinel deltas clamp at the bounds without ever letting
+        // the int sum overflow to float and TypeError a strict int carrier.
+        $rail = (new Rail('T', $this->cards(5)))->withGeometry(30, 10, 2);
+
+        $forward = $rail->moveCursor(PHP_INT_MAX);
+        self::assertSame(4, $forward->cursorIndex(), 'no float, no TypeError at the forward sentinel');
+
+        $back = $forward->moveCursor(-PHP_INT_MAX);
+        self::assertSame(0, $back->cursorIndex(), 'no float, no TypeError at the backward sentinel');
+        self::assertSame(0, $back->scrollIndex());
+
+        self::assertSame(
+            4,
+            $forward->moveCursor(PHP_INT_MAX)->cursorIndex(),
+            'saturation is an identity at the bound, not a re-clamp accident',
+        );
+    }
+
     public function testTheCounterOutlivesTheBulletUnderExtremeClip(): void
     {
         // sugar-gallery-038: at railWidth 8 the reserved chrome alone — the

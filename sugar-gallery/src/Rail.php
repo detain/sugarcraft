@@ -16,7 +16,15 @@ use SugarCraft\Style\Layout;
  */
 final readonly class Rail
 {
+    /**
+     * @internal The canonical state surface is {@see cursorIndex()} /
+     *     {@see scrollIndex()} (sugar-gallery-049). These public readonly
+     *     props stay for byte-compatible property reads and snapshot
+     *     carriers — new readers go through the accessors.
+     */
     public readonly int $cursor;
+
+    /** @internal Canonical surface is {@see scrollIndex()}; see {@see $cursor}. */
     public readonly int $scroll;
 
     /**
@@ -32,10 +40,13 @@ final readonly class Rail
      * @param list<PosterCard> $cards
      * @param array{railWidth:int, cardWidth:int, spacing:int}|null $geometry
      *                          Optional stored layout (see {@see withGeometry()});
-     *                          null until a host stores one.
+     *                          null until a host stores one. Validated at
+     *                          admission — the tuple is checked key-by-key
+     *                          before it is stored (sugar-gallery-036).
      * @throws InvalidArgumentException when $cards violates the shared card-map
-     *         shape law (int keys, PosterCard values) — admission-time, naming
-     *         this entry point (sugar-gallery-003).
+     *         shape law (int keys, PosterCard values), or when $geometry is a
+     *         partial, non-int or negative tuple — admission-time, naming
+     *         this entry point (sugar-gallery-003, sugar-gallery-036).
      */
     public function __construct(
         public string $title,
@@ -45,12 +56,51 @@ final readonly class Rail
         public ?array $geometry = null,
     ) {
         PosterGrid::assertCardList('Rail::__construct', $cards);
+        self::assertGeometry($geometry);
 
         $last = $this->cards === [] ? 0 : count($this->cards) - 1;
         $cursor = max(0, min($last, $cursor));
 
         $this->cursor = $cursor;
         $this->scroll = max(0, min($cursor, $scroll));
+    }
+
+    /**
+     * Admission gate for the stored geometry tuple (sugar-gallery-036): the
+     * constructor validated $cards but took $geometry on faith, so a hostile
+     * partial array like `['railWidth' => 80]` survived until moveCursor()
+     * raw-read the missing keys — undefined-index warnings plus a TypeError
+     * from perRow(). Refuse the whole tuple at construction, naming the entry
+     * point; null stays legal (no stored geometry yet).
+     *
+     * @param array<array-key, mixed>|null $geometry
+     */
+    private static function assertGeometry(?array $geometry): void
+    {
+        if ($geometry === null) {
+            return;
+        }
+
+        foreach (['railWidth', 'cardWidth', 'spacing'] as $key) {
+            if (!array_key_exists($key, $geometry)) {
+                throw new InvalidArgumentException(
+                    "Rail::__construct(): geometry is missing the '{$key}' key — pass the full ['railWidth', 'cardWidth', 'spacing'] tuple (see withGeometry()).",
+                );
+            }
+
+            $value = $geometry[$key];
+            if (!is_int($value)) {
+                throw new InvalidArgumentException(
+                    "Rail::__construct(): geometry['{$key}'] must be int, " . get_debug_type($value) . ' given.',
+                );
+            }
+
+            if ($value < 0) {
+                throw new InvalidArgumentException(
+                    "Rail::__construct(): geometry['{$key}'] must be non-negative, {$value} given.",
+                );
+            }
+        }
     }
 
     /** Canonical factory — mirrors the public constructor. */
@@ -78,28 +128,26 @@ final readonly class Rail
      * and move-family mutator rebuilds through a full
      * state snapshot plus named overrides, so a field added to the
      * constructor can never be silently dropped by a hand-rolled positional
-     * reconstruction again.
+     * reconstruction again. The snapshot rides get_object_vars($this) — the
+     * field list has ONE source of truth, the properties themselves
+     * (sugar-gallery-021); the old hand-spelled copy of it could drift the
+     * moment a sixth field landed.
      *
      * @param array<string, mixed> $overrides
      */
     private function carrying(array $overrides): self
     {
-        $fields = [
-            'title' => $this->title,
-            'cards' => $this->cards,
-            'cursor' => $this->cursor,
-            'scroll' => $this->scroll,
-            'geometry' => $this->geometry,
-        ];
-
         foreach ($overrides as $name => $value) {
-            if (!array_key_exists($name, $fields)) {
-                throw new InvalidArgumentException("{$name} is not a constructor field of " . self::class);
+            if (!property_exists(self::class, (string) $name)) {
+                throw new InvalidArgumentException(sprintf(
+                    'Rail::carrying(): "%s" is not a constructor field of %s.',
+                    (string) $name,
+                    self::class,
+                ));
             }
-            $fields[$name] = $value;
         }
 
-        return new self(...$fields);
+        return new self(...array_merge(get_object_vars($this), $overrides));
     }
 
     /**
@@ -144,14 +192,15 @@ final readonly class Rail
      * The cursor position as a method — the grid-shaped read so generic host
      * code can ask any viewport for its position the same way
      * (`$grid->cursorIndex()` / `$rail->cursorIndex()`); delegates to the
-     * public readonly prop (sugar-gallery-044).
+     * public readonly prop (sugar-gallery-044). This accessor — not the
+     * prop — is THE canonical state surface (sugar-gallery-049).
      */
     public function cursorIndex(): int
     {
         return $this->cursor;
     }
 
-    /** The first painted row, grid-shaped read; see {@see cursorIndex()}. */
+    /** The first painted row, grid-shaped read; see {@see cursorIndex()}. Canonical surface like its sibling (sugar-gallery-049). */
     public function scrollIndex(): int
     {
         return $this->scroll;
@@ -230,7 +279,15 @@ final readonly class Rail
             $perRow = self::perRow($this->geometry['railWidth'], $this->geometry['cardWidth'], $this->geometry['spacing']);
         }
 
-        $cursor = max(0, min(count($this->cards) - 1, $this->cursor + $delta));
+        // sugar-gallery-037: saturate BEFORE the addition, mirroring
+        // PosterGrid::forward() — at sentinel deltas the raw sum
+        // $this->cursor + $delta overflows int into float, and every strict
+        // int consumer downstream (the carrier, the promoted props) would
+        // TypeError on it. The comparison form keeps every reachable branch
+        // on int arithmetic; the max/min belt re-clamps the ordinary path.
+        $last = count($this->cards) - 1;
+        $cursor = $this->cursor <= $last - $delta ? $this->cursor + $delta : $last;
+        $cursor = max(0, min($last, $cursor));
 
         return $this->carrying([
             'cursor' => $cursor,
