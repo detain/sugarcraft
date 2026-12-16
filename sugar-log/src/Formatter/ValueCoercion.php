@@ -24,10 +24,6 @@ final class ValueCoercion
      */
     public static function stringify(mixed $v, int $depth = 0, string $delim = ' '): string
     {
-        if ($depth > self::MAX_DEPTH) {
-            return '[...]';
-        }
-
         if (\is_bool($v)) {
             return $v ? 'true' : 'false';
         }
@@ -49,6 +45,14 @@ final class ValueCoercion
         }
 
         if (\is_array($v)) {
+            // sugar-log-037: the depth cap must fire at the same boundary on
+            // text, logfmt and JSON. The guard therefore lives in the array
+            // door — exactly where coerce() guards — with the same >= operator
+            // family, and leaves at the ceiling stay exempt on both surfaces.
+            if ($depth >= self::MAX_DEPTH) {
+                return '[...]';
+            }
+
             return self::stringifyArray($v, $depth, $delim);
         }
 

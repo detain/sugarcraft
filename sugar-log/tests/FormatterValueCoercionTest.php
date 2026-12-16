@@ -233,13 +233,15 @@ final class FormatterValueCoercionTest extends TestCase
 
     public function testStringifyMaxDepthExceeded(): void
     {
-        // Create deeply nested array beyond MAX_DEPTH (4)
-        // At depth=5 (exceeds MAX_DEPTH=4), returns '[...]'
-        // But this '[...]' is then wrapped by parent array processing
-        // Final output: "[1 [2 [3 [4 [[...]]]]]]"
+        // sugar-log-037 re-pin (disclosed boundary flip): the cap is a true
+        // ceiling on the array door, so MAX_DEPTH=4 renders exactly four
+        // bracket levels and the fifth nested array collapses to the '[...]'
+        // sentinel — the same shape coerce() has always produced for JSON.
+        // The old expectation '[1 [2 [3 [4 [[...]]]]]]' (five levels) was the
+        // asymmetry this step removes.
         $deep = [1, [2, [3, [4, [5]]]]];
         $result = \SugarCraft\Log\Formatter\ValueCoercion::stringify($deep);
-        $this->assertSame('[1 [2 [3 [4 [[...]]]]]]', $result);
+        $this->assertSame('[1 [2 [3 [4 [...]]]]]', $result);
     }
 
     // -------------------------------------------------------------------------
@@ -361,5 +363,57 @@ final class FormatterValueCoercionTest extends TestCase
         $this->assertIsArray($decoded);
         $this->assertArrayHasKey('level', $decoded);
         $this->assertSame('test', $decoded['msg']);
+    }
+
+    public function testNestingCeilingIsIdenticalAcrossTextLogfmtAndJsonArms(): void
+    {
+        // sugar-log-037: one comparison-operator family at both truncation
+        // doors means a context AT the ceiling and one level PAST it must
+        // render at the same bracket depth on text, logfmt and JSON, with
+        // the '[...]' sentinel as the single boundary marker on all three.
+        $cap = (new \ReflectionClass(\SugarCraft\Log\Formatter\ValueCoercion::class))->getConstant('MAX_DEPTH');
+        $this->assertIsInt($cap);
+
+        $wrap = static function (string $leaf, int $levels): array {
+            $value = $leaf;
+            for ($i = 0; $i < $levels; $i++) {
+                $value = [$value];
+            }
+            return $value;
+        };
+
+        foreach ([$cap, $cap + 1] as $depth) {
+            $context = $wrap('4', $depth);
+
+            $text = \SugarCraft\Log\Formatter\ValueCoercion::stringify($context);
+            $logfmt = \SugarCraft\Log\Formatter\ValueCoercion::stringify($context, 0, ',');
+            $json = \json_encode(\SugarCraft\Log\Formatter\ValueCoercion::coerce($context));
+            $this->assertIsString($json);
+
+            $arms = ['text' => $text, 'logfmt' => $logfmt, 'json' => $json];
+            $markers = [];
+            $levels = [];
+            foreach ($arms as $name => $rendered) {
+                $markers[$name] = \substr_count($rendered, '[...]');
+                $levels[$name] = \substr_count($rendered, '[') - $markers[$name];
+            }
+
+            $this->assertSame($levels['text'], $levels['logfmt'], "bracket depth text/logfmt at {$depth}");
+            $this->assertSame($levels['text'], $levels['json'], "bracket depth text/json at {$depth}");
+            $this->assertSame($markers['text'], $markers['logfmt'], "sentinel text/logfmt at {$depth}");
+            $this->assertSame($markers['text'], $markers['json'], "sentinel text/json at {$depth}");
+            $this->assertSame($cap, $levels['text'], "ceiling at depth {$depth}");
+
+            if ($depth === $cap) {
+                // At the ceiling the leaf still renders; no truncation marker.
+                $this->assertSame(0, $markers['text'], 'no marker at cap');
+                $this->assertStringContainsString('4', $text);
+                $this->assertStringContainsString('4', $logfmt);
+                $this->assertStringContainsString('"4"', $json);
+            } else {
+                // One level past: exactly one sentinel, identically on all arms.
+                $this->assertSame(1, $markers['text'], 'one marker at cap+1');
+            }
+        }
     }
 }
