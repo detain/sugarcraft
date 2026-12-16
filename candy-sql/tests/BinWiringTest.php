@@ -395,7 +395,14 @@ final class BinWiringTest extends TestCase
         // table-preview load), so the README must name both.
         $this->assertStringContainsString('A superseded run is cancelled when the next query or', $readme);
         $this->assertStringContainsString('table-preview load dispatches (both dispatch paths cancel the in-flight', $readme);
-        $this->assertSame(2, \substr_count($app, 'cancelInFlightSilently();'));
+        // candy-sql-009: both cancel topologies ride ONE helper — four
+        // call sites (two dispatch re-arms with the fresh source, two
+        // user-chord re-arms to idle). The supersession-only
+        // `cancelInFlightSilently()` shape is gone, so the user path can
+        // no longer drift from the deadline path.
+        $this->assertStringNotContainsString('cancelInFlightSilently', $app);
+        $this->assertSame(4, \substr_count($app, 'cancelInFlightAndRearm(rearmWith:'));
+        $this->assertSame(2, \substr_count($app, 'cancelInFlightAndRearm(rearmWith: null)'));
 
         $this->assertStringContainsString('CancellationSource::new()', $app);
         $this->assertStringContainsString('$source->token()', $app);

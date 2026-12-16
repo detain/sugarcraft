@@ -357,7 +357,7 @@ final class App implements Model
             // hatch never used to strand the user behind a 30 s wait they
             // could not stop. Quit-on-idle is exactly as documented.
             if ($this->ui->inFlight !== null) {
-                return [$this->cancelInFlight(), null];
+                return [$this->cancelInFlightAndRearm(rearmWith: null), null];
             }
             return [$this, Cmd::quit()];
         }
@@ -395,7 +395,7 @@ final class App implements Model
             && !($this->ui->pane === Pane::Tables && $this->browse->filterMode)
             && !$this->io->isPromptOpen()
             && !$this->edit->isOpen()) {
-            return [$this->cancelInFlight(), null];
+            return [$this->cancelInFlightAndRearm(rearmWith: null), null];
         }
         if (($msg->type === KeyType::Escape
             || ($msg->type === KeyType::Char && $msg->rune === 'q'))
@@ -2170,21 +2170,24 @@ final class App implements Model
         // re-SELECT re-admitted the FIRST leg's pre-write rows over the fresh
         // run. A monotonic gen makes superseded legs unconditionally droppable.
         $query = $query->withIncrementedQueryGen();
-        // SQL-O08: mint a per-dispatch cancel handle. A superseded leg is
-        // cancelled at dispatch (its token would otherwise ride to the 30 s
-        // deadline while the fold is already gen-dropped — cancelling frees
-        // the server thread now, the A04 lifecycle retires the killer leg).
-        $this->cancelInFlightSilently();
+        // SQL-O08: mint a per-dispatch cancel handle and retire the
+        // superseded leg through the shared sequence (its token would
+        // otherwise ride to the 30 s deadline while the fold is already
+        // gen-dropped — cancelling frees the server thread now, the A04
+        // lifecycle retires the killer leg). candy-sql-009: the re-arm
+        // rides the same helper the user chord uses, with this dispatch's
+        // source as the re-arm value.
         $source = CancellationSource::new();
-        $loading = $this->mutate([
-            'browse' => $this->browse
+        $rearmed = $this->cancelInFlightAndRearm(rearmWith: $source);
+        $loading = $rearmed->mutate([
+            'browse' => $rearmed->browse
                 ->withSelectedTable(BrowseState::SENTINEL_QUERY)
                 ->withRows([])
                 ->withRowCursor(0)->withColCursor(0)
                 ->withResultTable(null)
                 ->withRowsLoading(true),
             'query' => $query,
-            'ui' => $this->ui->withError(null)->withStatus(Lang::t('status.running'))->withInFlight($source),
+            'ui' => $rearmed->ui->withError(null)->withStatus(Lang::t('status.running')),
         ]);
         return [$loading, Cmd::promise(fn () => $this->createQueryPromise($trimmed, $query->queryGen, $source->token()))];
     }
@@ -2204,32 +2207,25 @@ final class App implements Model
     }
 
     /**
-     * SQL-O08: answer the cancel chord — fire the in-flight leg's token
-     * (the connection's CancellableQuery rejects it with the named
+     * SQL-O08 + candy-sql-009: the single cancel→release→re-arm sequence
+     * every in-flight retirement rides. The outgoing leg's token fires
+     * first (the connection's CancellableQuery rejects it with the named
      * QueryCancelledException, driver-side KILL/CancelRequest included —
-     * A04's leak-free lifecycle) and retire the handle from the model so a
-     * second press is the ordinary pane chord again. Idempotent: the slot
-     * may already be gone when the fold beat the keypress.
+     * A04's leak-free lifecycle), then the slot is re-armed with whatever
+     * the caller leaves behind. `rearmWith: null` retires to idle — the
+     * Escape/Ctrl+C chord, so a second press is the ordinary pane chord
+     * again. A fresh source re-arms for the statement the caller is about
+     * to dispatch (supersession: the old leg's reply is already gen-doomed;
+     * cancelling frees the server thread now instead of at the deadline).
+     * One helper, one order of operations, so the two call topologies
+     * cannot drift apart again. Idempotent: the slot may already be gone
+     * when the fold beat the keypress — the null-safe cancel and the
+     * re-arm both no-op on an empty slot.
      */
-    private function cancelInFlight(): self
-    {
-        $source = $this->ui->inFlight;
-        if ($source === null) {
-            return $this;
-        }
-        $source->cancel();
-        return $this->mutate(['ui' => $this->ui->withInFlight(null)]);
-    }
-
-    /**
-     * SQL-O08: supersession side — a fresh dispatch fires off the leg it
-     * replaces (its reply is already gen-doomed; cancel only frees the
-     * server thread now instead of at the deadline) without touching the
-     * slot, which the dispatch's own mutate rewrites.
-     */
-    private function cancelInFlightSilently(): void
+    private function cancelInFlightAndRearm(?CancellationSource $rearmWith): self
     {
         $this->ui->inFlight?->cancel();
+        return $this->mutate(['ui' => $this->ui->withInFlight($rearmWith)]);
     }
 
     /**
@@ -2367,12 +2363,15 @@ final class App implements Model
             ->withRowsLoading(true)
             ->withIncrementedLoadGen()
             ->withPageOffset($pageOffset);
-        $this->cancelInFlightSilently();
+        // SQL-O08 / candy-sql-009: the same shared cancel→release→re-arm
+        // sequence the query dispatch and the user chord ride, re-arming
+        // with this load's source.
         $browseSource = CancellationSource::new();
-        $loading = $this->mutate([
+        $rearmed = $this->cancelInFlightAndRearm(rearmWith: $browseSource);
+        $loading = $rearmed->mutate([
             'browse' => $browse,
             'query' => $this->query->withPlan(null),
-            'ui' => $this->ui->withError(null)->withStatus(Lang::t('ui.loading'))->withInFlight($browseSource),
+            'ui' => $rearmed->ui->withError(null)->withStatus(Lang::t('ui.loading')),
         ]);
         return [$loading, Cmd::promise(fn () => $this->createRowsPromise($name, $browse->loadGen, $pageOffset, $browseSource->token()))];
     }

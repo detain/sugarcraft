@@ -234,6 +234,81 @@ final class InFlightCancelTest extends TestCase
         self::assertNotSame($sourceA, $second->ui->inFlight, 'each dispatch mints its own handle');
     }
 
+    /**
+     * candy-sql-009: the two cancel orderings — supersession (a new
+     * dispatch retires the live leg) and user-cancel (Escape retires it to
+     * idle, a later dispatch re-arms) — ride the SAME
+     * cancel→release→re-arm helper, so they must land the SAME slot
+     * discipline. A bypass of the helper on either path (the asymmetry
+     * this pin exists to make red-able) diverges on at least one of the
+     * paired assertions below.
+     */
+    public function testBothCancelOrderingsLandTheSameSlotDiscipline(): void
+    {
+        // Ordering A: supersession. Dispatch B cancels A's handle through
+        // the shared helper and re-arms with B's own source.
+        $captureA = new \stdClass();
+        $captureA->tokens = [];
+        $this->seedLegConnection($captureA);
+
+        [$firstA, $firstCmdA] = $this->pressRun($this->queryApp());
+        $firstCmdA();
+        $sourceA = $firstA->ui->inFlight;
+        self::assertInstanceOf(CancellationSource::class, $sourceA);
+
+        [$secondA, $secondCmdA] = $this->pressRun($firstA);
+        $secondCmdA();
+
+        // Ordering B: user-cancel. Escape cancels A's handle through the
+        // same helper and re-arms to idle; a fresh dispatch then re-arms.
+        $captureB = new \stdClass();
+        $captureB->tokens = [];
+        $this->seedLegConnection($captureB);
+
+        [$firstB, $firstCmdB] = $this->pressRun($this->queryApp());
+        $firstCmdB();
+        $sourceB = $firstB->ui->inFlight;
+        self::assertInstanceOf(CancellationSource::class, $sourceB);
+
+        [$idleB, $idleCmdB] = $firstB->update(new KeyMsg(KeyType::Escape));
+        self::assertNull($idleCmdB, 'the user-cancel chord must not quit');
+        self::assertNull($idleB->ui->inFlight, 'the user-cancel leg re-arms to idle');
+
+        [$secondB, $secondCmdB] = $this->pressRun($idleB);
+        $secondCmdB();
+
+        // Identical post-state, ordering by ordering: the outgoing handle
+        // is cancelled, the live slot holds a FRESH uncancelled handle,
+        // and the next Escape on the fresh leg retires it the same way.
+        self::assertTrue($sourceA->isCancelled(), 'supersession cancels the outgoing leg');
+        self::assertTrue($sourceB->isCancelled(), 'user-cancel cancels the outgoing leg');
+
+        $liveA = $secondA->ui->inFlight;
+        $liveB = $secondB->ui->inFlight;
+        self::assertInstanceOf(CancellationSource::class, $liveA);
+        self::assertInstanceOf(CancellationSource::class, $liveB);
+        self::assertNotSame($sourceA, $liveA, 'each dispatch mints its own handle');
+        self::assertNotSame($sourceB, $liveB, 'each dispatch mints its own handle');
+        self::assertFalse($liveA->isCancelled());
+        self::assertFalse($liveB->isCancelled());
+
+        [$cancelledA, $pressA] = $secondA->update(new KeyMsg(KeyType::Escape));
+        [$cancelledB, $pressB] = $secondB->update(new KeyMsg(KeyType::Escape));
+        self::assertNull($pressA);
+        self::assertNull($pressB);
+        self::assertNull($cancelledA->ui->inFlight);
+        self::assertNull($cancelledB->ui->inFlight);
+        self::assertTrue($liveA->isCancelled(), 'the Escape after supersession fires the live handle');
+        self::assertTrue($liveB->isCancelled(), 'the Escape after user-cancel fires the live handle');
+
+        // Same idle contract on both shapes: the next Ctrl+C is the
+        // documented quit, not a second cancel.
+        [, $quitA] = $cancelledA->update(new KeyMsg(KeyType::Char, 'c', ctrl: true));
+        [, $quitB] = $cancelledB->update(new KeyMsg(KeyType::Char, 'c', ctrl: true));
+        self::assertNotNull($quitA);
+        self::assertNotNull($quitB);
+    }
+
     public function testAStaleFoldLeavesTheCurrentHandleAlone(): void
     {
         $capture = new \stdClass();
