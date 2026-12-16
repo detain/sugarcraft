@@ -14,6 +14,7 @@ use SugarCraft\Code\Role;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
@@ -164,6 +165,151 @@ final class InstructionQuickAddTest extends TestCase
         $this->assertNull($this->pendingOf($after), 'pasted markdown is a prompt, not an offer');
         $this->assertFileDoesNotExist($this->personalPath);
         $this->assertStringContainsString("# heading\nbody line", $this->modelVisiblePrompt($after));
+    }
+
+    /**
+     * C-paste, the reported bug: a terminal delivers a pasted newline as CR,
+     * so a big markdown prompt opening `# ` arrived with no LF at all, was
+     * filed under a chip, and on Enter was offered as ONE `#` note — no turn
+     * was ever sent. The paste must reach the model as a prompt, LF-only.
+     *
+     * @return iterable<string, array{0: string}>
+     */
+    public static function pastedLineBreaks(): iterable
+    {
+        yield 'CR, as a terminal sends it' => ["\r"];
+        yield 'CRLF' => ["\r\n"];
+        yield 'LF' => ["\n"];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('pastedLineBreaks')]
+    public function testABigPastedMarkdownPromptIsSentAsATurnNotOfferedAsANote(string $break): void
+    {
+        $payload = '# Title' . $break . implode($break, array_fill(0, 300, 'line of text'));
+        $this->assertGreaterThan(Chat::PASTE_COLLAPSE_BYTES, strlen($payload), 'fixture: the chip route');
+
+        [$chat] = $this->quickAddChat(new QuickAddRecordingBackend())->update(new PasteMsg($payload));
+        $this->assertSame('[Pasted text #1 +301 lines]', $chat->inputBuf, 'the chip counts the real lines');
+
+        [$after, $cmd] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+
+        $this->assertNull($this->pendingOf($after), 'a paste is never a quick-add');
+        $this->assertNotNull($cmd, 'a turn is dispatched');
+        $this->assertTrue($after->inFlight);
+        $this->assertSame('', $after->inputBuf);
+        $prompt = $this->modelVisiblePrompt($after);
+        $this->assertSame(str_replace(["\r\n", "\r"], "\n", $payload), $prompt, 'the model gets the whole paste');
+        $this->assertStringNotContainsString("\r", $prompt, 'with LF line breaks only');
+        $this->assertFileDoesNotExist($this->personalPath);
+    }
+
+    public function testAMixedLineBreakPasteIsSentWithLfOnly(): void
+    {
+        $payload = '# Mixed' . "\r" . implode("\r\n", array_fill(0, 150, 'crlf row')) . "\n" . implode("\r", array_fill(0, 150, 'cr row'));
+
+        [$chat] = $this->quickAddChat(new QuickAddRecordingBackend())->update(new PasteMsg($payload));
+        [$after, $cmd] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+
+        $this->assertNull($this->pendingOf($after));
+        $this->assertNotNull($cmd);
+        $this->assertSame(str_replace(["\r\n", "\r"], "\n", $payload), $this->modelVisiblePrompt($after));
+    }
+
+    public function testASingleLinePastedChipOpeningWithAHashIsAPromptNotANote(): void
+    {
+        $payload = '# ' . str_repeat('one very long pasted line ', 100);
+        $this->assertGreaterThan(Chat::PASTE_COLLAPSE_BYTES, strlen($payload));
+
+        [$chat] = $this->quickAddChat(new QuickAddRecordingBackend())->update(new PasteMsg($payload));
+        $this->assertSame('[Pasted text #1 +1 lines]', $chat->inputBuf, 'fixture: one line, chipped on size');
+
+        [$after, $cmd] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+
+        $this->assertNull($this->pendingOf($after), 'a 3 KB paste is a paste, not a typed one-liner');
+        $this->assertNotNull($cmd);
+        $this->assertSame(trim($payload), $this->modelVisiblePrompt($after));
+        $this->assertFileDoesNotExist($this->personalPath);
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function nonLfLineBreaks(): iterable
+    {
+        yield 'CR' => ["\r"];
+        yield 'VT' => ["\v"];
+        yield 'FF' => ["\f"];
+        yield 'NEL' => ["\u{0085}"];
+        yield 'LINE SEPARATOR' => ["\u{2028}"];
+        yield 'PARAGRAPH SEPARATOR' => ["\u{2029}"];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('nonLfLineBreaks')]
+    public function testAnyLineBreakMakesADraftMultiLine(string $break): void
+    {
+        $chat = new Chat(backend: new QuickAddRecordingBackend(), projectRoot: $this->project, inputBuf: '# heading' . $break . 'body line');
+
+        [$after] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+
+        $this->assertNull($this->pendingOf($after), 'a line break of any kind is not a one-liner');
+        $this->assertFileDoesNotExist($this->personalPath);
+    }
+
+    public function testThePreviewKeepsAShortNoteAndCutsALongOneOnACharacterBoundary(): void
+    {
+        $this->assertSame('short note', \SugarCraft\Code\Chat\QuickAddNote::preview('short note'));
+        $long = str_repeat('é', \SugarCraft\Code\Chat\QuickAddNote::PREVIEW_CHARS + 5);
+        $this->assertSame(
+            str_repeat('é', \SugarCraft\Code\Chat\QuickAddNote::PREVIEW_CHARS) . '…',
+            \SugarCraft\Code\Chat\QuickAddNote::preview($long),
+            'characters, not bytes: a multi-byte note is never split mid-character',
+        );
+        $this->assertSame('note', \SugarCraft\Code\Chat\QuickAddNote::of('#  note'));
+        $this->assertNull(\SugarCraft\Code\Chat\QuickAddNote::of("# a\rb"));
+    }
+
+    public function testTheConfirmRowQuotesABoundedPreviewAndTheFileGetsTheWholeNote(): void
+    {
+        $note = str_repeat('abcdefghij', 30);
+        [$pending] = $this->typeInto($this->quickAddChat(new QuickAddRecordingBackend()), '# ' . $note)
+            ->update(new KeyMsg(KeyType::Enter, ''));
+        $this->assertNotNull($this->pendingOf($pending));
+
+        $confirm = $this->lastRow($pending)->content;
+        $this->assertStringNotContainsString($note, $confirm, 'the question is not buried under the note');
+        $this->assertStringContainsString(substr($note, 0, 120) . '…', $confirm, 'the first 120 characters, then an ellipsis');
+        $this->assertStringContainsString('Esc', $confirm, 'and the row still states its answers');
+
+        $pending->update(new KeyMsg(KeyType::Enter, ''));
+        clearstatcache();
+        $this->assertSame('- ' . $note . "\n", file_get_contents($this->personalPath), 'the preview is display only');
+    }
+
+    /**
+     * C-paste F3: cancelling puts back the draft the user was LOOKING AT —
+     * a chip stays a chip — never the expansion. The UI cannot reach this
+     * with a chip any more (a chipped draft is never a quick-add), so the
+     * classification is driven directly, with the chip-bearing draft in the
+     * box and the paste signal off.
+     */
+    public function testCancellingAnOfferRestoresTheChipBearingDraftNotTheExpansion(): void
+    {
+        $chat = $this->typeInto($this->quickAddChat(new QuickAddRecordingBackend()), '# note ');
+        [$chat] = $chat->update(new PasteMsg(str_repeat('z', Chat::PASTE_COLLAPSE_BYTES + 10)));
+        $draft = $chat->inputBuf;
+        $this->assertSame('# note [Pasted text #1 +1 lines]', $draft, 'fixture: the chip-bearing draft');
+
+        $submitDraft = new \ReflectionMethod(Chat::class, 'submitDraft');
+        [$pending] = $submitDraft->invoke($chat, trim($chat->expandPasteChips($draft)), false);
+        $this->assertNotNull($this->pendingOf($pending), 'fixture: the offer is armed');
+        $this->assertLessThan(400, strlen($this->lastRow($pending)->content), 'the confirm quotes a preview');
+
+        [$back] = $pending->update(new KeyMsg(KeyType::Escape, ''));
+        $this->assertSame($draft, $back->inputBuf, 'the chip comes back, not 2 KB of expansion');
+        $this->assertSame(trim($chat->expandPasteChips($draft)), trim($back->expandPasteChips($back->inputBuf)), 'and still expands on the next send');
+
+        [$typed] = $pending->update(new KeyMsg(KeyType::Char, 'x'));
+        $this->assertSame($draft . 'x', $typed->inputBuf, 'a stray key lands on the chip-bearing draft');
     }
 
     public function testADoubleHashHeadingIsMarkdownNotAnOffer(): void

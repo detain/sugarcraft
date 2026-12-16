@@ -670,7 +670,9 @@ Nothing asks permission, because you typed it. Policy you configured still
 applies: a `Deny` rule that matches the command refuses it in every mode, plan
 mode runs only a command it can prove read-only, and a read-only window refuses
 it like any prompt. Typed mid-turn, it waits in the queue and runs when the turn
-finishes. A lone `!` is an ordinary prompt.
+finishes. A lone `!` is an ordinary prompt, and so is a draft of more than
+one line or a paste collapsed under a `[Pasted text #N …]` chip: a pasted block
+that opens with `!` goes to the model as text and is never run.
 
 ### Prompts from your editor (`AI!` comments)
 

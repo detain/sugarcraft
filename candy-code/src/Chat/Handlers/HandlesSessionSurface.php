@@ -318,16 +318,28 @@ trait HandlesSessionSurface
             // becomes an `@` mention of it instead, so the image is attached
             // when the prompt is sent rather than its path sent as prose.
             // The `/new` folder picker takes a pasted path into its path box.
+            //
+            // C-paste: terminals send a pasted line break as CR (tmux's
+            // paste-buffer too), and the parser hands the bytes over raw, as
+            // bubbletea does. Every reader below counts lines by LF — the
+            // chip threshold and label, the quick-add's one-line test, the
+            // text the model is sent — so a CR paste read as ONE line and a
+            // 32 KB markdown prompt starting `# ` was taken for a `#` note
+            // and never sent. Normalizing once here, before any route is
+            // chosen, makes the chip route byte-identical to the verbatim
+            // route, whose TextArea::insertString() already applies the same
+            // CRLF/CR -> LF rule.
+            $content = str_replace(["\r\n", "\r"], "\n", $msg->content);
             if ($this->dirPicker !== null) {
-                return [$this->mutate(['dirPicker' => $this->dirPicker->withPaste($msg->content)]), null];
+                return [$this->mutate(['dirPicker' => $this->dirPicker->withPaste($content)]), null];
             }
             // The history search takes a paste into its query for the same
             // reason (TUI-2): the overlay owns typing, and the draft behind
             // it must survive the search untouched.
             if ($this->historySearch !== null) {
-                return [$this->mutate(['historySearch' => $this->historySearch->withPaste($msg->content)]), null];
+                return [$this->mutate(['historySearch' => $this->historySearch->withPaste($content)]), null];
             }
-            $imagePath = self::pastedImagePath($msg->content);
+            $imagePath = self::pastedImagePath($content);
             if ($imagePath !== null) {
                 return [$this->withInput($this->input->insertString($this->mentionFor($imagePath) . ' ')), null];
             }
@@ -336,14 +348,14 @@ trait HandlesSessionSurface
             // check sits after the folder picker (a pasted PATH stays a path)
             // and after the image-mention arm (a screenshot path is one
             // short line anyway); everything else that is big gets collapsed.
-            if (self::pasteNeedsCollapse($msg->content)) {
-                return [$this->withCollapsedPaste($msg->content), null];
+            if (self::pasteNeedsCollapse($content)) {
+                return [$this->withCollapsedPaste($content), null];
             }
 
-            [$pasted] = $this->input->update($msg);
+            [$pasted] = $this->input->update($content === $msg->content ? $msg : new PasteMsg($content));
             \assert($pasted instanceof TextArea);
             if ($pasted === $this->input) {
-                return [$this->withInput($this->input->insertString($msg->content)), null];
+                return [$this->withInput($this->input->insertString($content)), null];
             }
 
             return [$this->withInput($pasted), null];

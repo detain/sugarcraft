@@ -1368,6 +1368,18 @@ final class InputReaderTest extends TestCase
         $this->assertSame("a\tb\nc", $paste->content);
     }
 
+    public function testBracketedPasteKeepsCarriageReturnsRawUnderSanitize(): void
+    {
+        // Terminals send a pasted newline as CR. The reader hands those bytes
+        // over unconverted, as bubbletea does: line-break normalization is
+        // the consumer's call (TextArea::insertString(), candy-code's paste
+        // arm), so moving it here would be a deliberate contract change.
+        $msgs  = (new InputReader())->parse("\x1b[200~a\rb\r\nc\x1b[201~");
+        $paste = $msgs[2];
+        $this->assertInstanceOf(PasteMsg::class, $paste);
+        $this->assertSame("a\rb\r\nc", $paste->content);
+    }
+
     public function testBracketedPasteStripsZoneSentinelsKeepsImageMarkers(): void
     {
         // A pasted sugar-mouse zone sentinel (U+E000 open / U+E001 close) is

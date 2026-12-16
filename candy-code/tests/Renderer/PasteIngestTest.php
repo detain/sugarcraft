@@ -375,6 +375,72 @@ final class PasteIngestTest extends TestCase
     }
 
     // =========================================================================
+    // C-paste: a terminal delivers a pasted newline as CR. The chip route
+    // must read it as the line break it is, exactly as the verbatim route's
+    // TextArea::insertString() does, or every LF-counting reader downstream
+    // sees one giant line.
+    // =========================================================================
+
+    public function testAChippedCarriageReturnPasteCountsItsRealLinesAndFilesLf(): void
+    {
+        $payload = implode("\r", array_map(static fn (int $i): string => "carriage line {$i}", range(1, 300)));
+        $this->assertGreaterThan(Chat::PASTE_COLLAPSE_BYTES, strlen($payload), 'fixture: over the byte threshold too');
+
+        [$chat] = $this->pasteBox()->update(new PasteMsg($payload));
+
+        $this->assertSame('[Pasted text #1 +300 lines]', $chat->inputBuf, 'the label counts CR-delimited lines');
+        $expanded = $chat->expandPasteChips($chat->inputBuf);
+        $this->assertStringNotContainsString("\r", $expanded, 'the filed payload is LF-only');
+        $this->assertSame(str_replace("\r", "\n", $payload), $expanded);
+    }
+
+    public function testASmallCarriageReturnPasteCollapsesOnTheLineThreshold(): void
+    {
+        $payload = implode("\r", array_map(static fn (int $i): string => "r{$i}", range(1, Chat::PASTE_COLLAPSE_LINES + 2)));
+        $this->assertLessThan(Chat::PASTE_COLLAPSE_BYTES, strlen($payload), 'fixture: only the line threshold can fire');
+
+        [$chat] = $this->pasteBox()->update(new PasteMsg($payload));
+
+        $this->assertSame('[Pasted text #1 +12 lines]', $chat->inputBuf);
+    }
+
+    /**
+     * The exact report, end to end: a >2 KB CR-delimited markdown prompt
+     * opening `# `, delivered as bracketed-paste bytes in 4096-byte reads
+     * with the last read splitting `ESC[201~`, through the real parser into
+     * the chat. Enter must dispatch a turn, and the next keystroke must land
+     * in an EMPTY box — not on the end of the restored paste.
+     */
+    public function testTheReportedPasteThroughTheParserSendsATurnAndLeavesTheBoxClear(): void
+    {
+        $body = '# EXECUTE THE PLAN' . "\r" . implode("\r", array_map(static fn (int $i): string => "step {$i}: do the thing carefully", range(1, 200)));
+        $bytes = "\x1b[200~" . $body . "\x1b[201~";
+        $head = substr($bytes, 0, -4);
+        $this->assertStringEndsWith("\x1b[", $head, 'fixture: the last read splits the end marker');
+        $reads = [...str_split($head, 4096), substr($bytes, -4)];
+        $this->assertGreaterThan(2, count($reads));
+
+        $reader = new InputReader();
+        $chat = $this->pasteBox();
+        foreach ($reads as $read) {
+            foreach ($reader->parse($read) as $msg) {
+                [$chat] = $chat->update($msg);
+            }
+        }
+        $this->assertSame('[Pasted text #1 +201 lines]', $chat->inputBuf, 'one paste, filed under one chip');
+
+        [$sent, $cmd] = $chat->update(new KeyMsg(KeyType::Enter));
+        $this->assertNotNull($cmd, 'a turn is dispatched');
+        $this->assertTrue($sent->inFlight);
+        $users = array_values(array_filter($sent->history, static fn ($m): bool => $m->role === Role::User && !$m->uiOnly));
+        $this->assertCount(1, $users);
+        $this->assertSame(str_replace("\r", "\n", $body), $users[0]->content, 'the model gets the paste, LF-delimited');
+
+        [$typed] = $sent->update(new KeyMsg(KeyType::Char, 'x'));
+        $this->assertSame('x', $typed->inputBuf, 'the next keystroke starts a fresh draft');
+    }
+
+    // =========================================================================
     // CC-QA-5: chip detection at expansion is STRUCTURAL — located by the
     // bracketed '#N' id and the '+' count tail, not by byte-exact rendered
     // text. One spliced character (the review's repro: caret edits inside the

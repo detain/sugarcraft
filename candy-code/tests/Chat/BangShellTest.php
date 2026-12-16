@@ -10,6 +10,7 @@ use React\Promise\PromiseInterface;
 use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\BangShellResultMsg;
@@ -209,6 +210,40 @@ final class BangShellTest extends TestCase
         $this->assertNull(BangShell::commandOf('!'));
         $this->assertNull(BangShell::commandOf('! '));
         $this->assertNull(BangShell::commandOf('run !ls'));
+    }
+
+    public function testAMultiLineBangIsNotAShellLine(): void
+    {
+        $this->assertNull(BangShell::commandOf("!echo one\necho two"), 'bash -c would run every line');
+        $this->assertNull(BangShell::commandOf("!echo one\recho two"), 'a CR is how a terminal sends a pasted line break');
+        $this->assertSame('echo one', BangShell::commandOf("!echo one\n"), 'a trailing break trims away');
+    }
+
+    /**
+     * C-paste: "nothing asks — you typed it" does not hold for a paste. A
+     * pasted block opening with `!` is a prompt for the model and is never
+     * run, whether it went under a chip or straight into the box.
+     *
+     * @return iterable<string, array{0: string}>
+     */
+    public static function pastedBangBlocks(): iterable
+    {
+        yield 'a chipped multi-line block' => ['!touch pwned' . "\r" . str_repeat("second line of the pasted block\r", 80)];
+        yield 'a chipped single line' => ['!touch pwned ' . str_repeat('a', 2100)];
+        yield 'a short multi-line paste' => ["!touch pwned\rtouch pwned2"];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('pastedBangBlocks')]
+    public function testAPastedBangBlockIsAPromptAndNeverRuns(string $paste): void
+    {
+        [$chat] = $this->chat(new BangShellRecordingBackend())->update(new PasteMsg($paste));
+        [$sent, $cmd] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+
+        $users = array_values(array_filter($sent->history, static fn (Message $m): bool => $m->role === Role::User && !$m->uiOnly));
+        $this->assertCount(1, $users, 'the paste went out as a prompt — the shell arm writes no user row');
+        $this->assertSame(trim(str_replace(["\r\n", "\r"], "\n", $paste)), $users[0]->content);
+        $this->assertNotNull($cmd, 'the Cmd is the turn, not a shell command');
+        $this->assertFileDoesNotExist($this->project . '/pwned');
     }
 
     // -------------------------------------------------------------------------

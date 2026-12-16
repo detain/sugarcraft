@@ -9357,10 +9357,17 @@ final class Chat implements Model
     {
         // ISS-051: this is where the draft becomes SENT TEXT — the chip (if
         // any) expands here and the model never sees the marker.
-        $text = trim($this->expandPasteChips($this->inputBuf));
+        $expanded = $this->expandPasteChips($this->inputBuf);
+        $text = trim($expanded);
         if ($text === '') {
             return [$this, null];
         }
+        // C-paste: a draft whose chip expanded carries pasted text, and the
+        // classifiers that read a TYPED first character — the `#` quick-add
+        // and the `!` shell line — must not claim it. The expansion changing
+        // the bytes is the whole signal: a hand-typed chip shape with no
+        // filed payload expands to itself and stays typed text.
+        $fromPaste = $expanded !== $this->inputBuf;
 
         // Invisible bidi and zero-width format characters are
         // neutralised HERE, at the one TUI choke a draft becomes sent text,
@@ -9383,7 +9390,7 @@ final class Chat implements Model
         // rest, and what the model is finally sent is still cleaned.
         $stripped = Sanitize::stripInvisibleFormatting($text, $invisibleRemoved);
         if ($invisibleRemoved === 0) {
-            return $this->submitDraft($text);
+            return $this->submitDraft($text, $fromPaste);
         }
 
         if ($stripped === '') {
@@ -9403,7 +9410,7 @@ final class Chat implements Model
         return $this->mutate([
             'history' => [...$this->history, Message::notice(Lang::t('chat.notice.invisible_stripped', ['count' => $invisibleRemoved]))],
             'inputBuf' => $stripped,
-        ])->submitDraft($stripped);
+        ])->submitDraft($stripped, $fromPaste);
     }
 
     /**
@@ -9414,8 +9421,11 @@ final class Chat implements Model
      * a strip performed HERE — after a `/`-name or `!`-bang had already been
      * decided on marked bytes — could rewrite what the model sees without
      * rewriting what was judged.
+     *
+     * $fromPaste is true when the draft held a paste chip that expanded:
+     * such a draft is never a `#` quick-add nor a `!` shell line.
      */
-    private function submitDraft(string $text): array
+    private function submitDraft(string $text, bool $fromPaste = false): array
     {
         // MID-TURN, Enter QUEUES instead of dispatching. This is the arm the
         // user's report asked for ("new messages should be typable and sendable
@@ -9497,16 +9507,21 @@ final class Chat implements Model
         // typed while a turn runs still queues as a prompt. The note reaches
         // the model only through the instruction-diff tracker (C-CTX-1.a):
         // the file on disk is the source of truth, this writes no prompt.
-        $quickAdd = self::quickAddNote($text);
+        // A pasted chip is never a note (C-paste): a one-line 3 KB paste
+        // that happens to open with `# ` is still a paste.
+        $quickAdd = $fromPaste ? null : \SugarCraft\Code\Chat\QuickAddNote::of($text);
         if ($quickAdd !== null) {
             return [$this->mutate([
                 'history' => [
                     ...$this->history,
                     Message::user($text)->withUiOnly(),
-                    Message::assistant(Lang::t('chat.instructions.quick_add.confirm', ['note' => $quickAdd]))->withUiOnly(),
+                    Message::assistant(Lang::t('chat.instructions.quick_add.confirm', ['note' => \SugarCraft\Code\Chat\QuickAddNote::preview($quickAdd)]))->withUiOnly(),
                 ],
                 'inputBuf' => '',
-                'pendingQuickAdd' => ['note' => $quickAdd, 'draft' => $text],
+                // The draft the user was LOOKING AT comes back on cancel, not
+                // the expanded text: a chip must stay a chip (ISS-051), and
+                // the filed payload still expands on the next send.
+                'pendingQuickAdd' => ['note' => $quickAdd, 'draft' => $this->inputBuf],
             ]), null];
         }
 
@@ -9519,8 +9534,10 @@ final class Chat implements Model
         // but a configured Deny rule, and plan mode's read-only rule, still
         // refuse it ({@see Commands\BangShell::refusal()}). It calls no model:
         // the command runs off the update path, holding the turn slot until
-        // its row lands (see below).
-        $bang = \SugarCraft\Code\Commands\BangShell::commandOf($text);
+        // its row lands (see below). That premise does not hold for a paste
+        // (C-paste): a chipped draft is a prompt even when it opens with `!`,
+        // and a multi-line block is refused by commandOf() itself.
+        $bang = $fromPaste ? null : \SugarCraft\Code\Commands\BangShell::commandOf($text);
         if ($bang !== null) {
             $root = $this->projectRoot();
             $refused = \SugarCraft\Code\Commands\BangShell::refusal($bang, $this->permissionGate(), $root);
@@ -16489,28 +16506,6 @@ final class Chat implements Model
             $next->mutate(['history' => [...$next->history, Message::assistant($response)->withUiOnly()]]),
             $cmd,
         ];
-    }
-
-    /**
-     * The note a draft carries for the `#` quick-add, or null
-     * when the draft is an ordinary prompt. Only a SINGLE line starting with
-     * `#` followed by something other than `#` qualifies: a multi-line draft
-     * is a pasted block, and `## heading` is markdown — both must reach the
-     * model untouched. A bare `#` offers nothing, so it prompts as before.
-     */
-    private static function quickAddNote(string $text): ?string
-    {
-        if (str_contains($text, "\n") || !str_starts_with($text, '#')) {
-            return null;
-        }
-
-        if (strlen($text) < 2 || $text[1] === '#') {
-            return null;
-        }
-
-        $note = ltrim(substr($text, 1));
-
-        return $note === '' ? null : $note;
     }
 
     /**

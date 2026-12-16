@@ -93,7 +93,14 @@ final class BangShell
 
     /**
      * The command in $text when it is a `!cmd` line, or null when it is not —
-     * no `!` first, or nothing after it (a lone `!` is an ordinary prompt).
+     * no `!` first, nothing after it (a lone `!` is an ordinary prompt), or
+     * more than one line.
+     *
+     * A `!cmd` is a LINE: the "you typed it, so nothing asks" premise holds
+     * for a command someone keyed in, not for a pasted block that happens to
+     * open with `!` (C-paste) — `bash -c` would run every line of it. A
+     * multi-line `!` draft is therefore an ordinary prompt; a CR counts as a
+     * line break here because that is how terminals deliver a pasted one.
      */
     public static function commandOf(string $text): ?string
     {
@@ -103,7 +110,7 @@ final class BangShell
 
         $command = trim(substr($text, strlen(self::PREFIX)));
 
-        return $command === '' ? null : $command;
+        return $command === '' || strpbrk($command, "\n\r") !== false ? null : $command;
     }
 
     /**

@@ -1065,9 +1065,12 @@ Enter appends `- always run the tests first` to your personal file
 owned-home containment as every read of it, an existing file appended under a
 lock — and the note reaches the model through the instruction diff described
 above, never as prompt text. Escape restores the draft exactly; any other
-keystroke cancels the offer and lands in the restored draft. A multi-line
-draft, a `##` markdown heading, a bare `#`, and anything typed while a turn
-runs are never captured: they behave exactly as they did before. The web
+keystroke cancels the offer and lands in the restored draft. The confirm row
+quotes the first 120 characters of the note. A multi-line draft (any line
+break counts, including the CR a terminal sends for a pasted newline), a paste
+collapsed under a `[Pasted text #N …]` chip, a `##` markdown heading, a bare
+`#`, and anything typed while a turn runs are never captured: they are sent as
+ordinary prompts. The web
 Composer mirrors the offer: the same one-line `#` draft raises the same confirm
 chip there, and confirming lands the same locked append through the served
 write method, `context.instructionWrite`.
