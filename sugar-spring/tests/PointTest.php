@@ -195,6 +195,80 @@ final class PointTest extends TestCase
         }
     }
 
+    // ── sugar-spring-STEP-15: lerp — the composition the type already carries ──
+
+    public function testLerpAtTZeroReturnsOriginal(): void
+    {
+        $a = new Point(1.0, 2.0, 3.0);
+        $b = new Point(4.0, 5.0, 6.0);
+        $result = $a->lerp($b, 0.0);
+
+        $this->assertSame($a->x, $result->x);
+        $this->assertSame($a->y, $result->y);
+        $this->assertSame($a->z, $result->z);
+    }
+
+    public function testLerpAtTOneReturnsOther(): void
+    {
+        $a = new Point(1.0, 2.0, 3.0);
+        $b = new Point(4.0, 5.0, 6.0);
+        $result = $a->lerp($b, 1.0);
+
+        $this->assertSame($b->x, $result->x);
+        $this->assertSame($b->y, $result->y);
+        $this->assertSame($b->z, $result->z);
+    }
+
+    public function testLerpMidpointByteEqualsTheThreeCallDance(): void
+    {
+        // The delegation IS the composition: delta() builds the displacement,
+        // scale() takes the fraction of it, add() lands it. A rewrite that
+        // drops one leg (or re-orders the arithmetic) drifts these bytes.
+        $a = new Point(-7.5, 2.25, 0.0);
+        $b = new Point(11.0, -3.75, 6.5);
+
+        $lerped = $a->lerp($b, 0.5);
+        $manual = $a->add($a->delta($b)->scale(0.5));
+
+        $this->assertSame($manual->x, $lerped->x);
+        $this->assertSame($manual->y, $lerped->y);
+        $this->assertSame($manual->z, $lerped->z);
+    }
+
+    public function testLerpExtrapolatesOutOfBandTAlongTheLine(): void
+    {
+        // Mirrors Vector::lerp: t outside [0, 1] is not clamped, it walks the
+        // same line past the endpoints.
+        $a = new Point(0.0, 0.0, 0.0);
+        $b = new Point(10.0, 20.0, 30.0);
+
+        $result = $a->lerp($b, 2.0);
+        $this->assertSame(20.0, $result->x);
+        $this->assertSame(40.0, $result->y);
+        $this->assertSame(60.0, $result->z);
+    }
+
+    /**
+     * @dataProvider nonFiniteTProvider
+     */
+    public function testLerpRefusesNonFiniteTThroughTheHouseDoor(float $t): void
+    {
+        // Same policy as Vector::lerp: no explicit t gate — NaN/INF reach the
+        // Vector constructor door through their products and the RESULT is
+        // refused with the data-plane message.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Vector components must be finite');
+        (new Point(1.0, 2.0, 3.0))->lerp(new Point(4.0, 5.0, 6.0), $t);
+    }
+
+    /** @return iterable<string, array{float}> */
+    public static function nonFiniteTProvider(): iterable
+    {
+        yield 'NaN t'  => [NAN];
+        yield 'INF t'  => [INF];
+        yield '-INF t' => [-INF];
+    }
+
     // ── SPR-24 (finding 074): fromArray — the missing half of the wire ─────
 
     public function testFromArrayRoundTripsTheSerializedWire(): void

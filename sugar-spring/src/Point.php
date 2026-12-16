@@ -73,6 +73,30 @@ final class Point implements \JsonSerializable
     }
 
     /**
+     * Linear interpolation toward another point: `$this + ($other − $this) · $t`
+     * (0.0 = this point, 1.0 = $other), spelled as the composition the type
+     * already carries — {@see delta()} builds the displacement,
+     * {@see Vector::scale()} takes the fraction of it, {@see add()} lands it.
+     * Byte-identical arithmetic to {@see Vector::lerp()} and the same stated
+     * policy: extreme endpoints overflow the difference or the sum past
+     * PHP_FLOAT_MAX and the Vector / Point constructor doors refuse the
+     * result with `InvalidArgumentException` (the scalar reader
+     * {@see distance()} answers INF for that pair instead — the throw-vs-INF
+     * split is the class policy, not drift). A non-finite `$t` is refused the
+     * same way through its products: NaN times anything is NaN and 0 times
+     * INF is NaN, so no non-finite `$t` ever reaches a caller. Out-of-band
+     * `$t` extrapolates along the same line rather than clamping, mirroring
+     * {@see Vector::lerp()}.
+     *
+     * @param self  $other The target point
+     * @param float $t     Interpolation factor (0.0 = this, 1.0 = $other)
+     */
+    public function lerp(self $other, float $t): self
+    {
+        return $this->add($this->delta($other)->scale($t));
+    }
+
+    /**
      * Euclidean distance to another point. Returns INF when the squared
      * deltas sum past PHP_FLOAT_MAX (extreme coordinates ~1e154 and up).
      */
