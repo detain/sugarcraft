@@ -66,7 +66,10 @@ final class ValueCoercion
     }
 
     /**
-     * Shortest-roundtrip float rendering for the text/logfmt arms.
+     * Shortest-roundtrip float rendering — the lib's single float stringify
+     * convention. The text/logfmt arms use it here; the filter and the viewer
+     * display call it too (sugar-log-STEP-19), so a float compared or shown
+     * outside a record is written exactly as the JSON arm emitted it.
      *
      * A bare (string) cast honors php.ini `precision` (14 on some distros, 16
      * or 17 on others), so the same float could log different bytes on
@@ -76,7 +79,7 @@ final class ValueCoercion
      * the JSON arm already emits and what Go's %v prints. Non-finite floats
      * keep their NAN/INF/-INF names (json_encode would refuse them).
      */
-    private static function floatString(float $v): string
+    public static function floatString(float $v): string
     {
         if (!\is_finite($v)) {
             return \is_nan($v) ? 'NAN' : ($v > 0 ? 'INF' : '-INF');

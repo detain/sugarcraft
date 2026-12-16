@@ -13,6 +13,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Log\Formatter\ValueCoercion;
 use SugarCraft\Style\Style;
 
 /**
@@ -496,7 +497,8 @@ final class LogViewer implements Model
             $value === null => 'null',
             \is_bool($value) => $value ? 'true' : 'false',
             \is_string($value) => $value,
-            \is_int($value), \is_float($value) => (string) $value,
+            \is_int($value) => (string) $value,
+            \is_float($value) => ValueCoercion::floatString($value),
             default => \json_encode($value, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PARTIAL_OUTPUT_ON_ERROR) ?: '?',
         };
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Log;
 
+use SugarCraft\Log\Formatter\ValueCoercion;
+
 /**
  * Which {@see LogRecord}s to keep: `LogFilter::new()->withMinLevel(Level::Warn)
  * ->withField('svc', 'api')->apply($records)`.
@@ -49,7 +51,10 @@ final readonly class LogFilter
      * Scalars compare by their written form, because logfmt hands every
      * value back as a string: `withField('n', 42)` matches both the JSON
      * `"n":42` and the logfmt `n=42`. Booleans and null use the formatters'
-     * `true`, `false` and `null` spellings; arrays compare strictly.
+     * `true`, `false` and `null` spellings; arrays compare strictly. Floats
+     * stringify through the JSON arm's shortest-roundtrip helper
+     * ({@see ValueCoercion::floatString()}), so
+     * `withField('ratio', 0.1 + 0.2)` matches its own emitted bytes.
      */
     public function withField(string $key, mixed $value): self
     {
@@ -106,6 +111,7 @@ final readonly class LogFilter
         return match (true) {
             $value === null => 'null',
             \is_bool($value) => $value ? 'true' : 'false',
+            \is_float($value) => ValueCoercion::floatString($value),
             default => (string) $value,
         };
     }

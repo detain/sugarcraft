@@ -743,6 +743,22 @@ final class LogViewerTest extends TestCase
         self::assertSame('db msg q="a b" ok=true n=null e="" list=[1,2]', $viewer->view());
     }
 
+    public function testStructuredFloatFieldsShowThroughTheJsonArmHelper(): void
+    {
+        $record = new LogRecord('{}', Level::Info, 'msg', null, null, null, [
+            'ratio' => 0.1 + 0.2,
+            'whole' => 42.0,
+            'edge' => 1.0000000000000002,
+            'nanf' => NAN,
+        ]);
+        $viewer = self::holding(
+            LogViewer::new(LogReader::new($this->dir . '/none.log'))->withColor(false)->withHeight(1),
+            [$record],
+        );
+
+        self::assertSame('[INF] msg ratio=0.30000000000000004 whole=42 edge=1.0000000000000002 nanf=NAN', $viewer->view());
+    }
+
     public function testArrayAndObjectFieldsWithSpacesAreQuotedAsOneValue(): void
     {
         $record = new LogRecord('{}', Level::Info, 'msg', null, null, null, [

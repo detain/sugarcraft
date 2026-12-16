@@ -684,6 +684,7 @@ $log-&gt;info('where am I');</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static stringify(mixed $v, int $depth = 0, string $delim = &#039; &#039;): string</code></td><td>Convert a value to a string representation.</td></tr>
+<tr><td><code>static floatString(float $v): string</code></td><td>Shortest-roundtrip float rendering — the lib&#039;s single float stringify convention. The text/logfmt arms use it here; the filter and the viewer display call it too (sugar-log-STEP-19), so a float compared or shown outside a record is written exactly as the JSON arm emitted it.</td></tr>
 <tr><td><code>static coerce(mixed $v, int $depth = 0): mixed</code></td><td>Coerce a value for JSON encoding in JsonFormatter.</td></tr>
 </tbody>
 </table>
