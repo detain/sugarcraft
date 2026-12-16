@@ -910,6 +910,10 @@ final class WorkerPool
 // argv[1] is the library autoloader the parent names — required FIRST,
 // before anything else touches a class: a task naming any library class
 // died in-child with a bare "Class not found" until this line existed.
+// Translations use the FULLY-QUALIFIED \SugarCraft\Core\Lang::t(): a nowdoc
+// carries no imports, so the bare Lang::t that once stood here fatalled the
+// rejection paths and swallowed the very worker.* message they were meant
+// to surface (sugar-core-STEP-08).
 $autoload = isset($argv[1]) && is_file($argv[1]) ? $argv[1] : null;
 if ($autoload !== null) {
     require $autoload;
@@ -950,7 +954,7 @@ while (!feof($fd)) {
     try {
         $inner = base64_decode($envelope['callable'], true);
         if ($inner === false) {
-            throw new \RuntimeException(Lang::t('worker.task_encoding_invalid'));
+            throw new \RuntimeException(\SugarCraft\Core\Lang::t('worker.task_encoding_invalid'));
         }
         // The task object materialises ONLY from the class list the
         // parent computed from the real callable — not from a guess,
@@ -960,7 +964,7 @@ while (!feof($fd)) {
         // autoloader.)
         $callable = unserialize($inner, ['allowed_classes' => $envelope['allowed']]);
         if (!is_callable($callable)) {
-            throw new \RuntimeException(Lang::t('worker.payload_not_callable'));
+            throw new \RuntimeException(\SugarCraft\Core\Lang::t('worker.payload_not_callable'));
         }
         $result = $callable();
         // sc-33 contract at both ends: values cross as scalars/arrays, or
