@@ -512,6 +512,28 @@ final class StyleTest extends TestCase
         $this->assertFalse(Style::valuesEqual($rgb, $slot));
     }
 
+    public function testValuesEqualShortCircuitsOnIdentity(): void
+    {
+        // MM05: the toAnsi/diff hot loops compare a shared pen instance
+        // against itself every cell; the identity leg must answer true
+        // without the seven-field walk. The both-null verdict rides the
+        // same leg. Distinct-but-equal keeps its value-equality answer —
+        // the short-circuit adds a true path, it never removes one.
+        $style = new Style(0x00ff00, 0xff0000, Style::ATTR_UNDERLINE, 2, 1);
+
+        $this->assertTrue(Style::valuesEqual($style, $style));
+        $this->assertTrue(Style::valuesEqual(null, null));
+
+        $twin = new Style(0x00ff00, 0xff0000, Style::ATTR_UNDERLINE, 2, 1);
+
+        $this->assertNotSame($style, $twin);
+        $this->assertTrue(Style::valuesEqual($style, $twin));
+        $this->assertTrue(Style::valuesEqual($twin, $style));
+
+        $this->assertFalse(Style::valuesEqual($style, null));
+        $this->assertFalse(Style::valuesEqual(null, $style));
+    }
+
     public function testSerializationRoundTripCarriesSlotsAndUnderline(): void
     {
         // Three pens cover all seven fields under the belt law: slot+belt

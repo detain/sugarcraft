@@ -103,6 +103,15 @@ final class Hyperlink implements \JsonSerializable
      */
     public static function valuesEqual(?self $a, ?self $b): bool
     {
+        // MM05 identity short-circuit: a link that does not move across a
+        // frame re-presents the same instance, and the OSC-8 open/close
+        // loops hit that leg constantly. Sound because Hyperlink is
+        // immutable and equals() is reflexive; null === null rides the
+        // same leg and is the both-null verdict unchanged.
+        if ($a === $b) {
+            return true;
+        }
+
         return $a === null ? $b === null : ($b !== null && $a->equals($b));
     }
 

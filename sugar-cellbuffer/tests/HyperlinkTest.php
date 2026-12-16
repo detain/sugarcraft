@@ -107,6 +107,28 @@ final class HyperlinkTest extends TestCase
         $this->assertNotSame($a, $b);
     }
 
+    public function testValuesEqualShortCircuitsOnIdentity(): void
+    {
+        // MM05: a link that does not move across a frame re-presents the
+        // same instance to the OSC-8 open/close loops. The identity leg
+        // answers true without the url+id walk; both-null rides the same
+        // leg. Distinct-but-equal keeps its value-equality verdict — the
+        // short-circuit adds a true path, it never removes one.
+        $link = new Hyperlink('https://safe.site/page', 'myid');
+
+        $this->assertTrue(Hyperlink::valuesEqual($link, $link));
+        $this->assertTrue(Hyperlink::valuesEqual(null, null));
+
+        $twin = new Hyperlink('https://safe.site/page', 'myid');
+
+        $this->assertNotSame($link, $twin);
+        $this->assertTrue(Hyperlink::valuesEqual($link, $twin));
+        $this->assertTrue(Hyperlink::valuesEqual($twin, $link));
+
+        $this->assertFalse(Hyperlink::valuesEqual($link, null));
+        $this->assertFalse(Hyperlink::valuesEqual(null, $link));
+    }
+
     public function testSerialize(): void
     {
         $link = new Hyperlink('https://example.com/path', 'myid');

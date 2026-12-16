@@ -399,6 +399,15 @@ final class Style implements \JsonSerializable
      */
     public static function valuesEqual(?self $a, ?self $b): bool
     {
+        // MM05 identity short-circuit: dense themed grids share the same pen
+        // instance neighbour-to-neighbour, so the toAnsi/diff hot loops re-walk
+        // seven fields on an object already proven equal to itself. Sound
+        // because Style is immutable and equals() is reflexive; null === null
+        // rides the same leg and is the both-null verdict unchanged.
+        if ($a === $b) {
+            return true;
+        }
+
         return $a === null ? $b === null : ($b !== null && $a->equals($b));
     }
 
