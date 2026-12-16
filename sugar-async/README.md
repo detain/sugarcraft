@@ -19,9 +19,11 @@ Shared async utilities for SugarCraft — cancellation tokens, subscriptions, di
   timers): monotonic TTL, in-flight loader coalescing, optional
   serve-stale-on-error, optional entry bound with introspection
 
-Six packages build on this vocabulary today — sugar-forms, sugar-vterm,
-candy-sql, candy-mail, candy-git-server, and candy-codetime — with the full
-upstream-to-port mapping in
+Eighteen packages build on this vocabulary today — sugar-dashboard,
+sugar-forms, sugar-image, sugar-mcp-client, sugar-ssh-server, sugar-video,
+sugar-vterm, sugar-ws-rpc, candy-code, candy-codetime, candy-files,
+candy-gifview, candy-git, candy-git-server, candy-mail, candy-mdview,
+candy-scriptui, and candy-sql — with the full upstream-to-port mapping in
 [`docs/MATCHUPS.md`](../docs/MATCHUPS.md).
 
 **Terms used in this README.** *Spent handle* — a subscription that is done
