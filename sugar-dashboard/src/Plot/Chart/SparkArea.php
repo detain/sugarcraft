@@ -157,17 +157,35 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * Carry the setSize allocation across a rebuild-wither.
+     *
+     * Finding sugar-dashboard-143 (STEP-63): the withers below rebuild
+     * through the constructor, which never sees the mutable $width/$height
+     * pair setSize writes — so ->setSize(...)->withColor(...) silently
+     * reverted the allocated width to count(values) + 2 in innerSize().
+     * Re-apply the allocation on the fresh instance: the Canvas.php:365-368
+     * dated pattern ("Finding 079 (D-84): carry the setSize allocation",
+     * D-98/079 allocation-carry law).
+     */
+    private function carry(self $next): self
+    {
+        $next->width = $this->width;
+        $next->height = $this->height;
+        return $next;
+    }
+
+    /**
      * Set the chart height.
      */
     public function withHeight(int $height): self
     {
-        return new self(
+        return $this->carry(new self(
             values: $this->values,
             chartHeight: max(1, min(4, $height)),
             color: $this->color,
             showMinMax: $this->showMinMax,
             gradient: $this->gradient,
-        );
+        ));
     }
 
     /**
@@ -175,13 +193,13 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             values: $this->values,
             chartHeight: $this->chartHeight,
             color: $color,
             showMinMax: $this->showMinMax,
             gradient: $this->gradient,
-        );
+        ));
     }
 
     /**
@@ -189,13 +207,13 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowMinMax(bool $show): self
     {
-        return new self(
+        return $this->carry(new self(
             values: $this->values,
             chartHeight: $this->chartHeight,
             color: $this->color,
             showMinMax: $show,
             gradient: $this->gradient,
-        );
+        ));
     }
 
     /**
@@ -203,12 +221,12 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withGradient(bool $gradient): self
     {
-        return new self(
+        return $this->carry(new self(
             values: $this->values,
             chartHeight: $this->chartHeight,
             color: $this->color,
             showMinMax: $this->showMinMax,
             gradient: $gradient,
-        );
+        ));
     }
 }

@@ -166,12 +166,23 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
         // Calculate the baseline (bottom of the area)
         $baseline = $min - ($range * 0.1); // Extend slightly below min
 
+        // Finding sugar-dashboard-280 (STEP-63): resolve the color profile and
+        // both SGR strings once per render, not once per cell (the SparkArea
+        // in-group exemplar). The per-cell ColorMode::profile() + toFg() +
+        // Ansi::reset() triple made every colored cell its own escape pair;
+        // SGR now opens at the start of a same-color run and closes at its
+        // end, so the stripped (plain-text) bytes are unchanged.
+        $profile = ColorMode::profile();
+        $lineStr = $this->lineColor !== null ? $this->lineColor->toFg($profile) : '';
+        $fillStr = $this->fillColor !== null ? $this->fillColor->toFg($profile) : '';
+
         $lines = [];
 
         // Build output line by line (top to bottom)
         for ($h = $this->height - 1; $h >= 0; $h--) {
             $line = '';
             $threshold = ($h + 1) / $this->height;
+            $open = '';
 
             foreach ($data as $i => $value) {
                 $normalized = ($value - $min) / $range;
@@ -181,35 +192,34 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
                     // The area is filled at this height - draw full block
                     if ($this->showLine && $normalized >= ($threshold - (1 / $this->height)) && $normalized < ($threshold + (1 / $this->height))) {
                         // This is near the top edge - draw line color
-                        if ($color !== null && $this->lineColor !== null) {
-                            $line .= $this->lineColor->toFg(ColorMode::profile());
-                        }
-                        $line .= self::AREA_BLOCKS[(int) (min(7, $normalized * 8))];
-                        if ($color !== null && $this->lineColor !== null) {
-                            $line .= Ansi::reset();
-                        }
+                        $colorStr = ($color !== null && $lineStr !== '') ? $lineStr : '';
+                        $char = self::AREA_BLOCKS[(int) (min(7, $normalized * 8))];
                     } else {
                         // Fill area
-                        if ($color !== null && $this->fillColor !== null) {
-                            $line .= $this->fillColor->toFg(ColorMode::profile());
-                        }
-                        $line .= $this->getFillChar($normalized, $threshold);
-                        if ($color !== null && $this->fillColor !== null) {
-                            $line .= Ansi::reset();
-                        }
+                        $colorStr = ($color !== null && $fillStr !== '') ? $fillStr : '';
+                        $char = $this->getFillChar($normalized, $threshold);
                     }
                 } elseif ($this->showFill && $normalized >= ($threshold - (1 / $this->height))) {
                     // Partial fill for smoother edges
-                    if ($color !== null && $this->fillColor !== null) {
-                        $line .= $this->fillColor->toFg(ColorMode::profile());
-                    }
-                    $line .= self::FILL_BLOCKS[0];
-                    if ($color !== null && $this->fillColor !== null) {
+                    $colorStr = ($color !== null && $fillStr !== '') ? $fillStr : '';
+                    $char = self::FILL_BLOCKS[0];
+                } else {
+                    $colorStr = '';
+                    $char = ' ';
+                }
+
+                if ($colorStr !== $open) {
+                    if ($open !== '') {
                         $line .= Ansi::reset();
                     }
-                } else {
-                    $line .= ' ';
+                    $line .= $colorStr;
+                    $open = $colorStr;
                 }
+                $line .= $char;
+            }
+
+            if ($open !== '') {
+                $line .= Ansi::reset();
             }
 
             $lines[] = $line;
@@ -276,13 +286,31 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * Carry the setSize allocation across a rebuild-wither.
+     *
+     * Finding sugar-dashboard-143 (STEP-63): every wither below rebuilds
+     * through the constructor, which never sees the mutable $width/
+     * $sizerHeight pair — so ->setSize(...)->withLineColor(...) silently
+     * reverted the display width to the widthConstraint ?? count(data)
+     * fallthrough. Re-apply the allocation on the fresh instance: the
+     * Canvas.php:365-368 dated pattern ("Finding 079 (D-84): carry the
+     * setSize allocation", D-98/079 allocation-carry law).
+     */
+    private function carry(self $next): self
+    {
+        $next->width = $this->width;
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
+    }
+
+    /**
      * Set the data points.
      *
      * @param list<float> $data
      */
     public function withData(array $data): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -292,7 +320,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $this->fillColor,
             maxColor: $this->maxColor,
             minColor: $this->minColor,
-        );
+        ));
     }
 
     /**
@@ -300,7 +328,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withWidth(int $width): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $width,
             height: $this->height,
@@ -310,7 +338,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $this->fillColor,
             maxColor: $this->maxColor,
             minColor: $this->minColor,
-        );
+        ));
     }
 
     /**
@@ -318,7 +346,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withHeight(int $height): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: max(1, $height),
@@ -328,7 +356,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $this->fillColor,
             maxColor: $this->maxColor,
             minColor: $this->minColor,
-        );
+        ));
     }
 
     /**
@@ -336,7 +364,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withShowLine(bool $show): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -346,7 +374,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $this->fillColor,
             maxColor: $this->maxColor,
             minColor: $this->minColor,
-        );
+        ));
     }
 
     /**
@@ -354,7 +382,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withShowFill(bool $show): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -364,7 +392,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $this->fillColor,
             maxColor: $this->maxColor,
             minColor: $this->minColor,
-        );
+        ));
     }
 
     /**
@@ -372,7 +400,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withLineColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -382,7 +410,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $this->fillColor,
             maxColor: $this->maxColor,
             minColor: $this->minColor,
-        );
+        ));
     }
 
     /**
@@ -390,7 +418,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withFillColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -400,7 +428,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $color,
             maxColor: $this->maxColor,
             minColor: $this->minColor,
-        );
+        ));
     }
 
     /**
@@ -408,7 +436,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withMaxColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -418,7 +446,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $this->fillColor,
             maxColor: $color,
             minColor: $this->minColor,
-        );
+        ));
     }
 
     /**
@@ -426,7 +454,7 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
      */
     public function withMinColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -436,6 +464,6 @@ final class SparklineArea implements \SugarCraft\Charts\Plot\Foundation\SizedIte
             fillColor: $this->fillColor,
             maxColor: $this->maxColor,
             minColor: $color,
-        );
+        ));
     }
 }

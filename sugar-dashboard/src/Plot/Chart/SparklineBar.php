@@ -154,12 +154,24 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $range = 1.0;
         }
 
+        // Finding sugar-dashboard-280 (STEP-63): resolve the profile and the
+        // three candidate SGR strings once per render, not once per cell (the
+        // SparkArea in-group exemplar), and emit them per same-color run
+        // rather than wrapping every cell in its own open/reset pair. The
+        // separator stays outside the run, exactly as before, so the stripped
+        // (plain-text) bytes are unchanged.
+        $profile = ColorMode::profile();
+        $baseStr = $this->color !== null ? $this->color->toFg($profile) : '';
+        $maxStr = $this->maxColor !== null ? $this->maxColor->toFg($profile) : '';
+        $minStr = $this->minColor !== null ? $this->minColor->toFg($profile) : '';
+
         $lines = [];
 
         // Build output line by line (top to bottom)
         for ($h = $this->height - 1; $h >= 0; $h--) {
             $line = '';
             $threshold = ($h + 1) / $this->height;
+            $open = '';
 
             foreach ($data as $index => $value) {
                 $normalized = ($value - $min) / $range;
@@ -167,21 +179,34 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
                 if ($normalized >= $threshold) {
                     // Filled at this height
                     $color = $this->getColorForValue($value, $min, $max);
-                    if ($color !== null) {
-                        $line .= $color->toFg(ColorMode::profile());
-                    }
-                    $line .= '█';
-                    if ($color !== null) {
-                        $line .= Ansi::reset();
-                    }
+                    $cellStr = $this->sgrFor($color, $baseStr, $maxStr, $minStr);
+                    $char = '█';
                 } else {
-                    $line .= ' ';
+                    $cellStr = '';
+                    $char = ' ';
                 }
 
-                // Add separator between bars
+                if ($cellStr !== $open) {
+                    if ($open !== '') {
+                        $line .= Ansi::reset();
+                    }
+                    $line .= $cellStr;
+                    $open = $cellStr;
+                }
+                $line .= $char;
+
+                // Add separator between bars (uncolored, closing any open run)
                 if ($this->showBarGaps && $index < count($data) - 1) {
+                    if ($open !== '') {
+                        $line .= Ansi::reset();
+                        $open = '';
+                    }
                     $line .= $this->separator;
                 }
+            }
+
+            if ($open !== '') {
+                $line .= Ansi::reset();
             }
 
             $lines[] = $line;
@@ -190,24 +215,54 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Add values row if enabled
         if ($this->showValues) {
             $valuesLine = '';
+            $open = '';
             foreach ($data as $index => $value) {
                 $formatted = sprintf('%3d', (int) round($value));
                 $color = $this->getColorForValue($value, $min, $max);
-                if ($color !== null) {
-                    $valuesLine .= $color->toFg(ColorMode::profile());
+                $cellStr = $this->sgrFor($color, $baseStr, $maxStr, $minStr);
+
+                if ($cellStr !== $open) {
+                    if ($open !== '') {
+                        $valuesLine .= Ansi::reset();
+                    }
+                    $valuesLine .= $cellStr;
+                    $open = $cellStr;
                 }
                 $valuesLine .= $formatted;
-                if ($color !== null) {
-                    $valuesLine .= Ansi::reset();
-                }
+
                 if ($this->showBarGaps && $index < count($data) - 1) {
+                    if ($open !== '') {
+                        $valuesLine .= Ansi::reset();
+                        $open = '';
+                    }
                     $valuesLine .= $this->separator;
                 }
+            }
+            if ($open !== '') {
+                $valuesLine .= Ansi::reset();
             }
             $lines[] = $valuesLine;
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Map a value's color to its pre-resolved SGR string.
+     *
+     * getColorForValue returns one of the three configured colors (or null),
+     * so the run emitter needs no per-cell toFg()/profile() call — finding
+     * sugar-dashboard-280 (STEP-63). Identity comparison is exact: a shared
+     * Color object always renders the same escape.
+     */
+    private function sgrFor(?Color $color, string $base, string $max, string $min): string
+    {
+        return match (true) {
+            $color === null => '',
+            $color === $this->maxColor => $max,
+            $color === $this->minColor => $min,
+            default => $base,
+        };
     }
 
     /**
@@ -258,13 +313,31 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * Carry the setSize allocation across a rebuild-wither.
+     *
+     * Finding sugar-dashboard-143 (STEP-63): every wither below rebuilds
+     * through the constructor, which never sees the mutable $width/
+     * $sizerHeight pair — so ->setSize(...)->withColor(...) silently
+     * reverted the display width to the widthConstraint ?? count(data)
+     * fallthrough. Re-apply the allocation on the fresh instance: the
+     * Canvas.php:365-368 dated pattern ("Finding 079 (D-84): carry the
+     * setSize allocation", D-98/079 allocation-carry law).
+     */
+    private function carry(self $next): self
+    {
+        $next->width = $this->width;
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
+    }
+
+    /**
      * Set the data points.
      *
      * @param list<float> $data
      */
     public function withData(array $data): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -274,7 +347,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $this->minColor,
             showBarGaps: $this->showBarGaps,
             separator: $this->separator,
-        );
+        ));
     }
 
     /**
@@ -282,7 +355,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWidth(int $width): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $width,
             height: $this->height,
@@ -292,7 +365,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $this->minColor,
             showBarGaps: $this->showBarGaps,
             separator: $this->separator,
-        );
+        ));
     }
 
     /**
@@ -300,7 +373,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeight(int $height): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: max(1, $height),
@@ -310,7 +383,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $this->minColor,
             showBarGaps: $this->showBarGaps,
             separator: $this->separator,
-        );
+        ));
     }
 
     /**
@@ -318,7 +391,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowValues(bool $show): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -328,7 +401,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $this->minColor,
             showBarGaps: $this->showBarGaps,
             separator: $this->separator,
-        );
+        ));
     }
 
     /**
@@ -336,7 +409,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -346,7 +419,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $this->minColor,
             showBarGaps: $this->showBarGaps,
             separator: $this->separator,
-        );
+        ));
     }
 
     /**
@@ -354,7 +427,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -364,7 +437,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $this->minColor,
             showBarGaps: $this->showBarGaps,
             separator: $this->separator,
-        );
+        ));
     }
 
     /**
@@ -372,7 +445,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMinColor(?Color $color): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -382,7 +455,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $color,
             showBarGaps: $this->showBarGaps,
             separator: $this->separator,
-        );
+        ));
     }
 
     /**
@@ -390,7 +463,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBarGaps(bool $show): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -400,7 +473,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $this->minColor,
             showBarGaps: $show,
             separator: $this->separator,
-        );
+        ));
     }
 
     /**
@@ -408,7 +481,7 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSeparator(string $separator): self
     {
-        return new self(
+        return $this->carry(new self(
             data: $this->data,
             widthConstraint: $this->widthConstraint,
             height: $this->height,
@@ -418,6 +491,6 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             minColor: $this->minColor,
             showBarGaps: $this->showBarGaps,
             separator: $separator,
-        );
+        ));
     }
 }
