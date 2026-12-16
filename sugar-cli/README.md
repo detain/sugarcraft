@@ -22,9 +22,12 @@ composer require sugarcraft/sugar-cli "@dev"
 > `minimum-stability: dev` with `prefer-stable: true`. A consumer pinning stable releases
 > only should mirror that pair in its own root manifest or install fails to resolve.
 
-Built on two siblings only: `sugarcraft/sugar-core` (the `ColorProfile`
-detection ladder and ANSI-aware width primitives) and `sugarcraft/sugar-style`
-(`Style` and `Border` value objects). In this monorepo it is consumed in-tree
+Built on three siblings: `sugarcraft/sugar-core` (the ANSI-aware width
+primitives and the `ColorProfile` detection ladder), `sugarcraft/sugar-style`
+(`Style` and `Border` value objects), and `sugarcraft/sugar-colorprofile`
+(terminal capability probing — the require is what makes the detection chain
+answer color, per the `extra.deferred-wiring` note; see **Motion** below).
+In this monorepo it is consumed in-tree
 by `candy-code`'s help page (`candy-code/src/Cli/Help.php`, via `HelpText`)
 and `candy-sql`'s terminal chrome (`candy-sql/src/Terminal/BorderFrame.php`,
 via `Frame`).
@@ -152,10 +155,14 @@ echo StatusLine::error('connection refused'), "\n";
   descriptions continue at the description column, and switch to a
   stacked layout (description under the key) when the key column leaves
   fewer than `HelpText::MIN_DESCRIPTION_WIDTH` (16) cells. Keys and
-  section titles are never wrapped or cut — in stacked mode a very long
-  key overflows the width on its own line, and in grid mode it widens
-  the whole key column (pushing descriptions toward their one-cell wrap
-  floor), so keep keys short either way; the stacked continuation indent is
+  section titles are never wrapped: in stacked mode a very long key
+  overflows the width on its own line, and in grid mode the key column
+  widens to fit them (pushing descriptions toward their one-cell wrap
+  floor) — but it caps at `max(HelpText::KEY_COLUMN_CAP, intdiv(width,
+  2))` cells (`KEY_COLUMN_CAP` = 24), and a key wider than that cap is
+  ellipsized with a trailing `…` there; a `null` width leaves the cap
+  and the ellipsize out of the path. So keep keys short either way; the
+  stacked continuation indent is
   `HelpText::STACKED_INDENT` (6 cells). Section titles and the usage label are
   upper-cased with `mb_strtoupper` (a title can grow — `ß` → `SS`); pass
   `titleCase: false`, or a callable mapping, to `render()` to own the casing.
@@ -179,10 +186,12 @@ echo StatusLine::error('connection refused'), "\n";
   SGR on width-fitting content can bleed into the surrounding padding —
   close your styles or pass them through `withTitleText()`.
   Geometry floors are part of the contract: `render()` throws
-  `InvalidArgumentException` below 6 rows (the fixed chrome cost);
-  widths under 4 are clamped up to 4, so a 1-3 column terminal sees
-  wrapped lines; and body rows past `rows - 6` are dropped, never
-  scrolled.
+  `InvalidArgumentException` below 6 rows for every frame, titled or
+  not; the chrome itself costs 6 rows with a title and 5 without, so an
+  untitled frame fits `rows - 5` body rows; widths under 4 are clamped
+  up to 4, so a 1-3 column terminal sees wrapped lines; and body rows
+  past the budget are dropped, never scrolled — when anything was cut,
+  the last visible body row gets a trailing `…` stamped on it.
 - **`AutoWidth`** — the `int|AutoWidth|null $width` sentinel shared by the
   presenters: `AutoWidth::Auto` resolves the terminal width (exported
   `COLUMNS`, else 80 cells; implausibly large advertised values are
@@ -361,7 +370,7 @@ Parser modes on `ParseOptions`, passed as `parse()`'s third argument:
 - **Short flag values unexpected** — `withShortFlagValuesUnexpected()`. A
   short flag directly followed by `=` is a `UsageErrorKind::UnexpectedValue`
   error for that flag, with the text after `=` as its value, as
-  `--force=x` is: `gc -f=x` reports that `--force` takes no value, the
+  `--force=x` is: `candy-code -f=x` reports that `--force` takes no value, the
   error naming the long flag as every option error does (`spelling()` gives
   `-f` under typed errors). In a group,
   `-vf=x` records `-v` first. A switch word is rejected too (`-f=yes`), as
@@ -411,7 +420,8 @@ file_put_contents('candy-code.1', Manpage::render($spec));
   inject shell code.
 - **Man page.** roff with NAME, SYNOPSIS, OPTIONS, one section per group,
   COMMANDS (every subcommand at any depth, with its own options) and
-  ENVIRONMENT. Optional section number and footer date.
+  ENVIRONMENT. The section number and footer date are optional
+  arguments of `render()`.
 - **Terminal width.** `Terminal::columns(mixed $stream = null): ?int`
   takes a stream resource or null (anything else throws
   `InvalidArgumentException`) and answers the exported `COLUMNS` first, then — only for a terminal stream
@@ -516,8 +526,9 @@ golden-file snapshots under `tests/fixtures/`. The comparison is
 byte-exact and the fixtures are **create-only**: an existing golden is
 never rewritten by a test run, so an intended change to a render must be
 re-recorded deliberately — delete the fixture, run once with
-`UPDATE_GOLDENS=1 vendor/bin/phpunit` (or `SUGAR_TESTING_UPDATE_GOLDENS=1`)
-to mint the new canonical bytes, then re-run plain to confirm it holds.
+`SUGAR_TESTING_UPDATE_GOLDENS=1 vendor/bin/phpunit` to mint the new
+canonical bytes (the bare `UPDATE_GOLDENS` is a deprecated legacy alias,
+honored through v1), then re-run plain to confirm it holds.
 Review the diff before committing: golden churn means every user sees a
 different render.
 
