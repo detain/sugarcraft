@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\CandyImage;
 
 use SugarCraft\Animation\Decoder;
+use SugarCraft\Animation\Frame;
 use SugarCraft\Animation\Player;
 use SugarCraft\Animation\Renderer;
 use SugarCraft\Cli\CommandSpec;
