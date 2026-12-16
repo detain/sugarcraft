@@ -548,10 +548,13 @@ final class SmithWatermanMatcher implements FuzzyMatcher
      *
      * Keeps only two score rows (O(candidateLen) memory). With `$withTraceback`
      * it also records each cell's origin as one byte per cell — '0' init,
-     * '1' diag, '2' up, '3' left — one string per row, instead of the nested
-     * PHP int matrices this used to allocate (~40 bytes per cell). Tie-break
-     * (diag > up > left) and first-maximum selection are unchanged, so scores
-     * and indices are bit-equivalent to the historical full-matrix version.
+     * '1' diag, '2' winning transition from the LEFT (column retreat — the
+     * traceback's gap-in-query step), '3' from ABOVE (row retreat — gap in
+     * the candidate) — one string per row, instead of the nested PHP int
+     * matrices this used to allocate (~40 bytes per cell). Tie-break
+     * (diag > left > above) and first-maximum selection are unchanged, so
+     * scores and indices are bit-equivalent to the historical full-matrix
+     * version.
      *
      * @param list<string> $q Folded query
      * @param list<string> $c Folded candidate
