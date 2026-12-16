@@ -538,6 +538,9 @@ final class EnhancedSessionStore
             return $this->sessionStore->immediateTransaction($work);
         } catch (\Throwable $e) {
             $this->blobIds = [];
+            // The save's index sync may have run before the rollback; its
+            // memo must not outlive the rows it describes.
+            $this->searchIndex->forgetSyncState();
             throw $e;
         }
     }
@@ -2365,6 +2368,9 @@ final class EnhancedSessionStore
 
             return true;
         } catch (\Throwable) {
+            // A chunk that rolled back took rows the sync memo remembers.
+            $this->searchIndex->forgetSyncState();
+
             return false;
         }
     }

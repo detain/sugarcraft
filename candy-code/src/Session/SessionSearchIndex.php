@@ -100,6 +100,34 @@ final class SessionSearchIndex
      */
     private static $syncObserver = null;
 
+    /**
+     * Test seam — fired once per body {@see syncMessages()} hashes, so a test
+     * can count that an unchanged re-save hashes nothing. Tests only.
+     *
+     * @var (callable(): void)|null
+     */
+    private static $hashObserver = null;
+
+    /**
+     * Sessions {@see $synced} keeps. The live conversation plus room for the
+     * `/branch` and background sessions one process moves between; the same
+     * bound the store's blob-id cache uses.
+     */
+    private const MAX_SYNCED_SESSIONS = 4;
+
+    /**
+     * What the last successful sync of each session left in the table: per
+     * message id, its anchor rowid, its body hash, and the raw body it was
+     * synced from. Holding the body is what lets the next save skip the hash
+     * entirely — a Message's content string is shared, not copied, so the
+     * memo costs a reference per row while the history holds the same rows.
+     * The count/highest-id pair and `data_version` are what
+     * {@see syncedRows()} checks before trusting any of it.
+     *
+     * @var array<string, array{version: string, count: int, maxId: int, rows: array<string, array{id: int, hash: string, body: ?string}>}>
+     */
+    private array $synced = [];
+
     private bool $latched;
 
     /**
@@ -153,6 +181,16 @@ final class SessionSearchIndex
     }
 
     /**
+     * Test seam: arm (or disarm with null) an observer fired once per body
+     * hashed by a sync — the pin for "an unchanged re-save hashes nothing".
+     * Same side-effect-free rule as {@see observeSyncsForTesting()}.
+     */
+    public static function observeHashesForTesting(?callable $observer): void
+    {
+        self::$hashObserver = $observer;
+    }
+
+    /**
      * True until this process has swept the transcripts (the first body
      * search of a process the on-disk marker does not vouch for pays for it):
      * no marker, a marker from a different {@see INDEX_VERSION}, a durably
@@ -181,11 +219,15 @@ final class SessionSearchIndex
         $this->writeMarker($this->dirty);
         $this->built = true;
         $this->dirty = false;
+        // The sweep fed bodies decoded from disk, not the live history's
+        // strings, so its memo would only pin those copies in memory.
+        $this->synced = [];
     }
 
     /**
      * Upsert $bodies — message id => body text — as the session's CURRENT
-     * indexed set: unchanged messages (hash equal) are untouched, changed
+     * indexed set: unchanged messages (the same body this process last
+     * synced, else an equal hash) are untouched, changed
      * ones keep their rowid and replace their FTS row, vanished ones (a
      * rewind shortened the transcript) leave both tables. An empty body
      * indexes nothing, and a message id that never had a row simply gets one.
@@ -210,6 +252,9 @@ final class SessionSearchIndex
             }
             $this->syncMessagesInside($sessionId, $bodies);
         } catch (\Throwable) {
+            // A sync that stopped part-way left the table somewhere between
+            // the memo and the bodies; the next save reads it fresh.
+            unset($this->synced[$sessionId]);
             $this->recordDirty();
         }
     }
@@ -403,6 +448,10 @@ final class SessionSearchIndex
             return;
         }
 
+        foreach ($ids as $id) {
+            unset($this->synced[(string) $id]);
+        }
+
         try {
             foreach (array_chunk($ids, self::CHUNK) as $chunk) {
                 $placeholders = $this->placeholders(count($chunk));
@@ -448,6 +497,7 @@ final class SessionSearchIndex
             return;
         }
 
+        $this->synced = [];
         $this->pdo->exec('DELETE FROM session_messages_fts');
         $this->pdo->exec('DELETE FROM session_message_rows');
         // An emptied table with a surviving built marker would tell the next
@@ -456,57 +506,172 @@ final class SessionSearchIndex
     }
 
     /**
+     * Drop every remembered sync. The store calls this when a transaction
+     * that carried a sync rolled back: the memo would otherwise describe
+     * rows the database never kept, and a rolled-back in-place edit moves
+     * neither the count nor the highest id the fingerprint checks.
+     */
+    public function forgetSyncState(): void
+    {
+        $this->synced = [];
+    }
+
+    /**
      * @param array<string, string> $bodies
      */
     private function syncMessagesInside(string $sessionId, array $bodies): void
     {
-        $stmt = $this->pdo->prepare('SELECT message_id, id, hash FROM session_message_rows WHERE session_id = ?');
-        $stmt->execute([$sessionId]);
-        $existing = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $existing[(string) $row['message_id']] = ['id' => (int) $row['id'], 'hash' => (string) $row['hash']];
-        }
-        $stmt->closeCursor();
+        $dataVersion = $this->dataVersion();
+        $rows = $this->syncedRows($sessionId, $dataVersion);
 
-        $wanted = [];
-        foreach ($bodies as $messageId => $body) {
-            $body = self::capBody((string) $body);
+        $insert = null;
+        $ftsInsert = null;
+        $reclaim = null;
+        $raise = null;
+
+        /** @var array<string, array{id: int, hash: string, body: ?string}> $next */
+        $next = [];
+        $maxId = 0;
+        foreach ($bodies as $messageId => $raw) {
+            $messageId = (string) $messageId;
+            $raw = (string) $raw;
+            $current = $rows[$messageId] ?? null;
+            // The steady-state skip: the body this row was last synced from
+            // is still the body handed in. For a Message that never changed
+            // it is the very same string (`===` compares the pointer first),
+            // so an unchanged 30K-row history costs no hash and no read.
+            if ($current !== null && $current['body'] === $raw) {
+                $next[$messageId] = $current;
+                $maxId = max($maxId, $current['id']);
+                continue;
+            }
+
+            $body = self::capBody($raw);
             if ($body === '') {
                 continue;
             }
-            $wanted[(string) $messageId] = $body;
-        }
-
-        $insert = $this->pdo->prepare('INSERT INTO session_message_rows (session_id, message_id, hash) VALUES (?, ?, ?)');
-        $ftsInsert = $this->pdo->prepare('INSERT INTO session_messages_fts (rowid, session_id, message_id, body) VALUES (?, ?, ?, ?)');
-        $reclaim = $this->pdo->prepare('DELETE FROM session_messages_fts WHERE rowid = ?');
-        $raise = $this->pdo->prepare('UPDATE session_message_rows SET hash = ? WHERE id = ?');
-
-        foreach ($wanted as $messageId => $body) {
-            $hash = hash('sha256', $body);
-            $current = $existing[$messageId] ?? null;
+            $hash = $this->hashBody($body);
             if ($current !== null && $current['hash'] === $hash) {
+                $next[$messageId] = ['id' => $current['id'], 'hash' => $hash, 'body' => $raw];
+                $maxId = max($maxId, $current['id']);
                 continue;
             }
+
             if ($current === null) {
+                $insert ??= $this->pdo->prepare('INSERT INTO session_message_rows (session_id, message_id, hash) VALUES (?, ?, ?)');
                 $insert->execute([$sessionId, $messageId, $hash]);
                 $rowid = (int) $this->pdo->lastInsertId();
             } else {
+                $reclaim ??= $this->pdo->prepare('DELETE FROM session_messages_fts WHERE rowid = ?');
+                $raise ??= $this->pdo->prepare('UPDATE session_message_rows SET hash = ? WHERE id = ?');
                 $reclaim->execute([$current['id']]);
                 $raise->execute([$hash, $current['id']]);
                 $rowid = $current['id'];
             }
+            $ftsInsert ??= $this->pdo->prepare('INSERT INTO session_messages_fts (rowid, session_id, message_id, body) VALUES (?, ?, ?, ?)');
             $ftsInsert->execute([$rowid, $sessionId, $messageId, $body]);
+            $next[$messageId] = ['id' => $rowid, 'hash' => $hash, 'body' => $raw];
+            $maxId = max($maxId, $rowid);
         }
 
-        $dropped = array_diff_key($existing, $wanted);
+        // Deletions by identity diff: a row the table holds that this save
+        // neither kept nor wrote (a rewind shortened the transcript, or the
+        // body went empty) leaves both tables.
+        $dropped = array_diff_key($rows, $next);
         if ($dropped !== []) {
             foreach (array_chunk(array_values($dropped), self::CHUNK) as $chunk) {
-                $ids = implode(',', array_map(static fn(array $row): int => (int) $row['id'], $chunk));
+                $ids = implode(',', array_map(static fn(array $row): int => $row['id'], $chunk));
                 $this->pdo->exec("DELETE FROM session_messages_fts WHERE rowid IN ({$ids})");
                 $this->pdo->exec("DELETE FROM session_message_rows WHERE id IN ({$ids})");
             }
         }
+
+        // The table now holds exactly $next for this session, so its count
+        // and its highest id are the fingerprint the next sync checks.
+        unset($this->synced[$sessionId]);
+        $this->synced[$sessionId] = [
+            'version' => $dataVersion,
+            'count' => count($next),
+            'maxId' => $maxId,
+            'rows' => $next,
+        ];
+        while (count($this->synced) > self::MAX_SYNCED_SESSIONS) {
+            array_shift($this->synced);
+        }
+    }
+
+    /**
+     * The session's anchor rows as this sync should diff against, without
+     * reading them when {@see $synced} can still vouch for the table.
+     *
+     * The memo is trusted only when BOTH hold. `PRAGMA data_version` has not
+     * moved, so no other connection committed in between (another process's
+     * rebuild renumbers every row; its save of the same session rewrites
+     * hashes in place). And the session's `COUNT(*)`/`MAX(id)` still match,
+     * which catches what our own connection did outside this class: a
+     * session delete or prune takes the anchor rows by FK cascade without
+     * calling here, and AUTOINCREMENT means any re-insert shows as a higher
+     * id. Both reads stay on the `(session_id, message_id)` index; neither
+     * touches a body.
+     *
+     * When either check fails the rows are read again, and a memo row whose
+     * id and hash still match the table keeps its remembered body, so even
+     * the fallback hashes only bodies it cannot vouch for.
+     *
+     * @return array<string, array{id: int, hash: string, body: ?string}>
+     */
+    private function syncedRows(string $sessionId, string $dataVersion): array
+    {
+        $memo = $this->synced[$sessionId] ?? null;
+        if ($memo !== null && $memo['version'] === $dataVersion) {
+            $stmt = $this->pdo->prepare('SELECT COUNT(*), COALESCE(MAX(id), 0) FROM session_message_rows WHERE session_id = ?');
+            $stmt->execute([$sessionId]);
+            $fingerprint = $stmt->fetch(PDO::FETCH_NUM);
+            $stmt->closeCursor();
+            if (is_array($fingerprint)
+                && (int) $fingerprint[0] === $memo['count']
+                && (int) $fingerprint[1] === $memo['maxId']
+            ) {
+                return $memo['rows'];
+            }
+        }
+
+        $stmt = $this->pdo->prepare('SELECT message_id, id, hash FROM session_message_rows WHERE session_id = ?');
+        $stmt->execute([$sessionId]);
+        $rows = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $messageId = (string) $row['message_id'];
+            $id = (int) $row['id'];
+            $hash = (string) $row['hash'];
+            $known = $memo['rows'][$messageId] ?? null;
+            $rows[$messageId] = [
+                'id' => $id,
+                'hash' => $hash,
+                'body' => $known !== null && $known['id'] === $id && $known['hash'] === $hash ? $known['body'] : null,
+            ];
+        }
+        $stmt->closeCursor();
+
+        return $rows;
+    }
+
+    private function dataVersion(): string
+    {
+        $stmt = $this->pdo->query('PRAGMA data_version');
+        $version = (string) $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return $version;
+    }
+
+    private function hashBody(string $body): string
+    {
+        $observer = self::$hashObserver;
+        if ($observer !== null) {
+            $observer();
+        }
+
+        return hash('sha256', $body);
     }
 
     /**

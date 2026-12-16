@@ -321,7 +321,7 @@ candy-code/tests/Protocol/GenerateVideoSubmitTest.php	3.153	5
 candy-code/tests/MCP/McpBackgroundCallTest.php	3.150	17
 candy-code/tests/Session/SessionDeleteRevokesSharesTest.php	3.148	5
 candy-code/tests/Chat/AutoCommitTurnTest.php	3.143	5
-candy-code/tests/Session/SessionSearchIndexTest.php	3.136	15
+candy-code/tests/Session/SessionSearchIndexTest.php	3.136	21
 candy-code/tests/Cli/PermissionWarningDrainTest.php	3.121	6
 candy-code/tests/Host/Commands/DoctorHostCommandTest.php	3.095	6
 candy-code/tests/Chat/SessionLazyMintTest.php	3.094	5

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Session;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionQuery;
 use SugarCraft\Code\Session\SessionSearchIndex;
@@ -46,9 +47,10 @@ final class SessionSearchIndexTest extends TestCase
     {
         parent::tearDown();
         SessionSearchIndex::observeSyncsForTesting(null);
+        SessionSearchIndex::observeHashesForTesting(null);
         // Known names only: no directory walker here, so this file stays out
         // of the tree-wide walkers' rosters.
-        foreach (['search.db', 'search.db-wal', 'search.db-shm', 'busy.db', 'busy.db-journal'] as $name) {
+        foreach (['search.db', 'search.db-wal', 'search.db-shm', 'search.db-journal', 'busy.db', 'busy.db-journal'] as $name) {
             @unlink($this->tempDir . '/' . $name);
         }
         @rmdir($this->tempDir);
@@ -229,6 +231,140 @@ final class SessionSearchIndexTest extends TestCase
         self::assertSame($rowsBefore, $anchor());
         self::assertSame($changesBefore, $totalChanges(), 'an unchanged re-save performed zero row movements on the connection');
         self::assertCount(1, $index->search('kubernetes') ?? [], 'the untouched rows still answer');
+    }
+
+    /** Arm the hash seam and hand back the live count. */
+    private function countHashes(): \ArrayObject
+    {
+        $count = new \ArrayObject(['n' => 0]);
+        SessionSearchIndex::observeHashesForTesting(static function () use ($count): void {
+            $count['n']++;
+        });
+
+        return $count;
+    }
+
+    /**
+     * A4 (P0-3): the per-save sync used to SELECT every anchor row and
+     * sha256 every body, about 130-150 ms per save on a 30K-row history.
+     * Through the real save path, an unchanged re-save hashes nothing; an
+     * edit hashes exactly the edited body, and both the edit and a dropped
+     * row read correctly afterwards.
+     */
+    public function testAnUnchangedThirtyThousandRowReSaveHashesNoBody(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+        $store->createSession('s1', 'p', 'm');
+        $messages = [];
+        for ($i = 0; $i < 30000; $i++) {
+            $messages[] = $i % 2 === 0
+                ? Message::user("question {$i} about routine matters", 1)
+                : Message::assistant("answer {$i} about routine matters", 1);
+        }
+        $messages[10] = Message::user('the original walrus prose', 1);
+        $messages[] = Message::assistant('a closing narwhal remark', 1);
+        $store->saveTranscript('s1', $messages);
+
+        $hashes = $this->countHashes();
+        $store->saveTranscript('s1', $messages);
+        self::assertSame(0, $hashes['n'], 'an unchanged history re-saves without hashing a single body');
+
+        $messages[10] = $messages[10]->withContent('the edited dugong prose');
+        array_pop($messages);
+        $store->saveTranscript('s1', $messages);
+        self::assertSame(1, $hashes['n'], 'only the edited body is hashed');
+
+        $index = SessionSearchIndex::new($store->pdo());
+        self::assertSame(['s1'], array_column($index->search('dugong') ?? [], 'session_id'), 'the edit is searchable');
+        self::assertSame([], $index->search('walrus') ?? [], 'the replaced words are not');
+        self::assertSame([], $index->search('narwhal') ?? [], 'the dropped row is not');
+        self::assertSame(30000, (int) $store->pdo()
+            ->query("SELECT COUNT(*) FROM session_message_rows WHERE session_id = 's1'")->fetchColumn());
+    }
+
+    public function testEqualBodiesInFreshStringsAreRecognizedWithoutHashing(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $index = SessionSearchIndex::new($store->getPdo());
+        $index->syncMessages('s1', ['m1' => 'the kubernetes cluster rolled ' . str_repeat('x', 3)]);
+
+        $hashes = $this->countHashes();
+        $index->syncMessages('s1', ['m1' => 'the kubernetes cluster rolled ' . str_repeat('x', 3)]);
+
+        self::assertSame(0, $hashes['n'], 'a decoded copy of the same text compares equal by content');
+    }
+
+    public function testAColdIndexOverAPopulatedTableHashesOnceThenNever(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $bodies = ['m1' => 'the kubernetes cluster rolled', 'm2' => 'a note about redis failover'];
+        SessionSearchIndex::new($store->getPdo())->syncMessages('s1', $bodies);
+
+        $hashes = $this->countHashes();
+        $cold = SessionSearchIndex::new($store->getPdo());
+        $cold->syncMessages('s1', $bodies);
+        self::assertSame(2, $hashes['n'], 'a process with no memo verifies each body against the stored hash');
+
+        $cold->syncMessages('s1', $bodies);
+        self::assertSame(2, $hashes['n'], 'and never again once it has');
+    }
+
+    public function testACascadeOutsideTheIndexInvalidatesTheMemo(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $index = SessionSearchIndex::new($store->getPdo());
+        $bodies = ['m1' => 'cascade bound prose about walrus teeth'];
+        $index->syncMessages('s1', $bodies);
+
+        // Same connection, so data_version does not move: only the
+        // count/highest-id fingerprint can see the anchor rows are gone.
+        $store->deleteSession('s1');
+        $store->createSession('s1', 'p', 'm');
+        $index->syncMessages('s1', $bodies);
+
+        self::assertSame(['s1'], array_column($index->search('walrus') ?? [], 'session_id'), 'the re-created session is indexed again');
+    }
+
+    public function testAnotherConnectionsInPlaceEditIsNotTrustedFromTheMemo(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $ours = SessionSearchIndex::new($store->getPdo());
+        $bodies = ['m1' => 'our prose about walrus teeth'];
+        $ours->syncMessages('s1', $bodies);
+
+        // Same id, same count, same highest id: the fingerprint cannot tell.
+        // Only data_version says someone else committed.
+        $theirs = SessionSearchIndex::new($this->barePdo($this->dbPath));
+        $theirs->syncMessages('s1', ['m1' => 'their prose about narwhal tusks']);
+
+        $ours->syncMessages('s1', $bodies);
+
+        self::assertSame(['s1'], array_column($ours->search('walrus') ?? [], 'session_id'));
+        self::assertSame([], $ours->search('narwhal') ?? []);
+    }
+
+    public function testARolledBackSyncIsForgottenOnRequest(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $pdo = $store->getPdo();
+        $index = SessionSearchIndex::new($pdo);
+        $index->syncMessages('s1', ['m1' => 'the original walrus prose']);
+
+        $pdo->exec('BEGIN IMMEDIATE');
+        $index->syncMessages('s1', ['m1' => 'the edited dugong prose']);
+        $pdo->exec('ROLLBACK');
+        // What the store's writeTransaction() does when its save rolls back:
+        // an in-place edit moves neither the count nor the highest id.
+        $index->forgetSyncState();
+
+        $index->syncMessages('s1', ['m1' => 'the edited dugong prose']);
+        self::assertSame(['s1'], array_column($index->search('dugong') ?? [], 'session_id'));
+        self::assertSame([], $index->search('walrus') ?? []);
     }
 
     public function testForgettingASessionRemovesItsTextWithoutTouchingOthers(): void
