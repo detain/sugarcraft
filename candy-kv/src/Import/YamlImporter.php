@@ -37,14 +37,16 @@ use SugarCraft\Kv\YamlDialect;
  * is still accepted and merged.
  *
  * Anything the dialect cannot hold faithfully is refused before a single
- * write: a sequence top level, non-scalar values, and non-numeric or
- * non-positive TTLs all raise \RuntimeException naming the entry.
+ * write: a sequence top level, non-scalar values, floats whose document
+ * spelling cannot be recovered, and non-numeric or non-positive TTLs all
+ * raise \RuntimeException naming the entry.
  *
  * The normalization law itself is shared with JsonImporter through
  * {@see FlatDocumentNormaliser} (candy-kv-063); only the metadata-harvest
  * walk (flat `skate_ttl_`/`skate_binary_` lines vs the legacy nested
- * envelope) and the plain scalar cast stay here, because those genuinely
- * differ per format.
+ * envelope) and the number law (the int cast plus the float raw-spelling
+ * recovery, the YAML twin of JSON's floatTextOrFail) stay here, because
+ * those genuinely differ per format.
  */
 final class YamlImporter
 {
@@ -176,6 +178,11 @@ final class YamlImporter
 
         // Normalise every row BEFORE any write (fail-fast: a document with
         // one bad entry imports nothing rather than a prefix of itself).
+        // The fallback parser's literal-text view of the document carries
+        // the raw spellings the symfony route loses on floats; it is
+        // parsed lazily, at most once, and only when a float reaches here.
+        /** @var array<array-key, mixed>|false|null $fallbackView */
+        $fallbackView = null;
         $rows = [];
         foreach ($data as $key => $value) {
             $key = (string) $key;
@@ -183,11 +190,22 @@ final class YamlImporter
             $ttl = FlatDocumentNormaliser::resolveTtl($ttlMap, $key);
             FlatDocumentNormaliser::validatedEntryKey($key, $this->store);
 
-            if (\is_int($value) || \is_float($value)) {
-                // The dialect types its scalars; the text is what the
-                // document spelled, so a plain cast is the faithful store
-                // (JSON's number fidelity law is the format-local twin).
+            if (\is_int($value)) {
+                // Dialect symmetry (b′): the cast reproduces the document's
+                // digit spelling, the same bytes the fallback's literal-
+                // text route stores for the same line.
                 $value = (string) $value;
+            } elseif (\is_float($value)) {
+                // candy-kv-011/035 (STEP-11): the bare (string) cast used
+                // to rewrite `pi: 3.10` to '3.1' under symfony while the
+                // fallback stored the literal '3.10' — engine-divergent
+                // digits. The door now stores the document's RAW spelling,
+                // or refuses (JSON's floatTextOrFail is the twin law).
+                $value = self::floatTextFromDocument(
+                    $value,
+                    $key,
+                    $fallbackView ??= self::fallbackView($yaml)
+                );
             } elseif (!\is_string($value)) {
                 FlatDocumentNormaliser::refuseNonScalar($key, $value);
             }
@@ -203,6 +221,66 @@ final class YamlImporter
         // reached through the shared commit roster (candy-kv-063) that
         // forbids a private copy in either format class.
         return FlatDocumentNormaliser::commit($this->store, $rows, $atomic, $ifExists);
+    }
+
+    /**
+     * The fallback parser's literal-text view of the document: plain value
+     * tokens come back verbatim, which is the raw spelling the symfony
+     * route loses when it decodes a float. A document the strict fallback
+     * refuses outright has no recoverable spelling — its float entries are
+     * refused loudly at the door below.
+     *
+     * @return array<array-key, mixed>|false
+     */
+    private static function fallbackView(string $yaml): array|false
+    {
+        try {
+            return YamlDialect::parseFallback($yaml);
+        } catch (\RuntimeException) {
+            return false;
+        }
+    }
+
+    /**
+     * The float half of the number fidelity law at the YAML door
+     * (candy-kv-011/035): a decoded float may be stored only as the RAW
+     * text the document spelled. The fallback route stores that same
+     * literal untouched, so both engines land on identical bytes: `3.10`
+     * stores '3.10' (not the cast's '3.1'), `1e2` stores '1e2' (not
+     * '100'), and the `.inf`/`.nan` sentinels store their own spelling
+     * (not the words 'INF'/'NAN'). Where the spelling cannot be recovered
+     * — the fallback has no view of the document, or its token for this
+     * key is neither a numeric literal re-parsing to the identical value
+     * nor a sentinel — the whole import refuses, the YAML twin of JSON's
+     * floatTextOrFail.
+     */
+    private static function floatTextFromDocument(float $value, string $key, array|false $fallbackView): string
+    {
+        $raw = $fallbackView !== false
+            && \array_key_exists($key, $fallbackView)
+            && \is_string($fallbackView[$key])
+            ? $fallbackView[$key]
+            : null;
+
+        if ($raw !== null && \is_numeric($raw) && (float) $raw === $value) {
+            return $raw;
+        }
+
+        // The fallback hands sentinels back as literal text and symfony
+        // decodes them to INF/-INF/NAN; the two views cannot disagree
+        // about which token the line spelled, so the identity check the
+        // numeric branch needs is impossible (and unnecessary) here.
+        if ($raw !== null && \preg_match('/^[+-]?\.(?:inf|nan)$/i', $raw) === 1) {
+            return $raw;
+        }
+
+        throw new \RuntimeException(
+            \sprintf(
+                'Entry "%s" has the float %s; storing it would rewrite the document spelling, so only exactly-spelled decimal numbers round-trip.',
+                $key,
+                (string) $value
+            )
+        );
     }
 
     /**

@@ -31,7 +31,11 @@ use SugarCraft\Codec\FlatYaml;
  * `true`-style value tokens as literal text where symfony decodes them to a
  * bool (the importer refuses bools, so such a document imports on the
  * fallback and is refused under symfony; a decoded int stringifies on import
- * and lands identically either way), and symfony may wrap very long plain
+ * and lands identically either way; a decoded float is stored as the
+ * document's RAW spelling — recovered through the fallback's literal-text
+ * view and verified to re-parse to the identical value, or the import
+ * refuses, so `pi: 3.10` lands as '3.10' on both routes and never as the
+ * cast's '3.1'), and symfony may wrap very long plain
  * scalars across lines, which the fallback refuses loudly rather than
  * half-parses. A single process always uses one engine for both directions,
  * so its own round-trips are exact.

@@ -275,6 +275,58 @@ final class YamlDialectTest extends TestCase
         $this->assertSame('42', $this->store->get('k'), 'int lands as the same stored bytes either way');
     }
 
+    public function testMatrixFloatSpellingLandsIdenticallyOnBothRoutes(): void
+    {
+        // candy-kv-STEP-11: the old bare (string) cast made `pi: 3.10`
+        // diverge engine-to-engine — '3.1' under symfony, '3.10' on the
+        // fallback. The door now stores the document's RAW spelling, so
+        // the same value carries the same stored bytes on both routes.
+        $this->assertSame(['pi' => '3.10'], YamlDialect::parseFallback('pi: 3.10'), 'fallback route keeps the literal');
+
+        $importer = new YamlImporter($this->store);
+        $importer->importFromString('pi: 3.10'); // auto-engine: symfony under CI
+        $this->assertSame('3.10', $this->store->get('pi'), 'float lands as the same stored bytes either way');
+
+        if (self::symfonyAvailable()) {
+            $this->assertSame(['pi' => 3.1], \Symfony\Component\Yaml\Yaml::parse('pi: 3.10'), 'symfony really does decode to float 3.1');
+        }
+    }
+
+    public function testMatrixExponentAndSentinelFloatsLandIdenticallyOnBothRoutes(): void
+    {
+        // The two spellings the plain cast rewrote beyond the trailing
+        // zero: 1e2 cast to '100' and .inf cast to 'INF' under symfony,
+        // while the fallback stored the literal tokens. Raw-spelling
+        // recovery makes both routes agree on the document's bytes.
+        $this->assertSame(
+            ['e' => '1e2', 'i' => '.inf', 'n' => '-.INF'],
+            YamlDialect::parseFallback("e: 1e2\ni: .inf\nn: -.INF"),
+            'fallback route keeps the literals',
+        );
+
+        $importer = new YamlImporter($this->store);
+        $importer->importFromString("e: 1e2\ni: .inf\nn: -.INF"); // auto-engine under CI
+        $this->assertSame('1e2', $this->store->get('e'));
+        $this->assertSame('.inf', $this->store->get('i'));
+        $this->assertSame('-.INF', $this->store->get('n'));
+    }
+
+    public function testMatrixFloatDoorRefusesWhenTheSpellingIsUnrecoverable(): void
+    {
+        // Loud refusal, not a silent rewrite: a document the strict
+        // fallback cannot view has no raw spelling to store, so a float
+        // entry in it refuses the whole import (the JSON twin's
+        // floatTextOrFail is the format-local equivalent).
+        $importer = new YamlImporter($this->store);
+        try {
+            $importer->importFromString("good: kept\npi: 3.10\nfolded: some\n  folded text\n", false);
+            $this->fail('the importer must refuse a float whose spelling cannot be recovered');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Entry "pi" has the float 3.1', $e->getMessage());
+        }
+        $this->assertNull($this->store->entry('good'), 'the refusal must commit nothing');
+    }
+
     public function testMatrixColonBearingKeyRefusesOnFallbackUnderBothConfigs(): void
     {
         // Documented asymmetry (a): the fallback refuses a bare colon-led
