@@ -84,6 +84,7 @@ use SugarCraft\Code\Tui\Window\WindowEntry;
 use SugarCraft\Code\Tui\Window\WindowList;
 use SugarCraft\Code\Tui\Window\WindowRef;
 use SugarCraft\Code\Tui\Window\WindowStrip;
+use SugarCraft\Code\Tui\Transcript\ActivityRuns;
 use SugarCraft\Code\Tui\Window\WindowViewport;
 use SugarCraft\Code\Tui\Window\WindowViewports;
 use SugarCraft\Code\Media\MediaRequest;
@@ -5921,13 +5922,39 @@ final class App implements Model
      * identical `$result->id ?? $result->name` ladder), so the click zones,
      * Chat's own `Ctrl+O` and this walk drive ONE expansion state.
      *
+     * An activity group ({@see ActivityRuns}) is a unit of its own, ahead of
+     * its members: folded, it stands for every settled member (only its
+     * still-running calls stay separate units, as they stay painted); open,
+     * its members follow it, so a `Ctrl+O` burst walks into the group before
+     * it reaches the older one.
+     *
      * @return list<list<string>>
      */
     private function toolWalkUnits(): array
     {
+        $chat = $this->chat;
+        if ($chat === null) {
+            return [];
+        }
         $units = [];
+        $runOf = ActivityRuns::byMember(ActivityRuns::forChat($chat));
+        $seen = [];
 
-        foreach (array_reverse($this->chat?->history ?? []) as $message) {
+        foreach (array_reverse($chat->history, true) as $index => $message) {
+            $run = $runOf[$index] ?? null;
+            if ($run !== null) {
+                if (!isset($seen[$run->key])) {
+                    $seen[$run->key] = true;
+                    $units[] = [$run->key];
+                }
+                if (!$chat->isToolOutputExpanded($run->key)) {
+                    if (\in_array($index, $run->running, true)) {
+                        $units[] = [(string) $message->pendingToolCallId];
+                    }
+
+                    continue;
+                }
+            }
             $keys = [];
             if ($message->reasoning !== null && trim($message->reasoning) !== '') {
                 $keys[] = Renderer::thoughtKey($message->reasoning);
@@ -6001,12 +6028,18 @@ final class App implements Model
             : 0) % count($units);
 
         if ($index === 0) {
+            // An OPEN group leads the units, but Chat's press answers the
+            // newest row inside it — the unit after the header — so the
+            // burst carries on from there rather than re-toggling that row.
+            $lead = $units[0][0];
+            $answered = count($units) > 1 && str_starts_with($lead, ActivityRuns::KEY_PREFIX)
+                && $this->chat->isToolOutputExpanded($lead) ? 1 : 0;
             [$next, $cmd] = $this->chat->update($msg);
             $app = $next instanceof Chat && $next !== $this->chat
                 ? $this->withChat($next)->autoEnablePanes()
                 : $this;
 
-            return [$app->mutate(['toolWalkState' => ['at' => $now, 'index' => 0]]), $cmd];
+            return [$app->mutate(['toolWalkState' => ['at' => $now, 'index' => $answered]]), $cmd];
         }
 
         $chat = $this->chat;

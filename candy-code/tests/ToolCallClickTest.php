@@ -190,10 +190,12 @@ final class ToolCallClickTest extends TestCase
      */
     public function testTwoCallsToTheSameToolClaimTheirOwnRowsInDocumentOrder(): void
     {
+        // Two settled calls fold into one activity group; opened, each
+        // member row is painted (and zoned) exactly as before grouping.
         Renderer::render($this->chatWith([
             $this->toolMessage('grep', 'alpha', 'call_1'),
             $this->toolMessage('grep', 'beta', 'call_2'),
-        ]));
+        ])->toggleToolOutput('group.call_1'));
 
         $first = Renderer::scanner()->get('toolcall:call_1');
         $second = Renderer::scanner()->get('toolcall:call_2');
@@ -254,7 +256,7 @@ final class ToolCallClickTest extends TestCase
         $chat = $this->chatWith([
             $this->toolMessage('grep', "alpha\nbeta", 'call_1'),
             $this->toolMessage('bash', "gamma\ndelta", 'call_2'),
-        ]);
+        ])->toggleToolOutput('group.call_1');
         Renderer::render($chat);
         $zone = Renderer::scanner()->get('toolcall:call_1');
         self::assertInstanceOf(Zone::class, $zone);
@@ -347,13 +349,49 @@ final class ToolCallClickTest extends TestCase
     {
         $reasoning = 'check the clock';
         $message = Message::assistant('', reasoning: $reasoning)->withToolResults([ToolResult::ok('clock', 'noon', 'call_1')]);
-        Renderer::render($this->chatWith([$message]));
+        Renderer::render($this->chatWith([$message])->toggleToolOutput('group.' . Renderer::thoughtKey($reasoning)));
 
         $thought = Renderer::scanner()->get('toolcall:' . Renderer::thoughtKey($reasoning));
         $tool = Renderer::scanner()->get('toolcall:call_1');
         self::assertInstanceOf(Zone::class, $thought);
         self::assertInstanceOf(Zone::class, $tool);
         self::assertLessThan($tool->startRow, $thought->startRow, 'the thought belongs ABOVE the call it led to');
+    }
+
+    /**
+     * A folded run's summary row is ONE `toolcall:group.*` zone on the same
+     * registry: a click opens the group (its member rows then claim their
+     * own zones), a second click folds it again. No new click route.
+     */
+    public function testClickingAnActivityGroupRowOpensAndFoldsIt(): void
+    {
+        $chat = $this->chatWith([
+            Message::user('look around'),
+            $this->toolMessage('grep', "alpha\nbeta", 'call_1'),
+            $this->toolMessage('bash', "gamma\ndelta", 'call_2'),
+        ]);
+        $frame = Renderer::render($chat);
+        self::assertStringContainsString('2 tool calls (grep, bash)', $this->stripSgr($frame));
+        self::assertNull(Renderer::scanner()->get('toolcall:call_1'), 'a folded member paints no row of its own');
+
+        $zone = Renderer::scanner()->get('toolcall:group.call_1');
+        self::assertInstanceOf(Zone::class, $zone);
+        self::assertSame($zone->startRow, $zone->endRow);
+
+        [$chat] = $chat->update($this->press($zone->startCol, $zone->startRow));
+        [$chat, $cmd] = $chat->update($this->release($zone->startCol, $zone->startRow));
+        self::assertNull($cmd);
+        self::assertTrue($chat->isToolOutputExpanded('group.call_1'));
+        self::assertFalse($chat->isToolOutputExpanded('call_1'), 'opening the group does not open its members');
+        Renderer::render($chat);
+        self::assertInstanceOf(Zone::class, Renderer::scanner()->get('toolcall:call_1'));
+        self::assertInstanceOf(Zone::class, Renderer::scanner()->get('toolcall:call_2'));
+
+        $zone = Renderer::scanner()->get('toolcall:group.call_1');
+        self::assertInstanceOf(Zone::class, $zone);
+        [$chat] = $chat->update($this->press($zone->startCol, $zone->startRow));
+        [$chat] = $chat->update($this->release($zone->startCol, $zone->startRow));
+        self::assertFalse($chat->isToolOutputExpanded('group.call_1'));
     }
 
     // =========================================================================

@@ -854,6 +854,7 @@ candy-code/tests/Chat/CompactCommandTest.php	0.390	10
 candy-code/tests/Integration/PromptEndToEndTest.php	0.387	1
 candy-code/tests/Tui/Settings/SettingsEditorNarrowTest.php	0.386	7
 candy-code/tests/Tools/BuiltIn/GrepEngineDifferentialTest.php	0.384	25
+candy-code/tests/Renderer/ActivityGroupRowTest.php	0.384	13
 candy-code/tests/Tools/TaskToolOutputFenceTest.php	0.383	6
 candy-code/tests/Commands/RulesCommandTest.php	0.377	24
 candy-code/tests/App/PanesSubmenuToggleTest.php	0.377	5
@@ -1240,7 +1241,7 @@ candy-code/tests/Tui/MediaForm/ImageSectionIngressTest.php	0.055	5
 candy-code/tests/Tui/StallDetectorTest.php	0.055	21
 candy-code/tests/Skills/SkillFileReaderTest.php	0.054	23
 candy-code/tests/Chat/ShellSendSettledRowTest.php	0.053	6
-candy-code/tests/ToolCallClickTest.php	0.053	16
+candy-code/tests/ToolCallClickTest.php	0.053	17
 candy-code/tests/Providers/BedrockPromptCacheTest.php	0.053	30
 candy-code/tests/Permissions/PathRuleRespellingTest.php	0.053	42
 candy-code/tests/Tools/BuiltIn/ReadNotebookTest.php	0.052	7
@@ -1255,6 +1256,7 @@ candy-code/tests/RepoMap/RepoMapRendererBudgetTest.php	0.051	9
 candy-code/tests/Agents/AgentPresetHomeRootTest.php	0.051	16
 candy-code/tests/Tui/Settings/SettingsTabStripBytesTest.php	0.050	5
 candy-code/tests/Permissions/ReadOnlyAwkTest.php	0.050	41
+candy-code/tests/Tui/Transcript/ActivityRunsTest.php	0.050	11
 candy-code/tests/Chat/IdleAutoCompactionTest.php	0.049	20
 candy-code/tests/Hooks/RuntimePostToolUseBlockTest.php	0.049	7
 candy-code/tests/App/VideoPlayerWiringTest.php	0.049	12
@@ -1293,8 +1295,8 @@ candy-code/tests/Config/ThemeFileTest.php	0.042	9
 candy-code/tests/Backend/EngineBackendPromptSectionsTest.php	0.042	4
 candy-code/tests/Context/PromptFenceAttributeTagTest.php	0.042	193
 candy-code/tests/Tui/MediaForm/MediaFormClipboardTest.php	0.041	5
-candy-code/tests/Renderer/FocusedToolRowHighlightTest.php	0.041	10
-candy-code/tests/App/ToolOutputWalkTest.php	0.041	15
+candy-code/tests/Renderer/FocusedToolRowHighlightTest.php	0.041	11
+candy-code/tests/App/ToolOutputWalkTest.php	0.041	19
 candy-code/tests/Workflows/WorkflowYamlKeyRosterTest.php	0.040	42
 candy-code/tests/Tools/BuiltIn/ReadPagingTest.php	0.040	13
 candy-code/tests/Chat/BackgroundSummaryStaleFingerprintTest.php	0.040	13

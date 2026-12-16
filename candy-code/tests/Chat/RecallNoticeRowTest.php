@@ -236,7 +236,7 @@ final class RecallNoticeRowTest extends TestCase
         $chatSrc = file_get_contents((new \ReflectionClass(\SugarCraft\Code\Chat::class))->getFileName());
         self::assertIsString($rendererSrc);
         self::assertIsString($chatSrc);
-        self::assertSame(3, substr_count($rendererSrc, 'self::expandedFor('), 'thought, recall, and tool rows read one shared lookup');
+        self::assertSame(4, substr_count($rendererSrc, 'self::expandedFor('), 'thought, recall, tool and activity-group rows read one shared lookup');
         self::assertSame(0, substr_count($rendererSrc, '?? false) === true'), 'the bare collapsed defaults are gone');
         self::assertSame(0, substr_count($rendererSrc, '($expanded[$key] ?? self::toolOutputExpandedByDefault()) === true;'), 'the tool default no longer resolves beside the map');
         self::assertStringContainsString('return Renderer::outputExpandedByDefault($id);', $chatSrc, 'Chat delegates its default to the shared law');

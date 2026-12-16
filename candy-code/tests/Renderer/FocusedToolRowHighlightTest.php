@@ -20,6 +20,7 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\Transcript\ActivityRuns;
 use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Style\Style;
 
@@ -48,7 +49,29 @@ final class FocusedToolRowHighlightTest extends TestCase
     /** @param list<Message> $history */
     private function chat(array $history, string $themeName = 'dark'): Chat
     {
-        return (new Chat(history: $history, backend: new EchoBackend(), cols: 120, rows: 50))->withThemeName($themeName);
+        $chat = (new Chat(history: $history, backend: new EchoBackend(), cols: 120, rows: 50))->withThemeName($themeName);
+        // These pins are about the per-row heads, so every activity group is
+        // opened: an open group paints its members exactly as before folding.
+        foreach (ActivityRuns::forChat($chat) as $run) {
+            $chat = $chat->toggleToolOutput($run->key);
+        }
+
+        return $chat;
+    }
+
+    /** A folded group's one summary row wears the active style when the cursor names the group. */
+    public function testAFoldedGroupHeaderLightsWhenItsKeyIsFocused(): void
+    {
+        $chat = (new Chat(history: [
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'a', 'call_old')]),
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'b', 'call_new')]),
+        ], backend: new EchoBackend(), cols: 120, rows: 50))->withThemeName('dark');
+
+        $plain = $this->render($chat, []);
+        $lit = $this->render($chat, ['group.call_old']);
+        self::assertNotSame($plain, $lit, 'the cursor on the group repaints its summary row');
+        self::assertStringContainsString("\e[1m", $lit, 'in the bold active style');
+        self::assertSame(explode("\n", Ansi::strip($plain)), explode("\n", Ansi::strip($lit)), 'at zero cells of cost');
     }
 
     /** The two-row fixture: an older call and a newer one, each one row. */
@@ -222,6 +245,9 @@ final class FocusedToolRowHighlightTest extends TestCase
         // Distinct names so the diff pins WHICH row gained the attribute.
         $history = [
             Message::assistant('a')->withToolResults([ToolResult::ok('grep', 'a', 'call_old')]),
+            // Model prose between the calls keeps them two runs of one row
+            // each, so the walk's first older unit is the grep row itself.
+            Message::assistant('and then'),
             Message::assistant('b')->withToolResults([ToolResult::ok('sed', 'b', 'call_new')]),
         ];
         $app = $this->dockApp($history);

@@ -186,7 +186,7 @@ final class RenderMemoTest extends TestCase
             Message::assistant('')->withToolResults([ToolResult::ok('Bash', "a\r\nb\rc\x1b[31m\nd", 't1')]),
             // Nothing survives the sanitizer, so no hint row at all.
             Message::assistant('')->withToolResults([ToolResult::ok('Bash', "\x1b[2J\x07", 't2')]),
-        ]))->withSize(100, 30);
+        ]))->withSize(100, 30)->toggleToolOutput('group.t1');
 
         $frame = Renderer::render($chat);
         self::assertSame(1, substr_count($frame, '4 lines hidden'));

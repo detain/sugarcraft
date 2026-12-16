@@ -44,8 +44,23 @@ final class ToolOutputWalkTest extends TestCase
         $this->provider = $this->createMock(ProviderInterface::class);
     }
 
-    /** @param list<Message> $history */
+    /**
+     * The per-row walk's fixtures: every row stands alone, separated by model
+     * prose, so no two calls fold into one activity group ({@see spaced()}).
+     *
+     * @param list<Message> $history
+     */
     private function app(array $history): App
+    {
+        return $this->groupedApp(self::spaced($history));
+    }
+
+    /**
+     * The history as given — consecutive calls DO fold into a group.
+     *
+     * @param list<Message> $history
+     */
+    private function groupedApp(array $history): App
     {
         $chat = new Chat(history: $history, backend: new EchoBackend());
         [$app] = App::new($this->provider, 'gpt-4')
@@ -53,6 +68,27 @@ final class ToolOutputWalkTest extends TestCase
             ->update(new WindowSizeMsg(100, 30));
 
         return $app;
+    }
+
+    /**
+     * Model prose between every row: prose ends an activity run, so each
+     * call keeps its own row and the per-row walk is what these tests see.
+     *
+     * @param list<Message> $rows
+     *
+     * @return list<Message>
+     */
+    private static function spaced(array $rows): array
+    {
+        $out = [];
+        foreach ($rows as $i => $row) {
+            if ($i > 0) {
+                $out[] = Message::assistant('and then');
+            }
+            $out[] = $row;
+        }
+
+        return $out;
     }
 
     private function pressO(App $app): array
@@ -119,7 +155,7 @@ final class ToolOutputWalkTest extends TestCase
         $this->assertSame('call_b', $afterF->toolWalkState['key']);
 
         $shifted = $afterF->withChat(new Chat(
-            history: [...$rows, Message::assistant('d')->withToolResults([ToolResult::ok('grep', 'd', 'call_d')])],
+            history: self::spaced([...$rows, Message::assistant('d')->withToolResults([ToolResult::ok('grep', 'd', 'call_d')])]),
             backend: new EchoBackend(),
         ));
 
@@ -289,14 +325,21 @@ final class ToolOutputWalkTest extends TestCase
             Message::assistant('newest', null, $newestThought)->withToolResults([ToolResult::ok('grep', 'b', 'call_new')]),
         ]);
 
+        // A thought plus its call is two settled items, so each row is a
+        // folded activity group: the walk opens a group, then walks into it.
         [$a] = $this->pressO($app);
-        $this->assertTrue($a->chat->isToolOutputExpanded(Renderer::thoughtKey($newestThought)), 'press 1 opens the newest unit (thought with its row, as Chat pairs them)');
+        $this->assertTrue($a->chat->isToolOutputExpanded('group.' . Renderer::thoughtKey($newestThought)), 'press 1 opens the newest group');
+        [$a] = $this->pressO($a);
+        $this->assertTrue($a->chat->isToolOutputExpanded(Renderer::thoughtKey($newestThought)), 'press 2 opens the newest unit (thought with its row, as Chat pairs them)');
+        $this->assertTrue($a->chat->isToolOutputExpanded('call_new'));
 
         [$b] = $this->pressO($a);
+        $this->assertTrue($b->chat->isToolOutputExpanded('group.' . Renderer::thoughtKey($olderThought)), 'press 3 opens the older group');
+        [$b] = $this->pressO($b);
 
         $this->assertTrue($b->chat->isToolOutputExpanded(Renderer::thoughtKey($olderThought)), 'the older thought row opens on the walk');
         $this->assertTrue($b->chat->isToolOutputExpanded('call_old'), 'as one unit with its tool body');
-        $this->assertTrue($b->chat->isToolOutputExpanded('call_new'), 'the newest unit stays where press 1 left it');
+        $this->assertTrue($b->chat->isToolOutputExpanded('call_new'), 'the newest unit stays where press 2 left it');
     }
 
     public function testAnIdleShellWithoutToolRowsIsANoOp(): void
@@ -404,12 +447,90 @@ final class ToolOutputWalkTest extends TestCase
                 ]),
             Message::assistant('y')->withToolResults([ToolResult::ok('grep', 'd', 'call_new')]),
         ]);
+        // Thought plus two calls fold into a group; opened, its member row
+        // is a unit again, one past the group's own header.
+        $app = $app->withChat($app->chat->toggleToolOutput('group.' . Renderer::thoughtKey($reasoning)));
 
         [$afterF] = $this->pressF($app);
+        $this->assertSame(['group.' . Renderer::thoughtKey($reasoning)], $afterF->focusedToolRowKeys());
+        [$afterF] = $this->pressF($afterF);
         $this->assertSame(
             [Renderer::thoughtKey($reasoning), 'call_b', 'call_c'],
             $afterF->focusedToolRowKeys(),
             'the settled unit is named whole, thought lead first',
         );
+    }
+
+    /**
+     * A folded activity group is ONE unit: Ctrl+O's first press opens the
+     * group (Chat's own newest-target rule), the next press walks INTO it —
+     * its newest member first — and only then on to the older rows.
+     */
+    public function testABurstOpensTheNewestGroupThenWalksItsMembers(): void
+    {
+        $app = $this->groupedApp([
+            Message::user('look'),
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'a', 'call_a')]),
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'b', 'call_b')]),
+        ]);
+
+        [$one] = $this->pressO($app);
+        $this->assertTrue($one->chat->isToolOutputExpanded('group.call_a'), 'press 1 opens the folded group');
+        $this->assertFalse($one->chat->isToolOutputExpanded('call_b'), 'and not the members inside it');
+
+        [$two] = $this->pressO($one);
+        $this->assertSame(1, $two->toolWalkState['index']);
+        $this->assertTrue($two->chat->isToolOutputExpanded('call_b'), 'press 2 walks into the open group, newest member first');
+        $this->assertFalse($two->chat->isToolOutputExpanded('call_a'));
+
+        [$three] = $this->pressO($two);
+        $this->assertTrue($three->chat->isToolOutputExpanded('call_a'), 'press 3 reaches the older member');
+    }
+
+    /** The settled cursor on a folded group names the group — the one row the summary paints. */
+    public function testTheCursorOnAFoldedGroupNamesTheGroupRow(): void
+    {
+        $app = $this->groupedApp([
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'a', 'call_a')]),
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'b', 'call_b')]),
+            Message::assistant('a reply'),
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'c', 'call_c')]),
+        ]);
+
+        [$afterF] = $this->pressF($app);
+        $this->assertSame(['group.call_a'], $afterF->focusedToolRowKeys());
+
+        [$afterO] = $this->pressO($afterF);
+        $this->assertTrue($afterO->chat->isToolOutputExpanded('group.call_a'), 'Ctrl+O on the cursor opens exactly that group');
+        $this->assertFalse($afterO->chat->isToolOutputExpanded('call_c'));
+    }
+
+    /** A call still running stays its own unit below a folded group, as it stays painted. */
+    public function testARunningCallBelowAFoldedGroupKeepsItsOwnUnit(): void
+    {
+        $app = $this->groupedApp([
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'a', 'call_a')]),
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'b', 'call_b')]),
+            Message::toolRunning(new \SugarCraft\Code\ToolCall('bash', ['command' => 'make'], 'call_live')),
+        ]);
+
+        [$afterF] = $this->pressF($app);
+        $this->assertSame(['call_live'], $afterF->focusedToolRowKeys(), 'one older than the group header is the running call');
+    }
+
+    /** A burst that starts on an OPEN group does not toggle the row Chat just answered twice. */
+    public function testABurstStartingOnAnOpenGroupWalksPastTheRowChatOpened(): void
+    {
+        $app = $this->groupedApp([
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'a', 'call_a')]),
+            Message::assistant('')->withToolResults([ToolResult::ok('grep', 'b', 'call_b')]),
+        ]);
+        $app = $app->withChat($app->chat->toggleToolOutput('group.call_a'));
+
+        [$one] = $this->pressO($app);
+        $this->assertTrue($one->chat->isToolOutputExpanded('call_b'), 'press 1 is Chat\'s per-row newest inside the open group');
+        [$two] = $this->pressO($one);
+        $this->assertTrue($two->chat->isToolOutputExpanded('call_b'), 'press 2 leaves it open');
+        $this->assertTrue($two->chat->isToolOutputExpanded('call_a'), 'and walks to the older member');
     }
 }

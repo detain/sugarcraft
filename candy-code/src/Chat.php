@@ -8400,17 +8400,15 @@ final class Chat implements Model
      * calls and the thought beside them open and close together instead of
      * needing one keypress each. The unit follows the FIRST id's current
      * state so a half-expanded unit converges rather than inverting into a
-     * different half-expanded one.
+     * different half-expanded one. When the newest result row is folded into
+     * a collapsed activity group, the group is the unit instead
+     * ({@see Tui\Transcript\ActivityRuns::ctrlOTargets()}).
      *
      * @return array{0: self, 1: null}
      */
     private function toggleLatestToolOutput(): array
     {
-        $ids = $this->latestToolResultIds();
-        $thought = $this->latestThoughtKey();
-        if ($thought !== null) {
-            $ids[] = $thought;
-        }
+        $ids = Tui\Transcript\ActivityRuns::ctrlOTargets($this) ?? [...$this->latestToolResultIds(), ...array_filter([$this->latestThoughtKey()])];
         if ($ids === []) {
             return [$this, null];
         }

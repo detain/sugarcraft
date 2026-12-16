@@ -923,7 +923,11 @@ final class KeyBindingDriftTest extends TestCase
                 // "…and thought": the newest thought rides the same toggle.
                 $call = Message::assistant('done', null, 'a thought')->withToolResults([ToolResult::ok('Bash', 'output', 'call-1')]);
                 $thought = \SugarCraft\Code\Renderer::thoughtKey('a thought');
-                [$expanded] = $this->chat([Message::user('run it'), $call])->update($k[0]);
+                // A thought and its call fold into one activity group: the
+                // first press opens the group, then the row inside it.
+                [$group] = $this->chat([Message::user('run it'), $call])->update($k[0]);
+                $this->assertTrue($group->isToolOutputExpanded('group.' . $thought), 'a folded run opens first');
+                [$expanded] = $group->update($k[0]);
                 $this->assertArrayHasKey('call-1', $expanded->expanded());
                 $this->assertArrayHasKey($thought, $expanded->expanded(), 'the newest thought must open with the tool output');
 
@@ -941,6 +945,8 @@ final class KeyBindingDriftTest extends TestCase
             'chat.tool-row' => function (array $k): void {
                 [$app] = $this->app()->withChat($this->chat([
                     Message::assistant('a')->withToolResults([ToolResult::ok('grep', 'a', 'call_old')]),
+                    // Prose between the calls keeps each its own row (no fold).
+                    Message::assistant('and then'),
                     Message::assistant('b')->withToolResults([ToolResult::ok('grep', 'b', 'call_new')]),
                 ]))->update(new KeyMsg(KeyType::Char, 'o', ctrl: true));
 

@@ -23,6 +23,8 @@ use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Code\Support\StartupSummary;
 use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\ToolRowTarget;
+use SugarCraft\Code\Tui\Transcript\ActivityRun;
+use SugarCraft\Code\Tui\Transcript\ActivityRuns;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Core\View;
 use SugarCraft\Image\ImageLayer;
@@ -926,8 +928,11 @@ final class Renderer
      */
     public static function outputExpandedByDefault(string $id): bool
     {
+        // An activity group ({@see ActivityRuns}) is collapsed too: it only
+        // exists while verbose output is off, and its whole point is the fold.
         return !str_starts_with($id, 'thought.')
             && !str_starts_with($id, 'recall.')
+            && !str_starts_with($id, ActivityRuns::KEY_PREFIX)
             && self::toolOutputExpandedByDefault();
     }
 
@@ -4714,6 +4719,13 @@ final class Renderer
                 . str_repeat('─', max(0, $width))),
             max(1, $width),
         ));
+        // A finished stretch of thoughts and tool calls folds into one summary
+        // row (ActivityRuns is the one law the painter, Ctrl+O and the row
+        // walk share). Members are painted as before once the group is open;
+        // a collapsed group keeps only its still-running calls visible.
+        $runs = ActivityRuns::forDisplay($history, array_keys($sections));
+        $runOf = ActivityRuns::byMember($runs);
+        $ctrlOGroup = $chat === null ? null : ActivityRuns::newestResultRun($history, $runs)?->key;
         $blocks = [];
         foreach ($history as $key => $msg) {
             // Roadmap 3.B-4: a section the model compressed is marked above
@@ -4734,6 +4746,20 @@ final class Renderer
                 continue;
             }
             $condensed = $lastBoundary !== null && $key < $lastBoundary;
+            $run = $runOf[$key] ?? null;
+            if ($run !== null) {
+                $open = self::expandedFor($expanded, $run->key);
+                if ($key === $run->first()) {
+                    $blocks[] = self::renderActivityGroup($run, $open, $run->key === $ctrlOGroup, $theme, $width, $agents, $frame);
+                }
+                if (!$open) {
+                    if (\in_array($key, $run->running, true)) {
+                        $blocks[] = self::renderPendingToolCall($msg, $theme, $frame, $expanded, $width, $agents, $images, $mosaic, $imageRows, withThought: false);
+                    }
+
+                    continue;
+                }
+            }
             // Defense-in-depth (sugar-cellbuffer #1362): User and System content is
             // untrusted and reaches the terminal wire verbatim. A raw ESC would
             // desync the frame-diff line model or forge SGR that escapes the
@@ -4858,7 +4884,7 @@ final class Renderer
      * @param array<int, Message> $history
      * @return array<int, list<\SugarCraft\Code\Context\Pruning\CompressionBlock>>
      */
-    private static function compressedSectionStarts(array $history, \SugarCraft\Code\Context\Pruning\ContextLedger $ledger): array
+    public static function compressedSectionStarts(array $history, \SugarCraft\Code\Context\Pruning\ContextLedger $ledger): array
     {
         $ranges = $ledger->activeRangeBlocks();
         if ($ranges === []) {
@@ -6709,6 +6735,108 @@ final class Renderer
         return self::dim($theme);
     }
 
+    /** Tool names a group's summary lists before folding the rest into `+N`. */
+    private const GROUP_TOOL_NAMES = 3;
+
+    /** Widest one tool name may be inside a group's summary, in cells. */
+    private const GROUP_TOOL_NAME_COLS = 20;
+
+    /**
+     * An activity run ({@see ActivityRuns}) as ONE row:
+     * `▸ 💭 3 thoughts, 🔧 5 tool calls (Bash ×3, Read ×2), ✗ 1 error · click to expand`.
+     *
+     * It rides the thought row's laws: one line clipped to the pane, never
+     * wrapped (its head is recorded so {@see fitToPane()} truncates rather
+     * than wraps it), and a `toolcall:<group key>` click zone on the same
+     * registry every other foldable row uses — so a click, `Ctrl+O` and the
+     * row walk drive one expansion map. Tool names are model-chosen, so each
+     * is scrubbed and folded to one line before it is counted onto the row.
+     * Errors stay visible while folded: the count is on the row, and the row
+     * wears the error color.
+     */
+    private static function renderActivityGroup(ActivityRun $run, bool $open, bool $ctrlO, Theme $theme, int $width, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, RenderFrame $frame): string
+    {
+        $parts = [];
+        if ($run->thoughts > 0) {
+            $parts[] = '💭 ' . Lang::t($run->thoughts === 1 ? 'tui.chat.group.thought_one' : 'tui.chat.group.thoughts', ['count' => $run->thoughts]);
+        }
+        if ($run->calls > 0) {
+            $parts[] = '🔧 ' . Lang::t($run->calls === 1 ? 'tui.chat.group.call_one' : 'tui.chat.group.calls', ['count' => $run->calls])
+                . self::groupToolNames($run->tools);
+        }
+        if ($run->errors > 0) {
+            $parts[] = '✗ ' . Lang::t($run->errors === 1 ? 'tui.chat.group.error_one' : 'tui.chat.group.errors', ['count' => $run->errors]);
+        }
+        if ($run->stopped > 0) {
+            $parts[] = '⊘ ' . Lang::t('tui.chat.group.not_run', ['count' => $run->stopped]);
+        }
+
+        $width = max(1, $width);
+        $summary = self::clipWithEllipsis(
+            ScreenReaderMode::glyph(($open ? '▾ ' : '▸ ') . implode(', ', $parts)),
+            $width,
+        );
+        $focused = self::isFocusedToolRow($run->key, $frame);
+        $style = $run->errors > 0 && !$focused
+            ? Style::new()->foreground($theme->shellError)
+            : self::toolRowStyle($theme, $focused);
+        $head = $style->render($summary);
+        $frame->recordToolRowHead($head);
+        self::recordToolCallZone($run->key, $head, $frame);
+
+        $clicks = Chat::mouseClicksEnabled();
+        $tail = '';
+        if ($run->running !== []) {
+            $tail .= ' · ' . \SugarCraft\Code\Agents\Live\AgentLiveRegistry::spinnerGlyph($agents?->spinnerFrame() ?? 0)
+                . ' ' . Lang::t('tui.chat.group.running', ['count' => \count($run->running)]);
+        }
+        $tail .= match (true) {
+            $open  => $clicks ? ' · ' . Lang::t('tui.chat.click_collapse') : '',
+            $ctrlO => ' · ' . Lang::t($clicks ? 'tui.chat.click_or_ctrl_o_expand' : 'tui.chat.ctrl_o_expand'),
+            default => $clicks ? ' · ' . Lang::t('tui.chat.click_expand') : '',
+        };
+        $room = $width - Width::of($summary);
+        // The tail is advice, the summary is the fact: the tail is clipped
+        // (or dropped) first so the counts always survive a narrow pane.
+        $tail = $room > 3 ? self::clipWithEllipsis($tail, $room) : '';
+
+        return $head . ($tail === '' ? '' : self::dim($theme)->render($tail));
+    }
+
+    /**
+     * ` (Bash ×3, Read ×2, Edit, +2)` for a group's settled calls: busiest
+     * first (ties keep first-seen order), the top {@see GROUP_TOOL_NAMES},
+     * then how many other names were folded. '' when no call has a name.
+     *
+     * @param array<string, int> $tools name => count, first-seen order
+     */
+    private static function groupToolNames(array $tools): string
+    {
+        $named = [];
+        $order = 0;
+        foreach ($tools as $name => $count) {
+            $safe = Width::truncate(self::oneLine((string) $name), self::GROUP_TOOL_NAME_COLS);
+            if ($safe !== '') {
+                $named[] = [$safe, $count, $order++];
+            }
+        }
+        if ($named === []) {
+            return '';
+        }
+        usort($named, static fn (array $a, array $b): int => [$b[1], $a[2]] <=> [$a[1], $b[2]]);
+
+        $shown = [];
+        foreach (\array_slice($named, 0, self::GROUP_TOOL_NAMES) as [$name, $count]) {
+            $shown[] = $count > 1 ? $name . ' ×' . $count : $name;
+        }
+        $more = \count($named) - self::GROUP_TOOL_NAMES;
+        if ($more > 0) {
+            $shown[] = Lang::t('tui.chat.group.more', ['count' => $more]);
+        }
+
+        return ' (' . implode(', ', $shown) . ')';
+    }
+
     /**
      * A "tool X is running" placeholder (see {@see Message::toolRunning()}) -
      * shown the moment a tool call is dispatched, before it finishes, so a
@@ -6724,7 +6852,7 @@ final class Renderer
      *
      * @param int $width the pane's usable columns; the live lines are fitted to it
      */
-    private static function renderPendingToolCall(Message $msg, Theme $theme, RenderFrame $frame, array $expanded = [], int $width = 0, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents = null, ?ImageLayer $images = null, ?Mosaic $mosaic = null, int $imageRows = 0): string
+    private static function renderPendingToolCall(Message $msg, Theme $theme, RenderFrame $frame, array $expanded = [], int $width = 0, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents = null, ?ImageLayer $images = null, ?Mosaic $mosaic = null, int $imageRows = 0, bool $withThought = true): string
     {
         $runs = $agents === null ? [] : $agents->forCall((string) $msg->pendingToolCallId);
         $queued = $runs !== [] && array_filter($runs, static fn ($run): bool => !$run->isQueued()) === [];
@@ -6740,7 +6868,9 @@ final class Renderer
         $running .= self::previewLines((string) $msg->pendingToolCallId, $theme, $width, $images, $mosaic, $imageRows);
         $running .= self::tailLines((string) $msg->pendingToolCallId, $theme, $width);
 
-        if ($msg->reasoning === null || trim($msg->reasoning) === '') {
+        // A collapsed activity group already counts this call's thought in
+        // its summary row, so only the call itself is painted below it.
+        if (!$withThought || $msg->reasoning === null || trim($msg->reasoning) === '') {
             return $running;
         }
 
