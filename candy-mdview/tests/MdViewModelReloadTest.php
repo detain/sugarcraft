@@ -18,8 +18,8 @@ use SugarCraft\MdView\ReloadTickMsg;
  * Pager file-watch auto-reload. Everything is driven by dispatching
  * {@see ReloadTickMsg} straight into update(): no wall-clock, no real
  * timers, no sleep. Change detection is exercised through the real
- * (mtime, size) tuple on temp files — every edit changes the SIZE, so
- * same-second writes are caught without the second-granularity sleep the
+ * (dev, inode, mtime, size) tuple on temp files — every edit changes the
+ * SIZE, so same-second writes are caught without the second-granularity sleep the
  * old hasChangedSince test pays; one dedicated pin covers the mtime-only
  * edge. Geometry (WindowSizeMsg) and the document status header ride the
  * same message-driven discipline.
@@ -431,17 +431,70 @@ final class MdViewModelReloadTest extends TestCase
 
         $baseline = FileWatcher::snapshot($path);
         self::assertIsArray($baseline);
-        self::assertNull(FileWatcher::pollTuple($path, $baseline[0], $baseline[1]));
+        self::assertNull(FileWatcher::pollTuple(
+            $path,
+            $baseline[0],
+            $baseline[1],
+            $baseline[2],
+            $baseline[3],
+        ));
 
         file_put_contents($path, 'abcd');
-        $moved = FileWatcher::pollTuple($path, $baseline[0], $baseline[1]);
+        $moved = FileWatcher::pollTuple(
+            $path,
+            $baseline[0],
+            $baseline[1],
+            $baseline[2],
+            $baseline[3],
+        );
         self::assertIsArray($moved);
-        self::assertSame(4, $moved[1]);
+        self::assertSame(4, $moved[3]);
 
         self::assertNull(FileWatcher::snapshot($path . '.missing'));
-        // The [0,0] sentinel baseline: an appearing file IS a change.
-        $appeared = FileWatcher::pollTuple($path, 0, 0);
+        // The [0,0,0,0] sentinel baseline: an appearing file IS a change.
+        $appeared = FileWatcher::pollTuple($path, 0, 0, 0, 0);
         self::assertIsArray($appeared);
+    }
+
+    public function testNewInodeSameSecondSameSizeRewriteFlipsPendingReload(): void
+    {
+        // STEP-07: an editor's temp-file rename onto the target lands a NEW
+        // inode with identical second-granularity mtime and byte size. The
+        // old (mtime, size) tuple saw nothing; the (dev, inode, mtime, size)
+        // sweep must catch it.
+        $path  = $this->createSourceFile('alpha'); // 5 bytes
+        $m     = MdViewModel::fromContent('RENDERED<alpha>', 40, 5)
+            ->withWatch($path, $this->markerReRender());
+
+        $temp = $path . '.tmp';
+        file_put_contents($temp, 'bravo'); // same size
+        touch($temp, (int) filemtime($path)); // same second
+        self::assertTrue(rename($temp, $path)); // new inode onto the target
+
+        [$detect, ] = $m->update(new ReloadTickMsg());
+        self::assertTrue($detect->pendingReload, 'a new-inode rewrite is a change');
+
+        [$applied, ] = $detect->update(new ReloadTickMsg());
+        self::assertSame(1, $applied->reloadCount);
+        self::assertStringContainsString('RENDERED<bravo>', $applied->view());
+    }
+
+    public function testSameInodeSameSecondSameSizeOverwriteStaysInvisible(): void
+    {
+        // The narrow window the docs now admit: an in-place overwrite of the
+        // SAME inode that preserves both mtime and size stays invisible to
+        // any stat fingerprint — `r` (or a later differing save) is the law.
+        $path = $this->createSourceFile('alpha');
+        $m    = MdViewModel::fromContent('RENDERED<alpha>', 40, 5)
+            ->withWatch($path, $this->markerReRender());
+
+        $mtime = (int) filemtime($path);
+        file_put_contents($path, 'bravo'); // same inode, same size
+        touch($path, $mtime);              // same second
+
+        [$next, ] = $m->update(new ReloadTickMsg());
+        self::assertSame($m, $next, 'the narrow same-inode restore stays (documented) invisible');
+        self::assertFalse($next->pendingReload);
     }
 
     public function testFileWatcherIsSingleShotApiWithoutAnyPump(): void
@@ -506,7 +559,7 @@ final class MdViewModelReloadTest extends TestCase
             ->withDocument('x.md')
             ->withWatch($path, $hostile);
 
-        file_put_contents($path, 'boom boom'); // size differs: same-size same-second saves are invisible by (mtime, size) law
+        file_put_contents($path, 'boom boom'); // size differs: same-size same-second in-place saves stay invisible under the (dev, inode, mtime, size) law
         [$detect, ] = $m->update(new ReloadTickMsg());
         [$blocked, ] = $detect->update(new ReloadTickMsg());
 

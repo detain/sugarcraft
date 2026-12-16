@@ -85,4 +85,85 @@ final class FileWatcherTest extends TestCase
     // testConstructorStoresPath removed: its assertion was byte-identical to
     // testHasChangedSinceReturnsFalseForNonExistentFile above (a false
     // answer on a never-existing path proves nothing about stored state).
+
+    public function testSnapshotReturnsDeviceInodeMtimeSizeFourTuple(): void
+    {
+        $path = sys_get_temp_dir() . '/test_watcher_tuple_' . uniqid() . '.txt';
+        file_put_contents($path, 'content');
+
+        $stat = stat($path);
+        self::assertIsArray($stat);
+        self::assertSame(
+            [(int) $stat['dev'], (int) $stat['ino'], (int) $stat['mtime'], (int) $stat['size']],
+            FileWatcher::snapshot($path),
+        );
+
+        self::assertNull(FileWatcher::snapshot($path . '.missing'));
+        unlink($path);
+    }
+
+    public function testPollTupleDetectsNewInodeSameMtimeSameSize(): void
+    {
+        $path = sys_get_temp_dir() . '/test_watcher_rename_' . uniqid() . '.txt';
+        $temp = $path . '.tmp';
+        file_put_contents($path, 'alpha');
+
+        $baseline = FileWatcher::snapshot($path);
+        self::assertIsArray($baseline);
+
+        // Editor-style rewrite: same length, same second, but the bytes land
+        // on a NEW inode and are renamed onto the target — invisible to the
+        // old (mtime, size) pair, visible to the widened fingerprint.
+        file_put_contents($temp, 'bravo');
+        touch($temp, (int) $baseline[2]);
+        self::assertTrue(rename($temp, $path));
+
+        $moved = FileWatcher::pollTuple(
+            $path,
+            $baseline[0],
+            $baseline[1],
+            $baseline[2],
+            $baseline[3],
+        );
+        self::assertIsArray($moved);
+        self::assertNotSame($baseline[1], $moved[1]);
+
+        // Riding the NEW tuple forward reports no further change.
+        self::assertNull(FileWatcher::pollTuple(
+            $path,
+            $moved[0],
+            $moved[1],
+            $moved[2],
+            $moved[3],
+        ));
+
+        unlink($path);
+        self::assertFalse(is_file($temp));
+    }
+
+    public function testPollTupleMissesSameInodeRestore(): void
+    {
+        $path = sys_get_temp_dir() . '/test_watcher_restore_' . uniqid() . '.txt';
+        file_put_contents($path, 'alpha');
+
+        $baseline = FileWatcher::snapshot($path);
+        self::assertIsArray($baseline);
+
+        // The (narrowly) invisible case, documented rather than over-claimed:
+        // an in-place overwrite of the SAME inode preserving both the
+        // second-granularity mtime and the byte size never moves off the
+        // baseline — that case belongs to `r`, not to the sweep.
+        file_put_contents($path, 'bravo');
+        touch($path, (int) $baseline[2]);
+
+        self::assertNull(FileWatcher::pollTuple(
+            $path,
+            $baseline[0],
+            $baseline[1],
+            $baseline[2],
+            $baseline[3],
+        ));
+
+        unlink($path);
+    }
 }

@@ -263,26 +263,29 @@ and one-word labels that a reader of any locale recognizes by shape, so it
 joins the status chrome in staying out of the 16-locale message catalogues.
 
 When the pager is opened on a file (not stdin) it **auto-reloads**: a fixed
-0.5 s tick runs one non-blocking (mtime, size) probe through
+0.5 s tick runs one non-blocking (dev, inode, mtime, size) probe through
 `FileWatcher::pollTuple()`; a tick that finds a differing tuple consumes the
 baseline and queues the read and re-render for the FOLLOWING tick — save
 bursts coalesce into one render of the newest bytes and the pager never sits
 on a parse while your keystrokes queue. A delete-and-recreate keeps the last
-good frame until the recreated (mtime, size) differs from the baseline. A
-rewrite preserving both second-granularity mtime and byte size stays
-invisible to the tuple; press `r` to force a reload in that case. Refused
-replacements (oversize, device swap, binary) and throwing re-renders never
-blank the screen: the last good frame stays and the header marks `↻!` until
-the next accepted reload.
+good frame until the recreated (dev, inode, mtime, size) differs from the
+baseline. A rewrite that overwrites the SAME inode while preserving both
+second-granularity mtime and byte size stays invisible to the tuple — a
+fresh write that lands a new inode (an editor's temp-file rename onto the
+target) is caught even then; press `r` to force a reload in the former case.
+Refused replacements (oversize, device swap, binary) and throwing re-renders
+never blank the screen: the last good frame stays and the header marks `↻!`
+until the next accepted reload.
 
 Passing `--adaptive-watch` hands the sweep to sugar-async's
 `SugarCraft\Async\PollingWatcher` instead: detection consumes the watcher's
 bounded backoff ladder (1 s floor, 60 s ceiling, doubling per quiet
 generation, reset the moment the file changes) and the re-armed tick waits
 exactly the watcher's next-generation delay. The deferred-apply shape, the
-`r` force leg and the `↻!` law are unchanged. The watcher's fingerprint is
-(device, inode, mtime, size), so a rename-onto-target that preserves mtime
-and size is caught even though the fixed (mtime, size) tuple cannot see it.
+`r` force leg and the `↻!` law are unchanged. Both arms now read the same
+(dev, inode, mtime, size) fingerprint, so a rename-onto-target that preserves
+mtime and size is caught by either arm; what still differs is the cadence —
+the adaptive arm trades the fixed 0.5 s sweep for the bounded backoff ladder.
 Per the Watcher contract the first sweep only baselines — state at baseline
 time is never an event — so edits landing between arming and the first tick
 become the baseline rather than a reload. Without the flag the fixed pump
@@ -441,15 +444,15 @@ $model    = MdViewModel::fromContent($rendered, 80, 24)->withDocument('notes.md'
 
 ### FileWatcher
 
-File watching via (mtime, size) tuple polling — works cross-platform with no
-extensions.
+File watching via (dev, inode, mtime, size) tuple polling — works
+cross-platform with no extensions.
 
 ```php
 use SugarCraft\MdView\FileWatcher;
 
 // Stateless tuple API (drives the pager's auto-reload):
-$base = FileWatcher::snapshot($path) ?? [0, 0];      // [mtime, size]
-$changed = FileWatcher::pollTuple($path, ...$base);  // new tuple or null
+$base = FileWatcher::snapshot($path) ?? [0, 0, 0, 0];   // [dev, inode, mtime, size]
+$changed = FileWatcher::pollTuple($path, ...$base);     // new tuple or null
 
 // Instance API:
 $watcher = new FileWatcher('/path/to/file.md');

@@ -34,14 +34,14 @@ use SugarCraft\Core\Util\Width;
  * File-watch auto-reload: when armed with {@see withWatch()}, the model
  * rides a fixed 0.5 s `ReloadTickMsg` chain (MdViewModel::RELOAD_POLL_SECONDS,
  * re-armed per handled tick — the sugar-widgets Stopwatch shape). Each sweep
- * is ONE non-blocking (mtime, size) probe through {@see FileWatcher::pollTuple()};
+ * is ONE non-blocking (dev, inode, mtime, size) probe through {@see FileWatcher::pollTuple()};
  * a differing tuple consumes the baseline and queues the read+re-render for
  * the FOLLOWING tick, so a save burst never parks the loop behind a parse
  * while keys wait, and rapid edits coalesce to the newest bytes (an interval
  * bound, never a request deadline). Reload applies when the recreated file's
- * (mtime, size) differs from the baseline — a restore to the identical
- * fingerprint stays invisible, and `r` forces a reload of the current bytes
- * either way. Refused replacements (oversize, device swap, binary) and
+ * (dev, inode, mtime, size) differs from the baseline — a restore that
+ * overwrites the same inode with an identical fingerprint stays invisible,
+ * and `r` forces a reload of the current bytes either way. Refused replacements (oversize, device swap, binary) and
  * throwing re-renders never blank the pager: the last good frame stays, the
  * tuple is consumed, and the header marks `↻!` until the next accepted
  * reload.
@@ -101,7 +101,9 @@ final class MdViewModel implements Model
         public readonly ?string $watchPath = null,
         /** fn(rawMarkdown): renderedText — supplied by {@see RenderCommand}. */
         private readonly ?\Closure $reRender = null,
-        /** Baseline (mtime, size); [0, 0] means "file was absent at arm time". */
+        /** Baseline (dev, inode, mtime, size); [0, 0, 0, 0] means "file was absent at arm time". */
+        private readonly int $watchDev = 0,
+        private readonly int $watchInode = 0,
         private readonly int $watchMtime = 0,
         private readonly int $watchSize = 0,
         /** How many successful reloads this pager has applied. */
@@ -126,7 +128,7 @@ final class MdViewModel implements Model
      * Structural clone with named overrides — the ONE derivation site, so
      * no state field can be silently zeroed by a hand-rolled copy.
      *
-     * @param array{viewport?:Viewport,exited?:bool,watchPath?:?string,reRender?:?\Closure,watchMtime?:int,watchSize?:int,reloadCount?:int,documentName?:?string,reloadBlocked?:bool,pendingReload?:bool,reflowAt?:?\Closure,keymap?:array<string,string>,helpShown?:bool,polling?:?PollingWatcher} $overrides
+     * @param array{viewport?:Viewport,exited?:bool,watchPath?:?string,reRender?:?\Closure,watchDev?:int,watchInode?:int,watchMtime?:int,watchSize?:int,reloadCount?:int,documentName?:?string,reloadBlocked?:bool,pendingReload?:bool,reflowAt?:?\Closure,keymap?:array<string,string>,helpShown?:bool,polling?:?PollingWatcher} $overrides
      */
     private function mutate(array $overrides = []): self
     {
@@ -140,6 +142,8 @@ final class MdViewModel implements Model
             $pick('exited', $this->exited),
             $pick('watchPath', $this->watchPath),
             $pick('reRender', $this->reRender),
+            $pick('watchDev', $this->watchDev),
+            $pick('watchInode', $this->watchInode),
             $pick('watchMtime', $this->watchMtime),
             $pick('watchSize', $this->watchSize),
             $pick('reloadCount', $this->reloadCount),
@@ -193,13 +197,15 @@ final class MdViewModel implements Model
      */
     public function withWatch(string $path, \Closure $reRender): self
     {
-        $baseline = FileWatcher::snapshot($path) ?? [0, 0];
+        $baseline = FileWatcher::snapshot($path) ?? [0, 0, 0, 0];
 
         return $this->mutate([
             'watchPath'  => $path,
             'reRender'   => $reRender,
-            'watchMtime' => $baseline[0],
-            'watchSize'  => $baseline[1],
+            'watchDev'   => $baseline[0],
+            'watchInode' => $baseline[1],
+            'watchMtime' => $baseline[2],
+            'watchSize'  => $baseline[3],
         ]);
     }
 
@@ -218,8 +224,9 @@ final class MdViewModel implements Model
      * ever armed here. Laws inherited from the Watcher contract: the first
      * tick establishes a baseline and is never an event; a burst coalesces
      * to ONE pending reload per generation; creation and deletion are both
-     * changes; the [device, inode, mtime, size] fingerprint catches the
-     * rename-onto-target rewrite that an (mtime, size) tuple misses.
+     * changes; the [device, inode, mtime, size] fingerprint is now shared
+     * by both arms, so a rename-onto-target rewrite is caught by either —
+     * what differs between them is only the cadence.
      *
      * The deferred-apply shape (finding 017), the `r` force leg, the `↻!`
      * refusal state and the quit drop all behave exactly as in fixed mode;
@@ -249,13 +256,15 @@ final class MdViewModel implements Model
         // tick(); the callback stays a sink while the registration scopes
         // the watcher to exactly this path.
         $watcher->on($path, static function (string $changed, ?array $fingerprint): void {});
-        $baseline = FileWatcher::snapshot($path) ?? [0, 0];
+        $baseline = FileWatcher::snapshot($path) ?? [0, 0, 0, 0];
 
         return $this->mutate([
             'watchPath'  => $path,
             'reRender'   => $reRender,
-            'watchMtime' => $baseline[0],
-            'watchSize'  => $baseline[1],
+            'watchDev'   => $baseline[0],
+            'watchInode' => $baseline[1],
+            'watchMtime' => $baseline[2],
+            'watchSize'  => $baseline[3],
             'polling'    => $watcher,
         ]);
     }
@@ -384,22 +393,28 @@ final class MdViewModel implements Model
                     'exited'     => true,
                     'watchPath'  => null,
                     'reRender'   => null,
+                    'watchDev'   => 0,
+                    'watchInode' => 0,
                     'watchMtime' => 0,
                     'watchSize'  => 0,
                     'polling'    => null,
                 ]), Cmd::quit()];
             }
             if (self::chordMatches($msg, $this->keymap['reload']) && $this->watchPath !== null) {
-                // Force-reload (finding 044): a rewrite preserving BOTH
-                // second-granularity mtime and byte size is invisible to the
-                // tuple forever, so `r` re-snapshots the baseline against the
+                // Force-reload (finding 044): an in-place overwrite of the
+                // SAME inode preserving BOTH second-granularity mtime and
+                // byte size stays invisible to the sweep, so `r` re-snapshots
+                // the full (dev, inode, mtime, size) baseline against the
                 // current bytes and queues the deferred apply — the same
                 // no-park shape the sweep uses. The quit gate stays q/Esc/Ctrl+C.
-                $now = FileWatcher::snapshot($this->watchPath) ?? [$this->watchMtime, $this->watchSize];
+                $now = FileWatcher::snapshot($this->watchPath)
+                    ?? [$this->watchDev, $this->watchInode, $this->watchMtime, $this->watchSize];
 
                 return [$this->mutate([
-                    'watchMtime'    => $now[0],
-                    'watchSize'     => $now[1],
+                    'watchDev'      => $now[0],
+                    'watchInode'    => $now[1],
+                    'watchMtime'    => $now[2],
+                    'watchSize'     => $now[3],
                     'pendingReload' => true,
                 ]), null];
             }
@@ -416,7 +431,7 @@ final class MdViewModel implements Model
     }
 
     /**
-     * One non-blocking (mtime, size) sweep. Returns `$this` (identical
+     * One non-blocking (dev, inode, mtime, size) sweep. Returns `$this` (identical
      * instance) when nothing moved, a baseline-consuming copy when the file
      * changed (the apply rides the FOLLOWING tick — finding 017), the
      * applied copy when a queued reload comes due, and a refused copy when
@@ -442,7 +457,13 @@ final class MdViewModel implements Model
                 : $this;
         }
 
-        $changed = FileWatcher::pollTuple($this->watchPath, $this->watchMtime, $this->watchSize);
+        $changed = FileWatcher::pollTuple(
+            $this->watchPath,
+            $this->watchDev,
+            $this->watchInode,
+            $this->watchMtime,
+            $this->watchSize,
+        );
         if ($changed === null) {
             return $this;
         }
@@ -452,10 +473,12 @@ final class MdViewModel implements Model
         // The tuple is consumed NOW; further edits before the apply tick
         // only rewrite the baseline — the apply reads whatever bytes are
         // current, which coalesces a burst to its last save (drop-if-stale,
-        // the (mtime, size) law already means last-write-wins).
+        // the (dev, inode, mtime, size) law already means last-write-wins).
         return $this->mutate([
-            'watchMtime'    => $changed[0],
-            'watchSize'     => $changed[1],
+            'watchDev'      => $changed[0],
+            'watchInode'    => $changed[1],
+            'watchMtime'    => $changed[2],
+            'watchSize'     => $changed[3],
             'pendingReload' => true,
         ]);
     }
@@ -475,7 +498,8 @@ final class MdViewModel implements Model
     {
         // The baseline tracks whatever bytes THIS pass observed, newest
         // wins — including a rewrite that landed between detection and read.
-        $seen = FileWatcher::snapshot($path) ?? [$this->watchMtime, $this->watchSize];
+        $seen = FileWatcher::snapshot($path)
+            ?? [$this->watchDev, $this->watchInode, $this->watchMtime, $this->watchSize];
 
         try {
             $raw     = FrontMatter::strip(DocumentGate::readFile($path));
@@ -493,8 +517,10 @@ final class MdViewModel implements Model
 
         return $this->mutate([
             'viewport'      => self::withIndicator($this->viewport->setContent($content), $this->documentName),
-            'watchMtime'    => $seen[0],
-            'watchSize'     => $seen[1],
+            'watchDev'      => $seen[0],
+            'watchInode'    => $seen[1],
+            'watchMtime'    => $seen[2],
+            'watchSize'     => $seen[3],
             'reloadCount'   => $this->reloadCount + 1,
             'reloadBlocked' => false,
             'pendingReload' => false,
@@ -502,13 +528,15 @@ final class MdViewModel implements Model
     }
 
     /**
-     * @param array{0:int, 1:int} $seen
+     * @param array{0:int, 1:int, 2:int, 3:int} $seen
      */
     private function refusedReload(array $seen): self
     {
         return $this->mutate([
-            'watchMtime'    => $seen[0],
-            'watchSize'     => $seen[1],
+            'watchDev'      => $seen[0],
+            'watchInode'    => $seen[1],
+            'watchMtime'    => $seen[2],
+            'watchSize'     => $seen[3],
             'pendingReload' => false,
             'reloadBlocked' => true,
         ]);

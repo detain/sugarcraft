@@ -20,9 +20,9 @@ use SugarCraft\MdView\ReloadTickMsg;
  * into update() — the watcher runs in MANUAL mode, so no loop timer is
  * ever armed and no wall-clock is burned. Pins target the Watcher laws
  * the model inherits: the first tick baselines and is never an event; a
- * changed generation queues exactly one deferred apply; the [dev,inode,
- * mtime,size] fingerprint catches the inode swap an (mtime,size) tuple
- * cannot see; the re-armed TickRequest's seconds ARE the watcher's
+ * changed generation queues exactly one deferred apply; the [dev, inode,
+ * mtime, size] fingerprint is shared by both arms, so the inode swap is
+ * caught either way; the re-armed TickRequest's seconds ARE the watcher's
  * bounded ladder (min at start and after any change, doubling per quiet
  * generation up to max); quit drops the arm.
  *
@@ -204,7 +204,7 @@ final class MdViewModelPollingWatchTest extends TestCase
         self::assertStringContainsString('RENDERED<burst-b-longer>', $m->view());
     }
 
-    public function testInodeSwapWithIdenticalTupleIsCaughtWhereTheFixedTupleIsBlind(): void
+    public function testInodeSwapWithIdenticalTupleIsCaughtByBothArms(): void
     {
         $path = $this->pollingTempFile('AAAA');
         $baseline = filemtime($path);
@@ -216,8 +216,8 @@ final class MdViewModelPollingWatchTest extends TestCase
         $adaptive = $this->driveTick($adaptive); // watcher baselines [dev,ino,mtime,size]
 
         // Same size, same mtime, DIFFERENT inode: rename a prepared twin over
-        // the watched path. The (mtime,size) tuple cannot see it; the
-        // watcher's fingerprint can.
+        // the watched path. Both arms now read the same (dev, inode, mtime,
+        // size) fingerprint, so either catches the swap.
         $twin = tempnam(sys_get_temp_dir(), 'mdview-p9d-twin-');
         $this->assertIsString($twin);
         file_put_contents($twin, 'BBBB');
@@ -225,7 +225,10 @@ final class MdViewModelPollingWatchTest extends TestCase
         self::assertTrue(rename($twin, $path));
 
         $fixedSwept = $this->driveTick($fixed);
-        self::assertFalse($fixedSwept->pendingReload, 'the fixed tuple stays blind to the swap (documented contrast)');
+        self::assertTrue($fixedSwept->pendingReload, 'the widened fixed tuple catches the inode swap');
+        $fixedApplied = $this->driveTick($fixedSwept);
+        self::assertSame(1, $fixedApplied->reloadCount);
+        self::assertStringContainsString('RENDERED<BBBB>', $fixedApplied->view());
 
         $adaptiveSwept = $this->driveTick($adaptive);
         self::assertTrue($adaptiveSwept->pendingReload, 'the 4-field fingerprint catches the inode swap');
