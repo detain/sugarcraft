@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CellBuffer;
 
+use SugarCraft\CellBuffer\Support\SerializedPayload;
 use SugarCraft\Core\Util\Ansi;
 
 /**
@@ -25,6 +26,8 @@ use SugarCraft\Core\Util\Ansi;
  */
 final class Hyperlink implements \JsonSerializable
 {
+    use SerializedPayload;
+
     /**
      * The OSC 8 close frame (empty params, empty URI): `ESC ] 8 ; ; ST`.
      * Single home for every close the fleet's emitters write, so the byte
@@ -162,28 +165,22 @@ final class Hyperlink implements \JsonSerializable
     /**
      * Unserialization hook for caching/IPC use cases.
      *
-     * Fail-closed: the constructor's control-byte and semicolon checks are
-     * a security control on the OSC 8 wire, so they are re-applied here —
-     * a forged payload cannot smuggle escape bytes or a field-shifting
-     * semicolon past them.
+     * Fail-closed: both fields are required strings (a missing key or a
+     * wrong-typed value is a named refusal, never a `(string)`-cast
+     * tolerance), and the constructor's control-byte and semicolon checks
+     * are a security control on the OSC 8 wire, so they are re-applied by
+     * riding __construct — a forged payload cannot smuggle escape bytes or
+     * a field-shifting semicolon past them, and the check lives in exactly
+     * one place instead of being re-spelled here.
      *
-     * @param array{url?: string, id?: string} $data
+     * @param array{url: string, id: string} $data
      */
     public function __unserialize(array $data): void
     {
-        $url = (string) ($data['url'] ?? '');
-        $id = (string) ($data['id'] ?? '');
-        if (self::containsForbiddenControls($url)) {
-            throw new \InvalidArgumentException('Hyperlink URL must not contain control characters');
-        }
-        if (self::containsForbiddenControls($id)) {
-            throw new \InvalidArgumentException('Hyperlink ID must not contain control characters');
-        }
-        if (str_contains($id, ';')) {
-            throw new \InvalidArgumentException('Hyperlink ID must not contain semicolons');
-        }
-        $this->url = $url;
-        $this->id = $id;
+        $url = self::requireString($data, 'url', 'Hyperlink');
+        $id = self::requireString($data, 'id', 'Hyperlink');
+
+        $this->__construct($url, $id);
     }
 
     /**

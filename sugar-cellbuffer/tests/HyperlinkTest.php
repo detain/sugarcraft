@@ -217,15 +217,34 @@ final class HyperlinkTest extends TestCase
         $this->blankHyperlink()->__unserialize(['url' => 'https://ok.dev', 'id' => 'a;b']);
     }
 
-    public function testUnserializationOfAForgedMissingFieldFailsClosed(): void
+    public function testUnserializationRefusesAMissingIdKeyByName(): void
     {
-        // A payload that never carried an id restores it as '' (back-compat
-        // shape), but never as attacker-controlled bytes.
-        $link = $this->blankHyperlink();
-        $link->__unserialize(['url' => 'https://ok.dev']);
+        // STEP-111 retires the permissive `?? ''` legacy shape: both OSC 8
+        // fields __serialize always emits are REQUIRED strings, and a miss
+        // is a named refusal — never a silent empty id that could launder
+        // an attacker's field omission into a parameter-less link.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Hyperlink payload missing key 'id'");
 
-        $this->assertSame('https://ok.dev', $link->url());
-        $this->assertSame('', $link->id());
+        $this->blankHyperlink()->__unserialize(['url' => 'https://ok.dev']);
+    }
+
+    public function testUnserializationRefusesAMissingUrlKeyByName(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Hyperlink payload missing key 'url'");
+
+        $this->blankHyperlink()->__unserialize(['id' => 'x']);
+    }
+
+    public function testUnserializationRefusesWrongTypedFieldsByNameNotByCast(): void
+    {
+        // The `(string)`-cast tolerance is gone: an array url is not a
+        // string, and the door says so instead of minting "Array".
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Hyperlink key 'url' must be a string, got array");
+
+        $this->blankHyperlink()->__unserialize(['url' => [], 'id' => '']);
     }
 
     public function testTheC1RangeIsRefusedRawAndUtf8Encoded(): void

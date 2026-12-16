@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\CellBuffer;
 
+use SugarCraft\CellBuffer\Support\SerializedPayload;
+
 /**
  * A 2-D coordinate in the buffer grid.
  *
@@ -14,6 +16,8 @@ namespace SugarCraft\CellBuffer;
  */
 final class Position implements \JsonSerializable
 {
+    use SerializedPayload;
+
     public function __construct(
         /**
          * @deprecated the accessor is the canonical read surface (AGENTS.md
@@ -64,27 +68,11 @@ final class Position implements \JsonSerializable
     {
         // Direct initialization is legal for readonly properties inside
         // __unserialize (the object is fresh); no throwaway instance needed.
-        // Both keys are required: the silent `(int)`-cast of a missing key
-        // into the origin (0,0) was a zero-cast a named refusal retires.
-        $this->col = (int) self::requireKey($data, 'col', 'Position');
-        $this->row = (int) self::requireKey($data, 'row', 'Position');
-    }
-
-    /**
-     * Shape guard shared by the family's __unserialize hooks: missing keys
-     * are named refusals, never warnings or silent zero-casts.
-     *
-     * @param array<array-key, mixed> $data
-     *
-     * @throws \InvalidArgumentException naming the payload and the key
-     */
-    private static function requireKey(array $data, string $key, string $payload): mixed
-    {
-        if (!array_key_exists($key, $data)) {
-            throw new \InvalidArgumentException("{$payload} payload missing key '{$key}'");
-        }
-
-        return $data[$key];
+        // Both keys are required ints: the silent `(int)`-cast of a missing
+        // key into the origin (0,0) — and of 'banana' into 0 — was a
+        // tolerance the named refusals of SerializedPayload retire.
+        $this->col = self::requireInt($data, 'col', 'Position');
+        $this->row = self::requireInt($data, 'row', 'Position');
     }
 
     /**
