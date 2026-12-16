@@ -432,14 +432,83 @@ final class CliTest extends TestCase
         $this->assertStringContainsString('box too large', $err);
 
         // Boundary: 24,999,999 cells is in bounds (bad value, not too
-        // large), and a single oversized leg rides the viewport.
+        // large).
         [$exit, , $err] = self::drive(['--size=4999x5001', 'x.png']);
         $this->assertSame(Cli::EXIT_INPUT, $exit, '4999x5001 = 24,999,999 parses through');
         $this->assertStringNotContainsString('box too large', $err);
 
+        // candy-image-001 (STEP-01) disclosed flip: a lone leg is NOT
+        // "not a product" — the unset leg rides the aspect derivation,
+        // whose worst case is a 1:1 box, so --width=100000 describes a
+        // 10,000,000,000-cell box and the guard refuses it too. The old
+        // arm pinned the bypass (measured hang class) as law.
         [$exit, , $err] = self::drive(['--width=100000', 'x.png']);
-        $this->assertSame(Cli::EXIT_INPUT, $exit, 'a lone leg is not a product');
-        $this->assertStringNotContainsString('box too large', $err);
+        $this->assertSame(Cli::EXIT_USAGE, $exit);
+        $this->assertStringContainsString('box too large', $err);
+    }
+
+    /**
+     * candy-image-001 (STEP-01): the product ceiling now binds every
+     * spelling of the box, not only explicit argv pairs. The measured
+     * hang case (--format=ascii --width=6000, a 36M-cell worst-case
+     * aspect box that burned 25 s of CPU at zero output) refuses
+     * app-side with the named message, and the env rung feeds the same
+     * discipline: an over-MAX_CELL_DIM leg answers null and downgrades
+     * to the next rung instead of saturating to PHP_INT_MAX, and an
+     * in-cap env pair reaching the product ceiling refuses like argv.
+     */
+    public function testSingleLegAndEnvLegsReachTheProductCeiling(): void
+    {
+        // The former hang: a single leg, worst-case 1:1 aspect box. The
+        // refusal lands before the file is even opened, so 'x.png'
+        // standing for nothing is fine.
+        [$exit, $out, $err] = self::drive(['--format=ascii', '--width=6000', 'x.png']);
+        $this->assertSame(Cli::EXIT_USAGE, $exit, '--width=6000 measured a 25 s zero-byte hang before the guard bound the aspect leg');
+        $this->assertStringContainsString('box too large', $err);
+        $this->assertStringContainsString('36,000,000', $err, 'the refusal names the worst-case product it bounded');
+        $this->assertSame('', $out);
+
+        $stashed = $this->stashColumnsLines();
+        try {
+            // A lone --height rides the viewport width (the piped-run
+            // fallback is 60 columns), so the guard must NOT fire —
+            // bounding is per active derivation, not blanket.
+            [$exit, , $err] = self::drive(['--height=6000', 'x.png']);
+            $this->assertSame(Cli::EXIT_INPUT, $exit, 'a lone height leg rides the viewport width, not a 1:1 box');
+            $this->assertStringNotContainsString('box too large', $err);
+
+            // In-cap env pair reaching the product ceiling: the ladder
+            // answers [5000, 5000] (rows-1 allowance) and the still
+            // guard's worst-case height is the width — 25,000,000 cells.
+            putenv('COLUMNS=5000');
+            putenv('LINES=5001');
+            [$exit, , $err] = self::drive(['--format=ascii', 'x.png']);
+            $this->assertSame(Cli::EXIT_USAGE, $exit, 'the env rung feeds the same product guard as argv');
+            $this->assertStringContainsString('box too large', $err);
+
+            // Over-cap env legs answer null like junk ones: the ladder
+            // downgrades to the fixed fallback instead of feeding a
+            // 400,000-column box to the render.
+            putenv('COLUMNS=400000');
+            putenv('LINES=400000');
+            $this->assertSame(
+                [Cli::FALLBACK_CELLS_W, Cli::FALLBACK_CELLS_H],
+                Cli::viewportCells(),
+                'an over-MAX_CELL_DIM COLUMNS must fall to the next rung',
+            );
+
+            // The saturating digit run from the finding (PHP-002): the
+            // old rung read 99999999999999999999 as PHP_INT_MAX.
+            putenv('COLUMNS=99999999999999999999');
+            putenv('LINES=99999999999999999999');
+            $this->assertSame(
+                [Cli::FALLBACK_CELLS_W, Cli::FALLBACK_CELLS_H],
+                Cli::viewportCells(),
+                'a saturating env run must not size a box at PHP_INT_MAX',
+            );
+        } finally {
+            $this->restoreColumnsLines($stashed);
+        }
     }
 
     public function testScaleAcceptsEverySpellingCaseInsensitively(): void
@@ -745,8 +814,17 @@ final class CliTest extends TestCase
         // m18 — arbitrary digits used to sail past the parser into the
         // unclamped renderers, where the memory fatal exited 255 and broke
         // the documented exit-code contract.
-        [$exit] = self::drive(['--width=' . Cli::MAX_CELL_DIM, '/nonexistent/candy-image-absent.png']);
-        $this->assertSame(Cli::EXIT_INPUT, $exit, 'the ceiling itself stays a valid box leg');
+        // candy-image-001 (STEP-01) disclosed flip: a LONE MAX_CELL_DIM leg
+        // is no longer a valid box — the unset leg rides the worst-case
+        // 1:1 aspect derivation, so --width=100000 describes a
+        // 10,000,000,000-cell product. The DIM-edge-validity intent is
+        // kept by spelling the partner leg small enough to fit.
+        [$exit] = self::drive(['--width=' . Cli::MAX_CELL_DIM, '--height=1', '/nonexistent/candy-image-absent.png']);
+        $this->assertSame(Cli::EXIT_INPUT, $exit, 'the ceiling itself stays a valid box leg (100,000 x 1 rides under the product guard)');
+
+        [$exit, , $err] = self::drive(['--width=' . Cli::MAX_CELL_DIM, '/nonexistent/candy-image-absent.png']);
+        $this->assertSame(Cli::EXIT_USAGE, $exit, 'a lone 100,000 leg is a 1e10-cell worst-case box and the product guard names it');
+        $this->assertStringContainsString('box too large', $err);
 
         [$exit, , $err] = self::drive(['--width=' . (Cli::MAX_CELL_DIM + 1), '/nonexistent/candy-image-absent.png']);
         $this->assertSame(Cli::EXIT_USAGE, $exit);

@@ -645,20 +645,30 @@ final class Cli
             // The per-leg cap alone admits multi-minute boxes (each leg
             // up to 100,000); render time scales with the product, so a
             // box reaching MAX_CELL_PRODUCT is refused up front instead
-            // of looking frozen (candy-image-030). Only explicit pairs
-            // reach the check: a single leg rides the viewport on the
-            // other, and no viewport is wide enough to matter.
-            if ($width !== null && $height !== null && $width * $height >= self::MAX_CELL_PRODUCT) {
+            // of looking frozen (candy-image-030). The old seat checked
+            // only explicit argv pairs and assumed "no viewport is wide
+            // enough to matter" — both halves of that premise are false
+            // (candy-image-001): a single leg rides the viewport on the
+            // other (measured: --width=6000 burned 25 s of CPU at zero
+            // output), and an unset height additionally rides the
+            // library's aspect derivation, whose worst case is a 1:1
+            // box. The guard therefore consults the chosen-or-env pair,
+            // bounding each unset leg by the worst the active path
+            // builds from it — the viewport height on the animate lane,
+            // the width itself (1:1) on the still lane — refusing every
+            // spelling of a ceiling-reaching box with the same named
+            // usage error.
+            [$viewportW, $viewportH] = self::viewportCells();
+            $cellsW = $width ?? $viewportW;
+            $cellsH = $height ?? ($animate ? $viewportH : $cellsW);
+            if ($cellsW * $cellsH >= self::MAX_CELL_PRODUCT) {
                 self::err($stderr, Lang::t('cli.box_too_large', [
-                    'cells' => number_format($width * $height),
+                    'cells' => number_format($cellsW * $cellsH),
                     'limit' => number_format(self::MAX_CELL_PRODUCT),
                 ]));
 
                 return self::EXIT_USAGE;
             }
-
-            [$viewportW, $viewportH] = self::viewportCells();
-            $cellsW = $width ?? $viewportW;
 
             if ($animate) {
                 // --animate enters the blocking interactive Program loop; with
@@ -675,7 +685,7 @@ final class Cli
                     return self::EXIT_USAGE;
                 }
 
-                return self::animate($file, $cellsW, $height ?? $viewportH, $stdout, $stderr, $play, $decode);
+                return self::animate($file, $cellsW, $cellsH, $stdout, $stderr, $play, $decode);
             }
 
             try {
@@ -1057,6 +1067,11 @@ final class Cli
      * absent, empty, non-numeric or non-positive. The old rung accepted the
      * (int) cast of junk — '12abc' read as 12 — and sized a render from it;
      * strict digits refuse such lies and fall through to the next rung.
+     *
+     * candy-image-001: the rung also accepted ANY positive digit run, so
+     * COLUMNS=99999999999999999999 saturated to PHP_INT_MAX straight into
+     * the box. An over-cap leg now answers null like a junk one, falling
+     * to the next rung — the same MAX_CELL_DIM ceiling the argv legs ride.
      */
     private static function envPositiveInt(string $name): ?int
     {
@@ -1067,7 +1082,7 @@ final class Cli
 
         $value = (int) $raw;
 
-        return $value > 0 ? $value : null;
+        return $value >= 1 && $value <= self::MAX_CELL_DIM ? $value : null;
     }
 
     /**
