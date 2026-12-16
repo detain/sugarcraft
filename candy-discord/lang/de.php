@@ -41,6 +41,7 @@ return [
     'channels.discord.attachments.reason.batch_budget' => '{name} (über dem Stapelbudget von {mb} MB)',
     'channels.discord.attachments.reason.download_failed' => '{name} (Download fehlgeschlagen)',
     'channels.discord.attachments.reason.over_cap_after_download' => '{name} (nach dem Download über der Größengrenze)',
+    'channels.discord.attachments.media_failed' => 'Beim Vorbereiten der Anhänge ist ein Fehler aufgetreten — diese Nachricht wurde nicht übermittelt. Bitte erneut versuchen.',
     'channels.discord.button.always_allow' => 'Immer erlauben',
     'channels.discord.button.approve_once' => 'Einmal genehmigen',
     'channels.discord.button.deny' => 'Ablehnen',

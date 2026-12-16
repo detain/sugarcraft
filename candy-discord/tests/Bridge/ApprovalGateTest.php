@@ -520,6 +520,8 @@ final class ApprovalGateTest extends TestCase
                 $sites[] = $file->getFilename() . ':' . ($index + 1);
             }
         }
-        self::assertCount(5, $sites, 'the raw-send roster changed shape: ' . \implode(', ', $sites));
+        // 6th site (candy-discord-003, 2026-12-16): the media-settle failure
+        // reply — a fixed-template Lang::t string riding safety->outbound.
+        self::assertCount(6, $sites, 'the raw-send roster changed shape: ' . \implode(', ', $sites));
     }
 }

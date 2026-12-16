@@ -41,6 +41,7 @@ return [
     'channels.discord.attachments.reason.batch_budget' => '{name}（{mb} MB のバッチ上限を超過）',
     'channels.discord.attachments.reason.download_failed' => '{name}（ダウンロード失敗）',
     'channels.discord.attachments.reason.over_cap_after_download' => '{name}（ダウンロード後にサイズ上限を超過）',
+    'channels.discord.attachments.media_failed' => '添付ファイルの準備中にエラーが発生しました — このメッセージは送信されませんでした。もう一度お試しください。',
     'channels.discord.button.always_allow' => '常に許可',
     'channels.discord.button.approve_once' => '今回のみ承認',
     'channels.discord.button.deny' => '拒否',

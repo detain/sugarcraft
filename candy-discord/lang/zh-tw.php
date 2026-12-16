@@ -41,6 +41,7 @@ return [
     'channels.discord.attachments.reason.batch_budget' => '{name}（超出 {mb} MB 批次預算）',
     'channels.discord.attachments.reason.download_failed' => '{name}（下載失敗）',
     'channels.discord.attachments.reason.over_cap_after_download' => '{name}（下載後超出大小上限）',
+    'channels.discord.attachments.media_failed' => '準備附件時發生錯誤 — 此訊息未送達。請重試。',
     'channels.discord.button.always_allow' => '永久允許',
     'channels.discord.button.approve_once' => '單次批准',
     'channels.discord.button.deny' => '拒絕',

@@ -641,6 +641,38 @@ final class DiscordAccount implements PlatformFace
                 }
             }
             $this->finishMedia($key, $ref, $text, $isMention, $inboundId, $images, $documents, $notes);
+        })->then(null, function (\Throwable $e) use ($ref, $inboundId): void {
+            // (candy-discord-003) A throw inside the settle above (the
+            // claim's ledger dying under finishMedia, a Lang::t misclaim)
+            // was an UNHANDLED rejection: nothing logged, no reply sent,
+            // the inbound silently lost. The handler rides a SECOND then,
+            // not the two-arg form: per promise/A+ the rejection arm of
+            // then(F, R) only sees rejections of the SOURCE promise — a
+            // throw from F rejects the DERIVED promise, which R never
+            // observes. Chaining catches both arms: all() rejecting (a
+            // synchronous fetchBinary throw) and the settle throwing.
+            // The reservations need no release here — the settle's first
+            // act is the release loop, and releasing twice would steal a
+            // CONCURRENT batch's share of the shared budget.
+            $this->log->error('discord_media_settle_failed', ['error' => $e->getMessage()]);
+            if ($inboundId !== '') {
+                try {
+                    // The claim (if one landed) must not strand pending:
+                    // the user is being answered below, so confirm once
+                    // and a RESUME replay is honestly suppressed.
+                    $this->router->confirmInbound('discord', $inboundId);
+                } catch (\Throwable $inner) {
+                    $this->log->warn('discord_media_confirm_failed', ['error' => $inner->getMessage()]);
+                }
+            }
+            $channelId = (string) ($ref['channelId'] ?? '');
+            if ($channelId === '') {
+                return;
+            }
+            // @redaction-choke: fixed-template prose, but it rides the same
+            // choke as the skip notice.
+            $this->rest->send($channelId, $this->safety->outbound(Lang::t('channels.discord.attachments.media_failed')), ['allowed_mentions' => ['parse' => []]])
+                ->then(null, fn (\Throwable $sendFailed) => $this->log->debug('discord_media_reply_failed', ['error' => $sendFailed->getMessage()]));
         });
     }
 

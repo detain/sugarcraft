@@ -41,6 +41,7 @@ return [
     'channels.discord.attachments.reason.batch_budget' => '{name} ({mb} MB 일괄 처리 예산 초과)',
     'channels.discord.attachments.reason.download_failed' => '{name} (다운로드 실패)',
     'channels.discord.attachments.reason.over_cap_after_download' => '{name} (다운로드 후 크기 한도 초과)',
+    'channels.discord.attachments.media_failed' => '첨부 파일을 준비하는 중 오류가 발생했습니다 — 이 메시지는 전달되지 않았습니다. 다시 시도해 주세요.',
     'channels.discord.button.always_allow' => '항상 허용',
     'channels.discord.button.approve_once' => '한 번 승인',
     'channels.discord.button.deny' => '거부',

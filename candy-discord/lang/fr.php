@@ -41,6 +41,7 @@ return [
     'channels.discord.attachments.reason.batch_budget' => '{name} (au-delà du budget de lot de {mb} Mo)',
     'channels.discord.attachments.reason.download_failed' => '{name} (échec du téléchargement)',
     'channels.discord.attachments.reason.over_cap_after_download' => '{name} (au-delà de la limite de taille après téléchargement)',
+    'channels.discord.attachments.media_failed' => 'Une erreur est survenue lors de la préparation des pièces jointes — ce message n\'a pas été envoyé. Veuillez réessayer.',
     'channels.discord.button.always_allow' => 'Toujours autoriser',
     'channels.discord.button.approve_once' => 'Approuver une fois',
     'channels.discord.button.deny' => 'Refuser',

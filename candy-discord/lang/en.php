@@ -41,6 +41,7 @@ return [
     'channels.discord.attachments.reason.batch_budget' => '{name} (past the {mb} MB batch budget)',
     'channels.discord.attachments.reason.download_failed' => '{name} (download failed)',
     'channels.discord.attachments.reason.over_cap_after_download' => '{name} (over the size cap after download)',
+    'channels.discord.attachments.media_failed' => 'Something went wrong while preparing the attachments — this message was not delivered. Please try again.',
     'channels.discord.button.always_allow' => 'Always allow',
     'channels.discord.button.approve_once' => 'Approve once',
     'channels.discord.button.deny' => 'Deny',

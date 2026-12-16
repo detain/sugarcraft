@@ -41,6 +41,7 @@ return [
     'channels.discord.attachments.reason.batch_budget' => '{name} (превышен бюджет пакета {mb} МБ)',
     'channels.discord.attachments.reason.download_failed' => '{name} (не удалось скачать)',
     'channels.discord.attachments.reason.over_cap_after_download' => '{name} (превышен лимит размера после скачивания)',
+    'channels.discord.attachments.media_failed' => 'При подготовке вложений произошла ошибка — это сообщение не было доставлено. Повторите попытку.',
     'channels.discord.button.always_allow' => 'Всегда разрешать',
     'channels.discord.button.approve_once' => 'Одобрить один раз',
     'channels.discord.button.deny' => 'Отклонить',

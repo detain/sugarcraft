@@ -607,6 +607,54 @@ final class DiscordAccountTest extends TestCase
         self::assertStringContainsString('past the 2 MB batch budget', (string) $notice['body']['content']);
     }
 
+    /**
+     * candy-discord-003: a throw INSIDE the media settle used to be an
+     * unhandled promise rejection — nothing logged, no reply sent, the
+     * inbound lost and its dedupe row stranded pending. The two-arg settle
+     * must log once, answer the user, and confirm the claim.
+     */
+    public function testAThrowingMediaSettleLogsAnswersAndNeverStrandsTheClaim(): void
+    {
+        $lines = [];
+        $cdn = new FakeMediaCdn($this->loop);
+        $cdn->declaredLength = 10;
+        $cdn->streamBytes = 10;
+        $cdn->streamChunkBytes = 10;
+        $this->store->writeDiscordPairing('default', [], ['u1']);
+        $this->buildFace(
+            ['media' => ['maxMb' => 100, 'images' => 4, 'documents' => 2]],
+            new Log(static function (string $line) use (&$lines): void {
+                $lines[] = $line;
+            }),
+            $cdn->connector(),
+        );
+        // The ledger-dying-mid-dispatch shape the old single-arg settle lost
+        // whole, driven through the REAL router: drop the bindings table
+        // under the live connection, so inbound() lands the seen_inbound
+        // claim and then throws on its next PDO read (sessionIdFor) — the
+        // store sets ERRMODE_EXCEPTION. seen_inbound survives, so the
+        // handler's confirmInbound and the state assertion below run on the
+        // same ledger the face wrote.
+        (new \PDO('sqlite:' . $this->tempDir . '/sessions.db'))->exec('DROP TABLE bindings');
+        $gather = new \ReflectionMethod(DiscordAccount::class, 'collectMediaAndDispatch');
+        $gather->setAccessible(true);
+        $gather->invoke($this->face,
+            [['id' => 'a1', 'filename' => 'pic.png', 'content_type' => 'image/png', 'url' => 'https://media.discordapp.net/attachments/1/2/pic.png', 'size' => 10]],
+            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
+        $this->settled(2000, fn(): bool => $this->api->callsTo('/messages') >= 1);
+        $cdn->stop();
+
+        $settleFailures = \array_values(\array_filter($lines, static fn (string $l): bool => \str_contains($l, 'discord_media_settle_failed')));
+        self::assertCount(1, $settleFailures, 'the throwing settle logs exactly once: ' . \implode(' | ', $lines));
+        $reply = $this->api->lastCallFor('/messages');
+        self::assertNotNull($reply, 'the failed settle must answer the user, not go silent');
+        self::assertStringContainsString('Something went wrong while preparing the attachments', (string) $reply['body']['content']);
+        self::assertSame(1, $this->api->callsTo('/messages'), 'the error reply is the only message — no half-built media prompt was dispatched');
+        $ledger = new \PDO('sqlite:' . $this->tempDir . '/sessions.db');
+        $state = $ledger->query("SELECT state FROM seen_inbound WHERE platform = 'discord' AND inbound_id = 'm1'")->fetchColumn();
+        self::assertSame('confirmed', (string) $state, 'the claim must not strand pending once the failure has been answered');
+    }
+
     /** @return list<array<string,mixed>> three 900 KiB image rows under $tag */
     private function threeImages(string $tag): array
     {
