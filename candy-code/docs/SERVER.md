@@ -377,7 +377,13 @@ blocks the turn that caused it, redirects are refused rather than followed,
 transport failures and 5xx answers climb a 2/8/30-second retry ladder, and the
 in-flight queue is capped so a dead endpoint sheds new events instead of
 growing memory. `session.ended` completes the event vocabulary of the
-dispatcher itself; no emitter posts it yet in either host.
+dispatcher itself; no emitter posts it yet in either host. That vocabulary is
+`WebhookEvent::TYPES` in `src/Automation/WebhookEvent.php` — "THE FOUR EVENTS
+ARE THE WHOLE VOCABULARY" — and `schedule.fired` and `session.ended` are
+automation webhook types on that egress channel only: neither is a WebSocket
+event type (they appear nowhere in the socket's `Protocol/EventType.php`
+catalogue or the web client's generated event kinds), so a handler armed for
+them on `/ws` can never fire.
 
 ## WebSocket
 
