@@ -145,4 +145,71 @@ final class SgrWalkerTest extends TestCase
             $this->assertStringNotContainsString("\e[{$attrOff}m", $neutralizer);
         }
     }
+
+    // ─── sugar-overlay-031: the three public statics pinned at their OWN doors ───
+    // Until now the clamp/malformed rules were exercised only through fold();
+    // a consumer that stopped routing through the walker could silently re-grow
+    // a hand-rolled else-arm and every existing pin would stay green. Direct
+    // calls hold the rules themselves, with no visibility change.
+
+    public function testChannelSaturatesAtTheClampEdgesDirectly(): void
+    {
+        // Saturate-never-wrap, called directly: 300 paints as 255, never the
+        // 300 & 0xFF = 44 a bit-mask would produce; -5 floors at 0, never the
+        // 251 a wrap would produce. Interior values pass through untouched.
+        $this->assertSame(0, SgrWalker::channel(0), 'lower edge passes through');
+        $this->assertSame(255, SgrWalker::channel(255), 'upper edge passes through');
+        $this->assertSame(255, SgrWalker::channel(256), 'just above the ceiling saturates');
+        $this->assertSame(255, SgrWalker::channel(300), 'far above the ceiling saturates');
+        $this->assertSame(0, SgrWalker::channel(-1), 'just below the floor');
+        $this->assertSame(0, SgrWalker::channel(-5), 'a masked wrap would land on 251 here');
+        $this->assertSame(42, SgrWalker::channel(42), 'interior passes through');
+    }
+
+    public function testLegsResetsAndColonSplitsCalledDirectly(): void
+    {
+        // The intval('') = 0 reset leg called directly (not only via fold):
+        // legs('') yields exactly one zero-code leg with no sub-parameters —
+        // ECMA-48 equates \e[m with SGR 0 through THIS door.
+        $this->assertSame([[0, []]], SgrWalker::legs(''), 'empty parameter string is one reset leg');
+        $this->assertSame([[0, []]], SgrWalker::legs('0'), 'the explicit zero leg parses identically');
+        $this->assertSame([[1, []], [38, ['5', '8']]], SgrWalker::legs('1;38:5:8'),
+            'a bare attribute leg carries no sub-parameters; a colon leg carries all of them');
+        $this->assertSame([[38, ['2', '', '1', '2', '3']]], SgrWalker::legs('38:2::1:2:3'),
+            'the empty color-space field stays a leg element for extendedColor to consume');
+        $this->assertSame([[0, ['x']]], SgrWalker::legs('abc:x'),
+            'a non-numeric leg head intval()s to 0 exactly as both old walkers read it');
+    }
+
+    public function testExtendedColorMalformedAndWellFormedLegsCalledDirectly(): void
+    {
+        // Well-formed controls first — they keep every null arm non-vacuous.
+        $this->assertSame(0x010203, SgrWalker::extendedColor(['2', '1', '2', '3'], false));
+        $this->assertSame(0x010203, SgrWalker::extendedColor(['2', '1', '2', '3'], true),
+            'three trailing operands mean NO color-space id to shift');
+        $this->assertSame(0x010203, SgrWalker::extendedColor(['2', '', '1', '2', '3'], true),
+            'the empty-cs spelling resolves to the same color');
+        $this->assertSame(0x020304, SgrWalker::extendedColor(['2', '1', '2', '3', '4'], true),
+            'four-or-more trailing operands mean the first is the id');
+        $this->assertSame(SgrWalker::xterm256ToHex(42), SgrWalker::extendedColor(['5', '42'], false));
+        $this->assertSame(0xFFFF00, SgrWalker::extendedColor(['2', '300', '256', '0'], false),
+            'truecolor operands ride the channel clamp: saturate, never wrap');
+
+        // Malformed legs: every one of these doors answers null — the no-op
+        // rule that keeps the prior pen standing and fold() scanning.
+        $this->assertNull(SgrWalker::extendedColor([], false), 'no operands at all');
+        $this->assertNull(SgrWalker::extendedColor([''], false), 'an empty mode is no mode');
+        $this->assertNull(SgrWalker::extendedColor(['7'], false), 'an unknown mode no-ops');
+        $this->assertNull(SgrWalker::extendedColor(['2'], false), 'truecolor with nothing after the mode');
+        $this->assertNull(SgrWalker::extendedColor(['2', '1', '2'], false), 'truecolor short by one channel');
+        $this->assertNull(SgrWalker::extendedColor(['2', '1'], true), 'colon truecolor too short even before the id rule');
+        $this->assertNull(SgrWalker::extendedColor(['5'], false), 'palette with no index');
+
+        // Documented intval-to-0 shapes, NOT refusals (both old walkers read
+        // them this way; the isolation corpus pins the consumers agree):
+        $this->assertSame(SgrWalker::xterm256ToHex(0), SgrWalker::extendedColor(['5', 'x'], false),
+            'a non-numeric palette index intval()s to 0, not to null');
+        $this->assertSame(SgrWalker::xterm256ToHex(0), SgrWalker::extendedColor(['5', ''], true),
+            'the 38:5: spelling reaches index 0 through the same door');
+    }
 }
