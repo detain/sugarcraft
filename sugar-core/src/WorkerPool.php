@@ -797,6 +797,31 @@ final class WorkerPool
     }
 
     /**
+     * sugar-core-015: the HOME floor the worker seed falls back to when the
+     * parent itself has no usable HOME. POSIX keeps the historical '/tmp'
+     * byte-for-byte; Windows has no /tmp, so the floor walks USERPROFILE →
+     * TEMP → TMP (empty/whitespace counts as absent) and falls back to
+     * PHP's own temp dir. The $windows flag is a parameter, not an env or
+     * constant read inside the walk, so a single host can pin both
+     * platforms' answers.
+     */
+    private static function seedHomeFloor(array $env, bool $windows): string
+    {
+        if (!$windows) {
+            return '/tmp';
+        }
+
+        foreach (['USERPROFILE', 'TEMP', 'TMP'] as $key) {
+            $value = trim((string) ($env[$key] ?? ''));
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return sys_get_temp_dir();
+    }
+
+    /**
      * Launch a child, register it, and hand it the job it was launched for.
      * Returns false only when no child exists to serve the job — in which
      * case the job has already been rejected (sc-33: the return feeds the
@@ -823,11 +848,14 @@ final class WorkerPool
         // WHOLE environment, so the old ['HOME' => ...] literal stripped
         // PATH (and everything else) — any task that shelled out or
         // resolved a binary died in-child with no clue why. getenv() hands
-        // us the parent's actual block; HOME keeps its old floor because
-        // some harnesses run with it unset and PHP's own startup wants it.
+        // us the parent's actual block; HOME keeps a floor because some
+        // harnesses run with it unset and PHP's own startup wants it. The
+        // floor itself is platform-aware (sugar-core-015): '/tmp' on POSIX,
+        // exactly as before, and the USERPROFILE → TEMP → TMP walk on
+        // Windows, where /tmp never existed to begin with.
         $env = getenv();
         if (($env['HOME'] ?? '') === '') {
-            $env['HOME'] = '/tmp';
+            $env['HOME'] = self::seedHomeFloor($env, PHP_OS_FAMILY === 'Windows');
         }
 
         $process = proc_open(

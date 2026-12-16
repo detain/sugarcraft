@@ -249,6 +249,79 @@ final class WorkerPoolRemediationTest extends TestCase
         $pool->stop();
     }
 
+    /**
+     * sugar-core-015: on POSIX the seed floor stays the historical '/tmp'
+     * byte-for-byte, even when Windows-family vars are present in the
+     * block — the old unconditional literal must not gain a Windows read
+     * on the POSIX path.
+     */
+    public function testSeedHomeFloorKeepsThePosixTmpAnswerByteIdentical(): void
+    {
+        $floor = new \ReflectionMethod(WorkerPool::class, 'seedHomeFloor');
+        $floor->setAccessible(true);
+
+        self::assertSame('/tmp', $floor->invoke(null, [], false));
+        self::assertSame('/tmp', $floor->invoke(null, [
+            'USERPROFILE' => 'C:\\Users\\tester',
+            'TEMP' => 'C:\\Temp',
+        ], false), 'the POSIX floor ignores the Windows family entirely');
+    }
+
+    /**
+     * sugar-core-015: under a stubbed Windows family the floor answers
+     * USERPROFILE → TEMP → TMP (first non-empty wins; whitespace counts as
+     * absent) and never '/tmp', which does not exist on that platform.
+     * With nothing to walk, the answer is PHP's own temp dir.
+     */
+    public function testSeedHomeFloorWalksTheWindowsFamilyNotTmp(): void
+    {
+        $floor = new \ReflectionMethod(WorkerPool::class, 'seedHomeFloor');
+        $floor->setAccessible(true);
+
+        self::assertSame('C:\\Users\\tester', $floor->invoke(null, [
+            'USERPROFILE' => 'C:\\Users\\tester',
+            'TEMP' => 'C:\\Temp',
+            'TMP' => 'C:\\Tmp',
+        ], true), 'USERPROFILE wins the walk');
+
+        self::assertSame('C:\\Temp', $floor->invoke(null, [
+            'USERPROFILE' => '',
+            'TEMP' => 'C:\\Temp',
+            'TMP' => 'C:\\Tmp',
+        ], true), 'an empty USERPROFILE falls to TEMP');
+
+        self::assertSame('C:\\Tmp', $floor->invoke(null, [
+            'USERPROFILE' => " \t",
+            'TEMP' => '',
+            'TMP' => 'C:\\Tmp',
+        ], true), 'whitespace counts as absent; TMP is the last var walked');
+
+        self::assertNotSame('/tmp', $floor->invoke(null, ['TEMP' => 'C:\\Temp'], true));
+
+        self::assertSame(sys_get_temp_dir(), $floor->invoke(null, [], true),
+            'with no family present the floor is PHP\'s temp dir');
+    }
+
+    /**
+     * sugar-core-015 wiring pin: spawnWorker() must actually consult the
+     * platform-aware floor with PHP_OS_FAMILY — a helper nothing calls is
+     * the same bug renamed. Source-shape pin, house style for seams the
+     * real child spawn cannot stub end-to-end.
+     */
+    public function testSpawnWorkerConsultsThePlatformAwareFloor(): void
+    {
+        $source = (string) file_get_contents(
+            (new \ReflectionClass(WorkerPool::class))->getFileName(),
+        );
+
+        self::assertStringContainsString(
+            'self::seedHomeFloor($env, PHP_OS_FAMILY === \'Windows\')',
+            $source, 'the call site passes the live platform flag');
+        self::assertStringNotContainsString(
+            "\$env['HOME'] = '/tmp';",
+            $source, 'the old unconditional POSIX literal is gone from the seed');
+    }
+
     private function waitForResult(\React\Promise\PromiseInterface $promise): WorkerResultMsg
     {
         $result = null;

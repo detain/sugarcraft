@@ -331,7 +331,7 @@ two enums. Tests that depend on an answer must pin the env explicitly.
 | `PATHEXT` | `Util\Executable\Locator` (Windows extensions; POSIX never reads it) | `DEFAULT_WINDOWS_EXTENSIONS` = `.COM`, `.EXE`, `.BAT`, `.CMD` |
 | `COLUMNS` | `Util\Tty\PosixBackend` (size fallback when stdout is not a tty) | ignored (read as 0) — next fallback wins |
 | `LINES` | `Util\Tty\PosixBackend` (same shape as `COLUMNS`) | ignored (read as 0) — next fallback wins |
-| `HOME` | `WorkerPool` (worker environment seed) | `/tmp` |
+| `HOME` | `WorkerPool` (worker environment seed; platform-aware floor — Windows walks `USERPROFILE` → `TEMP` → `TMP`, else PHP's temp dir) | `/tmp` on POSIX; on Windows the first non-empty of the three, else `sys_get_temp_dir()` |
 | `VISUAL` | `Util\Editor` (discovery: explicit override → `VISUAL` → `EDITOR` → platform default) | falls to `EDITOR` |
 | `EDITOR` | `Util\Editor` | falls to the platform default editor |
 | `TMPDIR` | PHP's `sys_get_temp_dir()`, consumed by `Util\Editor`'s temp-file scaffold | system temp (`/tmp`) |
