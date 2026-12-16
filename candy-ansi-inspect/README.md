@@ -439,8 +439,19 @@ named test rather than hidden — anything *else* that loses a byte is a bug:
    (2026-10-23); before it the entire in-flight sequence vanished instead — one
    more byte accounted for, one byte (the cancel) still not.
    (`testCancelByteInsideStringStateDispatchesTheTruncatedPayload`)
+12. The two output modes disagree about malformed UTF-8 that reaches the encoder.
+    The ground-state drops of items 8 and 10 happen before encoding, so both modes
+    lose those bytes identically — but an invalid byte inside a dispatched payload
+    (an OSC title, a DCS body) survives to the report: the text output emits it
+    verbatim, while `--json` replaces it with U+FFFD via `JSON_INVALID_UTF8_SUBSTITUTE`
+    in `Inspector::encodeSegmentsJson` — `ESC]0;a\xffb BEL` arrives as `a\xffb` in
+    text and `a` + U+FFFD + `b` in JSON (the replacement character itself, emitted
+    raw — `JSON_UNESCAPED_UNICODE` does not escape it). `raw()` still carries the wire byte, so this is an
+    encode-time substitution, not a lost segment; the JSON half has no named test
+    pin beside item 10's text-side drop test yet (registered here).
 
-The first two are this inspector's own re-emission choices. Items 3–8, 10 and 11 are
+The first two are this inspector's own re-emission choices, and so is item 12's
+encode-time substitution. Items 3–8, 10 and 11 are
 sugar-ansi-parser rewriting or dropping the bytes before this lib ever sees a dispatch — recorded in
 `CALIBER_LEARNINGS.md`, and each transformation is byte-identical to the behaviour
 before this contract was written, so they are fidelity items for sugar-ansi-parser, not
