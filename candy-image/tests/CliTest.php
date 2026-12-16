@@ -600,6 +600,30 @@ final class CliTest extends TestCase
     }
 
     /**
+     * candy-image-008 (STEP-14): the zero-frames refusal is a real user
+     * path — a file that decodes without error but yields no frames — and
+     * no arm before this one ever made the seam answer []. The promise
+     * pinned here: EXIT_INPUT (== 2; the plan's "exit code 1" misnumbers
+     * the constant, verified against Cli.php:122), the cli.no_frames line
+     * on stderr naming the file, and stdout left empty. LangTest only
+     * proves the key exists — this is the behavior pin, and deleting the
+     * $frames === [] branch in animate() reddens exactly this arm.
+     */
+    public function testAnimateZeroFramesSeamRefusesWithInputExitAndNoPaint(): void
+    {
+        [$exit, $out, $err] = self::drive(
+            ['--animate', '/nonexistent/candy-image-zero-frames.gif'],
+            static fn (mixed $player): int => 0,
+            static fn (string $path, int $cellsW, int $cellsH): array => [],
+        );
+
+        $this->assertSame(Cli::EXIT_INPUT, $exit);
+        $this->assertStringContainsString('no animation frames', $err, 'the refusal is the cli.no_frames line, not a decoder error');
+        $this->assertStringContainsString('candy-image-zero-frames.gif', $err, 'the line must name the file that produced nothing');
+        $this->assertSame('', $out, 'a zero-frames refusal must never paint a partial frame first');
+    }
+
+    /**
      * IMG-18 (candy-image-028/033): the still-render block must carry the
      * narrowed vocabulary catch plus the companion — no in-process trigger
      * for the companion is known today (sugar-image declares only the two
