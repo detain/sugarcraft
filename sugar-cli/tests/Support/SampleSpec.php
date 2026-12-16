@@ -39,4 +39,17 @@ final class SampleSpec
             )
             ->withSubcommand(CommandSpec::new('doctor')->withDescription("Check the install's health"));
     }
+
+    /**
+     * A spec with no options and no subcommands: the empty-branch arm of the
+     * completion generator. candyCode() always takes the non-empty arms of
+     * every guard, so the skip branches (bare COMPREPLY=(), `_files`,
+     * `__fish_complete_path` fallbacks with no case arms above them) are
+     * pinned against this spec's goldens instead.
+     */
+    public static function bareTool(): CommandSpec
+    {
+        return CommandSpec::new('bare-tool')
+            ->withDescription('A tool with no options and no subcommands.');
+    }
 }

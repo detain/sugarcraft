@@ -37,6 +37,21 @@ final class CompletionTest extends TestCase
         );
     }
 
+    /**
+     * The bare spec (no options, no subcommands) takes every empty-branch
+     * guard in the generator; its scripts pin the fallback tails — the bare
+     * `COMPREPLY=()`, `_files`, and `__fish_complete_path` arms — byte for
+     * byte. The three candyCode() goldens above stay untouched.
+     */
+    #[DataProvider('shells')]
+    public function testBareSpecScriptIsPinned(Shell $shell): void
+    {
+        self::assertStringEqualsFile(
+            __DIR__ . '/fixtures/completion-' . $shell->value . '-bare.golden',
+            Completion::script(SampleSpec::bareTool(), $shell),
+        );
+    }
+
     #[DataProvider('shells')]
     public function testHostileNamesStayQuotedLiterals(Shell $shell): void
     {
