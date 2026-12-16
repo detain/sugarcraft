@@ -361,6 +361,7 @@ Server::new()
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(string $name, string $help, string $type, array $labelKeys = []): self</code></td><td>House-idiom factory (sugar-metrics-014): <code>Descriptor::new(name:, help:, type:)</code>.</td></tr>
+<tr><td><code>static isValidName(string $name): bool</code></td><td>Single source of truth for the metric-name grammar (sugar-metrics-054).</td></tr>
 <tr><td><code>__construct(public readonly string $name, public readonly string $help, public readonly string $type, public readonly array $labelKeys = [])</code></td><td></td></tr>
 </tbody>
 </table>

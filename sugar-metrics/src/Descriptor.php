@@ -35,6 +35,20 @@ final class Descriptor
         return new self($name, $help, $type, $labelKeys);
     }
 
+    /**
+     * Single source of truth for the metric-name grammar (sugar-metrics-054).
+     *
+     * The name rides the exposition line unescaped; without this charset
+     * check a help/name built from user input could inject a whole second
+     * TYPE line. The /D anchor matters: a bare $ also matches before a
+     * trailing newline, so "foo\n" would pass while still forking an extra
+     * line in the published exposition.
+     */
+    public static function isValidName(string $name): bool
+    {
+        return preg_match('/^[a-zA-Z_:][a-zA-Z0-9_:]*$/D', $name) === 1;
+    }
+
     public function __construct(
         public readonly string $name,
         public readonly string $help,
@@ -44,12 +58,9 @@ final class Descriptor
         if ($name === '') {
             throw new \InvalidArgumentException(Lang::t('descriptor.name_empty'));
         }
-        // The name rides the exposition line unescaped; without this
-        // charset check a help/name built from user input could inject
-        // a whole second TYPE line. The /D anchor matters: a bare $ also
-        // matches before a trailing newline, so "foo\n" would pass while
-        // still forking an extra line in the published exposition.
-        if (preg_match('/^[a-zA-Z_:][a-zA-Z0-9_:]*$/D', $name) !== 1) {
+        // Metric-name grammar is owned by self::isValidName(); this is
+        // its first door.
+        if (self::isValidName($name) === false) {
             throw new \InvalidArgumentException(Lang::t('descriptor.name_invalid', ['name' => Util::displaySafe($name)]));
         }
         if ($help === '') {

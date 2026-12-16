@@ -186,8 +186,9 @@ final class Registry
         // invalid names (unserialized or otherwise forged past the
         // constructor) so folding aliases cannot be minted here at all.
         // Sanitize-fold aliases are refused downstream by the backend
-        // fold-collision map, not by this check.
-        if (preg_match('/^[a-zA-Z_:][a-zA-Z0-9_:]*$/D', $descriptor->name) !== 1) {
+        // fold-collision map, not by this check. The grammar itself is
+        // the Descriptor::isValidName() single source of truth.
+        if (Descriptor::isValidName($descriptor->name) === false) {
             throw new \InvalidArgumentException(Lang::t('descriptor.name_invalid', ['name' => Util::displaySafe($descriptor->name)]));
         }
         // Keyed by the RAW name: two distinct raw names folding to the same
