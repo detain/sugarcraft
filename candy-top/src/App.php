@@ -58,6 +58,7 @@ use SugarCraft\Top\Panel\PanelFrame;
 use SugarCraft\Top\Panel\PanelResult;
 use SugarCraft\Top\Panel\ProcPanel;
 use SugarCraft\Top\Panel\SampleTap;
+use SugarCraft\Top\State\TreeStateDropMsg;
 use SugarCraft\Top\Theme\Palette;
 use SugarCraft\Top\Theme\ThemeRegistry;
 use SugarCraft\Top\View\BorderFlow;
@@ -718,6 +719,17 @@ final class App implements Model
                 $this->framed()
                     ? $this->withOverlay(Menus::warning($msg->error))
                     : $this->mutate(pendingWarning: $msg->error, pendingWarningSet: true),
+                null,
+            ];
+        }
+        if ($msg instanceof TreeStateDropMsg) {
+            // One line per wiring, on the same channel as the settings
+            // save warning: the framed box shows it now, an unframed run
+            // queues it for the next WindowSizeMsg (candy-top-016).
+            return [
+                $this->framed()
+                    ? $this->withOverlay(Menus::warning(Lang::t('state.warn.dropped')))
+                    : $this->mutate(pendingWarning: Lang::t('state.warn.dropped'), pendingWarningSet: true),
                 null,
             ];
         }

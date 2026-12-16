@@ -606,6 +606,9 @@ return [
     'state.warn.write_failed' => 'Baumzustand konnte nicht nach {path} gespeichert werden: {reason}',
     'state.warn.pruned' => 'Baumzustand gespeichert, nachdem {paths} am längsten nicht genutzte Pfade verworfen wurden, um unter {bytes} Bytes zu bleiben',
     'state.warn.corrupt' => 'Baumzustandsdatei {path} konnte nicht verwendet werden: nicht lesbar, zu groß oder beschädigt.',
+    'state.warn.dropped' => 'Baumänderungen werden nicht gemerkt, solange das Zustandsspeichern deaktiviert ist',
+
+
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "Wie viele GPU-Boxen nebeneinander statt vertikal gestapelt angeordnet werden.\n\"Auto\" nutzt so viele Spalten, wie die Terminalbreite erlaubt, oder eine Zahl (1-6) zum Erzwingen.",
     'options.desc.gpu_box_columns' => "GPU-Boxen nebeneinander.\n\nWie viele GPU-Boxen in einer Zeile statt\nvertikal gestapelt angeordnet werden.\n\n\"Auto\" nutzt so viele Spalten, wie die\nTerminalbreite erlaubt (eine Box ist mindestens\n34 Spalten breit).\n\nOder eine Zahl 1 - 6 zum Erzwingen.",

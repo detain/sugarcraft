@@ -606,6 +606,9 @@ return [
     'state.warn.write_failed' => '無法將樹狀狀態儲存到 {path}：{reason}',
     'state.warn.pruned' => '為保持在 {bytes} 位元組以內，已丟棄 {paths} 個最久未使用的路徑後儲存了樹狀狀態',
     'state.warn.corrupt' => '無法使用樹狀狀態檔案 {path}：無法讀取、過大或已損壞。',
+    'state.warn.dropped' => '狀態儲存關閉期間不會記住樹更改',
+
+
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "並排放置多少個 gpu 面板，而不是縱向堆疊。\n\"Auto\" 使用終端機寬度允許的最多列數，也可設定數字（1-6）強制指定。",
     'options.desc.gpu_box_columns' => "GPU 面板並排顯示。\n\n在一行中放置多少個 gpu 面板，\n而不是縱向堆疊。\n\n\"Auto\" 使用終端機寬度允許的最多\n列數（面板寬度至少 34 列）。\n\n或用 1 - 6 的數字強制指定。",

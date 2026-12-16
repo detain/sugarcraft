@@ -49,6 +49,7 @@ use SugarCraft\Top\Source\Fake\FakeProcessControl;
 use SugarCraft\Top\Source\Fake\FakeProcList;
 use SugarCraft\Top\Source\Source;
 use SugarCraft\Top\State\TreeState;
+use SugarCraft\Top\State\TreeStateDropMsg;
 use SugarCraft\Top\State\TreeStateFile;
 use SugarCraft\Top\State\TreeStateFlushMsg;
 use SugarCraft\Top\State\TreeStateSavedMsg;
@@ -158,6 +159,7 @@ final class ProcPanel implements Panel, ClickCapture
         private int $stateSavedRev = 0,
         private int $flushRev = 0,
         private bool $treeRestored = false,
+        private bool $treeDropAnnounced = false,
         private ?Source $gpu = null,
         private ?GpuUsage $gpuUsage = null,
         private ?ProcGraphTracker $gpuGraphs = null,
@@ -236,7 +238,7 @@ final class ProcPanel implements Panel, ClickCapture
      */
     public function withTreeStore(?TreeStateFile $file, TreeState $state): self
     {
-        return $this->mutate(['treeFile' => $file, 'treeState' => $state, 'stateRev' => 0, 'stateSavedRev' => 0, 'flushRev' => 0, 'treeRestored' => false]);
+        return $this->mutate(['treeFile' => $file, 'treeState' => $state, 'stateRev' => 0, 'stateSavedRev' => 0, 'flushRev' => 0, 'treeRestored' => false, 'treeDropAnnounced' => false]);
     }
 
     /** The remembered tree choices (#1791c). */
@@ -255,7 +257,9 @@ final class ProcPanel implements Panel, ClickCapture
      * The Cmd writing the tree state atomically, answering
      * {@see TreeStateSavedMsg}; null without a file or with nothing to
      * write, or with proc_tree_persist_state off in `$config` (turned off
-     * after a change: the pending choices are dropped, not written). The
+     * after a change: the pending choices are dropped, not written — one
+     * user-visible notice fires at the choice itself ({@see treeKey()});
+     * silence here keeps write-skipped ticks quiet (candy-top-016)). The
      * App runs it on every quit path ({@see \SugarCraft\Top\App::stateSave()})
      * and bin after the Program returns (signals, crash) — the debounced
      * in-session save covers the rest. It always writes the LATEST state.
@@ -1072,8 +1076,21 @@ final class ProcPanel implements Panel, ClickCapture
         }
         $result = $this->treeChange($context, $collapsed);
         $panel = $result->panel;
-        if (!$panel instanceof self || !$context->config->bool('proc_tree_persist_state')) {
+        if (!$panel instanceof self) {
             return $result;
+        }
+        if (!$context->config->bool('proc_tree_persist_state')) {
+            // candy-top-016: the choice applies visually but is never
+            // remembered — say so once per wiring (bin loads the state
+            // file although writes are off; silence made it invisible).
+            if ($panel->treeDropAnnounced) {
+                return $result;
+            }
+
+            return new PanelResult(
+                $panel->mutate(['treeDropAnnounced' => true]),
+                Cmd::send(new TreeStateDropMsg()),
+            );
         }
 
         return $panel->remembered($changed, $collapsed);
