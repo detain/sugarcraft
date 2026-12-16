@@ -57,7 +57,7 @@ const languageByLine = computed(() => {
 
 /* CW-10: content-addressed row identity. The index-keyed loops let a single
    inserted line swap every row's DOM below it — Vue patched text, syntax
-   highlighting, and colour into what had been a different line. The walker
+   highlighting, and color into what had been a different line. The walker
    stamps each line `hunk:offset:kind` (hunk counts from the first `@@`
    header, offset restarts per hunk), and both layouts key off it: split pair
    rows take the first present half — every line lands in exactly one row, so
@@ -77,7 +77,7 @@ const rowKeyByLine = computed(() => {
   return keys
 })
 
-/** Body text as coloured HTML, or null to render it plain. highlight() escapes
+/** Body text as colored HTML, or null to render it plain. highlight() escapes
  *  every source character before wrapping tokens, so a non-null answer is safe
  *  for v-html (same contract MessageMarkdown relies on). */
 function cellHtml(line: DiffLine | null): string | null {
@@ -88,8 +88,8 @@ function cellHtml(line: DiffLine | null): string | null {
 }
 
 function rowClasses(row: DiffSplitRow): string[] {
-  // Only span rows take kind classes on the row box: `.add`/`.del` colour the
-  // whole row, which in split mode must stay a half-column colour.
+  // Only span rows take kind classes on the row box: `.add`/`.del` color the
+  // whole row, which in split mode must stay a half-column color.
   return row.type === 'span' ? ['pair', 'spanned', row.span.kind] : ['pair']
 }
 

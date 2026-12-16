@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ansiSegments, stripTerminalSequences } from '../ansi'
 
 describe('stripTerminalSequences (ISS-109)', () => {
-  it('removes SGR colour runs', () => {
+  it('removes SGR color runs', () => {
     expect(stripTerminalSequences('\x1b[31mred\x1b[0m plain')).toBe('red plain')
     expect(stripTerminalSequences('\x1b[1;38;2;12;34;56mtruecolor\x1b[m')).toBe('truecolor')
   })
@@ -37,7 +37,7 @@ describe('ansiSegments (C-TOOL-6.l)', () => {
     ])
   })
 
-  it('names the 16 palette colours for fg and bg, with 39/49 clearing them', () => {
+  it('names the 16 palette colors for fg and bg, with 39/49 clearing them', () => {
     expect(ansiSegments('\x1b[31mR\x1b[102mRG\x1b[39mG\x1b[49mN')).toEqual([
       { text: 'R', classes: ['ansi-fg-red'] },
       { text: 'RG', classes: ['ansi-fg-red', 'ansi-bg-bright-green'] },
@@ -47,7 +47,7 @@ describe('ansiSegments (C-TOOL-6.l)', () => {
     expect(ansiSegments('\x1b[94mbright blue')).toEqual([{ text: 'bright blue', classes: ['ansi-fg-bright-blue'] }])
   })
 
-  it('resolves 38;5 palette colour to a class and DROPS anything it cannot name', () => {
+  it('resolves 38;5 palette color to a class and DROPS anything it cannot name', () => {
     expect(ansiSegments('\x1b[38;5;9mred\x1b[0m\x1b[48;5;12mblue')).toEqual([
       { text: 'red', classes: ['ansi-fg-bright-red'] }, // 8-15 are the bright half of the palette
       { text: 'blue', classes: ['ansi-bg-bright-blue'] },

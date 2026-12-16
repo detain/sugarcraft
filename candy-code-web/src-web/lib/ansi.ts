@@ -1,7 +1,7 @@
 /**
  * Terminal escape sequences in text meant for a terminal (ISS-109).
  *
- * Tool output arrives verbatim from commands that colour their work; the
+ * Tool output arrives verbatim from commands that color their work; the
  * browser's `pre` would show the escapes as noise. The raw text is never
  * touched — it is what the model re-reads and what the full-output fetch
  * returns — only its display form is stripped here.
@@ -50,9 +50,9 @@ function lookClasses(look: Look): string[] {
 
 /**
  * SGR state the poller understands: bold, dim, italic, underline, inverse and
- * the 16 palette colours become classes. An unrecognised plain code is
- * ignored, but an extended (38/48) colour the poller cannot name CLEARS that
- * slot back to default — it does not keep a colour it cannot render. Cursor
+ * the 16 palette colors become classes. An unrecognised plain code is
+ * ignored, but an extended (38/48) color the poller cannot name CLEARS that
+ * slot back to default — it does not keep a color it cannot render. Cursor
  * moves and OSC sequences carry no style and are dropped from the render.
  *
  * Line discipline is emulated at the text level only: a lone `\\r` rewrites
@@ -133,8 +133,8 @@ export function ansiSegments(text: string): AnsiSegment[] {
       else if (code >= 90 && code <= 97) look.fg = `bright-${FG_NAMES[code - 90]}`
       else if (BG_CODE.has(code)) look.bg = code >= 100 ? `bright-${FG_NAMES[code - 100]}` : FG_NAMES[code - 40] ?? null
       else if (code === 38 || code === 48) {
-        // Consume the extended-colour tail. Palette 0-15 still names a class;
-        // 256-colour beyond it and truecolor CLEAR the slot (documented limit).
+        // Consume the extended-color tail. Palette 0-15 still names a class;
+        // 256-color beyond it and truecolor CLEAR the slot (documented limit).
         const mode = codes[i + 1]
         const size = mode === 5 ? 2 : mode === 2 ? 5 : 0
         const value = mode === 5 ? codes[i + 2] : undefined

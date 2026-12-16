@@ -10,7 +10,7 @@ function spans(html: string): [string, string][] {
   return [...box.querySelectorAll('span')].map((span) => [span.className.replace('hl-', ''), span.textContent ?? ''])
 }
 
-describe('syntax colouring', () => {
+describe('syntax coloring', () => {
   it('tells comments, strings, numbers and keywords apart in a C-like language', () => {
     const html = highlight('const n = 42 // the answer\nreturn "hi"', 'ts') ?? ''
     expect(spans(html)).toEqual([
@@ -43,7 +43,7 @@ describe('syntax colouring', () => {
     expect(highlight('x'.repeat(MAX_HIGHLIGHT_CHARS + 1), 'js')).toBeNull()
   })
 
-  it('colours the fenced blocks under a node, once', () => {
+  it('colors the fenced blocks under a node, once', () => {
     const box = document.createElement('div')
     box.innerHTML = '<pre><code class="language-py">def f(): pass</code></pre><pre><code>plain</code></pre>'
     expect(highlightIn(box)).toBe(1)
@@ -51,7 +51,7 @@ describe('syntax colouring', () => {
     expect(box.querySelector('.hl-keyword')?.textContent).toBe('def')
   })
 
-  it('a reply with a fenced block is coloured once the chunk loads', async () => {
+  it('a reply with a fenced block is colored once the chunk loads', async () => {
     const wrapper = mount(MessageMarkdown, { props: { text: '```php\n$x = 1;\n```' } })
     await flushPromises()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -113,7 +113,7 @@ describe('languageForPath: extension to language (C-TUI-2.f twin of RegexHighlig
     expect(languageForPath('trailing/slash.ts/')).toBeNull()
   })
 
-  it('answers only languages this file can colour', () => {
+  it('answers only languages this file can color', () => {
     for (const path of ['a.ts', 'a.js', 'a.py', 'a.rs', 'a.java', 'a.cpp', 'a.c', 'a.rb', 'a.yaml', 'a.html', 'a.css', 'a.sql', 'a.json', 'a.php', 'a.go', 'a.sh']) {
       const lang = languageForPath(path)
       expect(lang, path).not.toBeNull()

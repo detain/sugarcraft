@@ -45,7 +45,7 @@ function status(id: string): string {
   return sessions.byId[id]?.status ?? 'closed'
 }
 
-// UX-13: the colour dot is aria-hidden decoration; screen readers get the
+// UX-13: the color dot is aria-hidden decoration; screen readers get the
 // same state as a visually-hidden word instead. 'closed' is the neutral
 // border-only dot — no state claim, so no word.
 function statusWord(id: string): string {
@@ -231,10 +231,10 @@ onBeforeUnmount(() => {
   border-bottom: none;
   border-radius: 6px 6px 0 0;
   background: var(--bg);
-  /* CW-UX-06: resting tabs dim by colour, not by compositing opacity over
+  /* CW-UX-06: resting tabs dim by color, not by compositing opacity over
      the whole subtree — opacity pulled every glyph (including the close
      button, already --muted) down to 3.19-3.91:1. The muted foreground is
-     a real theme colour at full contrast; only the text and border state
+     a real theme color at full contrast; only the text and border state
      changes with selection. */
   color: var(--muted);
 }
@@ -290,7 +290,7 @@ onBeforeUnmount(() => {
   font-size: 0.75rem;
   font-weight: 700;
 }
-/* P-TABS.h: the unseen-finished mark — a dot in the accent colour, so a tab
+/* P-TABS.h: the unseen-finished mark — a dot in the accent color, so a tab
    that completed while you were elsewhere catches the eye until you look. */
 .fin {
   flex: none;

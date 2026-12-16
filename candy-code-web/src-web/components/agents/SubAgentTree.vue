@@ -9,16 +9,16 @@ import { t } from '../../lib/i18n'
  * one row per run with its live activity — status, what it was asked, its
  * step, tokens and spend, the tool call it is on — and the runs it delegated
  * to below it. Recursive. A row opens the run's agent view. Each run wears a
- * colour dot (P-AGENT.d): the server's contrast-checked preset hex when it
- * has one, the status colour otherwise — the TUI strip's vocabulary.
+ * color dot (P-AGENT.d): the server's contrast-checked preset hex when it
+ * has one, the status color otherwise — the TUI strip's vocabulary.
  */
 defineProps<{ nodes: AgentNode[]; selected?: string | null; compact?: boolean }>()
 const emit = defineEmits<{ open: [agentId: string] }>()
 
 const agents = useAgentsStore()
 
-function dotColour(run: AgentRun): string | null {
-  return agents.colourFor(run.id, run.name)
+function dotColor(run: AgentRun): string | null {
+  return agents.colorFor(run.id, run.name)
 }
 
 function what(run: AgentRun): string {
@@ -50,7 +50,7 @@ function activity(run: AgentRun): string {
         <span
           class="dot"
           :class="node.run.status"
-          :style="dotColour(node.run) ? { color: dotColour(node.run) as string } : undefined"
+          :style="dotColor(node.run) ? { color: dotColor(node.run) as string } : undefined"
           aria-hidden="true"
           data-testid="agent-dot"
           :data-agent-id="node.run.id"

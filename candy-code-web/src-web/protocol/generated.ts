@@ -414,7 +414,7 @@ export interface Methods {
         active?: boolean
         /** The preset's declaring frontmatter `mode:`; absent or unreadable answers `all`. */
         mode?: "primary" | "subagent" | "all"
-        /** The preset's `color:` vocabulary resolved through the same AgentColor law the TUI strip follows, as a `#rrggbb` hex against the server's default theme; omitted when the preset names no colour or names one that does not resolve legibly. */
+        /** The preset's `color:` vocabulary resolved through the same AgentColor law the TUI strip follows, as a `#rrggbb` hex against the server's default theme; omitted when the preset names no color or names one that does not resolve legibly. */
         color?: string
       })[]
     }

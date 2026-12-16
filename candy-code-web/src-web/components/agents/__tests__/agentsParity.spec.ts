@@ -11,7 +11,7 @@ import SubAgentTree from '../SubAgentTree.vue'
 
 /**
  * P-AGENT.d — web parity with the TUI's agent surface: the catalogue's
- * colours by name on the run rows, the `mode: interrupt` send with its
+ * colors by name on the run rows, the `mode: interrupt` send with its
  * `⚡`/`⧗` row states, and the working line counting the runs still going.
  */
 
@@ -24,8 +24,8 @@ beforeEach(() => {
   wire = new Wire()
 })
 
-describe('SubAgentTree colour dots (P-AGENT.d)', () => {
-  it('paints the server\'s contrast-checked hex, and falls back to the status colour', async () => {
+describe('SubAgentTree color dots (P-AGENT.d)', () => {
+  it('paints the server\'s contrast-checked hex, and falls back to the status color', async () => {
     await wire.connect()
     const agents = useAgentsStore()
     const refreshing = agents.refresh('s1')
@@ -35,9 +35,9 @@ describe('SubAgentTree colour dots (P-AGENT.d)', () => {
       items: [
         // The run's own seed carries the resolved preset hex (P-AGENT.c).
         { id: 'a1', name: 'reviewer', op: 'started', color: '#ff8800', seq: 1, stats: { startedAt: 1 } },
-        // No seed colour: the catalogue's colour by name paints the dot.
+        // No seed color: the catalogue's color by name paints the dot.
         { id: 'a2', name: 'tester', op: 'started', seq: 1, stats: { startedAt: 2 } },
-        // Neither: the row falls back to the status colour (the CSS class).
+        // Neither: the row falls back to the status color (the CSS class).
         { id: 'a3', name: 'oddball', op: 'started', seq: 1, stats: { startedAt: 3 } },
       ],
     })

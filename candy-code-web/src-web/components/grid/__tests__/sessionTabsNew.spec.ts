@@ -151,7 +151,7 @@ describe('session tabs: the unseen badge (P-TABS.h)', () => {
 })
 
 /**
- * UX-13: the tab status dot is colour-only decoration (aria-hidden);
+ * UX-13: the tab status dot is color-only decoration (aria-hidden);
  * assistive tech must get the same state as a visually-hidden word.
  */
 describe('session tabs: the status dot word (UX-13)', () => {

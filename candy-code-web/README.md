@@ -119,13 +119,13 @@ documents the protocol and the UI).
   the browser and the server.
 - **Client-hosted tools** (when the server opens `server.clientTools`): after
   following a session this tab announces its local tools — the sample
-  `browser_context` (language, time zone, viewport, pixel ratio, colour
+  `browser_context` (language, time zone, viewport, pixel ratio, color
   scheme, online state; nothing private) — runs the model's `client__…` call
   when the session's `tool.client.call` carries this connection's
   registration, and answers within the call's deadline.
 - **Transcript**: virtualised (`@tanstack/vue-virtual`); replies stream in as
   Markdown (`markdown-it`, raw HTML off, then DOMPurify — model and tool text
-  are untrusted), fenced code coloured by a small highlighter loaded on first
+  are untrusted), fenced code colored by a small highlighter loaded on first
   use; reasoning folds; a tool card per call with its arguments,
   output (the full text on request when the event was capped) and diff.
   Reaching history above the subscribe window: scrolling to the top edge
@@ -398,7 +398,7 @@ dismisses, and the trigger regains focus on close. A census in
 `src-web/lib/__tests__/useDialog.spec.ts` reddens if any `role="dialog"`
 ever bypasses the spine.
 
-Diff rows never lean on colour alone: each carries a `+`/`−` sign glyph and
+Diff rows never lean on color alone: each carries a `+`/`−` sign glyph and
 a kind class beside the tint, and old/new line numbers read out per row.
 Motion honors `prefers-reduced-motion: reduce` with a global kill-all of
 animations and transitions (`src-web/styles/tokens.css`), and the tab title

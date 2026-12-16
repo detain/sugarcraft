@@ -1,5 +1,5 @@
 /**
- * Syntax colouring for fenced code blocks and diff bodies. Both consumers
+ * Syntax coloring for fenced code blocks and diff bodies. Both consumers
  * import it statically: DiffView always needed it at load (every tool diff
  * carries a file path to read a language from, C-TUI-2.f), so the module
  * rides the eager chunk either way; MessageMarkdown only calls it per paint.
@@ -25,7 +25,7 @@ interface Language {
   rules: Rule[]
 }
 
-/** Past this, a block is left plain: colouring is a nicety, never a stall. */
+/** Past this, a block is left plain: coloring is a nicety, never a stall. */
 export const MAX_HIGHLIGHT_CHARS = 20_000
 
 const words = (list: string): RegExp => new RegExp(`\\b(?:${list.trim().split(/\s+/).join('|')})\\b`)
@@ -191,7 +191,7 @@ const LANGUAGE_BY_EXTENSION: Record<string, string> = {
 }
 
 /**
- * The language id to colour a file's body with, from its path — or null when
+ * The language id to color a file's body with, from its path — or null when
  * the path carries no known extension. Pure and total like the PHP twin:
  * absolute, relative, dotfile or extensionless paths all answer; nothing
  * throws. Existing callers pass an explicit language to {@link highlight} and
@@ -204,7 +204,7 @@ export function languageForPath(path: string): string | null {
   return LANGUAGE_BY_EXTENSION[basename.slice(dot + 1).toLowerCase()] ?? null
 }
 
-/** Whether $lang has a colouring here. */
+/** Whether $lang has a coloring here. */
 export function supports(lang: string): boolean {
   return ALIASES[lang.toLowerCase()] !== undefined
 }
@@ -251,7 +251,7 @@ export function highlight(code: string, lang: string): string | null {
   return out + escape(code.slice(at))
 }
 
-/** Colour every fenced block under $root whose language this knows (`<code class="language-…">`). */
+/** Color every fenced block under $root whose language this knows (`<code class="language-…">`). */
 export function highlightIn(root: ParentNode): number {
   let done = 0
   for (const code of root.querySelectorAll<HTMLElement>('pre > code[class*="language-"]')) {

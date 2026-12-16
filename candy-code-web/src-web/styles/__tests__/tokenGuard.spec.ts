@@ -60,7 +60,7 @@ describe('token guard (CW-UX-04)', () => {
     // and set once in :root (same rule as --sans/--mono).
     // CW-UX-02: the 16-entry ANSI palette plus its readable-black leg —
     // every theme must carry the full set, or a tail pane renders SGR
-    // colours through a fallback (or nothing) on that theme.
+    // colors through a fallback (or nothing) on that theme.
     const themeDependent = [
       '--ink',
       '--ansi-black-fg',

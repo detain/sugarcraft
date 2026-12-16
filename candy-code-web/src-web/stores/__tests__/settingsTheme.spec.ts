@@ -9,7 +9,7 @@ import { useSettingsStore, type ThemeChoice } from '../settings'
  * C-TUI-4.b: the theme choice widened from three to five. jsdom/happy-dom
  * never applies tokens.css to the DOM, so every visual contract here is a
  * SOURCE SCAN of tokens.css (the store↔CSS handshake) plus the dataset the
- * store itself writes; the colour math lives in `styles/__tests__/contrast.spec.ts`.
+ * store itself writes; the color math lives in `styles/__tests__/contrast.spec.ts`.
  */
 const css = readFileSync(resolve(process.cwd(), 'src-web/styles/tokens.css'), 'utf8')
 

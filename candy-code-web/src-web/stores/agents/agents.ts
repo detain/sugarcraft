@@ -66,7 +66,7 @@ export const useAgentsStore = defineStore('agents', () => {
    * The catalogue's `color:` names resolved by the server to `#rrggbb`
    * (P-AGENT.c: agents.list), keyed by agent name — the same hex the TUI
    * strip paints under the default theme (the server resolves against
-   * Theme::dark(), so a themed TUI may paint word-colours differently),
+   * Theme::dark(), so a themed TUI may paint word-colors differently),
    * already contrast-checked. Kept here (not in the tree fold,
    * which stays pure) so any run row can look one up by name.
    */
@@ -80,8 +80,8 @@ export const useAgentsStore = defineStore('agents', () => {
    * state of the server, not of any one run.
    */
   const roster = ref<Record<string, string>>({})
-  /** Each seed's own `color` hex, keyed by run id — the live preset colour. */
-  const runColours = ref<Record<string, string>>({})
+  /** Each seed's own `color` hex, keyed by run id — the live preset color. */
+  const runColors = ref<Record<string, string>>({})
   let catalogueLoaded = false
 
   /**
@@ -147,30 +147,30 @@ export const useAgentsStore = defineStore('agents', () => {
   }
 
   /** The server's contrast-checked hex for run $agentId of $name, if it has one. */
-  function colourFor(agentId: string, name: string): string | null {
-    return runColours.value[agentId] ?? catalogue.value[name] ?? null
+  function colorFor(agentId: string, name: string): string | null {
+    return runColors.value[agentId] ?? catalogue.value[name] ?? null
   }
 
   /** Index the `color` hexes $items carry (a seed or a catalogue roster). */
-  function indexColours(items: Record<string, unknown>[], byName: boolean): void {
+  function indexColors(items: Record<string, unknown>[], byName: boolean): void {
     for (const item of items) {
       const color = typeof item.color === 'string' ? item.color : ''
       const id = typeof item.id === 'string' ? item.id : ''
       const name = typeof item.name === 'string' ? item.name : ''
       if (color === '' || (byName ? name === '' : id === '')) continue
       if (byName) catalogue.value = { ...catalogue.value, [name]: color }
-      else runColours.value = { ...runColours.value, [id]: color }
+      else runColors.value = { ...runColors.value, [id]: color }
     }
   }
 
-  /** Read the delegation catalogue once; its colours name the runs' dots. */
+  /** Read the delegation catalogue once; its colors name the runs' dots. */
   async function refreshCatalogue(): Promise<void> {
     if (catalogueLoaded) return
     try {
       const result = await connection.request('agents.list', {})
       const items = result.items as Record<string, unknown>[]
-      indexColours(items, true)
-      // C-AGT-4.c: index the same rows' modes beside their colours, one read
+      indexColors(items, true)
+      // C-AGT-4.c: index the same rows' modes beside their colors, one read
       // serving the Agents panel, the picker and the strip alike.
       const modes: Record<string, string> = { ...roster.value }
       for (const item of items) {
@@ -181,7 +181,7 @@ export const useAgentsStore = defineStore('agents', () => {
       roster.value = modes
       catalogueLoaded = true
     } catch {
-      // The dots keep their status colours; the next refresh tries again.
+      // The dots keep their status colors; the next refresh tries again.
     }
   }
 
@@ -190,7 +190,7 @@ export const useAgentsStore = defineStore('agents', () => {
     try {
       const result = await connection.request('agents.subtree', { sessionId })
       seeds.value = { ...seeds.value, [sessionId]: result.items }
-      indexColours(result.items, false)
+      indexColors(result.items, false)
       errors.value = { ...errors.value, [sessionId]: null }
     } catch (failure) {
       errors.value = { ...errors.value, [sessionId]: describe(failure) }
@@ -283,5 +283,5 @@ export const useAgentsStore = defineStore('agents', () => {
     setPending(sessionId, agentId, (pending) => pending.filter((_, i) => i !== index))
   }
 
-  return { seeds, errors, transcripts, catalogue, roster, primaryRoster, runColours, seed, colourFor, refresh, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, stallTracks, stalledRuns, observeStalls }
+  return { seeds, errors, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, stallTracks, stalledRuns, observeStalls }
 })

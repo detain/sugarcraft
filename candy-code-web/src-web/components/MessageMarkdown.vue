@@ -9,11 +9,11 @@ const props = defineProps<{ text: string }>()
 const html = computed(() => renderMarkdown(props.text))
 const root = ref<HTMLElement | null>(null)
 
-// The colouring module rides the eager chunk (DiffView pulls it in at load),
+// The coloring module rides the eager chunk (DiffView pulls it in at load),
 // so this is a synchronous walk that no-ops when nothing matches. The old
 // dynamic import() was vite-flagged INEFFECTIVE_DYNAMIC_IMPORT: it never
 // moved the module into its own chunk (B-78).
-function colour(): void {
+function color(): void {
   const element = root.value
   if (element === null) return
   highlightIn(element)
@@ -27,7 +27,7 @@ function colour(): void {
  * The clipboard needs a secure context (the notifications precedent,
  * `stores/settings.ts`), so outside one no buttons appear at all. The text
  * is read from the code element at click time: a tokenised block's
- * textContent is unchanged by the colouring pass, and an edit that lands
+ * textContent is unchanged by the coloring pass, and an edit that lands
  * between paint and click copies what is on screen.
  *
  * The walk keys on each `pre`, not on the `.code-block` wrapper: sanitising
@@ -70,7 +70,7 @@ function decorate(): void {
 }
 
 function paint(): void {
-  colour()
+  color()
   decorate()
 }
 

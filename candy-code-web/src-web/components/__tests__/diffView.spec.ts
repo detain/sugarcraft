@@ -161,7 +161,7 @@ describe('DiffView highlights diff bodies by file extension (C-TUI-2.f, GAP-UI-0
     expect(wrapper.text()).toContain('<script>steal()</script>')
   })
 
-  it('split halves are coloured too', () => {
+  it('split halves are colored too', () => {
     setViewport(1400)
     const wrapper = mount(DiffView, { props: { diff: TS_DIFF } })
     expect(wrapper.findAll('.half .hl-keyword').length).toBe(2)
@@ -184,7 +184,7 @@ describe('DiffView highlights diff bodies by file extension (C-TUI-2.f, GAP-UI-0
 
   it('ships a scoped tint rule for every token class it emits', () => {
     // The mounted spec above cannot falsify this: jsdom injects no component
-    // CSS, so "highlighted spans render colourless" passed green before the
+    // CSS, so "highlighted spans render colorless" passed green before the
     // palette landed (C-TUI-2.f review MAJOR). jsdom cannot observe styling,
     // so the law is pinned at the source instead: for every token kind the
     // shared highlighter can emit, DiffView.vue's own text must carry the

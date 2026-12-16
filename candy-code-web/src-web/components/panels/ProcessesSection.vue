@@ -33,7 +33,7 @@ import { describe } from '../../stores/session'
  * output arrives by threading a `shells.output` cursor every TAIL_POLL_MS
  * while the row is expanded and the panel open; keystrokes LEAVE as single
  * `shells.input` calls (the line plus its Enter in one send). Output is
- * painted through ansiSegments — SGR colours become classes, everything else
+ * painted through ansiSegments — SGR colors become classes, everything else
  * is dropped, and a lone CR/backspace rewrites the line the way the shell's
  * own progress display expects. Without write scope the input row and key
  * buttons are disabled, exactly like Stop. Non-interactive rows keep the
@@ -334,7 +334,7 @@ pre {
   display: flex;
   gap: 0.25rem;
 }
-/* The tail pane's SGR classes (the C-TOOL-6.l render model): colours named
+/* The tail pane's SGR classes (the C-TOOL-6.l render model): colors named
    from the ANSI palette, looks mapped to their browser equivalents. */
 .processes :deep(.ansi-bold) {
   font-weight: 700;

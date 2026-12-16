@@ -7,13 +7,13 @@ import type { ClientToolImplementation } from '../../stores/clientTools'
  * Everything here is observable from any page without asking — the same facts
  * `navigator` hands out to any script. Nothing private, nothing stored: the
  * point is that the server cannot see the viewport, the OS time zone or the
- * colour-scheme preference, and those are exactly what a UI-aware assistant
+ * color-scheme preference, and those are exactly what a UI-aware assistant
  * needs. The gate (`server.clientTools`) plus the per-connection registration
  * is what lets it through; the user's tab decides nothing beyond that.
  */
 export const browserContext: ClientToolImplementation = {
   name: 'browser_context',
-  description: 'this browser\'s language, time zone, viewport size, device pixel ratio, colour-scheme preference and online state — nothing private',
+  description: 'this browser\'s language, time zone, viewport size, device pixel ratio, color-scheme preference and online state — nothing private',
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   timeoutSeconds: 10,
   run: () => {

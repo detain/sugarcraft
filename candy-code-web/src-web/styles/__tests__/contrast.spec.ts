@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 /**
  * ISS-107: the WCAG contrast of the theme tokens, derived from tokens.css
- * itself so a recolour that drops a pair below 4.5:1 goes red here and not
+ * itself so a recolor that drops a pair below 4.5:1 goes red here and not
  * quietly on a viewer's screen.
  */
 // vitest runs from the package root.

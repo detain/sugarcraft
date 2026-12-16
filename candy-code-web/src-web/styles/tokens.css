@@ -29,8 +29,8 @@
   --accent-soft: rgb(122 162 247 / 0.12);
   --danger: var(--error);
   --canvas-paper: #ffffff;
-  /* CW-UX-02: the 16-colour ANSI palette. Tail panes paint the content's
-     own SGR colours, so the palette must follow the theme instead of being
+  /* CW-UX-02: the 16-color ANSI palette. Tail panes paint the content's
+     own SGR colors, so the palette must follow the theme instead of being
      a pinned GitHub-light constant (dark-theme measurements reached
      1.24:1). --ansi-N is indexed like the SGR codes (0 black … 7 white,
      8-15 bright); --ansi-black-fg is the readable-foreground-black
@@ -135,7 +135,7 @@
     --ink: #343b58;
     --panel-2: #dfe2ee;
     --accent-soft: rgb(29 95 191 / 0.10);
-    /* CW-UX-02: light keeps the palette's 16 colour identities unchanged. */
+    /* CW-UX-02: light keeps the palette's 16 color identities unchanged. */
   --ansi-0: #1b1f23;
     --ansi-1: #e05c5c;
     --ansi-2: #57ab5a;
@@ -188,7 +188,7 @@
   --ink: #343b58;
   --panel-2: #dfe2ee;
   --accent-soft: rgb(29 95 191 / 0.10);
-  /* CW-UX-02: light keeps the palette's 16 colour identities unchanged. */
+  /* CW-UX-02: light keeps the palette's 16 color identities unchanged. */
   --ansi-0: #1b1f23;
   --ansi-1: #e05c5c;
   --ansi-2: #57ab5a;
@@ -228,7 +228,7 @@
    Written after the light blocks, they outrank a prefers-color-scheme: light
    OS at equal specificity (source order), the same way [data-theme='light']
    already does. --muted is the one deliberate deviation in each set: the raw
-   comment colours reach only 2.40 (dracula, on panel) and 2.35 (tokyoNight)
+   comment colors reach only 2.40 (dracula, on panel) and 2.35 (tokyoNight)
    and are nudged to clear 4.5:1, per the ISS-107 precedent above. */
 :root[data-theme='dracula'] {
   color-scheme: dark;

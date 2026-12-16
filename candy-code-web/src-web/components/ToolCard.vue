@@ -52,7 +52,7 @@ const icon = computed(() => {
   }
 })
 const argsJson = computed(() => JSON.stringify(props.item.arguments, null, 2))
-// ISS-109: colour codes meant for a terminal are stripped for display only —
+// ISS-109: color codes meant for a terminal are stripped for display only —
 // the stored text, which the model re-reads, keeps every byte.
 const output = computed(() => (props.item.content === undefined ? null : stripTerminalSequences(props.item.content)))
 const reasoning = computed(() => (props.item.reasoning === undefined ? '' : stripTerminalSequences(props.item.reasoning)))

@@ -43,7 +43,7 @@ describe('PWA manifest (WEB-7b)', () => {
     expect(html).toContain('theme-color')
   })
 
-  it('declares a standalone app with the brand colours and served icons', () => {
+  it('declares a standalone app with the brand colors and served icons', () => {
     const manifest = JSON.parse(read('../../public/manifest.webmanifest')) as Manifest
     expect(manifest.name).toBe('CandyCode')
     expect(manifest.short_name).toBe('CandyCode')

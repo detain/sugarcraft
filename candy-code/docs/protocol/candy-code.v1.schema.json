@@ -1638,7 +1638,7 @@
                                 "color": {
                                     "type": "string",
                                     "maxLength": 7,
-                                    "description": "The preset's `color:` vocabulary resolved through the same AgentColor law the TUI strip follows, as a `#rrggbb` hex against the server's default theme; omitted when the preset names no colour or names one that does not resolve legibly."
+                                    "description": "The preset's `color:` vocabulary resolved through the same AgentColor law the TUI strip follows, as a `#rrggbb` hex against the server's default theme; omitted when the preset names no color or names one that does not resolve legibly."
                                 }
                             },
                             "required": [
