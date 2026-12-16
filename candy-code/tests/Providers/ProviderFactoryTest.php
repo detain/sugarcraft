@@ -1042,10 +1042,14 @@ final class ProviderFactoryTest extends TestCase
     {
         $config = $this->factory->defaultConfig('dev-sglang');
 
-        $this->assertSame('Qwen/Qwen3.8-Flash-Next', $config['model']);
+        // The expectation is read from the shipped file, so swapping the dev
+        // block's served model is a config edit, not a test edit.
+        $shipped = json_decode((string) file_get_contents(\dirname(__DIR__, 2) . '/.candy-code/config.dev.json'), true, 512, \JSON_THROW_ON_ERROR);
+        $this->assertSame($shipped['providers']['dev-sglang']['model'], $config['model']);
+        $this->assertNotSame(\SugarCraft\Code\Providers\SglangProvider::DEFAULT_MODEL, $config['model'], 'the model must come from the project config, not the built-in default');
         // The DISCRIMINATOR, kept belt-and-braces. Post-Q1 the two sources
-        // name DIFFERENT models (built-in schema = SglangProvider::DEFAULT_MODEL,
-        // a DeepSeek id; project config = the Qwen id asserted above), so the
+        // name DIFFERENT models (built-in schema = SglangProvider::DEFAULT_MODEL;
+        // project config = the shipped id asserted above), so the
         // model assertion alone now distinguishes them - which is the opposite
         // of the pre-Q1 situation this comment used to describe. `baseUrl`
         // keeps the proof independent of any future model-default flip: the
