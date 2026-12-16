@@ -288,6 +288,14 @@ final class AsyncCommand
     /**
      * SIGKILL every live child and reap it, waiting at most `$wait`
      * seconds in all — the exit hook (also callable by tests).
+     *
+     * candy-top-009: children still on the registry when the window gives
+     * up are abandoned, never silent — each costs exactly one accounting
+     * line on the error_log channel (pid, argv[0], and whether the kernel
+     * still shows it running or only killed-and-unreaped), the same loud
+     * residue the sugar-dash and candy-pty bounded reapers print when they
+     * give up on a child. The window itself is the caller's: this method
+     * never widens `$wait` (E646 — no new wall-clock, no new timer).
      */
     public static function shutdown(float $wait = self::REAP_WAIT): void
     {
@@ -300,6 +308,19 @@ final class AsyncCommand
         while (self::$live !== [] && self::now() < $until) {
             usleep(10000);
             self::reapExited();
+        }
+        // The empty check IS the loop: survivors-only, one line each. A
+        // kill delivered inside the window can still read as running on the
+        // give-up sample (death becomes observable asynchronously), so
+        // exited() here distinguishes 'still running' (no death seen yet)
+        // from 'killed, not reaped' (dead, but a sample will not land).
+        foreach (self::$live as $child) {
+            \error_log(\sprintf(
+                'AsyncCommand: shutdown left child pid %d (%s) %s',
+                $child->pid(),
+                $child->program,
+                $child->exited() ? 'killed, not reaped' : 'running',
+            ));
         }
     }
 
@@ -541,6 +562,16 @@ final class AsyncCommand
         if (!$this->closed && !$this->exited()) {
             @proc_terminate($this->process, 9);
         }
+    }
+
+    /**
+     * Kernel pid of the child. Only ever asked of survivors — a child in
+     * the registry has a live proc resource (release() unregisters before
+     * proc_close, and closed children are never counted as left behind).
+     */
+    private function pid(): int
+    {
+        return (int) \proc_get_status($this->process)['pid'];
     }
 
     /** A finished child: closed, its outcome by exit code. */

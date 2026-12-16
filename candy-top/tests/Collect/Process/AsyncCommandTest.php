@@ -413,4 +413,85 @@ final class AsyncCommandTest extends TestCase
         $this->assertSame(CommandOutcome::Failed, $failed->outcome);
         $this->assertSame(7, $failed->exit);
     }
+
+    /**
+     * candy-top-009: the give-up path is loud. A child still on the registry
+     * when the window closes must cost exactly one accounting line naming
+     * its pid, argv[0] and state — and shutdown still returns. The line
+     * itself is the proof it was not silently released: accounting only ever
+     * walks registry survivors, and it runs before any post-window reap.
+     */
+    public function testShutdownAccountsForEveryChildItLeavesBehind(): void
+    {
+        if (!function_exists('posix_kill')) {
+            $this->markTestSkipped('the survivor fixture needs posix_kill');
+        }
+        $pid = 0;
+        $factory = static function (array $argv, array $env) use (&$pid) {
+            $pipes = [];
+            $process = proc_open($argv, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, null, $env);
+            if (!is_resource($process)) {
+                return null;
+            }
+            $pid = (int) proc_get_status($process)['pid'];
+
+            return [$process, $pipes];
+        };
+        AsyncCommand::withSpawnFactory($factory);
+
+        $log = (string) tempnam(sys_get_temp_dir(), 'async-abandon-');
+        $previousLog = ini_set('error_log', $log);
+        try {
+            $sleeper = $this->script('exec sleep 30');
+            // The loop is never run: the child stays live, which is exactly
+            // the situation shutdown must speak about.
+            AsyncCommand::launch([$sleeper], new StreamSelectLoop());
+            // A stopped child holds its SIGKILL pending until it is resumed
+            // (the kernel processes the earlier-queued SIGSTOP first), so
+            // the zero window closes on a deterministic survivor.
+            $this->assertTrue(@posix_kill($pid, SIGSTOP));
+            usleep(20000);
+
+            AsyncCommand::shutdown(0.0);
+
+            $lines = array_values(array_filter(
+                explode("\n", (string) file_get_contents($log)),
+                static fn (string $line): bool => str_contains($line, 'shutdown left child'),
+            ));
+            $this->assertCount(1, $lines, 'an abandoned child must cost exactly one accounting line');
+            $this->assertStringContainsString('pid ' . $pid, $lines[0], 'the line must name the kernel pid');
+            $this->assertStringContainsString($sleeper, $lines[0], 'the line must name argv[0]');
+            $this->assertStringContainsString('running', $lines[0], 'the survivor on the registry at give-up is counted running');
+        } finally {
+            ini_set('error_log', $previousLog === false ? '' : $previousLog);
+            @unlink($log);
+            // Belt: the kernel takes SIGKILL even from group-stop, so the
+            // child is already dying — resume anyway and wait for the
+            // registry to reap it so no orphan outlives the run.
+            @posix_kill($pid, SIGCONT);
+            $until = hrtime(true) / 1e9 + 5.0;
+            while (AsyncCommand::liveCount() !== 0 && hrtime(true) / 1e9 < $until) {
+                usleep(10000);
+            }
+            $this->assertSame(0, AsyncCommand::liveCount(), 'the released child never left the registry');
+        }
+    }
+
+    /** candy-top-009 twin: nothing left behind means nothing said. */
+    public function testAQuietShutdownPrintsNoAccountingLines(): void
+    {
+        $log = (string) tempnam(sys_get_temp_dir(), 'async-clean-');
+        $previousLog = ini_set('error_log', $log);
+        try {
+            $this->assertSame(CommandOutcome::Ok, AsyncCommand::run([$this->script('printf clean')])->outcome);
+            $this->assertSame(0, AsyncCommand::liveCount(), 'nothing may be live for shutdown to speak about');
+
+            AsyncCommand::shutdown();
+
+            $this->assertStringNotContainsString('shutdown left child', (string) file_get_contents($log), 'a quiet shutdown must stay silent');
+        } finally {
+            ini_set('error_log', $previousLog === false ? '' : $previousLog);
+            @unlink($log);
+        }
+    }
 }
