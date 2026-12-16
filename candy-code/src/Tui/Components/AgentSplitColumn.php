@@ -77,8 +77,8 @@ final class AgentSplitColumn
      * Tiles are emitted in {@see AgentManager::liveOutputs()} order until the
      * row budget is spent; a tile that would not fit WHOLE is not started, so
      * the column never shows a box with its bottom border cut off. Whatever is
-     * left over is reported as one muted "+ N more" line when there is a row
-     * to spare for it.
+     * left over is reported as one muted "+ N more agents" line, which always
+     * keeps its row ({@see stack()}).
      *
      * @param array<string, string> $liveOutputs agent name => live output, as
      *                                           {@see AgentManager::liveOutputs()} returns it
@@ -97,7 +97,7 @@ final class AgentSplitColumn
             $states[] = self::state((string) $name, $output, $manager);
         }
 
-        return self::stack($states, $theme, $width, $rows);
+        return self::stack($states, $theme, $width, $rows)[0];
     }
 
     /**
@@ -110,35 +110,63 @@ final class AgentSplitColumn
      * (clamped to keep the last one on screen) and a muted "↑ N earlier"
      * line says so.
      *
-     * @param list<\SugarCraft\Code\Agents\SubAgent> $runs as {@see AgentManager::liveRuns()} returns them
+     * @param list<\SugarCraft\Code\Agents\SubAgent|AgentOutputState> $runs foreground runs as
+     *        {@see AgentManager::liveRuns()} returns them, then background
+     *        session tiles ({@see AgentDashboardPane::liveSessionTiles()})
      */
     public static function renderRuns(array $runs, Theme $theme, int $width, int $rows, int $skip = 0): string
+    {
+        return self::layoutRuns($runs, $theme, $width, $rows, $skip)[0];
+    }
+
+    /**
+     * {@see renderRuns()} plus a click key per painted line: each tile's
+     * header line carries its entry key (`<runId>`, or `bg:<sessionId>` for
+     * a background session), every other line null — the shell turns those
+     * into `agent:<key>` zones, so a tile opens its agent like a dashboard
+     * row does.
+     *
+     * @param list<\SugarCraft\Code\Agents\SubAgent|AgentOutputState> $runs
+     *
+     * @return array{0: string, 1: list<?string>}
+     */
+    public static function layoutRuns(array $runs, Theme $theme, int $width, int $rows, int $skip = 0): array
     {
         $skip = max(0, min($skip, count($runs) - 1));
         // CL-2 FIX 4: fold over the FULL run set before the scroll slice, so
         // a scrolled-off twin still explains why its visible sibling reads
         // "… sugar-dashboard". Fresh states, whole set in hand — the sibling seam
         // is AgentDashboardPane::managerEntries().
-        $states = AgentLabelFolding::apply(array_map(self::runState(...), $runs));
+        $states = AgentLabelFolding::apply(array_map(
+            static fn (\SugarCraft\Code\Agents\SubAgent|AgentOutputState $run): AgentOutputState => $run instanceof AgentOutputState ? $run : self::runState($run),
+            $runs,
+        ));
         if ($skip === 0) {
             return self::stack($states, $theme, $width, $rows);
         }
 
         $marker = Style::new()->foreground($theme->shellMuted)->render('  ' . Lang::t('tui.agents.earlier', ['count' => $skip]));
-        $rest = self::stack(\array_slice($states, $skip), $theme, $width, max(1, $rows - 1));
+        [$rest, $keys] = self::stack(\array_slice($states, $skip), $theme, $width, max(1, $rows - 1));
 
-        return self::clip($marker . "\n" . $rest, $width, $rows);
+        return [self::clip($marker . "\n" . $rest, $width, $rows), \array_slice([null, ...$keys], 0, $rows)];
     }
 
     /**
      * Stack tiles until the row budget is spent; see {@see render()}.
      *
+     * Agents that do not fit are always counted on a muted "+ N more agents"
+     * line: when the tiles exactly fill the column, the last tile gives its
+     * rows up for that line, because a hidden agent nobody is told about is
+     * the very confusion this column exists to clear.
+     *
      * @param list<AgentOutputState> $states
+     *
+     * @return array{0: string, 1: list<?string>}
      */
-    private static function stack(array $states, Theme $theme, int $width, int $rows): string
+    private static function stack(array $states, Theme $theme, int $width, int $rows): array
     {
         if ($states === [] || $width <= 0 || $rows <= 0) {
-            return '';
+            return ['', []];
         }
 
         $inner = max(1, $width - self::PANE_CHROME);
@@ -164,7 +192,7 @@ final class AgentSplitColumn
                 break;
             }
 
-            $tiles[] = $tile;
+            $tiles[] = [$tile, $height, $state->key];
             $used += $height;
             $shown++;
 
@@ -174,13 +202,41 @@ final class AgentSplitColumn
         }
 
         $hidden = count($states) - $shown;
-        if ($hidden > 0 && $used < $rows) {
-            $tiles[] = Style::new()
-                ->foreground($theme->shellMuted)
-                ->render('  ' . Lang::t('tui.agents.more_agents', ['count' => $hidden]));
+        if ($hidden > 0 && $used >= $rows) {
+            if ($shown > 1) {
+                [, $height] = array_pop($tiles);
+                $used -= $height;
+                $hidden++;
+            } else {
+                // The one tile left is cut short of its last row instead —
+                // the first-tile exemption already allows a cut tile.
+                $lines = explode("\n", $tiles[0][0]);
+                $tiles[0][0] = implode("\n", \array_slice($lines, 0, max(0, $rows - 1)));
+                $tiles[0][1] = $used = max(0, $rows - 1);
+            }
         }
 
-        return self::clip(implode("\n", $tiles), $width, $rows);
+        $blocks = [];
+        $keys = [];
+        foreach ($tiles as [$tile, $height, $key]) {
+            if ($height <= 0) {
+                continue;
+            }
+            $blocks[] = $tile;
+            for ($i = 0; $i < $height; $i++) {
+                // The header sits under the top border; a one-line tile is
+                // all header.
+                $keys[] = $i === min(1, $height - 1) ? $key : null;
+            }
+        }
+        if ($hidden > 0) {
+            $blocks[] = Style::new()
+                ->foreground($theme->shellMuted)
+                ->render('  ' . Lang::t('tui.agents.more_agents', ['count' => $hidden]));
+            $keys[] = null;
+        }
+
+        return [self::clip(implode("\n", $blocks), $width, $rows), \array_slice($keys, 0, $rows)];
     }
 
     /**

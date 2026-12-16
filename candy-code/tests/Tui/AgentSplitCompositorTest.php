@@ -577,8 +577,148 @@ final class AgentSplitCompositorTest extends TestCase
 
         self::assertStringContainsString('alpha', $plain);
         self::assertStringNotContainsString('beta', $plain);
-        self::assertStringContainsString('+ 2 more…', $plain);
+        self::assertStringContainsString('+ 2 more agents', $plain);
         self::assertLessThanOrEqual(8, substr_count($column, "\n") + 1);
+    }
+
+    /**
+     * Tiles that exactly fill the column used to leave no row for the hidden
+     * count, so hidden agents went unmentioned. The last tile now gives its
+     * rows up for the line.
+     */
+    public function testTheHiddenCountSurvivesAnExactlyFullColumn(): void
+    {
+        $manager = $this->managerWithLiveAgents([
+            'alpha' => "one\ntwo",
+            'beta' => "three\nfour",
+            'gamma' => "five\nsix",
+        ]);
+
+        // Two 5-row tiles fill 10 rows exactly.
+        $column = AgentSplitColumn::renderRuns($manager->liveRuns(), Theme::dark(), 40, 10);
+        $plain = $this->stripped($column);
+
+        self::assertStringContainsString('alpha', $plain);
+        self::assertStringNotContainsString('beta', $plain, 'the last tile gave its rows to the count');
+        self::assertStringContainsString('+ 2 more agents', $plain);
+        self::assertLessThanOrEqual(10, substr_count($column, "\n") + 1);
+    }
+
+    /** A tile's header line carries its run id as a click key; every other line none. */
+    public function testEveryTileHeaderLineCarriesItsRunKey(): void
+    {
+        $manager = $this->managerWithLiveAgents(['alpha' => "one\ntwo", 'beta' => "three\nfour"]);
+        $runs = $manager->liveRuns();
+
+        [$column, $keys] = AgentSplitColumn::layoutRuns($runs, Theme::dark(), 40, 30);
+        $lines = explode("\n", $this->stripped($column));
+
+        self::assertCount(count($lines), $keys);
+        $keyed = array_filter($keys, static fn (?string $k): bool => $k !== null);
+        self::assertSame([$runs[0]->id, $runs[1]->id], array_values($keyed));
+        foreach (array_keys($keyed) as $n => $line) {
+            self::assertStringContainsString(['alpha', 'beta'][$n], $lines[$line], 'the key sits on the tile\'s header line');
+            self::assertStringStartsWith('╭', $lines[$line - 1], 'right under the top border');
+        }
+    }
+
+    /**
+     * Background sessions are tile candidates beside foreground runs: one
+     * that is live and printing gets a tile, after the foreground runs and
+     * wearing the `⇣ bg` badge; a silent one and a finished one get none.
+     */
+    public function testALiveBackgroundSessionGetsATileAfterTheForegroundRuns(): void
+    {
+        $supervisor = new \SugarCraft\Code\Background\BackgroundSupervisor();
+        $supervisor->addSession($this->backgroundSession('s-live', 'Port it (@coder)', \SugarCraft\Code\Background\BackgroundSessionStatus::Streaming, "bg says hi"));
+        $supervisor->addSession($this->backgroundSession('s-quiet', 'Quiet (@coder)', \SugarCraft\Code\Background\BackgroundSessionStatus::Running, ''));
+        $supervisor->addSession($this->backgroundSession('s-late', 'Late (@coder)', \SugarCraft\Code\Background\BackgroundSessionStatus::TimedOut, 'timed out text'));
+        $app = App::new($this->provider, 'test-model')->withChat(new Chat(
+            agentManager: $this->managerWithLiveAgent('reviewer', 'foreground text'),
+            backgroundSupervisor: $supervisor,
+        ));
+
+        $frame = $this->stripped($this->frame($app, 160, 40));
+
+        self::assertStringContainsString('⇣ bg Port it (@coder)', $frame);
+        self::assertStringContainsString('bg says hi', $frame);
+        self::assertStringNotContainsString('Quiet (@coder)', $frame, 'a silent session opens no tile');
+        self::assertStringNotContainsString('Late (@coder)', $frame, 'a finished session\'s tile is closed');
+        self::assertLessThan(strpos($frame, '⇣ bg'), strpos($frame, 'foreground text'), 'foreground runs stay on top');
+    }
+
+    /** A background session alone still opens the column. */
+    public function testABackgroundSessionAloneOpensTheColumn(): void
+    {
+        $supervisor = new \SugarCraft\Code\Background\BackgroundSupervisor();
+        $supervisor->addSession($this->backgroundSession('s1', 'Solo (@coder)', \SugarCraft\Code\Background\BackgroundSessionStatus::Running, 'working'));
+        $app = App::new($this->provider, 'test-model')->withChat(new Chat(backgroundSupervisor: $supervisor));
+
+        self::assertGreaterThan(0, Renderer::dockBandMeasure($app, 160)['agentCols']);
+    }
+
+    /**
+     * A click on a tile's header opens that agent: the tile is an
+     * `agent:<key>` zone in the chrome registry, and the shell's existing
+     * agent-row route opens the Agent View — for a background tile, on the
+     * session's own entry.
+     */
+    public function testAClickOnATileHeaderOpensThatAgent(): void
+    {
+        $supervisor = new \SugarCraft\Code\Background\BackgroundSupervisor();
+        $supervisor->addSession($this->backgroundSession('s9', 'Port it (@coder)', \SugarCraft\Code\Background\BackgroundSessionStatus::Streaming, 'bg output'));
+        $manager = $this->managerWithLiveAgent('reviewer', 'foreground text');
+        $runId = $manager->liveRuns()[0]->id;
+        $app = App::new($this->provider, 'test-model')->withChat(new Chat(agentManager: $manager, backgroundSupervisor: $supervisor));
+
+        Renderer::chromeScanner()->clear();
+        $this->frame($app, 160, 40);
+        $fg = Renderer::chromeScanner()->get('agent:' . $runId);
+        $bg = Renderer::chromeScanner()->get('agent:bg:s9');
+        self::assertNotNull($fg, 'a foreground tile header is a zone');
+        self::assertNotNull($bg, 'a background tile header is a zone');
+        self::assertGreaterThan($fg->startRow, $bg->startRow);
+
+        $click = new \ReflectionMethod(App::class, 'dispatchChromeClick');
+        [$opened] = $click->invoke($app, 'agent:bg:s9');
+        self::assertSame('bg:s9', $opened->agentViewTarget);
+        self::assertSame('Port it (@coder)', $opened->agentViewFrame()['attach']?->name, 'the view attaches the session\'s own dashboard entry');
+        [$fgOpened] = $click->invoke($app, 'agent:' . $runId);
+        self::assertSame($runId, $fgOpened->agentViewTarget);
+        Renderer::chromeScanner()->clear();
+    }
+
+    /**
+     * `+ 121 more…` inside a tile meant LINES and read like AGENTS. The two
+     * counts now say what they count, in every shipped locale.
+     */
+    public function testHiddenLinesAndHiddenAgentsReadDifferentlyInEveryLocale(): void
+    {
+        $files = glob(\dirname(__DIR__, 2) . '/lang/*.php') ?: [];
+        self::assertCount(12, $files);
+        foreach ($files as $file) {
+            $catalog = require $file;
+            self::assertIsArray($catalog);
+            $lines = $catalog['tui.agent.more_lines'] ?? null;
+            $agents = $catalog['tui.agents.more_agents'] ?? null;
+            self::assertIsString($lines, basename($file));
+            self::assertIsString($agents, basename($file));
+            self::assertNotSame($lines, $agents, basename($file) . ': the two counts must not share wording');
+            self::assertArrayHasKey('tui.agents.bg_badge', $catalog, basename($file));
+        }
+    }
+
+    private function backgroundSession(string $id, string $name, \SugarCraft\Code\Background\BackgroundSessionStatus $status, string $output): \SugarCraft\Code\Background\BackgroundSession
+    {
+        return new \SugarCraft\Code\Background\BackgroundSession(
+            id: $id,
+            name: $name,
+            agent: new Agent(name: 'coder', description: 'codes', prompt: '', model: 'claude-sonnet-4-6', provider: 'anthropic', tools: [], skillNames: [], hooks: [], isActive: false),
+            task: 'port the renderer',
+            workingDirectory: '/tmp',
+            status: $status,
+            output: $output,
+        );
     }
 
     public function testColumnIsEmptyWithoutLiveOutput(): void

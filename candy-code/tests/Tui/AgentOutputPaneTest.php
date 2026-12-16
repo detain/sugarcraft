@@ -105,7 +105,7 @@ final class AgentOutputPaneTest extends TestCase
         $this->assertStringNotContainsString('line 1', $output);
         $this->assertStringNotContainsString('line 2', $output);
         // Truncation indicator should appear.
-        $this->assertStringContainsString('more…', $output);
+        $this->assertStringContainsString('more lines', $output);
         $this->assertStringContainsString('4', $output); // 8 - 4 = 4 more lines.
     }
 
@@ -131,7 +131,7 @@ final class AgentOutputPaneTest extends TestCase
 
         $output = AgentOutputPane::render($state, 60, 10, self::theme(), Mode::Peek);
 
-        $this->assertStringContainsString('+ 96 more…', $output, '100 produced, 4 shown');
+        $this->assertStringContainsString('+ 96 more lines', $output, '100 produced, 4 shown');
         $this->assertStringContainsString('line 100', $output);
         $this->assertStringContainsString('Generating code', $output, 'a peek tile names what the agent is doing');
     }

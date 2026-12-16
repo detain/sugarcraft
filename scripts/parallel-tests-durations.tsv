@@ -30,7 +30,7 @@ candy-code/tests/Host/SessionHostMailDrainTest.php	15.607	3
 candy-code/tests/Support/DescriptorInheritanceGuardTest.php	15.527	15
 candy-code/tests/Workflows/WorkflowEngineTest.php	15.242	55
 candy-code/tests/Hooks/ScriptHookTest.php	15.190	96
-candy-code/tests/Tui/AgentSplitCompositorTest.php	15.089	28
+candy-code/tests/Tui/AgentSplitCompositorTest.php	15.089	37
 candy-code/tests/Support/ChildWallClockBudgetTest.php	15.032	11
 candy-code/tests/Integration/BinCandyCodeWiringTest.php	14.355	1436
 candy-code/tests/Server/ConformanceTest.php	14.349	26
@@ -1725,7 +1725,7 @@ candy-code/tests/Host/TranscriptProjectorParityTest.php	0.007	6
 candy-code/tests/Support/InteractiveWindowsArmsTest.php	0.007	7
 candy-code/tests/Commands/InsightsCommandTest.php	0.007	12
 candy-code/tests/Providers/EffortBudgetTest.php	0.006	7
-candy-code/tests/Tui/Components/AgentsPaneLiveRowsTest.php	0.006	5
+candy-code/tests/Tui/Components/AgentsPaneLiveRowsTest.php	0.006	6
 candy-code/tests/Config/Settings/Validator/FormsValidatorDelegationTest.php	0.006	26
 candy-code/tests/MCP/SseTransportWiringTest.php	0.006	6
 candy-code/tests/Observability/ChatEventFoldTest.php	0.006	6

@@ -252,8 +252,9 @@ final class ShellMouseZoneTest extends TestCase
             ],
             // Expanded: a picture collapses with its tool row now (§1 E5
             // applied to images), and a collapsed one is never encoded, so
-            // only the expanded state has a placement to keep.
-            expanded: ['call_2' => true],
+            // only the expanded state has a placement to keep. Two calls
+            // fold into one activity group, so the group is opened too.
+            expanded: ['call_2' => true, 'group.call_1' => true],
             mosaic: Mosaic::sixel(),
         );
 

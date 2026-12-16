@@ -162,4 +162,34 @@ final class AgentsPaneLiveRowsTest extends TestCase
         $this->assertStringContainsString('agents', $out, 'the frame title survives any content squeeze');
         $this->assertStringNotContainsString('(no active agents)', $out);
     }
+
+    /**
+     * A background session's row used to carry no key, so it was the one
+     * row in the pane that could be neither clicked nor expanded. It is
+     * keyed `bg:<sessionId>` now: the click lands, and the row opens its
+     * output tail like a run's.
+     */
+    public function testABackgroundSessionRowIsClickableAndExpands(): void
+    {
+        $supervisor = new \SugarCraft\Code\Background\BackgroundSupervisor();
+        $supervisor->addSession(new \SugarCraft\Code\Background\BackgroundSession(
+            id: 's1',
+            name: 'Port it (@coder)',
+            agent: $this->agent('coder', false),
+            task: 'port the renderer',
+            workingDirectory: '/tmp',
+            status: \SugarCraft\Code\Background\BackgroundSessionStatus::Streaming,
+            output: "BG-TAIL-LINE\n",
+        ));
+        $app = $this->app(new Chat(backgroundSupervisor: $supervisor), Pane::Chat);
+
+        [$block, $keys] = AgentsPane::layout($app, 60, 12);
+        $this->assertContains('bg:s1', $keys, 'the session row carries a click key');
+        $this->assertStringNotContainsString('BG-TAIL-LINE', $block);
+
+        $after = (new \ReflectionMethod(App::class, 'dispatchChromeClick'))
+            ->invoke($app, \SugarCraft\Code\Renderer::SIDE_ROW_ZONE_PREFIX . 'agents:bg:s1')[0];
+        $this->assertTrue($after->isAgentExpanded('bg:s1'));
+        $this->assertStringContainsString('BG-TAIL-LINE', AgentsPane::layout($after, 60, 12)[0]);
+    }
 }

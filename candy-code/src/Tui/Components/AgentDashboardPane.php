@@ -74,6 +74,15 @@ use SugarCraft\Overlay\Veil;
  */
 final class AgentDashboardPane
 {
+    /**
+     * Key prefix of a background session's entry: `bg:<sessionId>`. A
+     * session row is keyed like a run row so it can be clicked and expanded
+     * too, and the prefix keeps it from ever being read as a run id — the
+     * live registry knows no `bg:` id, so the run-only controls (cancel,
+     * resume) still find nothing to act on.
+     */
+    public const SESSION_KEY_PREFIX = 'bg:';
+
     /** Jump slots `Alt+1`..`Alt+9` address; entries past this have no chord. */
     public const MAX_JUMP_SLOTS = 9;
 
@@ -160,6 +169,37 @@ final class AgentDashboardPane
         }
 
         return $entries;
+    }
+
+    /**
+     * The background sessions that get a tile in the live-agent column
+     * beside foreground runs: live (running, streaming or stalled) and
+     * already printing something, so a silent or finished one opens no tile
+     * — the same law {@see \SugarCraft\Code\Agents\AgentManager::liveRuns()}
+     * applies to foreground runs. Each tile's name wears the `⇣ bg` badge,
+     * so the column says which agents are not this turn's own.
+     *
+     * @return list<AgentOutputState>
+     */
+    public static function liveSessionTiles(\SugarCraft\Code\Chat $chat): array
+    {
+        $supervisor = $chat->backgroundSupervisor();
+        if ($supervisor === null) {
+            return [];
+        }
+
+        $live = [BackgroundSessionStatus::Running, BackgroundSessionStatus::Streaming, BackgroundSessionStatus::Stalled];
+        $warnings = null;
+        $tiles = [];
+        foreach ($supervisor->activeSessions() as $session) {
+            if ($session->output === '' || !\in_array($session->status, $live, true)) {
+                continue;
+            }
+            $warnings ??= $supervisor->stallWarnings();
+            $tiles[] = self::sessionEntry($session, $warnings[$session->id] ?? null, badge: true);
+        }
+
+        return $tiles;
     }
 
     /**
@@ -658,11 +698,11 @@ final class AgentDashboardPane
      * so the producer and the renderer were both complete while nothing
      * joined them (Phase 8 item 3).
      */
-    private static function sessionEntry(BackgroundSession $session, ?StallWarning $stall = null): AgentOutputState
+    private static function sessionEntry(BackgroundSession $session, ?StallWarning $stall = null, bool $badge = false): AgentOutputState
     {
         return AgentOutputState::fromDisplayState(
             AgentDisplayState::new(
-                name: self::safe($session->name),
+                name: ($badge ? Lang::t('tui.agents.bg_badge') . ' ' : '') . self::safe($session->name),
                 status: self::sessionStatus($session->status),
                 operation: self::safe($session->task),
                 elapsedSeconds: $session->elapsedSeconds(),
@@ -673,6 +713,7 @@ final class AgentDashboardPane
             outputBuffer: self::outputTail($session->output),
             stallWarning: $stall,
             totalLines: self::lineCount($session->output),
+            key: self::SESSION_KEY_PREFIX . $session->id,
         );
     }
 

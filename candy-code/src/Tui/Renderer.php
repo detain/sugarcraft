@@ -452,6 +452,16 @@ final class Renderer
     private static array $paneRowKeys = [];
 
     /**
+     * The live-agent column's per-line click keys as last painted — a
+     * tile's header line carries its run id (or `bg:<sessionId>`), every
+     * other line null — zoned into `agent:<key>` targets by
+     * {@see renderView()}. Empty whenever no column was painted.
+     *
+     * @var list<?string>
+     */
+    private static array $splitRowKeys = [];
+
+    /**
      * How far each docked pane can scroll, and how many rows its block
      * painted, by pane id — both as last painted ({@see renderPane()}).
      *
@@ -929,6 +939,16 @@ final class Renderer
                     $to = min($cols, $bandCols + self::SPLIT_DIVIDER_COLS + 1);
                     $id = self::SPLIT_DIVIDER_ZONE_PREFIX . 'r' . $absRow;
                     $byRow[$absRow][] = [$bandCols, $to, \SugarCraft\Mouse\Mark::zone($id, str_repeat(' ', $to - $bandCols))];
+                    // A tile's header line opens its agent, the same
+                    // `agent:<key>` target a dashboard row is — a background
+                    // tile's `bg:` key lands on that session's view.
+                    $key = self::$splitRowKeys[$r] ?? null;
+                    $tileId = AgentDashboardPane::ZONE_PREFIX . $key;
+                    if ($key !== null && $key !== '' && $to < $cols && isset($seenRowKeys['split:' . $key]) === false
+                        && preg_match('/\A[A-Za-z0-9._:-]+\z/', $tileId) === 1 && strlen($tileId) <= \SugarCraft\Mouse\Mark::MAX_ID_BYTES) {
+                        $seenRowKeys['split:' . $key] = true;
+                        $byRow[$absRow][] = [$to, $cols, \SugarCraft\Mouse\Mark::zone($tileId, str_repeat(' ', $cols - $to))];
+                    }
                 }
             }
 
@@ -988,7 +1008,7 @@ final class Renderer
      * re-runs this call against the published frame — so "what the frame
      * tells the model" and "what the maths says live" cannot drift apart.
      *
-     * @return array{liveAgents: list<\SugarCraft\Code\Agents\SubAgent>, agentCols: int, bandCols: int}
+     * @return array{liveAgents: list<\SugarCraft\Code\Agents\SubAgent|\SugarCraft\Code\Tui\AgentOutputState>, agentCols: int, bandCols: int}
      */
     public static function dockBandMeasure(App $a, int $cols): array
     {
@@ -1062,6 +1082,7 @@ final class Renderer
             $paneRows,
         );
 
+        self::$splitRowKeys = [];
         if ($agentCols > 0) {
             $middle = self::composeAgentSplit($a, $liveAgents, $middle, $bandCols, $agentCols, $cols, $paneRows);
         }
@@ -2117,17 +2138,26 @@ final class Renderer
     }
 
     /**
-     * Every run producing text right now, registered or not:
+     * Every run producing text right now, registered or not, then every
+     * background session doing the same:
      * {@see \SugarCraft\Code\Agents\AgentManager::liveRuns()} derives
      * from the sub-agent map, which is where a workflow's ad-hoc agents live.
      * Per run, not per agent name, so a batch of Task calls to one roster
      * agent gets a tile each rather than one tile holding all their text.
      *
-     * @return list<\SugarCraft\Code\Agents\SubAgent>
+     * @return list<\SugarCraft\Code\Agents\SubAgent|\SugarCraft\Code\Tui\AgentOutputState>
      */
     private static function liveAgentRuns(App $a): array
     {
-        return $a->chat?->agentManager()?->liveRuns() ?? [];
+        $chat = $a->chat;
+        if ($chat === null) {
+            return [];
+        }
+
+        // Foreground runs first, so the turn's own work stays on top; then
+        // the background sessions that are printing, which the Agents pane
+        // already lists — the column and the pane now show one population.
+        return [...$chat->agentManager()?->liveRuns() ?? [], ...AgentDashboardPane::liveSessionTiles($chat)];
     }
 
     /**
@@ -2231,7 +2261,7 @@ final class Renderer
      * relationship. Declining is always safe: the caller falls back to the
      * full-width band.
      *
-     * @param list<\SugarCraft\Code\Agents\SubAgent> $liveAgents as {@see liveAgentRuns()} returns it
+     * @param list<\SugarCraft\Code\Agents\SubAgent|\SugarCraft\Code\Tui\AgentOutputState> $liveAgents as {@see liveAgentRuns()} returns it
      */
     private static function agentSplitWidth(array $liveAgents, int $cols, ?int $override = null): int
     {
@@ -2287,7 +2317,7 @@ final class Renderer
      * {@see MultiplexerSplitPane} first — under tmux or iTerm2 the same call
      * is the seam a future native-pane implementation takes over.
      *
-     * @param list<\SugarCraft\Code\Agents\SubAgent> $liveAgents as {@see liveAgentRuns()} returns it
+     * @param list<\SugarCraft\Code\Agents\SubAgent|\SugarCraft\Code\Tui\AgentOutputState> $liveAgents as {@see liveAgentRuns()} returns it
      */
     private static function composeAgentSplit(
         App $a,
@@ -2298,7 +2328,7 @@ final class Renderer
         int $cols,
         int $rows,
     ): string {
-        $column = AgentSplitColumn::renderRuns(
+        [$column, self::$splitRowKeys] = AgentSplitColumn::layoutRuns(
             $liveAgents,
             $a->theme(),
             $agentCols,

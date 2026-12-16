@@ -326,7 +326,17 @@ pane is a dashboard of every run: `↑`/`↓` move, `Enter` or `Space` peeks
 3 s to stop it now), `r` resumes a paused run or continues a finished one, `s`
 stops every run — press again within 3 s to confirm — and `q` leaves. A dashboard row that is not a `Task` run (a
 workflow stage, a background session) shows its live output instead and does
-not take these controls.
+not take these controls; a click on a docked background-session row opens its
+output tail in place, as a click on a run's row does.
+
+**The live-agent column.** On a terminal at least 80 columns wide, every agent
+that is running and has printed something gets a tile in a column on the
+right: the turn's own delegated runs first, then the background sessions
+(`/bg`, `Task` with `run_in_background`, a run moved with `Ctrl+X` `b`), whose
+tiles wear a `⇣ bg` badge. A silent or finished agent has no tile. When more
+agents are live than fit, the column says `+ N more agents` (the wheel scrolls
+it); inside a tile, `+ N more lines` counts output lines. A click on a tile's
+header opens that agent's view.
 
 ### Finished runs are sessions
 

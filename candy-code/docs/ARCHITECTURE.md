@@ -1330,7 +1330,10 @@ columns, putting a `Components\AgentSplitColumn` of live-agent tiles to the
 right of the shell band. Activation is data-driven — no flag, no config key —
 because `liveOutputs()` reports exactly the agents with a non-terminal
 sub-agent that has produced text, so it is empty both before work starts and
-after it finishes.
+after it finishes. The column's population is `AgentManager::liveRuns()`
+followed by `AgentDashboardPane::liveSessionTiles()` — the background sessions
+that are live and printing, badged `⇣ bg` — so the column and the Agents pane
+list the same agents; each tile header is an `agent:<key>` chrome zone.
 
 **It is wired, and it is now visible** — but it took two fixes, not one, and
 the first was documented here as the whole story. The only production producer
