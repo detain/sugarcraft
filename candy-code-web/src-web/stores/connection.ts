@@ -4,6 +4,10 @@ import { login, logout, ticket, wsUrl } from '../protocol/auth'
 import { CandyCodeClient, type ClientOptions, type ClientStatus, type HelloResult } from '../protocol/client'
 import type { EventEnvelope, MethodName, MethodParams, MethodResult, Subscription } from '../protocol/generated'
 import { t } from '../lib/i18n'
+import { useApprovalsStore } from './approvals'
+import { useContextSourcesStore } from './contextSources'
+import { useLayoutStore } from './layout'
+import { useSessionsStore } from './sessions'
 
 export type { ClientStatus as ConnectionStatus }
 
@@ -272,12 +276,68 @@ export const useConnectionStore = defineStore('connection', () => {
     ensureClient().start()
   }
 
+  /**
+   * STEP-37 (candy-code-web-038): `logout()` sweeps the DISK (OD-28's
+   * `dropCacheScope()`), but the principal-scoped stores keep their
+   * IN-MEMORY records after sign-out — a badge pre-lights from the dead
+   * principal's shelf and the next login inherits A's session index,
+   * approvals and trust prompts until the fresh handshake re-reads them.
+   * This is the in-memory twin of that sweep: sessions index, approvals
+   * roster, contextSources measured records and the layout memory states.
+   * Each store is reached at call time (the sessions↔layout precedent in
+   * `forgetSessionRecords`: an unregistered store simply means this tab
+   * held nothing to clear, and a store instantiated without a pinia
+   * throws into the catch — sign-out never strands on a reset). The
+   * session-identity pointers and preferences stay, exactly as the disk
+   * keep-list rules: theme, notifications, diff style, display mode are
+   * nobody's to erase.
+   */
+  function resetPrincipalStores(): void {
+    try {
+      useSessionsStore().clearIndex()
+    } catch {
+      // no pinia in scope: this tab never held a session index
+    }
+    try {
+      const approvals = useApprovalsStore()
+      for (const ask of [...approvals.all]) approvals.remove(ask.askId)
+    } catch {
+      // ditto — an empty roster is the state of an uninstantiated store anyway
+    }
+    try {
+      const context = useContextSourcesStore()
+      // The measured record is the reload-gate satisfier (turn.completed /
+      // context.changed only re-dial `context.sources` while one stands);
+      // clearing it is what keeps the next login's panel from re-measuring
+      // A's root, and clearing the shelf is what keeps the badge dark.
+      context.sources = null
+      context.sessionId = null
+      context.pendingTrusts = []
+      context.loaded = false
+      context.error = null
+    } catch {
+      // ditto
+    }
+    try {
+      const layout = useLayoutStore()
+      // The persisted half (drafts, tabs, lastSession, focused) empties
+      // through the erase bus `logout()`'s sweep fires; these two are
+      // memory-only, so nothing else clears them: the unseen-done badges
+      // and what this tab last told the server it was showing.
+      layout.unseen = {}
+      layout.showing = { sessionIds: [], foreground: null, narrate: false }
+    } catch {
+      // ditto
+    }
+  }
+
   async function signOut(): Promise<void> {
     try {
       await logout()
     } finally {
       client?.stop()
       status.value = 'signed-out'
+      resetPrincipalStores()
     }
   }
 

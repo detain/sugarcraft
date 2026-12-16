@@ -429,6 +429,33 @@ export const useSessionsStore = defineStore('sessions', () => {
     }, SEARCH_DEBOUNCE_MS)
   }
 
+  /**
+   * STEP-37 (candy-code-web-038): sign-out erasure for the in-memory index —
+   * the sessions list, the live-share rows (bearer tokens, never persisted,
+   * so this map is the only copy the browser holds), and the search state
+   * behind them. The fresh handshake's `session.list` re-reads whatever the
+   * next principal is owed; until then this tab lists nobody's sessions.
+   * `showArchived` is a view preference, not principal state, and stays.
+   */
+  function clearIndex(): void {
+    byId.value = {}
+    sharesBySession.value = {}
+    loaded.value = false
+    capped.value = false
+    error.value = null
+    loading.value = false
+    // A queued or in-flight search belongs to the dead principal: cancel the
+    // debounce and bump the sequence so its answer is stale before it lands.
+    searchSeq++
+    if (searchTimer !== null) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    searchResults.value = null
+    searching.value = false
+    searchError.value = null
+  }
+
   connection.onHello(() => {
     void load()
     void loadShares()
@@ -497,5 +524,6 @@ export const useSessionsStore = defineStore('sessions', () => {
     share,
     unshare,
     closeRoot,
+    clearIndex,
   }
 })
