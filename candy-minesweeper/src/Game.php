@@ -737,9 +737,10 @@ final class Game implements Model
     }
 
     /**
-     * 'L' — replace the running game with the savegame slot's state, keeping
-     * this session's stats tally (a load is a time machine, not a memory
-     * wipe). Every refusal is announced, never silent: no usable slot
+     * 'L' — replace the running game with the savegame slot's state. The
+     * session keeps the tally it already carries, but the load spends its
+     * record eligibility ({@see recordResult()}): a load is a time machine,
+     * not a memory wipe — and not a fresh game either. Every refusal is announced, never silent: no usable slot
      * (missing file or no config path) toasts {@see Lang} key ui.no_save;
      * a present-but-untrustworthy file (unreadable, unversioned, a junk
      * envelope, or a board whose wire fails {@see Board::unserialize()}'s
@@ -1057,9 +1058,12 @@ final class Game implements Model
      *
      * Time folding: the (int) is a floor — every caller hands a validated
      * non-negative value, and truncating the sub-second tail down (never up)
-     * cannot inflate a record. A session that restored a save passes null
-     * instead of its elapsed time: the game and win still count, but a clock
-     * re-anchored from a user-editable file is not evidence for a best time.
+     * cannot inflate a record. A session that restored a save files no
+     * ledger entry at all — game, win and time alike: the eligibility slot
+     * is consumed by 'L', because an 'S' / win / 'L' / re-win cycle would
+     * otherwise print games and wins without playing them, and a clock
+     * re-anchored from a user-editable file is not evidence for a best time
+     * either.
      */
     public function recordResult(?float $elapsed): self
     {
@@ -1073,13 +1077,25 @@ final class Game implements Model
                 'elapsedSeconds' => $elapsed !== null ? (int) $elapsed : null,
             ]);
         }
+        if ($this->restoredGame) {
+            // Findings 008/010: a save-restored session files nothing into
+            // the aggregate ledger — its record eligibility was spent the
+            // moment 'L' swapped in a board read from a user-editable file.
+            // Without this, 'S' / win / 'L' / re-win printed games and wins
+            // without playing them; the brand is monotonic per session, so
+            // 'r' cannot launder the slot back. The clock still freezes, so
+            // elapsed() reports the real end time like any other over-board.
+            return $this->mutate([
+                'elapsedSeconds' => $elapsed !== null ? (int) $elapsed : null,
+            ]);
+        }
         $won = $this->board->isWon();
         return $this->mutate([
             'elapsedSeconds' => $elapsed !== null ? (int) $elapsed : null,
             'stats'          => $this->stats()->withGame(
                 $difficulty,
                 $won,
-                $elapsed !== null && !$this->restoredGame ? (int) $elapsed : null,
+                $elapsed !== null ? (int) $elapsed : null,
             ),
         ]);
     }

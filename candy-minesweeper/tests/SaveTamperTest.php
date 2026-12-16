@@ -407,12 +407,13 @@ final class SaveTamperTest extends TestCase
         file_put_contents($path, $json);
     }
 
-    public function testRestoredWinCountsButNeverSetsABestTime(): void
+    public function testRestoredWinFilesNoLedgerEntryAtAll(): void
     {
-        // msw-03 trust spine: the clock rides back from a user-editable file,
-        // so a win on restored time is ineligible for the record — games and
-        // wins still tally, bestTime and the badge never move. The board is
-        // Easy-shaped so it files into the same bucket the record lives in.
+        // msw-03 trust spine plus the findings 008/010 aggregate law: the
+        // clock rides back from a user-editable file, so a restored session
+        // files no ledger entry at all — games, wins, bestTime and the
+        // badge all never move. The board is Easy-shaped so it would have
+        // filed into the same bucket the record lives in.
         $seed = Game::withDifficulty(Difficulty::Easy, static fn(int $max): int => 0);
         [$seed, ] = $seed->update(new KeyMsg(KeyType::Space)); // opener, board unfinished
         $this->assertFalse($seed->board->isWon(), 'sanity: opener leaves the board live');
@@ -443,8 +444,8 @@ final class SaveTamperTest extends TestCase
         }
         $this->assertTrue($loaded->board->isWon(), 'sanity: the restored board was drivable to a win');
         $this->assertFalse($loaded->newBest, 'a restored clock cannot wear the badge');
-        $this->assertSame(5, $loaded->stats->gamesPlayed(Difficulty::Easy), 'the game still counts');
-        $this->assertSame(3, $loaded->stats->wins(Difficulty::Easy), 'the win still counts');
+        $this->assertSame(4, $loaded->stats->gamesPlayed(Difficulty::Easy), 'the game no longer counts');
+        $this->assertSame(2, $loaded->stats->wins(Difficulty::Easy), 'the win no longer counts');
         $this->assertSame(300, $loaded->stats->bestTime(Difficulty::Easy), 'the record never moved');
     }
 
