@@ -288,7 +288,7 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
     <h3 id="testing" style="margin-top: 32px;">Testing</h3>
     <p>Run the lib's suite from its root:</p>
     <pre class="code"><code class="language-shell">composer install &amp;&amp; vendor/bin/phpunit</code></pre>
-    <p>The suite covers the filter and ranker, the geometry and anchor-bias rules, UTF-8 filtering, the SIGWINCH attach, the history store and the help and status bars. <code>ReadmeExampleTest</code> keeps the README's examples executable.</p>
+    <p>The suite covers the filter and ranker, the geometry and anchor-bias rules, UTF-8 filtering, the SIGWINCH attach, host-side history values at the trust boundary and the help and status bars (the store itself lives in sugar-readline since P2-10). <code>ReadmeExampleTest</code> keeps the README's examples executable.</p>
     <h3 id="troubleshooting-and-faq" style="margin-top: 32px;">Troubleshooting and FAQ</h3>
     <ul>
       <li><strong>The chrome shows question marks or mojibake.</strong> The built-in chrome draws <code>↕ ─ ▏ ⋯</code>. A legacy non-UTF-8 terminal cannot show them, so run the picker in a UTF-8 terminal.</li>
