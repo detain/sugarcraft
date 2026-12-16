@@ -125,7 +125,7 @@
 <tr><td><code>hasActiveAlert(): bool</code></td><td>Returns true if there are active (non-expired) alerts in the queue.</td></tr>
 <tr><td><code>nextExpiry(): ?float</code></td><td>The soonest expiry instant (seconds since epoch) among the queued alerts that auto-dismiss, or null when no queued alert has an expiry.</td></tr>
 <tr><td><code>secondsUntilNextExpiry(): ?float</code></td><td>Seconds from now until the next alert expires, clamped to &gt;= 0.0 (an already-due alert yields 0.0 → prune now), or null when no queued alert auto-dismisses. Convenience for scheduling a single prune tick, e.g. <code>Cmd::tick($toast-&gt;secondsUntilNextExpiry() ?? $idle, …)</code>.</td></tr>
-<tr><td><code>tickCmd(): ?\Closure</code></td><td>The command that wakes the host when the next live alert expires, or null when nothing is waiting to expire (no live alert auto-dismisses, every timed alert has already expired, or the toast is dismissed).</td></tr>
+<tr><td><code>tickCmd(): ?\Closure</code></td><td>The command that wakes the host at the soonest queued expiry, or null when nothing is waiting to expire (no timed alert is queued, or the toast is dismissed).</td></tr>
 <tr><td><code>history(): array</code></td><td>Return the history of dismissed alerts.</td></tr>
 <tr><td><code>view(string $background, int $viewportWidth = 80, int $viewportHeight = 24): string</code></td><td>Render the toast layer composited over a background view using Buffer-based composition.</td></tr>
 <tr><td><code>compositeInto(Buffer $buffer): Buffer</code></td><td>Paint the toast layer into a host&#039;s cell buffer and return the result.</td></tr>

@@ -255,9 +255,21 @@ final class Alert
      * This is a reset, not a push-back — extending an alert that still has
      * 30 s left by 5 s leaves it with 5 s, the behaviour a pointer-hover
      * re-show wants. Clears persistence alongside (a timer was asked for).
+     *
+     * @throws \InvalidArgumentException when $additionalSeconds is not a
+     *         finite number of seconds above 0 — the shared {@see TTL_RULE}
+     *         (a zero/negative reset is born expired and NAN/INF never
+     *         expire; both silently)
      */
     public function withExtendedExpiry(float $additionalSeconds): self
     {
+        if (!\is_finite($additionalSeconds) || $additionalSeconds <= 0.0) {
+            throw new \InvalidArgumentException(
+                'withExtendedExpiry() $additionalSeconds ' . self::TTL_RULE . $additionalSeconds
+                . ' — NAN/INF never expire and a zero/negative reset is born expired, both silently'
+            );
+        }
+
         return $this->mutate([
             'expiresAt' => \microtime(true) + $additionalSeconds,
             'persistent' => false,
@@ -268,9 +280,21 @@ final class Alert
     /**
      * Expire $duration seconds from NOW (the clock starts at this call).
      * Clears persistence and any pending {@see withTtl()} lifetime.
+     *
+     * @throws \InvalidArgumentException when $duration is not a finite number
+     *         of seconds above 0 — the shared {@see TTL_RULE}: a
+     *         zero/negative timer births the alert already expired and
+     *         NAN/INF never expire, all silently.
      */
     public function withExpiry(float $duration): self
     {
+        if (!\is_finite($duration) || $duration <= 0.0) {
+            throw new \InvalidArgumentException(
+                'withExpiry() $duration ' . self::TTL_RULE . $duration
+                . ' — NAN/INF never expire and a zero/negative timer is born expired, both silently'
+            );
+        }
+
         return $this->mutate(['expiresAt' => \microtime(true) + $duration, 'persistent' => false, 'ttl' => null]);
     }
 

@@ -99,6 +99,37 @@ final class ToastFailFastTest extends TestCase
         }
     }
 
+    public function testEveryRelativeTtlDoorRefusesNonPositiveAndNonFiniteSeconds(): void
+    {
+        // 002: alert()/progressToast() $ttlSeconds and Alert::withExpiry()/
+        // withExtendedExpiry() resolved microtime + $s with no is_finite / >0
+        // check — a zero/negative value sailed past the epoch floor (now-5 is
+        // still above it) and minted a born-expired alert that queued in
+        // silence. The sibling withDuration()/withTtl() doors already refused
+        // this shape (bug-005 idiom below); so do these four now, each on the
+        // shared Alert::TTL_RULE wording.
+        $doors = [
+            'alert()' => static fn (float $s): mixed => Toast::new(50)->alert(ToastType::Info, 'gone', ttlSeconds: $s),
+            'progressToast()' => static fn (float $s): mixed => Toast::new(50)->progressToast(ToastType::Info, 'p', 0.5, ttlSeconds: $s),
+            'withExpiry()' => static fn (float $s): mixed => Alert::new(ToastType::Info, 'x')->withExpiry($s),
+            'withExtendedExpiry()' => static fn (float $s): mixed => Alert::new(ToastType::Info, 'x')->withExtendedExpiry($s),
+        ];
+        foreach ($doors as $name => $door) {
+            foreach ([0.0, -1.0, -5.0, -30.0, \NAN, \INF] as $bad) {
+                try {
+                    $door($bad);
+                    $this->fail("{$name} must refuse a non-positive/non-finite ttl of " . \var_export($bad, true));
+                } catch (\InvalidArgumentException $e) {
+                    $this->assertStringContainsString(Alert::TTL_RULE, $e->getMessage(), $name);
+                }
+            }
+        }
+        // Valid shapes stay valid.
+        $this->assertNotNull(Toast::new(50)->alert(ToastType::Info, 'ok', ttlSeconds: 5.0));
+        $this->assertNotNull(Alert::new(ToastType::Info, 'ok')->withExpiry(5.0));
+        $this->assertNotNull(Alert::new(ToastType::Info, 'ok')->withExtendedExpiry(5.0));
+    }
+
     public function testNonPositiveAndNonFiniteDurationAreRefused(): void
     {
         // 005: withDuration(0)/(-1) was accepted — every later alert born

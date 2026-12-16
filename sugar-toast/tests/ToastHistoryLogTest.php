@@ -63,6 +63,40 @@ final class ToastHistoryLogTest extends TestCase
         $this->assertSame('expired', $history[1]->message);
     }
 
+    public function testABornExpiredArrivalIsFiledToHistoryByTheNextWrite(): void
+    {
+        // sugar-toast-008: an alert already isExpired() at write time used to
+        // leave appendBounded()'s expired-on-write prune with zero trace —
+        // DropNewest files its refusal and DropOldest files its evictee, so
+        // the silent disappearance broke the lib's own "no message vanishes
+        // silently" law for the one lossy path that shares its shape (rode the
+        // queue, never rendered, history is the only trace). Probe: history 0
+        // -> 1 with a follow-up write.
+        $t = Toast::new(50)
+            ->alert(ToastType::Error, 'gone', \microtime(true) - 1)
+            ->success('fresh');
+
+        $history = $t->history();
+        $this->assertCount(1, $history, 'the pruned expired arrival is filed exactly once');
+        $this->assertSame('gone', $history[0]->message);
+        $this->assertSame(['fresh'], \array_map(
+            static fn(Alert $a): string => (string) $a->message,
+            $t->activeAlerts()
+        ), 'the filing is a side effect, not a queue change');
+    }
+
+    public function testPruneExpiredAndClearStayUnfiledBulkDiscards(): void
+    {
+        // The counterpart pin: pruneExpired()/clear() are the explicit
+        // bulk-discard doors (their intent IS discarding) and must NOT file —
+        // only the opportunistic write-time prune in appendBounded() does.
+        $toast = Toast::new(50)->alert(ToastType::Error, 'stale', \microtime(true) - 1);
+        $this->assertSame([], $toast->history(), 'the arrival itself files nothing');
+
+        $this->assertSame([], $toast->pruneExpired()->history(), 'pruneExpired() is a bulk discard, not a filing');
+        $this->assertSame([], $toast->clear()->history(), 'clear() is a bulk discard, not a filing');
+    }
+
     public function testHistoryLogAll(): void
     {
         $log = new HistoryLog();

@@ -428,9 +428,10 @@ final class Toast
      * @param float|null $ttlSeconds  Relative lifetime resolved AT THIS DOOR
      *        into an absolute epoch ($expiresAt = microtime(true) + $ttlSeconds)
      *        — mutually exclusive with $expiresAt (supplying both throws); the
-     *        resolved instant rides the same epoch guards as a hand-passed one,
-     *        so a non-finite $ttlSeconds is refused rather than becoming an
-     *        immortal or born-expired alert.
+     *        door refuses $ttlSeconds that are not a finite number above 0
+     *        ({@see Alert::TTL_RULE}) rather than minting an immortal or
+     *        born-expired alert, so the resolved instant always rides the
+     *        epoch guards as a hand-passed one would.
      * @throws \InvalidArgumentException when $expiresAt is not a finite
      *         absolute epoch — NAN/INF never expire, and a duration-shaped
      *         value below the epoch floor is a silently invisible alert
@@ -449,6 +450,17 @@ final class Toast
             throw new \InvalidArgumentException('alert() $expiresAt ' . Alert::EXPIRY_RULE . $expiresAt);
         }
         if ($ttlSeconds !== null) {
+            // Same relative-lifetime law as Alert::withTtl()/withDuration(): a
+            // zero/negative ttl resolves to a born-expired instant that sails
+            // past the epoch-floor guard above (now-5 > floor), so it must die
+            // here, at the door, not silently in the queue.
+            if (!\is_finite($ttlSeconds) || $ttlSeconds <= 0.0) {
+                throw new \InvalidArgumentException(
+                    'alert() $ttlSeconds ' . Alert::TTL_RULE . $ttlSeconds
+                    . ' — NAN/INF never expire and a zero/negative lifetime is born expired, '
+                    . 'both silently; the resolved expiry must be a finite absolute epoch timestamp above the floor'
+                );
+            }
             $expiresAt = \microtime(true) + $ttlSeconds;
         }
         [$resolvedType, $definition] = $this->resolveType($type);
@@ -488,6 +500,15 @@ final class Toast
             throw new \InvalidArgumentException('progressToast() $expiresAt ' . Alert::EXPIRY_RULE . $expiresAt);
         }
         if ($ttlSeconds !== null) {
+            // The alert() twin: a zero/negative ttl resolves past the epoch
+            // floor and would queue a born-expired progress box in silence.
+            if (!\is_finite($ttlSeconds) || $ttlSeconds <= 0.0) {
+                throw new \InvalidArgumentException(
+                    'progressToast() $ttlSeconds ' . Alert::TTL_RULE . $ttlSeconds
+                    . ' — NAN/INF never expire and a zero/negative lifetime is born expired, '
+                    . 'both silently; the resolved expiry must be a finite absolute epoch timestamp above the floor'
+                );
+            }
             $expiresAt = \microtime(true) + $ttlSeconds;
         }
         [$resolvedType, $definition] = $this->resolveType($type);
@@ -538,6 +559,11 @@ final class Toast
      *
      * Expired alerts are pruned from the queue first, on this write, so a
      * long-lived instance cannot accumulate dead cruft between view() calls.
+     * Each pruned departure is FILED in history, exactly like the
+     * DropNewest refusal below: it rode the queue, never rendered
+     * (activeAlerts() filters it), and the history row is its only trace —
+     * a born-expired arrival must not vanish silently. pruneExpired() and
+     * clear() stay UNFILED: they are the explicit bulk-discard doors.
      * A dismissed instance refuses new writes outright rather than queueing
      * into a renderer that will not paint them — clear() revives first.
      *
@@ -567,9 +593,20 @@ final class Toast
 
         // Bounded-queue law: expiry leaves on the next write, not only on
         // view() — otherwise maxConcurrent=null instances grow forever.
-        $queue = \array_values(
-            \array_filter($queue, fn(Alert $a): bool => !$a->isExpired())
-        );
+        // The departure is lossy in exactly the DropNewest-refusal sense:
+        // the alert rode the queue, never rendered (activeAlerts() filters
+        // it), and history is its only trace — so every pruned entry is
+        // filed here. pruneExpired()/clear() stay UNFILED: they are the
+        // explicit bulk-discard doors whose intent is discarding.
+        $live = [];
+        foreach ($queue as $queued) {
+            if ($queued->isExpired()) {
+                $this->historyLog = $this->historyLog->push($queued, $this->historyLimit);
+                continue;
+            }
+            $live[] = $queued;
+        }
+        $queue = $live;
 
         // Update-in-place door: an alert carrying an
         // id REPLACES the live alert with the same id, at that position —
@@ -885,13 +922,20 @@ final class Toast
     }
 
     /**
-     * The command that wakes the host when the next live alert expires, or
-     * null when nothing is waiting to expire (no live alert auto-dismisses,
-     * every timed alert has already expired, or the toast is dismissed).
+     * The command that wakes the host at the soonest queued expiry, or null
+     * when nothing is waiting to expire (no timed alert is queued, or the
+     * toast is dismissed).
      *
-     * The TEA form of {@see secondsUntilNextExpiry()}: return it from init()
-     * and from update() after any toast change, and on the
-     * {@see ToastTickMsg} it delivers call {@see pruneExpired()} and ask
+     * The TEA form of {@see secondsUntilNextExpiry()}, and it agrees with
+     * {@see nextExpiry()} / {@see secondsUntilNextExpiry()} on the stale
+     * case: an expired-but-unpruned entry is the soonest expiry, so the tick
+     * fires at 0.0 — prune now. A host driving ONLY this door therefore
+     * self-heals stale queue entries (they keep occupying maxConcurrent
+     * slots until the next write prunes them) instead of idling until one
+     * happens to arrive.
+     *
+     * Return it from init() and from update() after any toast change, and on
+     * the {@see ToastTickMsg} it delivers call {@see pruneExpired()} and ask
      * again. A host that does so redraws exactly when an alert leaves the
      * screen instead of polling on a fixed interval.
      *
@@ -904,7 +948,7 @@ final class Toast
         }
         $soonest = null;
         foreach ($this->queue as $alert) {
-            if ($alert->persistent || $alert->expiresAt === null || $alert->isExpired()) {
+            if ($alert->persistent || $alert->expiresAt === null) {
                 continue;
             }
             if ($soonest === null || $alert->expiresAt < $soonest) {
