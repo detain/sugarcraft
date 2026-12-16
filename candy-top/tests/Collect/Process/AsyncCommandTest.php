@@ -446,9 +446,8 @@ final class AsyncCommandTest extends TestCase
             // The loop is never run: the child stays live, which is exactly
             // the situation shutdown must speak about.
             AsyncCommand::launch([$sleeper], new StreamSelectLoop());
-            // A stopped child holds its SIGKILL pending until it is resumed
-            // (the kernel processes the earlier-queued SIGSTOP first), so
-            // the zero window closes on a deterministic survivor.
+            // shutdown(0.0) gives up before the never-run loop can reap the
+            // SIGKILLed child, so the survivor is counted running at give-up.
             $this->assertTrue(@posix_kill($pid, SIGSTOP));
             usleep(20000);
 
