@@ -11,6 +11,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\Transcript\ActivityRun;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
 
 /**
@@ -27,7 +28,7 @@ final class ActivityRunsTest extends TestCase
         UiSettings::forget();
     }
 
-    private static function call(string $id, string $name = 'grep'): Message
+    private static function toolTurn(string $id, string $name = 'grep'): Message
     {
         return Message::assistant('')->withToolResults([ToolResult::ok($name, 'out', $id)]);
     }
@@ -42,8 +43,8 @@ final class ActivityRunsTest extends TestCase
         $runs = ActivityRuns::runs([
             Message::user('go'),
             self::thought('first I look'),
-            self::call('c1'),
-            self::call('c2', 'bash'),
+            self::toolTurn('c1'),
+            self::toolTurn('c2', 'bash'),
         ]);
 
         self::assertCount(1, $runs);
@@ -61,7 +62,7 @@ final class ActivityRunsTest extends TestCase
             'notice' => Message::notice('a notice'),
             'error turn' => Message::assistant('boom')->withError(),
         ] as $label => $breaker) {
-            $runs = ActivityRuns::runs([self::call('a'), $breaker, self::call('b')]);
+            $runs = ActivityRuns::runs([self::toolTurn('a'), $breaker, self::toolTurn('b')]);
             self::assertSame([], $runs, $label . ' splits two lone calls, and a lone call never groups');
         }
     }
@@ -75,7 +76,7 @@ final class ActivityRunsTest extends TestCase
 
     public function testALoneItemIsNotGrouped(): void
     {
-        self::assertSame([], ActivityRuns::runs([Message::user('x'), self::call('a')]));
+        self::assertSame([], ActivityRuns::runs([Message::user('x'), self::toolTurn('a')]));
         self::assertSame([], ActivityRuns::runs([self::thought('hmm')]));
     }
 
@@ -90,8 +91,8 @@ final class ActivityRunsTest extends TestCase
 
     public function testTheKeyIsStableAsTheRunGrows(): void
     {
-        $base = [self::call('c1'), self::call('c2')];
-        $grown = [...$base, self::call('c3'), Message::toolRunning(new ToolCall('bash', [], 'c4'))];
+        $base = [self::toolTurn('c1'), self::toolTurn('c2')];
+        $grown = [...$base, self::toolTurn('c3'), Message::toolRunning(new ToolCall('bash', [], 'c4'))];
 
         self::assertSame('group.c1', ActivityRuns::runs($base)[0]->key);
         self::assertSame('group.c1', ActivityRuns::runs($grown)[0]->key);
@@ -101,7 +102,7 @@ final class ActivityRunsTest extends TestCase
     public function testHiddenRowsNeitherJoinNorBreak(): void
     {
         $hidden = Message::user('step record')->withUserVisible(false);
-        $runs = ActivityRuns::runs([self::call('a'), $hidden, self::call('b')]);
+        $runs = ActivityRuns::runs([self::toolTurn('a'), $hidden, self::toolTurn('b')]);
 
         self::assertCount(1, $runs);
         self::assertSame([0, 2], $runs[0]->members);
@@ -109,7 +110,7 @@ final class ActivityRunsTest extends TestCase
 
     public function testACompressedSectionMarkerBreaksARun(): void
     {
-        self::assertSame([], ActivityRuns::runs([self::call('a'), self::call('b')], [1]));
+        self::assertSame([], ActivityRuns::runs([self::toolTurn('a'), self::toolTurn('b')], [1]));
     }
 
     public function testErrorsAndCallsThatNeverRanAreCountedApart(): void
@@ -117,7 +118,7 @@ final class ActivityRunsTest extends TestCase
         $runs = ActivityRuns::runs([
             Message::assistant('')->withToolResults([ToolResult::error('bash', 'exit 1', 'c1')]),
             Message::assistant('')->withToolResults([ToolResult::denied('bash', \SugarCraft\Code\Permissions\DenialKind::Refused, 'no', 'c2')]),
-            self::call('c3'),
+            self::toolTurn('c3'),
         ]);
 
         self::assertSame(1, $runs[0]->errors);
@@ -127,7 +128,7 @@ final class ActivityRunsTest extends TestCase
 
     public function testVerboseOutputTurnsGroupingOff(): void
     {
-        $history = [self::call('a'), self::call('b')];
+        $history = [self::toolTurn('a'), self::toolTurn('b')];
         self::assertCount(1, ActivityRuns::forDisplay($history));
 
         SessionSettings::apply(['expandToolOutput' => true]);
@@ -137,10 +138,27 @@ final class ActivityRunsTest extends TestCase
 
     public function testNewestResultRunNamesTheGroupCtrlOOpens(): void
     {
-        $history = [self::call('a'), self::call('b'), Message::assistant('done'), self::call('c'), self::call('d')];
+        $history = [self::toolTurn('a'), self::toolTurn('b'), Message::assistant('done'), self::toolTurn('c'), self::toolTurn('d')];
         $runs = ActivityRuns::runs($history);
 
         self::assertSame('group.c', ActivityRuns::newestResultRun($history, $runs)?->key);
-        self::assertNull(ActivityRuns::newestResultRun([...$history, Message::assistant('ok'), self::call('e')], ActivityRuns::runs([...$history, Message::assistant('ok'), self::call('e')])));
+        self::assertNull(ActivityRuns::newestResultRun([...$history, Message::assistant('ok'), self::toolTurn('e')], ActivityRuns::runs([...$history, Message::assistant('ok'), self::toolTurn('e')])));
+    }
+
+    /**
+     * The run value: its first member anchors the header, membership is by
+     * history index, and only two or more items (thoughts plus calls) fold.
+     */
+    public function testARunKnowsItsAnchorItsMembersAndWhetherItFolds(): void
+    {
+        $run = new ActivityRun('group.t1', [3, 4, 6], [6], 1, 2, 0, 0, ['grep' => 2]);
+        self::assertSame(3, $run->first());
+        self::assertTrue($run->has(4));
+        self::assertFalse($run->has(5), 'an index between members is not one');
+        self::assertTrue($run->grouped());
+
+        $single = new ActivityRun('group.c1', [2], [], 0, 1, 0, 0, ['grep' => 1]);
+        self::assertFalse($single->grouped(), 'a lone call renders as before');
+        self::assertTrue((new ActivityRun('group.t2', [2], [], 1, 1, 0, 0, ['clock' => 1]))->grouped(), 'a thought and its call are two items');
     }
 }

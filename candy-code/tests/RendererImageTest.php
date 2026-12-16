@@ -390,7 +390,9 @@ final class RendererImageTest extends TestCase
                 'tool result' => Message::assistant('')->withToolResults([new ToolResult(name: 'Bash', result: $text, id: 'c2')]),
             },
         ];
-        $chat = new Chat(history: $history, rows: 60, cols: 100, expanded: ['call_img' => true, 'c2' => true], mosaic: Mosaic::sixel());
+        // Two tool rows in a row fold into an activity group; it is opened so
+        // the picture and the forged text both reach the frame.
+        $chat = new Chat(history: $history, rows: 60, cols: 100, expanded: ['call_img' => true, 'c2' => true, 'group.call_img' => true], mosaic: Mosaic::sixel());
 
         $view = $chat->view();
         $this->assertInstanceOf(View::class, $view);

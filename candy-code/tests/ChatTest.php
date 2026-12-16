@@ -416,7 +416,9 @@ final class ChatTest extends TestCase
 
     /**
      * A batch of parallel tool calls opens and closes as one unit - see
-     * Chat::toggleLatestToolOutput()'s docblock.
+     * Chat::toggleLatestToolOutput()'s docblock. Two calls fold into one
+     * activity group, so the first press opens the group; with the group
+     * open, the press toggles the batch's rows.
      */
     public function testCtrlOTogglesEveryResultInTheLatestToolBatch(): void
     {
@@ -424,11 +426,13 @@ final class ChatTest extends TestCase
             ToolResult::ok('grep', 'a', 'call_1'),
             ToolResult::ok('bash', 'b', 'call_2'),
         ]);
-        $chat = new Chat(history: [Message::user('go'), $toolMsg]);
+        $group = \SugarCraft\Code\Tui\Transcript\ActivityRuns::KEY_PREFIX . 'call_1';
 
-        [$expanded] = $chat->update(new KeyMsg(KeyType::Char, 'o', ctrl: true));
+        [$unfolded] = (new Chat(history: [Message::user('go'), $toolMsg]))->update(new KeyMsg(KeyType::Char, 'o', ctrl: true));
+        $this->assertSame([$group => true], $unfolded->expanded(), 'a folded batch opens as its group first');
 
-        $this->assertSame(['call_1' => true, 'call_2' => true], $expanded->expanded());
+        [$expanded] = $unfolded->update(new KeyMsg(KeyType::Char, 'o', ctrl: true));
+        $this->assertSame([$group => true, 'call_1' => true, 'call_2' => true], $expanded->expanded());
     }
 
     public function testCtrlOIsANoOpWhenNoToolCallHasRunYet(): void
@@ -470,14 +474,17 @@ final class ChatTest extends TestCase
     public function testCtrlOTogglesTheLatestThoughtAndToolBatchTogether(): void
     {
         $toolMsg = Message::assistant('', reasoning: 'check the clock')->withToolResults([ToolResult::ok('clock', 'noon', 'call_1')]);
-        $chat = new Chat(history: [Message::user('time?'), $toolMsg, Message::assistant('Noon.', null, 'answer it')]);
+        // A thought plus its call is two items, so they fold into a group;
+        // opened here, the batch's rows answer the press as before.
+        $group = \SugarCraft\Code\Tui\Transcript\ActivityRuns::KEY_PREFIX . \SugarCraft\Code\Renderer::thoughtKey('check the clock');
+        $chat = new Chat(history: [Message::user('time?'), $toolMsg, Message::assistant('Noon.', null, 'answer it')], expanded: [$group => true]);
         $key = \SugarCraft\Code\Renderer::thoughtKey('answer it');
 
         [$open] = $chat->update(new KeyMsg(KeyType::Char, 'o', ctrl: true));
-        $this->assertSame(['call_1' => true, $key => true], $open->expanded());
+        $this->assertSame([$group => true, 'call_1' => true, $key => true], $open->expanded());
 
         [$closed] = $open->update(new KeyMsg(KeyType::Char, 'o', ctrl: true));
-        $this->assertSame([], $closed->expanded());
+        $this->assertSame([$group => true], $closed->expanded());
     }
 
     /** Mid-turn, the in-flight thought is the newest one. */
