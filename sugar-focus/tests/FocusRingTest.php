@@ -1674,6 +1674,35 @@ final class FocusRingTest extends TestCase
         }
     }
 
+    public function testDescribeIdClipBoundaryAtTheExact80Edge(): void
+    {
+        // The budget is `strlen($id) <= 80` (IdDescriptor::describe). Every
+        // other hostile-id case feeds 100/200-byte inputs that clip either
+        // way, so a one-character regression (`<` for `<=`, or the budget
+        // sliding to 79) is invisible — pin the edge itself: 79 and 80 land
+        // whole, 81 clips on the documented budget.
+        foreach ([str_repeat('y', 79), str_repeat('y', 80)] as $id) {
+            try {
+                FocusRing::ofStrict($id, 'x', $id);
+                self::fail('expected the duplicate to throw');
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('"' . $id . '"', $e->getMessage(), 'ids at or below the 80-byte budget land unclipped');
+                self::assertStringNotContainsString('...', $e->getMessage(), 'no ellipsis may appear under the budget');
+            }
+        }
+
+        $over = str_repeat('y', 81);
+
+        try {
+            FocusRing::ofStrict($over, 'x', $over);
+            self::fail('expected the duplicate to throw');
+        } catch (\InvalidArgumentException $e) {
+            $msg = $e->getMessage();
+            self::assertStringContainsString(str_repeat('y', 79) . '...', $msg, 'the 81-byte id clips on the documented budget');
+            self::assertStringNotContainsString($over, $msg, 'the full 81-byte id must not survive the clip');
+        }
+    }
+
     // ─── Countable ─────────────────────────────────────────────────────────
 
     /** Regression: count($ring) must work, not throw a TypeError. */
