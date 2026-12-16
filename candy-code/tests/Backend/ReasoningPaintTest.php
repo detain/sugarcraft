@@ -157,19 +157,15 @@ final class ReasoningPaintTest extends TestCase
         $chat->enqueueToolEvent(ToolStarted::fromCall(new EngineToolCall('c1', 'clock', [])));
         $chat->enqueueReasoning('now I know. ');
 
-        $afterThought = $this->pumpOnce($chat);
-        $this->assertSame('I should check the clock. ', $afterThought->reasoningText());
-
-        $afterText = $this->pumpOnce($afterThought);
-        $this->assertSame('Let me look. ', $afterText->streamingText());
-        $this->assertSame('I should check the clock. ', $afterText->reasoningText(), 'text must not clear the thought');
-
-        $afterTool = $this->pumpOnce($afterText);
-        $this->assertSame('', $afterTool->reasoningText());
-        $this->assertSame('', $afterTool->streamingText());
-
-        $afterNext = $this->pumpOnce($afterTool);
-        $this->assertSame('now I know. ', $afterNext->reasoningText(), 'the next step must think from a blank slate');
+        // One update folds the four in order: the call parks the thought that
+        // led to it (text in between must not have cleared it), blanks both
+        // accumulators, and the next step thinks from a blank slate.
+        $after = $this->pumpOnce($chat);
+        $placeholder = $after->history[count($after->history) - 1];
+        $this->assertSame('c1', $placeholder->pendingToolCallId);
+        $this->assertSame('I should check the clock. ', $placeholder->reasoning, 'text must not clear the thought');
+        $this->assertSame('', $after->streamingText());
+        $this->assertSame('now I know. ', $after->reasoningText(), 'the next step must think from a blank slate');
     }
 
     /**

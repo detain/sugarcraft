@@ -41,7 +41,7 @@ final class ObservabilityWiringTest extends TestCase
         $this->assertSame(3, substr_count($source, '$this->eventSink->consume('), 'settle queue, pump head, coalesced run — one per door, the pump run needs all three deltas folded');
 
         $settle = self::methodBody($source, 'private function applyBackendToolEvent');
-        $pump = self::methodBody($source, 'private function pumpLiveToolEvents');
+        $pump = self::methodBody($source, 'private function pumpOneLiveToolEvent');
         $this->assertStringContainsString('$this->eventSink->consume($event);', $settle);
         $this->assertSame(2, substr_count($pump, '$this->eventSink->consume('), 'the pump folds its head and each coalesced run member');
         $this->assertStringContainsString('$generation === $this->generation || $event instanceof \\SugarCraft\\Code\\Events\\PermissionResolved', $pump, 'the head gate mirrors the arms: settlement by askId, everything else by live generation');

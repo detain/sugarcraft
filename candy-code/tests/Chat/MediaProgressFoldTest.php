@@ -74,11 +74,10 @@ final class MediaProgressFoldTest extends TestCase
         ]);
         $chat = $this->foldChat(inbox: $inbox);
 
+        // Both frames fold in one update, in queue order.
         [$chat, $cmd] = $chat->update(new ToolEventPumpMsg());
-        $produced = $cmd();
-        $this->assertInstanceOf(ToolEventPumpMsg::class, $produced);
-        [$chat, $cmd] = $chat->update($produced);
         $this->assertNull($cmd);
+        $this->assertCount(0, $inbox);
 
         $this->assertSame(1, PreviewSlots::count(), 'in flight and after: one call owns one slot');
         $this->assertSame('c2Vjb25k', PreviewSlots::peek('call-1')['frameB64'], 'the newest frame wins');

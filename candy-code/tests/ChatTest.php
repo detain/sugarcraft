@@ -3262,24 +3262,36 @@ final class ChatTest extends TestCase
         $this->assertTrue($subs->has('code.tool-event-poll'));
     }
 
-    public function testToolEventPumpAppliesOneEventPerUpdateAndReSchedulesForTheRest(): void
+    public function testToolEventPumpFoldsAQueuedBurstInOneUpdateInOrder(): void
     {
-        $call = new EngineToolCall('call_1', 'bash', ['command' => 'ls']);
-        $chat = new Chat(history: [Message::user('list files')]);
-        $chat->enqueueToolEvent(ToolStarted::fromCall($call));
-        $chat->enqueueToolEvent(ToolFinished::fromResult($call, new EngineToolResult('call_1', 'a.txt')));
+        $a = new EngineToolCall('call_a', 'bash', ['command' => 'ls']);
+        $b = new EngineToolCall('call_b', 'bash', ['command' => 'pwd']);
+        $c = new EngineToolCall('call_c', 'bash', ['command' => 'id']);
+        $chat = new Chat(history: [Message::user('look around')], generation: 7);
+        $chat->enqueueToolEvent(ToolStarted::fromCall($a), 7);
+        $chat->enqueueToolEvent(ToolStarted::fromCall($b), 7);
+        // An aborted turn's stragglers interleaved with the live burst.
+        $chat->enqueueToolEvent(ToolStarted::fromCall(new EngineToolCall('call_x', 'bash', [])), 3);
+        $chat->enqueueToolEvent(ToolFinished::fromResult($a, new EngineToolResult('call_a', 'a.txt')), 7);
+        $chat->enqueueToolEvent(ToolStarted::fromCall($c), 7);
+        $chat->enqueueToolEvent(ToolFinished::fromResult($b, new EngineToolResult('call_x', 'stale')), 3);
+        $chat->enqueueToolEvent(ToolFinished::fromResult($c, new EngineToolResult('call_c', 'uid=0')), 7);
 
-        [$running, $cmd] = $chat->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
-        // One event per update() is what makes the running state a rendered
-        // frame rather than a state the transcript skips straight past.
-        $this->assertSame('call_1', $running->history[count($running->history) - 1]->pendingToolCallId);
-        $this->assertInstanceOf(\Closure::class, $cmd);
-        $this->assertInstanceOf(\SugarCraft\Code\App\ToolEventPumpMsg::class, $cmd());
+        [$folded, $cmd] = $chat->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
 
-        [$done, $noMore] = $running->update($cmd());
-        $this->assertSame([], array_filter($done->history, static fn (Message $m): bool => $m->pendingToolCallId !== null));
-        $this->assertNull($noMore);
-        $this->assertSame([], $done->liveToolEvents());
+        // One frame for the whole burst: a backlog of N events no longer
+        // costs N full transcript paints.
+        $this->assertSame([], $folded->liveToolEvents(), 'every pending entry folds in one update');
+        $this->assertNull($cmd, 'nothing is left to re-arm for');
+        $rows = array_slice($folded->history, 1);
+        $this->assertSame(
+            ['call_a', 'call_b', 'call_c'],
+            array_map(static fn (Message $m): ?string => $m->pendingToolCallId ?? $m->toolResults[0]->id ?? null, $rows),
+            'rows keep the order the calls started in; the stale call never lands',
+        );
+        $this->assertSame('a.txt', $rows[0]->toolResults[0]->result);
+        $this->assertSame('call_b', $rows[1]->pendingToolCallId, 'the stale finish did not settle the live call');
+        $this->assertSame('uid=0', $rows[2]->toolResults[0]->result);
     }
 
     public function testToolEventInboxSurvivesMutateSoALaterCloneSeesTheEvent(): void
@@ -3305,12 +3317,11 @@ final class ChatTest extends TestCase
         $chat->enqueueToolEvent(ToolStarted::fromCall($call), 3);
         $chat->enqueueToolEvent(ToolStarted::fromCall($call), 7);
 
-        [$skipped, $cmd] = $chat->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
-        $this->assertSame([], $skipped->history, 'a stale event was applied to the live transcript');
-        $this->assertInstanceOf(\Closure::class, $cmd, 'skipping must not strand the events behind it');
-
-        [$applied] = $skipped->update($cmd());
-        $this->assertCount(1, $applied->history);
+        [$applied, $cmd] = $chat->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+        $this->assertCount(1, $applied->history, 'the stale event was applied, or stranded the one behind it');
+        $this->assertSame('call_1', $applied->history[0]->pendingToolCallId);
+        $this->assertSame([], $applied->liveToolEvents());
+        $this->assertNull($cmd);
     }
 
     public function testLivePumpedEventsAreNotReplayedWhenTheTurnResolves(): void

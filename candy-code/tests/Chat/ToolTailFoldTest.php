@@ -77,11 +77,10 @@ final class ToolTailFoldTest extends TestCase
         ]);
         $chat = $this->foldChat(inbox: $inbox);
 
+        // Both frames fold in one update; the second must not undo the first.
         [$chat, $cmd] = $chat->update(new ToolEventPumpMsg());
-        $produced = $cmd();
-        $this->assertInstanceOf(ToolEventPumpMsg::class, $produced);
-        [$chat, $cmd] = $chat->update($produced);
         $this->assertNull($cmd);
+        $this->assertCount(0, $inbox);
 
         $this->assertSame(1, ToolTailSlots::count(), 'in flight and after: one call owns one slot');
         $this->assertSame('second-write', ToolTailSlots::peek('call-1')['tail'], 'the newest sequence wins');

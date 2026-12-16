@@ -2056,6 +2056,7 @@ candy-code/tests/Permissions/PermissionActionTest.php	0.002	9
 candy-code/tests/Host/Commands/BackgroundSessionAgentSelectionTest.php	0.002	7
 candy-code/tests/Agents/MemoryScopeTest.php	0.002	12
 candy-code/tests/Cli/HeadlessPermissionPromptStdinDefaultTest.php	0.002	3
+candy-code/tests/Chat/LiveEventDrainTest.php	0.002	4
 candy-code/tests/Renderer/ScanRootMalformedMarkupTest.php	0.001	3
 candy-code/tests/Server/WorkspaceHostExitListenerTest.php	0.001	1
 candy-code/tests/Server/InterfaceAddressesTest.php	0.001	3

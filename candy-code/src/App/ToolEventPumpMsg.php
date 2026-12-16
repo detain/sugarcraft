@@ -8,8 +8,8 @@ use SugarCraft\Core\Msg;
 use SugarCraft\Code\Chat;
 
 /**
- * Wake-up telling {@see Chat} to drain one entry from its live tool-event
- * inbox (§1 E1).
+ * Wake-up telling {@see Chat} to drain its live tool-event inbox, as much
+ * of it as one update's time budget allows (§1 E1).
  *
  * Deliberately payload-free. The events themselves live in the single shared
  * queue {@see Chat} hands its backend's `$onEvent` callback, and carrying them
@@ -21,8 +21,8 @@ use SugarCraft\Code\Chat;
  *
  * Emitted from two places: {@see Chat::subscriptions()}'s poll (the edge that
  * notices the backend queued something) and {@see Chat::update()} itself
- * (which re-sends one per remaining entry, so a burst drains in one render
- * cycle each rather than one per tick).
+ * (which re-sends one when its budget left entries behind, so a backlog
+ * drains a budget per frame rather than one entry per tick).
  *
  * Distinct from {@see BackendToolEventsMsg}, which carries the events that
  * were STILL unpumped when the turn's promise resolved, together with the

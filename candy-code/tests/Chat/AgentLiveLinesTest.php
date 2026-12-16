@@ -54,7 +54,7 @@ final class AgentLiveLinesTest extends TestCase
         self::assertStringContainsString('└ ⠙ Grep', self::plain(Renderer::render($chat)));
     }
 
-    public function testOneTickFoldsEveryBeatQueuedBehindTheFirst(): void
+    public function testOneTickFoldsEveryBeatAndTheFinishQueuedBehindThem(): void
     {
         [$chat, $inbox] = $this->running(100);
         $inbox[] = [self::GENERATION, new ToolStarted('tc_1', 'Task', ['agent' => 'explore'])];
@@ -66,11 +66,12 @@ final class AgentLiveLinesTest extends TestCase
         $inbox[] = [self::GENERATION, new ToolFinished('tc_1', 'Task', new ToolResult('tc_1', 'the report'))];
         [$chat, $more] = $chat->update(new ToolEventPumpMsg());
 
-        self::assertCount(1, $inbox, 'the three beats went in one tick; the Task\'s own finish waits its turn');
-        self::assertInstanceOf(ToolFinished::class, $inbox[0][1]);
-        self::assertNotNull($more, 'the pump re-arms for what is left');
-        self::assertSame(3, $chat->agentLive()->get('run_a')?->seq);
-        self::assertStringContainsString('└ ⠋ "The guard is attached in"', self::plain(Renderer::render($chat)));
+        self::assertCount(0, $inbox, 'the three beats and the Task\'s own finish went in one tick');
+        self::assertNull($more, 'nothing is left to re-arm for');
+        self::assertSame(3, $chat->agentLive()->get('run_a')?->seq, 'every beat landed, the newest last');
+        $row = $chat->history[count($chat->history) - 1];
+        self::assertNull($row->pendingToolCallId, 'the finish, queued behind the beats, settled the Task row');
+        self::assertSame('the report', $row->toolResults[0]->result ?? null);
     }
 
     public function testAQueuedMemberSaysQueuedOnItsTaskRow(): void

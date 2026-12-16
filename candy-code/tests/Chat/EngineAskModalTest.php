@@ -17,6 +17,7 @@ use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
+use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -202,6 +203,23 @@ final class EngineAskModalTest extends TestCase
 
         self::assertSame($second, $next->pendingPermission()?->pendingAsk);
         self::assertSame(PermissionPromptStage::Armed, $next->permissionStage(), 'each question arms afresh');
+    }
+
+    public function testTheBurstDrainStopsAtTheModalAndKeepsWhatIsBehindIt(): void
+    {
+        [$chat, $inbox] = $this->inFlightChat();
+        $ask = $this->ask('Bash', ['command' => 'git status']);
+        $inbox[] = [self::GENERATION, new ToolStarted('call_a', 'Read', ['path' => 'a.txt'])];
+        $inbox[] = [self::GENERATION, new PermissionAsked($ask)];
+        $inbox[] = [self::GENERATION, new ToolStarted('call_b', 'Read', ['path' => 'b.txt'])];
+
+        [$asking, $cmd] = $chat->update(new ToolEventPumpMsg());
+
+        self::assertSame('call_a', $asking->history[count($asking->history) - 1]->pendingToolCallId, 'the entry ahead of the question folded');
+        self::assertSame($ask, $asking->pendingPermission()?->pendingAsk);
+        self::assertCount(1, $inbox, 'the drain stopped at the modal; the entry behind it waits');
+        self::assertSame('call_b', $inbox[0][1]->toolCallId);
+        self::assertNotNull($cmd, 'the modal\'s own Cmd is not dropped by the drain');
     }
 
     // =====================================================================

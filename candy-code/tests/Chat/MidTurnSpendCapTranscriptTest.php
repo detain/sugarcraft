@@ -227,11 +227,8 @@ final class MidTurnSpendCapTranscriptTest extends TestCase
         $chat = $this->transcriptChat(inbox: $inbox);
 
         [$chat, $cmd] = $chat->update(new ToolEventPumpMsg());
-        $this->assertInstanceOf(\Closure::class, $cmd, 'the pump re-sends itself while events remain — the burst of two must not lose the second');
-        $produced = $cmd();
-        $this->assertInstanceOf(ToolEventPumpMsg::class, $produced);
-        [$chat, $cmd] = $chat->update($produced);
-        $this->assertNull($cmd, 'and it stops once the inbox is drained');
+        $this->assertCount(0, $inbox, 'the burst of two folds in one update — the second is not lost');
+        $this->assertNull($cmd, 'and the pump stops once the inbox is drained');
 
         $lines = $this->transcript($chat);
         $this->assertMatchesRegularExpression('/aborted after provider call 1/', $lines[2]);

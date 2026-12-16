@@ -701,9 +701,9 @@ final class Chat implements Model
      * flight.
      *
      * Only the LATENCY of noticing a newly queued event, not the drain rate:
-     * once woken, {@see pumpLiveToolEvents()} re-sends itself a
-     * {@see ToolEventPumpMsg} per event, so a burst of ten events drains at
-     * Cmd speed rather than one per tick. A tenth of a second reads as
+     * once woken, {@see pumpLiveToolEvents()} folds the whole burst in one
+     * update() and re-sends itself a {@see ToolEventPumpMsg} for whatever
+     * its time budget left, so nothing waits a tick per event. A tenth of a second reads as
      * instant to a human and still leaves the loop idle 99% of a turn spent
      * waiting on the provider.
      */
@@ -4260,40 +4260,44 @@ final class Chat implements Model
     }
 
     /**
-     * Drain ONE entry from the live inbox and fold it into the transcript,
-     * re-scheduling itself while anything is left (§1 E1).
+     * Fold the live inbox into the transcript — every pending entry, or as
+     * many as {@see Chat\LiveEventDrain::BUDGET_SECONDS} allows — in ONE
+     * update(), re-scheduling itself while anything is left (§1 E1). A frame
+     * costs what the session costs, so one entry per update() made a burst
+     * one full paint per event. A call that starts and finishes inside one
+     * drain paints done directly. The drain stops early, keeping the step's
+     * Cmd, when a modal went up or came down or a question was re-queued
+     * behind one (no Cmd then: it must not re-arm).
      *
-     * One event per `update()` for the same reason
-     * {@see applyBackendToolEvent()} does it: each returned Chat is rendered
-     * before the next event is applied, which is what makes an
-     * engine-dispatched call visibly walk from *running* to *done* instead of
-     * appearing already-finished. Now that {@see Backend\EngineBackend}
-     * streams each event the moment it fires rather than replaying the batch
-     * at the end of the turn, that walk happens WHILE the tools run.
+     * @return array{0:Chat,1:?\Closure}
+     */
+    private function pumpLiveToolEvents(): array
+    {
+        return Chat\LiveEventDrain::new()->drain(
+            $this,
+            static fn (self $chat): array => $chat->pumpOneLiveToolEvent(),
+            static fn (self $before, self $after, ?\Closure $cmd): bool => $cmd !== null
+                && $after->flow->pendingPermission === $before->flow->pendingPermission,
+        );
+    }
+
+    /**
+     * {@see pumpLiveToolEvents()}'s step: fold ONE entry from the live inbox.
      *
      * Stale entries are skipped rather than applied, and skipping still
      * re-schedules, so a queue full of an aborted turn's events empties
      * instead of blocking the ones behind it.
      *
-     * {@see TokenDelta}s and {@see ReasoningDelta}s are the exception to
-     * one-entry-per-update, and are COALESCED: a run of consecutive deltas OF
-     * THE SAME KIND is folded into a single append. Same kind, because the two
-     * accumulate into different fields and folding across the boundary would
-     * append one channel's bytes to the other's — the precise corruption
-     * {@see ReasoningDelta} exists to prevent. One-at-a-time is what makes a
-     * tool call's running→done walk visible, but a delta has no such two-state
-     * shape — it is text — and a provider emits hundreds to thousands of them
-     * per reply. Rendering the whole transcript once per token would spend the
-     * turn repainting instead of streaming, while coalescing bounds the repaint
-     * rate at the pump's own
-     * {@see TOOL_EVENT_POLL_SECONDS} tick and loses nothing: the user cannot
-     * read faster than the screen refreshes either way. Coalescing stops at
-     * the first non-delta entry, so text never jumps ahead of the tool call it
-     * preceded.
+     * A run of consecutive {@see TokenDelta}s or {@see ReasoningDelta}s OF THE
+     * SAME KIND counts as one entry, folded into a single append. Same kind,
+     * because the two accumulate into different fields — folding across would
+     * be the precise corruption {@see ReasoningDelta} exists to prevent.
+     * Coalescing stops at the first non-delta entry, so text never jumps
+     * ahead of the tool call it preceded.
      *
      * @return array{0:Chat,1:?\Closure}
      */
-    private function pumpLiveToolEvents(): array
+    private function pumpOneLiveToolEvent(): array
     {
         $pending = $this->liveToolEvents->getArrayCopy();
         $entry = array_shift($pending);
@@ -4476,8 +4480,8 @@ final class Chat implements Model
         if ($event instanceof SubAgentActivity) {
             // Same projection as the settled-queue arm, on the live edge:
             // generation-stale beats were dropped by the guard above, so what
-            // lands here belongs to the turn on screen. The pump consumes ONE
-            // entry per tick and re-arms itself via $more; the mirror update
+            // lands here belongs to the turn on screen. This step consumes ONE
+            // entry and re-arms itself via $more; the mirror update
             // costs the transcript nothing. The stamped frame it returns
             // (child session id, P-C1) is the one passed on.
             $event = $this->agentManager?->projectRemoteSubAgent($event) ?? $event;
@@ -19862,7 +19866,7 @@ final class Chat implements Model
      * role at every width, so a warning routed here inherits a correct surface
      * instead of a banner that would have to learn all of it again.
      *
-     * ONE APPEND FOR THE WHOLE BATCH, unlike {@see pumpLiveToolEvents()}. That
+     * ONE APPEND FOR THE WHOLE BATCH, unlike {@see applyBackendToolEvent()}. That
      * method renders between entries because a tool call has a running→done
      * walk worth seeing; a notice is finished prose the moment it exists, and
      * rendering between two of them would only cost a repaint. The batch is

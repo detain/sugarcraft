@@ -13,10 +13,13 @@ use SugarCraft\Code\App\Tabs\SessionDeck;
 use SugarCraft\Code\App\Tabs\TabScopedMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
-use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Events\PermissionAsked;
+use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Events\TokenDelta;
+use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tui\Components\MenuSelectedMsg;
 use SugarCraft\Code\Tui\MessagePicker\OpenMessagePickerMsg;
@@ -231,16 +234,32 @@ final class TabScopedRoutingTest extends TestCase
      */
     public function testThePumpReArmProducedByTheForegroundChatCarriesItsTabScope(): void
     {
-        $inbox = new \ArrayObject([
-            [1, new SubAgentActivity('progress', 'run_a', 'explore', 'first beat', 1, '')],
-            [1, new TokenDelta('a queued delta keeps one entry behind the fold')],
-        ]);
+        $ask = new PendingAsk(
+            PendingAsk::askId('call_Bash', 'Bash', []),
+            'call_Bash',
+            'Bash',
+            [],
+            'needs approval',
+            'gate',
+            'default',
+            [PermissionReply::Once->value, PermissionReply::Reject->value],
+            ['tool' => 'Bash'],
+            static function (): void {
+            },
+        );
+        $inbox = new \ArrayObject([[1, new PermissionAsked($ask)]]);
         $chat = new Chat(
             backend: new EchoBackend(),
             inFlight: true,
             generation: 1,
             liveToolEvents: $inbox,
         );
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        // The pump folds a whole burst in one update, so something has to stop
+        // it with an entry left over: the modal coming down does, which keeps
+        // the delta behind it queued for the re-arm under test.
+        $inbox[] = [1, PermissionResolved::cancelled($ask->askId)];
+        $inbox[] = [1, new TokenDelta('a queued delta keeps one entry behind the fold')];
         $app = $this->producerDeckApp($chat);
 
         [, $cmd] = $app->update(new ToolEventPumpMsg());

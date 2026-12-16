@@ -276,18 +276,16 @@ final class StreamingWiringTest extends TestCase
         $chat->enqueueToolEvent(new ToolStarted('call-1', 'Read'));
         $chat->enqueueToken('Found it.');
 
-        [$afterText, $more] = $chat->update(new ToolEventPumpMsg());
-        $this->assertSame('Let me look. ', $afterText->streamingText());
-        $this->assertNotNull($more, 'the tool event behind the text must still be queued');
-
-        // The tool call starts: the model has stopped talking and started
-        // doing, so its introduction belongs to the step that just ended.
-        [$afterTool] = $afterText->update(new ToolEventPumpMsg());
-        $this->assertSame('', $afterTool->streamingText());
-        $this->assertNotSame([], $afterTool->history, 'the running placeholder must have been appended');
-
-        [$afterMore] = $afterTool->update(new ToolEventPumpMsg());
-        $this->assertSame('Found it.', $afterMore->streamingText(), 'the next step streams from a blank partial');
+        // One update folds all three, but in queue order: had the second
+        // delta coalesced past the tool call, the call's reset would have
+        // blanked it along with the first.
+        [$after, $more] = $chat->update(new ToolEventPumpMsg());
+        $this->assertNull($more, 'the whole queue folds in one update');
+        $this->assertSame([], $after->liveToolEvents());
+        $this->assertSame('call-1', $after->history[count($after->history) - 1]->pendingToolCallId, 'the running placeholder must have been appended');
+        // The tool call started: the model stopped talking and started doing,
+        // so its introduction belonged to the step that ended.
+        $this->assertSame('Found it.', $after->streamingText(), 'the next step streams from a blank partial');
     }
 
     /**
@@ -295,12 +293,25 @@ final class StreamingWiringTest extends TestCase
      * instead of `array_shift()`ing per delta, which was quadratic in queue
      * length. Correctness of that rewrite is entirely about where the prefix
      * ENDS, so this drives a burst big enough that an off-by-one cannot hide
-     * and checks both halves of the boundary: everything before the tool event
-     * is folded, everything from it onward is still queued in order.
+     * and checks both halves of the boundary through the event sink, which
+     * sees every entry exactly once in the order it was folded.
      */
     public function testALargeBurstCoalescesWithoutLosingOrShiftingTheQueueBoundary(): void
     {
-        $chat = new Chat(inFlight: true, streaming: true);
+        $sink = new class () implements \SugarCraft\Code\Observability\EventSink {
+            /** @var list<object> */
+            public array $seen = [];
+
+            public function consume(object $event): void
+            {
+                $this->seen[] = $event;
+            }
+
+            public function flush(): void
+            {
+            }
+        };
+        $chat = new Chat(inFlight: true, streaming: true, eventSink: $sink);
         $expected = '';
         for ($i = 0; $i < 2000; $i++) {
             $chat->enqueueToken('t' . $i . ' ');
@@ -309,16 +320,18 @@ final class StreamingWiringTest extends TestCase
         $chat->enqueueToolEvent(new ToolStarted('call-1', 'Read'));
         $chat->enqueueToken('after the call');
 
-        [$afterText, $more] = $chat->update(new ToolEventPumpMsg());
-        $this->assertSame($expected, $afterText->streamingText(), 'the whole delta run must fold into one append');
-        $this->assertNotNull($more, 'the tool event and the delta behind it must still be queued');
+        [$after, $more] = $chat->update(new ToolEventPumpMsg());
+        $this->assertNull($more, 'the run, the call and the delta behind it fold in one update');
+        $this->assertSame([], $after->liveToolEvents());
+        $this->assertCount(1, $after->history, 'the entry after the folded run was the ToolStarted, applied once');
+        $this->assertSame('call-1', $after->history[0]->pendingToolCallId);
+        $this->assertSame('after the call', $after->streamingText(), 'nothing may be dropped past the boundary');
 
-        [$afterTool] = $afterText->update(new ToolEventPumpMsg());
-        $this->assertSame('', $afterTool->streamingText());
-        $this->assertNotSame([], $afterTool->history, 'the entry after the folded run must be the ToolStarted');
-
-        [$afterMore] = $afterTool->update(new ToolEventPumpMsg());
-        $this->assertSame('after the call', $afterMore->streamingText(), 'nothing may be dropped past the boundary');
+        $this->assertCount(2002, $sink->seen, 'every entry folded exactly once');
+        $run = implode('', array_map(static fn (object $e): string => $e->text, array_slice($sink->seen, 0, 2000)));
+        $this->assertSame($expected, $run, 'the whole delta run folded, in order, before the call');
+        $this->assertInstanceOf(ToolStarted::class, $sink->seen[2000]);
+        $this->assertSame('after the call', $sink->seen[2001]->text);
     }
 
     /**

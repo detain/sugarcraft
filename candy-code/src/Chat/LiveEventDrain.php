@@ -1,0 +1,76 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Chat;
+
+/**
+ * Runs a one-entry fold step over and over inside ONE `update()`, until the
+ * step says stop or a time budget is spent.
+ *
+ * {@see \SugarCraft\Code\Chat::pumpLiveToolEvents()} is the caller. Folding
+ * one inbox entry per `update()` meant one full frame per entry, and a frame
+ * costs time proportional to the session, not to the entry: on a long session
+ * a burst of tool events drained at one event per multi-second paint while it
+ * filled at several a second. Folding the burst first costs one frame for all
+ * of it. The budget is the other half: a backlog of thousands still hands the
+ * loop back for a frame and the keyboard every few milliseconds, and the step's
+ * own re-arm Cmd picks up the rest on the next `update()`.
+ *
+ * Kept apart from Chat because the loop is policy with no Chat state, and an
+ * injectable clock is what lets a test drive the budget without sleeping.
+ */
+final class LiveEventDrain
+{
+    /**
+     * How long one drain may keep folding (seconds). Half a 60 fps frame:
+     * long enough that an ordinary burst folds whole, short enough that the
+     * frame after it is not visibly late.
+     */
+    public const BUDGET_SECONDS = 0.008;
+
+    /** @param \Closure(): float $clock monotonic seconds */
+    private function __construct(
+        private readonly float $budget,
+        private readonly \Closure $clock,
+    ) {
+    }
+
+    /**
+     * A drain bounded by $budget seconds, measured by $clock (monotonic
+     * seconds; `hrtime()` when null).
+     *
+     * @param ?\Closure(): float $clock
+     */
+    public static function new(float $budget = self::BUDGET_SECONDS, ?\Closure $clock = null): self
+    {
+        return new self($budget, $clock ?? static fn (): float => hrtime(true) / 1e9);
+    }
+
+    /**
+     * Apply $step to $model at least once, then again while
+     * `$mayContinue($before, $after, $cmd)` holds and the budget lasts, and
+     * return the last step's model and Cmd.
+     *
+     * A continued step's Cmd is DROPPED, so $mayContinue must answer true only
+     * when that Cmd is nothing but the re-arm the next step re-issues for
+     * itself; anything more (a modal's wait, a stall that must not re-arm)
+     * has to stop the drain so the Cmd reaches the runtime.
+     *
+     * @template T of object
+     * @param T $model
+     * @param \Closure(T): array{0: T, 1: ?\Closure} $step
+     * @param \Closure(T, T, ?\Closure): bool $mayContinue
+     * @return array{0: T, 1: ?\Closure}
+     */
+    public function drain(object $model, \Closure $step, \Closure $mayContinue): array
+    {
+        $started = ($this->clock)();
+        do {
+            $before = $model;
+            [$model, $cmd] = $step($model);
+        } while ($mayContinue($before, $model, $cmd) && ($this->clock)() - $started < $this->budget);
+
+        return [$model, $cmd];
+    }
+}
