@@ -1232,19 +1232,25 @@ final class Renderer
                     $lines[] = self::scrollHint(Lang::t('viewport.above', ['n' => $above]));
                 }
                 foreach (array_slice($wt->worktrees, $start, $shown, true) as $i => $entry) {
-                    $line = self::truncate(self::sanitize($entry->path), $inner);
+                    $suffix = '';
                     if ($entry->branch !== '') {
-                        $line .= ' (' . self::sanitize($entry->branch) . ')';
+                        $suffix .= ' (' . self::sanitize($entry->branch) . ')';
                     } elseif ($entry->detached) {
                         // candy-git-082: detached is a state worth naming,
                         // not a blank column to guess at.
-                        $line .= ' (' . Lang::t('worktree.detached') . ')';
+                        $suffix .= ' (' . Lang::t('worktree.detached') . ')';
                     }
                     if ($i === 0) {
                         // The refusal seat for d on row 0 explains itself
                         // when the row is labeled (candy-git-089).
-                        $line .= ' (' . Lang::t('worktree.main') . ')';
+                        $suffix .= ' (' . Lang::t('worktree.main') . ')';
                     }
+                    // candy-git-003: the badges are part of the row. Reserve
+                    // their width BEFORE clamping the path, then re-clamp the
+                    // composed line so a suffix alone can never push the box
+                    // past its inner width.
+                    $line = self::truncate(self::sanitize($entry->path), max(0, $inner - Width::of($suffix))) . $suffix;
+                    $line = self::truncate($line, $inner);
                     $st = Style::new()->foreground(Color::hex('#c5b6dd'));
                     if ($i === $wt->cursor) {
                         $st = $st->reverse()->foreground(Color::hex('#fde68a'));

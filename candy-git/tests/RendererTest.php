@@ -474,6 +474,47 @@ final class RendererTest extends TestCase
         $this->assertStringContainsString('(detached)', $plain, 'the surfaced state replaces the old blank branch column (candy-git-082)');
     }
 
+    public function testWorktreeRowsClampTheComposedLineInsideTheBox(): void
+    {
+        // candy-git-003: badges were appended AFTER the path clamp, so a
+        // long path plus its (branch)/(main) suffix overflowed the box.
+        // The composed row must never exceed the printed frame width.
+        $method = new \ReflectionMethod(\SugarCraft\Git\Renderer::class, 'worktreeOverlay');
+        // width 30 => overlayWidth 24 => printed frame lines are 28 cells.
+        $cap = 28;
+        $assertBoxBounded = function (string $box) use ($cap): void {
+            $plain = (string) preg_replace('/\x1b\[[0-9;]*m/', '', $box);
+            foreach (explode("\n", $plain) as $row) {
+                $width = \SugarCraft\Core\Util\Width::of($row);
+                $this->assertLessThanOrEqual($cap, $width, "row overflows the box ({$width} > {$cap}): " . trim($row));
+            }
+        };
+
+        $g = new FixtureGit([], [], []);
+        $entries = [
+            new \SugarCraft\Git\WorktreeEntry('/home/user/repos/checkout-with-a-very-long-name', 'fix'),
+        ];
+        $wt = new \SugarCraft\Git\Worktrees($entries);
+        $a = new \SugarCraft\Git\App($g, worktrees: $wt, width: 30, height: 40);
+        $box = (string) $method->invoke(null, $a);
+        $assertBoxBounded($box);
+        $plain = (string) preg_replace('/\x1b\[[0-9;]*m/', '', $box);
+        $this->assertStringContainsString('(main)', $plain, 'the main badge survives the reservation');
+        $this->assertStringContainsString('(fix)', $plain, 'the branch badge survives the reservation');
+        $this->assertStringContainsString('…', $plain, 'the path is the part that gives, not the box');
+        $this->assertStringNotContainsString('checkout-with-a-very-long-name', $plain, 'the full slug must be clamped');
+
+        // Degenerate row: the suffix alone is wider than the inner box.
+        $longBranch = new \SugarCraft\Git\Worktrees([
+            new \SugarCraft\Git\WorktreeEntry('/p', 'feature/really-long-branch-name-that-eats-the-row'),
+        ]);
+        $degenerate = new \SugarCraft\Git\App($g, worktrees: $longBranch, width: 30, height: 40);
+        $degenerateBox = (string) $method->invoke(null, $degenerate);
+        $assertBoxBounded($degenerateBox);
+        $degeneratePlain = (string) preg_replace('/\x1b\[[0-9;]*m/', '', $degenerateBox);
+        $this->assertStringContainsString('…', $degeneratePlain, 'the honest ellipsis shows on the clipped badge');
+    }
+
     public function testWorktreeAddFooterLabelsTheExitThatWorks(): void
     {
         $g = new FixtureGit([], [], []);
