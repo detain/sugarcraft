@@ -33,11 +33,17 @@ to your `PATH`; the `./vendor/bin/...` spelling above needs no PATH change.
 Inside a checkout the entry point is `php bin/candy-image …` — the spelling the
 demo tape runs — and a rolling latest phar is published too (see Install).
 
-**Long options only.** Apart from `-h`, every flag is `--`-prefixed; chafa's
-single-dash muscle memory (`-f`, `-s 80x24`, `-w 7`) is not parsed as options —
-the first such token quietly becomes the image filename, so `-f photo.png`
-exits 1 with an "unexpected argument" complaint about the value, and a bare
-`-v` exits 2 with `File not found: -v`.
+**Long options only.** `-h` is the only short option: every other flag is
+`--`-prefixed and short-option grouping is off, so chafa's single-dash muscle
+memory (`-f`, `-s 80x24`, `-w 7`) is refused as grammar rather than quietly
+absorbed as a filename — any single-dash spelling other than `-h` exits 1 with
+`unknown option --<flag> (see --help)`, and a grouped `-vf` names the whole
+group. The two surviving single-dash shapes are deliberate: a lone `-` remains
+a real filename spelling (the stdin convention), so it reaches the file leg
+and exits 2 with `File not found: -`, while a bare `--` is not an
+end-of-options hatch — it keeps the same refusal
+(`unknown option -- (see --help)`, exit 1) wherever it appears, ahead of any
+file argument.
 
 **Input formats.** PNG, JPEG and GIF are accepted, recognized by magic
 bytes. Anything else — including WebP and BMP — is refused with exit 2 and
