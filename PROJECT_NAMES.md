@@ -240,8 +240,8 @@ stub (docs/old/plan_rename.md step 2.3). The pre-rename project/home runtime dir
 | **SugarTable** | Sugar + table = data table. Literal. |
 | **SugarDatepicker** | Sugar + datepicker = date picker. Literal. |
 | **SugarQuickpick** | Sugar + quickpick = fuzzy quick-pick / filter overlay component. "quickpick" says the function plainly, matching the established terminal picker concept (was CandyHermit — the inherited upstream name retired with the 2026-10 rename). <!-- @rename-keep -->
-| **SugarReleases** | Sugar + releases = release-fetch / self-update engine. Literal: it selects, verifies and swaps in published releases (extracted from candy-code's `self-update`, 2026-11, owner decision G-10). |
-| **SugarIgnore** | Sugar + ignore = gitignore-style ignore-rule engine. Literal: it answers "is this path ignored?" from injected ignore-file contents (extracted from candy-code, 2026-11, owner decision G-10). |
+| **SugarReleases** | Sugar + releases = release-fetch / self-update engine. Literal: it selects, verifies and swaps in published releases (extracted from candy-code's `self-update` in 2026-11 under an owner decision). |
+| **SugarIgnore** | Sugar + ignore = gitignore-style ignore-rule engine. Literal: it answers "is this path ignored?" from injected ignore-file contents (extracted from candy-code in 2026-11 under an owner decision). |
 | **SugarToast** | Toast = notification metaphor IS the function. Delightful. |
 | **SugarNavstack** | Nav stack = push/pop navigation stack + breadcrumb trail IS the function. Delightful. (renamed from SugarCrumbs 2026-10). <!-- @rename-keep --> |
 | **SugarAnsiParser** | Ansi + parser = ECMA-48 state machine. "ansi" is the established term for the escape-code standard. Foundation layer extracted from sugar-vterm. |
