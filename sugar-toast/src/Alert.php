@@ -191,6 +191,18 @@ final class Alert
      * array_key_exists — 'expiresAt' => null must reach the field instead of
      * falling back to the current value.
      *
+     * Ruling note (2026-11-13 closure-carrier ruling, clause 1 of the
+     * candy-code MutateDriftGuardTest header): Alert is a >=7-positional-
+     * field carrier — fourteen constructor inputs — so every with*() rides
+     * through this single mutate() and names only what it changes. The
+     * class-local form is kept over the shared
+     * {@see \SugarCraft\Core\Concerns\Mutable} get_object_vars splat
+     * because the explicit named-argument transcription below fails loudly
+     * when the property set and the constructor signature diverge, while
+     * the generic splat would silently drop a field added without a
+     * constructor input — exactly the hazard clause 4 of the same ruling
+     * guards. Documentation-only; zero behavior change, zero BC break.
+     *
      * @param array<string, mixed> $overrides field name => new value
      */
     private function mutate(array $overrides): self
