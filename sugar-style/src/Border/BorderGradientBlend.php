@@ -33,6 +33,7 @@ final class BorderGradientBlend
     public static function fromColors(Color ...$colors): self
     {
         if (count($colors) < 1 || count($colors) > 5) {
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
             throw new \InvalidArgumentException(
                 'BorderGradientBlend requires 1 to 5 colors, got ' . count($colors)
             );

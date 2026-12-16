@@ -22,6 +22,7 @@ final class Fill extends Constraint
     public function __construct(int $weight = 1)
     {
         if ($weight < 0) {
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
             throw new \InvalidArgumentException('Fill weight must be non-negative');
         }
         $this->inner = ConstraintsConstraint\Fill::fill($weight);

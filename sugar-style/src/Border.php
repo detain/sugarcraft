@@ -246,6 +246,7 @@ final class Border
         // would push the closing corner off the edge.
         foreach (['open' => $open, 'close' => $close] as $name => $rune) {
             if ($rune !== null && Width::string($rune) !== 1) {
+                // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
                 throw new \InvalidArgumentException(
                     "Embedded title \${$name} junction must be exactly one cell wide, got " . var_export($rune, true)
                 );
@@ -336,6 +337,7 @@ final class Border
                     'BottomLeft'   => TitleAnchor::BottomLeft,
                     'BottomCenter' => TitleAnchor::BottomCenter,
                     'BottomRight'  => TitleAnchor::BottomRight,
+                    // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
                     default => throw new \InvalidArgumentException("Unknown title anchor: $anchorName"),
                 };
             }

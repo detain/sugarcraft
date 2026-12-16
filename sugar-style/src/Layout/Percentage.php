@@ -22,6 +22,7 @@ final class Percentage extends Constraint
     public function __construct(int $n)
     {
         if ($n < 0 || $n > 100) {
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
             throw new \InvalidArgumentException('Percentage must be between 0 and 100');
         }
         $this->inner = ConstraintsConstraint\Percentage::percentage($n);

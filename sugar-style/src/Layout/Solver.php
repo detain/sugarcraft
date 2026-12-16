@@ -58,6 +58,7 @@ final class Solver
                 $c instanceof Percentage => new ConstraintsConstraint\Percentage($c->n),
                 $c instanceof Ratio => new ConstraintsConstraint\Ratio($c->numerator, $c->denominator),
                 $c instanceof Max => new ConstraintsConstraint\Max($c->n),
+                // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
                 default => throw new \InvalidArgumentException('Unsupported constraint type'),
             };
         }

@@ -22,9 +22,11 @@ final class Ratio extends Constraint
     public function __construct(int $numerator, int $denominator)
     {
         if ($numerator < 0) {
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
             throw new \InvalidArgumentException('Ratio numerator must be non-negative');
         }
         if ($denominator <= 0) {
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
             throw new \InvalidArgumentException('Ratio denominator must be positive');
         }
         $this->inner = ConstraintsConstraint\Ratio::ratio($numerator, $denominator);

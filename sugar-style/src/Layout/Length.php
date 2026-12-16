@@ -22,6 +22,7 @@ final class Length extends Constraint
     public function __construct(int $n)
     {
         if ($n < 0) {
+            // raw by dated exemption — see CALIBER ([exception:raw-throw-i18n])
             throw new \InvalidArgumentException('Length must be non-negative');
         }
         $this->inner = ConstraintsConstraint\Length::length($n);
