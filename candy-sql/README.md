@@ -235,7 +235,7 @@ disk through the same `Db\Export\CsvExporter` API described under Exporters.
 
 > **Key routing** — the full `App::update()` dispatch order, arm semantics included, lives in [Architecture → Key routing](#key-routing).
 
-> **MySQL / PostgreSQL only** — the Admin pane needs server introspection data. On SQLite, `App::adminPage()` finds no context to serve and falls back to `EmptyServerContext`: the variable, status and plugins accessors return empty sets, `statusVariablesTs()` reports `0.0`, `wasReset()` reports `false`, `refresh()` is a no-op, and `connection()` throws `RuntimeException` (each leg pinned by `EmptyServerContextTest`). No context exposes a processlist accessor — those grids go through `Admin\Connections\ProcesslistProvider` — so run the admin panes against MySQL or PostgreSQL to see live content.
+> **MySQL / PostgreSQL only** — the Admin pane needs server introspection data. On SQLite, `App::adminPage()` finds no context to serve and falls back to `EmptyServerContext`: the variable, status and plugins accessors return empty sets, `statusVariablesTs()` reports `0.0`, `wasReset()` reports `false`, `refresh()` is a no-op, and `connection()` answers a `NullDatabase` handle that returns empty data and never throws (each leg pinned by `EmptyServerContextTest`). No context exposes a processlist accessor — those grids go through `Admin\Connections\ProcesslistProvider` — so run the admin panes against MySQL or PostgreSQL to see live content.
 
 ### Admin Page Digit Map
 

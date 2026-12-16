@@ -88,6 +88,7 @@ final class EmptyServerContextTest extends TestCase
         // — which killed the TUI wherever a page dereferenced it during build
         // (ReportsPage via adminPage()). The sentinel answers empty data.
         $db = $this->ctx->connection();
+        $this->assertInstanceOf(\SugarCraft\Sql\Db\NullDatabase::class, $db);
         $this->assertSame([], $db->tables());
         $this->assertSame([], $db->query('anything'));
         $this->assertSame([], $db->rows('t'));
