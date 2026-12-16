@@ -23,6 +23,14 @@ use PHPUnit\Framework\TestCase;
  * the fail-closed tripwire that the workflow files keep saying so - text
  * scans by design (the tools-guards job runs a bare phpunit phar with no
  * composer autoload and no YAML library).
+ *
+ * CARVE-OUT (owner ruling 2026-12-15, commit 45ae433488 'sync-sugarcraft:
+ * stop gating the split push on green CI'): the merge-forward doctrine —
+ * land and split-push now, follow-up commits fix any red — retired sync's
+ * ci-gate job. The green-CI posture above keeps full force for the release
+ * trio and phar-latest; for sync the pinned shape is now the gate's ABSENCE
+ * (testTheSyncPublishersRunOnPushWithoutTheCiGate), so the gate cannot creep
+ * back un-noticed, and the affected-range legs stay env-bound.
  */
 final class ReleasePublishPostureTest extends TestCase
 {
@@ -230,16 +238,37 @@ final class ReleasePublishPostureTest extends TestCase
         );
     }
 
-    public function testTheSyncPublishersWaitForCi(): void
+    /**
+     * Owner ruling 2026-12-15 (45ae433488 'sync-sugarcraft: stop gating the
+     * split push on green CI'): the ci-gate job polled up to 4 h and both
+     * publishers waited on it, so a red unrelated leg blocked every
+     * sugarcraft/<lib> push; under the merge-forward doctrine the gate and
+     * its two needs links were deliberately dropped. The OD-6/7 arms this
+     * method used to pin are DEAD BY DESIGN — re-pinned to the new posture,
+     * inverted so a silently re-added gate still reddens here. The gate jobs
+     * of the release trio and phar-latest keep their full OD arms in the
+     * tests above; nothing weakened for a workflow that still gates.
+     */
+    public function testTheSyncPublishersRunOnPushWithoutTheCiGate(): void
     {
         $text = $this->workflow('sync-sugarcraft.yml');
-        $gate = $this->jobSection($text, 'ci-gate');
-        self::assertStringContainsString(
-            'gh run list --workflow CI --branch master --commit "$TARGET_SHA"',
-            $gate,
-            'sync gates on CI at the pushed commit (OD-7)'
+        self::assertStringNotContainsString(
+            "\n  ci-gate:\n",
+            $text,
+            'sync carries no ci-gate job (owner merge-forward ruling 45ae433488, 2026-12-15); '
+                . 'if the gate is re-ruled, update this guard deliberately, never silently'
         );
-        self::assertSame(2, substr_count($text, 'needs: ci-gate'), 'both sync publishers wait (OD-6/7)');
+        self::assertSame(
+            0,
+            substr_count($text, 'needs: ci-gate'),
+            'no sync publisher waits on the retired gate (same ruling)'
+        );
+        // The positive half of the new posture: both publishers still exist
+        // as jobs and the workflow still fires on push to master — the split
+        // push runs like any other workflow, ungated.
+        self::assertStringContainsString("\n  push:\n    branches: [master]\n", $text, 'sync still triggers on push to master');
+        self::assertSame(1, substr_count($text, "\n  sync-libs:\n"), 'the libs publisher job header exists exactly once');
+        self::assertSame(1, substr_count($text, "\n  sync-site:\n"), 'the site publisher job header exists exactly once');
     }
 
     public function testCiCarriesTheWebBundleLegThePublishersVouchFor(): void
@@ -267,11 +296,14 @@ final class ReleasePublishPostureTest extends TestCase
     public function testEveryGatePollsInsideABoundedTimeout(): void
     {
         // file => [gate job name, refuse-message verb]
+        // sync-sugarcraft.yml LEFT this roster by owner ruling 2026-12-15
+        // (45ae433488): its ci-gate was retired with the merge-forward
+        // doctrine, so there is no poll to bound; the absence is pinned by
+        // testTheSyncPublishersRunOnPushWithoutTheCiGate.
         $pollers = [
             'release-phar.yml' => ['gate', 'release'],
             'release-app-phar.yml' => ['gate', 'release'],
             'release-candy-top-phar.yml' => ['gate', 'release'],
-            'sync-sugarcraft.yml' => ['ci-gate', 'sync'],
         ];
         foreach ($pollers as $file => [$job, $verb]) {
             $text = $this->workflow($file);
@@ -316,14 +348,17 @@ final class ReleasePublishPostureTest extends TestCase
     }
 
     /**
-     * RT-05 (owner ruling OG-1 arm (a)): the five CI-green polls must read the
+     * RT-05 (owner ruling OG-1 arm (a)): the four CI-green polls must read the
      * LATEST-COMPLETED run's conclusion, not the alphabetically-worst of every
      * historical run at the SHA. The old filter (`sort_by(.conclusion)`) made a
      * stale cancelled/failure outrank a fresh success, so a successful re-run
      * could never unlock the gate; it now guts nothing on a genuinely-red head
-     * because the newest run still governs. Byte-identity across the five
+     * because the newest run still governs. Byte-identity across the four
      * copies is the guard - the snippet is copy-paste by design, so ANY drift
-     * reddens this tripwire (the divergence the finding cites).
+     * reddens this tripwire (the divergence the finding cites). The roster was
+     * five copies until owner ruling 2026-12-15 (45ae433488) retired sync's
+     * ci-gate under the merge-forward doctrine - sync polls nothing now, so
+     * there is no fifth copy to keep byte-identical.
      */
     public function testCiVerdictReadsLatestCompletedRun(): void
     {
@@ -334,14 +369,13 @@ final class ReleasePublishPostureTest extends TestCase
             'release-phar.yml',
             'release-app-phar.yml',
             'release-candy-top-phar.yml',
-            'sync-sugarcraft.yml',
         ];
         foreach ($files as $file) {
             $text = $this->workflow($file);
             self::assertSame(
                 1,
                 substr_count($text, $canonical),
-                "$file carries the latest-completed jq filter byte-identically (OG-1 (a), five-copy roster)"
+                "$file carries the latest-completed jq filter byte-identically (OG-1 (a), four-copy roster)"
             );
             self::assertStringNotContainsString($old, $text, "$file never re-sorts by alphabetical worst-conclusion");
         }
