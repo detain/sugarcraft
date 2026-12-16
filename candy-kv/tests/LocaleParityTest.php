@@ -69,8 +69,9 @@ final class LocaleParityTest extends TestCase
             }
 
             // The only sanctioned superset: the CLDR plural forms a locale's
-            // own rule can reach (PluralChooser::EXTRA_SUFFIXES). Anything
-            // else beyond en.php is still a stale/unknown key.
+            // own rule can reach (PluralChooser::EXTRA_SUFFIXES crossed with
+            // the bases the CLI actually emits). Anything else beyond en.php
+            // is still a stale/unknown key.
             $expected = \array_merge(\array_keys($reference), self::pluralExtras($code));
             $missing = \array_values(\array_diff($expected, \array_keys($data)));
             $extra = \array_values(\array_diff(\array_keys($data), $expected));
@@ -114,12 +115,31 @@ final class LocaleParityTest extends TestCase
         }
     }
 
+    /**
+     * The seal-bases omission (candy-kv-002): `BASES` lagged behind the
+     * emit sites, so every BASES-derived loop below stayed green while
+     * cs/ar printed raw `cli.sealed_few` strings. Deriving the expected
+     * key set from the live call sites closes that blind spot; this
+     * tripwire pins the constant to the same truth.
+     */
+    public function testBasesConstantMirrorsTheLiveCallSites(): void
+    {
+        $fromConstant = PluralChooser::BASES;
+        \sort($fromConstant);
+
+        $this->assertSame(
+            self::emittedBases(),
+            $fromConstant,
+            'PluralChooser::BASES must list exactly the bases with a PluralChooser::t() call site in bin/src'
+        );
+    }
+
     public function testPluralExtrasAreDocumentedAndCarryCount(): void
     {
         $locales = self::allLocales();
         foreach (PluralChooser::EXTRA_SUFFIXES as $code => $suffixes) {
             $this->assertArrayHasKey($code, $locales, "plural extras name an unshipped locale '{$code}'");
-            foreach (PluralChooser::BASES as $base) {
+            foreach (self::emittedBases() as $base) {
                 foreach ($suffixes as $suffix) {
                     $key = "cli.{$base}_{$suffix}";
                     $this->assertArrayHasKey($key, $locales[$code], "{$code}: {$key}");
@@ -177,12 +197,46 @@ final class LocaleParityTest extends TestCase
     {
         $keys = [];
         foreach (PluralChooser::EXTRA_SUFFIXES[$code] ?? [] as $suffix) {
-            foreach (PluralChooser::BASES as $base) {
+            foreach (self::emittedBases() as $base) {
                 $keys[] = "cli.{$base}_{$suffix}";
             }
         }
 
         return $keys;
+    }
+
+    /**
+     * Bases with a live `PluralChooser::t('base', ...)` call site in the
+     * shipped CLI (bin/candy-kv and src/). This — not the BASES constant,
+     * which can lag the emit sites — is the truth the catalogs are held to.
+     *
+     * @return list<string> sorted, de-duplicated base names
+     */
+    private static function emittedBases(): array
+    {
+        $files = [\dirname(__DIR__) . '/bin/candy-kv'];
+        $walk = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator(\dirname(__DIR__) . '/src', \FilesystemIterator::SKIP_DOTS),
+        );
+        foreach ($walk as $file) {
+            if ($file->isFile() && $file->getExtension() === 'php') {
+                $files[] = $file->getPathname();
+            }
+        }
+
+        $bases = [];
+        foreach ($files as $file) {
+            if (\preg_match_all("/PluralChooser::t\('([a-z_]+)'/", (string) \file_get_contents($file), $m)) {
+                foreach ($m[1] as $base) {
+                    $bases[$base] = true;
+                }
+            }
+        }
+
+        $out = \array_keys($bases);
+        \sort($out);
+
+        return $out;
     }
 
     private static function isPluralKey(string $key): bool

@@ -106,4 +106,37 @@ final class PluralChooserTest extends TestCase
         $this->assertSame('تم حذف مدخلين.', PluralChooser::t('deleted', 2));
         $this->assertSame('تم حذف 5 مدخلات.', PluralChooser::t('deleted', 5));
     }
+
+    /**
+     * candy-kv-002: the seal bases were missing from BASES, so cs/ar
+     * encrypt runs printed raw key strings (`cli.sealed_few`) through the
+     * T.php en-fallback. Pin the localized render of every seal category
+     * each of those locales reaches.
+     */
+    public function testSealBasesRenderLocalizedInCzechAndArabic(): void
+    {
+        T::setLocale('cs');
+        $this->assertSame('Utěsněna 1 položka.', PluralChooser::t('sealed', 1));
+        $this->assertSame('Utěsněny 3 položky.', PluralChooser::t('sealed', 3));
+        $this->assertSame('Utěsněno 5 položek.', PluralChooser::t('sealed', 5));
+        $this->assertSame('Byly by utěsněny 2 položky.', PluralChooser::t('would_seal', 2));
+        $this->assertSame('Již utěsněno: 4 položky.', PluralChooser::t('already_sealed', 4));
+        $this->assertStringNotContainsString('cli.sealed', PluralChooser::t('sealed', 3));
+
+        T::setLocale('ar');
+        $this->assertSame('لم يتم ختم أي مدخل.', PluralChooser::t('sealed', 0));
+        $this->assertSame('تم ختم مدخلين.', PluralChooser::t('sealed', 2));
+        $this->assertSame('تم ختم 5 مدخلات.', PluralChooser::t('sealed', 5));
+        $this->assertSame('سيتم ختم 11 مدخلًا.', PluralChooser::t('would_seal', 11));
+        $this->assertSame('مختم مسبقًا: 100 إدخال.', PluralChooser::t('already_sealed', 100));
+        foreach ([0, 1, 2, 3, 11, 100] as $n) {
+            foreach (['sealed', 'would_seal', 'already_sealed'] as $base) {
+                $this->assertStringNotContainsString(
+                    "cli.{$base}_",
+                    PluralChooser::t($base, $n),
+                    "ar {$base} {$n} must not leak a raw key"
+                );
+            }
+        }
+    }
 }

@@ -11,7 +11,8 @@ use SugarCraft\Kv\Lang;
  * Picks the CLDR cardinal plural form for a count message.
  *
  * The CLI's counted lines (`deleted`, `imported`, `overwrote`,
- * `would_delete`, `pruned`) shipped as a two-way `n === 1` switch, which
+ * `would_delete`, `pruned`, and the encrypt arms `would_seal`, `sealed`,
+ * `already_sealed`) shipped as a two-way `n === 1` switch, which
  * is wrong for Russian (21 entries takes the singular), Polish and Czech
  * (2-4 take a third form) and Arabic (six forms). Catalog keys are
  * `cli.<base>_<suffix>`; the `other` category keeps the historic `_n`
@@ -36,8 +37,13 @@ final class PluralChooser
         'ar' => ['zero', 'two', 'few', 'many'],
     ];
 
-    /** The counted-message bases the CLI emits. */
-    public const BASES = ['deleted', 'imported', 'overwrote', 'would_delete', 'pruned'];
+    /**
+     * The counted-message bases the CLI emits. LocaleParityTest re-derives
+     * this roster from the actual `PluralChooser::t()` call sites, so a
+     * base shipped here without its catalog forms (the seal-bases
+     * omission) reddens the guard instead of leaking raw keys.
+     */
+    public const BASES = ['deleted', 'imported', 'overwrote', 'would_delete', 'pruned', 'would_seal', 'sealed', 'already_sealed'];
 
     /**
      * CLDR category (`zero|one|two|few|many|other`) for a count.

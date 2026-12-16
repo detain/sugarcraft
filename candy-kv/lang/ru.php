@@ -51,4 +51,7 @@ return [
     'cli.overwrote_few'          => 'Перезаписано {count} записи.',
     'cli.would_delete_few'       => 'Будет удалено {count} записи.',
     'cli.pruned_few'             => 'Удалено {count} просроченные записи.',
+    'cli.sealed_few'             => 'Опечатано {count} записи.',
+    'cli.would_seal_few'         => 'Будет опечатано {count} записи.',
+    'cli.already_sealed_few'     => 'Уже опечатано: {count} записи.',
 ];

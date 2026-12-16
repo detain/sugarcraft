@@ -51,4 +51,7 @@ return [
     'cli.overwrote_few'          => 'Přepsány {count} položky.',
     'cli.would_delete_few'       => '{count} položky by byly smazány.',
     'cli.pruned_few'             => 'Odstraněny {count} expirované položky.',
+    'cli.sealed_few'             => 'Utěsněny {count} položky.',
+    'cli.would_seal_few'         => 'Byly by utěsněny {count} položky.',
+    'cli.already_sealed_few'     => 'Již utěsněno: {count} položky.',
 ];

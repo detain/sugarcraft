@@ -51,4 +51,7 @@ return [
     'cli.overwrote_few'          => 'Nadpisano {count} wpisy.',
     'cli.would_delete_few'       => '{count} wpisy zostałyby usunięte.',
     'cli.pruned_few'             => 'Usunięto {count} wygasłe wpisy.',
+    'cli.sealed_few'             => 'Opieczętowano {count} wpisy.',
+    'cli.would_seal_few'         => 'Opieczętowałby {count} wpisy.',
+    'cli.already_sealed_few'     => 'Już opieczętowane: {count} wpisy.',
 ];
