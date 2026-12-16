@@ -6,6 +6,7 @@ namespace SugarCraft\Focus;
 
 use Countable;
 use InvalidArgumentException;
+use JsonException;
 use JsonSerializable;
 
 use function array_fill_keys;
@@ -20,7 +21,6 @@ use function is_array;
 use function is_int;
 use function is_string;
 use function json_decode;
-use function json_validate;
 use function strval;
 
 use const JSON_THROW_ON_ERROR;
@@ -202,12 +202,12 @@ final class FocusKeymap implements Countable, JsonSerializable
      */
     public static function fromJson(string $json): ?self
     {
-        if (!json_validate($json)) {
+        try {
+            /** @var array<array-key, mixed> $decoded */
+            $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
             return null;
         }
-
-        /** @var array<array-key, mixed> $decoded */
-        $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
 
         return self::restore($decoded);
     }
