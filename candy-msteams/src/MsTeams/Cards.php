@@ -117,6 +117,16 @@ final class Cards
      * Extract an approval answer from a message activity's `value` object
      * (the Action.Submit data Teams echoes back). Null for ordinary posts.
      *
+     * SEC-8 (candy-msteams-STEP-25): the verdict fails CLOSED. A submit
+     * that carries the ask id but no usable verdict word — missing, empty,
+     * or outside VERDICTS — is not an approval answer at all: the ask stays
+     * pending and the caller logs the unhandled invoke. approvalCard is the
+     * only minter of verdict-bearing data, so anything else is a client
+     * render failure or a crafted value; defaulting it to `once` would hand
+     * an absent grant. The bare `/approve <id>` text line keeps its `once`
+     * default by contrast — that is an explicit typed act, not an echoed
+     * payload.
+     *
      * @param array<string, mixed> $value
      *
      * @return array{askId: string, verdict: string, nonce: string}|null
@@ -127,10 +137,14 @@ final class Cards
         if (!\is_string($askId) || $askId === '') {
             return null;
         }
-        $word = \strtolower((string) ($value['verdict'] ?? 'once'));
+        $word = \strtolower(\trim((string) ($value['verdict'] ?? '')));
+        $verdict = self::VERDICTS[$word] ?? null;
+        if ($verdict === null) {
+            return null;
+        }
         $nonce = $value['nonce'] ?? '';
 
-        return ['askId' => $askId, 'verdict' => self::VERDICTS[$word] ?? 'once', 'nonce' => \is_string($nonce) ? $nonce : ''];
+        return ['askId' => $askId, 'verdict' => $verdict, 'nonce' => \is_string($nonce) ? $nonce : ''];
     }
 
     /**

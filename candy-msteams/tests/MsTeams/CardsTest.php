@@ -86,10 +86,17 @@ final class CardsTest extends TestCase
             Cards::parseSubmitValue([Cards::DATA_KEY => 'ask_9', 'verdict' => 'ALWAYS']),
             'a nonce-less value parses (it is the pre-C-1/crafted shape) — the router gate refuses it fail-closed',
         );
-        self::assertSame(
-            ['askId' => 'ask_9', 'verdict' => 'once', 'nonce' => ''],
+        self::assertNull(
             Cards::parseSubmitValue([Cards::DATA_KEY => 'ask_9', 'verdict' => 'wat']),
-            'an unknown verdict word inside a REAL submit falls back to once',
+            'SEC-8: an unknown verdict word inside a crafted submit fails CLOSED — no grant, the ask stays pending',
+        );
+        self::assertNull(
+            Cards::parseSubmitValue([Cards::DATA_KEY => 'ask_9']),
+            'SEC-8: a submit with no verdict key at all fails CLOSED',
+        );
+        self::assertNull(
+            Cards::parseSubmitValue([Cards::DATA_KEY => 'ask_9', 'verdict' => '']),
+            'SEC-8: an empty verdict string fails CLOSED — only approvalCard-minted words are answers',
         );
         self::assertNull(Cards::parseSubmitValue(['command' => 'anything-else']), 'ordinary value objects are not approvals');
         self::assertNull(Cards::parseSubmitValue([Cards::DATA_KEY => '']));
