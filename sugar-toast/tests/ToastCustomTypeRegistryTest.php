@@ -128,4 +128,57 @@ final class ToastCustomTypeRegistryTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         AlertTypeDefinition::new('ok', 'x', asciiPrefix: '🚀');
     }
+
+    /**
+     * sugar-toast-011: the `/u` control/PUA class sees NOTHING on a
+     * malformed-UTF-8 subject (preg_match returns false, not 0), so before
+     * the mb_check_encoding first-clause a truncated multi-byte sequence —
+     * e.g. the first three bytes of '🚀' — sailed through the gate with raw
+     * bytes intact. Contrast Action::normaliseLabel (src/Action.php), which
+     * keeps a deliberate byte-fallback arm for that false outcome; this door
+     * refuses whole instead. Mutation: dropping the encoding clause reddens
+     * exactly this test — every case below is a well-formed string the old
+     * gate already handled.
+     */
+    public function testMalformedUtf8IsRefusedAtTheDoor(): void
+    {
+        $truncated = "\xf0\x9f\x9a"; // '🚀' minus its final continuation byte
+        $this->assertFalse(\mb_check_encoding($truncated, 'UTF-8'), 'the witness is malformed UTF-8');
+        $this->assertFalse(
+            \preg_match('/[\x00-\x1f\x7f\x{80}-\x{9f}\x{e000}-\x{f8ff}]/u', $truncated),
+            'the /u gate alone cannot see it: preg_match returns false on the malformed subject'
+        );
+
+        $builds = [
+            'prefix' => static fn (string $v): AlertTypeDefinition => AlertTypeDefinition::new('ok', $v),
+            'label' => static fn (string $v): AlertTypeDefinition => AlertTypeDefinition::new('ok', 'x', label: $v),
+            'asciiPrefix' => static fn (string $v): AlertTypeDefinition => AlertTypeDefinition::new('ok', 'x', asciiPrefix: $v),
+        ];
+        foreach ($builds as $field => $build) {
+            try {
+                $build($truncated);
+                $this->fail("AlertTypeDefinition accepted malformed UTF-8 in {$field}");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString(
+                    "AlertTypeDefinition {$field} must be non-empty text with no control or private-use characters",
+                    $e->getMessage(),
+                    'the existing throw wording is kept for the encoding refusal'
+                );
+            }
+        }
+
+        // Well-formed C1 still dies (the /u class keeps its original duty)…
+        try {
+            AlertTypeDefinition::new('ok', "\u{9b}31m"); // U+009B in valid UTF-8
+            $this->fail('a well-formed C1 prefix must still be refused');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('no control or private-use characters', $e->getMessage());
+        }
+
+        // …and a clean value still registers.
+        $def = AlertTypeDefinition::new('clean', '🚀', label: 'Deploy', asciiPrefix: '[D]');
+        $this->assertSame('🚀', $def->prefix);
+        $this->assertSame('Deploy', $def->label);
+        $this->assertSame('[D]', $def->asciiPrefix);
+    }
 }

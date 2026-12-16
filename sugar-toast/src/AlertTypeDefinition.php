@@ -16,7 +16,9 @@ use SugarCraft\Core\Util\Color;
  * definition cannot sensibly own (the translated severity word under
  * `withAccessibleText()`, the monochrome ASCII fallback letter). Immutable
  * value object; validated at construction because the prefix is spliced into
- * the painted frame and must never carry control bytes.
+ * the painted frame and must never carry control bytes — and a string that is
+ * not well-formed UTF-8 can hide control bytes from the `/u` gate entirely,
+ * so encoding is checked first and refused at the door.
  */
 final class AlertTypeDefinition
 {
@@ -49,7 +51,16 @@ final class AlertTypeDefinition
             if ($value === null) {
                 continue;
             }
-            if ($value === '' || \preg_match('/[\x00-\x1f\x7f\x{80}-\x{9f}\x{e000}-\x{f8ff}]/u', $value) === 1) {
+            // The `/u` class below cannot see anything on a malformed subject:
+            // preg_match returns false, not 0, so a truncated multi-byte
+            // sequence — a mixed-encoding config value, a read cut mid-glyph —
+            // used to slip the gate with raw C1/DEL/PUA bytes riding inside.
+            // Contrast Action::normaliseLabel (src/Action.php), which handles
+            // that false outcome with a deliberate byte-fallback arm; this door
+            // has no such duty — an undecodable string is refused whole, so
+            // encoding is checked FIRST and the /u class keeps policing only
+            // well-formed text.
+            if (!\mb_check_encoding($value, 'UTF-8') || $value === '' || \preg_match('/[\x00-\x1f\x7f\x{80}-\x{9f}\x{e000}-\x{f8ff}]/u', $value) === 1) {
                 throw new \InvalidArgumentException(
                     "AlertTypeDefinition {$field} must be non-empty text with no control or private-use characters"
                 );
