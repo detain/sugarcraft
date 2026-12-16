@@ -42,11 +42,12 @@ final class ProbeTest extends TestCase
     {
         $probe = LiveProbe::new();
 
+        // Spawn-free totality only (candy-top-017): the no-such-tool and
+        // empty-argv legs fail at resolve before any process opens. The
+        // child-spawn legs live in the FreeBSD-gated arms below.
         $this->assertNull($probe->run(['candy-top-no-such-tool-' . getmypid()]));
         $this->assertNull($probe->run([]));
         $this->assertSame([], $probe->sysctl([]));
-        $this->assertSame('hi', trim((string) $probe->run(['echo', 'hi'])), 'base dirs then PATH');
-        $this->assertNull($probe->run(['false']), 'non-zero exit is no answer');
         $this->assertNull($probe->file('/nonexistent/' . getmypid()));
         $this->assertNotNull($probe->space('/'));
         $this->assertNull($probe->space('/nonexistent/' . getmypid()));
@@ -55,8 +56,20 @@ final class ProbeTest extends TestCase
         $this->assertGreaterThanOrEqual($a, $probe->monotonic());
     }
 
+    public function testLiveProbeAnswersBaseDirToolsOnFreeBsd(): void
+    {
+        $this->requireLiveProbeSpawns();
+
+        $probe = LiveProbe::new();
+
+        $this->assertSame('hi', trim((string) $probe->run(['echo', 'hi'])), 'base dirs then PATH');
+        $this->assertNull($probe->run(['false']), 'non-zero exit is no answer');
+    }
+
     public function testLiveProbeRunsChildrenUnderTheCLocale(): void
     {
+        $this->requireLiveProbeSpawns();
+
         $env = LiveProbe::new()->run(['env']);
 
         $this->assertNotNull($env);
@@ -65,6 +78,8 @@ final class ProbeTest extends TestCase
 
     public function testLiveProbeKillsAndReapsAnOverrunningChild(): void
     {
+        $this->requireLiveProbeSpawns();
+
         $started = microtime(true);
         $this->assertNull(LiveProbe::new()->run(['sleep', '5']));
         $this->assertLessThan(2.9, microtime(true) - $started, 'TIMEOUT (2 s) + a bounded reap, never the full 5 s');
@@ -87,6 +102,8 @@ final class ProbeTest extends TestCase
 
     public function testLiveProbeExitStatusIsKeptAcrossTheReapPoll(): void
     {
+        $this->requireLiveProbeSpawns();
+
         // proc_close() after proc_get_status() saw the exit returns -1; the
         // probe must use the polled code, or every success would read null.
         $this->assertSame("ok\n", LiveProbe::new()->run(['echo', 'ok']));
@@ -116,5 +133,22 @@ final class ProbeTest extends TestCase
         $this->assertArrayNotHasKey('FOO', $env);
         $this->assertSame('/usr/bin:/bin', LiveProbe::childEnvFor([])['PATH'], 'no-PATH parent still leaves the child a base');
         $this->assertSame('fr_FR.UTF-8', LiveProbe::childEnvFor(['LANG' => 'fr_FR.UTF-8'])['LANG'], 'LANG rides the allowlist');
+    }
+
+    /**
+     * The child-spawn arms are FreeBSD production-host laws (candy-top-017):
+     * LiveProbe's portable machinery — base-dir PATH resolve and the
+     * SIGKILL-then-bounded-reap path — stays exercised on every POSIX host
+     * by LiveProbeHardeningTest (Windows-skipped), so these arms skip
+     * elsewhere instead of spawning real subprocesses on all OSes. Pure
+     * arms (childEnvFor, Sysctl parsing, fixture probes, spawn-free
+     * totality) still run on every host. The /proc zombie oracle inside
+     * the reap arm reads whatever the host publishes.
+     */
+    private function requireLiveProbeSpawns(): void
+    {
+        if (PHP_OS_FAMILY !== 'FreeBSD') {
+            $this->markTestSkipped('LiveProbe live spawns are FreeBSD production-host arms');
+        }
     }
 }
