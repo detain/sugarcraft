@@ -34,6 +34,17 @@ final class DefaultSuffixer implements Suffixer
     private int $suffixWidth = 1;
 
     /**
+     * @var string|null the marker value accepted by the last validation pass —
+     *      the sugar-treelist-030 fast path, mirroring DefaultPrefixer's
+     *      validated-glyphs tuple: re-validating a constant marker item after
+     *      item is one regex scan × every row for bytes this instance already
+     *      refused once. ANY field write (the parity field door or a with*()
+     *      clone carrying a different marker) changes the value and re-pays
+     *      the full gate, so an unvalidated glyph can never reach a frame.
+     */
+    private ?string $validatedMarker = null;
+
+    /**
      * House factory (sugar-treelist-027): stock marker, mirroring the Go
      * NewSuffixer() constructor the field set parallels.
      */
@@ -50,7 +61,16 @@ final class DefaultSuffixer implements Suffixer
         int $width,
         int $height,
     ): int {
-        AssertGlyph::field(self::class, 'currentMarker', $this->currentMarker);
+        // Fail fast BEFORE emitting anything — but only when the marker
+        // differs from the value this instance last accepted
+        // (sugar-treelist-030, mirroring the prefixer's tuple memo): a
+        // public-field write of a bad marker between frames re-pays the
+        // gate at the very next init and throws there, so no unvalidated
+        // glyph ever reaches a row.
+        if ($this->currentMarker !== $this->validatedMarker) {
+            AssertGlyph::field(self::class, 'currentMarker', $this->currentMarker);
+            $this->validatedMarker = $this->currentMarker;
+        }
 
         $this->itemIndex   = $currentIndex;
         $this->cursorIndex = $cursorIndex;

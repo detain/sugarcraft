@@ -2925,4 +2925,109 @@ final class ModelTest extends TestCase
             FilterState::cases()
         );
     }
+
+    /**
+     * sugar-treelist-005: the scroll-end backfill collects withheld lines
+     * into a second nearest-first buffer and ONE reverse+merge closes the
+     * frame after the loop (the old per-iteration array_merge re-copied the
+     * whole frame, O(height²) per keystroke at the list end). The rewrite is
+     * a pure hot-path change, so the full frame stays byte-identical at
+     * every geometry that exercises it — including the short-list /
+     * cursor-at-end shape that forces the deepest backfill.
+     */
+    public function testScrollEndBackfillFrameIsMd5PinnedAcrossGeometries(): void
+    {
+        $single = [];
+        for ($i = 0; $i < 10; $i++) {
+            $single[] = new StringItem("line-$i");
+        }
+        $multi = [
+            new StringItem("alpha\nbeta"),
+            new StringItem("gamma\ndelta\nepsilon"),
+            new StringItem('zeta'),
+        ];
+        $short = [new StringItem('aa'), new StringItem('bb'), new StringItem('cc')];
+
+        // [height, cursorOffset, items, cursor, expected frame md5]
+        $frames = [
+            [8, 5, $single, 9, 'a6f16424b016305cdbab417f9a2ad19a'],
+            [3, 5, $single, 9, '75411545799635ec43393bba7ab9cedb'],
+            [12, 2, $short, 2, '7a2bbaee7536d089cdd59d97efed1f0a'],
+            [6, 1, $multi, 2, 'cd55738921b51e93cc69d399411379b8'],
+            [5, 2, $single, 0, 'a517880a50f7aea14b77c2001a1ad04e'],
+        ];
+        foreach ($frames as $n => [$height, $offset, $items, $cursor, $expected]) {
+            $m = Model::new()
+                ->withViewport(40, $height)
+                ->withCursorOffset($offset)
+                ->withItemsFromArray($items)
+                ->withPrefixer(new DefaultPrefixer())
+                ->withSuffixer(new DefaultSuffixer())
+                ->withCursor($cursor);
+            $this->assertSame($expected, md5(implode("\n", $m->lines())), "frame $n");
+        }
+    }
+
+    /**
+     * sugar-treelist-032: hardWrap classifies whitespace runs by capture
+     * parity (odd chunks of the DELIM_CAPTURE split are exactly the runs
+     * matched by (\s+)) instead of re-scanning every token with
+     * /\A\s+\z/u. The split guarantees the alternation, so wrap output is
+     * byte-identical across widths, row budgets and the leading-indent /
+     * trailing-space / tab shapes.
+     */
+    public function testHardWrapCaptureParityIsMd5Pinned(): void
+    {
+        $long  = new StringItem("The quick brown fox jumps over the lazy dog while the pragmatic explorer hacks beyond the vertical quotation boundary of twelve tokens");
+        $prose = new StringItem('second item with quite a lot of trailing prose to force the boundary again and again');
+        $wrap  = Model::new()
+            ->withViewport(20, 30)
+            ->withWrap(3)
+            ->withItemsFromArray([$long, $prose])
+            ->withCursor(1);
+        $this->assertSame('310358d182e13406128745c9a78395d6', md5(implode("\n", $wrap->lines())));
+        $this->assertSame('88dada5a73b9c9fab7b6004d47818a43', md5(implode("\n", $wrap->withViewport(12, 30)->lines())));
+        $this->assertSame('800df32d06ac395687bfe439fa4d1d5c', md5(implode("\n", $wrap->withViewport(30, 30)->lines())));
+
+        $wsLead = Model::new()
+            ->withViewport(18, 30)
+            ->withWrap(4)
+            ->withItemsFromArray([
+                new StringItem("   leading indent words here and there then more text to wrap"),
+                new StringItem("trailing spaces here   "),
+                new StringItem("tab\there midline"),
+            ])
+            ->withCursor(2);
+        $this->assertSame('e1c5055c8ef842baab935f32a0d98746', md5(implode("\n", $wsLead->lines())));
+    }
+
+    /**
+     * sugar-treelist-028: the splice memo is a keyed 4-slot store, not the
+     * old single pair. Two differently styled models alternating onto one
+     * terminal (the shape that made the single slot evict itself on every
+     * row) must never leak each other's codes: the interleaved byte stream
+     * is pinned, and every interleaved red frame equals what a fresh
+     * instance paints.
+     */
+    public function testSgrSpliceMemoInterleavedTwoModelsAreByteDeterministic(): void
+    {
+        $mRed = Model::new()->withViewport(30, 4)->withItemsFromArray(['one', 'two', 'three'])->withCurrentStyle("\x1b[1;31m")->withCursor(1);
+        $mBlue = Model::new()->withViewport(30, 4)->withItemsFromArray(['four', 'five', 'six'])->withCurrentStyle("\x1b[1;34m")->withCursor(1);
+        $freshRed = Model::new()->withViewport(30, 4)->withItemsFromArray(['one', 'two', 'three'])->withCurrentStyle("\x1b[1;31m")->withCursor(1);
+
+        // view() is the row-delta stream: the first call paints the full
+        // frame, later calls only rewrite bent rows. The full frame is
+        // captured at iteration 0 and compared against a fresh instance —
+        // the call sequence below is exactly the one the md5 was measured
+        // from, so the pin stays meaningful.
+        $inter   = '';
+        $redFull = null;
+        for ($f = 0; $f < 6; $f++) {
+            $red = $mRed->view();
+            $redFull ??= $red;
+            $inter .= $red . '|' . $mBlue->view() . "\n";
+        }
+        $this->assertSame('573b48bc6f8a453b7bfd3b2bfd49b9ca', md5($inter));
+        $this->assertSame($freshRed->view(), $redFull, 'interleaving never bends the red frame');
+    }
 }

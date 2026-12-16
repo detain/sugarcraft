@@ -113,11 +113,18 @@ final class Model
     private int $lineOffset = 5;    // how many lines before cursor to show
     private int $wrap = 0;          // max lines per item (0 = unlimited)
 
+    /** How many distinct styles the splice memo keeps (FIFO eviction). */
+    private const SGR_SPLICE_MEMO_SLOTS = 4;
+
     /**
-     * @var array{0:string,1:string}|null splice-point validation memo: the
-     *      last (raw style, codes) pair that passed sgrCodes' gate, keyed by
-     *      exact value (sugar-treelist-058). A bent or different style
-     *      string misses it and re-pays the full check.
+     * @var array<string,string>|null splice-point validation memo: up to
+     *      self::SGR_SPLICE_MEMO_SLOTS (raw style => codes) pairs that
+     *      passed sgrCodes' gate, keyed by exact value (sugar-treelist-058).
+     *      Widened from one slot by sugar-treelist-028: hosts rendering two
+     *      differently styled models alternately onto one terminal made the
+     *      single pair evict each other on every row, re-paying the regex
+     *      gate per line. A bent or different style string still misses it
+     *      and re-pays the full check.
      */
     private static ?array $sgrSpliceMemo = null;
 
@@ -713,9 +720,16 @@ final class Model
     private static function relocateCursor(array $items, ?int $cursorId, int $preferredIndex): int
     {
         if ($cursorId !== null) {
-            $idMap = \array_flip(\array_map(static fn(Item $item): int => $item->id, $items));
-            if (isset($idMap[$cursorId])) {
-                return (int) $idMap[$cursorId];
+            // sugar-treelist-006: early-exit scan, not a full index map. The
+            // cursor lands on the item the user was looking at, which is
+            // overwhelmingly near the top of the walk; building an id=>index
+            // array over the whole list (array_flip(array_map(...))) paid
+            // 50k closures per keystroke to consume one entry. The clamp
+            // fallback below is unchanged.
+            foreach ($items as $index => $item) {
+                if ($item->id === $cursorId) {
+                    return (int) $index;
+                }
             }
         }
         return max(0, min($preferredIndex, count($items) - 1));
@@ -1406,18 +1420,32 @@ final class Model
         // frame is short. Extend the window upward (the capped walk above is
         // the only source of withheld lines) until the frame is full or the
         // list head is reached. This is what keeps the cursor from being
-        // stranded on a one-line frame at the end of the list. ---
-        while (\count($allLines) < $this->height && $walkIndex >= 0) {
+        // stranded on a one-line frame at the end of the list.
+        // sugar-treelist-005: the withheld lines collect into a second
+        // nearest-first buffer and ONE reverse+merge closes the frame after
+        // the loop. The old per-iteration array_merge($prepend, $allLines)
+        // re-copied the whole frame on every item it pulled in — O(height²)
+        // per frame exactly when the frame is tall and the cursor sits at
+        // the list end. ---
+        $withheld = [];
+        while (\count($allLines) + \count($withheld) < $this->height && $walkIndex >= 0) {
             $itemLines = $rendered[$walkIndex] ??= $this->renderItem($walkIndex);
             $available = ($walkLine ?? (\count($itemLines) - 1)) + 1;
-            $take = \min($this->height - \count($allLines), $available);
+            $take = \min($this->height - \count($allLines) - \count($withheld), $available);
             $firstLine = $available - $take; // first unconsumed line still needed
-            $prepend = \array_slice($itemLines, $firstLine, $take);
-            $allLines = \array_merge($prepend, $allLines);
+            // Nearest-first, matching the capped walk's collection order:
+            // the bottom line of the slice goes in first, so the reverse
+            // below restores natural top-to-bottom order in one pass.
+            for ($i = $available - 1; $i >= $firstLine; $i--) {
+                $withheld[] = $itemLines[$i];
+            }
             $walkLine = $firstLine > 0 ? $firstLine - 1 : null;
             if ($walkLine === null) {
                 $walkIndex--;
             }
+        }
+        if ($withheld !== []) {
+            $allLines = \array_merge(\array_reverse($withheld), $allLines);
         }
 
         return $allLines;
@@ -1940,7 +1968,14 @@ final class Model
             }
 
             // Alternate: word, run, word, run, … (first element may be ''
-            // when the line opens with whitespace).
+            // when the line opens with whitespace). sugar-treelist-032: the
+            // parity of the capture alternation IS the whitespace test —
+            // DELIM_CAPTURE guarantees even chunks are words and odd chunks
+            // are the runs matched by (\s+), so the per-token re-scan this
+            // loop used to pay for every chunk is gone. The preg_split false
+            // fallback (invalid UTF-8) yields a single even chunk, which the
+            // old /\A\s+\z/u test (likewise false on invalid UTF-8) already
+            // classified as a word.
             $tokens = \preg_split('/(\s+)/u', $paragraphLine, -1, \PREG_SPLIT_DELIM_CAPTURE)
                 ?: [$paragraphLine];
 
@@ -1948,11 +1983,11 @@ final class Model
             $currentWidth = 0;
             $pending      = '';
             $pendingWidth = 0;
-            foreach ($tokens as $token) {
+            foreach ($tokens as $tokenIndex => $token) {
                 if ($token === '') {
                     continue;
                 }
-                if (\preg_match('/\A\s+\z/u', $token) === 1) {
+                if (($tokenIndex & 1) === 1) {
                     $pending      = $token;
                     $pendingWidth = $this->ansiWidth($token);
                     continue;
@@ -2098,11 +2133,22 @@ final class Model
         if ($style === '') {
             return $s;
         }
-        if (self::$sgrSpliceMemo !== null && self::$sgrSpliceMemo[0] === $style) {
-            $codes = self::$sgrSpliceMemo[1];
+        $memo = self::$sgrSpliceMemo;
+        if ($memo !== null && \array_key_exists($style, $memo)) {
+            $codes = $memo[$style];
+            // Recency bump: re-insert so the FIFO eviction below always drops
+            // the least-recently-spliced style, never a hot one.
+            unset($memo[$style]);
+            $memo[$style] = $codes;
+            self::$sgrSpliceMemo = $memo;
         } else {
             $codes = self::sgrCodes($style);
-            self::$sgrSpliceMemo = [$style, $codes];
+            $memo ??= [];
+            $memo[$style] = $codes;
+            if (\count($memo) > self::SGR_SPLICE_MEMO_SLOTS) {
+                unset($memo[\array_key_first($memo)]);
+            }
+            self::$sgrSpliceMemo = $memo;
         }
         if ($codes === '') {
             return $s;

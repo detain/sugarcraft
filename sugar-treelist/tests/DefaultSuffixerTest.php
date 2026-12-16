@@ -165,4 +165,24 @@ final class DefaultSuffixerTest extends TestCase
         // Empty is legal through the door (it drops the marker).
         $this->assertSame('', $s->withCurrentMarker('')->currentMarker);
     }
+
+    /**
+     * sugar-treelist-030: the per-frame marker validation fast path is keyed
+     * on the marker VALUE, mirroring DefaultPrefixer's validated-glyphs
+     * tuple pin (DefaultPrefixerTest::testGlyphValidationIsPerTupleFresh).
+     * A frame of unchanged values rides the memo; a field write of a BAD
+     * marker between frames is refused at the very next init — replacing the
+     * comparison with a once-only flag (a memo that ignores writes) reddens
+     * this pin.
+     */
+    public function testMarkerValidationIsPerValueFresh(): void
+    {
+        $s = new DefaultSuffixer();
+        $s->initSuffixer(new StringItem('i'), 0, 0, 5, 80, 24); // validates + caches stock '<'
+        $this->assertSame(1, $s->initSuffixer(new StringItem('i'), 1, 0, 5, 80, 24)); // fast-path frame
+
+        $s->currentMarker = "\x1b[1m"; // bends the marker through the parity field door
+        $this->expectException(\InvalidArgumentException::class);
+        $s->initSuffixer(new StringItem('i'), 2, 0, 5, 80, 24);
+    }
 }
