@@ -5,7 +5,6 @@ tools: [Read, Write, Edit, Bash, Grep, Skill]
 disallowedTools: [git commit]
 model: inherit
 permissionMode: accept-edits
-maxTurns: 50
 skills: [php-best-practices, phpunit-best-practices]
 memory: project
 effort: high

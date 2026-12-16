@@ -5,7 +5,6 @@ tools: [Read, Write, Edit, Grep, Glob, Bash, Skill]
 disallowedTools: []
 model: inherit
 permissionMode: acceptEdits
-maxTurns: 50
 skills: [php-pro, phpunit-best-practices, code-philosophy]
 mcpServers: [git]
 memory: project
