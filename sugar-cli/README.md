@@ -238,8 +238,8 @@ builder call returns a new instance.
 use SugarCraft\Cli\{CommandSpec, Option, ParsedArgs, UsageError, ValueType};
 
 $spec = CommandSpec::new('candy-code')
-    ->withOption(Option::value('model')->withShort('m')->withEnv('CANDY_CODE_MODEL')->withGroup('Model'))
-    ->withOption(Option::value('effort')->withChoices(['low', 'high'])->withDefault('low'))
+    ->withOption(Option::value('model')->withShort('m')->withEnv('CANDY_CODE_MODEL')->withGroup('Model')->withPersistent())
+    ->withOption(Option::value('effort')->withChoices(['low', 'high'])->withDefault('low')->withPersistent())
     ->withOption(Option::flag('verbose')->withShort('v')->withRepeatable()->withPersistent())
     ->withOption(Option::flag('json'))
     ->withOption(Option::flag('plain'))
@@ -292,6 +292,9 @@ Parse rules:
   with subcommands takes no positionals unless `withMaxArguments()` says
   so, which is what turns a typo into `unknown command "rnu" for
   "candy-code" (did you mean "run"?)`. Only `withPersistent()` options carry into subcommands.
+- **Option scope.** `value()`/`has()` accept only options declared on the
+  resolved command (plus persistent ancestors'); asking for another throws
+  `InvalidArgumentException`.
 - **Argv positions.** Every result records where argv placed each
   positional (`ParsedArgs::argumentPositions()`, parallel to `arguments()`)
   and each subcommand (`commandPositions()`, one per command after the
