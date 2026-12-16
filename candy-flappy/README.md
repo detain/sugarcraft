@@ -330,6 +330,8 @@ such a run is impossible.
 
 Runtime: PHP `^8.3`, [`sugarcraft/sugar-core`](https://packagist.org/packages/sugarcraft/sugar-core)
 (program loop, messages, `Subscriptions`, `AtomicJsonFile`),
+[`sugarcraft/sugar-colorprofile`](https://packagist.org/packages/sugarcraft/sugar-colorprofile)
+(the detection chain `sugar-core`'s `ColorProfile::detect()` delegates to — this require is what makes the posture answer color; without it the call falls back to `Ascii`),
 [`sugarcraft/sugar-style`](https://packagist.org/packages/sugarcraft/sugar-style)
 (the styled-cell renderer), [`sugarcraft/sugar-spring`](https://packagist.org/packages/sugarcraft/sugar-spring)
 (spring physics: the bird's flap impulse and gravity ride `Projectile`), and
