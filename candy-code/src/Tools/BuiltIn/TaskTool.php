@@ -2121,6 +2121,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 });
             }
             // Report wins; without one the trail IS the row's story.
+            $subAgent->stepCapped = $outcome === SubAgentActivity::OUTCOME_STEP_CAP;
             $this->settle($subAgent, $status, $report !== '' ? $report : $subAgent->output, $error);
             if ($emit === null) {
                 return;
@@ -2573,11 +2574,18 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         }
 
         $content = trim($reply->content);
+        // A run its step cap stopped reported where it stopped, not that it
+        // finished: its own outcome, so the Agents pane and the transcript
+        // log can say so instead of reading it as done.
         $finish(
             SubAgent::STATUS_COMPLETE,
             $content,
             null,
-            $content === '' ? SubAgentActivity::OUTCOME_EMPTY : SubAgentActivity::OUTCOME_COMPLETE,
+            match (true) {
+                $content === '' => SubAgentActivity::OUTCOME_EMPTY,
+                $reply->stepsTruncated => SubAgentActivity::OUTCOME_STEP_CAP,
+                default => SubAgentActivity::OUTCOME_COMPLETE,
+            },
             $resumeId,
         );
 

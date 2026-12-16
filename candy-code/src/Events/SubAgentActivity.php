@@ -88,8 +88,14 @@ final readonly class SubAgentActivity
      * on with the same conversation — the frame's $tail names it.
      */
     public const OUTCOME_BACKGROUNDED = 'backgrounded';
+    /**
+     * The run reached its step cap (report G, 2026-12-16): it wrote a no-tools
+     * summary of where it stopped and stays resumable, but it did not finish,
+     * so it is not recorded as {@see OUTCOME_COMPLETE}.
+     */
+    public const OUTCOME_STEP_CAP = 'step_cap';
 
-    public const OUTCOMES = [self::OUTCOME_COMPLETE, self::OUTCOME_FAILED, self::OUTCOME_CANCELLED, self::OUTCOME_EMPTY, self::OUTCOME_BACKGROUNDED];
+    public const OUTCOMES = [self::OUTCOME_COMPLETE, self::OUTCOME_FAILED, self::OUTCOME_CANCELLED, self::OUTCOME_EMPTY, self::OUTCOME_BACKGROUNDED, self::OUTCOME_STEP_CAP];
 
     /** Items one frame may carry; a decoder keeps the newest this many. */
     public const MAX_ITEMS = 32;

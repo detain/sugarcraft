@@ -110,6 +110,9 @@ final class AgentManagerProjectionTest extends TestCase
             SubAgentActivity::OUTCOME_BACKGROUNDED => [SubAgent::STATUS_STOPPED, 'moved to the background'],
             SubAgentActivity::OUTCOME_EMPTY => [SubAgent::STATUS_COMPLETE, null],
             SubAgentActivity::OUTCOME_COMPLETE => [SubAgent::STATUS_COMPLETE, null],
+            // Report G: a capped run carries its summary as a report, so it
+            // settles COMPLETE — flagged, so the pane says it stopped at the cap.
+            SubAgentActivity::OUTCOME_STEP_CAP => [SubAgent::STATUS_COMPLETE, null],
         ];
 
         foreach ($cases as $outcome => [$status, $error]) {
@@ -118,7 +121,7 @@ final class AgentManagerProjectionTest extends TestCase
             $manager->projectRemoteSubAgent(new SubAgentActivity(
                 SubAgentActivity::OP_FINISHED, 'cid-1', 'coder', '', 2, 'trail',
                 outcome: $outcome,
-                error: $outcome === SubAgentActivity::OUTCOME_COMPLETE ? null : ($error ?? 'ignored for a completed run'),
+                error: \in_array($outcome, [SubAgentActivity::OUTCOME_COMPLETE, SubAgentActivity::OUTCOME_STEP_CAP], true) ? null : ($error ?? 'ignored for a completed run'),
             ));
 
             $row = $manager->subAgent('cid-1');
@@ -126,6 +129,7 @@ final class AgentManagerProjectionTest extends TestCase
             $this->assertSame($status, $row->status, "outcome {$outcome}");
             $this->assertSame($error, $row->error, "outcome {$outcome}");
             $this->assertNotNull($row->completedAt);
+            $this->assertSame($outcome === SubAgentActivity::OUTCOME_STEP_CAP, $row->stepCapped, "outcome {$outcome}");
         }
     }
 

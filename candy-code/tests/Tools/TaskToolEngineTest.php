@@ -130,11 +130,25 @@ final class TaskToolEngineTest extends TestCase
         $manager = self::manager([$probe], RosterAgent::named('coder', ['probe'], maxTurns: 1));
         $engine = EngineBackend::new($provider, 'm')->withTools([$probe]);
 
-        $result = (new TaskTool($manager, suspended: $this->store))->withEngine($engine)->execute(self::call());
+        $frames = [];
+        $emitter = static function (mixed $frame) use (&$frames): void {
+            $frames[] = $frame;
+        };
+        $result = (new TaskTool($manager, suspended: $this->store))->withEngine($engine, null, $emitter)->execute(self::call());
 
         $this->assertFalse($result->isError(), $result->content());
         $this->assertStringStartsWith(\SugarCraft\Code\Context\DelegatedOutputFence::wrap('done: probed once; remaining: everything else'), $result->content());
         $this->assertStringContainsString('stopped at its step cap (1)', $result->content());
+        // Report G: a capped run is not recorded as done — its finished frame
+        // and its row both say it stopped at the cap.
+        $finished = array_values(array_filter(
+            $frames,
+            static fn (mixed $f): bool => $f instanceof \SugarCraft\Code\Events\SubAgentActivity && $f->op === \SugarCraft\Code\Events\SubAgentActivity::OP_FINISHED,
+        ));
+        $this->assertCount(1, $finished);
+        $this->assertSame(\SugarCraft\Code\Events\SubAgentActivity::OUTCOME_STEP_CAP, $finished[0]->outcome);
+        $rows = $manager->subAgentsOf('coder');
+        $this->assertTrue($rows[0]->stepCapped, 'the Agents pane reads the cap off the row');
         // Roadmap 2.4-1: the summary keeps the step's tool block (a cached
         // prefix) and is answered before any call could run.
         $this->assertSame($provider->requests[0]->tools, $provider->requests[1]->tools, 'the summary request keeps the step\'s tool block');

@@ -172,6 +172,22 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         . 'doing and give your final report. If the task cannot be finished, hand off instead: report what is done, '
         . 'what remains, and what whoever continues needs to know. At %2$d%% the run is stopped.';
 
+    /**
+     * How many steps before its cap a delegated run is told how many remain
+     * (report G, 2026-12-16): a run cut off mid-push lands nothing, and the
+     * briefs that said "if you approach the step cap, commit" asked for a
+     * budget the model was never shown. Told again on its final step.
+     */
+    public const STEP_BUDGET_WARN_STEPS = 3;
+
+    /** The row a delegated run gets {@see STEP_BUDGET_WARN_STEPS} steps before its cap (`%1$d` left, `%2$d` the cap). */
+    public const STEP_BUDGET_NUDGE = 'Step budget: %1$d of your %2$d steps remain. Start no new work: finish what '
+        . 'you are doing, then give your final report (what is done, what remains, and what comes next).';
+
+    /** The row a delegated run gets before its final step (`%1$d` the cap). */
+    public const STEP_BUDGET_FINAL_NUDGE = 'Step budget: this is your last step of %1$d. Do not call tools for new '
+        . 'work; give your final report now: what is done, what remains, and what comes next.';
+
     /** Why a run past its stop share ended — the failure a delegating Task reports, resume id beside it. */
     public const WRAP_UP_STOPPED = 'it is nearing the end of its context window (%d%% used) and was stopped; '
         . 'resume it to have it wrap up or hand off its work';
@@ -1570,6 +1586,24 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
+     * The step-budget row a delegated run gets with $remaining steps left of
+     * $maxSteps, or null when it gets none: once at
+     * {@see STEP_BUDGET_WARN_STEPS} left, and again before its final step. A
+     * cap too small to have a warning step gets only the final one.
+     */
+    public static function stepBudgetNudge(int $remaining, int $maxSteps): ?string
+    {
+        if ($remaining === 1) {
+            return sprintf(self::STEP_BUDGET_FINAL_NUDGE, $maxSteps);
+        }
+        if ($remaining === self::STEP_BUDGET_WARN_STEPS && $maxSteps > self::STEP_BUDGET_WARN_STEPS) {
+            return sprintf(self::STEP_BUDGET_NUDGE, $remaining, $maxSteps);
+        }
+
+        return null;
+    }
+
+    /**
      * Roadmap 4.7-2 (Zed's sub-agent context guard): once a request this
      * backend's turn SENT used $percent of the context window or more, the
      * model is told once to wrap up or hand off; a request at
@@ -1904,7 +1938,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
 
         try {
             // P-D1: a delegated run's mailbox, when TaskTool bound one.
-            $reply = $engine->runTurn($messages, $onToken, $onEvent, $onReasoning, $onHeartbeat, $transcript, $onStep, $stopRequested, inbox: $this->turnInbox);
+            $reply = $engine->runTurn($messages, $onToken, $onEvent, $onReasoning, $onHeartbeat, $transcript, $onStep, $stopRequested, inbox: $this->turnInbox, stepBudgetReminder: true);
         } catch (\Throwable $failure) {
             throw new TurnInterrupted($transcript, $failure);
         }
@@ -1940,7 +1974,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * @param list<TypedMessage> $transcript
      * @param ?\Closure(): bool  $stopRequested
      */
-    private function runTurn(array $messages, ?callable $onToken, ?callable $onEvent, ?callable $onReasoning, ?callable $onHeartbeat, array &$transcript, ?callable $onStep = null, ?\Closure $stopRequested = null, ?TurnInbox $inbox = null): Message
+    private function runTurn(array $messages, ?callable $onToken, ?callable $onEvent, ?callable $onReasoning, ?callable $onHeartbeat, array &$transcript, ?callable $onStep = null, ?\Closure $stopRequested = null, ?TurnInbox $inbox = null, bool $stepBudgetReminder = false): Message
     {
         $transcript = $messages;
 
@@ -2963,6 +2997,13 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     $wrapUpNudged = true;
                     $app = $app->withMessages([...$app->messages, new UserMessage(sprintf(self::WRAP_UP_NUDGE, $sentPercent, $stopAt))]);
                 }
+            }
+
+            // A delegated run is shown its step budget near the end, at the
+            // tail like the wrap-up row so the cached prefix holds.
+            $stepBudgetRow = $stepBudgetReminder ? self::stepBudgetNudge($this->maxSteps - ($step + 1), $this->maxSteps) : null;
+            if ($stepBudgetRow !== null) {
+                $app = $app->withMessages([...$app->messages, new UserMessage($stepBudgetRow)]);
             }
             // @endregion after-step
         }

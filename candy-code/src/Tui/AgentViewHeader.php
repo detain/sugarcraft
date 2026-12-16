@@ -234,6 +234,7 @@ final class AgentViewHeader
             SubAgentActivity::OUTCOME_CANCELLED => Lang::t('tui.agent.outcome.cancelled'),
             SubAgentActivity::OUTCOME_EMPTY => Lang::t('tui.agent.outcome.empty'),
             SubAgentActivity::OUTCOME_BACKGROUNDED => Lang::t('tui.agent.outcome.in_background'),
+            SubAgentActivity::OUTCOME_STEP_CAP => Lang::t('tui.agent.outcome.step_cap'),
             default => Lang::t('tui.agent.outcome.failed'),
         };
     }

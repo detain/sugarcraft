@@ -49,9 +49,10 @@ final class AgentStatusBar
      * A token NAME rather than a Color, because a Theme is resolved per frame
      * (the palette can move mid-session when OSC 11 answers) and a const
      * cannot hold one. `completed` and `stopped` share `shellMuted` — the two
-     * hand-picked greys this replaced (#7d6e98 twice) were already identical.
+     * hand-picked greys this replaced (#7d6e98 twice) were already identical;
+     * `step_cap` warns, because a capped run reported but did not finish.
      *
-     * @var array<'working'|'waiting'|'streaming'|'failed'|'completed'|'stopped', string>
+     * @var array<'working'|'waiting'|'streaming'|'failed'|'completed'|'stopped'|'step_cap', string>
      */
     private const STATUS_TOKEN = [
         'working'   => 'shellSuccess',
@@ -60,6 +61,7 @@ final class AgentStatusBar
         'failed'    => 'shellError',
         'completed' => 'shellMuted',
         'stopped'   => 'shellMuted',
+        'step_cap'  => 'shellWarning',
     ];
 
     /**
@@ -180,6 +182,7 @@ final class AgentStatusBar
             'failed' => Lang::t('tui.agent.status.failed'),
             'completed' => Lang::t('tui.agent.status.completed'),
             'stopped' => Lang::t('tui.agent.status.stopped'),
+            'step_cap' => Lang::t('tui.agent.status.step_cap'),
             default => $status,
         };
     }

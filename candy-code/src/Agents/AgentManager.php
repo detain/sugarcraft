@@ -563,6 +563,7 @@ final class AgentManager
         } elseif ($activity->outcome === SubAgentActivity::OUTCOME_BACKGROUNDED) {
             $row->error = 'moved to the background';
         }
+        $row->stepCapped = $activity->outcome === SubAgentActivity::OUTCOME_STEP_CAP;
         $row->completedAt = new \DateTimeImmutable();
 
         return $activity;

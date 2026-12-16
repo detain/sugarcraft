@@ -77,6 +77,7 @@ final class AgentActivityLineTest extends TestCase
         yield 'failed' => [SubAgentActivity::OUTCOME_FAILED, 'sub-agent "explore" failed: step cap 50 reached', '  └ ✗ failed: step cap 50 reached · 2 tools · 0:31 · 500 tok · resumable'];
         yield 'cancelled' => [SubAgentActivity::OUTCOME_CANCELLED, null, '  └ ⏹ cancelled · 2 tools · 0:31 · 500 tok · resumable'];
         yield 'no report' => [SubAgentActivity::OUTCOME_EMPTY, null, '  └ ⏸ stopped without a report · 2 tools · 0:31 · 500 tok · resumable'];
+        yield 'step cap' => [SubAgentActivity::OUTCOME_STEP_CAP, null, '  └ ↻ stopped at its step cap · 2 tools · 0:31 · 500 tok · resumable'];
     }
 
     #[DataProvider('outcomes')]

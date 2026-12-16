@@ -95,7 +95,11 @@ a fresh step budget. A run that failed part-way returns the tail of its output
 caller's, so the spend cap and `/budget` see it.
 
 **Limits.** A run stops after `subagentMaxTurns` steps (200) unless its preset
-sets `maxTurns`; it then writes a no-tools summary and keeps its resume id.
+sets `maxTurns`. Three steps before the cap, and again before its last step,
+the run is told how many steps remain and to finish with its report. At the
+cap it writes a no-tools summary, keeps its resume id, and is recorded as
+stopped at its step cap (`step_cap`) rather than done, which the Agents pane
+shows.
 Its own context window is watched too: at 80% the model is told to wrap up,
 at 90% the run is stopped and its partial output and resume id come back (see
 [`CONTEXT.md`](CONTEXT.md#sub-agents-watch-their-own-window)).

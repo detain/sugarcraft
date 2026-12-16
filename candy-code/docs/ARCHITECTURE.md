@@ -429,8 +429,10 @@ a version 1 frame and decodes with the version 2 fields at their defaults.
   frame. Older text goes first, then older tool events.
 - `stats` holds `step`, `maxSteps`, `tools`, `tokensIn`, `tokensOut`,
   `costUsd` and `startedAt`.
-- `finished` carries the real `outcome` (`complete`, `failed`, `cancelled` or
-  `empty`), its `error` and the `resumeId` a later `Task` call resumes it by.
+- `finished` carries the real `outcome` (`complete`, `failed`, `cancelled`,
+  `empty`, `backgrounded`, or `step_cap` for a run its step cap stopped after
+  it summarized where it stopped), its `error` and the `resumeId` a later
+  `Task` call resumes it by.
   `AgentManager::projectRemoteSubAgent()` settles a failed run FAILED and a
   cancelled one STOPPED, where every run used to settle COMPLETE.
 - The version 1 fields stay: `tail` and the running totals still feed the
@@ -540,7 +542,7 @@ only the rows the step added. The budget is `Context\ContextBudget`: the smaller
 of 80% of the window and the window less `maxOutputTokens` less a reserve for
 tool output (64k, capped at a fifth of the window), and the automatic
 compaction tier's absolute cap (`CompactorConfig::$backgroundCompactionTokens`,
-150,000 by default — the `compaction.autoTokens` setting). Every step is measured, with or without an observer;
+200,000 by default — the `compaction.autoTokens` setting). Every step is measured, with or without an observer;
 the figure and its verdict ride the step's `Events\StepStarted` to `runTurn()`'s
 `$onStep` observer (`completeTranscript()` takes one too, so a `Task` sub-agent
 is measured — and relieved — the same way).

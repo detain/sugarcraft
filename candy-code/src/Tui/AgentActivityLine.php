@@ -140,7 +140,7 @@ final class AgentActivityLine
 
     /**
      * The run's state glyph and its colour: the spinner frame while it runs,
-     * then ✓ / ⏹ / ⏸ / ✗ by outcome. Public so the live agents strip
+     * then ✓ / ⏹ / ⏸ / ↻ / ✗ by outcome. Public so the live agents strip
      * ({@see AgentStrip}) paints a run the way its transcript line does.
      *
      * @return array{0: string, 1: Color}
@@ -158,6 +158,7 @@ final class AgentActivityLine
             SubAgentActivity::OUTCOME_CANCELLED => ['⏹', $theme->shellWarning],
             SubAgentActivity::OUTCOME_EMPTY => ['⏸', $theme->shellWarning],
             SubAgentActivity::OUTCOME_BACKGROUNDED => ['⧗', $theme->assistantLabel],
+            SubAgentActivity::OUTCOME_STEP_CAP => ['↻', $theme->shellWarning],
             default => ['✗', $theme->shellError],
         };
     }
@@ -187,6 +188,7 @@ final class AgentActivityLine
                 SubAgentActivity::OUTCOME_CANCELLED => Lang::t('tui.agent.outcome.cancelled'),
                 SubAgentActivity::OUTCOME_EMPTY => Lang::t('tui.agent.outcome.empty'),
                 SubAgentActivity::OUTCOME_BACKGROUNDED => Lang::t('tui.agent.outcome.moved_to_background'),
+                SubAgentActivity::OUTCOME_STEP_CAP => Lang::t('tui.agent.outcome.step_cap'),
                 default => ($error = self::reason($state)) === ''
                     ? Lang::t('tui.agent.outcome.failed')
                     : Lang::t('tui.agent.outcome.failed_because', ['reason' => $error]),

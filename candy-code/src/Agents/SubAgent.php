@@ -54,6 +54,13 @@ final class SubAgent
     /** Error message if the task failed. */
     public ?string $error = null;
     /**
+     * The run ended at its step cap: it reported where it stopped and is
+     * resumable, but it did not finish ({@see \SugarCraft\Code\Events\SubAgentActivity::OUTCOME_STEP_CAP}).
+     * Beside a COMPLETE {@see $status} rather than a status of its own,
+     * because a capped run still carries its report as every complete one does.
+     */
+    public bool $stepCapped = false;
+    /**
      * Lines of output produced so far when that is known to exceed what
      * {@see $output} still holds — a delegated run's trail is clipped to a
      * tail before it crosses the wire, so its mirror row is told the real

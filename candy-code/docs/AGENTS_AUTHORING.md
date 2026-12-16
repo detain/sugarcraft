@@ -248,7 +248,7 @@ reaches a live path:
 |---|---|
 | `name`, `description`, `initialPrompt` | Live: the roster entry and the sub-agent's prompt. |
 | `tools`, `disallowedTools` | Live: see [How a grant is enforced](#how-a-grant-is-enforced). |
-| `skills`, `mcpServers`, `maxTurns` | Live on the delegated run. With no `maxTurns` a run stops at 200 steps; the `subagentMaxTurns` setting moves that default for `Task` delegations and workflow-stage agents alike. |
+| `skills`, `mcpServers`, `maxTurns` | Live on the delegated run. With no `maxTurns` a run stops at 200 steps; the `subagentMaxTurns` setting moves that default for `Task` delegations and workflow-stage agents alike. Three steps before the cap and again before the last step, the run is told how many steps remain. |
 | `model` | Live: see [Which model a delegation runs on](#which-model-a-delegation-runs-on). |
 | `effort` | Live: sent with every request of the run as its reasoning effort (`sglang` only; ignored with a note elsewhere). |
 | `permissionMode` | Live, narrow-only: when stricter than the session's mode, a second gate judges every call ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)). |

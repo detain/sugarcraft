@@ -103,6 +103,56 @@ final class SubAgentWrapUpNudgeTest extends TestCase
     }
 
     /**
+     * Report G: a delegated run is told its step budget near the cap — once
+     * at {@see EngineBackend::STEP_BUDGET_WARN_STEPS} steps left, again before
+     * its final step — never before, and a session turn never is.
+     */
+    public function testADelegatedRunIsShownItsStepBudgetNearTheCap(): void
+    {
+        $provider = self::provider(static fn (): ?string => null, window: 400_000);
+        $this->engine($provider)->withWrapUpAt(0)->withMaxSteps(6)->completeTranscript([new UserMessage('map everything')]);
+
+        $rows = array_map(static fn (CompleteRequest $r): array => self::budgetRows($r->messages), $provider->requests);
+        $this->assertSame([], $rows[2], 'nothing while the budget is far off');
+        $this->assertSame([sprintf(EngineBackend::STEP_BUDGET_NUDGE, 3, 6)], $rows[3], 'three steps left: told once');
+        $this->assertSame([], array_values(array_diff($rows[4], $rows[3])), 'and not repeated on the next step');
+        $this->assertSame(sprintf(EngineBackend::STEP_BUDGET_FINAL_NUDGE, 6), $rows[5][array_key_last($rows[5])], 'the final step is named as final');
+        $this->assertCount(2, $rows[5]);
+
+        $session = self::provider(static fn (): ?string => null, window: 400_000, maxSteps: 12);
+        $this->engine($session)->withMaxSteps(6)->complete([Message::user('map everything')]);
+        foreach ($session->requests as $request) {
+            $this->assertSame([], self::budgetRows($request->messages), 'a session turn is never told a sub-agent\'s budget');
+        }
+    }
+
+    public function testTheStepBudgetRowsAreDueOnlyAtTheirTwoPoints(): void
+    {
+        $this->assertNull(EngineBackend::stepBudgetNudge(4, 50));
+        $this->assertSame(sprintf(EngineBackend::STEP_BUDGET_NUDGE, 3, 50), EngineBackend::stepBudgetNudge(3, 50));
+        $this->assertNull(EngineBackend::stepBudgetNudge(2, 50));
+        $this->assertSame(sprintf(EngineBackend::STEP_BUDGET_FINAL_NUDGE, 50), EngineBackend::stepBudgetNudge(1, 50));
+        $this->assertNull(EngineBackend::stepBudgetNudge(0, 50), 'no step is left to read it');
+        $this->assertNull(EngineBackend::stepBudgetNudge(3, 3), 'a cap of three has no warning step, only the final one');
+    }
+
+    /**
+     * @param list<mixed> $messages
+     * @return list<string>
+     */
+    private static function budgetRows(array $messages): array
+    {
+        $rows = [];
+        foreach ($messages as $message) {
+            if ($message instanceof UserMessage && str_starts_with($message->content(), 'Step budget: ')) {
+                $rows[] = $message->content();
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
      * A model that keeps calling `Skill` (each result ~1,500 tokens; a tool
      * the prune protects, so relief cannot shrink the run) until $answer
      * gives it something to say, or its $maxSteps-th request.

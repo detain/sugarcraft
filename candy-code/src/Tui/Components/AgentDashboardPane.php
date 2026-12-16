@@ -616,7 +616,7 @@ final class AgentDashboardPane
         return AgentOutputState::fromDisplayState(
             AgentDisplayState::new(
                 name: self::safe($run->agent->name),
-                status: self::runStatus($run->status),
+                status: $run->stepCapped ? 'step_cap' : self::runStatus($run->status),
                 operation: self::safe($run->task),
                 elapsedSeconds: $run->elapsedSeconds(),
                 tokensUsed: $run->tokensUsed,

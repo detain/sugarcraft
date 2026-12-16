@@ -128,6 +128,9 @@ final class AgentStatusBarTest extends TestCase
         // Stopped shares `completed`'s token, as the two literals it replaced
         // were both the same grey.
         $this->assertSame($t->shellMuted->toHex(), AgentStatusBar::statusColor('stopped', $t)->toHex());
+        // Report G: a run its step cap stopped is told apart from a finished one.
+        $this->assertSame($t->shellWarning->toHex(), AgentStatusBar::statusColor('step_cap', $t)->toHex());
+        $this->assertSame('step cap', AgentStatusBar::statusLabel('step_cap'));
     }
 
     /**
