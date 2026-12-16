@@ -589,6 +589,51 @@ final class Style implements \JsonSerializable
     }
 
     /**
+     * Fold one SGR parameter run onto a base pen — THE fleet decoder seam.
+     *
+     * Additive total-function door over {@see self::fromSgr()}: same
+     * vocabulary, same throws, and the identical Style `fromSgr($params,
+     * $base)` builds wherever that returns one. The difference is the
+     * return contract — this never answers null. fromSgr()'s null is
+     * ambiguous between "nothing was set" (ignored codes, a fail-stopped
+     * truncated colour) and "everything was reset"; the door reads them
+     * apart: a run carrying a reset term folds to the default pen, any
+     * other no-op fold leaves the base standing untouched, and a null
+     * base simply means "no pen in effect" (the clean-slate reading).
+     *
+     * This is the single public boundary the fleet's decoder forks
+     * (sugar-toast, sugar-overlay, sugar-datepicker) are meant to route
+     * through instead of re-implementing the parser; migrating the three
+     * forks is a follow-up, not this door.
+     *
+     * @param Style|null $base   Pen in effect before this sequence (null = default)
+     * @param string     $params Semicolon-separated SGR parameter numbers
+     *                           (colon sub-parameters interpreted per
+     *                           {@see self::expandSgrParameters()})
+     *
+     * @throws \InvalidArgumentException if $params is not a parameter run
+     *         (the exact refusal fromSgr() throws for the same bytes).
+     */
+    public static function applyingSgr(?Style $base, string $params): Style
+    {
+        $folded = self::fromSgr($params, $base);
+        if ($folded !== null) {
+            return $folded;
+        }
+
+        // The no-set reading needs the reset disambiguated from the
+        // untouched reading, and only the rare null return pays the
+        // second expansion pass to look for the 0 term.
+        foreach (self::expandSgrParameters($params) as $code) {
+            if ($code === 0) {
+                return self::new();
+            }
+        }
+
+        return $base ?? self::new();
+    }
+
+    /**
      * Expand one SGR parameter run into a flat list of numeric codes.
      *
      * Colon sub-parameter spellings are INTERPRETED, never squashed: the
