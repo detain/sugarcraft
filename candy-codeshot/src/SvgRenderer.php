@@ -552,7 +552,15 @@ final class SvgRenderer
         // not numericised: this is the contract sugar-core's
         // Sanitize::untrusted() specifies, and a numeric reference would be
         // a character XML still cannot encode.
-        $s = preg_replace('/[\x7f]|\xC2[\x80-\x9F]/', '', $s) ?? '';
+        // Both sweeps are bounded classes that cannot null today — the
+        // honest analysis stands. But null is loud, never empty: an engine
+        // failure must not silently drop the whole text leg (register
+        // candy-codeshot-022; no test can fire this arm, so none is minted).
+        $swept = preg_replace('/[\x7f]|\xC2[\x80-\x9F]/', '', $s);
+        if ($swept === null) {
+            throw new \RuntimeException('xml escape sweep failed');
+        }
+        $s = $swept;
 
         // htmlspecialchars() silently returns '' for non-empty invalid UTF-8
         // — the whole string misrepresented as empty. Convert
@@ -569,7 +577,11 @@ final class SvgRenderer
         // well-formed (killed one-shot renders). Tab, LF and CR stay
         // legal and pass through untouched. Policy: drop (no valid XML
         // encoding exists for these).
-        $s = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{80}-\x{9F}\x{FDD0}-\x{FDEF}\x{FFFE}\x{FFFF}]/u', '', $s) ?? '';
+        $swept = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{80}-\x{9F}\x{FDD0}-\x{FDEF}\x{FFFE}\x{FFFF}]/u', '', $s);
+        if ($swept === null) {
+            throw new \RuntimeException('xml escape sweep failed');
+        }
+        $s = $swept;
 
         return htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
     }
