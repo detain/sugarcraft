@@ -671,7 +671,7 @@ $decoder-&gt;close();</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-video-render-graphicsrenderer"><code>GraphicsRenderer</code> <small>final class</small></h4>
-<p>Graphics renderer — emits Sixel / Kitty / iTerm2 protocol output.</p>
+<p>Graphics renderer — emits Sixel / Kitty / iTerm2 protocol output. The Sixel delegate is sugar-image&#039;s SixelRenderer constructed at the protocol&#039;s maximum palette — 256 colors, the cap that renderer enforces on every budget it accepts.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

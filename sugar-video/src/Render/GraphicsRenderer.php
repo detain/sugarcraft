@@ -14,7 +14,10 @@ use SugarCraft\Image\Renderer\SixelRenderer;
 use SugarCraft\Video\Decode\RgbFrame;
 
 /**
- * Graphics renderer — emits Sixel / Kitty / iTerm2 protocol output.
+ * Graphics renderer — emits Sixel / Kitty / iTerm2 protocol output. The Sixel
+ * delegate is sugar-image's SixelRenderer constructed at the protocol's
+ * maximum palette — 256 colors, the cap that renderer enforces on every
+ * budget it accepts.
  *
  * The frame arriving here is already at the terminal's FULL pixel resolution
  * (cells × cell-pixel-size — see {@see \SugarCraft\Video\Decode\FfmpegDecoder}),
