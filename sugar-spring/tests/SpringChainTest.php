@@ -268,6 +268,31 @@ final class SpringChainTest extends TestCase
     }
 
     /**
+     * SP-06 (carrier-convention alignment): withStage() is a with*() and must
+     * return a NEW instance through the private parsed door — the appended
+     * tuple is already the parsed shape (the signature enforces Spring/float
+     * under strict_types), so re-entering the validating constructor would
+     * re-sweep bytes the call itself just produced. Source-level pin, the
+     * same shape as the tick() door test above: a future "simplify" back to
+     * `new self(...)` inside withStage() reddens here even though every
+     * behavioural test stays green.
+     */
+    public function testWithStageRoutesThroughTheParsedDoor(): void
+    {
+        $withStage = new \ReflectionMethod(SpringChain::class, 'withStage');
+        $lines = array_slice(
+            file($withStage->getFileName()),
+            $withStage->getStartLine() - 1,
+            $withStage->getEndLine() - $withStage->getStartLine() + 1,
+        );
+        $body = implode('', $lines);
+
+        $this->assertStringNotContainsString('new self(', $body);
+        $this->assertStringNotContainsString('new SpringChain(', $body);
+        $this->assertStringContainsString('self::fromParsed(', $body);
+    }
+
+    /**
      * Copy-on-write parity: a single tick must advance ONLY the active stage
      * and leave every later stage at its initial position. This is what the
      * clone-once refactor (replace one index instead of rebuilding the array)

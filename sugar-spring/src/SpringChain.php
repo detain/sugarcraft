@@ -107,6 +107,14 @@ final class SpringChain
      *
      * @return self A NEW chain holding the extended stage list.
      *
+     * with*-contract: returns a NEW instance through the private parsed door
+     * ({@see self::fromParsed()}) and leaves the receiver untouched. The
+     * appended tuple is already the parsed shape — `Spring` and `float` are
+     * enforced by the signature under strict_types — so routing the new list
+     * through the validating constructor would re-sweep bytes this call just
+     * produced. Pinned at source level by
+     * SpringChainTest::testWithStageRoutesThroughTheParsedDoor.
+     *
      * ⚠ Building-time only: the returned chain restarts at stage 0 (the new
      * instance carries no activeIndex). Appending a stage to an ALREADY-TICKED
      * chain rewinds the run — build the full stage list before the first
@@ -117,7 +125,7 @@ final class SpringChain
     {
         $stages = $this->stages;
         $stages[] = [$spring, $position, $velocity, $target];
-        return new self($stages);
+        return self::fromParsed($stages, 0);
     }
 
     /**
@@ -156,10 +164,12 @@ final class SpringChain
 
     /**
      * Rebuild from an ALREADY-PARSED stage list, skipping the constructor's
-     * per-frame re-validation: every list that reaches here was born either
-     * at the construction door or inside tick() itself, which only ever
-     * writes floats back into slots the door already checked. The hot path
-     * pays a list copy, not an arity/instanceof/coercion sweep per stage.
+     * per-frame re-validation: every list that reaches here was born at the
+     * construction door, in {@see withStage()} (whose tuple is parsed by its
+     * own signature), or inside tick() itself, which only ever writes floats
+     * back into slots the door already checked. This is the class's single
+     * private carrier door for derived instances. The hot path pays a list
+     * copy, not an arity/instanceof/coercion sweep per stage.
      *
      * @param list<array{0: Spring, 1: float, 2: float, 3: float}> $stages
      */

@@ -443,7 +443,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <tr><td><code>withPosition(Point $position): self</code></td><td>New projectile at $position, same velocity/acceleration/frame time.</td></tr>
 <tr><td><code>withVelocity(Vector $velocity): self</code></td><td>New projectile with $velocity, same position/acceleration/frame time.</td></tr>
 <tr><td><code>withAcceleration(Vector $acceleration): self</code></td><td>New projectile with $acceleration, same position/velocity/frame time.</td></tr>
-<tr><td><code>withDeltaTime(float $deltaTime): self</code></td><td>New projectile stepping at $deltaTime, same state. 0.0 is a LEGAL value here (the accepted-freeze idiom, finding 049) and must not be swallowed by a naive null-coalescing rebuild — pinned.</td></tr>
+<tr><td><code>withDeltaTime(float $deltaTime): self</code></td><td>New projectile stepping at $deltaTime, same state. 0.0 is a LEGAL value here (the accepted-freeze idiom, finding 049) and must not be swallowed by a naive null-coalescing mutate() — pinned.</td></tr>
 <tr><td><code>position(): Point</code></td><td></td></tr>
 <tr><td><code>velocity(): Vector</code></td><td></td></tr>
 <tr><td><code>acceleration(): Vector</code></td><td></td></tr>

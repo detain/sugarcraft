@@ -127,17 +127,19 @@ final class Projectile
     {
         $newPos = $this->position->add($this->velocity->scale($this->deltaTime));
         $newVel = $this->velocity->add($this->acceleration->scale($this->deltaTime));
-        return $this->rebuild(position: $newPos, velocity: $newVel);
+        return $this->mutate(position: $newPos, velocity: $newVel);
     }
 
     /**
-     * The single rebuild path (finding 005): every derived instance — the
+     * The single carrier door (finding 005): every derived instance — the
      * frame from update(), each fluent with*() below — is one constructor
      * call carrying the swapped fields and preserving the rest, so the
      * construction door's finite/negative-dt refusal guards the fluent
      * surface too. The constructor signature and semantics are unchanged.
+     * Named `mutate()` per the repo-wide with*-via-mutate() convention
+     * (candy-code S-X06 / MutateDriftGuardTest).
      */
-    private function rebuild(
+    private function mutate(
         ?Point $position = null,
         ?Vector $velocity = null,
         ?Vector $acceleration = null,
@@ -154,29 +156,29 @@ final class Projectile
     /** New projectile at $position, same velocity/acceleration/frame time. */
     public function withPosition(Point $position): self
     {
-        return $this->rebuild(position: $position);
+        return $this->mutate(position: $position);
     }
 
     /** New projectile with $velocity, same position/acceleration/frame time. */
     public function withVelocity(Vector $velocity): self
     {
-        return $this->rebuild(velocity: $velocity);
+        return $this->mutate(velocity: $velocity);
     }
 
     /** New projectile with $acceleration, same position/velocity/frame time. */
     public function withAcceleration(Vector $acceleration): self
     {
-        return $this->rebuild(acceleration: $acceleration);
+        return $this->mutate(acceleration: $acceleration);
     }
 
     /**
      * New projectile stepping at $deltaTime, same state. 0.0 is a LEGAL
      * value here (the accepted-freeze idiom, finding 049) and must not be
-     * swallowed by a naive null-coalescing rebuild — pinned.
+     * swallowed by a naive null-coalescing mutate() — pinned.
      */
     public function withDeltaTime(float $deltaTime): self
     {
-        return $this->rebuild(deltaTime: $deltaTime);
+        return $this->mutate(deltaTime: $deltaTime);
     }
 
     public function position(): Point      { return $this->position; }
