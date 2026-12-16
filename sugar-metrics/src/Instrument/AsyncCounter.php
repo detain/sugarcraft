@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Metrics\Instrument;
 
+use SugarCraft\Metrics\Descriptor;
 use SugarCraft\Metrics\Registry;
 
 /**
@@ -45,6 +46,9 @@ final class AsyncCounter
         private readonly array $tags = [],
     ) {}
 
+    /** Auto-plumbing latch: the first emit decides, once (sugar-metrics-006). */
+    private bool $descriptorRegistered = false;
+
     /**
      * Sample the callback once and record the returned sum.
      *
@@ -56,11 +60,34 @@ final class AsyncCounter
      */
     public function observe(array $tags = []): void
     {
+        $this->plumbDescriptor();
         $this->registry->asyncCounter(
             $this->name,
             ($this->callback)(),
             $tags === [] ? $this->tags : array_merge($this->tags, $tags),
         );
+    }
+
+    /**
+     * sugar-metrics-006: the first emit of an instrument carrying a
+     * non-empty help registers a Descriptor for it, so the Prometheus
+     * textfile picks up the family's `# HELP` line without a hand-written
+     * register() call. A name outside the exposition grammar (dots are
+     * idiomatic on StatsD) cannot carry a Descriptor — its constructor
+     * checks the RAW name — so those instruments keep help as metadata.
+     * A register() that throws (a conflicting descriptor already owns the
+     * name) leaves the latch open, so every emit fails loudly until the
+     * conflict is resolved.
+     */
+    private function plumbDescriptor(): void
+    {
+        if ($this->descriptorRegistered) {
+            return;
+        }
+        if ($this->help !== '' && Descriptor::isValidName($this->name)) {
+            $this->registry->register(Descriptor::new($this->name, $this->help, 'asyncCounter'));
+        }
+        $this->descriptorRegistered = true;
     }
 
     public function name(): string

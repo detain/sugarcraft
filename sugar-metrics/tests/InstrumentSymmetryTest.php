@@ -111,10 +111,12 @@ final class InstrumentSymmetryTest extends TestCase
             }
         }
 
-        // The instrument route stays a pure replay: no describe()/Descriptor
-        // registration is implied by holding an instrument (help is metadata
-        // until the registry is asked to register it — the PARAMS park owns
-        // that requiredness decision).
+        // The instrument route stays a pure replay for empty-help
+        // instruments: sugar-metrics-006 auto-plumbs a Descriptor only when
+        // the instrument carries non-empty help AND its name can hold one
+        // (dots are refused by Descriptor's RAW-name check) — see
+        // HelpAutoPlumbingTest. The PARAMS park owns the requiredness
+        // decision for help itself.
         $hits->inc(1.0, ['route' => '/x']);
         $this->assertSame(2.0, $b->counterValue('hits', ['route' => '/x']));
     }

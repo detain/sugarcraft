@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Metrics\Instrument;
 
+use SugarCraft\Metrics\Descriptor;
 use SugarCraft\Metrics\Registry;
 use SugarCraft\Metrics\Util;
 
@@ -37,6 +38,9 @@ final class Counter
         private readonly array $tags = [],
     ) {}
 
+    /** Auto-plumbing latch: the first emit decides, once (sugar-metrics-006). */
+    private bool $descriptorRegistered = false;
+
     /**
      * Add `$by` to the counter. The verb-level monotonic guard
      * (Registry::counter) refuses negative amounts at the door; the
@@ -49,12 +53,35 @@ final class Counter
      */
     public function inc(float $by = 1.0, array $tags = []): void
     {
+        $this->plumbDescriptor();
         // sugar-metrics-013: the async polarity — no per-call tags means
         // the static set rides verbatim, no merge paid per emit. The merge
         // itself is key-preserving (sugar-metrics-003): array_merge here
         // would renumber numeric static keys ahead of the Registry door.
         $merged = $tags === [] ? $this->tags : Util::mergeTagSets($this->tags, $tags);
         $this->registry->counter($this->name, $by, $merged);
+    }
+
+    /**
+     * sugar-metrics-006: the first emit of an instrument carrying a
+     * non-empty help registers a Descriptor for it, so the Prometheus
+     * textfile picks up the family's `# HELP` line without a hand-written
+     * register() call. A name outside the exposition grammar (dots are
+     * idiomatic on StatsD) cannot carry a Descriptor — its constructor
+     * checks the RAW name — so those instruments keep help as metadata.
+     * A register() that throws (a conflicting descriptor already owns the
+     * name) leaves the latch open, so every emit fails loudly until the
+     * conflict is resolved.
+     */
+    private function plumbDescriptor(): void
+    {
+        if ($this->descriptorRegistered) {
+            return;
+        }
+        if ($this->help !== '' && Descriptor::isValidName($this->name)) {
+            $this->registry->register(Descriptor::new($this->name, $this->help, 'counter'));
+        }
+        $this->descriptorRegistered = true;
     }
 
     public function name(): string

@@ -59,7 +59,7 @@ $connCounter->add(1);    // connection opened
 $connCounter->add(-1);   // connection closed
 ```
 
-Factory tags are *static instrument tags*: the `$tags` you pass to a factory ride on **every** `add()` / `observe()` from that instrument, and per-call tags merge on top (per-call wins on conflicts). `observe()` on the async instruments accepts an optional tag array for exactly that merge. The `$help` string is metadata carried by the instrument (`name()` / `help()`); the `# HELP` lines in the Prometheus textfile come from `Descriptor` registration below, not from factory calls.
+Factory tags are *static instrument tags*: the `$tags` you pass to a factory ride on **every** `add()` / `observe()` from that instrument, and per-call tags merge on top (per-call wins on conflicts). `observe()` on the async instruments accepts an optional tag array for exactly that merge. The `$help` string is metadata carried by the instrument (`name()` / `help()`), and it auto-plumbs (sugar-metrics-006): the first `inc()` / `set()` / `add()` / `observe()` from an instrument with non-empty help registers a `Descriptor` for that name, so the `# HELP` lines in the Prometheus textfile arrive without a hand-written `register()` call. The skip arms: empty help, and names outside the exposition grammar (`Descriptor`'s constructor checks the RAW name and refuses dots — see *Names on the wire* below), keep help as pure metadata.
 
 Async instruments accept a callback that reads the external value each time you sample it:
 
