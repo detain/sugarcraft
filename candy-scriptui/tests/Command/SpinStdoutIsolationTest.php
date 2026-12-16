@@ -169,16 +169,23 @@ final class SpinStdoutIsolationTest extends TestCase
         \stream_set_blocking($pipes[2], false);
 
         $stdout = $stderr = '';
+        $status = null;
         $end    = \microtime(true) + self::DEADLINE;
+        // Settled = both pipes at EOF AND the process reaped: the bin closes
+        // its stdio during shutdown before it exits, so sampling `running`
+        // once right after EOF loses that race intermittently.
         while (\microtime(true) < $end) {
             $stdout .= (string) \fread($pipes[1], 65536);
             $stderr .= (string) \fread($pipes[2], 65536);
             if (\feof($pipes[1]) && \feof($pipes[2])) {
-                break;
+                $status = \proc_get_status($proc);
+                if (!$status['running']) {
+                    break;
+                }
             }
             \usleep(10_000);
         }
-        if (!\feof($pipes[1]) || !\feof($pipes[2]) || \proc_get_status($proc)['running']) {
+        if ($status === null || $status['running']) {
             \proc_terminate($proc, 9);
             \fclose($pipes[1]);
             \fclose($pipes[2]);
@@ -187,7 +194,9 @@ final class SpinStdoutIsolationTest extends TestCase
         }
         \fclose($pipes[1]);
         \fclose($pipes[2]);
+        \proc_close($proc);
 
-        return [\proc_close($proc), $stdout, $stderr];
+        // The proc_get_status() that observed the exit carries its code.
+        return [$status['exitcode'], $stdout, $stderr];
     }
 }

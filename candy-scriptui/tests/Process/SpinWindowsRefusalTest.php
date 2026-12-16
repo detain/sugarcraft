@@ -81,15 +81,23 @@ final class SpinWindowsRefusalTest extends TestCase
         $stdout = $stderr = '';
         $end    = microtime(true) + self::BUDGET;
         $open   = 2;
-        while ($open > 0 && microtime(true) < $end) {
+        $status = null;
+        // Settled = both pipes at EOF AND the process reaped: stdio closes
+        // during shutdown before the exit, so one `running` sample taken
+        // right after EOF loses that race intermittently.
+        while (microtime(true) < $end) {
             $stdout .= (string) fread($pipes[1], 65536);
             $stderr .= (string) fread($pipes[2], 65536);
             $open = (feof($pipes[1]) ? 0 : 1) + (feof($pipes[2]) ? 0 : 1);
-            if ($open > 0) {
-                usleep(10_000);
+            if ($open === 0) {
+                $status = proc_get_status($proc);
+                if (!$status['running']) {
+                    break;
+                }
             }
+            usleep(10_000);
         }
-        if ($open > 0 || proc_get_status($proc)['running']) {
+        if ($status === null || $status['running']) {
             // Windows proc_terminate ignores the signal arg (TerminateProcess);
             // literal 9 keeps this path free of a hard ext-pcntl dependency.
             proc_terminate($proc, 9);
@@ -101,7 +109,9 @@ final class SpinWindowsRefusalTest extends TestCase
         }
         fclose($pipes[1]);
         fclose($pipes[2]);
-        $exitCode = proc_close($proc);
+        proc_close($proc);
+        // The proc_get_status() that observed the exit carries its code.
+        $exitCode = $status['exitcode'];
 
         self::assertSame(
             Command::FAILURE,

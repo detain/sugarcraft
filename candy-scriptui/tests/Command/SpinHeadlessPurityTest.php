@@ -131,16 +131,25 @@ final class SpinHeadlessPurityTest extends TestCase
         stream_set_blocking($pipes[1], false);
         stream_set_blocking($pipes[2], false);
         $stdout = $stderr = '';
+        $status = null;
         $end    = microtime(true) + self::DEADLINE;
+        // Settled = both pipes at EOF AND the process reaped. EOF alone is
+        // not exit: the bin closes its stdio during shutdown and setsid -w
+        // still has to reap and return, so a loop that stopped at EOF and
+        // then sampled `running` once lost that race intermittently (about
+        // 1 run in 20) and reported a 40s hang after under 2s.
         while (microtime(true) < $end) {
             $stdout .= (string) fread($pipes[1], 65536);
             $stderr .= (string) fread($pipes[2], 65536);
             if (feof($pipes[1]) && feof($pipes[2])) {
-                break;
+                $status = proc_get_status($proc);
+                if (!$status['running']) {
+                    break;
+                }
             }
             usleep(10_000);
         }
-        if (!feof($pipes[1]) || !feof($pipes[2]) || proc_get_status($proc)['running']) {
+        if ($status === null || $status['running']) {
             proc_terminate($proc, 9);
             fclose($pipes[1]);
             fclose($pipes[2]);
@@ -149,8 +158,11 @@ final class SpinHeadlessPurityTest extends TestCase
         }
         fclose($pipes[1]);
         fclose($pipes[2]);
+        proc_close($proc);
 
-        return [proc_close($proc), $stdout, $stderr];
+        // The first proc_get_status() that observes the exit is the one
+        // that carries its code; take it from there, not from proc_close().
+        return [$status['exitcode'], $stdout, $stderr];
     }
 
     /** @return ?string absolute path of util-linux setsid, or null */
