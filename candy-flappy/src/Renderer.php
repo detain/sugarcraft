@@ -202,6 +202,14 @@ final class Renderer
             // that carry only the boolean (direct constructions, old
             // fixtures) keep the generic splat — byte-identical to the
             // pre-variant copy.
+            // finding -064 (PERF-002, 2026-12-16): all three crash-hint
+            // tiers are eagerly Lang::t-translated every frame and pickHint
+            // consumes one. ACCEPTED with this dated note: measured 12 µs =
+            // 0.036% of the 33.33 ms frame budget. The lazy-closure
+            // alternative (pass callables, translate only the chosen tier)
+            // is DECLINED by default — tier plumbing costs more to read
+            // than 0.036% of a frame buys back. Reopen only if pickHint
+            // grows past the four strings per site.
             $why = self::crashWhy($g, 'ui.why_ceiling', 'ui.why_ground', 'ui.why_pipe', 'ui.why_splat');
             $hintPlain = self::pickHint(
                 $g,
@@ -315,6 +323,9 @@ final class Renderer
             } elseif ($highScore > 0) {
                 $recordPlain = Lang::t('ui.best', ['best' => $highScore]) . '   ';
             }
+            // finding -064 (PERF-002, 2026-12-16): same eager three-tier
+            // Lang::t build as the color crash card above — accepted for
+            // the same measured reason (see the note at the color site).
             $why = self::crashWhy(
                 $g,
                 'ui.plain_why_ceiling',
