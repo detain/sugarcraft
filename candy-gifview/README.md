@@ -249,8 +249,10 @@ The key table is fixed in the player model; keys are not rebindable.
   consults `LC_ALL`, then `LC_MESSAGES`, then `LANG`. Where those variables
   never exist (native Windows cmd), pick the locale explicitly with
   `--lang=CODE` (any position before the `--` hatch; last one wins) or export `LANG=de.UTF-8`
-  (`set LANG=de.UTF-8`). The in-app playback chrome (the status line) is
-  currently English-only.
+  (`set LANG=de.UTF-8`). The in-app playback chrome (the status line)
+  follows the same resolution: `Player` formats it through the engine's
+  `player.*` Lang keys on the shared `T` registry, and those ship in all
+  16 `sugar-animation` locale files.
 - **Reduced motion is not auto-detected**: unlike `sugar-spring` and
   `sugar-toast`, this viewer does not read `REDUCE_MOTION` or
   `PREFERS_REDUCED_MOTION`. Motion-averse users must opt in with `--paused`
