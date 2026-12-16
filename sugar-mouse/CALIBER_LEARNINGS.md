@@ -32,9 +32,14 @@
   correctly.
 - A null zone at press time (click outside any zone) clears the state
   on release without emitting a click.
-- `setPressZone()` must be called by the caller immediately after
-  `track(Press)` when the scanner is available — `ZoneClickTracker`
-  cannot resolve the zone itself without a reference to the scanner.
+- The press zone arrives as `track()`'s second argument —
+  `track($press, $scanner->hit($x, $y))`. `setPressZone()` is a
+  @deprecated order-coupled vestige of the old two-call flow (SM-S13):
+  calling it before `track(Press)` is a silent no-op (pinned by tests,
+  not fixed into a throw), and the release call must still carry its own
+  fresh re-hit zone for the release-agreement gate either way. Do not
+  teach the two-call pattern as required — the tracker never resolves
+  the zone itself, the caller hands it in via `track()`.
 
 ### 2026-05-28 — Sentinel codepoints are PUA, not OSC 1337
 
