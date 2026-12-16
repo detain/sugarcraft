@@ -430,6 +430,43 @@ final class TableRendererTest extends TestCase
         $this->assertNotSame($twinA->frameKey(), $twinB->frameKey(), 'independently built tables never share a key');
     }
 
+    public function testForgedNullBytesCannotShiftFrameKeyBoundaries(): void
+    {
+        // fb09 NIT-1: keyed fields are caller strings and the ingress
+        // sanitizer strips NUL today — but the key fold must be
+        // injective on byte content ALONE, never leaning on that law.
+        // Each state below writes the SAME byte stream across an
+        // adjacent field boundary by moving the NUL from one side of
+        // the join to the other; a delimiter-only fold would hand the
+        // pair one key. Reflection bypasses the sanitizer only to
+        // stage the forgery. A shifted pair cannot paint observably
+        // different frames (NUL is invisible at the cell grid, which
+        // is exactly why the review graded the risk cosmetic), so the
+        // honesty of the key is the entire observable surface — and
+        // reverting frameKey() to a raw join turns both legs red.
+        $base = Table::new()
+            ->addColumn(Column::new('L', 8))
+            ->addRow(['aa']);
+        $base->frameKey(); // mint the lineage once so every fork shares it
+
+        foreach ([
+            ['cursorMarker', 'headerStyle'],
+            ['emptyText', 'separator'],
+        ] as [$first, $second]) {
+            $left  = clone $base;
+            $right = clone $base;
+            (new \ReflectionProperty(Table::class, $first))->setValue($left, 'x');
+            (new \ReflectionProperty(Table::class, $second))->setValue($left, \chr(0) . 'y');
+            (new \ReflectionProperty(Table::class, $first))->setValue($right, 'x' . \chr(0));
+            (new \ReflectionProperty(Table::class, $second))->setValue($right, 'y');
+            $this->assertNotSame(
+                $left->frameKey(),
+                $right->frameKey(),
+                \sprintf('%s/%s NUL boundary shift must not share one key', $first, $second)
+            );
+        }
+    }
+
     // ---- style attribution correctness (byte-vs-cluster + accumulation) --
 
     /** @return \SugarCraft\CellBuffer\Buffer */

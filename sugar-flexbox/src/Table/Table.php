@@ -1135,6 +1135,12 @@ final class Table
      * tables with equal counters but different column styles would, on
      * counters alone, idle-silence a restyle), and clones within one
      * lineage are separated by the version counters and raw fields above.
+     *
+     * Each field is emitted length-prefixed, so the fold is injective on
+     * byte content alone: a field boundary cannot be shifted by bytes
+     * inside a field, whatever ingress law the field's setter carries
+     * today (fb09 NIT-1 — sanitization keeps NUL out of the raw fields
+     * now, but the key must never lean on that to stay honest).
      */
     public function frameKey(): string
     {
@@ -1143,7 +1149,8 @@ final class Table
             $this->lineage = \bin2hex(\random_bytes(8));
         }
 
-        return \implode(chr(0), [
+        $key = '';
+        foreach ([
             $this->lineage,
             (string) $this->rowsVersion,
             (string) $this->layoutVersion,
@@ -1157,6 +1164,11 @@ final class Table
             $this->separator,
             $this->rulerFill,
             $this->rulerJointChar,
-        ]);
+        ] as $field) {
+            // Digits up to the first ':' can only be the length: the
+            // payload is consumed whole, never re-scanned for structure.
+            $key .= \strlen($field) . ':' . $field;
+        }
+        return $key;
     }
 }
