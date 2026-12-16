@@ -61,7 +61,7 @@ my-app/
 The exit tail then checks `stopSignal()`:
 
 - **Signal-stopped run** — exits `128+N`: 130 after SIGINT, 143 after `kill`.
-- **Cooperative quit** — keeps its `0`.
+- **Cooperative quit** — exits `0`.
 - **Ctrl+C is cooperative** — on a raw-mode tty the keypress reaches `update()` as a `KeyMsg` and the demo exits through `Cmd::quit()`, so 130 is the OS-delivered-signal path only (`kill -INT`, or a terminal whose raw-mode setup never landed).
 - **The tail presumes `ext-pcntl`** — without it `sugar-core` installs no POSIX handlers, so a signal takes its default disposition and kills the process mid-run: the tail never executes and `stopSignal()` never answers, leaving only the cooperative `0` reachable. On Windows, where pcntl never exists, the console Ctrl handler stops the program through that same cooperative path.
 
@@ -73,14 +73,14 @@ The autoloader resolves relative to the script's own file — the one `<package>
 
 Two assumptions, nothing else:
 
-- **Extensions.** PHP 8.3+ with `ext-intl` and `ext-mbstring` (both hard-required by `sugar-core`) and `ext-ffi` (required by `sugar-pty`, which arrives transitively via `sugar-core`). On Windows, `sugar-pty`'s FFI termios backend wants PHP 8.4+. The template declares no `ext-*` of its own; `composer` fails loudly with a platform error if one is missing — enable it with your distro's `php-intl` / `php-mbstring` / `php-ffi` packages (`pecl install ffi` where FFI isn't bundled).
-- **Terminal.** A TTY-capable terminal is assumed for interactive use. Color is auto-detected and, since the demo emits no palette at all, it renders cleanly in monochrome — see the `openTty` note under "Running without a terminal" for piped-stream setups. That auto-detection is the limit of the terminal intelligence: the harness emits DEC private-mode escapes unconditionally, and box-drawing and cursor support are not probed, so under `TERM=dumb` expect raw control-sequence garbage rather than a graceful degrade — run the demo in a real terminal.
+- **Extensions.** PHP 8.3+ with `ext-intl` and `ext-mbstring` (both hard-required by `sugar-core`) and `ext-ffi` (required by `sugar-pty`, which arrives transitively via `sugar-core`). On Windows, `sugar-pty`'s FFI termios backend requires PHP 8.4+. The template declares no `ext-*` of its own; `composer` fails loudly with a platform error if one is missing — enable it with your distro's `php-intl` / `php-mbstring` / `php-ffi` packages (`pecl install ffi` where FFI isn't bundled).
+- **Terminal.** A TTY-capable terminal is assumed for interactive use. Color is auto-detected and, since the demo emits no palette at all, it renders cleanly in monochrome — see the `openTty` note under "Running without a terminal" for piped-stream setups. That auto-detection is the limit of the terminal adaptation: the harness emits DEC private-mode escapes unconditionally, and box-drawing and cursor support are not probed, so under `TERM=dumb` expect raw control-sequence garbage rather than a graceful degrade — run the demo in a real terminal.
 
 Packagist carries only `dev-master` today, so the quickstart passes `--stability=dev` — `create-project` refuses a dev-only package unless told to accept it. The equivalent command shape is `composer create-project sugarcraft/candy-starter:dev-master my-app`. Release tags (`candy-starter/v*`) do not exist yet, and the template itself ships no committed lock — the shipped `.gitignore` excludes it — so `dev-master` is the only channel and the flag stays required; once you have forked, reproducibility comes from the `composer.lock` you commit under Forking item 4.
 
 ## Anatomy of a SugarCraft Model
 
-A `Model` is **four** required methods — omit any one and PHP refuses to instantiate your class with a `contains 1 abstract method` fatal:
+A `Model` class must **implement four** required methods — omit any one and PHP refuses to instantiate your class with a `contains 1 abstract method` fatal:
 
 ```php
 use SugarCraft\Core\Model;
@@ -125,7 +125,7 @@ Keys are not the only traffic `update()` sees. The harness also dispatches `Wind
 - **A promise that resolves to a Msg.** `Cmd::promise($factory)` runs work off-loop; when its promise resolves **with a `Msg`**, the harness dispatches that Msg straight into your `update()` (resolving `null` dispatches nothing), and a rejection arrives as an `ExceptionMsg` — the failure channel named above.
 - **`Program::send()`.** Public on the harness, and not a test-only back door — the harness itself uses it, e.g. its resize poll injects `WindowSizeMsg` through `send()`. Anything holding the program handle can push a Msg onto the running loop; a `send()` issued before `run()` is buffered and drained when the loop starts.
 
-The demo takes none of these doors (no subscriptions, no promises, no external `send()` caller) — and before any door opens at all, the harness dispatches boot Msgs (`EnvMsg`, `ColorProfileMsg`, an initial `WindowSizeMsg`) that every `Model` must tolerate; "Beyond keys" shows the branching. Every real app wires at least one door, and they are how non-keyboard traffic reaches the Model. The first two together are what `examples/async-and-subscriptions.php` exists for: a tick subscription drives a scripted Model with no keystrokes, and both `Cmd::promise()` outcomes are painted — a resolve that lands as a dispatched Msg, a rejection that surfaces as `ExceptionMsg`. Run it like the app (`php examples/async-and-subscriptions.php`); it quits on `q`/`Esc`/`Ctrl+C` like the counter, and a piped run stops itself when its script finishes, so CI can execute it too.
+The demo opens none of these doors (no subscriptions, no promises, no external `send()` caller) — and before any door opens at all, the harness dispatches boot Msgs (`EnvMsg`, `ColorProfileMsg`, an initial `WindowSizeMsg`) that every `Model` must tolerate; "Beyond keys" shows the branching. Every real app wires at least one door, and they are how non-keyboard traffic reaches the Model. The first two together are what `examples/async-and-subscriptions.php` exists for: a tick subscription drives a scripted Model with no keystrokes, and both `Cmd::promise()` outcomes are painted — a resolve that lands as a dispatched Msg, a rejection that surfaces as `ExceptionMsg`. Run it like the app (`php examples/async-and-subscriptions.php`); it quits on `q`/`Esc`/`Ctrl+C` like the counter, and a piped run stops itself when its script finishes, so CI can execute it too.
 
 ### Trust boundary
 
@@ -153,7 +153,7 @@ One pattern the demo already models for you: its frame `Style` is built once int
 
 One trust note for the log-tail row: multi-line external text is exactly where CR-overwrite and bidi spoofing apply — pipe log contents (or any other foreign stream) through `Sanitize::untrustedForDisplay()` before it reaches a pane: the `untrusted()` sweep plus CR-to-LF conversion and invisible-format marking (sugar-core).
 
-Add the dep, import its classes, return them from `view()`. Most are renderers on the shared `Style`-based vocabulary — but not all of them are pure: `sugar-ssh-server` runs an authenticated server around your Program, and `sugar-core`'s `Lang` registers its locale dir on first use and reads the locale files lazily per locale (memoized after the first lookup). Check each package's own README for setup and side effects instead of assuming the render-on-call shape. The demo itself covers the happy path only — one static frame, no color anywhere (the frame is rounded border glyphs, not a palette), and no loading or empty state — and the rows above are where you take it from there.
+Add the dep, import its classes, return them from `view()`. Most are renderers on the shared `Style`-based vocabulary — but a few of them are not render-only: `sugar-ssh-server` runs an authenticated server around your Program, and `sugar-core`'s `Lang` registers its locale dir on first use and reads the locale files lazily per locale (memoized after the first lookup). Check each package's own README for setup and side effects instead of assuming the render-on-call shape. The demo itself covers the happy path only — one static frame, no color anywhere (the frame is rounded border glyphs, not a palette), and no loading or empty state — and the rows above are where you take it from there.
 
 ## Forking checklist
 
@@ -188,7 +188,7 @@ The template's own files read no environment variables — configuration is in c
 - **framerate** — 60 fps.
 - **`hideCursor`** — `true` is the default; pass `hideCursor: false` to leave the cursor visible.
 - **mouse tracking / alt-screen** — reached only when you pass the options yourself.
-- **`exitOnStdinEof`** — raw mode gates on the input stream: run with piped stdin (`php bin/start < /dev/null`, cron, CI) and the program won't get raw mode; it quits cleanly at EOF (exit 0). Pass `new ProgramOptions(exitOnStdinEof: false)` to keep running. Note that `cmd | cat` redirects only the output, so stdin stays the tty.
+- **`exitOnStdinEof`** — raw mode is enabled only when the input stream is a terminal: run with piped stdin (`php bin/start < /dev/null`, cron, CI) and the program won't get raw mode; it quits cleanly at EOF (exit 0). Pass `new ProgramOptions(exitOnStdinEof: false)` to keep running. Note that `cmd | cat` redirects only the output, so stdin stays the tty.
 - **`openTty`** — pass `new ProgramOptions(openTty: true)` to grab `/dev/tty` for input on piped streams; it swaps the output to the tty as well, so frames stop reaching your pipe.
 
 For a scripted or cron run with no terminal, the reference is `php examples/headless.php </dev/null>`: it drives `Counter::update()` from a fixed key list, prints one line per key and then the final frame, and exits 0 when the list is spent.

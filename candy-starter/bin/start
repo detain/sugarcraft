@@ -70,7 +70,7 @@ $program->run();
 // tty the keypress is read as a KeyMsg and the demo quits cooperatively
 // (exit 0) — 130 is reserved for a SIGINT delivered by the OS, such as
 // `kill -INT` or a terminal whose raw-mode setup never landed. Discarding
-// the stop reason made every fork exit 0 after a kill.
+// the stop reason made every fork exit 0 even after a kill.
 // -----------------------------------------------------------------------
 $stoppedBySignal = $program->stopSignal();
 if ($stoppedBySignal !== null) {

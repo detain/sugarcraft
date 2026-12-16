@@ -7,9 +7,9 @@ declare(strict_types=1);
  *
  * The starter's own demo Model (App\Counter) deliberately takes neither:
  * `subscriptions()` returns null and it arms no promises. This script is
- * the copyable other half — a Model that OWNS a tick subscription and
- * uses `Cmd::promise()` both ways: a promise that RESOLVES with a Msg
- * (dispatched into `update()` like any other), and one that REJECTS
+ * the copyable other half — a Model that owns a tick subscription and
+ * uses `Cmd::promise()` both ways: a promise that resolves with a Msg
+ * (dispatched into `update()` like any other), and one that rejects
  * (surfacing as ExceptionMsg — the async failure channel). It is the
  * worked example behind the README's "Getting Msgs in" section and the
  * arms Counter's docblocks sketch but never run.

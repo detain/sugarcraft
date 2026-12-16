@@ -80,7 +80,7 @@ final class Greeter implements Model
     <p>The skeleton has three things a real app replaces: the Model in <code>src/</code>, the import in <code>bin/start</code>, and the tests that pin the Model's behavior. The Forking checklist below lists the exact edits.</p>
 
     <h3 style="margin-top: 40px;">Tasks and how-to</h3>
-    <h3 style="margin-top: 16px;">Replace the demo Model</h3>
+    <h4 style="margin-top: 16px;">Replace the demo Model</h4>
     <p>Write your own Model with the four methods, then point <code>bin/start</code> at it. The starter names the demo Model in two places in <code>bin/start</code>, the <code>use App\Counter;</code> import and the <code>new Program(new Counter())</code> call, so change both lines:</p>
     <pre class="code"><code class="language-php">// bin/start
 use App\Counter;             // before
@@ -89,7 +89,7 @@ use SugarCraft\Core\Program;
 
 $program = new Program(new Tracker());
 $program-&gt;run();</code></pre>
-    <h3 style="margin-top: 16px;">Add a translated string</h3>
+    <h4 style="margin-top: 16px;">Add a translated string</h4>
     <p>Frame text goes through <code>Lang::t()</code>. Add a key to <code>lang/en.php</code> and mirror it in every other locale file. The <code>LocaleParityTest</code> fails when the key sets drift apart. Call <code>T::setLocale(T::detect())</code> at boot, as <code>bin/start</code> already does, so the locale follows <code>LC_ALL</code>, then <code>LC_MESSAGES</code>, then <code>LANG</code>.</p>
     <pre class="code"><code class="language-php">// lang/en.php
 return [
@@ -98,13 +98,13 @@ return [
     // add a key such as 'frame.title' => 'counter' here, then mirror it
     // in lang/de.php, lang/fr.php and every other locale file
 ];</code></pre>
-    <h3 style="margin-top: 16px;">Turn on the panic handler</h3>
+    <h4 style="margin-top: 16px;">Turn on the panic handler</h4>
     <p>The starter ships an opt-in panic handler that catches uncaught exceptions and draws a styled backtrace. Require <code>sugarcraft/sugar-log</code>, then uncomment the two lines at the top of <code>bin/start</code>:</p>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-log</code></pre>
     <pre class="code"><code class="language-php">use SugarCraft\Log\Log;
 Log::installPanicHandler();</code></pre>
     <p>The backtrace prints absolute paths and the arguments of every frame. That is what you want while debugging. On a shared or recorded terminal it can leak data, so ship with the uncaught errors routed to a log file or syslog, and keep on-screen backtraces for debug builds.</p>
-    <h3 style="margin-top: 16px;">Run it under cron or CI</h3>
+    <h4 style="margin-top: 16px;">Run it under cron or CI</h4>
     <p>Raw mode needs an interactive input stream, so <code>bin/start</code> is not a batch job. With stdin on <code>/dev/null</code>, as in <code>php bin/start &lt; /dev/null</code>, the app does not enter raw mode. It quits cooperatively at end of input and exits 0. That is the default, <code>exitOnStdinEof: true</code>. A sugar-core older than 2026-11-13, or a program built with <code>exitOnStdinEof: false</code>, keeps running at end of input until an external <code>SIGTERM</code> stops it. Only a signal stop reaches the exit tail, which reports it as 128+N (143 for <code>SIGTERM</code>). For a scripted check, drive the Model with <code>examples/headless.php</code>, which exits 0 under <code>&lt; /dev/null</code>:</p>
     <pre class="code"><code class="language-shell">php examples/headless.php &lt; /dev/null      # exits 0 after printing the final frame
 php bin/start &lt; /dev/null                # exits 0 at end of input (sugar-core 2026-11-13 or later)</code></pre>
@@ -145,7 +145,7 @@ php bin/start &lt; /dev/null                # exits 0 at end of input (sugar-cor
 <tr><td><code>bracketedPaste</code></td><td>bool</td><td><code>false</code></td><td>Asks the terminal to bracket pasted text.</td></tr>
 <tr><td><code>inlineMode</code></td><td>bool</td><td><code>false</code></td><td>Renders only the program's own rows instead of taking over the viewport. Pairs with <code>useAltScreen: false</code>.</td></tr>
 <tr><td><code>openTty</code></td><td>bool</td><td><code>false</code></td><td>Reads input from <code>/dev/tty</code> and moves output there.</td></tr>
-<tr><td><code>exitOnStdinEof</code></td><td>bool</td><td><code>true</code></td><td>Quits at end of piped stdin. Set through <code>ProgramOptions::builder()</code>.</td></tr>
+<tr><td><code>exitOnStdinEof</code></td><td>bool</td><td><code>true</code></td><td>Quits at end of piped stdin. Set by passing options at construction — <code>new Program(new Counter(), new ProgramOptions(exitOnStdinEof: false))</code>. <code>ProgramOptions::builder()</code> also exists in sugar-core for chained construction.</td></tr>
 </tbody>
 </table>
 
@@ -214,9 +214,9 @@ vendor/bin/phpunit</code></pre>
 
     <h3 style="margin-top: 40px;">Architecture</h3>
     <p>The architecture has three layers. The <code>Program</code> harness in sugar-core owns the event loop, the render tick, signal installation, raw-mode setup and the alternate-screen lifecycle. The Model owns the state and decides what each message does. The Lang facade and the style builder are plain helpers the Model calls from <code>view()</code>.</p>
-    <h3 style="margin-top: 16px;">Trust boundary</h3>
+    <h4 style="margin-top: 16px;">Trust boundary</h4>
     <p><code>Program</code> writes whatever <code>view()</code> returns to the terminal unmediated. Render only text you control. Text from files, network responses or other users goes through a sugar-core sanitizer first. Use <code>Sanitize::untrusted()</code> to strip terminal-control payload, <code>Sanitize::untrustedForDisplay()</code> for multi-line text where carriage-return overwrite and bidi spoofing matter, and <code>Sanitize::untrustedForMarkedFrames()</code> when a frame carries mouse-zone or image markers. Raw SGR and OSC-8 payload is an injection surface under all three.</p>
-    <h3 style="margin-top: 16px;">Common next steps</h3>
+    <h4 style="margin-top: 16px;">Common next steps</h4>
     <p>The starter stops at one static frame. These sugar packages cover the next steps. Add the dependency, import the classes and return them from <code>view()</code>.</p>
 <table class="api-table">
 <thead>

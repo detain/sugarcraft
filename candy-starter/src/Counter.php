@@ -92,13 +92,8 @@ final class Counter implements Model
         }, null];
     }
 
-    // Returns a plain string here; the Model contract also allows a
-    // \SugarCraft\Core\View for per-frame extras (cursor, window
-    // title, colors — alt-screen itself is ProgramOptions):
-    // return new \SugarCraft\Core\View($frame, windowTitle: 'count ' . $this->n);
-    //
     // Trust boundary: Program writes the frame to the terminal
-    // UNMEDIATED, so anything interpolated here must be trusted. Text
+    // unmediated, so anything interpolated into it must be trusted. Text
     // from files, the network, or user input goes through a sugar-core
     // sanitizer first — use SugarCraft\Core\Util\Sanitize, then the
     // policy the destination calls for: Sanitize::untrusted() strips
@@ -115,18 +110,22 @@ final class Counter implements Model
     // under any of the three, not payload. This note is the detail;
     // the README's "Trust boundary" keeps the short form, and the
     // fleet-wide law is hubbed in docs/TRUST-BOUNDARY.md.
-    // Mirrors charmbracelet/bubbletea-app-template/Model.view — the
-    // current frame, rendered as a plain string here.
-    // The frame's strings go through Lang::t() — one key pair
-    // (frame.count / frame.hint) in lang/<code>.php, English being the
-    // fallback. Copy that shape for your own UI text: add keys to lang/en.php,
-    // mirror them in every other locale file (the LocaleParityTest guard
-    // fails on drift), and call T::setLocale(T::detect()) at boot, as
-    // bin/start does.
     public function view(): string
     {
         $body = Lang::t('frame.count', ['n' => $this->n]) . "\n" . Lang::t('frame.hint');
 
+        // The frame's strings go through Lang::t() — one key pair
+        // (frame.count / frame.hint) in lang/<code>.php, English being the
+        // fallback. Copy that shape for your own UI text: add keys to lang/en.php,
+        // mirror them in every other locale file (the LocaleParityTest guard
+        // fails on drift), and call T::setLocale(T::detect()) at boot, as
+        // bin/start does.
+        //
+        // Returns a plain string here; the Model contract also allows a
+        // \SugarCraft\Core\View for per-frame extras (cursor, window
+        // title, colors — alt-screen itself is ProgramOptions), e.g.
+        // `return new \SugarCraft\Core\View($frame, windowTitle: 'count ' . $this->n);`
+        // Mirrors charmbracelet/bubbletea-app-template/Model.view.
         return self::frameStyle()->render($body);
     }
 
@@ -155,10 +154,10 @@ final class Counter implements Model
     }
 
     /**
-     * Quit matrix: plain `q` under any modifier EXCEPT ctrl, Esc under any
+     * Quit matrix: plain `q` under any modifier except ctrl, Esc under any
      * modifier, or ctrl+c. Every design point here is WHY, and every one is
      * pinned cell-by-cell in CounterTest's quit matrix:
-     * - the q-arm tests the rune EXACTLY against 'q' and demands
+     * - the q-arm tests the rune exactly against 'q' and demands
      *   `ctrl === false`, so alt+q/shift+q still quit while ctrl+q (which
      *   the decoder surfaces escaped as Char 'q' with ctrl: true) never
      *   does — the modifier-exact gap on q is deliberate teaching surface;
