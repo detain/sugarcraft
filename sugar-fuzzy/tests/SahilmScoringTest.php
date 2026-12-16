@@ -104,4 +104,35 @@ final class SahilmScoringTest extends TestCase
         $this->assertNull($cs->match('F', 'foo'));
         $this->assertNotNull(SahilmMatcher::new()->match('F', 'foo'));
     }
+
+    #[Test]
+    public function testSahilmWeightsCannotProduceTheEmptyHitShape(): void
+    {
+        // finding sugar-fuzzy-009 (fz-S07) companion leg: the EMPTY-HIT shape
+        // (score > 0 with matchedIndices === []) named in the SahilmScoring
+        // class docblock CANNOT arise from these weights — SahilmMatcher adds
+        // to the score and appends the matched index in the SAME
+        // per-matched-char branch, and match() nulls a non-positive score.
+        // So exotic non-positive weights drop candidates to null instead of
+        // producing a hit that highlights nothing. Live-probe values.
+        $negative = new SahilmScoring(
+            matchScore: -5,
+            consecutiveBonus: -1,
+            separatorBonus: -1,
+            camelBonus: -1,
+            firstCharBonus: -1,
+            lowerCaseBonus: -1,
+        );
+
+        $this->assertNull((new SahilmMatcher(false, $negative))->match('f', 'foo'));
+        $this->assertNull((new SahilmMatcher(false, new SahilmScoring(0, 0, 0, 0, 0, 0)))->match('f', 'foo'));
+
+        $hit = (new SahilmMatcher())->match('f', 'foo');
+
+        $this->assertNotNull($hit);
+        $this->assertSame(17, $hit->score);
+        $this->assertSame([0], $hit->matchedIndices);
+        $this->assertFalse($hit->isEmpty(), 'every positive Sahilm score names at least one char');
+        $this->assertTrue($hit->isMatched());
+    }
 }

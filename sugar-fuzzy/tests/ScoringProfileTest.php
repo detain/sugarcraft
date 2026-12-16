@@ -6,10 +6,12 @@ namespace SugarCraft\Fuzzy\Tests;
 
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
+use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
 use SugarCraft\Fuzzy\ScoringProfile;
 use PHPUnit\Framework\TestCase;
 
 #[CoversClass(ScoringProfile::class)]
+#[CoversClass(SmithWatermanMatcher::class)]
 final class ScoringProfileTest extends TestCase
 {
     #[Test]
@@ -115,5 +117,40 @@ final class ScoringProfileTest extends TestCase
 
         // base untouched
         $this->assertEquals(ScoringProfile::canonical(), $base);
+    }
+
+    #[Test]
+    public function testEmptyHitShapeIsCharacterizedNotAccidental(): void
+    {
+        // finding sugar-fuzzy-009 (fz-S07): a POSITIVE gapOpen turns gap steps
+        // into score producers while the traceback emits matchedIndices only
+        // for genuine diagonal matches — the EMPTY-HIT shape the ScoringProfile
+        // class docblock now names (score > 0 with matchedIndices === [], so
+        // isMatched() is true while isEmpty() is true: a "hit" that highlights
+        // nothing). Every value below is a live-probe figure, never
+        // hand-computed. Mutation: a Phase-5 ctor guard rejecting the unsound
+        // combination, or a traceback change, reddens this pin — that is the
+        // recorded flip path.
+        $exotic = new ScoringProfile(
+            matchScore: 1,
+            mismatchPenalty: 0,
+            gapOpen: 5,
+            gapExtend: 1,
+            adjacentBonus: 0,
+        );
+        $m = new SmithWatermanMatcher($exotic);
+
+        $hit = $m->match('a', 'bc');
+
+        $this->assertNotNull($hit, 'the exotic profile scores the gap path positively');
+        $this->assertSame(6, $hit->score);
+        $this->assertSame([], $hit->matchedIndices);
+        $this->assertTrue($hit->isEmpty(), 'no character was genuinely matched');
+        $this->assertTrue($hit->isMatched(), 'yet the score is positive — the named unsound pair');
+        $this->assertSame(6, $m->score('a', 'bc'), 'score() sees the same positive gap path');
+
+        // The canonical presets provably never produce the shape: a pair
+        // sharing no folded char is screened to null (noMatchMeansZero).
+        $this->assertNull((new SmithWatermanMatcher())->match('a', 'bc'));
     }
 }

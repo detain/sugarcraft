@@ -15,6 +15,16 @@ namespace SugarCraft\Fuzzy;
  * Mirrors the bonus-constant shape of sahilm/fuzzy's scorer (first-char,
  * separator, camelCase and adjacent-match bonuses); the canonical VALUES are
  * this port's historical constants, which the characterization suites pin.
+ *
+ * Accepted weights: like {@see ScoringProfile}, the constructor takes any six
+ * integers unguarded (finding sugar-fuzzy-009). The EMPTY-HIT shape named
+ * there — `score > 0` with `matchedIndices === []`, `isMatched()` true while
+ * `isEmpty()` true — CANNOT arise from these weights: SahilmMatcher adds to
+ * the score and appends the matched index in the SAME per-matched-char
+ * branch, so every positive score names at least one char, and `match()`
+ * turns a non-positive score into null. Negative or zero weights therefore
+ * drop candidates to null (score 0) instead of producing a hit that
+ * highlights nothing — pinned by `SahilmScoringTest`.
  */
 final class SahilmScoring
 {

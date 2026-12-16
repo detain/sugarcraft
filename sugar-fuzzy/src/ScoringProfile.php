@@ -20,6 +20,27 @@ namespace SugarCraft\Fuzzy;
  * returns 0) and CharFold's intentional per-codepoint folds (U+0130, final
  * sigma), which replace the old whole-string fold that desynced match indices.
  *
+ * Accepted weights: the constructor takes any five integers, with no shape
+ * guard (finding sugar-fuzzy-009 — document-and-characterize is this step's
+ * default arm; a fail-fast ctor `InvalidArgumentException` on the unsound
+ * combination is the held Phase-5 alternative, and the empty-hit pin in
+ * `ScoringProfileTest` is what reddens if the owner later rules it). The
+ * matcher self-defends around most unsound shapes —
+ * `SmithWatermanMatcher::ceilingPruneIsSound()` skips the early-exit prune
+ * and `noMatchMeansZero()` skips the shared-char pre-screen whenever the
+ * step signs break their bounds — but ONE interaction is accepted rather
+ * than defended: a POSITIVE `gapOpen` turns gap steps into score producers,
+ * while the traceback emits `matchedIndices` only for genuine diagonal
+ * matches. The result is the EMPTY-HIT shape: `score > 0` with
+ * `matchedIndices === []`, i.e. {@see MatchResult::isMatched()} true while
+ * {@see MatchResult::isEmpty()} is true — a "hit" that highlights nothing.
+ * Measured: profile (matchScore 1, mismatchPenalty 0, gapOpen 5, gapExtend 1,
+ * adjacentBonus 0) on query `a` vs candidate `bc` returns score 6 with zero
+ * indices; the same pair under every shipped preset returns no result at
+ * all. Callers who build exotic weights must therefore gate highlighting on
+ * `matchedIndices !== []` (or `!isEmpty()`), never on `isMatched()` alone —
+ * or keep `gapOpen <= 0`, which canonical/strict/lenient all do.
+ *
  * This class is the scoring SSOT for the ecosystem: `SugarCraft\TreeList\ScoringProfile`
  * is now a `class_alias` to it, and the deprecated
  * `SugarCraft\Forms\Fuzzy\FuzzyMatcher` shim delegates to
