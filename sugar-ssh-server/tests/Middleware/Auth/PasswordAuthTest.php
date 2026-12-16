@@ -144,6 +144,36 @@ final class PasswordAuthTest extends TestCase
         $this->assertTrue($reached);
     }
 
+    public function testClosureCapturedSecretAuthenticatesWithAnEmptyDeliveredCredential(): void
+    {
+        // Pins the WORKING no-env shape from the class docblock (ssh-S24):
+        // the secret never enters the environment - it is captured in the
+        // $validate closure - and the wrapper exports SSH_PASSWORD='' purely
+        // to satisfy the presence door. The judgment lives in the closure.
+        [$err] = $this->stderr();
+        $secret = 'out-of-band-s3cret';
+        $_SERVER['SSH_PASSWORD'] = '';
+        putenv('SSH_PASSWORD');
+        $a = new PasswordAuth(
+            static fn(string $u, string $token): bool => $token === '' && $u === 'alice' && $secret !== '',
+            $err,
+        );
+        $reached = false;
+        $a->handle(Context::background(), $this->session('alice'), function () use (&$reached): void {
+            $reached = true;
+        });
+        $this->assertTrue($reached, 'a closure-captured secret must authenticate when only an empty credential was delivered');
+
+        // The same gate refuses a different user: the closure, not the
+        // presence door, is what judges.
+        $_SERVER['SSH_PASSWORD'] = '';
+        $wrong = false;
+        $a->handle(Context::background(), $this->session('mallory'), function () use (&$wrong): void {
+            $wrong = true;
+        });
+        $this->assertFalse($wrong);
+    }
+
     public function testClearsSshPasswordAfterRead(): void
     {
         [$err] = $this->stderr();

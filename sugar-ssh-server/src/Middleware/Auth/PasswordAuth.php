@@ -26,10 +26,31 @@ use SugarCraft\SshServer\StreamHelper;
  * and stops a child spawned afterwards from inheriting it. It is a partial
  * mitigation and says so: `putenv()` does not rewrite the kernel's copy of
  * this process's initial environment, so a ptrace or core dump taken during
- * the walk can still show the bytes. If that threat model matters to you,
- * do not put the secret in the environment at all - have the wrapper hand it
- * to the entry script over a pipe and inject it as a constructor argument.
- * (2026-11 audit)
+ * the walk can still show the bytes. (2026-11 audit)
+ *
+ * **The working no-env shape.** There is no secret-injecting constructor
+ * argument - `__construct()` takes only the validator and stderr - so the
+ * hardening that actually ships is to keep the secret OUT of the
+ * environment by capturing it in the `$validate` closure, and let the
+ * wrapper export `SSH_PASSWORD=''` purely to satisfy the presence door
+ * ("Presence is not emptiness" below): the gate then confirms only that a
+ * credential was delivered, and the judgment moves into the closure, which
+ * consults what it read out-of-band.
+ *
+ * ```php
+ * $secret = readSecretOverAPipe(); // out-of-band; never exported
+ * $auth   = new PasswordAuth(
+ *     static fn (string $user, string $token): bool
+ *         => $token === '' && $user === 'alice' && $secret !== '',
+ * );
+ * // wrapper: export SSH_PASSWORD='' before exec'ing the entry script
+ * ```
+ *
+ * The `$secret !== ''` arm stands in for the host's real check against
+ * what the closure captured; `tests/Middleware/Auth/PasswordAuthTest.php`
+ * pins this shape end to end. The `SSH_PASSWORD`/`AcceptEnv` warning in
+ * the admin guide (`docs/admin/sugar-ssh-server.md`) explains why an
+ * env-delivered password is peer-asserted rather than proven either way.
  *
  * **Wrapper-only.** The gate is meant to run behind a wrapper: the wrapper
  * that launches the entry script (the ForceCommand target or equivalent)
