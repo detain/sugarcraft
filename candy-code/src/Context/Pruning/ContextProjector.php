@@ -35,6 +35,10 @@ use SugarCraft\Code\Tools\ToolCall;
  *     content replaced by {@see PrunedOutputPlaceholder}, named from the call
  *     that asked for it — a distilled one (roadmap 3.B-3) by the model's own
  *     text under that name ({@see PrunedOutputPlaceholder::distilled()});
+ *  3b. with a trim ({@see withToolResultTrim()}), an old, large result the
+ *     ledger did not prune is soft-trimmed to a head, an elision marker and a
+ *     tail — or a one-line placeholder — by {@see ToolResultTrim}; its call id
+ *     stays, so it still pairs. A ledger prune outranks it;
  *  4. a call whose INPUT is pruned (roadmap 2.3: a superseded write's
  *     content, a long-failed call's arguments) is rewritten on its assistant
  *     row by {@see PrunedInputPlaceholder}, keeping its id, name and keys;
@@ -58,8 +62,10 @@ use SugarCraft\Code\Tools\ToolCall;
  */
 final class ContextProjector
 {
-    private function __construct(private readonly bool $refTags = false)
-    {
+    private function __construct(
+        private readonly bool $refTags = false,
+        private readonly ?ToolResultTrim $trim = null,
+    ) {
     }
 
     public static function new(): self
@@ -74,14 +80,23 @@ final class ContextProjector
      */
     public function withRefTags(bool $refTags = true): self
     {
-        return new self($refTags);
+        return new self($refTags, $this->trim);
+    }
+
+    /**
+     * A projector that soft-trims old, large tool results (step 3b,
+     * `contextPruning.toolResult*`). Null, the default, trims nothing.
+     */
+    public function withToolResultTrim(?ToolResultTrim $trim): self
+    {
+        return new self($this->refTags, $trim);
     }
 
     /** @param list<TypedMessage> $messages */
     public function project(array $messages, ContextLedger $ledger): ProjectedContext
     {
         $messages = array_values($messages);
-        if ($ledger->isEmpty() && !$this->refTags) {
+        if ($ledger->isEmpty() && !$this->refTags && $this->trim === null) {
             return new ProjectedContext($messages);
         }
 
@@ -108,6 +123,13 @@ final class ContextProjector
             $rows = self::applyRange($rows, $range, $ledger, $calls, $refs);
         }
 
+        // Step 3b: eligibility is read off the rows the request will carry,
+        // after the blocks above, so a summarised range is never trimmed as
+        // if it were still a run of outputs.
+        $trimmable = $this->trim === null
+            ? []
+            : $this->trim->eligible(array_map(static fn (array $row): TypedMessage => $row[0], $rows));
+
         $lastContextRow = null;
         foreach ($rows as $index => [$message]) {
             if (TurnContextBlock::isTurnContext($message)) {
@@ -125,6 +147,10 @@ final class ContextProjector
                 $entry = $ledger->prune($message->toolCallId());
                 if ($entry !== null && !$entry->kind->rewritesInput()) {
                     $message = self::pruned($message, $entry, $calls[$message->toolCallId()] ?? null, $refs[$message->toolCallId()] ?? null);
+                } elseif ($this->trim !== null && isset($trimmable[$message->toolCallId()])) {
+                    // A ledger prune outranks a trim: the placeholder is the
+                    // one the ledger chose, and it is never trimmed twice.
+                    $message = $this->trim->trimmed($message, ($calls[$message->toolCallId()] ?? null)?->name());
                 }
                 $ref = $refs[$message->toolCallId()] ?? null;
                 $content = $ref === null ? $message->content() : RefTag::appendTo($message->content(), $ref);

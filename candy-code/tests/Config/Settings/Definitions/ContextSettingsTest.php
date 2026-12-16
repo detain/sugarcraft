@@ -53,6 +53,9 @@ final class ContextSettingsTest extends TestCase
             'env.diffMaxBytes' => ['Int', 'Spend', false, true],
             'notices.transcriptLimit' => ['Int', 'Tuning', false, false],
             'history.maxUserTurns' => ['Int', 'Tuning', true, true],
+            'contextPruning.toolResultKeepTurns' => ['Int', 'Tuning', true, true],
+            'contextPruning.toolResultMinChars' => ['Int', 'Tuning', true, true],
+            'contextPruning.toolResultPlaceholderChars' => ['Int', 'Tuning', true, true],
             'contextWindow' => ['Json', 'Tuning', false, true],
             'contextPruning.mode' => ['Enum', 'Tuning', false, false],
     ];

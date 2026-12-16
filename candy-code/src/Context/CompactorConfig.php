@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Context;
 
 use SugarCraft\Code\Context\Pruning\HistoryTurnLimiter;
 use SugarCraft\Code\Context\Pruning\NudgePolicy;
+use SugarCraft\Code\Context\Pruning\ToolResultTrim;
 use SugarCraft\Code\Tools\BuiltIn\Compress;
 
 /**
@@ -118,6 +119,15 @@ final readonly class CompactorConfig
      */
     public const SETTING_HISTORY_MAX_USER_TURNS = 'history.maxUserTurns';
 
+    /** `contextPruning.toolResultKeepTurns`: results inside this many user turns are never trimmed; 0 is off. */
+    public const SETTING_TOOL_RESULT_KEEP_TURNS = 'contextPruning.toolResultKeepTurns';
+
+    /** `contextPruning.toolResultMinChars`: a tool result this short is left whole. */
+    public const SETTING_TOOL_RESULT_MIN_CHARS = 'contextPruning.toolResultMinChars';
+
+    /** `contextPruning.toolResultPlaceholderChars`: a trimmed result longer than this becomes a one-line placeholder; 0 never does. */
+    public const SETTING_TOOL_RESULT_PLACEHOLDER_CHARS = 'contextPruning.toolResultPlaceholderChars';
+
     /** `contextPruning.compress` values: `manual` = only on a `/compress` turn; `auto` = every `auto`-mode turn. */
     public const COMPRESS_MODES = ['manual', 'auto'];
 
@@ -196,6 +206,9 @@ final readonly class CompactorConfig
         self::SETTING_NUDGE_ITERATIONS,
         self::SETTING_COMPRESS,
         self::SETTING_HISTORY_MAX_USER_TURNS,
+        self::SETTING_TOOL_RESULT_KEEP_TURNS,
+        self::SETTING_TOOL_RESULT_MIN_CHARS,
+        self::SETTING_TOOL_RESULT_PLACEHOLDER_CHARS,
     ];
 
     /**
@@ -346,9 +359,20 @@ final readonly class CompactorConfig
         public bool $idleAuto = false,
         public string $idleAutoMode = self::IDLE_AUTO_OFF,
         public int $historyMaxUserTurns = 0,
+        public int $toolResultKeepTurns = ToolResultTrim::DEFAULT_KEEP_USER_TURNS,
+        public int $toolResultMinChars = ToolResultTrim::DEFAULT_MIN_CHARS,
+        public int $toolResultPlaceholderChars = ToolResultTrim::DEFAULT_PLACEHOLDER_CHARS,
     ) {
         if ($historyMaxUserTurns < 0) {
             throw new \InvalidArgumentException(sprintf('historyMaxUserTurns must be 0 (no cap) or more; got %d.', $historyMaxUserTurns));
+        }
+        if ($toolResultKeepTurns < 0 || $toolResultPlaceholderChars < 0 || $toolResultMinChars < 1) {
+            throw new \InvalidArgumentException(sprintf(
+                'toolResult keepTurns and placeholderChars must be 0 or more and minChars 1 or more; got keepTurns %d, minChars %d, placeholderChars %d.',
+                $toolResultKeepTurns,
+                $toolResultMinChars,
+                $toolResultPlaceholderChars,
+            ));
         }
         foreach (self::ABSOLUTE_FIELDS as $field) {
             self::assertAbsolute($field, $this->{$field});
@@ -543,6 +567,21 @@ final readonly class CompactorConfig
             $changes['historyMaxUserTurns'] = $history;
         }
 
+        // Keep-turns and placeholder are 0-means-off; min chars is a real
+        // threshold, so 0 is refused and the default stands.
+        $keepTurns = self::intSetting($config, self::SETTING_TOOL_RESULT_KEEP_TURNS, 0);
+        if ($keepTurns !== null) {
+            $changes['toolResultKeepTurns'] = $keepTurns;
+        }
+        $minChars = self::intSetting($config, self::SETTING_TOOL_RESULT_MIN_CHARS, 1);
+        if ($minChars !== null) {
+            $changes['toolResultMinChars'] = $minChars;
+        }
+        $placeholder = self::intSetting($config, self::SETTING_TOOL_RESULT_PLACEHOLDER_CHARS, 0);
+        if ($placeholder !== null) {
+            $changes['toolResultPlaceholderChars'] = $placeholder;
+        }
+
         $overrides = self::modelCapsSetting($config[self::SETTING_MODEL_TOKEN_CAPS] ?? null);
         if ($overrides !== []) {
             $changes['modelTokenOverrides'] = $overrides;
@@ -700,6 +739,17 @@ final readonly class CompactorConfig
     public function historyLimiter(): HistoryTurnLimiter
     {
         return HistoryTurnLimiter::new($this->historyMaxUserTurns);
+    }
+
+    /**
+     * The tool-result trim this config describes, or null when
+     * `contextPruning.toolResultKeepTurns` is 0 and the trim is off.
+     */
+    public function toolResultTrim(): ?ToolResultTrim
+    {
+        return $this->toolResultKeepTurns === 0
+            ? null
+            : ToolResultTrim::new($this->toolResultKeepTurns, $this->toolResultMinChars, $this->toolResultPlaceholderChars);
     }
 
     /** Offer `/compact` after $seconds idle past the window; `0` never offers. */

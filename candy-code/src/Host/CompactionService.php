@@ -15,6 +15,7 @@ use SugarCraft\Code\Context\CompactionSource;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Context\ContextCompactor;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
+use SugarCraft\Code\Context\Pruning\HeadTailClip;
 use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Code\App\HistoryCompactedMsg;
 use SugarCraft\Code\Hooks\HookContext;
@@ -2526,14 +2527,10 @@ final class CompactionService
             if ($index >= $cut || $row->toolResults === []) {
                 continue;
             }
-            $length = mb_strlen($row->content);
-            if ($length <= $headChars + $tailChars) {
+            if (mb_strlen($row->content) <= $headChars + $tailChars) {
                 continue;
             }
-            $content = mb_substr($row->content, 0, $headChars)
-                . "\n[older tool output clipped - " . ($length - $headChars - $tailChars) . " characters omitted]\n"
-                . mb_substr($row->content, -$tailChars);
-            $clipped[$index] = self::messageWithContent($row, $content);
+            $clipped[$index] = self::messageWithContent($row, HeadTailClip::apply($row->content, $headChars, $tailChars));
         }
 
         return $clipped;

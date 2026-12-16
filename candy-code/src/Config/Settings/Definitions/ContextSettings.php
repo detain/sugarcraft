@@ -302,6 +302,13 @@ final class ContextSettings implements SettingDefinitionSet
             // The stored transcript is never trimmed.
             $cap(CompactorConfig::SETTING_HISTORY_MAX_USER_TURNS, $defaults->historyMaxUserTurns, Lang::t('settings.history.maxUserTurns.label'), Lang::t('settings.history.maxUserTurns.help'))
                 ->withDefaultText('0 (no limit)'),
+            // Soft-trimming of old, large tool results in the request (ToolResultTrim).
+            // Keep-turns and placeholder are 0-means-off; min chars is a threshold.
+            $cap(CompactorConfig::SETTING_TOOL_RESULT_KEEP_TURNS, $defaults->toolResultKeepTurns, Lang::t('settings.contextPruning.toolResultKeepTurns.label'), Lang::t('settings.contextPruning.toolResultKeepTurns.help'))
+                ->withDefaultText('10 (0 = off)'),
+            $tuning(CompactorConfig::SETTING_TOOL_RESULT_MIN_CHARS, $defaults->toolResultMinChars, Lang::t('settings.contextPruning.toolResultMinChars.label'), Lang::t('settings.contextPruning.toolResultMinChars.help')),
+            $cap(CompactorConfig::SETTING_TOOL_RESULT_PLACEHOLDER_CHARS, $defaults->toolResultPlaceholderChars, Lang::t('settings.contextPruning.toolResultPlaceholderChars.label'), Lang::t('settings.contextPruning.toolResultPlaceholderChars.help'))
+                ->withDefaultText('0 (off)'),
             SettingDefinition::new('contextWindow', SettingType::Json)
                 ->withCategory(SettingCategory::Context)
                 ->withRiskClass(RiskClass::Tuning)

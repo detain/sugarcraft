@@ -5008,18 +5008,23 @@ final class Runtime
             }
         }
 
+        // contextPruning.toolResult*: the soft-trim is part of the projection,
+        // so it runs even with no ledger (an empty one stands in). Refs are
+        // shown only when a ledger says so, exactly as before.
+        $config = $app->compactorConfig ?? \SugarCraft\Code\Context\CompactorConfig::new();
+        $trim = $config->toolResultTrim();
         $ledger = $app->contextLedger;
-        if ($ledger !== null) {
+        if ($ledger !== null || $trim !== null) {
             $messages = \SugarCraft\Code\Context\Pruning\ContextProjector::new()
-                ->withRefTags($ledger->effectiveMode()->showsRefs())
-                ->project($messages, $ledger)
+                ->withRefTags($ledger !== null && $ledger->effectiveMode()->showsRefs())
+                ->withToolResultTrim($trim)
+                ->project($messages, $ledger ?? \SugarCraft\Code\Context\Pruning\ContextLedger::new())
                 ->messages;
         }
 
         // history.maxUserTurns: a turn-level cap on what is SENT, applied to
         // the projection only. It runs after the projector so the ledger's
         // rows and refs are numbered over the whole transcript, as before.
-        $config = $app->compactorConfig ?? \SugarCraft\Code\Context\CompactorConfig::new();
         $messages = $config->historyLimiter()->project($messages);
 
         return \SugarCraft\Code\Messages\HistorySanitizer::sanitize($messages);
