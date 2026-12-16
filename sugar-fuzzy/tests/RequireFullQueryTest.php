@@ -7,6 +7,8 @@ namespace SugarCraft\Fuzzy\Tests;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use SugarCraft\Fuzzy\Matcher\CharFold;
 use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
 use SugarCraft\Fuzzy\ScoringProfile;
 
@@ -523,5 +525,144 @@ final class RequireFullQueryTest extends TestCase
 
         $this->assertSame(2, $m->match('x', 'y')?->score);
         $this->assertSame(2, $m->score('x', 'y'));
+    }
+
+    /**
+     * sugar-fuzzy-002 stage-2 contract: the coverage door may skip pass 1's
+     * traceback walk and index materialization only when the best local
+     * cannot cover — and it must change NO observable answer. Every row is
+     * pinned to the exact score + index list the pre-fix route produced
+     * (probed against HEAD: the finding's q='ai' vs the 1000-char haystack
+     * keeps 1 [0,999], 'gst' vs 'git status' keeps 11 [0,4,5]). A door that
+     * skips the walk when the result IS kept — the acceptance criterion's
+     * named mutation — hands back the fallback's 19 instead of the kept
+     * walk's 21 on the gapExtend-1 witness below and reddens. A plain revert
+     * of the door keeps every byte BY DESIGN (the fix must change no
+     * answer); the reflection pin below guards the invariant the door is
+     * built on, which is what reddens for an unsound skip.
+     */
+    #[Test]
+    public function testCoverageDoorKeepsEveryByteOfTheFallbackCorpus(): void
+    {
+        $strict = SmithWatermanMatcher::new(requireFullQuery: true);
+        $gapHeavy = 'a' . str_repeat('x', 30) . 'b';
+
+        $corpus = [
+            // [query, candidate, expected score, expected indices]
+            ['ai', 'a' . str_repeat('x', 998) . 'i', 1, [0, 999]],   // the finding's shape: best [0] discarded
+            ['gst', 'git status', 11, [0, 4, 5]],                     // 'st' run outscored the cover
+            ['ab', $gapHeavy, 1, [0, 31]],                            // negative covering path → floored
+            ['app', 'apple', 19, [0, 1, 2]],                          // keep branch: best already covers
+            ['aa', 'aba', 5, [0, 2]],                                 // repeated query chars
+            ['GS', 'Git Status', 3, [0, 4]],                          // case-folded coverage
+        ];
+
+        foreach ($corpus as [$q, $c, $score, $indices]) {
+            $result = $strict->match($q, $c);
+            $this->assertNotNull($result, "{$q}|{$c} must stay a hit");
+            $this->assertSame($score, $result->score, "score byte on '{$q}'|'{$c}'");
+            $this->assertSame($indices, $result->matchedIndices, "index bytes on '{$q}'|'{$c}'");
+            // The public API's other doors must agree with match() row-for-row.
+            $this->assertSame($score, $strict->score($q, $c), "score() on '{$q}'|'{$c}'");
+        }
+
+        // Discarded-result rows: pass 1's walk is skipped, so the ONLY answer
+        // is the fallback's — pin the two shapes the finding measured as
+        // fallback-firing to exact bytes (a door flipped to "never walk"
+        // breaks the keep-branch row above; one flipped to "always walk and
+        // keep" breaks these).
+        $ai = $strict->match('ai', 'a' . str_repeat('x', 998) . 'i');
+        $this->assertNotNull($ai);
+        $this->assertSame([0, 999], $ai->matchedIndices);
+        $this->assertNull($strict->match('bxz', 'abcdef'));
+
+        // Kept-branch witness where kept ≠ fallback: under gapExtend 1 the
+        // covering fallback scores 19 (S09's characterization row) while
+        // pass 1's best scores 21 — trailing candidate chars inflate it and
+        // the best covers, so full-query mode KEEPS the walk's 21. An
+        // implementation that skipped the walk when the result IS kept (the
+        // discarded-result failure in reverse) reports 19 here and reddens.
+        $pos = SmithWatermanMatcher::new(new ScoringProfile(gapExtend: 1), requireFullQuery: true);
+        $kept = $pos->match('app', 'apple');
+        $this->assertNotNull($kept);
+        $this->assertSame(21, $kept->score);
+        $this->assertSame([0, 1, 2], $kept->matchedIndices);
+        $this->assertSame(19, $pos->score('app', 'apple'));
+    }
+
+    /**
+     * Reflection pin for the coverage predicate the door is built on: a local
+     * path ending at row $maxI crosses at most $maxI diagonals and the
+     * traceback emits at most one index per diagonal, so
+     * count(traceback(...)) <= $maxI must hold on EVERY pair — and whenever
+     * $maxI < count($q) the walk provably cannot cover (the skip is sound).
+     * Shapes: tie (equal-score runs), zero-clamp restarts, gap-heavy paths,
+     * mismatch-diagonal profiles where emits are a strict path subset, and
+     * multi-maximum candidates. Reverting the door while leaving the
+     * invariant true stays green; breaking the invariant (e.g. a traceback
+     * that emits more indices than diagonals, or an align() whose first
+     * maximum is not the walk's start) reddens here — which is exactly the
+     * soundness the byte corpus cannot see.
+     */
+    #[Test]
+    public function testMaxICoversTracebackEmitCountInvariant(): void
+    {
+        $align = new ReflectionMethod(SmithWatermanMatcher::class, 'align');
+        $traceback = new ReflectionMethod(SmithWatermanMatcher::class, 'traceback');
+
+        $profiles = [
+            ScoringProfile::canonical(),
+            ScoringProfile::strict(),
+            new ScoringProfile(mismatchPenalty: 1), // mismatch diagonals: emits ⊂ path
+            new ScoringProfile(gapOpen: 2, gapExtend: -3, adjacentBonus: -2),
+        ];
+        $pairs = [
+            ['ai', 'a' . str_repeat('x', 60) . 'i'],
+            ['gst', 'git status'],
+            ['aabaa', 'axacxxxaxcbacaacxbx'],
+            ['app', 'apple'],
+            ['bxz', 'abcdef'],
+            ['aa', 'aba'],
+            ['cac', 'aaxcxacxcabba'],
+            ['ab', 'a' . str_repeat('x', 30) . 'b'],
+        ];
+
+        foreach ($profiles as $profile) {
+            $m = new SmithWatermanMatcher($profile);
+            foreach ($pairs as [$query, $candidate]) {
+                $q = CharFold::foldSplit($query);
+                $c = CharFold::foldSplit($candidate);
+                [$maxScore, $maxI, $maxJ, $trace] = $align->invoke($m, $q, $c, true);
+
+                if ($maxScore <= 0) {
+                    $this->assertSame(0, $maxI, "'{$query}'|'{$candidate}': zero-score max row");
+                    continue;
+                }
+
+                $emitted = $traceback->invoke($m, $trace, $q, $c, $maxI, $maxJ);
+
+                // The door's soundness: emits never exceed the row index.
+                $this->assertLessThanOrEqual(
+                    $maxI,
+                    count($emitted),
+                    "'{$query}'|'{$candidate}': traceback emits exceed maxI diagonals",
+                );
+                // Where the door SKIPS the walk (maxI < queryLen), the walk it
+                // skips could not have covered anyway — re-derive and pin it.
+                if ($maxI < count($q)) {
+                    $this->assertLessThan(count($q), count($emitted), "'{$query}'|'{$candidate}': skipped walk would have covered");
+                }
+                // Where the walk genuinely covers, full-query mode KEEPS it —
+                // the kept result the door protects must be exactly what the
+                // public API reports, index-for-index.
+                if (count($emitted) === count($q)) {
+                    $this->assertSame(
+                        $emitted,
+                        $m->withRequireFullQuery()->match($query, $candidate)?->matchedIndices,
+                        "'{$query}'|'{$candidate}': kept walk disagrees with match()",
+                    );
+                }
+            }
+        }
     }
 }
