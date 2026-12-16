@@ -55,7 +55,7 @@ final class CompactorToolResultTrimConfigTest extends TestCase
 
     public function testTheTrimHandedToTheProjectionCarriesTheConfiguredValues(): void
     {
-        $trim = new CompactorConfig(toolResultKeepTurns: 3, toolResultMinChars: 900, toolResultPlaceholderChars: 7000)->toolResultTrim();
+        $trim = (new CompactorConfig(toolResultKeepTurns: 3, toolResultMinChars: 900, toolResultPlaceholderChars: 7000))->toolResultTrim();
 
         $this->assertSame(3, $trim?->keepUserTurns);
         $this->assertSame(900, $trim?->minChars);
