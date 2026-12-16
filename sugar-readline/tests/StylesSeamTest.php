@@ -27,6 +27,7 @@ final class StylesSeamTest extends TestCase
         self::assertSame('31', Styles::ERROR);
         self::assertSame('90', Styles::COMPLETION);
         self::assertSame('1;32', Styles::SELECTED);
+        self::assertSame('2', Styles::DIM, 'sr-S20: the dim rows joined the palette seam');
     }
 
     public function testNoCarrierKeepsRawSgrLiteralsInStyleSlots(): void
@@ -81,6 +82,48 @@ final class StylesSeamTest extends TestCase
         $viaString = (new TextPrompt('Hello'))->withCursorStyle(Styles::CURSOR)->view();
         self::assertSame($viaString, $viaObject);
         self::assertSame((new TextPrompt('Hello'))->view(), $viaObject, 'reverse cursor is the default slot');
+    }
+
+    public function testDimSlotReachesBothFormerlyHardcodedRows(): void
+    {
+        // sr-S20 (finding 025): the autosuggest tail and the vi indicator
+        // were raw '2' literals outside the seam. The default must still
+        // paint the legacy bytes (the RepaintGoldenTest frame pin), and
+        // withDimStyle() must repaint BOTH rows.
+        $history = new \SugarCraft\Readline\History\InMemoryHistory();
+        $history->push('archive');
+        $autosuggest = TextPrompt::new('L')->withHistory($history)->handleChar('a');
+        self::assertStringContainsString("\x1b[2mrchive\x1b[0m", $autosuggest->view(), 'default dim bytes unchanged');
+        self::assertSame(
+            $autosuggest->view(),
+            $autosuggest->withDimStyle(Styles::DIM)->view(),
+            'passing the legacy spelling through the seam moves zero bytes'
+        );
+        $repainted = $autosuggest->withDimStyle(Styles::ERROR)->view();
+        self::assertStringContainsString("\x1b[31mrchive\x1b[0m", $repainted);
+        self::assertStringNotContainsString("\x1b[2m", $repainted, 'the suggestion row rides the slot, not a literal');
+
+        $vi = TextPrompt::new('> ')
+            ->withMode(new \SugarCraft\Readline\Mode\ViMode())
+            ->withModeIndicator();
+        self::assertStringContainsString("\x1b[2m--INSERT--\x1b[0m", $vi->view(), 'indicator default unchanged');
+        $viRepainted = $vi->withDimStyle(Styles::COMPLETION)->view();
+        self::assertStringContainsString("\x1b[90m--INSERT--\x1b[0m", $viRepainted);
+        self::assertStringNotContainsString("\x1b[2m", $viRepainted, 'the indicator row rides the slot too');
+    }
+
+    public function testStyleObjectFlowsThroughTheDimSlot(): void
+    {
+        // The seam's Style|string contract reaches the new slot exactly as
+        // it reaches the older four: a composed Style collapses through
+        // Styles::code() and paints the dim rows with its codes.
+        $vi = TextPrompt::new('> ')
+            ->withMode(new \SugarCraft\Readline\Mode\ViMode())
+            ->withModeIndicator();
+        $viaObject = $vi->withDimStyle(Style::new()->reverse())->view();
+        $viaString = $vi->withDimStyle(Styles::code(Style::new()->reverse()))->view();
+        self::assertSame($viaString, $viaObject);
+        self::assertStringContainsString("\x1b[7m--INSERT--\x1b[0m", $viaObject);
     }
 
     public function testSettersActuallyChangeThePaintedFrame(): void

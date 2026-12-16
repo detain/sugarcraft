@@ -753,7 +753,7 @@ goes red.
 | `withModeIndicator()` | paints the mode's name beside the prompt |
 | `withUndoManager()` | attaches an undo stack; typing folds into runs, structural edits snapshot |
 | `withAutoSuggest()` | inline grey suggestion from history ahead of the cursor |
-| `withLabelStyle()` / `withCursorStyle()` / `withErrorStyle()` / `withCompletionStyle()` | SGR code or `Style` for each chrome slot (collapsed by `Styles::code()`) |
+| `withLabelStyle()` / `withCursorStyle()` / `withErrorStyle()` / `withCompletionStyle()` / `withDimStyle()` | SGR code or `Style` for each chrome slot (collapsed by `Styles::code()`) |
 | `withDisplayWidth()` / `displayWidth()` | the width seat of `SizingInterface` |
 | `withCursor()` | position the caret (clamped) |
 | `cursor()` | caret index, characters |
@@ -959,7 +959,7 @@ goes red.
 | --- | --- |
 | `Key::normalize()` | raw byte/string → canonical `'ctrl_x'`-style spelling |
 | `Key` constants | `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, `Tab`, `Enter`, `ShiftTab`, `ShiftEnter`, `AltEnter`, `Backspace`, `Delete`, `Space`, `Escape`, `CtrlA`, `CtrlB`, `CtrlC`, `CtrlD`, `CtrlE`, `CtrlF`, `CtrlG`, `CtrlH`, `CtrlI`, `CtrlJ`, `CtrlK`, `CtrlL`, `CtrlM`, `CtrlN`, `CtrlO`, `CtrlP`, `CtrlQ`, `CtrlR`, `CtrlS`, `CtrlT`, `CtrlU`, `CtrlV`, `CtrlW`, `CtrlX`, `CtrlY`, `CtrlZ`, `Undo`, `Redo` — the full ctrl letter set (finding 074) |
-| `Styles::LABEL` / `CURSOR` / `ERROR` / `COMPLETION` / `SELECTED` | the shared default SGR codes |
+| `Styles::LABEL` / `CURSOR` / `ERROR` / `COMPLETION` / `SELECTED` / `DIM` | the shared default SGR codes |
 | `Styles::code()` | `Style|string` → SGR code; refuses non-collapsible styles loudly |
 | `Ansi::sanitize()` | strips control bytes from host-supplied content |
 | `Ansi::sanitizeForSingleLine()` | the same sweep, with LF eaten too — a pasted newline must not forge a submit in a one-line prompt |

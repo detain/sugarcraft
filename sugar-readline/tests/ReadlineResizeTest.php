@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace SugarCraft\Readline\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Input\Driver\StreamInputDriver;
 use SugarCraft\Input\Event;
 use SugarCraft\Input\Event\KeyEvent;
 use SugarCraft\Input\Event\ResizeEvent;
 use SugarCraft\Input\InputDriver;
 use SugarCraft\Input\KeyModifier;
+use SugarCraft\Readline\Key;
+use SugarCraft\Readline\Mode\ViMode;
 use SugarCraft\Readline\Readline;
 use SugarCraft\Readline\SelectionPrompt;
 use SugarCraft\Readline\TextPrompt;
@@ -199,6 +202,70 @@ final class ReadlineResizeTest extends TestCase
             }
             fclose($pair[1]);
             fclose($pair[0]);
+            fclose($sink);
+            fclose($cap);
+        }
+    }
+
+    public function testViIndicatorRowClipsInsideTheDisplayWidth(): void
+    {
+        // sr-S20 (finding 026): the indicator was a plain 9-11-cell append
+        // with no bound — on a narrow terminal it soft-wrapped to two
+        // physical lines while the painter counted one, re-creating the
+        // repaint staircase RowFit exists to prevent. It now rides the
+        // same RowFit path as every other row: clipped into the bound,
+        // never over-wide, and still painted.
+        $prompt = TextPrompt::new('> ')
+            ->withMode(new ViMode())
+            ->withModeIndicator()
+            ->withDisplayWidth(8);
+
+        $rows = explode("\n", $prompt->view());
+        $this->assertCount(2, $rows, 'the indicator row is still painted under a narrow bound');
+        foreach ($rows as $i => $row) {
+            $this->assertLessThanOrEqual(
+                8,
+                Width::of($row),
+                "row {$i} exceeds the 8-cell bound: " . json_encode(Width::of($row))
+            );
+        }
+        $this->assertStringContainsString('…', end($rows), 'the 10-cell --INSERT-- marker clips with the shared budget marker');
+    }
+
+    public function testNarrowTerminalWithViIndicatorEmitsNoOverWideRows(): void
+    {
+        // The emitted-frame leg of the same pin: through the real pump,
+        // every physical line the painter writes must fit the bound, so
+        // the cursor-up row maths can never desync (Readline::repaint's
+        // staircase guard).
+        $prevC = getenv('COLUMNS');
+        putenv('COLUMNS');
+        [$sink, $cap] = $this->sink();
+        try {
+            $prompt = TextPrompt::new('> ')
+                ->withMode(new ViMode())
+                ->withModeIndicator()
+                ->withDisplayWidth(8);
+            [, $captured] = $this->runCapture([$this->enter()], $prompt, $sink, $cap);
+            $this->assertNotSame('', $captured, 'the pump painted at least one frame');
+            $this->assertStringContainsString('--INSER…', $captured, 'the indicator rides the emitted frames, clipped to the bound');
+            // Strip SGR + cursor/erase traffic (but not the \n row
+            // separators) so each physical painted line is measured.
+            $plain = (string) preg_replace('/\x1b\[[0-9;?]*[A-Za-z]/', '', $captured);
+            foreach (explode("\n", $plain) as $i => $line) {
+                $line = str_replace("\r", '', $line);
+                $this->assertLessThanOrEqual(
+                    8,
+                    Width::of($line),
+                    "emitted line {$i} exceeds the 8-cell bound: " . json_encode($line)
+                );
+            }
+        } finally {
+            if ($prevC === false) {
+                putenv('COLUMNS');
+            } else {
+                putenv('COLUMNS=' . $prevC);
+            }
             fclose($sink);
             fclose($cap);
         }

@@ -38,6 +38,14 @@ final class Styles
     public const SELECTED = '1;32';
 
     /**
+     * Dim auxiliary rows: the fish-style autosuggest tail and the vi
+     * submode indicator (finding 025). Both were raw SGR 2 literals
+     * outside the palette seam, so a themable host got a split-brain
+     * frame — five slots settable, the two dim rows not.
+     */
+    public const DIM = '2';
+
+    /**
      * Collapse a `Style|string` style into the raw SGR code string a
      * prompt slot can paint with.
      *

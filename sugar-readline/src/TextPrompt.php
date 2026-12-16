@@ -102,6 +102,7 @@ final class TextPrompt implements PromptInterface, SizingInterface
     private string $cursorStyle     = Styles::CURSOR;     // reverse
     private string $errorStyle      = Styles::ERROR;      // red
     private string $completionStyle = Styles::COMPLETION; // bright black
+    private string $dimStyle        = Styles::DIM;        // dim auxiliary rows
     private string $hideMask        = '*';
 
     /**
@@ -251,6 +252,16 @@ final class TextPrompt implements PromptInterface, SizingInterface
     public function withCompletionStyle(Style|string $style): self
     {
         return $this->mutate(['completionStyle' => Styles::code($style)]);
+    }
+
+    /**
+     * Style for the dim auxiliary rows — the fish-style autosuggest tail
+     * and the vi submode indicator (finding 025). Both were raw SGR '2'
+     * literals outside the palette seam until sr-S20.
+     */
+    public function withDimStyle(Style|string $style): self
+    {
+        return $this->mutate(['dimStyle' => Styles::code($style)]);
     }
 
     public function withDefault(string $value): self
@@ -1116,11 +1127,12 @@ final class TextPrompt implements PromptInterface, SizingInterface
             }
         }
 
-        // Render fish-style autosuggestion in dim gray.
+        // Render fish-style autosuggestion in dim gray (the DIM slot,
+        // finding 025 — was a raw '2' literal outside the palette seam).
         if ($autoSuggestText !== '' && ($tailCells === null || $tailCells >= 1)) {
             $lines[] = $pad . Ansi::wrap(
                 $tailCells !== null ? self::clipToCells($autoSuggestText, $tailCells) : $autoSuggestText,
-                '2', // dim style
+                $this->dimStyle,
             );
         }
 
@@ -1139,13 +1151,17 @@ final class TextPrompt implements PromptInterface, SizingInterface
         // Optional vi submode indicator (off by default): without it a
         // keyboard-only or screen-reader user in normal mode sees a dead
         // prompt with no clue why typing does nothing. Painted as a dim
-        // bottom status row, mirroring vim's own statusline.
+        // bottom status row, mirroring vim's own statusline — on the DIM
+        // slot (finding 025) and bounded through RowFit like every other
+        // row (finding 026): an unbounded 9-11-cell append soft-wrapped
+        // on a narrow terminal while the painter counted one row,
+        // re-creating the repaint staircase RowFit exists to prevent.
         if ($this->modeIndicator && $this->mode instanceof ViMode) {
-            $lines[] = Ansi::wrap(match ($this->mode->viMode()) {
+            $lines[] = RowFit::row([[match ($this->mode->viMode()) {
                 ViModeState::Normal => '--NORMAL--',
                 ViModeState::Visual => '--VISUAL--',
                 default             => '--INSERT--',
-            }, '2');
+            }, $this->dimStyle]], $this->displayWidth);
         }
 
         if (($notice = $this->noticeRowIfAny()) !== null) {
