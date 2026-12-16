@@ -41,7 +41,7 @@ To implement an item:
 | **sugar-flexbox** | [research/libraries/sugar-flexbox-research.md](libraries/sugar-flexbox-research.md) | 1. Viewport, 2. Sticky via FlexBox, 3. Scrollbar |
 | **sugar-panels** | [research/libraries/sugar-panels-research.md](libraries/sugar-panels-research.md) | 1. Box styles enum, 2. Text alignment, 3. Box titles |
 | **sugar-navstack** | [research/libraries/sugar-navstack-research.md](libraries/sugar-navstack-research.md) | 1. Fix examples, 2. Closable interfaces, 3. Click regions |
-| **sugar-cli** | [research/libraries/sugar-cli-research.md](libraries/sugar-cli-research.md) | 1. fang-surface parity inventory, 2. width-never-touches-a-device divergence, 3. SC-G1/SC-G2 pending-ruling rows |
+| **sugar-cli** | [research/libraries/sugar-cli-research.md](libraries/sugar-cli-research.md) | 1. fang-surface parity inventory, 2. width-never-touches-a-device divergence, 3. two pending-ruling rows (theme capability detection; ASCII-chrome APIs) |
 | **MySQL Workbench status & performance dashboard** (candy-sql parity study) | [mysql_workbench_dash.md](mysql_workbench_dash.md) | 1. Performance page metrics, 2. Two-connection cache model, 3. Page lifecycle / event-task model |
 
 ### Input & Readline
@@ -62,7 +62,7 @@ To implement an item:
 | **sugar-ssh-server** | [research/libraries/sugar-ssh-server-research.md](libraries/sugar-ssh-server-research.md) | SHIPPED 2026-11: 1. Context propagation, 2. Channel events, 3. Session metadata (+ auth trio, subsystem, async) — see the doc's Status correction |
 | **candy-ssh-launcher** | [research/libraries/candy-ssh-launcher-research.md](libraries/candy-ssh-launcher-research.md) | 1. proxy_jump, 2. SSH config import, 3. Identity files |
 | **sugar-quickpick** | [research/libraries/sugar-quickpick-research.md](libraries/sugar-quickpick-research.md) | 1. Item interface, 2. Filter injection, 3. Persistent history |
-| **candy-sql** | [research/apps/candy-sql-research.md](apps/candy-sql-research.md) | APP — moved out of libraries/ 2026-11 (SQL-O22); re-derived from code 2026-11-14; open gaps: DDL viewing, total row counts, external editor, undo/redo; star rows frozen at 2026-05 |
+| **candy-sql** | [research/apps/candy-sql-research.md](apps/candy-sql-research.md) | APP — moved out of libraries/ 2026-11; re-derived from code 2026-11-14; open gaps: DDL viewing, total row counts, external editor, undo/redo; star rows frozen at 2026-05 |
 
 ### Rendering & Media
 

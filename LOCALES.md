@@ -112,12 +112,13 @@ English" form fall through to `en` in `T::detect()`.
 
 ## Plural policy
 
-No `(s)` splicing (S-L12): a string whose sentence names one counter takes a whole
+No `(s)` splicing: a string whose sentence names one counter takes a whole
 sentence per plural class, keys `<base>_one` / `<base>_other`, chosen at the call
 site (`$n === 1 ? 'x_one' : 'x_other'`); languages without number agreement carry
 the same sentence under both keys. `(s)` is tolerated only where one sentence
-carries two or more counters. Precedent: `cli.noticerow.*` and the `cli.doctor.*`
-keys in `candy-code` (see `candy-code/CALIBER_LEARNINGS.md`).
+carries two or more counters. Precedent: the `cli.noticerow.*` and the `cli.doctor.*`
+keys in `candy-code`, where the single-counter rows carry a whole sentence per
+plural class and the shape is pinned by that package's plural tests.
 
 ## How to contribute a translation
 

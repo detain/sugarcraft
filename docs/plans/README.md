@@ -25,8 +25,8 @@ in [`UPSTREAM_OPPORTUNITIES.md`](./UPSTREAM_OPPORTUNITIES.md).
 | [`AUDIT_UPSTREAM_PROMPT.md`](./AUDIT_UPSTREAM_PROMPT.md) | scan upstream Charmbracelet repos for missing features | `UPSTREAM_OPPORTUNITIES.md` updates |
 
 *(archived 2026-10 — this table formerly led with an `EXECUTE_PROMPT.md`
-row; that prompt file was removed from the tree in commit `2518128ae`
-("removing older files") and no live replacement exists.)*
+row; that prompt file was removed from the tree then, and no live
+replacement exists.)*
 
 ## Plans
 
@@ -36,9 +36,8 @@ row; that prompt file was removed from the tree in commit `2518128ae`
 
 *(archived 2026-10 — the 2026-05-07 wave drafted eight further plan
 files — `x-exp-open`, `x-editor`, `x-ansi`, `x-mosaic`, `x-vt`, `x-vcr`,
-`x-xpty`, `ratatui-widget-mining` — since removed from the tree in
-commit `2518128ae` ("removing older files"); their index rows are
-dropped here. The sections below still name them, as they record the
+`x-xpty`, `ratatui-widget-mining` — since removed from the tree; their
+index rows are dropped here. The sections below still name them, as they record the
 dependency and sequencing history of the wave as drafted.)*
 
 ## Skipped (no plan)

@@ -31,7 +31,7 @@ PUA is our marker arena (§2), not foreign traffic. Cell-level shaping
 are separate documented tools; do not confuse them with the untrusted
 gate.
 
-Dated accepted residual (2026-11, sugar-markdown-068): OSC-8 link
+Dated accepted residual (2026-11): OSC-8 link
 clickability in `sugar-markdown` is a DENY-list — `Renderer::REFUSED_URL_SCHEMES`
 refuses `javascript:` / `data:` / `vbscript:`; private or
 application-owned schemes (`event-handler://…`) still receive live
