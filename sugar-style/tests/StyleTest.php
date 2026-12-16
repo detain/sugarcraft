@@ -221,6 +221,18 @@ final class StyleTest extends TestCase
         $this->assertSame($expected, Style::new()->border(Border::normal())->render('hi'));
     }
 
+    public function testOuterHalfBlockBorderAroundContent(): void
+    {
+        $expected = "▛▀▀▜\n▌hi▐\n▙▄▄▟";
+        $this->assertSame($expected, Style::new()->border(Border::outerHalfBlock())->render('hi'));
+    }
+
+    public function testInnerHalfBlockBorderAroundContent(): void
+    {
+        $expected = "▗▄▄▖\n▐hi▌\n▝▀▀▘";
+        $this->assertSame($expected, Style::new()->border(Border::innerHalfBlock())->render('hi'));
+    }
+
     public function testRoundedBorderWithPadding(): void
     {
         $expected = "╭────╮\n│ hi │\n╰────╯";

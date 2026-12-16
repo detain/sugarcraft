@@ -125,9 +125,49 @@ final class Border
         );
     }
 
+    /**
+     * Solid full-block frame. The five junction runes are `█` too, so a
+     * Table drawn with it keeps its separators solid where rows and
+     * columns cross instead of leaving one-cell holes at each junction.
+     *
+     * Mirrors charmbracelet/lipgloss.BlockBorder.
+     */
     public static function block(): self
     {
-        return new self('█', '█', '█', '█', '█', '█', '█', '█');
+        return new self(
+            '█', '█', '█', '█', '█', '█', '█', '█',
+            middleLeft: '█', middleRight: '█', middle: '█',
+            middleTop: '█', middleBottom: '█',
+        );
+    }
+
+    /**
+     * Half-block frame drawn on the outside of the content: the filled
+     * halves face away from the box, so the frame hugs the content edge.
+     *
+     * Upstream leaves the junction runes empty; they stay at the
+     * single-space default here because every rune must be one cell wide.
+     *
+     * Mirrors charmbracelet/lipgloss.OuterHalfBlockBorder.
+     */
+    public static function outerHalfBlock(): self
+    {
+        return new self('▀', '▄', '▌', '▐', '▛', '▜', '▙', '▟');
+    }
+
+    /**
+     * Half-block frame drawn on the inside: the filled halves face the
+     * content, so a box with a background color reads as a solid panel
+     * with a thin inset frame.
+     *
+     * Upstream leaves the junction runes empty; they stay at the
+     * single-space default here because every rune must be one cell wide.
+     *
+     * Mirrors charmbracelet/lipgloss.InnerHalfBlockBorder.
+     */
+    public static function innerHalfBlock(): self
+    {
+        return new self('▄', '▀', '▐', '▌', '▗', '▖', '▝', '▘');
     }
 
     public static function ascii(): self
@@ -172,7 +212,10 @@ final class Border
      */
     public static function catalog(): array
     {
-        return ['normal', 'rounded', 'thick', 'double', 'block', 'ascii', 'hidden', 'markdownBorder'];
+        return [
+            'normal', 'rounded', 'thick', 'double', 'block',
+            'outerHalfBlock', 'innerHalfBlock', 'ascii', 'hidden', 'markdownBorder',
+        ];
     }
 
     /**

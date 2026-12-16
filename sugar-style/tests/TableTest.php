@@ -38,6 +38,25 @@ final class TableTest extends TestCase
         $this->assertSame($expected, $out);
     }
 
+    public function testBlockBorderTableHasNoJunctionHoles(): void
+    {
+        // lipgloss BlockBorder fills the junction runes with █ too; with
+        // space junctions the header rule and frame rows had holes.
+        $out = Table::new()
+            ->headers('A', 'B')
+            ->row('x', 'y')
+            ->border(Border::block())
+            ->render();
+
+        $expected =
+            "█████████\n"
+          . "█ A █ B █\n"
+          . "█████████\n"
+          . "█ x █ y █\n"
+          . "█████████";
+        $this->assertSame($expected, $out);
+    }
+
     public function testRoundedBorderUsesRoundedCorners(): void
     {
         $out = Table::new()

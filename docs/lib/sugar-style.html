@@ -226,7 +226,7 @@ echo Layout::joinVertical(Position::LEFT, $banner, $table);</code></pre>
     <h3 id="what-s-in-the-box" style="margin-top: 32px;">What's in the box</h3>
     <div class="feature-grid">
       <div class="feature"><strong>Style</strong><span>Foreground / background, bold / italic / underline, overline, padding, margin, width, alignment. Immutable value object; setters keep lipgloss's bare names (<code>fg()</code>, <code>bold()</code>, <code>width()</code>) and each returns a <em>new</em> Style.</span></div>
-      <div class="feature"><strong>Border</strong><span>Eight built-in styles + custom. <code>Border::rounded()</code>, <code>thick()</code>, <code>double()</code>, <code>block()</code>, <code>hidden()</code>, <code>normal()</code>, <code>ascii()</code>, <code>markdownBorder()</code>.</span></div>
+      <div class="feature"><strong>Border</strong><span>Ten built-in styles + custom. <code>Border::rounded()</code>, <code>thick()</code>, <code>double()</code>, <code>block()</code>, <code>outerHalfBlock()</code>, <code>innerHalfBlock()</code>, <code>hidden()</code>, <code>normal()</code>, <code>ascii()</code>, <code>markdownBorder()</code>.</span></div>
       <div class="feature"><strong>Table</strong><span>Headers, rows, per-cell styleFunc. ANSI-aware width calc with grapheme cluster support. Optional <code>wrap()</code> callback: every line it returns renders, so a wrapped row spans several physical lines.</span></div>
       <div class="feature"><strong>List + Tree</strong><span>Bulleted lists and ASCII trees with custom enumerators.</span></div>
       <div class="feature"><strong>Layout</strong><span><code>joinHorizontal</code>, <code>joinVertical</code>, <code>place</code>, plus the ratatui-style constraint solver (<code>Layout\Layout::vertical([...])-&gt;split()</code>) and <code>RegionBridge</code> for handing rectangles between sugar-constraints and sugar-cellbuffer.</span></div>
@@ -283,7 +283,7 @@ echo Border::normal()-&gt;seam(left: true, right: true, up: false, down: true); 
 <tr><td>BorderGradientBlend</td><td>fromColors(Color ...$colors)</td><td>1-5 colors → 4 interpolated border-side colors</td></tr>
 <tr><td>Style</td><td>padding(...$sides)</td><td>Add padding (1, 2, or 4 values — CSS-style shorthand)</td></tr>
 <tr><td>Style</td><td>render(content)</td><td>Render styled content</td></tr>
-<tr><td>Border</td><td>normal(), rounded(), thick(), double(), block(), ascii(), hidden(), markdownBorder()</td><td>All eight border style presets</td></tr>
+<tr><td>Border</td><td>normal(), rounded(), thick(), double(), block(), outerHalfBlock(), innerHalfBlock(), ascii(), hidden(), markdownBorder()</td><td>All ten border style presets</td></tr>
 <tr><td>Border</td><td>withEmbeddedTitle(text, ?anchor, ?open, ?close)</td><td>btop-style title cut into the edge (<code>╭─┐cpu┌──╮</code>); left/right inset one rune, center uses btop's clock formula, overflow shrinks with <code>…</code></td></tr>
 <tr><td>Border</td><td>embedJunctions(bool $bottom = false)</td><td>Default <code>[open, close]</code> junction pair from the border's own corners (rounded arcs squared off)</td></tr>
 <tr><td>Border</td><td>seam(left, right, up, down)</td><td>Junction rune where a divider meets the frame (<code>┬ ┴ ├ ┤ ┼</code>), in the border's own family</td></tr>
@@ -361,7 +361,9 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>static rounded(): self</code></td><td></td></tr>
 <tr><td><code>static thick(): self</code></td><td></td></tr>
 <tr><td><code>static double(): self</code></td><td></td></tr>
-<tr><td><code>static block(): self</code></td><td></td></tr>
+<tr><td><code>static block(): self</code></td><td>Solid full-block frame. The five junction runes are <code>█</code> too, so a Table drawn with it keeps its separators solid where rows and columns cross instead of leaving one-cell holes at each junction.</td></tr>
+<tr><td><code>static outerHalfBlock(): self</code></td><td>Half-block frame drawn on the outside of the content: the filled halves face away from the box, so the frame hugs the content edge.</td></tr>
+<tr><td><code>static innerHalfBlock(): self</code></td><td>Half-block frame drawn on the inside: the filled halves face the content, so a box with a background color reads as a solid panel with a thin inset frame.</td></tr>
 <tr><td><code>static ascii(): self</code></td><td></td></tr>
 <tr><td><code>static hidden(): self</code></td><td></td></tr>
 <tr><td><code>static markdownBorder(): self</code></td><td>GitHub-flavored Markdown table border. Mirrors lipgloss&#039;s <code>Border::markdownBorder()</code> — pipes for the verticals, dashes for the horizontals, plain <code>|</code> corners. Useful when an already-rendered <code>Table\Table</code> grid (this lib&#039;s own Markdown-capable table) needs to round-trip through a Markdown reader without losing its grid.</td></tr>

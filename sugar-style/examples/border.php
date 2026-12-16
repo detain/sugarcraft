@@ -21,6 +21,8 @@ $styles = [
     'thick'   => Border::thick(),
     'double'  => Border::double(),
     'block'   => Border::block(),
+    'outerHalfBlock' => Border::outerHalfBlock(),
+    'innerHalfBlock' => Border::innerHalfBlock(),
     'ascii'   => Border::ascii(),
 ];
 
@@ -28,6 +30,6 @@ foreach ($styles as $label => $border) {
     $box = Style::new()
         ->border($border)
         ->padding(0, 2)
-        ->render(sprintf('  %-7s  ', $label));
+        ->render(sprintf('  %-14s  ', $label));
     echo $box . "\n";
 }

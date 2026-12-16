@@ -311,7 +311,9 @@ echo Tree::new()
   forms (`fg`, `bg`, `pad`, `mg`, `of`) are aliases of the long forms
   (`foreground`, …) — the same rationale upstream lipgloss gives for its
   `GetX` getter family.
-- **`Border`** — `normal()`, `rounded()`, `thick()`, `double()`, `block()`,
+- **`Border`** — `normal()`, `rounded()`, `thick()`, `double()`, `block()`
+  (solid `█` junctions included, so block-bordered tables have no holes),
+  `outerHalfBlock()` (`▛▀▜▌▐▙▄▟`), `innerHalfBlock()` (`▗▄▖▐▌▝▀▘`),
   `ascii()`, `hidden()`, `markdownBorder()`. `Border::catalog()` enumerates the
   factory names as a `list<string>` for programmatic discovery. Per-side toggles
   via `Style::border*`. Titles via `withTitle()` (laid on the edge) or

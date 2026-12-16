@@ -24,7 +24,9 @@
 <tr><td><code>static rounded(): self</code></td><td></td></tr>
 <tr><td><code>static thick(): self</code></td><td></td></tr>
 <tr><td><code>static double(): self</code></td><td></td></tr>
-<tr><td><code>static block(): self</code></td><td></td></tr>
+<tr><td><code>static block(): self</code></td><td>Solid full-block frame. The five junction runes are <code>█</code> too, so a Table drawn with it keeps its separators solid where rows and columns cross instead of leaving one-cell holes at each junction.</td></tr>
+<tr><td><code>static outerHalfBlock(): self</code></td><td>Half-block frame drawn on the outside of the content: the filled halves face away from the box, so the frame hugs the content edge.</td></tr>
+<tr><td><code>static innerHalfBlock(): self</code></td><td>Half-block frame drawn on the inside: the filled halves face the content, so a box with a background color reads as a solid panel with a thin inset frame.</td></tr>
 <tr><td><code>static ascii(): self</code></td><td></td></tr>
 <tr><td><code>static hidden(): self</code></td><td></td></tr>
 <tr><td><code>static markdownBorder(): self</code></td><td>GitHub-flavored Markdown table border. Mirrors lipgloss&#039;s <code>Border::markdownBorder()</code> — pipes for the verticals, dashes for the horizontals, plain <code>|</code> corners. Useful when an already-rendered <code>Table\Table</code> grid (this lib&#039;s own Markdown-capable table) needs to round-trip through a Markdown reader without losing its grid.</td></tr>

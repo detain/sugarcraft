@@ -13,7 +13,8 @@ use SugarCraft\Style\Border\TitleAnchor;
  * Comprehensive unit tests for Border functionality.
  *
  * Tests cover:
- * - Different border styles (single, double, rounded, thick, block, ascii, hidden, markdown)
+ * - Different border styles (single, double, rounded, thick, block, outer/inner half-block,
+ *   ascii, hidden, markdown)
  * - Border positioning (top, right, bottom, left, corners, middle variants)
  * - Border with title (withTitle, withTitles, getTitles)
  * - Custom border characters via constructor
@@ -107,10 +108,53 @@ final class BorderTest extends TestCase
         $this->assertSame('█', $b->topRight);
         $this->assertSame('█', $b->bottomLeft);
         $this->assertSame('█', $b->bottomRight);
-        // Block border uses default middle characters (single space)
+        // Junctions are solid too (lipgloss BlockBorder), so table
+        // separators have no holes where rows and columns cross.
+        $this->assertSame('█', $b->middleLeft);
+        $this->assertSame('█', $b->middleRight);
+        $this->assertSame('█', $b->middle);
+        $this->assertSame('█', $b->middleTop);
+        $this->assertSame('█', $b->middleBottom);
+    }
+
+    public function testOuterHalfBlockBorderMatchesLipgloss(): void
+    {
+        $b = Border::outerHalfBlock();
+
+        $this->assertSame('▀', $b->top);
+        $this->assertSame('▄', $b->bottom);
+        $this->assertSame('▌', $b->left);
+        $this->assertSame('▐', $b->right);
+        $this->assertSame('▛', $b->topLeft);
+        $this->assertSame('▜', $b->topRight);
+        $this->assertSame('▙', $b->bottomLeft);
+        $this->assertSame('▟', $b->bottomRight);
+        // Upstream leaves the junctions empty; the one-cell contract
+        // keeps them at the single-space default.
         $this->assertSame(' ', $b->middleLeft);
         $this->assertSame(' ', $b->middleRight);
         $this->assertSame(' ', $b->middle);
+        $this->assertSame(' ', $b->middleTop);
+        $this->assertSame(' ', $b->middleBottom);
+    }
+
+    public function testInnerHalfBlockBorderMatchesLipgloss(): void
+    {
+        $b = Border::innerHalfBlock();
+
+        $this->assertSame('▄', $b->top);
+        $this->assertSame('▀', $b->bottom);
+        $this->assertSame('▐', $b->left);
+        $this->assertSame('▌', $b->right);
+        $this->assertSame('▗', $b->topLeft);
+        $this->assertSame('▖', $b->topRight);
+        $this->assertSame('▝', $b->bottomLeft);
+        $this->assertSame('▘', $b->bottomRight);
+        $this->assertSame(' ', $b->middleLeft);
+        $this->assertSame(' ', $b->middleRight);
+        $this->assertSame(' ', $b->middle);
+        $this->assertSame(' ', $b->middleTop);
+        $this->assertSame(' ', $b->middleBottom);
     }
 
     public function testAsciiBorderUsesPlainCharacters(): void
@@ -209,6 +253,8 @@ final class BorderTest extends TestCase
             'thick'       => [Border::thick()],
             'double'      => [Border::double()],
             'block'       => [Border::block()],
+            'outerHalfBlock' => [Border::outerHalfBlock()],
+            'innerHalfBlock' => [Border::innerHalfBlock()],
             'ascii'       => [Border::ascii()],
             'hidden'      => [Border::hidden()],
             'markdown'    => [Border::markdownBorder()],
@@ -571,6 +617,8 @@ final class BorderTest extends TestCase
             Border::thick(),
             Border::double(),
             Border::block(),
+            Border::outerHalfBlock(),
+            Border::innerHalfBlock(),
             Border::ascii(),
             Border::hidden(),
             Border::markdownBorder(),
@@ -599,6 +647,8 @@ final class BorderTest extends TestCase
             'thick'    => Border::thick(),
             'double'   => Border::double(),
             'block'    => Border::block(),
+            'outerHalfBlock' => Border::outerHalfBlock(),
+            'innerHalfBlock' => Border::innerHalfBlock(),
             'ascii'    => Border::ascii(),
             'hidden'   => Border::hidden(),
             'markdown' => Border::markdownBorder(),
