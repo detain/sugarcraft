@@ -28,6 +28,19 @@ use SugarCraft\Fuzzy\SahilmScoring;
  */
 final class SahilmMatcher implements FuzzyMatcher
 {
+    /**
+     * Separator roster of record — the isset index mirror is
+     * {@see self::SEPARATOR_LOOKUP}; keep the two in sync.
+     *
+     * Upstream sahilm/fuzzy knows only '-', '_', '.', '/', '\\', and ' '.
+     * This port DELIBERATELY ADDS ':' as a superset (finding
+     * sugar-fuzzy-018): the `ssh:config` candidate earns separatorBonus
+     * precisely because of that extra entry. Dropping ':' would be a live
+     * ranking change for path-like strings (the shapes candy-code's
+     * MentionIndex and SessionPicker feed the matcher) — a BC call reserved
+     * to the owner and NOT taken here, so the roster stays as shipped and
+     * the divergence stays labeled rather than silently inherited.
+     */
     private const SEPARATOR_CHARS = ['_', '-', ' ', '.', '/', '\\', ':'];
 
     /**

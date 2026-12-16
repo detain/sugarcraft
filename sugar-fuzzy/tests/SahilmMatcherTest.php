@@ -523,4 +523,22 @@ final class SahilmMatcherTest extends TestCase
         sort($keys);
         $this->assertSame(['one', 'two'], $keys); // 'xyz' never matches 'he'
     }
+
+    /**
+     * sugar-fuzzy-STEP-13 characterization (finding sugar-fuzzy-018): ':' is
+     * a DELIBERATE superset over the upstream separator roster, so a match
+     * landing right after a colon earns separatorBonus today. These pins
+     * flip ONLY if the owner rules to drop ':' — the live-ranking BC call
+     * the step documents but does not take.
+     */
+    #[Test]
+    public function testColonSeparatorSupersetEarnsTheSeparatorBonus(): void
+    {
+        // 'c' after ':' → matchScore 1 + separatorBonus 10 + lowerCaseBonus 1.
+        $this->assertSame(12, $this->matcher->match('c', 'ssh:config')?->score);
+        // Roster equivalence: '-' is an upstream-known separator, same total.
+        $this->assertSame(12, $this->matcher->match('c', 'ssh-config')?->score);
+        // Control: an ordinary letter before the match earns no bonus.
+        $this->assertSame(2, $this->matcher->match('c', 'sshkconfig')?->score);
+    }
 }
