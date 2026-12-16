@@ -80,11 +80,20 @@ final class PosixProcess implements Process
             throw new \InvalidArgumentException('PosixProcess::spawn requires a non-empty command');
         }
 
-        $descriptors = [
-            0 => ['file', '/dev/null', 'r'],
-            1 => $captureStdout ? ['pipe', 'w'] : \STDOUT,
-            2 => $captureStderr ? ['pipe', 'w'] : \STDERR,
-        ];
+        // An inherited stream is LEFT OUT of the spec, never passed as
+        // \STDOUT/\STDERR: proc_open casts a stream descriptor to its fd and
+        // first seeks the fd to that PHP stream's OWN position, which is stale
+        // whenever the process writes through another handle on the same open
+        // file (php://stdout, a test runner's printer). With stdout redirected
+        // to a file that moved the shared offset back and later output
+        // overwrote earlier output. A missing index is inherited as-is.
+        $descriptors = [0 => ['file', '/dev/null', 'r']];
+        if ($captureStdout) {
+            $descriptors[1] = ['pipe', 'w'];
+        }
+        if ($captureStderr) {
+            $descriptors[2] = ['pipe', 'w'];
+        }
         $pipes = [];
 
         $process = @\proc_open($cmd, $descriptors, $pipes, null, $env, null);

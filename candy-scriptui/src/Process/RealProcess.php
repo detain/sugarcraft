@@ -174,11 +174,23 @@ final class RealProcess implements Process
         $attempted  = \implode(' ', \array_values($command));
         $command    = $prefix === [] ? $command : [...$prefix, ...\array_values($command)];
 
-        $descriptors = [
-            0 => ['file', '/dev/null', 'r'],
-            1 => $captureStdout ? ['pipe', 'w'] : \STDOUT,
-            2 => $captureStderr ? ['pipe', 'w'] : \STDERR,
-        ];
+        // An inherited stream is LEFT OUT of the spec, never passed as
+        // \STDOUT/\STDERR: proc_open casts a stream descriptor to its fd and
+        // first seeks the fd to that PHP stream's OWN position. The process
+        // writes through other handles on the same open file (php://stdout,
+        // the phpunit printer, Symfony's ConsoleOutput), so the \STDOUT
+        // handle's position is stale, usually 0. With stdout redirected to a
+        // file, each spawn moved the shared offset back and later output
+        // overwrote what was already written. An index missing from the spec
+        // is inherited by the child as-is, with no seek (POSIX; Windows is
+        // refused above).
+        $descriptors = [0 => ['file', '/dev/null', 'r']];
+        if ($captureStdout) {
+            $descriptors[1] = ['pipe', 'w'];
+        }
+        if ($captureStderr) {
+            $descriptors[2] = ['pipe', 'w'];
+        }
         $pipes = [];
 
         $process = @\proc_open($command, $descriptors, $pipes, null, null, null);

@@ -188,4 +188,41 @@ final class PosixProcessTest extends TestCase
         $this->assertSame(0, $proc->wait());
         $this->assertStringContainsString('sweet', $proc->stdoutBytes());
     }
+
+    /**
+     * An inherited stdout/stderr must not move the shared file offset. The
+     * host writes through php://stdout, so the \STDOUT handle's own position
+     * stays at 0; handing \STDOUT to proc_open seeked fd 1 back there and,
+     * with output redirected to a file, everything after overwrote the head
+     * of the file. Run in a subprocess whose stdout and stderr share one
+     * file, the shape of `phpunit > out 2>&1`.
+     */
+    public function testInheritedStdioKeepsTheRedirectedFileOffset(): void
+    {
+        $this->requireRealBinaries();
+        $dir = \sys_get_temp_dir() . '/pty-inherit-' . \getmypid() . '-' . \bin2hex(\random_bytes(4));
+        \mkdir($dir);
+        $script = $dir . '/host.php';
+        $out    = $dir . '/out.txt';
+        \file_put_contents($script, '<?php require ' . \var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ';'
+            . '$o = fopen("php://stdout", "w"); fwrite($o, "HEAD-LINE\\n");'
+            . '$e = fopen("php://stderr", "w"); fwrite($e, "ERR-LINE\\n");'
+            . '$p = \\SugarCraft\\Pty\\Posix\\PosixProcess::spawn(["/bin/sh", "-c", "echo child-out; echo child-err >&2"]);'
+            . '$p->wait(); fwrite($o, "TAIL-LINE\\n");');
+
+        try {
+            $fh = \fopen($out, 'w');
+            self::assertIsResource($fh);
+            $proc = \proc_open([\PHP_BINARY, $script], [0 => ['file', '/dev/null', 'r'], 1 => $fh, 2 => $fh], $pipes);
+            self::assertIsResource($proc);
+            \fclose($fh);
+            self::assertSame(0, \proc_close($proc));
+
+            self::assertSame("HEAD-LINE\nERR-LINE\nchild-out\nchild-err\nTAIL-LINE\n", \file_get_contents($out));
+        } finally {
+            @\unlink($script);
+            @\unlink($out);
+            @\rmdir($dir);
+        }
+    }
 }
