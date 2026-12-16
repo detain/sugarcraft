@@ -48,6 +48,34 @@ describe('QueueStrip steer flash (CW-EN-EU02)', () => {
   })
 })
 
+describe('queue row honest truncation (candy-code-web-STEP-30)', () => {
+  const clipped: QueueEntry = { queueId: 'q-clip', text: 'x'.repeat(200), position: 1 }
+  const boundary: QueueEntry = { queueId: 'q-edge', text: 'y'.repeat(160), position: 1 }
+
+  it('a 200-char entry announces the hidden tail and carries the full text as title', () => {
+    const wrapper = openStrip({ queue: [clipped] })
+    const more = wrapper.find('[data-testid="queue-more"]')
+    expect(more.exists()).toBe(true)
+    expect(more.text()).toBe('(+40 more chars)')
+    expect(wrapper.find('[data-testid="queue-entry"]').attributes('title')).toBe('x'.repeat(200))
+  })
+
+  it('the 160-char boundary entry is not clipped — no tail, no title (off-by-one leg)', () => {
+    const wrapper = openStrip({ queue: [boundary] })
+    expect(wrapper.find('[data-testid="queue-more"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="queue-entry"]').attributes('title')).toBeUndefined()
+    expect(wrapper.find('.text').text()).toBe('y'.repeat(160))
+  })
+
+  it('the announced count is measured on the flattened text, not the raw one', () => {
+    // 150 visible chars padded with whitespace: oneLine folds it to 150,
+    // so nothing is hidden even though the raw string is far longer.
+    const padded: QueueEntry = { queueId: 'q-pad', text: `${'z'.repeat(150)}\n${'  '.repeat(60)}`, position: 1 }
+    const wrapper = openStrip({ queue: [padded] })
+    expect(wrapper.find('[data-testid="queue-more"]').exists()).toBe(false)
+  })
+})
+
 describe('steer flash mechanism (source scan)', () => {
   const stripSrc = readFileSync(resolve(process.cwd(), 'src-web/components/QueueStrip.vue'), 'utf8')
   const viewSrc = readFileSync(resolve(process.cwd(), 'src-web/views/SessionView.vue'), 'utf8')

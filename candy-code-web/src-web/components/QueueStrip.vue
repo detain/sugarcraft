@@ -11,6 +11,26 @@ import type { QueueEntry } from '../protocol/generated'
  */
 defineProps<{ queue: QueueEntry[]; flashKey?: string | null }>()
 const emit = defineEmits<{ remove: [queueId: string]; refresh: [] }>()
+
+/**
+ * Honest truncation: `oneLine` folds whitespace and clips the row at this
+ * budget, and the CSS ellipsis alone never told the reader how much text it
+ * hid. A clipped row now carries the full text in its `title` and announces
+ * the hidden tail — the count is measured on the flattened text against the
+ * budget, so it matches what `oneLine` actually dropped. The tail is a
+ * visible-only chrome token and stays unkeyed English: `strings.en.generated
+ * .ts` is a gen:strings artifact and no existing `web.chrome.*` key covers
+ * "more chars" (audited 2026-12-16).
+ */
+const CLIP_CHARS = 160
+
+function flatText(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function hiddenChars(text: string): number {
+  return Math.max(0, flatText(text).length - CLIP_CHARS)
+}
 </script>
 
 <template>
@@ -21,9 +41,10 @@ const emit = defineEmits<{ remove: [queueId: string]; refresh: [] }>()
       <button type="button" class="link" :title="t('web.composer.queue_reload_title')" data-testid="queue-refresh" @click="emit('refresh')">{{ t('web.composer.queue_reload') }}</button>
     </div>
     <ol class="queue" data-testid="queue">
-      <li v-for="entry in queue" :key="entry.queueId" data-testid="queue-entry">
+      <li v-for="entry in queue" :key="entry.queueId" data-testid="queue-entry" :title="hiddenChars(entry.text) > 0 ? entry.text : undefined">
         <span class="pos">{{ t('web.composer.queue_pos', { position: entry.position }) }}</span>
-        <span class="text">{{ oneLine(entry.text, 160) }}</span>
+        <span class="text">{{ oneLine(entry.text, CLIP_CHARS) }}</span>
+        <span v-if="hiddenChars(entry.text) > 0" class="more" data-testid="queue-more">(+{{ hiddenChars(entry.text) }} more chars)</span>
         <button type="button" class="link" :aria-label="t('web.composer.queue_remove_aria', { position: entry.position })" @click="emit('remove', entry.queueId)">{{ t('web.composer.queue_remove') }}</button>
       </li>
     </ol>
@@ -80,5 +101,10 @@ li {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.more {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 </style>
