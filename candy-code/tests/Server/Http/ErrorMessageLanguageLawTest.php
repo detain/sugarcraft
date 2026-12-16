@@ -58,6 +58,8 @@ final class ErrorMessageLanguageLawTest extends TestCase
         'Server/Http/HookWebhooks.php|too many failed deliveries for this hook from this address',
         'Server/Http/HostAndOriginGuard.php|cross-origin requests are not accepted',
         'Server/Http/HostAndOriginGuard.php|this server does not answer to that host name',
+        'Server/Http/HostAndOriginGuard.php|a request carrying more than one Host header is refused',
+        'Server/Http/HostAndOriginGuard.php|a request carrying more than one Origin header is refused',
         'Server/Http/Router.php|the request failed inside the server; the cause is in the server log',
         'Server/Http/Router.php|this endpoint speaks WebSocket only',
         'Server/Server.php|the request body did not arrive in time',
