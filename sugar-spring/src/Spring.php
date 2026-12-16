@@ -15,8 +15,7 @@ use SugarCraft\ColorProfile\Probe;
  * charmbracelet/harmonica.NewSpring) — the Juckett attribution above is not
  * decoration: harmonica's implementation itself consumes Juckett's "Damped
  * Springs" closed form, so the port names the Go type and the math's author
- * both, in one breath (upstream-of-record spot-check against
- * docs/research/libraries/sugar-spring-research.md).
+ * both, in one breath.
  *
  * Construct once per (deltaTime, angularFrequency, dampingRatio) tuple — the
  * coefficients are precomputed. {@see update()} integrates one frame at the

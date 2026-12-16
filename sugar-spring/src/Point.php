@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Spring;
 
 /**
- * 3D point. Same shape as {@see Vector}; kept as a distinct type for
- * the same reason harmonica does — semantically a position vs. a delta.
+ * 3D point. Mirrors charmbracelet/harmonica.Point — upstream keeps a
+ * distinct position type (NewProjectile takes its position as a Point and
+ * its velocity / acceleration as Vectors), and this class is kept apart
+ * from {@see Vector} for the same reason: semantically a position vs. a
+ * delta.
  *
  * The `$z` axis defaults to `0.0` so existing 2D call sites keep working
  * unchanged.

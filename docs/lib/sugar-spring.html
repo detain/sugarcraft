@@ -416,7 +416,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <h4 id="api-sugarcraft-spring-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for sugar-spring.</p>
 <h4 id="api-sugarcraft-spring-point"><code>Point</code> <small>final class</small></h4>
-<p>3D point. Same shape as Vector; kept as a distinct type for the same reason harmonica does — semantically a position vs. a delta.</p>
+<p>3D point. Mirrors charmbracelet/harmonica.Point — upstream keeps a distinct position type (NewProjectile takes its position as a Point and its velocity / acceleration as Vectors), and this class is kept apart from Vector for the same reason: semantically a position vs. a delta.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
