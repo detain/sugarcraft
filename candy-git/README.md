@@ -355,7 +355,7 @@ named.
 | `HistoryManager`   | Bounded undo/redo stacks (`MAX_HISTORY`); a new operation clears the redo lane. |
 | `DiffViewer`       | Immutable diff overlay state — raw lines, hunk starts, selected hunk; `hunkIndex()` / `withHunkIndex()` (0-based positions, clamped) drive navigation, `currentHunkLine()` exposes the stored line index, and `currentHunkPatch()` yields the selection to stage (the empty string when the diff carries no hunks — `App::stageCurrentHunk` refuses that before git sees it; applying it is `Git::stagePatch()`); the `cached` bit remembers which side it renders, and `scrollOffset` keeps the visible window independent of the selection. |
 | `DiffHighlighter`  | Per-line hunk-header/old/new token spans for the diff overlay. |
-| `Lang`             | i18n lookup over `lang/*.php` (16 locales) on the core `T` registry, namespace `git`. |
+| `Lang`             | i18n lookup over `lang/*.php` (17 locales) on the core `T` registry, namespace `git`. |
 | `Support\Version`  | `--version` line + phar build stamping — the archive-first read mirrors candy-top's version channels: the stamp of the phar the process launched from wins, and the `dev-build` sentinel is never read as a version. |
 | `Support\GitRequirement` | The git-version floor (`MINIMUM = '2.23'`) as pure parse/compare so launcher and tests share one authority. |
 | `Pane`            | Enum — `Status`, `Branches`, `Log` — with `next()` for Tab cycling.                                                               |
@@ -407,7 +407,7 @@ of 200 keys):
 | `log.empty`            | `(empty log)`                                                    | —          |
 | `help.keyhints`         | `S  stash  ·  V  cherry-pick  ·  i  rebase-i  ·  w  worktrees  ·  tab  switch pane  ·  shift+tab  previous pane  ·  j/k  move  ·  s  stage/unstage  ·  a  stage all  ·  d  discard  ·  enter  diff  ·  f  fetch  ·  p  pull  ·  P  push  ·  space  checkout  ·  c  commit  ·  A  amend  ·  n  new branch  ·  R  refresh  ·  u  undo  ·  M  merge  ·  r  rebase  ·  ?  help  ·  q  quit` | —          |
 
-**Switching locale:** 16 locales ship (`lang/*.php`). The `bin/candy-git`
+**Switching locale:** 17 locales ship (`lang/*.php`). The `bin/candy-git`
 launcher adopts the environment automatically at startup via
 `T::setLocale(T::detect())` — the core chain reads `LC_ALL`, then
 `LC_MESSAGES`, then `LANG`, strips the encoding suffix (`de_DE.UTF-8` → `de`),

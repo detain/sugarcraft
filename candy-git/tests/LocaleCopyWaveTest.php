@@ -18,7 +18,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class LocaleCopyWaveTest extends TestCase
 {
-    private const LOCALES = ['en', 'ar', 'cs', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'pt-br', 'ru', 'tr', 'zh-cn'];
+    private const LOCALES = ['en', 'ar', 'cs', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'pt-br', 'ru', 'tr', 'zh-cn', 'zh-tw'];
 
     /** @return array<string, array<string, string>> */
     private static function catalogs(): array

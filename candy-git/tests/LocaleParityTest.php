@@ -95,4 +95,24 @@ final class LocaleParityTest extends TestCase
         sort($found);
         return $found;
     }
+
+    public function testTheShippedLocaleRosterIsExactlySeventeenFiles(): void
+    {
+        // The data providers above can only compare files that exist —
+        // deleting a whole locale would silently shrink the shipped set and
+        // every leg would stay green. The roster is pinned HERE by name.
+        $files = scandir(__DIR__ . '/../lang');
+        \assert($files !== false);
+        $codes = [];
+        foreach ($files as $file) {
+            if (str_ends_with($file, '.php')) {
+                $codes[] = basename($file, '.php');
+            }
+        }
+        sort($codes);
+        $this->assertSame([
+            'ar', 'cs', 'de', 'en', 'es', 'fr', 'it', 'ja',
+            'ko', 'nl', 'pl', 'pt', 'pt-br', 'ru', 'tr', 'zh-cn', 'zh-tw',
+        ], $codes, 'shipped locale roster changed — a count change must be a deliberate edit here');
+    }
 }
