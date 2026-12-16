@@ -16,6 +16,7 @@ use SugarCraft\Minesweeper\Game;
 use SugarCraft\Minesweeper\Lang;
 use SugarCraft\Minesweeper\Renderer;
 use SugarCraft\Minesweeper\Stats;
+use SugarCraft\Minesweeper\Support\Keymap;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -296,5 +297,57 @@ final class FooterWidthGuardTest extends TestCase
         } finally {
             T::setLocale($previous);
         }
+    }
+
+    /**
+     * The completeness law the footer carries (candy-minesweeper-003): the
+     * legend is the app's only discoverability surface, so every verb on the
+     * remappable map must name itself in the English help lines — except the
+     * four row-jump nav twins, dated-exempt because Game keeps the "80-cell
+     * legend has no room" note and the -003 fix spent the freed budget on n
+     * and the marker cycle. Each exemption is re-checked for key presence
+     * against the live map, so a fifth silently-skipped verb reddens this
+     * census and so does a stale exemption left behind.
+     */
+    public function testTheLegendNamesEveryBoundKeyInEnglish(): void
+    {
+        $strings = require __DIR__ . '/../lang/en.php';
+        $legend = $strings['ui.help_moves'] . ' ' . $strings['ui.help_board'] . ' ' . $strings['ui.help_session'];
+
+        $navTwins = ['jumpStart', 'jumpEnd', 'pageUp', 'pageDown'];
+        foreach ($navTwins as $verb) {
+            $this->assertArrayHasKey($verb, Keymap::MAP, "stale exemption: {$verb} is no longer a bound verb");
+        }
+
+        // Special-key spellings as the legend prints them; the hjkl cluster
+        // covers the four letter twins in one token, and bare letters ride
+        // word boundaries so 'f' only counts as the key, never as the first
+        // letter of its own label.
+        $spellings = ['up' => '↑', 'down' => '↓', 'left' => '←', 'right' => '→', 'space' => 'space', 'enter' => 'enter', 'escape' => 'Esc'];
+
+        foreach (array_diff(array_keys(Keymap::MAP), $navTwins) as $verb) {
+            foreach (Keymap::MAP[$verb] as $chord) {
+                if (isset($spellings[$chord])) {
+                    $this->assertStringContainsString($spellings[$chord], $legend, "legend dropped {$verb} ({$chord})");
+                } elseif (in_array($chord, ['h', 'j', 'k', 'l'], true)) {
+                    $this->assertStringContainsString('hjkl', $legend, "legend dropped {$verb} (hjkl cluster)");
+                } else {
+                    $this->assertMatchesRegularExpression('/(?<![\p{L}\p{N}])' . $chord . '(?![\p{L}\p{N}])/u', $legend, "legend dropped {$verb} ({$chord})");
+                }
+            }
+        }
+
+        // Controls living OUTSIDE the map by dated decision — the uppercase
+        // save/load runes and the terminal's own interrupt — plus the mouse
+        // trio and the third marker state the legend must now show
+        // (candy-minesweeper-009).
+        foreach (['S', 'L'] as $rune) {
+            $this->assertMatchesRegularExpression('/(?<![\p{L}\p{N}])' . $rune . '(?![\p{L}\p{N}])/u', $legend, "legend dropped the {$rune} rune");
+        }
+        $this->assertStringContainsString('Ctrl+C', $legend, 'legend dropped the interrupt chord');
+        foreach (['left-click', 'right-click', 'middle-click'] as $mouse) {
+            $this->assertStringContainsString($mouse, $strings['ui.help_board'], "board legend lost the {$mouse} action");
+        }
+        $this->assertStringContainsString('/?', $strings['ui.help_board'], 'board legend must name the ? marker beside the flag');
     }
 }

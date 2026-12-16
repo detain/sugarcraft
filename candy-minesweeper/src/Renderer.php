@@ -205,7 +205,14 @@ final class Renderer
         $indent = str_repeat(' ', self::INTERIOR_COL_OFFSET);
         // Every bound key AND mouse action names itself here — left-click
         // reveal included — the footer is the app's only
-        // discoverability surface (there is no separate help screen). Values
+        // discoverability surface (there is no separate help screen). The
+        // mouse pair names the full marker cycle (flag/?), and the session
+        // line names n (candy-minesweeper-003/-009). One dated exception:
+        // the row-jump nav twins (Home/End/PgUp/PgDn, msw-27) stay out of
+        // the legend — Game carries the "80-cell legend has no room" note —
+        // and FooterWidthGuardTest's census names those four as the ONLY
+        // map verbs the legend may omit, so a fifth omission goes red.
+        // Values
         // ship translated in all 16 locales, and every locale's lines fit
         // an 80-column terminal — FooterWidthGuardTest enforces that budget
         // across the whole set so a translation can never silently overflow

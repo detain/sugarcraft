@@ -174,6 +174,10 @@ final class Board
         // always step back to plain (it never held one). Returning the board
         // identity makes Game's changed-guard treat the refused press
         // exactly like a dud: no state move, notice untouched.
+        // The on-screen marker cycle itself is plain → flag → '?' → plain;
+        // candy-minesweeper-009 is why the board legend spells the arm as
+        // "flag/?" rather than a bare flag word — the third state is real
+        // gameplay, so it must be visible wherever the cycle is named.
         if ($this->flaggedCount >= $this->mineCount && !$cell->flagged && !$cell->questioned) {
             return $this;
         }
