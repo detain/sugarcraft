@@ -103,6 +103,30 @@ final class PagedPosterGridTest extends TestCase
         self::assertSame([0, 1], $paged->pagesToFetch(), 'the tail answer arrived, page and all');
     }
 
+    /**
+     * sugar-gallery-038: a page payload whose splice marks zero cards (an empty list,
+     * or one carrying only negative page-relative keys) is NOT recorded as fetched —
+     * the page stays in the fetch list so a later retry can still land. A payload
+     * that splices at least one card still flags, short tail included.
+     */
+    public function testZeroSplicePageIsNotRecordedAsFetched(): void
+    {
+        $paged = PagedPosterGrid::new(self::grid(10), 4);
+
+        $empty = $paged->withLoadedPage(2, []);
+        self::assertSame($paged, $empty, 'a zero-card payload returns the receiver untouched');
+        self::assertSame([0, 1, 2], $empty->pagesToFetch(), 'the empty page stays in the fetch list');
+        self::assertSame([], $empty->fetchedPages());
+
+        $negative = $paged->withLoadedPage(2, [-1 => self::card('x'), -4 => self::card('y')]);
+        self::assertSame($paged, $negative, 'an all-out-of-range payload returns the receiver untouched');
+        self::assertContains(2, $negative->pagesToFetch(), 'skipped-everything does not mark the page fetched');
+
+        $oneCard = $paged->withLoadedPage(2, [self::card('i')]);
+        self::assertNotContains(2, $oneCard->pagesToFetch(), 'a one-card payload still flags');
+        self::assertSame([2], $oneCard->fetchedPages());
+    }
+
     public function testWithLoadedPageRefusesWrongTypedEntriesPerTheCardListLaw(): void
     {
         $this->expectException(InvalidArgumentException::class);

@@ -144,9 +144,12 @@ final readonly class PagedPosterGrid
      * offsets (page p lands at index p * pageSize) through the grid's own
      * {@see PosterGrid::withItems()} ingress law — wrong-typed keys or values
      * throw, negative relative keys are skipped quietly exactly as withItems
-     * skips them — and mark the page fetched. A SHORT page is still a loaded
-     * page: the tail of a result set counts as fetched even when fewer cards
-     * arrive than pageSize.
+     * skips them — and, when at least one card was spliced, mark the page
+     * fetched. A SHORT page is still a loaded page: the tail of a result set
+     * counts as fetched even when fewer cards arrive than pageSize. A payload
+     * that splices NOTHING (empty, or only negative page-relative keys) is
+     * not recorded as fetched: the page stays in {@see pagesToFetch()} so a
+     * later retry can still land.
      *
      * @param array<array-key, PosterCard> $cards page-relative offset → card
      */
@@ -158,6 +161,10 @@ final readonly class PagedPosterGrid
             if ($offset >= 0) {
                 $absolute[$page * $this->pageSize + $offset] = $card;
             }
+        }
+
+        if ($absolute === []) {
+            return $this;
         }
 
         return $this->mutate(
