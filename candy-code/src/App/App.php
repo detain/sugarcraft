@@ -6353,7 +6353,8 @@ final class App implements Model
         // never tears down another tab's pump. The ids on
         // FOREGROUND_ONLY_TAB_SUBSCRIPTIONS are dropped for parked tabs:
         // they poll SHARED workspace state the foreground already polls, or
-        // draw the one status line.
+        // draw the one status line — and Chat does not compute them at all
+        // for a parked tab (P1-8), so a deck of idle tabs costs no I/O per Msg.
         if ($this->deck !== null) {
             $all = $subscriptions?->all() ?? [];
 
@@ -6367,7 +6368,7 @@ final class App implements Model
                     continue;
                 }
 
-                $scoped = TabScope::subscriptions($key, $parked->subscriptions(), self::FOREGROUND_ONLY_TAB_SUBSCRIPTIONS);
+                $scoped = TabScope::subscriptions($key, $parked->subscriptions(parked: true), self::FOREGROUND_ONLY_TAB_SUBSCRIPTIONS);
                 if ($scoped !== null) {
                     $all = [...$all, ...$scoped->all()];
                 }

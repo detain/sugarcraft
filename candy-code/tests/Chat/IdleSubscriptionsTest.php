@@ -6,6 +6,8 @@ namespace SugarCraft\Code\Tests\Chat;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Background\Schedule;
+use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Diagnostics\NoticeSink;
 use SugarCraft\Code\Events\SubAgentActivity;
@@ -72,5 +74,23 @@ final class IdleSubscriptionsTest extends TestCase
 
         self::assertNotNull($armed, 'a notice pending in THIS session\'s inbox arms the poll');
         self::assertTrue($armed->has('code.runtime-notice-poll'));
+    }
+
+    public function testAParkedTabComputesNoneOfTheForegroundOnlyPolls(): void
+    {
+        // P1-8: the shell drops these ids for a parked tab anyway, so the
+        // probes behind them (the supervisor's index directory) never run.
+        $schedules = ScheduleRegistry::inMemory();
+        $schedules->add(new Schedule(name: 'loop-1', everySeconds: 60, prompt: 'p', nextDue: time() + 60, persisted: false));
+        $chat = new Chat(inFlight: true, scheduleRegistry: $schedules);
+
+        self::assertTrue($chat->subscriptions()?->has('code.background-poll') ?? false, 'the foreground polls');
+
+        $parked = $chat->subscriptions(parked: true);
+        self::assertNotNull($parked);
+        self::assertFalse($parked->has('code.background-poll'));
+        self::assertFalse($parked->has('code.schedule-watch'));
+        self::assertFalse($parked->has('code.status-line'));
+        self::assertTrue($parked->has('code.tool-event-poll'), 'the tab\'s own turn keeps its pump');
     }
 }

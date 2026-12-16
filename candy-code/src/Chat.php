@@ -6362,26 +6362,18 @@ final class Chat implements Model
     /**
      * Background work this session can still see: sessions the supervisor
      * reports active, plus the shells this session owns (or the untagged
-     * ones) that are running. Counted per paint, so a finished job drops off
-     * the status bar on the next frame.
+     * ones) that are running. Read per paint, but the shells are observed
+     * once per poll period ({@see \SugarCraft\Code\Background\BackgroundJobCount}).
      */
     public function backgroundJobCount(): int
     {
-        $count = $this->backgroundSupervisor === null
-            ? 0
-            : \count($this->backgroundSupervisor->activeSessions());
-
         $registry = $this->workspace?->service(\SugarCraft\Code\Background\BackgroundShellRegistry::class);
-        if ($registry instanceof \SugarCraft\Code\Background\BackgroundShellRegistry) {
-            $owner = $this->currentSessionId;
-            foreach ($registry->ownedBy($owner) as $id) {
-                if (($registry->status($id, $owner)['state'] ?? null) === 'running') {
-                    $count++;
-                }
-            }
-        }
 
-        return $count;
+        return \SugarCraft\Code\Background\BackgroundJobCount::of(
+            $this->backgroundSupervisor,
+            $registry instanceof \SugarCraft\Code\Background\BackgroundShellRegistry ? $registry : null,
+            $this->currentSessionId,
+        );
     }
 
     /**
@@ -19325,13 +19317,18 @@ final class Chat implements Model
      * is dropped the moment the turn ends: outside a turn nothing can append
      * to the inbox, and anything still in it is drained by the resolving
      * turn's {@see BackendToolEventsMsg}.
+     *
+     * $parked (P1-8): a parked tab's background poll, schedule watch and
+     * status line are dropped by the shell (`App::FOREGROUND_ONLY_TAB_SUBSCRIPTIONS`),
+     * so they are not computed — their probes reach the supervisor's index
+     * directory, once per parked tab per Msg.
      */
-    public function subscriptions(): ?\SugarCraft\Core\Subscriptions
+    public function subscriptions(bool $parked = false): ?\SugarCraft\Core\Subscriptions
     {
         $subscriptions = null;
 
-        if (($this->backgroundSupervisor !== null && $this->backgroundSupervisor->hasActiveSessions())
-            || ($this->scheduleRegistry !== null && $this->scheduleRegistry->hasEnabled())
+        if (!$parked && (($this->backgroundSupervisor !== null && $this->backgroundSupervisor->hasActiveSessions())
+            || ($this->scheduleRegistry !== null && $this->scheduleRegistry->hasEnabled()))
         ) {
             // AUT-1: a live schedule keeps the SAME tick running even with no
             // daemon up — the pump is the clock, and the cadence floor is ten
@@ -19342,7 +19339,7 @@ final class Chat implements Model
                 self::BACKGROUND_POLL_SECONDS,
                 static fn (): \SugarCraft\Core\Msg => new BackgroundTickMsg(),
             );
-        } elseif ($this->scheduleRegistry !== null && $this->scheduleRegistry->isWatchable()) {
+        } elseif (!$parked && $this->scheduleRegistry !== null && $this->scheduleRegistry->isWatchable()) {
             // C-AGT-7.a: a file-backed roster whose rows are all disabled (or
             // not yet due with no live daemon) would otherwise NEVER pump —
             // and `reloadIfChanged()` lives on the pump, so a hand-edit that
@@ -19483,7 +19480,7 @@ final class Chat implements Model
         // feature rather than an artefact of one. The refresh itself is
         // additionally TTL-gated, so a tick that arrives early costs a
         // comparison and nothing else.
-        if (StatusLineCommand::active() !== null) {
+        if (!$parked && StatusLineCommand::active() !== null) {
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 self::STATUS_LINE_SUBSCRIPTION,
                 StatusLineCommand::REFRESH_SECONDS,
