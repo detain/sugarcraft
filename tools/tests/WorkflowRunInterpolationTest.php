@@ -395,9 +395,11 @@ final class WorkflowRunInterpolationTest extends TestCase
 
         // G6-P: the publisher pair moved under this guard when phar-latest and
         // sync gained their gate jobs. Same law, their own variable set: the
-        // dispatch input there is the boolean `all` (phar-latest only), the CI
-        // poller's commit arrives as TARGET_SHA, and the affected-range legs
-        // read github.event.before/sha through env - never pasted inline.
+        // dispatch input there is the boolean `all` (phar-latest only), and the
+        // affected-range legs read github.event.before/sha through env - never
+        // pasted inline. sync's CI poller variable TARGET_SHA retired with the
+        // gate itself under owner ruling 2026-12-15 (45ae433488): the commit
+        // value now crosses through env as HEAD_SHA only.
         $publisherBindings = [
             '.github/workflows/phar-latest.yml' => [
                 '/EVENT_NAME:\s*\$\{\{\s*github\.event_name\s*\}\}/',
@@ -408,10 +410,16 @@ final class WorkflowRunInterpolationTest extends TestCase
                 '/DISPATCH_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/',
             ],
             '.github/workflows/sync-sugarcraft.yml' => [
-                '/TARGET_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/',
                 '/BEFORE_SHA:\s*\$\{\{\s*github\.event\.before\s*\}\}/',
                 '/HEAD_SHA:\s*\$\{\{\s*github\.sha\s*\}\}/',
             ],
+        ];
+        // Which env-bound SHA variable each workflow's bodies must read
+        // (phar-latest: the tested run's head; sync: HEAD_SHA after the
+        // 2026-12-15 gate retirement — TARGET_SHA went with the gate).
+        $shaReadVar = [
+            '.github/workflows/phar-latest.yml' => '$WR_SHA',
+            '.github/workflows/sync-sugarcraft.yml' => '$HEAD_SHA',
         ];
         foreach ($publisherBindings as $rel => $patterns) {
             $raw = self::read($rel);
@@ -419,8 +427,7 @@ final class WorkflowRunInterpolationTest extends TestCase
                 self::assertMatchesRegularExpression($pattern, $raw, $rel . ': missing env binding ' . $pattern);
             }
             $joined = \implode("\n", self::runBodies($rel));
-            $shaVar = \str_contains($rel, 'phar-latest') ? '$WR_SHA' : '$TARGET_SHA';
-            self::assertStringContainsString($shaVar, $joined, $rel . ': no run body reads the ' . $shaVar . ' env binding');
+            self::assertStringContainsString($shaReadVar[$rel], $joined, $rel . ': no run body reads the ' . $shaReadVar[$rel] . ' env binding');
         }
         $devJoined = \implode("\n", self::runBodies('.github/workflows/phar-latest.yml'));
         self::assertStringContainsString('${DISPATCH_ALL', $devJoined, 'phar-latest.yml: no run body reads the DISPATCH_ALL env binding');
