@@ -158,7 +158,8 @@ documented in the [settings reference](#settings-reference).
 - `pairing` (default): an unpaired sender gets a pairing code and nothing is
   answered until an approver approves it (see [Pairing](#pairing)).
 - `allowlist`: only the users in `access.allowFrom` and the pairing store's
-  approved roster are served. An empty list serves nobody.
+  approved roster are served. An empty list admits nobody by static config;
+  pairing grants still admit.
 - `open`: every DM sender is served — no pairing gate and no allowlist
   check. This is the fail-wide setting: take it together with the approvals
   posture (see [Approvers and approvals](#approvers-and-approvals)).
