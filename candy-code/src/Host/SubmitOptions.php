@@ -19,8 +19,11 @@ use SugarCraft\Code\Permissions\PermissionMode;
  *
  * - **delivery** — what a submission that arrives while a turn is running
  *   should do: {@see QueueMode::Steer} (read at the running turn's next step
- *   boundary, roadmap 1.C-3), {@see QueueMode::Followup} (queued for after it)
- *   or {@see QueueMode::Interrupt} (cancel the running turn, then send). Null
+ *   boundary, after the step's calls ran, roadmap 1.C-3),
+ *   {@see QueueMode::Followup} (queued for after it) or
+ *   {@see QueueMode::Interrupt} (read at that boundary too, the step's
+ *   unstarted calls skipped; with attachments, which cannot ride a running
+ *   turn, it cancels the turn and sends now). Null
  *   is the host's default, {@see QueueMode::onEnter()} — what Enter does in the
  *   TUI, so a client that names no delivery behaves like the keyboard.
  * - **idempotencyKey** — echoed on the {@see TurnTicket}, so a client that

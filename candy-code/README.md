@@ -560,14 +560,16 @@ While a turn is running, what you type is not lost and does not wait for you
 to cancel:
 
 - **`Enter` steers** the running turn (the default, `"queueMode": "steer"`):
-  the agent reads your message at its next step, and the step's tool calls
-  that have not started yet are skipped so it reads it before doing more. If
-  the turn ends first, the message is sent as the next prompt.
+  the agent reads your message at its next step, once every tool call of the
+  current step has run — nothing it already started or asked for, sub-agents
+  included, is skipped or stopped. If the turn ends first, the message is sent
+  as the next prompt.
 - **`Tab` queues** the draft for after the turn instead, and queued messages
   go out in order as each turn ends.
 - `"queueMode": "followup"` makes `Enter` queue like `Tab`;
-  `"queueMode": "interrupt"` makes it stop the turn at its next step (and the
-  call running now) and then send.
+  `"queueMode": "interrupt"` steers too, but the current step's tool calls
+  that have not started are skipped (drawn `⊘ skipped`) so the agent reads
+  the message before doing more; a call already running still finishes.
 - **`Esc`** stops the running tool and then the turn after its current step,
   keeping the reply so far; **`Esc` `Esc`** (within `doubleEscSeconds`)
   cancels at once.

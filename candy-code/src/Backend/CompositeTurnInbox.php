@@ -6,7 +6,7 @@ namespace SugarCraft\Code\Backend;
 
 /**
  * Several {@see TurnInbox}es read as one (roadmap 1.C-3): drained in the
- * order given, pending when any member is.
+ * order given, interrupting when any member is.
  *
  * A turn can have more than one source of mid-turn messages — the user's
  * `steer` frames ({@see SocketSteerInbox}) and, for a sub-agent, its mailbox
@@ -45,10 +45,10 @@ final class CompositeTurnInbox implements TurnInbox
         return $messages;
     }
 
-    public function pending(): bool
+    public function interrupting(): bool
     {
         foreach ($this->inboxes as $inbox) {
-            if ($inbox->pending()) {
+            if ($inbox->interrupting()) {
                 return true;
             }
         }

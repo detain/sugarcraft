@@ -110,7 +110,8 @@ trait SessionAdmission
     {
         $turns = $this->turns();
 
-        switch ($turns->midTurnRoute($text, $this->isWorkflowControl($text), $options)) {
+        $route = $turns->midTurnRoute($text, $this->isWorkflowControl($text), $options);
+        switch ($route) {
             case TurnController::ROUTE_WORKFLOW_CONTROL:
                 // `/workflow pause|status` inside the run they control (audit
                 // WF-4): run, and leave the run holding the session.
@@ -125,9 +126,22 @@ trait SessionAdmission
             case TurnController::ROUTE_REFUSE_COMMAND:
                 return TurnTicket::refused($turns->hostCommandNotice($text));
 
+            case TurnController::ROUTE_INTERRUPT:
+                // Images and documents ride only a prompt that starts its own
+                // turn (the steer lane is text), so an attachment-bearing
+                // interrupt still stops the running turn and sends now.
+                if ($options->attachments !== []) {
+                    $this->cancel();
+
+                    return $this->admit($text, $options);
+                }
+                // Otherwise it is the TUI's interrupt, soft: a steer that
+                // skips the running step's unstarted calls. Nothing running
+                // is cancelled and no row is rewritten.
+                // no break
             case TurnController::ROUTE_STEER:
                 $steerId = $this->workspace->backend instanceof InteractiveTurn
-                    ? $this->turn?->steer($text)
+                    ? $this->turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT)
                     : null;
                 // NEVER LOST, as in the TUI: a steer is also held as a
                 // follow-up, and the settle drops it if the turn read it.
@@ -137,11 +151,6 @@ trait SessionAdmission
                 }
 
                 return TurnTicket::steered($this->turnId(), $steerId, \count($this->queue));
-
-            case TurnController::ROUTE_INTERRUPT:
-                $this->cancel();
-
-                return $this->admit($text, $options);
 
             default:
                 $this->queue[] = $text;

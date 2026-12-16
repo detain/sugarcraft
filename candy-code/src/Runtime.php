@@ -2406,14 +2406,16 @@ final class Runtime
         ?callable $onPermissionRequest = null,
         ?\Closure $heartbeat = null,
     ): \Generator {
-        // Roadmap 1.C-3: once a mid-turn message is waiting, nothing more of
-        // this step starts — the model reads the message at the next step
-        // boundary before doing more work on a plan it may change. Probed
-        // before each segment (each sequential call, each concurrent group),
-        // never inside one: a call already running finishes.
+        // Roadmap 1.C-3: a mid-turn message waits for the step boundary and
+        // every call of this step runs. Only one that asked to INTERRUPT
+        // (queueMode `interrupt`, a sub-agent's `⚡ interrupt`) stops the rest
+        // of this step from starting, so the model reads it before more work
+        // on a plan it may change. Probed before each segment (each sequential
+        // call, each concurrent group), never inside one: a call already
+        // running finishes.
         $steered = false;
         foreach ($this->segments($toolCalls, $app) as $segment) {
-            $steered = $steered || ($this->turnInbox?->pending() ?? false);
+            $steered = $steered || ($this->turnInbox?->interrupting() ?? false);
             if ($steered) {
                 foreach ($segment as $toolCall) {
                     yield $this->skippedForIncomingMessage($toolCall, $onEvent);
@@ -2435,8 +2437,8 @@ final class Runtime
     }
 
     /**
-     * The result of a call {@see executeToolCalls()} did not start because a
-     * mid-turn message arrived first (roadmap 1.C-3): {@see TurnInbox::SKIPPED},
+     * The result of a call {@see executeToolCalls()} did not start because an
+     * interrupting mid-turn message arrived first (roadmap 1.C-3): {@see TurnInbox::SKIPPED},
      * as an ERROR result so nothing reads the call as having run (an Edit
      * answered this way wrote nothing). The call still gets its
      * {@see ToolStarted}/{@see ToolFinished} pair, like every other branch.

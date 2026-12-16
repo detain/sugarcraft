@@ -5403,12 +5403,14 @@ final class Renderer
      * conversation it belongs to. Expanding shows the body verbatim.
      *
      * A result that never ran gets its own visual state rather than the
-     * generic error one (§1 E7): both a refusal
+     * generic error one (§1 E7): a refusal
      * ({@see Chat::isDeniedResult()} - the user rejected the prompt, or a
-     * hook/permission gate stopped it) and a restart-orphaned call
-     * ({@see Chat::isInterruptedResult()}) draw the icon+name row STRUCK
-     * THROUGH. The body is left un-struck because for these two states the
-     * body is the reason, which is exactly what the user needs to read.
+     * hook/permission gate stopped it), a restart-orphaned call
+     * ({@see Chat::isInterruptedResult()}) and a call an interrupting
+     * message skipped ({@see \SugarCraft\Code\Backend\TurnInbox::SKIPPED}),
+     * draw the icon+name row STRUCK THROUGH. The body is left un-struck
+     * because for these states the body is the reason, which is exactly
+     * what the user needs to read.
      *
      * @param array<string, bool> $expanded {@see Chat::expanded()}
      */
@@ -5432,10 +5434,15 @@ final class Renderer
             // A refused or interrupted call is not just a failed one: it never
             // ran, so its whole icon+text row is struck through rather than
             // merely recoloured (§1 E7).
+            // A call an interrupting message skipped (queueMode `interrupt`)
+            // never ran either, and says so in its own word rather than
+            // reading as a failure whose output was replaced.
             $denied = Chat::isDeniedResult($result);
-            $stopped = $denied || Chat::isInterruptedResult($result);
+            $skipped = !$denied && $result->error === \SugarCraft\Code\Backend\TurnInbox::SKIPPED;
+            $stopped = $denied || $skipped || Chat::isInterruptedResult($result);
             $status = match (true) {
                 $denied            => Style::new()->foreground($theme->systemLabel)->bold()->strikethrough()->render('⊘ ' . Lang::t('tui.tool.denied')),
+                $skipped           => Style::new()->foreground($theme->systemLabel)->bold()->strikethrough()->render('⊘ ' . Lang::t('tui.tool.skipped')),
                 $stopped           => Style::new()->foreground($theme->systemLabel)->bold()->strikethrough()->render('⊘ ' . Lang::t('tui.tool.interrupted')),
                 $result->isError() => Style::new()->foreground($theme->systemLabel)->bold()->render('✗ ' . Lang::t('tui.tool.error')),
                 default            => Style::new()->foreground($theme->assistantLabel)->bold()->render('✓ ' . Lang::t('tui.tool.ok')),

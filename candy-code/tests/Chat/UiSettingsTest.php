@@ -142,7 +142,12 @@ final class UiSettingsTest extends TestCase
         self::assertFalse($token->isSoftCancelled());
     }
 
-    public function testInterruptStopsTheTurnAtItsStepAndQueuesTheMessage(): void
+    /**
+     * `interrupt` is a steer that also skips the step's unstarted calls; it
+     * stops nothing — no soft cancel, no running call cancelled — so a
+     * running `Task` or `Bash` is never cut short by a message.
+     */
+    public function testInterruptSteersWithTheSkipFlagAndStopsNothing(): void
     {
         $this->writeConfig(['queueMode' => 'interrupt']);
         $token = new CancellationSource();
@@ -153,11 +158,15 @@ final class UiSettingsTest extends TestCase
 
         [$next] = $chat->update(new KeyMsg(KeyType::Enter));
 
-        self::assertTrue($token->isSoftCancelled(), 'the turn stops at its step boundary');
-        self::assertSame(['call_run'], $token->takeToolCancels(), 'and the call running now stops too');
-        self::assertFalse($token->isCancelled(), 'never a hard cancel');
-        self::assertSame(['stop, do this instead'], $next->queuedPrompts(), 'the message goes out when the turn settles');
-        self::assertSame([], $token->takeSteers());
+        self::assertFalse($token->isSoftCancelled(), 'the turn runs on');
+        self::assertSame([], $token->takeToolCancels(), 'and the call running now is not stopped');
+        self::assertFalse($token->isCancelled());
+        $steers = $token->takeSteers();
+        self::assertCount(1, $steers);
+        self::assertSame('stop, do this instead', $steers[0]['text']);
+        self::assertTrue($steers[0]['interrupt'], 'steered in with the skip flag');
+        self::assertSame(['stop, do this instead'], $next->queuedPrompts(), 'and held, so it is never lost');
+        self::assertStringContainsString('skipped', $next->history[\count($next->history) - 1]->content, 'the notice says what interrupt does');
     }
 
     public function testTheMouseSettingsTurnTrackingAndClicksOffAndTheVariablesStillWin(): void

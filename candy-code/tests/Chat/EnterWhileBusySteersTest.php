@@ -44,7 +44,8 @@ final class EnterWhileBusySteersTest extends TestCase
         $this->assertSame(['check the fixtures first'], $next->queuedPrompts(), 'held as the fallback');
         $notice = $next->history[array_key_last($next->history)];
         $this->assertTrue($notice->uiOnly);
-        $this->assertStringStartsWith('Steering — the agent reads this at its next step', $notice->content);
+        $this->assertStringStartsWith('Steering — the agent reads this after the current tool calls finish', $notice->content);
+        $this->assertFalse($token->isSoftCancelled(), 'a steer stops nothing');
     }
 
     public function testATurnThatCannotTakeASteerQueuesItInstead(): void

@@ -154,19 +154,37 @@ final class SessionHostTest extends TestCase
         self::assertTrue($host->isBusy());
     }
 
-    public function testInterruptCancelsTheRunningTurnAndSendsNow(): void
+    /**
+     * The headless `interrupt` is the TUI's, soft: a steer that skips the
+     * running step's unstarted calls. Nothing running is cancelled, no row
+     * is rewritten to the cancelled sentence, and the turn keeps the session.
+     */
+    public function testInterruptIsASoftSteerThatCancelsNothing(): void
     {
-        $backend = self::scripted();
+        $backend = new \SugarCraft\Code\Tests\Server\Support\ScriptedTurnBackend();
         $host = $this->host($backend);
         $host->submit('slow one');
-        ($backend->emit)(new ToolStarted('c9', 'Bash', ['command' => 'sleep 99']));
+        $backend->emit(new ToolStarted('c9', 'Bash', ['command' => 'sleep 99']));
         $host->pump();
 
         $ticket = $host->submit('do this instead', SubmitOptions::new()->withDelivery(QueueMode::Interrupt));
 
-        self::assertSame(TurnTicket::STARTED, $ticket->admitted);
-        self::assertSame(Chat::CANCELLED_TOOL_CALL, $host->history()[1]->content, 'the running row was healed, not left spinning');
-        self::assertSame('do this instead', $host->history()[\count($host->history()) - 1]->content);
+        self::assertSame(TurnTicket::STEERED, $ticket->admitted);
+        self::assertTrue($host->isBusy(), 'the running turn was not cancelled');
+        self::assertFalse($backend->cancellation()?->isCancelled() ?? true);
+        self::assertFalse($backend->cancellation()?->isSoftCancelled() ?? true, 'not even softly');
+        foreach ($host->history() as $row) {
+            self::assertNotSame(Chat::CANCELLED_TOOL_CALL, $row->content, 'no running row was rewritten');
+        }
+        self::assertSame(
+            [['steerId' => (string) $ticket->steerId, 'text' => 'do this instead', 'interrupt' => true]],
+            $backend->cancellation()?->takeSteers(),
+            'steered in, asking for the step\'s unstarted calls to be skipped',
+        );
+
+        $plain = $host->submit('and this', SubmitOptions::new()->withDelivery(QueueMode::Steer));
+        self::assertSame(TurnTicket::STEERED, $plain->admitted);
+        self::assertFalse($backend->cancellation()?->takeSteers()[0]['interrupt'] ?? true, 'a plain steer skips nothing');
     }
 
     public function testCancelStrandsTheTurnsLateReply(): void

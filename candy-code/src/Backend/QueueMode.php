@@ -17,10 +17,11 @@ enum QueueMode: string
 {
     /**
      * Delivered into the RUNNING turn at its next step boundary
-     * ({@see TurnInbox}); calls of the current step that have not started are
-     * skipped so the message is read first. A steer that arrives after the
-     * turn's last boundary is sent as the next prompt instead, so it is never
-     * lost.
+     * ({@see TurnInbox}), after every call of the current step has run —
+     * the meaning a sub-agent's {@see \SugarCraft\Code\Agents\Live\MessageMode::Steer}
+     * has. Nothing the model already asked for is skipped or stopped. A
+     * steer that arrives after the turn's last boundary is sent as the next
+     * prompt instead, so it is never lost.
      */
     case Steer = 'steer';
 
@@ -28,9 +29,13 @@ enum QueueMode: string
     case Followup = 'followup';
 
     /**
-     * Stop the running turn at its next step boundary (a soft cancel), then
-     * send the message as a new turn. What Enter does when `queueMode` is
-     * `interrupt`; no key binds it on its own.
+     * Delivered at the next step boundary like {@see Steer}, but the current
+     * step's calls that have not started yet are skipped (answered
+     * {@see TurnInbox::SKIPPED}), so the model reads the message before doing
+     * more work on a plan it may change. A call already running finishes;
+     * nothing is cancelled. The sub-agent
+     * {@see \SugarCraft\Code\Agents\Live\MessageMode::Interrupt}. What Enter does
+     * when `queueMode` is `interrupt`; no key binds it on its own.
      */
     case Interrupt = 'interrupt';
 

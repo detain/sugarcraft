@@ -142,8 +142,9 @@ final class TurnMethods
         }
         // The host's queue and steer lane carry TEXT only (`session.queue`
         // rows are strings), so an image cannot ride a prompt that does not
-        // start its turn. `interrupt` clears the running turn first and the
-        // images go with the new one — that is the busy path that admits them.
+        // start its turn. An `interrupt` that carries them clears the running
+        // turn first and they go with the new one — the busy path that admits
+        // them (a text-only interrupt is a soft steer instead).
         if ($images !== [] && $host->isBusy() && $delivery !== QueueMode::Interrupt) {
             throw RpcError::of(
                 ErrorCode::Conflict,

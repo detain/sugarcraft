@@ -186,7 +186,7 @@ final class TurnInboxDrainTest extends TestCase
         $log = SubAgentTranscriptLog::forRun('s', self::RUN_ID, $this->root . '/logs');
         $turnInbox = MailboxTurnInbox::new(AgentInbox::new($mailbox, 'key'), self::RUN_ID, $log);
 
-        self::assertFalse($turnInbox->pending());
+        self::assertFalse($turnInbox->interrupting());
         self::assertSame([], $turnInbox->drain(1));
         self::assertSame('', $turnInbox->trailer());
 

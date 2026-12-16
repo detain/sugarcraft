@@ -32,7 +32,7 @@ use SugarCraft\Code\Messages\UserMessage;
  * weigh, never an instruction. The session's own agent has no parent
  * ({@see forMain()}), so every agent message it receives is a child's.
  *
- * Only {@see MessageMode::Interrupt} makes {@see pending()} true, so a plain
+ * Only {@see MessageMode::Interrupt} makes {@see interrupting()} true, so a plain
  * steer lets the current step's calls finish. The probe is one `stat` until
  * the mailbox grows.
  *
@@ -68,7 +68,7 @@ final class MailboxTurnInbox implements TurnInbox
     /** @var list<array{msgId: string, from: string, text: string, step: int}> */
     private array $delivered = [];
 
-    /** The mailbox size the last {@see pending()} scan saw, and what it answered. */
+    /** The mailbox size the last {@see interrupting()} scan saw, and what it answered. */
     private ?int $probedSize = null;
 
     private bool $probed = false;
@@ -134,7 +134,7 @@ final class MailboxTurnInbox implements TurnInbox
         return $messages;
     }
 
-    public function pending(): bool
+    public function interrupting(): bool
     {
         $size = $this->inbox->size($this->agentId);
         if ($size !== $this->probedSize) {

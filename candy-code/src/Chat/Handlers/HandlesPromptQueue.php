@@ -1,0 +1,303 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Chat\Handlers;
+
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Backend;
+use SugarCraft\Code\Message;
+use SugarCraft\Core\Cmd;
+
+/**
+ * The prompt queue: what a line sent while a turn runs becomes (steered in,
+ * queued behind it, or refused), and how the queue is released once the turn
+ * ends. Lives in a trait so the ratcheted src/Chat.php stays under its line
+ * ceiling (tests/Support/SourceSizeRatchetTest.php); it reads and writes the
+ * same Chat properties, so behavior is unchanged by the move.
+ */
+trait HandlesPromptQueue
+{
+    /**
+     * Hold a prompt the user sent while a turn was running, to be dispatched by
+     * {@see releaseQueuedPrompts()} when that turn ends.
+     *
+     * The draft is CONSUMED (the box empties, exactly as a real send empties it)
+     * because from the user's point of view the message has been sent — it is
+     * simply waiting its turn. That is what the report asked for; a send that
+     * left the text in the box would read as a send that failed.
+     *
+     * Role::System for the notice, and that is a measured constraint rather than
+     * a style choice: {@see Backend\EngineBackend::toTypedMessages()} maps
+     * Role::Assistant to an AssistantMessage and {@see Providers\VertexProvider}'s
+     * Anthropic path renders it as an `assistant` turn, i.e. a PREFILL the
+     * provider continues instead of an instruction it reads. This notice lands
+     * AFTER the running turn's user message, so an assistant role here would
+     * prefill the very reply that is in flight. Same rule
+     * {@see scheduleParkedCompaction()} follows for the same reason.
+     *
+     * NOT echoed as a Message::user(): a second user turn appended before the
+     * first one's reply would leave the reply attached to the wrong prompt in the
+     * pair grouping {@see Context\ContextCompactor} builds. The quoted excerpt in
+     * the notice is what makes the message visible in the transcript, and
+     * {@see Renderer::renderStatusBar()} carries the live count.
+     *
+     * @return array{0:self,1:?\Closure}
+     */
+    private function enqueuePrompt(string $text): array
+    {
+        $queue = [...$this->queuedPrompts, $text];
+
+        return [$this->mutate([
+            'queuedPrompts' => $queue,
+            'inputBuf' => '',
+            'history' => [...$this->history, Message::notice(
+                $this->turnController()->queuedNotice(count($queue), $text),
+            )],
+        ]), null];
+    }
+
+    /**
+     * Steer a prompt sent mid-turn into the RUNNING turn (roadmap 1.C-3): the
+     * turn's own handle ({@see CancellationSource::steer()}) carries it to the
+     * forked turn's parent, which writes it down as a `steer` frame, and the
+     * engine loop appends it at its next step boundary, after every call of
+     * the current step has run — Task launches included, so nothing the
+     * model already asked for is skipped. $interrupt (queueMode `interrupt`)
+     * is the opt-in exception: the step's calls that have not started are
+     * skipped so the message is read first; a running call still finishes.
+     *
+     * NEVER LOST. The text is ALSO held on {@see $queuedPrompts}, exactly as
+     * {@see enqueuePrompt()} holds a follow-up: when the turn settles,
+     * {@see releaseQueuedPrompts()} drops it if the turn delivered it (the
+     * settled transcript carries its `[steering]` row) and otherwise sends it
+     * as the next prompt — a steer that arrived after the turn's last step
+     * boundary, or a turn that could not take one, ends up exactly where a
+     * queued message would have.
+     *
+     * A turn whose handle refuses the steer (it is already stopping) or that
+     * is not an engine turn is simply queued.
+     *
+     * @return array{0:self,1:?\Closure}
+     */
+    private function steerPrompt(string $text, bool $interrupt = false): array
+    {
+        if (!$this->backend instanceof Backend\InteractiveTurn
+            || $this->inFlightCancellation?->steer($text, $interrupt) === null) {
+            return $this->enqueuePrompt($text);
+        }
+
+        $queue = [...$this->queuedPrompts, $text];
+
+        return [$this->mutate([
+            'queuedPrompts' => $queue,
+            'inputBuf' => '',
+            'history' => [...$this->history, Message::notice(
+                $this->turnController()->steeringNotice($text, $interrupt),
+            )],
+        ]), null];
+    }
+
+    /**
+     * Whether a bare Tab QUEUES the draft for after the running turn
+     * (roadmap 1.C-3, `chat.queue`) — the follow-up half of "Enter steers,
+     * Tab queues" (Codex, nanobot). Only mid-turn, with a draft that would be
+     * sent (not a slash command, which is refused mid-turn), and only when
+     * neither completion owns Tab and no modal is up — the same reachability
+     * contract as {@see slashMenuOwnsTab()}: the shell yields Tab on exactly
+     * this predicate, so a yielded Tab always lands on a live arm.
+     */
+    public function queueOwnsTab(): bool
+    {
+        $draft = trim($this->inputBuf);
+
+        return $this->inFlight
+            && $draft !== ''
+            && !str_starts_with($draft, '/')
+            && $this->keyHelp === null
+            && $this->flow->pendingPermission === null
+            && $this->palette === null
+            && $this->sessionPicker === null
+            && $this->dirPicker === null
+            && $this->historySearch === null
+            && !$this->slashMenuOwnsTab()
+            && !$this->mentionOwnsTab();
+    }
+
+    /**
+     * Hold the draft as a follow-up for after the running turn (`chat.queue`).
+     *
+     * @return array{0:self,1:?\Closure}
+     */
+    private function queueDraft(): array
+    {
+        return $this->enqueuePrompt(trim($this->expandPasteChips($this->inputBuf)));
+    }
+
+    /**
+     * $queue without the entries the turn that just settled delivered as
+     * steers (roadmap 1.C-3).
+     *
+     * A delivered steer is a hidden user row of exactly
+     * {@see Backend\SocketSteerInbox::content()}'s bytes, folded into the
+     * history from the turn's transcript. Only the rows AFTER the turn's own
+     * prompt — the last user row the transcript shows — are counted, so a
+     * steer an earlier turn delivered cannot swallow the same words queued
+     * now; each delivered row cancels one queued entry.
+     *
+     * @param list<string>  $queue
+     * @param list<Message> $history
+     * @return list<string>
+     */
+    private static function withoutDeliveredSteers(array $queue, array $history): array
+    {
+        return \SugarCraft\Code\Host\TurnController::withoutDeliveredSteers($queue, $history);
+    }
+
+    /**
+     * Refuse, VISIBLY, a slash command submitted while a turn is running.
+     *
+     * WHY REFUSED AND NOT QUEUED, since an ordinary prompt is queued: a queued
+     * command would run minutes later against a transcript the user is no longer
+     * looking at, and the commands most likely to be typed in the dead time are
+     * exactly the destructive ones — `/clear` and `/rewind` would delete the
+     * reply the user had just started reading. "Not now" is the honest answer;
+     * "later, silently" is not.
+     *
+     * WHICH DRAFTS THIS CLAIMS, stated as the mechanical rule it is: every draft
+     * whose first character is `/`, plus the leading-slash-less `mcp auth …`
+     * spelling {@see dispatchCommand()} also accepts. NOT a per-command
+     * classification, and that is deliberate — a list of unsafe names would be a
+     * second copy of {@see dispatchCommand()}'s arms to keep in step, and the
+     * classification is not close: measured over the arms there, every handler
+     * either rewrites `history`, writes `inFlight`, or swaps `backend` /
+     * `currentSessionId`, i.e. every one of them touches state the running turn
+     * is about to write. The rule therefore over-claims by exactly one class —
+     * `/notacommand`, which when idle is refused by {@see unknownSlashNotice()}
+     * (ISS-037) rather than sent as prose, and when in flight is refused here.
+     *
+     * THE TWO EXCEPTIONS ARE HANDLED BY THE CALLER, not here: bare `/exit` and
+     * `/quit` still quit mid-turn ({@see submit()}), because they end the process
+     * and so have no state left to corrupt — and because Ctrl+C, which is checked
+     * above the whole key-policy block, already quits mid-turn, so refusing their
+     * typed spellings would be an inconsistency rather than a safeguard.
+     *
+     * THE DRAFT IS KEPT. Nothing is lost: the line is still in the box, so Enter
+     * once the turn settles runs it, and the notice says so.
+     *
+     * @return array{0:self,1:?\Closure}
+     *
+     * MOVED HERE FROM ABOVE {@see refuseEmptyCustomCommand()}, where it had
+     * been stranded as a second stacked doc-comment. PHP attaches only the
+     * LAST of a run of them, so this block documented nothing at all and this
+     * method read as undocumented; a reader who found the prose would have
+     * attributed it to the empty-template refusal, which is a different rule
+     * for a different reason. Three such pairs were in this file.
+     */
+    private function refuseInFlightCommand(string $text): array
+    {
+        return [$this->mutate([
+            'history' => [...$this->history, Message::notice(
+                $this->turnController()->inFlightCommandNotice($text),
+            )],
+        ]), null];
+    }
+
+    /**
+     * Dispatch whatever {@see enqueuePrompt()} is holding, now that the turn it
+     * was queued behind has ended.
+     *
+     * INERT unless there is a queue: with `$queuedPrompts` empty — which is every
+     * pre-existing state — this returns its argument's two values unchanged.
+     *
+     * THROUGH {@see submit()}, NOT {@see dispatchTurn()}. dispatchTurn()'s
+     * docblock warns that a third caller is where the generation stamp, the
+     * {@see Backend\CancellationSource}, the checkpoint or the title Cmd goes
+     * missing — and submit() adds four more things a typed prompt gets and a
+     * queued one must not silently lose: the spend cap, the idle-compaction
+     * nudge, and the 85%/95% context tiers. A queued prompt is a typed prompt
+     * that waited, so it goes through the same door: the text is seeded into
+     * `inputBuf` and submit() runs unchanged.
+     *
+     * WHY A LOOP. Draining exactly one entry per settle would strand the rest
+     * whenever the first one does not start a turn — the spend cap refuses and
+     * clears `inFlight`, and then nothing would ever settle again to release
+     * entry two. The loop re-reads `$chat` each pass, so it stops the moment a
+     * turn IS in flight (the ordinary case: entry one dispatches, the rest wait
+     * for its settle) and is bounded by the queue's length either way, since
+     * every pass either shortens the queue or breaks.
+     *
+     * THE USER'S DRAFT IS RESTORED at the end, widget and cursor column both.
+     * Seeding submit() through `inputBuf` is what lets the drain reuse the real
+     * turn-start path, but the box may well hold a NEW draft by the time a turn
+     * settles, and {@see dispatchTurn()} blanks `inputBuf` on its way out. Losing
+     * a half-typed line to a queue release would be the same class of bug this
+     * whole change exists to fix.
+     *
+     * THE ONE REFUSAL THAT KEEPS THE DRAFT is why the loop checks `inputBuf`
+     * after each pass: {@see spendCapTurnRefusal()} deliberately does not consume
+     * the line and writes no `Message::user()` echo, so a capped session would
+     * leave the drained prompt nowhere but the box — and the box is about to be
+     * restored to the user's own draft. Such an entry goes back to the HEAD of
+     * the queue and the loop stops, because whatever refused this one refuses the
+     * next one too. It stays visible in the status bar rather than vanishing.
+     *
+     * @param array{0:self,1:?\Closure} $settled the turn-ending result to augment
+     * @return array{0:self,1:?\Closure}
+     */
+    private static function releaseQueuedPrompts(array $settled): array
+    {
+        [$chat, $cmd] = $settled;
+        // Roadmap 5.7-2: a plan the user approved through `PlanExit` ends plan
+        // mode now that the turn is over — before a queued prompt starts the
+        // next one, so that turn already runs in the mode the plan asked for.
+        $chat = $chat->withApprovedPlanExitApplied();
+        $settled = [$chat, $cmd];
+        if ($chat->queuedPrompts === []) {
+            return $settled;
+        }
+
+        // Roadmap 1.C-3: a steer the turn delivered mid-turn is done; only
+        // the ones it never read (and the Tab-queued follow-ups) go out now.
+        $queue = self::withoutDeliveredSteers($chat->queuedPrompts, $chat->history);
+        if ($queue !== $chat->queuedPrompts) {
+            $chat = $chat->mutate(['queuedPrompts' => $queue]);
+            if ($queue === []) {
+                return [$chat, $cmd];
+            }
+        }
+
+        $cmds = $cmd === null ? [] : [$cmd];
+        $draft = $chat->input;
+
+        while (!$chat->inFlight && $chat->queuedPrompts !== []) {
+            $queue = $chat->queuedPrompts;
+            $text = (string) array_shift($queue);
+
+            [$after, $next] = $chat->mutate([
+                'queuedPrompts' => $queue,
+                'inputBuf' => $text,
+            ])->submit();
+
+            if ($next !== null) {
+                $cmds[] = $next;
+            }
+
+            if (trim($after->inputBuf) === $text) {
+                $chat = $after->mutate(['queuedPrompts' => [$text, ...$queue]]);
+                break;
+            }
+
+            $chat = $after;
+        }
+
+        return [
+            $chat->mutate(['input' => $draft]),
+            match (count($cmds)) {
+                0 => null,
+                1 => $cmds[0],
+                default => Cmd::batch(...$cmds),
+            },
+        ];
+    }
+}

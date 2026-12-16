@@ -19,10 +19,12 @@ use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
 
 /**
- * Roadmap 1.C-3: once a mid-turn message is waiting, the step's sequential
- * calls that have not started are answered "Skipped to process an incoming
- * message." instead of run — a call already running finishes — and the
- * message itself is left for the step loop to deliver.
+ * Roadmap 1.C-3: once an INTERRUPTING mid-turn message is waiting (queueMode
+ * `interrupt`, a sub-agent's `⚡ interrupt`), the step's sequential calls that
+ * have not started are answered "Skipped to process an incoming message."
+ * instead of run — a call already running finishes — and the message itself
+ * is left for the step loop to deliver. A plain steer never skips anything:
+ * {@see \SugarCraft\Code\Tests\Backend\SteerAtStepBoundaryTest}.
  */
 final class SteerSkipsUnstartedSequentialCallsTest extends TestCase
 {
@@ -138,7 +140,7 @@ final class SteerSkipsUnstartedSequentialCallsTest extends TestCase
                 return [];
             }
 
-            public function pending(): bool
+            public function interrupting(): bool
             {
                 return $this->waiting;
             }

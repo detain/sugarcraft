@@ -341,7 +341,7 @@ big-endian length plus a `serialize()`d array, decoded with
 | child → parent | `step` | `step`, `maxSteps`, `context` (the step's `ContextPressure` as an array); written before each provider call |
 | child → parent | `usage` | `step`, `usage` (that response's), `turnUsage` (the turn's running total); written as each response is billed |
 | parent → child | `cancel_soft` | — : stop at the next step boundary, once the step's tools have finished |
-| parent → child | `steer` | `steerId`, `text`: a message the user sent mid-turn (`CancellationSource::steer()`), drained at the next step boundary by `Backend\SocketSteerInbox` and appended as a `[steering] …` user row; once one is waiting, the step's unstarted sequential calls are answered `Skipped to process an incoming message.` |
+| parent → child | `steer` | `steerId`, `text`, `interrupt`: a message the user sent mid-turn (`CancellationSource::steer()`), drained at the next step boundary by `Backend\SocketSteerInbox` and appended as a `[steering] …` user row after the step's tool results; only an `interrupt` steer (queueMode `interrupt`) makes the step's unstarted sequential calls answer `Skipped to process an incoming message.` |
 | child → parent | `steer_ack` | `steerId`, `step`: where the steer landed (`CancellationSource::acknowledgedSteers()`) |
 | parent → child | `cancel_tool` | `callId`: stop that running call now (`CancellationSource::cancelTool()`); sent ahead of the same Escape's `cancel_soft` |
 | parent → child | `agent_cancel` | `agentId`, `callId`: hard-stop that delegated run (`CancellationSource::cancelAgent()`), the Agent View's second cancel press |

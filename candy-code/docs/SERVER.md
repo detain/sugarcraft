@@ -703,7 +703,10 @@ decides what a new prompt does:
   `admitted: "steered"` with a `steerId`, and a `turn.steered` event. It is
   also held in the queue, so it is never lost: if the turn ends before reading
   it, it goes out as the next turn; if the turn read it, it leaves the queue;
-- `interrupt` cancels the running turn and sends the prompt now.
+- `interrupt` steers too, but the running step's tool calls that have not
+  started are skipped so the turn reads it first; nothing running is
+  cancelled. A send that carries images or documents cannot ride the running
+  turn, so with `interrupt` it cancels that turn and starts its own now.
 
 Idle, a prompt starts a turn (`admitted: "started"`, with its `turnId`), or is
 parked behind a hook or command file that runs in a child
@@ -725,8 +728,9 @@ image is at most 5 MiB and the images together at most 10 MiB
 decoded budget of 11 MiB, and a larger sum is refused
 `attachment_budget_exceeded`. Attachments ride only a prompt that STARTS a
 turn: while one runs, the `queue` and `steer` lanes carry text, so attachments
-are refused by name (`images_while_busy`, `documents_while_busy`) — `interrupt`
-admits them into the turn it replaces — and a `/command` or `!bang` route,
+are refused by name (`images_while_busy`, `documents_while_busy`) — an
+`interrupt` send carrying them cancels the running turn and admits them into
+the one it starts — and a `/command` or `!bang` route,
 which would silently drop them, refuses instead (`images_with_command`,
 `documents_with_command`). Blast radius to know: an uploaded document re-enters
 the model context on EVERY later turn until the planned document-resend fix,

@@ -2444,6 +2444,33 @@ final class RendererTest extends TestCase
     }
 
     /**
+     * The owner's report: a call an interrupting message skipped (queueMode
+     * `interrupt`) never ran, so it must not read as "✗ error" — that looked
+     * like a call whose output was replaced. It takes the struck-through
+     * "never ran" row with its own word.
+     */
+    public function testASkippedToolCallRowIsStruckThroughAndNotAnError(): void
+    {
+        $chat = $this->sizedChat([$this->resultMessage(
+            \SugarCraft\Code\ToolResult::error('bash', \SugarCraft\Code\Backend\TurnInbox::SKIPPED, 'call_1'),
+        )]);
+        $theme = $chat->theme();
+
+        $out = Renderer::render($chat);
+
+        $this->assertStringContainsString(
+            Style::new()->foreground($theme->systemLabel)->bold()->strikethrough()->render('⊘ skipped'),
+            $out,
+        );
+        $this->assertStringContainsString(
+            Style::new()->foreground($theme->systemLabel)->strikethrough()->render('🔧 tool: bash'),
+            $out,
+        );
+        $this->assertStringNotContainsString('✗ error', $out);
+        $this->assertStringNotContainsString('⊘ interrupted', $out);
+    }
+
+    /**
      * The counterpart guard: a call that genuinely ran and failed keeps the
      * plain error row, un-struck, or the new state would mean nothing.
      */

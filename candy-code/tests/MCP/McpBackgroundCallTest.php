@@ -136,7 +136,10 @@ final class McpBackgroundCallTest extends TestCase
 
         $inbox = McpBackgroundInbox::forTurn();
         self::assertNotNull($inbox, 'the sandboxed home can host the registry');
-        self::assertTrue($inbox->pending());
+        self::assertTrue(McpBackgroundCalls::hasFinished(), 'fixture: a finished answer is waiting');
+        // Information, like a sub-agent's reply: it waits for the step
+        // boundary and never makes the running step skip its other calls.
+        self::assertFalse($inbox->interrupting(), 'a finished background call never skips the step\'s calls');
 
         $rows = $inbox->drain(1);
         self::assertCount(1, $rows);
@@ -144,7 +147,7 @@ final class McpBackgroundCallTest extends TestCase
         $text = $rows[0]->content();
         self::assertStringContainsString('has finished:', $text);
         self::assertStringContainsString('slow answer', $text, 'the child\'s rendered row arrives verbatim');
-        self::assertFalse($inbox->pending(), 'one claim, one delivery');
+        self::assertFalse(McpBackgroundCalls::hasFinished(), 'one claim, one delivery');
         self::assertSame([], $inbox->drain(1));
     }
 

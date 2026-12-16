@@ -66,7 +66,7 @@ final class Mailbox
     /**
      * The size in bytes of a teammate's inbox file, 0 when it has none — a
      * stat, not a read, so a caller that polls between steps
-     * ({@see \SugarCraft\Code\Backend\MailboxTurnInbox::pending()}) pays
+     * ({@see \SugarCraft\Code\Backend\MailboxTurnInbox::interrupting()}) pays
      * for a scan only when something was appended since its last one.
      */
     public function inboxSize(string $teammateId): int

@@ -30,9 +30,14 @@ use SugarCraft\Code\Messages\UserMessage;
  */
 final class McpBackgroundInbox implements TurnInbox
 {
-    public function pending(): bool
+    /**
+     * Never: a finished background call is information, like a sub-agent's
+     * reply, so it waits for the step boundary and skips nothing the model
+     * already asked for. {@see drain()} hands it out there.
+     */
+    public function interrupting(): bool
     {
-        return McpBackgroundCalls::hasFinished();
+        return false;
     }
 
     /**

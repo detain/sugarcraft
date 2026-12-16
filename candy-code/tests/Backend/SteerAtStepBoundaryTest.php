@@ -99,7 +99,7 @@ final class SteerAtStepBoundaryTest extends TestCase
                 return $step === 2 ? [new UserMessage(SocketSteerInbox::content(SteerAtStepBoundaryTest::message()))] : [];
             }
 
-            public function pending(): bool
+            public function interrupting(): bool
             {
                 return false;
             }
@@ -123,37 +123,88 @@ final class SteerAtStepBoundaryTest extends TestCase
         self::assertInstanceOf(ToolResultMessage::class, $rows[\count($rows) - 2], 'after the step\'s tool result, so the model reads both');
     }
 
+    /**
+     * A plain steer never makes the probe true: the step's calls all run and
+     * the message waits for the boundary. Only a steer sent with `interrupt`
+     * (queueMode `interrupt`) asks for the step's unstarted calls to be
+     * skipped. Either way the probe hands nothing out and acknowledges
+     * nothing; the drain delivers and acknowledges.
+     */
     public function testTheSocketInboxProbesWithoutConsumingAndAcknowledgesWhatItDelivers(): void
     {
-        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-        self::assertIsArray($pair);
-        \array_push($this->open, ...$pair);
-        [$parent, $child] = $pair;
-        $written = [];
-        $channel = ChildChannel::new(
-            $child,
-            static function (array $frame) use (&$written): void {
-                $written[] = $frame;
-            },
-            ForkChannelEofIsUnansweredTest::drain(),
-        );
-        $inbox = SocketSteerInbox::new($channel);
+        [$parent, $inbox, $written] = $this->socketInbox();
 
-        self::assertFalse($inbox->pending());
-        foreach ([['steerId' => 'st_1', 'text' => self::STEER], ['steerId' => 'st_2', 'text' => "  \n"]] as $steer) {
-            $body = \serialize(['kind' => ChildChannel::STEER] + $steer);
-            \fwrite($parent, \pack('N', \strlen($body)) . $body);
-        }
+        self::assertFalse($inbox->interrupting());
+        self::sendSteer($parent, ['steerId' => 'st_1', 'text' => self::STEER, 'interrupt' => false]);
+        self::sendSteer($parent, ['steerId' => 'st_2', 'text' => "  \n", 'interrupt' => true]);
 
-        self::assertTrue($inbox->pending());
-        self::assertTrue($inbox->pending(), 'a probe hands nothing out');
-        self::assertSame([], $written, 'and acknowledges nothing');
+        self::assertFalse($inbox->interrupting(), 'a plain steer skips nothing, and a blank one is not a message');
+        self::assertSame([], $written->getArrayCopy(), 'the probe acknowledges nothing');
 
         $delivered = $inbox->drain(3);
         self::assertSame([SocketSteerInbox::content(self::STEER)], array_map(static fn (TypedMessage $m): string => $m->content(), $delivered), 'a blank steer is not a message');
-        self::assertSame([['kind' => ChildChannel::STEER_ACK, 'steerId' => 'st_1', 'step' => 3]], $written);
+        self::assertSame([['kind' => ChildChannel::STEER_ACK, 'steerId' => 'st_1', 'step' => 3]], $written->getArrayCopy());
         self::assertSame([], $inbox->drain(4), 'each steer once');
-        self::assertFalse($inbox->pending());
+
+        self::sendSteer($parent, ['steerId' => 'st_3', 'text' => 'stop, do this first', 'interrupt' => true]);
+        self::assertTrue($inbox->interrupting(), 'an interrupt steer asks for the unstarted calls to be skipped');
+        self::assertTrue($inbox->interrupting(), 'a probe hands nothing out');
+        self::assertSame(['[steering] stop, do this first'], array_map(static fn (TypedMessage $m): string => $m->content(), $inbox->drain(5)));
+        self::assertFalse($inbox->interrupting());
+    }
+
+    /**
+     * The owner's report: a message typed while a step of `Task` launches and
+     * writes runs must not turn the step's later calls into "Skipped to
+     * process an incoming message." errors. Through the real socket inbox,
+     * with the steer already waiting before the step's calls start, every
+     * call runs and the message lands after all of the step's results.
+     */
+    public function testAPlainSteerLetsEveryCallOfTheStepRunAndLandsAfterTheirResults(): void
+    {
+        [$parent, $socketInbox] = $this->socketInbox();
+        $inbox = CompositeTurnInbox::of($socketInbox, new \SugarCraft\Code\Backend\McpBackgroundInbox());
+        self::assertNotNull($inbox);
+
+        $ran = 0;
+        $provider = new ScriptedProvider([
+            static function (CompleteRequest $request) use ($parent): CompleteResponse {
+                foreach ($request->messages as $m) {
+                    if ($m instanceof UserMessage && str_starts_with($m->content(), SocketSteerInbox::PREFIX)) {
+                        return new CompleteResponse(content: 'heard: ' . substr($m->content(), \strlen(SocketSteerInbox::PREFIX)));
+                    }
+                }
+                // Step 1 has been drained; the user presses Enter now, so the
+                // steer is waiting before any of this step's calls starts.
+                self::sendSteer($parent, ['steerId' => 'st_1', 'text' => self::STEER, 'interrupt' => false]);
+
+                return new CompleteResponse(content: 'three calls', toolCalls: [
+                    new ToolCall('a', 'counted', []),
+                    new ToolCall('b', 'counted', []),
+                    new ToolCall('c', 'counted', []),
+                ]);
+            },
+        ]);
+        $backend = EngineBackend::new($provider, 'm')->withoutHooks()->withTools([self::countingTool($ran)])->withMaxSteps(5);
+
+        $transcript = [];
+        $run = new \ReflectionMethod(EngineBackend::class, 'runTurn');
+        $reply = $run->invokeArgs($backend, [[new UserMessage('go')], null, null, null, null, &$transcript, null, null, $inbox]);
+
+        self::assertSame('heard: ' . self::STEER, $reply->content, 'the model read the steer at step 2');
+        self::assertSame(3, $ran, 'every call of the step ran; none was skipped');
+
+        $rows = array_values(array_filter(
+            $provider->requests[1]->messages,
+            static fn (TypedMessage $m): bool => !\SugarCraft\Code\Context\TurnContextBlock::isTurnContext($m),
+        ));
+        $last = $rows[array_key_last($rows)];
+        self::assertSame(SocketSteerInbox::content(self::STEER), $last->content(), 'the steer is the newest row of step 2');
+        $results = array_values(array_filter($rows, static fn (TypedMessage $m): bool => $m instanceof ToolResultMessage));
+        self::assertCount(3, $results, 'after all three of step 1\'s results');
+        foreach ($results as $result) {
+            self::assertStringNotContainsString(TurnInbox::SKIPPED, $result->content(), 'no call reads as skipped');
+        }
     }
 
     public function testTheCompositeReadsEveryMemberInOrder(): void
@@ -166,7 +217,7 @@ final class SteerAtStepBoundaryTest extends TestCase
 
         $both = CompositeTurnInbox::of($one, null, $two);
         self::assertInstanceOf(CompositeTurnInbox::class, $both);
-        self::assertTrue($both->pending());
+        self::assertTrue($both->interrupting());
         self::assertSame(['one', 'two'], array_map(static fn (TypedMessage $m): string => $m->content(), $both->drain(1)));
     }
 
@@ -177,11 +228,80 @@ final class SteerAtStepBoundaryTest extends TestCase
 
         $id = $token->steer('a');
         self::assertIsString($id);
-        self::assertSame([['steerId' => $id, 'text' => 'a']], $token->takeSteers());
+        self::assertSame([['steerId' => $id, 'text' => 'a', 'interrupt' => false]], $token->takeSteers());
         self::assertSame([], $token->takeSteers(), 'each handed out once');
 
         $token->cancelSoft();
         self::assertNull($token->steer('b'), 'a stopping turn has no next step to deliver at');
+    }
+
+    /**
+     * A socket-backed {@see SocketSteerInbox}: the parent end to write steer
+     * frames into, the inbox, and the frames the child wrote back.
+     *
+     * @return array{0: resource, 1: SocketSteerInbox, 2: \ArrayObject<int, array<string, mixed>>}
+     */
+    private function socketInbox(): array
+    {
+        $pair = \stream_socket_pair(HostProc::SOCKET_PAIR_DOMAIN, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::assertIsArray($pair);
+        \array_push($this->open, ...$pair);
+        [$parent, $child] = $pair;
+        /** @var \ArrayObject<int, array<string, mixed>> $written */
+        $written = new \ArrayObject();
+        $channel = ChildChannel::new(
+            $child,
+            static function (array $frame) use ($written): void {
+                $written[] = $frame;
+            },
+            ForkChannelEofIsUnansweredTest::drain(),
+        );
+
+        return [$parent, SocketSteerInbox::new($channel), $written];
+    }
+
+    /**
+     * @param resource             $parent
+     * @param array<string, mixed> $steer
+     */
+    private static function sendSteer($parent, array $steer): void
+    {
+        $body = \serialize(['kind' => ChildChannel::STEER] + $steer);
+        \fwrite($parent, \pack('N', \strlen($body)) . $body);
+    }
+
+    private static function countingTool(int &$ran): Tool
+    {
+        return new class ($ran) implements Tool {
+            private int $ran;
+
+            public function __construct(int &$ran)
+            {
+                $this->ran = &$ran;
+            }
+
+            public function name(): string
+            {
+                return 'counted';
+            }
+
+            public function description(): string
+            {
+                return 'counts its runs';
+            }
+
+            public function inputSchema(): array
+            {
+                return ['type' => 'object', 'properties' => []];
+            }
+
+            public function execute(array $args): ToolResult
+            {
+                $this->ran++;
+
+                return new ToolResult(toolCallId: '', content: 'counted ok');
+            }
+        };
     }
 
     public static function message(): string
@@ -201,7 +321,7 @@ final class SteerAtStepBoundaryTest extends TestCase
                 return [new UserMessage($this->text)];
             }
 
-            public function pending(): bool
+            public function interrupting(): bool
             {
                 return true;
             }

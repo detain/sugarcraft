@@ -160,10 +160,13 @@ final class TurnController
         return Lang::t('host.turn.queued', ['waiting' => $waiting, 'draft' => self::quoteDraft($text)]);
     }
 
-    /** The notice a prompt steered into the running turn gets (roadmap 1.C-3). */
-    public function steeringNotice(string $text): string
+    /**
+     * The notice a prompt steered into the running turn gets (roadmap 1.C-3);
+     * $interrupt says it also skips the step's unstarted calls.
+     */
+    public function steeringNotice(string $text, bool $interrupt = false): string
     {
-        return Lang::t('host.turn.steering', ['draft' => self::quoteDraft($text)]);
+        return Lang::t($interrupt ? 'host.turn.steering_interrupt' : 'host.turn.steering', ['draft' => self::quoteDraft($text)]);
     }
 
     /**
@@ -302,7 +305,8 @@ final class TurnController
      *   text `!git status` to interpret. It waits its turn.
      * - Anything else is delivered as $options asks: steered into the running
      *   turn (roadmap 1.C-3, decision D6 — Enter's default), queued for after
-     *   it, or interrupting it.
+     *   it, or steered with `interrupt`, which also skips the running step's
+     *   calls that have not started.
      */
     public function midTurnRoute(string $text, bool $workflowControl, SubmitOptions $options): string
     {
@@ -344,9 +348,13 @@ final class TurnController
      * turn delivered cannot swallow the same words queued now; each delivered
      * row cancels one queued entry.
      *
-     * @param list<string>  $queue
+     * An entry may be a TUI {@see \SugarCraft\Code\Chat\QueuedPrompt}; its text is
+     * what is matched, and it is kept in the shape it came in.
+     *
+     * @template T of string|\SugarCraft\Code\Chat\QueuedPrompt
+     * @param list<T>       $queue
      * @param list<Message> $history
-     * @return list<string>
+     * @return list<T>
      */
     public static function withoutDeliveredSteers(array $queue, array $history): array
     {
@@ -369,14 +377,14 @@ final class TurnController
         }
 
         $kept = [];
-        foreach ($queue as $text) {
-            $row = SocketSteerInbox::content($text);
+        foreach ($queue as $entry) {
+            $row = SocketSteerInbox::content(\SugarCraft\Code\Chat\QueuedPrompt::textOf($entry));
             if (($delivered[$row] ?? 0) > 0) {
                 $delivered[$row]--;
 
                 continue;
             }
-            $kept[] = $text;
+            $kept[] = $entry;
         }
 
         return $kept;

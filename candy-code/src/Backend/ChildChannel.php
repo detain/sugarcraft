@@ -191,7 +191,7 @@ final class ChildChannel
      */
     private \SugarCraft\Code\Permissions\SessionPermissionMemo $grants;
 
-    /** @var list<array{steerId: string, text: string}> */
+    /** @var list<array{steerId: string, text: string, interrupt: bool}> */
     private array $steers = [];
 
     /** @var list<array<string, mixed>> buffered `cancel_soft` / `cancel_tool` / `agent_cancel` frames */
@@ -569,7 +569,7 @@ final class ChildChannel
      * the socket without blocking first, so a steer is seen at a step
      * boundary even when no ask was open to buffer it.
      *
-     * @return list<array{steerId: string, text: string}>
+     * @return list<array{steerId: string, text: string, interrupt: bool}>
      */
     public function takeSteers(): array
     {
@@ -1013,7 +1013,13 @@ final class ChildChannel
             $text = $frame['text'] ?? null;
             if (is_string($text) && $text !== '') {
                 $steerId = $frame['steerId'] ?? null;
-                $this->steers[] = ['steerId' => is_string($steerId) ? $steerId : '', 'text' => $text];
+                // `interrupt` (queueMode `interrupt`) is the one steer that may
+                // skip the step's unstarted calls; absent means a plain steer.
+                $this->steers[] = [
+                    'steerId' => is_string($steerId) ? $steerId : '',
+                    'text' => $text,
+                    'interrupt' => ($frame['interrupt'] ?? false) === true,
+                ];
             }
 
             return;

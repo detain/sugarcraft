@@ -87,13 +87,16 @@ final class CancellationSourcePatternTest extends TestCase
         self::assertNull($source->steer('   '), 'blank text is dropped');
 
         $first = $source->steer('use the short name');
-        $second = $source->steer('and skip the tests');
+        $second = $source->steer('and skip the tests', interrupt: true);
 
         self::assertSame('st_1', $first);
         self::assertSame('st_2', $second, 'the sequence never reuses an id');
 
         self::assertSame(
-            [['steerId' => 'st_1', 'text' => 'use the short name'], ['steerId' => 'st_2', 'text' => 'and skip the tests']],
+            [
+                ['steerId' => 'st_1', 'text' => 'use the short name', 'interrupt' => false],
+                ['steerId' => 'st_2', 'text' => 'and skip the tests', 'interrupt' => true],
+            ],
             $source->takeSteers(),
         );
         self::assertSame([], $source->takeSteers(), 'each note is delivered once');

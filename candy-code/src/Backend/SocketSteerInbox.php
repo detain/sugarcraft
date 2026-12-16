@@ -18,16 +18,18 @@ use SugarCraft\Code\Messages\UserMessage;
  * step boundary — is not this class's to deliver: Chat sends it as the next
  * prompt instead ({@see \SugarCraft\Code\Chat}'s queue release).
  *
- * {@see pending()} moves whatever the socket holds into a local buffer
+ * {@see interrupting()} moves whatever the socket holds into a local buffer
  * without delivering it, so the probe before a sequential tool call does not
- * consume a steer the next {@see drain()} must still hand out.
+ * consume a steer the next {@see drain()} must still hand out. It answers
+ * true only for a steer sent with `interrupt` (queueMode `interrupt`): the
+ * default steer lets every call of the running step finish first.
  */
 final class SocketSteerInbox implements TurnInbox
 {
     /** The lead of a delivered steer's row, so the model can tell it from the turn's opening prompt. */
     public const PREFIX = '[steering] ';
 
-    /** @var list<array{steerId: string, text: string}> */
+    /** @var list<array{steerId: string, text: string, interrupt: bool}> */
     private array $held = [];
 
     private function __construct(private readonly ChildChannel $channel)
@@ -65,12 +67,12 @@ final class SocketSteerInbox implements TurnInbox
         return $messages;
     }
 
-    public function pending(): bool
+    public function interrupting(): bool
     {
         array_push($this->held, ...$this->channel->takeSteers());
 
         foreach ($this->held as $steer) {
-            if (trim($steer['text']) !== '') {
+            if ($steer['interrupt'] && trim($steer['text']) !== '') {
                 return true;
             }
         }
