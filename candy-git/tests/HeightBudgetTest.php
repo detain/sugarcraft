@@ -9,7 +9,15 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Git\App;
+use SugarCraft\Git\DiffViewer;
+use SugarCraft\Git\InteractiveRebase;
 use SugarCraft\Git\Pane;
+use SugarCraft\Git\RebaseAction;
+use SugarCraft\Git\RebaseCommit;
+use SugarCraft\Git\StashEntry;
+use SugarCraft\Git\StashManager;
+use SugarCraft\Git\WorktreeEntry;
+use SugarCraft\Git\Worktrees;
 
 /**
  * candy-git-033 (medium): height budgets overrun on short terminals and
@@ -30,6 +38,16 @@ use SugarCraft\Git\Pane;
  * '+N above/below' indicators — scrolled by j/k/arrows/PgUp/PgDn/Home/End
  * while the modal keeps swallowing every git-mutating key. Below threshold
  * the box is replaced by a one-row notice that always fits.
+ *
+ * candy-git-STEP-01 (crown) supersedes the short-frame half of that story:
+ * the pane floor and the blank body row between header and overlay were
+ * FABRICATED demand at h<=8, so the ceiling amputated the overlay box
+ * whole while the panes painted. An open overlay now bills the frame
+ * first — panes collapse to zero rows at eight rows or less, the blank
+ * body row is dropped when the body is empty, and the help box keeps an
+ * honest two-borders-plus-one-row minimum. The windowing, scroll cues and
+ * modal swallow are unchanged; the below-threshold notice survives, only
+ * where a box truly cannot fit any more (h=5 probed, was h=10).
  */
 final class HeightBudgetTest extends TestCase
 {
@@ -306,19 +324,21 @@ final class HeightBudgetTest extends TestCase
     }
 
     /**
-     * Below threshold (h=10 probed): no box, no silent clip — a one-row
-     * notice that always fits inside the reported height.
+     * Below threshold (h=5 probed): no box, no silent clip — a one-row
+     * notice that always fits inside the reported height. candy-git-STEP-01
+     * moved the threshold down from h=10: the box no longer pays a
+     * fabricated pane floor, so it fits (windowed) from six rows up.
      */
     public function testTooShortFramesGetANoticeInsteadOfAClippedBox(): void
     {
-        $app  = $this->helpApp(10);
+        $app  = $this->helpApp(5);
         $view = $app->view();
         self::assertStringContainsString('too short', $view, 'the notice says why nothing else does');
         // 'close overlay / quit' is help.ctrl_c, a line the help BOX owns
         // (the hint strip says the shorter 'quit'): if the box were still
         // shipping clipped, this would render.
         self::assertStringNotContainsString('close overlay / quit', $view, 'no clipped key list is shipped');
-        self::assertLessThanOrEqual(10, self::frameRows($view), 'and the notice itself survives the ceiling');
+        self::assertLessThanOrEqual(5, self::frameRows($view), 'and the notice itself survives the ceiling');
     }
 
     /**
@@ -335,5 +355,80 @@ final class HeightBudgetTest extends TestCase
         self::assertStringContainsString('close overlay / quit', $view, 'the last general row renders');
         self::assertStringContainsString('X=index Y=worktree', $view, 'with the pane section, no cues');
         self::assertStringNotContainsString('below', $view);
+    }
+
+    /**
+     * candy-git-STEP-01 (crown) acceptance: overlay-first frame budget.
+     * With each overlay open on the plan's short-frame grid, its box must
+     * be PRESENT — the title row survives the ceiling. Interior cropping
+     * is lawful; whole-overlay silence while the panes paint is not.
+     *
+     * @return array<string, array{int, string}>
+     */
+    public static function overlayFirstBudgetProvider(): array
+    {
+        $cases = [];
+        foreach ([6, 8, 10, 12] as $height) {
+            foreach (['help', 'diff', 'rebase', 'stash', 'worktrees', 'ir'] as $overlay) {
+                $cases[$overlay . '@h' . $height] = [$height, $overlay];
+            }
+        }
+        return $cases;
+    }
+
+    #[DataProvider('overlayFirstBudgetProvider')]
+    public function testEveryOverlayKeepsItsBoxOnShortFrames(int $height, string $overlay): void
+    {
+        $view   = $this->overlayApp($height, $overlay)->view();
+        $needle = match ($overlay) {
+            'help'      => ' Help ',
+            'diff'      => 'src/A.php',
+            'rebase'    => ' rebase ',
+            'stash'     => ' stashes ',
+            'worktrees' => ' worktrees ',
+            default     => ' interactive rebase ',
+        };
+        self::assertStringContainsString($needle, $view, $overlay . ' box must survive at h=' . $height);
+        self::assertLessThanOrEqual($height, self::frameRows($view), $overlay . ' frame must honor the ceiling at h=' . $height);
+        if ($height <= 10) {
+            // The ceiling slice makes frameRows<=h true by construction, so
+            // the collapse itself needs its own pin: at these heights the
+            // panes render zero rows and the blank body row they used to
+            // bill must ride nowhere — the hint line sits directly under
+            // the header (STEP-01).
+            $lines = explode("\n", $view);
+            self::assertNotSame('', $lines[1], 'no phantom blank row under the header at h=' . $height);
+        }
+    }
+
+    private function overlayApp(int $height, string $overlay): App
+    {
+        if ($overlay === 'help') {
+            return $this->helpApp($height);
+        }
+        $status   = self::statusRows(20);
+        $branches = self::branchRows(15);
+        $log      = self::logRows(15);
+        $git      = new FixtureGit($status, $branches, $log);
+        $arm = match ($overlay) {
+            'diff' => ['diffViewer' => DiffViewer::fromRawDiff('src/A.php', [
+                '--- a/src/A.php', '+++ b/src/A.php', '@@ -1,8 +1,8 @@',
+                '+body line 0', '+body line 1', '+body line 2', '+body line 3',
+            ])],
+            'rebase' => ['showRebaseMenu' => true, 'rebaseMenuKind' => 'rebase'],
+            'stash' => ['stashManager' => new StashManager(
+                [new StashEntry(0, 'abc1234', 'main', 'WIP commit')], cursor: 0)],
+            'worktrees' => ['worktrees' => new Worktrees(
+                [new WorktreeEntry('/path/one', 'main'), new WorktreeEntry('/path/two', 'feature')], cursor: 0)],
+            default => ['interactiveRebase' => new InteractiveRebase(
+                [new RebaseCommit('abc1234', 'irsubject', RebaseAction::Pick)], selectingN: false)],
+        };
+        // String-keyed spread == named arguments (PHP 8.1+): a trailing
+        // ...$arm after explicit named args is a parse error, so the base
+        // wiring rides the array too.
+        return new App(...array_merge([
+            'git' => $git, 'status' => $status, 'branches' => $branches,
+            'log' => $log, 'width' => 80, 'height' => $height,
+        ], $arm));
     }
 }

@@ -903,9 +903,18 @@ final class App implements Model
             return PHP_INT_MAX;
         }
         if ($this->overlayOpen()) {
-            // The 3-row floor only makes sense while the screen can spare
-            // it; below that it inflated the panes past the terminal and
-            // starved the overlay to nothing (candy-git-033).
+            // candy-git-STEP-01: overlay-first budget. Below nine list rows
+            // the 3-row floor fabricated pane rows the terminal never had,
+            // and the hard ceiling reclaimed them tail-first — from the
+            // overlay, silencing whole overlays at laptop heights. Collapsing
+            // the panes to zero lets the overlay claim the entire area; the
+            // boxes window themselves, so the first content row survives
+            // every frame that can hold a border pair (cropped, never eaten).
+            // The legacy split stays byte-stable at nine rows and up
+            // (candy-git-033).
+            if ($rows <= 8) {
+                return 0;
+            }
             return min($rows, max(3, intdiv($rows, 3)));
         }
         return $rows;

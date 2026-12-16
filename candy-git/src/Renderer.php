@@ -268,7 +268,14 @@ final class Renderer
             $interactiveRebaseOverlay = self::interactiveRebaseOverlay($a);
         }
 
-        $frame = $header . "\n" . $body . "\n " . $help . $err . $notice . $success . $cursor . $commitBar . $branchBar . $mergeBar . $stashBar . $stashFilterBar . $diffOverlay . $rebaseOverlay . $stashOverlay . $cherryPickBar . $worktreeOverlay . $interactiveRebaseOverlay . $overlay;
+        $chrome = $help . $err . $notice . $success . $cursor . $commitBar . $branchBar . $mergeBar . $stashBar . $stashFilterBar . $diffOverlay . $rebaseOverlay . $stashOverlay . $cherryPickBar . $worktreeOverlay . $interactiveRebaseOverlay . $overlay;
+        // candy-git-STEP-01: when the collapsed pane budget left no body and
+        // an overlay is open, the empty body must not keep its own row —
+        // that blank belonged to the overlay, and the ceiling ate the
+        // overlay's first row for it. No overlay (or a painted body) keeps
+        // the byte layout unchanged.
+        $head = $body === '' && $a->overlayOpen() ? $header : $header . "\n" . $body;
+        $frame = $head . "\n " . $chrome;
 
         // Hard ceiling: whatever the per-pane budgets missed, the frame never
         // ships more rows than the terminal has. The trailing empty
@@ -870,12 +877,14 @@ final class Renderer
         if ($visible !== PHP_INT_MAX) {
             $visible -= 2; // the box's own two border rows
         }
-        if ($visible < 3) {
-            // Below threshold: a one-row notice instead of a clipped box. At
-            // this height even the notice's own frame would fall off-screen
-            // tail-first, so say why plainly — the frame's chrome rows
-            // (header, help line, trailing) plus one bar always fit where a
-            // box cannot (candy-git-033).
+        if ($visible < 1) {
+            // Below threshold: a one-row notice instead of a clipped box.
+            // The old floor was <3 — an honest minimum box is two border
+            // rows plus one content row, and with the overlay-first budget
+            // (candy-git-STEP-01) the fabricated pane floor that once made
+            // a 3-row card unwinnable is gone, so a 1-visible row card now
+            // fits where it previously silently fell to the notice
+            // (candy-git-033 rationale, re-scoped).
             return "\n " . Style::new()->foreground(Color::hex('#fde68a'))
                 ->render(self::truncate(Lang::t('help.too_short'), $a->barWidth())) . "\n";
         }
