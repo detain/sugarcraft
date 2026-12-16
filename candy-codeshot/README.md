@@ -99,11 +99,11 @@ unexpected argument).
 - `--no-border` — drop the frame outline.
 - `--line-numbers` — render a left-gutter line counter.
 - `--border-radius <n>` — corner radius of the frame (default 8). **SVG only.**
-- `--window-style <style>` — chrome style: `macos` (default), `windows-terminal`, `iterm`, `hyper`, `none`. `none` collapses the title-bar band (no empty 36 px strip).
+- `--window-style <style>` — chrome style: `macos` (default), `windows-terminal`, `iterm`, `hyper`, `none` (names fold case and `_`→`-` exactly like `--theme`). `none` collapses the title-bar band (no empty 36 px strip).
 - `--ligatures` — enable ligatures (`font-variant-ligatures: normal`). **SVG only.** Freeze's spelling of this flag is renamed here; see [Ligatures](#ligatures).
 - `--font <path>` — embed a TTF/OTF/WOFF/WOFF2 font in the SVG. **SVG only.** The CLI validates the file's signature; the library-level `SvgRenderer::withFont()` only checks existence and falls back to `font/ttf` for unknown MIME at render time.
 - `--unsafe-paths` — allow input / `--font` / `--output` / `--theme` paths outside the CWD (see Path confinement).
-- `--highlight <start:end[:color]>` — highlight lines `start:end` with an optional color (default: the theme's own highlight color). Ranges are validated at parse time, whichever output format you chose: `start >= 1`, `end >= start`, else a friendly refusal, exit 2. The highlight itself is **SVG only.**
+- `--highlight <start:end[:color]>` — highlight lines `start:end` with an optional color (default: the theme's own highlight color). Ranges are validated at parse time, whichever output format you chose: `start >= 1`, `end >= start`, else a friendly refusal, exit 2. The color slot must be a `#rgb`, `#rrggbb` or `#rrggbbaa` hex literal; decimal line numbers run up to 9 digits — other spellings refuse with exit 2. The highlight itself is **SVG only.**
 - `--format <svg|png>` — output format (default `svg`; `png` requires `ext-gd`). Upstream freeze also exports WebP; codeshot deliberately does not — the format vocabulary stays two deep.
 - `-t`, `--type <lang>` — force the syntax-highlighting language (default: filename, then shebang, then content detection). The value is not validated: any string is accepted, and a name with no grammar renders as plain text rather than erroring.
 - `-o`, `--output <path>` — write the screenshot to a file instead of stdout.
@@ -252,6 +252,14 @@ $png = PngRenderer::dracula()
 ```
 
 ### API map
+
+The table lists the public render and theme surface. The SGR-parsing
+machinery behind `AnsiParser` (`SgrState`, `SgrStateHandler`, `TabStops`) is
+`@internal` and omitted. Two `Support\*` exceptions stay named because a
+library caller must catch them: `OutputTooLarge` (a render over the pixel
+ceiling) and `FontTooLarge` (a font too big to embed) — see [Known
+limitations](#known-limitations). `Support\Version` is the single source of
+the printed version string.
 
 | Class | Role |
 |---|---|
@@ -482,7 +490,8 @@ Matching the upstream surface: the five window styles (`macos`,
 ### Example gallery
 
 [`examples/out/`](examples/out/) holds a 16-artifact gallery: every theme as
-SVG, plus every theme and window style as PNG. Both scripts in `examples/`
+SVG, plus every theme and window style as PNG, and an ANSI-input demo
+(`ansi_demo.png`). Both scripts in `examples/`
 generate it — `php examples/screenshot.php` and `php examples/codeshot_to_png.php`
 from the library root (after `composer install`) regenerate the set.
 
