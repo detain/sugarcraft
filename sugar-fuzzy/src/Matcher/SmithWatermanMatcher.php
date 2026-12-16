@@ -411,8 +411,6 @@ final class SmithWatermanMatcher implements FuzzyMatcher
 
         [$maxScore, $maxI, $maxJ, $trace] = $this->align($q, $c, true);
 
-        $indices = $maxScore > 0 ? $this->traceback($trace, $q, $c, $maxI, $maxJ) : [];
-
         // Full-query mode: every query char must land. prepare() already
         // refused an over-cap query and any pair where the query is not an
         // in-order subsequence of the candidate, so $q is the WHOLE query and
@@ -421,7 +419,38 @@ final class SmithWatermanMatcher implements FuzzyMatcher
         // otherwise a shorter adjacent run outscored the spread-out covering
         // path ('gst' in 'git status' picks "st") — find the best covering
         // alignment instead of dropping an in-order match.
-        if ($this->requireFullQuery && count($indices) !== count($q)) {
+        //
+        // Pass 1's traceback/index materialization is paid only when its
+        // result can be kept (finding sugar-fuzzy-002 stage-2, minimal arm):
+        // a local path ending at row $maxI crosses at most $maxI diagonals
+        // (every diagonal consumes exactly one query row; gap steps consume
+        // more, only shrinking the count) and the traceback emits at most one
+        // index per diagonal, so $maxI < count($q) PROVES the best cannot
+        // cover — the fallback fires and the walk, the index list and its
+        // reversal are never built. This answers the coverage question from
+        // the DP scan's own output, at zero per-cell cost.
+        //
+        // Disclosed (the fixer-chooses-the-smaller-diff clause): the per-cell
+        // matched-length track variant of this arm was implemented and benched
+        // against HEAD in the same process, and LOST — its per-cell overhead
+        // exceeds the O(query+candidates)-step walk it skips, so the fallback
+        // population ran ~15% SLOWER than HEAD (full figures in
+        // reviews/exec/sugar-fuzzy-STEP-10.log.md). The residual skipped case
+        // here is a best ending on the last query row that still does not
+        // cover (vertical gap steps): the walk happens and may be discarded,
+        // exactly as before. And the +58%/+60% aggregate the finding measured
+        // is the SECOND quadratic DP, which this arm provably cannot remove:
+        // that is the held one-pass merge (alignFullQuery alone when its
+        // maximizer is also the unconstrained best) — it changes WHICH tied
+        // path is reported, so it waits on the Phase-5 ranking-ties ruling,
+        // not on a patch here.
+        $bestCovers = $maxI >= count($q);
+
+        $indices = $maxScore > 0 && (!$this->requireFullQuery || $bestCovers)
+            ? $this->traceback($trace, $q, $c, $maxI, $maxJ)
+            : [];
+
+        if ($this->requireFullQuery && (!$bestCovers || count($indices) !== count($q))) {
             [$maxScore, $indices] = $this->alignFullQuery($q, $c);
         }
 
