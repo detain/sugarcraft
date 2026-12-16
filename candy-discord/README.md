@@ -30,8 +30,16 @@ in `docs/MATCHUPS.md`.
 
 ## Requirements
 
-- PHP 8.3+ and a candy-code build that ships the `channels.discord` settings
-  reader. The bundle refuses to start (with a log line) on an older host.
+- PHP 8.3+ — a `composer.json` constraint, enforced by composer at install
+  time. The bundle itself carries no PHP-version or host-version gate: nothing
+  in it inspects the running PHP or fingerprints the host build at boot. The
+  measured boot gates are these: the plugin manifest's `contract` must be a
+  non-negative integer equal to the host's contract version, or the
+  `sugar-plugins` loader refuses the bundle (`manifest-refused` for a bad
+  shape, `contract-unsupported` for a mismatch); and `DiscordChannel::start()`
+  starts nothing when the serve host is not wired in, logging
+  `channels.discord: no serve host wired in, nothing started`. Failures from
+  host calls after boot surface as `ServeError`, which is not a boot gate.
 - A Discord account that can create an application in the Developer Portal,
   and a server (guild) where you can invite the bot.
 - A `candy-code serve` process that loads the bundle. The bundle calls the
@@ -124,6 +132,22 @@ plain-HTTP override must never silently point at a remote host", because a bot
 token rides every request. These env names live in the bundle, not in
 `candy-code/src`, so the host's generated env roster does not list them: this
 section is their documentation.
+
+### Lifetime: what a restart costs
+
+The settings tree and the bot token are read once, at boot: the host freezes
+the `channels.discord` section into the plugin context, and `start()` reads
+the token from `channels.json` while it builds the accounts. Editing a
+setting, rotating the token in the store file, or restoring a deleted one
+therefore takes effect only at the next `candy-code serve` boot. The live
+world does not wait politely for that: resetting the token in the Discord
+portal invalidates the running gateway's next identify, the socket closes
+4004 (or 4010), and the bundle treats both codes as fatal — it logs
+`discord_auth_fatal` and gives up, redialing nothing. A rotation is thus a
+stop-rotate-start sequence, planned as such. Pairing grants and the
+per-account `allowUsers` roster are the asymmetry: every decision
+re-consults `channels.json` at the moment it is made, so approving a pairing
+or editing the roster applies to the running process without any restart.
 
 ## Enable the channel
 
