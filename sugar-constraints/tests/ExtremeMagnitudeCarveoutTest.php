@@ -26,10 +26,11 @@ use SugarCraft\Constraints\Region;
  * the proportional pass casts the out-of-range float result to int (wrapping
  * negative on the common 64-bit two's-complement path) and the Region guard
  * rejects it with the negative width spelled out in the message. The exact
- * wrapped value is platform-dependent BY DOCUMENTATION (IEEE-754 rounding);
- * these pins hold the Linux x86_64 CI shape. The point of the test is the
- * exception TYPE + negative-width family of the message — a future change
- * that either silently clamps (breaking the "documented, not guarded"
+ * wrapped value is platform-dependent BY DOCUMENTATION (IEEE-754 rounding),
+ * so the pins assert the contract itself — exception TYPE + the
+ * negative-width family of the message (regex, per SC-TEST-04 /
+ * sugar-constraints-035) — never a platform-specific literal. A future
+ * change that either silently clamps (breaking the "documented, not guarded"
  * contract) or throws some unrelated error must re-visit this doc.
  *
  * Targeted runs: vendor/bin/phpunit --filter ExtremeMagnitudeCarveoutTest
@@ -39,8 +40,8 @@ final class ExtremeMagnitudeCarveoutTest extends TestCase
     public function testPercentageProductOverflowThrowsMisleadingNegativeWidth(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(
-            'Region components must be non-negative; got x=0, y=0, width=-9223372036854775808, height=1'
+        $this->expectExceptionMessageMatches(
+            '/^Region components must be non-negative; got x=0, y=0, width=-\d+, height=1$/'
         );
 
         GreedySolver::new()->solve(
@@ -53,8 +54,8 @@ final class ExtremeMagnitudeCarveoutTest extends TestCase
     public function testRatioProductOverflowThrowsMisleadingNegativeWidth(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage(
-            'Region components must be non-negative; got x=0, y=0, width=-4611686018427387904, height=1'
+        $this->expectExceptionMessageMatches(
+            '/^Region components must be non-negative; got x=0, y=0, width=-\d+, height=1$/'
         );
 
         GreedySolver::new()->solve(
