@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'spring.fps_positive' => 'fps tem de ser > 0; obtido: {fps}',
     'spring.fps_rate_too_small' => 'fps tem de ser suficientemente grande para que 1/fps seja finito; obtido: {fps}',
+    'spring.hz_positive' => 'hz tem de ser > 0; obtido: {hz}',
+    'spring.hz_rate_too_large' => 'hz tem de ser suficientemente pequeno para que 2*pi*hz seja finito; obtido: {hz}',
     'spring.inputs_finite' => 'As entradas do Spring têm de ser finitas; obtido: deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.dt_positive' => 'deltaTime tem de ser > 0; obtido: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency deve ser >= 1e-9; uma mola que não pode oscilar nunca se estabiliza; obtido {angularFrequency}',

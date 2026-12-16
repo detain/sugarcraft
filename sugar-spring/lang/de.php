@@ -11,6 +11,8 @@ declare(strict_types=1);
 return [
     'spring.fps_positive' => 'fps muss > 0 sein; erhalten: {fps}',
     'spring.fps_rate_too_small' => 'fps muss groß genug sein, damit 1/fps endlich ist; erhalten: {fps}',
+    'spring.hz_positive' => 'hz muss > 0 sein; erhalten: {hz}',
+    'spring.hz_rate_too_large' => 'hz muss klein genug sein, damit 2*pi*hz endlich bleibt; erhalten: {hz}',
     'spring.inputs_finite' => 'Spring-Eingaben müssen endlich sein; erhalten: deltaTime={deltaTime}, angularFrequency={angularFrequency}, dampingRatio={dampingRatio}',
     'spring.dt_positive' => 'deltaTime muss > 0 sein; erhalten: {deltaTime}',
     'spring.angular_too_small' => 'angularFrequency muss >= 1e-9 sein; eine Feder, die nicht schwingen kann, setzt sich nie; erhalten: {angularFrequency}',

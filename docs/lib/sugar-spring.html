@@ -467,6 +467,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <tr><td><code>static resetReducedMotionProbe(): void</code></td><td>Test seam: forget the memoized reduced-motion verdict so the next probe re-reads the environment. Production callers should never need this — the point of the memo is that a process&#039;s a11y setting is read once. Environments that DO hot-swap REDUCE_MOTION mid-run (long-lived daemons re-reading config) are the documented reason this seam is public.</td></tr>
 <tr><td><code>static settled(float $pos, float $vel, float $target, float $threshold = self::SETTLING_THRESHOLD): bool</code></td><td>Whether a spring resting at ($pos, $vel) has settled at $target.</td></tr>
 <tr><td><code>static fps(float $n): float</code></td><td>Frame-time (seconds) for a given frame rate. <code>Spring::fps(60)</code> → 1/60.</td></tr>
+<tr><td><code>static hz(float $n): float</code></td><td>Angular frequency (rad/sec) for a given frequency in hertz. <code>Spring::hz(1.0)</code> → 2π.</td></tr>
 <tr><td><code>static fromPreset(SpringPreset $preset, ?float $deltaTime = null, ?bool $reducedMotionOverride = null): Spring</code></td><td>Construct a spring from a named preset at 60 fps.</td></tr>
 </tbody>
 </table>

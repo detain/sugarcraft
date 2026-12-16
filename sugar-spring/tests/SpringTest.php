@@ -387,6 +387,61 @@ final class SpringTest extends TestCase
         $this->assertSame(1.0 / PHP_FLOAT_MIN, Spring::fps(PHP_FLOAT_MIN));
     }
 
+    public function testHzConvertsHertzToAngularFrequency(): void
+    {
+        // Both pins are exact float identities: 2π·1 and 2π·0.5 (a halving)
+        // carry no rounding, so assertSame holds — hz(1.0) === 2*M_PI is the
+        // step's acceptance pin.
+        $this->assertSame(2.0 * M_PI, Spring::hz(1.0));
+        $this->assertSame(M_PI, Spring::hz(0.5));
+        $this->assertSame(2.0 * M_PI * 1e307, Spring::hz(1e307));
+    }
+
+    public function testHzRejectsNonPositiveRates(): void
+    {
+        foreach ([0.0, -1.0] as $bad) {
+            try {
+                Spring::hz($bad);
+                $this->fail('hz() accepted a non-positive rate');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('hz must be > 0', $e->getMessage());
+            }
+        }
+    }
+
+    public function testHzRejectsNonFiniteRates(): void
+    {
+        // Mirrors fps(): `INF <= 0.0` is false, so the is_finite() arm of the
+        // guard is what keeps hz(INF) from "succeeding" at INF·2π.
+        foreach ([INF, NAN] as $bad) {
+            try {
+                Spring::hz($bad);
+                $this->fail('hz() accepted a non-finite rate');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('hz must be > 0', $e->getMessage());
+            }
+        }
+    }
+
+    /**
+     * The mirror of fps()'s reciprocal-overflow guard with the opposite
+     * direction: hz overflows on the PRODUCT, so the poison is a huge rate,
+     * not a tiny one. Boundary pair pinned: PHP_FLOAT_MAX (product INF)
+     * refuses, 1e307 (product ≈ 6.28e307, still finite) answers — the finite
+     * arm is asserted in testHzConvertsHertzToAngularFrequency.
+     */
+    public function testHzRefusesRatesWhoseProductOverflows(): void
+    {
+        foreach ([PHP_FLOAT_MAX, 1e308, 1.7e308] as $huge) {
+            try {
+                Spring::hz($huge);
+                $this->fail('hz() handed out a non-finite angular frequency for ' . var_export($huge, true));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('small enough', $e->getMessage());
+            }
+        }
+    }
+
     /**
      * settled() is a pure predicate: non-finite inputs answer "not settled"
      * (safe direction) rather than throwing — but the update() guard above

@@ -89,6 +89,15 @@ one preset can be nowhere near enough for another: `Molasses` alone needs 439
 frames (~7.3 s) at 60 fps (see
 [Spring presets](#spring-presets)).
 
+`Spring::hz(float $n)` is the ω companion of `fps()`: it returns
+`2.0 * M_PI * $n` — the angular frequency in rad/sec for a frequency in cycles
+per second — to pass as the constructor's `angularFrequency` when you think in
+hertz rather than radians. Same door discipline as `fps()`, mirrored to the
+product side: it refuses non-finite and non-positive rates, and rates so large
+the product overflows to INF (`hz(PHP_FLOAT_MAX)` throws rather than handing
+out an unbounded ω), so whatever it returns is always a usable, finite,
+positive `angularFrequency`. `hz(1.0)` is exactly `2 * M_PI`.
+
 ### Driving a frame loop
 
 A spring bakes its `deltaTime` in at construction, so the simulation only
@@ -607,7 +616,9 @@ back-flavoured control points — same honesty rule as `Easing`.
   are statically flaggable) / bare tuning accessors `deltaTime()` /
   `angularFrequency()` / `dampingRatio()` / `reducedMotionOverride()` (the
   constructor inputs remembered on the object) / `fps(float $n)` (refuses rates
-  whose reciprocal is not finite) /
+  whose reciprocal is not finite) / `hz(float $n)` (ω in rad/sec for a rate in
+  hertz: `2 * M_PI * $n`, refusing non-finite/non-positive rates and rates whose
+  product overflows to INF) /
   `fromPreset(SpringPreset, ?float $deltaTime = null, ?bool $reducedMotionOverride = null)` /
   static `settled($pos, $vel, $target, $threshold = SETTLING_THRESHOLD)`.
   `const SETTLING_THRESHOLD = 1e-4`. `update()` rejects non-finite state and

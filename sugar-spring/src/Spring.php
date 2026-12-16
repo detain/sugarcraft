@@ -382,6 +382,36 @@ final class Spring
     }
 
     /**
+     * Angular frequency (rad/sec) for a given frequency in hertz. `Spring::hz(1.0)` → 2π.
+     *
+     * The ω companion of {@see fps()}: pass the result as the constructor's
+     * `angularFrequency` when you think in cycles per second rather than
+     * radians per second. Same refusal policy mirrored — non-finite and
+     * non-positive inputs, AND rates so large the product 2π·hz overflows to
+     * INF (the constructor's own ω door would refuse it frame zero later;
+     * catching it here keeps callers from ever holding the poison): whatever
+     * this returns is always a usable, finite, positive ω.
+     */
+    public static function hz(float $n): float
+    {
+        // is_finite() first, exactly as in fps(): `INF <= 0.0` is false, so a
+        // bare positivity check would let hz(INF) "succeed" at INF.
+        if (!is_finite($n) || $n <= 0.0) {
+            throw new \InvalidArgumentException(Lang::t('spring.hz_positive', ['hz' => $n]));
+        }
+
+        // Mirror of fps()'s output guard, with the opposite direction: the
+        // reciprocal overflowed for tiny rates, the product overflows for
+        // huge ones. Guard the OUTPUT so the docblock claim is literally true.
+        $omega = 2.0 * M_PI * $n;
+        if (!is_finite($omega)) {
+            throw new \InvalidArgumentException(Lang::t('spring.hz_rate_too_large', ['hz' => $n]));
+        }
+
+        return $omega;
+    }
+
+    /**
      * Construct a spring from a named preset at 60 fps.
      *
      * @param SpringPreset $preset  One of Gentle / Wobbly / Stiff / Slow / Molasses
