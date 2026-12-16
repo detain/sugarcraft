@@ -68,7 +68,7 @@
 - `withZIndex()`, `withClickOutsideDismiss()`, `withAutoSize()`, `withBorder()`, and `withPosition()` also return new instances via `mutate()`
 - `withoutSession()` returns a copy with a fresh `RenderSession`, used by `VeilStack` to ensure inner compositing always emits full frames
 - `animate()` delegates to `composite()` after applying animation transforms
-- All state held in `readonly` private properties
+- Value state carried by the constructor lives in `readonly` private properties. Dated carve (2026-12-15, sugar-overlay-STEP-03): the render memos — `$bufferFactory` (Veil.php:75), the static `$defaultDrivers` (:87), the `$dimPenMemo` / `$dimPenMemoOpacity` pair (:95/:98) and the `$borderMemo*` trio (:107-:113, written at :589-:591) — are deliberate mutable caches, each documented in its own docblock and pinned by tests, not rule violations; scope this doctrine to constructor-held value state, not to them
 - `mutate()` accepts nulls for optional parameters and falls back to `$this->property`
 - The scanner is carried forward by `mutate()` (`$scanner ?? $this->scanner`) together with `lastRendered`; dropping it made any `with*()` after `scan()` answer hit-tests from an empty zone set while the unscanned guard stayed muted
 
