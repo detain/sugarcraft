@@ -716,6 +716,11 @@ final class TreeWideGuardRosterTest extends TestCase
         // scandir($path) is the same unlink-first listing walk, confined to the
         // test's own sandbox.
         'Cli/StreamJsonInputTest.php' => ['scandir($path)'],
+        // Pa-3: removeTree() in tearDown() empties the sys_get_temp_dir()
+        // pa3-* home setUp() mkdir'd (and its .candy-code children) before the
+        // rmdir — scandir($path) is that unlink-first listing walk, confined to
+        // the test's own sandbox (same shape as the SessionIdPresetTest row).
+        'Cli/SessionSubcommandsTest.php' => ['scandir($path)'],
         'Cli/SubcommandsMcpImportTest.php' => ['scandir($this->tempDir)'],
         // C-MCP-5.b: tearDown() unlinks the entries the mcp-serve-proj/home
         // sandboxes setUp() mkdir'd under sys_get_temp_dir() before its own
