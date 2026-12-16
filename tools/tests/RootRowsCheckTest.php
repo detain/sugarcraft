@@ -194,9 +194,11 @@ final class RootRowsCheckTest extends TestCase
      *
      * THREE LEGS, because the arm can fail in three directions. On the real tree
      * it must name the current vestigial set EXACTLY — four entries today (the
-     * git-server index row plus the three panels rows), with sugar-image/matchups
+     * three panels rows plus the git-server index row), with sugar-image/matchups
      * 'Picker facade' correctly silent because docs/libraries.html still prints
-     * it (the card tiles moved there in the L2b split); a
+     * it (the card tiles moved there in the L2b split). The note ORDER is seed
+     * order, which since the tooling-STEP-01 regeneration is README-table order
+     * (libraries before apps), not the old corpus's alphabetical order; a
      * seed or root-doc edit that changes that set reddens this pin, which is how
      * the arm stays honest instead of decorative. On a planted fixture it must
      * NAME the vestigial phrase — deleting the loop would otherwise pass every
@@ -209,10 +211,10 @@ final class RootRowsCheckTest extends TestCase
     {
         $notes = \CheckRootRows::advisories(dirname(__DIR__, 2));
         $this->assertSame([
-            'note: index candy-git-server: retire-dead: ' . self::GIT_DAEMON_DEAD,
             'note: readme sugar-panels: retire-dead: ' . self::DEAD,
             'note: matchups sugar-panels: retire-dead: ' . self::DEAD,
             'note: index sugar-panels: retire-dead: ' . self::DEAD,
+            'note: index candy-git-server: retire-dead: ' . self::GIT_DAEMON_DEAD,
         ], $notes, 'the vestigial dead-phrase set is a drift pin: retire the seed row or heal the wording, in this commit');
         $this->assertSame([], \CheckRootRows::derive(dirname(__DIR__, 2)), 'an advisory is never a finding');
 

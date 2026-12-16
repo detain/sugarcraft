@@ -398,7 +398,7 @@ jobs:
         run: php tools/gen-docs.php --check
       - name: Verify docs site asset references (icons, demo GIFs, local links)
         run: php tools/check-docs-assets.php
-      - name: Verify root-doc lib rows match the post-drain seed corpus
+      - name: Verify root-doc lib rows match the tracked seed corpus
         run: php tools/check-root-rows.php
       # RT-32 (repo-tooling-035, OG-8 recommend arm): gen-ansi-readme's header has
       # called --check "the CI guard" since it was written, yet no workflow ran it —

@@ -16,12 +16,17 @@
  *
  * This tool pins the root rows against a seed corpus,
  * prompt_kit/root-rows-seed.json: per slug and root file, the row must
- * CONTAIN each positive needle and LACK each dead phrase. Needles are
- * captured post-drain, so a revert to pre-drain wording lands a dead phrase
- * or drops a needle and fails loudly. A row that moves legitimately must
- * re-pin its seed entry in the same commit (by-design reds, per the approved
- * proposal). The seed slug set is additionally held set-equal to the README
- * roster so a new library cannot skip registration.
+ * CONTAIN each positive needle and LACK each dead phrase. The corpus is
+ * TRACKED: tooling-STEP-01 re-pinned it (2026-12-16) by deriving every
+ * needle from the then-current root docs — the original c46162c8b5
+ * capture went untracked and was deleted in c1941248f7, which is how tool,
+ * CI and prose drifted into the seed-vs-CI contradiction this resolves.
+ * Needles therefore hold the current post-drain wording, so a revert to
+ * pre-drain wording lands a dead phrase or drops a needle and fails
+ * loudly. A row that moves legitimately must re-pin its seed entry in the
+ * same commit (by-design reds, per the approved proposal). The seed slug
+ * set is additionally held set-equal to the README roster so a new library
+ * cannot skip registration.
  *
  * The seed file keys are historical: "index" claims since the L2b catalogue
  * split scan the lib-card tiles of docs/libraries.html and docs/apps.html —
