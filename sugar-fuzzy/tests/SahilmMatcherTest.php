@@ -541,4 +541,45 @@ final class SahilmMatcherTest extends TestCase
         // Control: an ordinary letter before the match earns no bonus.
         $this->assertSame(2, $this->matcher->match('c', 'sshkconfig')?->score);
     }
+
+    /**
+     * sugar-fuzzy-STEP-14 characterization (finding sugar-fuzzy-001 [HIGH]):
+     * the port pins the FIRST occurrence of each query char, while upstream
+     * sahilm/fuzzy peeks ahead for the best-scoring occurrence
+     * (fuzzy.go:212-229). The witness: query 'tk' against "The Black Knight"
+     * claims the k of "Black" (index 8), NOT the k of "Knight" (index 15)
+     * that upstream's lookahead would select. This pin flips LOUDLY if a
+     * future implementation adopts the lookahead — that behavior change is a
+     * Phase-5 decision, not something a silent score shift may smuggle in.
+     */
+    #[Test]
+    public function testGreedyFirstOccurrenceDivergenceFromUpstreamLookahead(): void
+    {
+        $result = $this->matcher->match('tk', 'The Black Knight');
+
+        $this->assertNotNull($result);
+        $this->assertSame(18, $result->score);
+        // 'T' at 0 (firstCharBonus + lowerCaseBonus absent, uppercase) +
+        // 'k' at 8 (the "Black" k — first occurrence, no lookahead).
+        $this->assertSame([0, 8], $result->indices());
+    }
+
+    /**
+     * sugar-fuzzy-STEP-14 docblock truth (finding sugar-fuzzy-001): the class
+     * header must state the greedy-first-occurrence DIVERGENCE from upstream
+     * and must NOT carry the false "(mirrors sahilm/fuzzy)" selection claim.
+     * Reverting the header to the old mirroring wording reddens this pin.
+     * (No DocsTruth home exists in this lib, so the sentence shape is pinned
+     * in this test class — disclosed per the step's acceptance note.)
+     */
+    #[Test]
+    public function testClassDocblockStatesTheLookaheadDivergence(): void
+    {
+        $doc = (new \ReflectionClass(SahilmMatcher::class))->getDocComment();
+
+        $this->assertIsString($doc);
+        $this->assertStringContainsString('DIVERGES from sahilm/fuzzy', $doc);
+        $this->assertStringContainsString('fuzzy.go:212-229', $doc);
+        $this->assertStringNotContainsString('(mirrors sahilm/fuzzy)', $doc);
+    }
 }

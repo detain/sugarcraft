@@ -18,7 +18,16 @@ use SugarCraft\Fuzzy\SahilmScoring;
  *
  * Greedy first-occurrence matching — advances on the first occurrence of each
  * query char and never backtracks; a scattered early alignment is preferred
- * over a later contiguous run (mirrors sahilm/fuzzy).
+ * over a later contiguous run. This DIVERGES from sahilm/fuzzy: upstream
+ * peeks ahead for the best-scoring occurrence of each query char
+ * (fuzzy.go:212-229) while this port pins the FIRST occurrence
+ * unconditionally. Measured witness: match('tk', 'The Black Knight') scores
+ * 18 with indices [0,8] — the k of "Black", not the k of "Knight" that
+ * upstream's lookahead would select. Callers expecting gum/fzf-style hit
+ * sets get different selections (finding sugar-fuzzy-001); the
+ * lookahead-vs-greedy ruling rides the Phase-5 decision, and
+ * {@see \SugarCraft\Fuzzy\Tests\SahilmMatcherTest} pins the witness byte-exact
+ * so a future lookahead implementation reddens it loudly.
  *
  * The bonus weights are tunable through an injected {@see SahilmScoring}; the
  * canonical weights (the default) reproduce the historical fixed constants.
