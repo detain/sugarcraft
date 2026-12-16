@@ -46,7 +46,11 @@ use SugarCraft\Core\Util\Width;
  * through verbatim, while a rune that measures zero columns (a lone C0
  * or DEL byte) can no longer satisfy any legal width.
  *
- * Cell is a readonly value object: rebuild via new rather than with*().
+ * Cell is a readonly value object: derive copies through the withers —
+ * {@see self::withRune()}, {@see self::withStyle()}, {@see self::withLink()}
+ * and {@see self::withWidth()} — each returning a new instance that keeps
+ * every untouched field, with the constructor's rune-vs-width validation
+ * re-firing exactly as a direct `new` would.
  *
  * Mirrors charmbracelet/x/cellbuf.Cell — one grid position carrying
  * runes, style, link and display width.

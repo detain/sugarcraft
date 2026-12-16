@@ -10,7 +10,7 @@ Cell-grid value objects for terminal rendering — immutable `Buffer` and `Cell`
 `sugar-cellbuffer` provides the core data model for terminal rendering:
 
 - **`Buffer`** — a 2-D cell grid. Every mutation returns a new instance: the fluent `with*()` family plus `fill()`, `copy()` and `applyDiff()` (not named `with*`, equally immutable). Access is bounds-checked.
-- **`Cell`** — a single terminal cell: rune, style, hyperlink, and column width. Cells are plain value objects — rebuild via `new` rather than `with*()`.
+- **`Cell`** — a single terminal cell: rune, style, hyperlink, and column width. Cells are plain value objects — derive copies with the four `with*()` withers (`withRune`/`withStyle`/`withLink`/`withWidth`, see [Cell](#cell)); direct `new` stays available for building from scratch.
 - **`Position`** / **`Region`** — geometric primitives for buffer navigation and sub-region blitting.
 - **`Style`** — per-cell pen: foreground/background (RGB *or* palette-slot identity), underline colour, and an attribute bitmask.
 - **`Hyperlink`** — OSC 8 anchor (url + id), validated at construction.
