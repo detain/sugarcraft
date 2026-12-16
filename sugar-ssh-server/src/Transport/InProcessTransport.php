@@ -273,13 +273,54 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
     }
 
     /**
-     * Set the channel handler for dispatching SSH channel messages.
+     * Returns a clone of this transport carrying `$handler` as its
+     * channel handler (audit sugar-ssh-server-010).
+     *
+     * This is the handler seam's immutable polarity — the Server.php
+     * doctrine (`use()`, `withMiddleware()`, `withTransport()`: clone,
+     * assign on the clone, return it; the receiver is never touched)
+     * applied to the one transport setter that had outlived it beside
+     * {@see withSizeProvider()}.
+     *
+     * The hazard it removes: the in-place setter writes through the
+     * receiver, so two Servers branched from one transport instance
+     * share its single handler slot — the later registration silently
+     * rewired the earlier server's channel dispatch, and one handler's
+     * per-run state (window changes, accepted env) bled across the
+     * branches. Each `withChannelHandler()` call now yields an
+     * independent transport: `$b = $a->withChannelHandler($h)` arms
+     * `$b` alone, and a base transport can be branched per route.
+     *
+     * The clone is shallow, like {@see withSizeProvider()}: a pending
+     * keepalive beat and the live run-state fields remain shared
+     * references — carry what must differ per branch, leave the rest.
+     *
+     * If no handler is set on the instance that actually runs, a
+     * {@see DefaultChannelHandler} is minted per run (audit
+     * sugar-ssh-server-051).
+     */
+    public function withChannelHandler(ChannelHandler $handler): self
+    {
+        $clone = clone $this;
+        $clone->channelHandler = $handler;
+        return $clone;
+    }
+
+    /**
+     * Set the channel handler for dispatching SSH channel messages, in
+     * place.
      *
      * The handler receives window-change events (forwarded from SIGWINCH
      * when the host PTY is resized) and can be queried by the
      * transport for current dimensions when spawning the child PTY.
      *
      * If not set, a {@see DefaultChannelHandler} is used.
+     *
+     * @internal superseded by {@see withChannelHandler()} (audit
+     *             sugar-ssh-server-010): this setter mutates the
+     *             receiver, so every holder of the same instance sees
+     *             the change — the shared-branch hazard the wither
+     *             removes. Kept public for backward compatibility.
      */
     public function setChannelHandler(ChannelHandler $handler): void
     {

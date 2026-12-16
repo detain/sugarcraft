@@ -1137,10 +1137,12 @@ final class DebugChannelHandler implements ChannelHandler
     }
 }
 
-// Hand the handler to InProcessTransport (handler seam is a setter —
-// the constructor takes only an optional PtySystem, and defaults it).
-$transport = new InProcessTransport();
-$transport->setChannelHandler(new DebugChannelHandler());
+// Hand the handler to InProcessTransport (the seam is the immutable
+// wither — the constructor takes only an optional PtySystem, and
+// defaults it). withChannelHandler() clones, so a base transport can
+// be branched per route without rewiring anyone else's handler; the
+// old in-place setChannelHandler() still works but is @internal.
+$transport = (new InProcessTransport())->withChannelHandler(new DebugChannelHandler());
 ```
 
 ## Subsystem middleware (InProcessTransport)
