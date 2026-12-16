@@ -283,9 +283,11 @@ doing so — one is now bounded by streaming, the other is not yet.
   at ~81 MB of RSS — the floor line mode already held — where the old
   collect-then-encode arm measured ~191 bytes of RAM per source byte
   (1,015,476 KB on that input) and OOM-killed the multi-megabyte workflow.
-  The emitted bytes are unchanged in every shape: the flat segments array
-  for one source or stdin, the grouped `{"file": …, "segments": […]}`
-  array for a bulk run, both pinned by `PerfGuardTest`. Because a partial
+  The document envelope is unchanged in every shape — the flat segments
+  array for one source or stdin, the grouped `{"file": …, "segments": […]}`
+  array for a bulk run — and `PerfGuardTest` pins both envelopes; the
+  per-segment rows inside them ride the shared encoder, so their bytes match
+  the previous arm's by construction. Because a partial
   array is not parseable, `--json` is still not a live report — for a live
   feed use line mode with `--show-offsets`.
 - **Unterminated sequences are retained 1:1, and a completed flooded CSI

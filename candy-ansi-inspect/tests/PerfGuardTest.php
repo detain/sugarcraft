@@ -200,8 +200,9 @@ final class PerfGuardTest extends TestCase
      * Run `time -v php <bin> <args…>` with stdout redirected to `$outFile`
      * (the JSON document is ~34x the input — draining it into the parent
      * would defeat the measurement) and the time report on stderr, bounded
-     * by the SpawnBounded deadline idiom: poll, escalate SIGTERM → SIGKILL
-     * with a grace, reap, then judge.
+     * by the SpawnBounded deadline idiom: poll stderr with stream_select
+     * against the remaining budget, escalate SIGTERM → SIGKILL with the
+     * trait's grace, reap, then judge.
      *
      * @param list<string> $args CLI argv after the bin path
      *
@@ -226,26 +227,40 @@ final class PerfGuardTest extends TestCase
         $terminated = false;
         $killed = false;
 
-        while (!feof($pipes[2])) {
+        while (true) {
             $remaining = $deadline - microtime(true);
             if ($remaining <= 0.0) {
                 $timedOut = true;
                 if (!$terminated) {
                     $terminated = true;
                     proc_terminate($proc);
-                    $deadline = microtime(true) + 2.0;
+                    $deadline = microtime(true) + self::TERM_GRACE_SECONDS;
                     continue;
                 }
                 if (!$killed) {
                     $killed = true;
-                    proc_terminate($proc, 9);
-                    $deadline = microtime(true) + 2.0;
+                    proc_terminate($proc, self::SIGNAL_KILL);
+                    $deadline = microtime(true) + self::TERM_GRACE_SECONDS;
                     continue;
                 }
                 break;
             }
+            // Poll with the remaining budget (the SpawnBounded idiom): a hung
+            // child never closes stderr and GNU time writes its report only at
+            // exit, so a blocking read here would strand the deadline.
+            $read = [$pipes[2]];
+            $ready = @stream_select($read, $write, $except, (int) $remaining, (int) (($remaining - (int) $remaining) * 1_000_000));
+            if ($ready === false) {
+                break;
+            }
+            if ($ready === 0) {
+                continue;
+            }
             $chunk = fread($pipes[2], 8192);
             if ($chunk === false) {
+                break;
+            }
+            if ($chunk === '' && feof($pipes[2])) {
                 break;
             }
             $stderr .= $chunk;
