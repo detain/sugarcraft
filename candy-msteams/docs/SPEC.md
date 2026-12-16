@@ -40,8 +40,10 @@ they live in the 0600 user-tier channels store, never in the repository tier
 
 ## §7.3 — DM pairing (shared law, restated verbatim)
 
-Pairing codes are minted by `/pair`, are single-use, and expire on a fifteen
-minute window. The notice carrying a code is the code's ONE legitimate
+Pairing codes are minted by a stranger's first DM: the pairing notice carries
+the code — eight characters, single-use, valid one hour, at most three pending
+at a time and one reminder per hour — and an approver redeems it with
+`/pair approve <code>` in a DM of their own. The notice carrying a code is the code's ONE legitimate
 surface (redaction keeps an in-place roster exception at mint time); the
 approved roster is the user-tier allowlist behind the DM door. Pairing is an
 approver's act: the roster that answers tool asks owns admission. A message
