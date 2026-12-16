@@ -99,7 +99,7 @@
 <tbody>
 <tr><td><code>static new(float $tension, float $friction, float $mass): self</code></td><td>Factory alias of the constructor — the house <code>::new()</code> entry shape (finding 052); the same door as <code>new SpringConfig(...)</code>.</td></tr>
 <tr><td><code>__construct(public float $tension, public float $friction, public float $mass)</code></td><td></td></tr>
-<tr><td><code>spring(float $deltaTime = 1.0 / 60.0, ?bool $reducedMotionOverride = null): Spring</code></td><td>Build a spring from this config&#039;s derived values.</td></tr>
+<tr><td><code>spring(float $deltaTime = Spring::DEFAULT_FRAME_TIME, ?bool $reducedMotionOverride = null): Spring</code></td><td>Build a spring from this config&#039;s derived values.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-spring-springpreset"><code>SpringPreset</code> <small>enum</small></h4>

@@ -108,7 +108,7 @@ final readonly class SpringConfig
      * @param bool|null $reducedMotionOverride Overrides the environment
      *        reduced-motion lookup for the produced spring (null = consult env).
      */
-    public function spring(float $deltaTime = 1.0 / 60.0, ?bool $reducedMotionOverride = null): Spring
+    public function spring(float $deltaTime = Spring::DEFAULT_FRAME_TIME, ?bool $reducedMotionOverride = null): Spring
     {
         return new Spring($deltaTime, $this->angularFrequency, $this->dampingRatio, $reducedMotionOverride);
     }

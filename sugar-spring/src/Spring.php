@@ -29,6 +29,15 @@ final class Spring
     /** Threshold below which a spring is considered settled (resting at target). */
     public const SETTLING_THRESHOLD = 1e-4;
 
+    /**
+     * Default frame time (seconds): one frame at 60 fps — the single source
+     * for the default `deltaTime` (finding 026). Both entry doors,
+     * {@see self::fromPreset()} and `SpringConfig::spring()`, reference this
+     * constant, so the literal exists exactly once in src/ and the two
+     * defaults cannot drift apart.
+     */
+    public const DEFAULT_FRAME_TIME = 1.0 / 60.0;
+
     private readonly float $posPosCoef;
     private readonly float $posVelCoef;
     private readonly float $velPosCoef;
@@ -383,6 +392,6 @@ final class Spring
     public static function fromPreset(SpringPreset $preset, ?float $deltaTime = null, ?bool $reducedMotionOverride = null): Spring
     {
         $config = $preset->resolve();
-        return $config->spring($deltaTime ?? (1.0 / 60.0), $reducedMotionOverride);
+        return $config->spring($deltaTime ?? self::DEFAULT_FRAME_TIME, $reducedMotionOverride);
     }
 }
