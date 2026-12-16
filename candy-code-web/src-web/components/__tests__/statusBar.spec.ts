@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
@@ -466,5 +468,72 @@ describe('StatusBar context meter and cache (P-CTX.g)', () => {
       await wrapper.vm.$nextTick()
       expect(wrapper.find('[data-testid="status-cache"]').text()).toBe('cache 90%')
     })
+  })
+})
+
+/**
+ * STEP-31: the turn-state surface announces — as its own sr-only sibling,
+ * never by making the visible span live. The sibling-shape source pin is
+ * the mutation guard: set aria-live on the visible span instead and it
+ * reds. The region is exactly one, its `aria-live="polite"` is static
+ * markup (the 045 re-qualification defect — flipping live at content time
+ * — must not be re-imported), and it carries only the curated transition
+ * labels: the busy leg of the visible read-out re-renders every second
+ * with the elapsed timer and stays off the live region by design.
+ */
+describe('StatusBar turn-state announcement (STEP-31)', () => {
+  const src = readFileSync(resolve(process.cwd(), 'src-web/components/StatusBar.vue'), 'utf8')
+
+  it('carries exactly one status live region, as a sibling of the silent visible span', () => {
+    expect((src.match(/role="status"/g) ?? []).length).toBe(1)
+    expect((src.match(/aria-live/g) ?? []).length).toBe(1)
+    // Static attribute, never a bound :aria-live flipped at content time.
+    expect(src).toContain('aria-live="polite"')
+    expect(src).not.toContain(':aria-live')
+    // Sibling shape: the visible state span keeps its byte-unchanged DOM —
+    // no role, no aria-live — and the announcement is its own sr-only <p>.
+    expect(src).toContain('<span class="item state" :class="state.status">{{ statusText }}</span>')
+    expect(src).toContain('<p class="sr-only" role="status" aria-live="polite" data-testid="state-announcement">{{ announcedState }}</p>')
+  })
+
+  function mountWithStatus(status: 'idle' | 'busy' | 'waiting_permission') {
+    const state = createState('s1')
+    state.status = status
+    return mount(StatusBar, {
+      props: {
+        state,
+        summary: sessionSummary('s1') as unknown as SessionSummary,
+        contextPct: null,
+        connection: 'live',
+      },
+    })
+  }
+
+  it('announces only the curated labels: working and waiting, never idle', () => {
+    expect(mountWithStatus('idle').find('[data-testid="state-announcement"]').text()).toBe('')
+    expect(mountWithStatus('busy').find('[data-testid="state-announcement"]').text()).toBe('working')
+    expect(mountWithStatus('waiting_permission').find('[data-testid="state-announcement"]').text()).toBe('waiting for you')
+  })
+
+  it('the region re-renders when the turn moves to waiting-for-permission', async () => {
+    const state = reactive(createState('s1'))
+    const wrapper = mount(StatusBar, {
+      props: {
+        state,
+        summary: sessionSummary('s1') as unknown as SessionSummary,
+        contextPct: null,
+        connection: 'live',
+      },
+    })
+    const region = wrapper.find('[data-testid="state-announcement"]')
+    expect(region.text()).toBe('')
+
+    state.status = 'busy'
+    await wrapper.vm.$nextTick()
+    expect(region.text()).toBe('working')
+
+    state.status = 'waiting_permission'
+    await wrapper.vm.$nextTick()
+    expect(region.text(), 'the action-required transition changes the announced text').toBe('waiting for you')
   })
 })

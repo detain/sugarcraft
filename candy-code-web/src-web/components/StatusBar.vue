@@ -164,6 +164,29 @@ const statusText = computed(() => {
       return t('web.chrome.status.idle')
   }
 })
+
+/**
+ * STEP-31: the turn-state surface announces — as its own sr-only sibling,
+ * never by making the visible span live. The busy leg of `statusText`
+ * re-renders every second (the elapsed timer), so feeding that element to
+ * a screen reader would be a firehose, and the turn-finished beat is
+ * already politely announced elsewhere (SessionView's reply-announcement)
+ * — the deliberate non-live transcript + polite-elsewhere architecture.
+ * This region carries ONLY the curated transitions as plain label text: a
+ * turn starting, and the action-required waiting-for-permission. The live
+ * attribute on the element below is static markup, never flipped at
+ * content time (the 045 re-qualification defect must not be re-imported).
+ */
+const announcedState = computed(() => {
+  switch (props.state.status) {
+    case 'busy':
+      return t('web.chrome.status.working')
+    case 'waiting_permission':
+      return t('web.chrome.status.waiting')
+    default:
+      return ''
+  }
+})
 const spent = computed(() => props.state.spentUsd + (props.state.turnId !== null ? props.state.turnUsage?.costUsd ?? 0 : 0))
 const model = computed(() => {
   const provider = props.summary?.provider || ''
@@ -272,6 +295,12 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
       t('web.chrome.status.mode', { mode: state.permissionMode ?? 'default' })
     }}</span>
     <span class="item conn">{{ connection }}</span>
+    <!-- STEP-31: the announcement is a sibling of the state span, never the
+         visible span itself — the busy leg of statusText re-renders every
+         second, and the live attribute on this element is static markup,
+         never flipped at content time (the 045 re-qualification defect
+         must not be re-imported). -->
+    <p class="sr-only" role="status" aria-live="polite" data-testid="state-announcement">{{ announcedState }}</p>
   </footer>
 </template>
 
