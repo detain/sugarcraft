@@ -61,9 +61,9 @@ echo StatusLine::error('connection refused'), "\n";
   fixed presets; `Theme::auto($bg)` adapts to the background colour only
   when the app passes the parsed OSC-11 reply it requested via
   `Cmd::requestBackgroundColor()` — without a message it is `ansi()`, so
-  `Theme::byName('auto')` never adapts; `Theme::byName('nord')` resolves
-  any of them
-  case-insensitively (roster in `Theme::PRESET_NAMES`). Bring your own
+  `Theme::byName('auto')` never adapts;
+  `Theme::byName('nord')` resolves any of them case-insensitively
+  (roster in `Theme::PRESET_NAMES`). Bring your own
   theme by passing styles to the constructor, or chain `Theme::build()` —
   the builder requires all seven slots before `build()` succeeds.
   `Theme::detect()` is the `ansi()` palette downgraded to what the output
@@ -198,12 +198,13 @@ echo StatusLine::error('connection refused'), "\n";
   Titles, status lines and body lines may carry inline SGR styling; every
   other escape and control byte is stripped on ingress (the SGR-preserving
   `SafeText::styledLine()` gate), and `withTitleText()` / `withBorderStyle()`
-  let you style plain text without building escapes yourself. The stripping guarantee covers the strings; the border style from
-   `withBorderStyle()` is rendered as given and a sugar-style `Style` may carry
-   an OSC-8 hyperlink envelope — pass only styles whose bytes you want on the
-   terminal. An unclosed
-  SGR on width-fitting content can bleed into the surrounding padding —
-  close your styles or pass them through `withTitleText()`.
+  let you style plain text without building escapes yourself. The stripping
+  guarantee covers the strings; the border style from `withBorderStyle()`
+  is rendered as given and a sugar-style `Style` may carry an OSC-8
+  hyperlink envelope — pass only styles whose bytes you want on the
+  terminal. An unclosed SGR on width-fitting content can bleed into the
+  surrounding padding — close your styles or pass them through
+  `withTitleText()`.
   Geometry floors are part of the contract: `render()` throws
   `InvalidArgumentException` below 6 rows for every frame, titled or
   not; the chrome itself costs 6 rows with a title and 5 without, so an
