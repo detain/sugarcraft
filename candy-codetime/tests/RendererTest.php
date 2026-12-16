@@ -42,6 +42,74 @@ final class RendererTest extends TestCase
         $this->assertStringContainsString('quit', $out);
     }
 
+    /** The painted help row — the frame line that spells the quit chord. */
+    private static function helpFooter(string $frame): string
+    {
+        foreach (explode("\n", $frame) as $row) {
+            if (str_contains($row, 'q/Esc/Ctrl+C')) {
+                return $row;
+            }
+        }
+        self::fail('the frame lost its help footer');
+    }
+
+    /**
+     * STEP-02 footer-completeness pin: the full help row must name EVERY armed
+     * key — the arrows, g, t, +, -, r and q/Esc/Ctrl+C — not just the original
+     * ←/→/r/quit set. Red if anyone ships a row with a key silently dropped.
+     */
+    public function testHelpFooterNamesEveryArmedKey(): void
+    {
+        $previous = \SugarCraft\Core\I18n\T::locale();
+        try {
+            \SugarCraft\Core\I18n\T::setLocale('en');
+            $footer = self::helpFooter(\SugarCraft\Core\Util\Ansi::strip(
+                Renderer::render($this->dashboard()),
+            ));
+            foreach (['←', '→', ' g ', ' t ', ' + ', ' - ', ' r ', 'q/Esc/Ctrl+C'] as $needle) {
+                $this->assertStringContainsString(
+                    $needle,
+                    $footer,
+                    "the help footer no longer advertises the armed key {$needle}",
+                );
+            }
+        } finally {
+            \SugarCraft\Core\I18n\T::setLocale($previous);
+        }
+    }
+
+    /**
+     * STEP-02: the compact escape hatch (Renderer.php:166-168) swaps the footer
+     * when the full row outgrows the frame — and the compact variant must name
+     * the same key set (g/t/+/- included), repairing the old inversion where
+     * only compact carried g. en: full=80 cells, compact=61, so width 70 lands
+     * exactly on the swap.
+     */
+    public function testNarrowFrameSwapsToTheCompactFooterAndItStillNamesEveryKey(): void
+    {
+        $previous = \SugarCraft\Core\I18n\T::locale();
+        try {
+            \SugarCraft\Core\I18n\T::setLocale('en');
+            $end = new \DateTimeImmutable('2024-06-07');
+            $d = $this->dashboard();
+            $frame = \SugarCraft\Core\Util\Ansi::strip(Renderer::render(
+                new \SugarCraft\CodeTime\Dashboard(new NullReader(), $end, 7, $d->stats, 70),
+            ));
+            $footer = self::helpFooter($frame);
+            $this->assertStringContainsString('←h', $footer, 'the compact row was not selected at width 70');
+            $this->assertStringNotContainsString('prev day', $footer, 'the full row leaked into a frame too narrow for it');
+            foreach (['→l', ' g ', ' t ', ' + ', ' - ', ' r ', 'q/Esc/Ctrl+C'] as $needle) {
+                $this->assertStringContainsString(
+                    $needle,
+                    $footer,
+                    "the compact footer no longer advertises the armed key {$needle}",
+                );
+            }
+        } finally {
+            \SugarCraft\Core\I18n\T::setLocale($previous);
+        }
+    }
+
     public function testRenderShowsProjectAndLanguageRanking(): void
     {
         $beats = [
