@@ -606,6 +606,9 @@ return [
     'state.warn.write_failed' => 'ツリーの状態を {path} に保存できませんでした: {reason}',
     'state.warn.pruned' => '{bytes} バイト以内に収めるため、最も長く使われていない {paths} 個のパスを削除してツリーの状態を保存しました',
     'state.warn.corrupt' => 'ツリー状態ファイル {path} を使用できません: 読み取り不可、大きすぎるか破損しています。',
+    'state.warn.dropped' => '状態の保存がオフの間、ツリーの変更は記憶されません',
+
+
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "gpu ボックスを縦に積まず、横に並べる列数。\n\"Auto\" はターミナル幅が許す限りの列数を使います。数値 (1-6) を指定すると強制できます。",
     'options.desc.gpu_box_columns' => "GPU ボックスを横に並べる。\n\ngpu ボックスを縦に積まず、1 行に\n並べる数。\n\n\"Auto\" はターミナル幅が許す限りの\n列数を使います (ボックスの幅は\n最低 34 桁)。\n\nまたは 1 - 6 の数値で強制します。",

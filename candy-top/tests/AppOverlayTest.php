@@ -36,6 +36,7 @@ use SugarCraft\Top\Panel\Panels;
 use SugarCraft\Top\Panel\ProcPanel;
 use SugarCraft\Top\Source\Fake\FakeProcessControl;
 use SugarCraft\Top\Source\Fake\FakeProcList;
+use SugarCraft\Top\State\TreeStateDropMsg;
 use SugarCraft\Top\Tests\Support\ClaimingPanel;
 use SugarCraft\Top\Tests\Support\ClickingPanel;
 use SugarCraft\Top\Tests\Support\Cmds;
@@ -588,5 +589,18 @@ final class AppOverlayTest extends TestCase
         [$framed] = self::app(120, 40)->update(new ConfigSavedMsg(false, 'disk full', self::config()));
         $this->assertSame('warning', $framed->overlay()?->title);
         $this->assertStringContainsString('disk full', implode("\n", $framed->surface()?->plainLines() ?? []));
+    }
+
+    public function testATreeStateDropWarningRidesTheSettingsChannel(): void
+    {
+        [$framed] = self::app(120, 40)->update(new TreeStateDropMsg());
+        $this->assertSame('warning', $framed->overlay()?->title);
+        $this->assertStringContainsString('not remembered', implode("\n", $framed->surface()?->plainLines() ?? []));
+
+        [$queued] = self::app(40, 10)->update(new TreeStateDropMsg());
+        $this->assertNotSame('warning', $queued->overlay()?->title, 'behind the size notice the reason is queued, not shown');
+        [$shown] = $queued->update(new WindowSizeMsg(120, 40));
+        $this->assertSame('warning', $shown->overlay()?->title);
+        $this->assertStringContainsString('not remembered', implode("\n", $shown->surface()?->plainLines() ?? []));
     }
 }

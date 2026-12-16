@@ -606,6 +606,9 @@ return [
     'state.warn.write_failed' => 'No se pudo guardar el estado del árbol en {path}: {reason}',
     'state.warn.pruned' => 'Estado del árbol guardado tras descartar {paths} rutas menos usadas recientemente para no superar {bytes} bytes',
     'state.warn.corrupt' => 'No se pudo usar el archivo de estado del árbol {path}: ilegible, demasiado grande o dañado.',
+    'state.warn.dropped' => 'Los cambios del árbol no se recuerdan mientras el guardado de estado está desactivado',
+
+
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "Cuántas cajas de GPU colocar una junto a otra en lugar de apilarlas verticalmente.\n\"Auto\" usa tantas columnas como permita el ancho del terminal, o indique un número (1-6) para forzarlo.",
     'options.desc.gpu_box_columns' => "Cajas de GPU una junto a otra.\n\nCuántas cajas de gpu colocar en una fila\nen lugar de apilarlas verticalmente.\n\n\"Auto\" usa tantas columnas como permita el\nancho del terminal (una caja mide al menos\n34 columnas de ancho).\n\nO un número 1 - 6 para forzarlo.",

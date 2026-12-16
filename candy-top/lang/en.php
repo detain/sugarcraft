@@ -622,6 +622,9 @@ return [
     'state.warn.write_failed' => 'Could not save tree state to {path}: {reason}',
     'state.warn.pruned' => 'Tree state saved after dropping {paths} least recently used paths to stay under {bytes} bytes',
     'state.warn.corrupt' => 'Could not use tree state file {path}: unreadable, too large, or corrupt.',
+    'state.warn.dropped' => 'Tree changes are not remembered while state saving is off',
+
+
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "How many gpu boxes to place side by side instead of stacking them vertically.\n\"Auto\" uses as many columns as the terminal width allows, or set a number (1-6) to force it.",
     'options.desc.gpu_box_columns' => "GPU boxes side by side.\n\nHow many gpu boxes to place in one row\ninstead of stacking them vertically.\n\n\"Auto\" uses as many columns as the\nterminal width allows (a box is at least\n34 columns wide).\n\nOr a number 1 - 6 to force it.",

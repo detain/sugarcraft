@@ -18,6 +18,7 @@ use SugarCraft\Top\Panel\PanelResult;
 use SugarCraft\Top\Panel\ProcPanel;
 use SugarCraft\Top\Source\Source;
 use SugarCraft\Top\State\TreeState;
+use SugarCraft\Top\State\TreeStateDropMsg;
 use SugarCraft\Top\State\TreeStateFile;
 use SugarCraft\Top\State\TreeStateFlushMsg;
 use SugarCraft\Top\State\TreeStateSavedMsg;
@@ -269,7 +270,7 @@ final class ProcPanelTreeStateTest extends TestCase
         $this->assertSame([], array_filter($p->collapsed()));
         $p = $this->send($this->select($p, 11), self::char('-'));
         $this->assertNull($p->treeState()->lookup("systemd\x1fchromium\x1fchromium"));
-        $this->assertNull($this->last?->cmd);
+        $this->assertCount(1, Cmds::of(TreeStateDropMsg::class, $this->last?->cmd), 'the dropped choice is announced (candy-top-016)');
         $this->assertFalse($p->treeStateDirty());
         $this->assertNull($p->treeStateSave($this->config));
 
@@ -360,5 +361,33 @@ final class ProcPanelTreeStateTest extends TestCase
         $clean = App::start($this->config, ThemeConfig::new(), $host, ['proc' => $this->sample($this->stored())]);
         $this->assertNull($clean->stateSave());
         $this->assertInstanceOf(QuitMsg::class, Cmds::run($clean->quitCmd())[0]);
+    }
+
+    public function testADroppedChoiceUnderPersistOffIsAnnouncedOnce(): void
+    {
+        $p = $this->select($this->sample($this->stored()), 11);
+        $this->config = $this->config->with('proc_tree_persist_state', false);
+
+        $p = $this->send($p, self::char('-'));
+        $this->assertCount(1, Cmds::of(TreeStateDropMsg::class, $this->last?->cmd), 'the dropped choice speaks once');
+        $this->assertFalse($p->treeStateDirty(), 'the dropped choice never enters the pending state');
+
+        $p = $this->send($p, self::char('+'));
+        $this->assertCount(0, Cmds::of(TreeStateDropMsg::class, $this->last?->cmd), 'one notice per wiring, not per keystroke');
+
+        $this->send($p, new KeyMsg(KeyType::Down));
+        $this->assertCount(0, Cmds::of(TreeStateDropMsg::class, $this->last?->cmd), 'a key that drops nothing announces nothing');
+    }
+
+    public function testReWiringRearmsTheDropNotice(): void
+    {
+        $p = $this->select($this->sample($this->stored()), 11);
+        $this->config = $this->config->with('proc_tree_persist_state', false);
+        $p = $this->send($p, self::char('-'));
+        $this->assertCount(1, Cmds::of(TreeStateDropMsg::class, $this->last?->cmd));
+
+        $p = $p->withTreeStore(TreeStateFile::new($this->path()), TreeState::empty());
+        $p = $this->send($p, self::char('+'));
+        $this->assertCount(1, Cmds::of(TreeStateDropMsg::class, $this->last?->cmd), 'a fresh wiring re-arms the notice');
     }
 }
