@@ -98,6 +98,71 @@ final class TaskToolProgressFramesTest extends TestCase
         $this->assertSame('the report', $finished->tail, 'the terminal tail carries the report itself');
     }
 
+    /**
+     * A sub-agent's Bash streams its live tail through the turn's onEvent
+     * channel (EngineBackend::turnTools() binds the WEB-4 emitter to every
+     * AcceptsToolProgress tool). Task's onEvent once declared a type that
+     * excluded ToolProgress, so every sub-agent Bash that printed anything
+     * died with a TypeError after the command had started.
+     */
+    public function testALiveToolProgressFrameFromASubAgentToolIsAcceptedNotATypeError(): void
+    {
+        $tail = new class implements Tool, \SugarCraft\Code\Tools\AcceptsToolProgress {
+            public ?\Closure $emit = null;
+
+            public function name(): string
+            {
+                return 'tailer';
+            }
+
+            public function description(): string
+            {
+                return 'streams a live tail';
+            }
+
+            public function inputSchema(): array
+            {
+                return ['type' => 'object', 'properties' => []];
+            }
+
+            public function withToolProgressEmitter(\Closure $emit): self
+            {
+                $copy = clone $this;
+                $copy->emit = $emit;
+
+                return $copy;
+            }
+
+            public function execute(array $args): ToolResult
+            {
+                $id = (string) ($args['id'] ?? '');
+                if ($this->emit !== null) {
+                    ($this->emit)(new \SugarCraft\Code\Events\ToolProgress($id, 'tailer', "line 1\n", 1, false, 4096));
+                }
+
+                return new ToolResult(toolCallId: $id, content: 'tailer output');
+            }
+        };
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('call_1', 'tailer', [])]),
+            new CompleteResponse(content: 'the report'),
+        ]);
+        $manager = self::manager([$tail], RosterAgent::named('coder', ['tailer'], maxTurns: 5));
+        $engine = EngineBackend::new($provider, 'm')->withTools([$tail, new TaskTool($manager)]);
+
+        $trail = '';
+        $emitter = static function (SubAgentActivity $activity) use (&$trail): void {
+            $trail .= $activity->tail . "\n";
+        };
+
+        $result = (new TaskTool($manager))->withEngine($engine, null, $emitter)->withActivityClock(self::eagerClock())->execute(self::call());
+
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertStringContainsString('the report', $result->content());
+        $this->assertStringContainsString('<- tailer', $trail, 'the call reached its finished beat');
+        $this->assertStringNotContainsString('<- tailer (error)', $trail, 'the frame did not turn the call into a failure');
+    }
+
     public function testAFailedRunKeepsItsTrailOnTheRowInsteadOfGoingBlank(): void
     {
         $probe = self::probe('probe');

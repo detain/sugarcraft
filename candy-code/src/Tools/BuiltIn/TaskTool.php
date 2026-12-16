@@ -22,6 +22,7 @@ use SugarCraft\Code\Backend\TurnInterrupted;
 use SugarCraft\Code\Events\SpendCapBreached;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolFinished;
+use SugarCraft\Code\Events\ToolProgress;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\SystemMessage;
@@ -2300,8 +2301,19 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // ephemeral ledger reports each prune as it lands, for
                         // the same reason — it is the run's own view, shown to
                         // nobody, so it is taken and dropped here.
-                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged $event) use ($onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog): void {
+                        // ToolProgress too: EngineBackend::turnTools() binds its
+                        // live shell-tail emitter to every AcceptsToolProgress
+                        // tool (Bash included) through this channel, and a
+                        // narrower type made every sub-agent Bash that printed
+                        // output die with a TypeError after the command had
+                        // started. A tail frame only proves the run is alive.
+                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use ($onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog): void {
                             if ($event instanceof \SugarCraft\Code\Events\ContextLedgerChanged) {
+                                return;
+                            }
+                            if ($event instanceof ToolProgress) {
+                                $onProgress();
+
                                 return;
                             }
                             // Before the call runs; a throw from a finished
