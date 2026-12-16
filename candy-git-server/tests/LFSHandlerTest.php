@@ -121,6 +121,56 @@ final class LFSHandlerTest extends TestCase
         $this->assertCount(LFSHandler::MAX_BATCH_OBJECTS, $accepted['objects']);
     }
 
+    public function testHandleBatchRefusesMalformedAndOversizedSizesLoudly(): void
+    {
+        // GS-013: the era objectSize() (int)-cast turned a bogus JSON size
+        // into a silent 0 riding the empty-object path. The law now is
+        // fail-loud at the one shared predicate: every arm below is
+        // non-canonical (wrong type, negative, signed/padded/garbled
+        // digit string, past the ceiling) and must answer with the
+        // per-object 400 — never a 404 (which would mean the entry
+        // reached the storage walk) and never an accepted action set.
+        $repo = $this->createRepo();
+        $backend = new LocalStorageBackend($this->tmpDir . '/lfs');
+        $handler = new LFSHandler($repo, $this->createUser(), $this->tmpDir . '/lfs', $backend, publicBaseUrl: '');
+
+        $bogus = [
+            'negative-int' => -1,
+            'oversized-int' => LFSHandler::MAX_OBJECT_BYTES + 1,
+            'float' => 12.5,
+            'bool' => true,
+            'null' => null,
+            'empty-string' => '',
+            'signed-string' => '-5',
+            'plus-prefixed-string' => '+12',
+            'space-padded-string' => ' 12',
+            'trailing-garbage-string' => '12x',
+            'huge-digit-string' => '9' . \str_repeat('9', 25),
+        ];
+
+        foreach ($bogus as $arm => $size) {
+            $result = $handler->handleBatch([
+                'operation' => 'download',
+                'objects' => [['oid' => \str_repeat('a', 64), 'size' => $size]],
+            ]);
+            $entry = $result['objects'][0];
+            $this->assertSame(400, $entry['error']['code'], "the {$arm} arm was not refused with 400");
+            $this->assertSame('Invalid object specification', $entry['error']['message']);
+            $this->assertSame('', $entry['oid'], 'attacker bytes must never be echoed back');
+            $this->assertSame(0, $entry['size']);
+        }
+
+        // The ceiling is inclusive and the empty object is protocol-legal:
+        // both spellings must run, not refuse.
+        foreach (['zero' => 0, 'at-ceiling' => LFSHandler::MAX_OBJECT_BYTES] as $arm => $size) {
+            $result = $handler->handleBatch([
+                'operation' => 'download',
+                'objects' => [['oid' => \str_repeat('a', 64), 'size' => $size]],
+            ]);
+            $this->assertSame(404, $result['objects'][0]['error']['code'], "the {$arm} arm is honest work, not a refusal");
+        }
+    }
+
     public function testHandleBatchWithDefaultDownloadOperation(): void
     {
         $repo = $this->createRepo();
