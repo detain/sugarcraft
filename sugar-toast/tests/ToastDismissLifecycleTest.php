@@ -197,6 +197,35 @@ final class ToastDismissLifecycleTest extends TestCase
         $this->assertSame('b', $log->all()[1]->message);
     }
 
+    /**
+     * sugar-toast-030 wiring pin: dismiss() must fold the whole queue through
+     * ONE pushAll() merge — the O(N^2) per-alert push() loop is the defect
+     * being cured. Source-shape assertion (house pattern for structural
+     * contracts) plus a behavioral flood check that history content is
+     * unchanged by the swap: same entries, same order, same eviction.
+     */
+    public function testDismissFoldsTheQueueThroughASinglePushAllMerge(): void
+    {
+        $method = new \ReflectionMethod(Toast::class, 'dismiss');
+        $body = \implode("\n", \array_slice(
+            \file($method->getFileName()),
+            $method->getStartLine() - 1,
+            $method->getEndLine() - $method->getStartLine() + 1
+        ));
+        $this->assertStringContainsString('->pushAll(', $body,
+            'dismiss() must use the one-merge fold');
+        $this->assertStringNotContainsString('->push(', $body,
+            'dismiss() must not regress to the per-alert push() loop');
+
+        $t = Toast::new(50)->withHistoryLimit(4);
+        for ($i = 1; $i <= 10; $i++) {
+            $t = $t->success("q{$i}")->dismiss()->clear();
+        }
+        $messages = \array_map(fn(Alert $a): string => (string) $a->message, $t->history());
+        $this->assertSame(['q7', 'q8', 'q9', 'q10'], $messages,
+            'pushAll eviction must match the loop it replaced');
+    }
+
     // ------------------------------------------------------------------
     // Reflection helpers (unique names: no cross-file helper duplication)
     // ------------------------------------------------------------------

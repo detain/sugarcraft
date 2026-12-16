@@ -706,6 +706,7 @@ already over the new cap survive until the next push evicts them.
 | `ToastTickMsg` | `->at: float` | The expiry instant a `tickCmd()` tick was scheduled for |
 | `HistoryLog` | `new(array $entries = []): self` | Factory mirroring the sibling `::new()`s; seeds from a `list<Alert>`, garbage throws |
 | `HistoryLog` | `push(Alert, ?int $limit = null): self` | Append alert, evicting oldest past `$limit`; new log |
+| `HistoryLog` | `pushAll(array $alerts, ?int $limit = null): self` | Append every alert in one merge, evicting oldest past `$limit`; new log — result-equivalent to repeated `push()` |
 | `HistoryLog` | `all(): list<Alert>` | Return all entries |
 | `HistoryLog` | `count(): int` | Entry count |
 | `Position` | `xOffset(int $alertWidth, int $viewportWidth): int` | X offset of a box in a viewport (left 0, centre floored, right flush) — **negative** when the box outgrows the viewport, clamp like `view()` — see Stacking & The Frame |

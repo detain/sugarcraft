@@ -148,6 +148,7 @@ $toast = Toast::new(50)
 <tr><td>AlertTypeDefinition</td><td>new(string $key, string $prefix, ?Color $color = null, ToastType $base = Info, ?string $label = null, ?string $asciiPrefix = null): self</td><td>Custom type: key, header glyph/prefix, icon color, base severity; validated at construction</td></tr>
 <tr><td>HistoryLog</td><td>new(array $entries = []): self</td><td>Factory mirroring the sibling ::new()s; seeds a log from a list&lt;Alert&gt; (garbage throws, same fail-fast door)</td></tr>
 <tr><td>HistoryLog</td><td>push(Alert, ?int $limit = null): self</td><td>Append alert (evicting oldest past $limit), return new immutable log</td></tr>
+<tr><td>HistoryLog</td><td>pushAll(array $alerts, ?int $limit = null): self</td><td>Append every alert in ONE merge (evicting oldest past $limit), return new immutable log — result-equivalent to repeated push()</td></tr>
 <tr><td>HistoryLog</td><td>all(): list&lt;Alert&gt;</td><td>Return all recorded alerts</td></tr>
 <tr><td>HistoryLog</td><td>count(): int</td><td>Number of recorded entries</td></tr>
 <tr><td>Toast</td><td>activeAlerts(): list&lt;Alert&gt;</td><td>The live queue exactly as view() sees it (expired filtered)</td></tr>

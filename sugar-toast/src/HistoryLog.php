@@ -69,6 +69,41 @@ final class HistoryLog implements \Countable
     }
 
     /**
+     * Append every alert in $alerts, returning a new log instance built with
+     * ONE merge and ONE slice.
+     *
+     * Result-equivalent to folding the list through {@see push()} one alert at
+     * a time with the same $limit — identical retained entries in identical
+     * order, including the keep-everything $limit = null shape — but without
+     * the loop's O(N) whole-list copies. The $limit check runs once on the
+     * merged list instead of after each append; evicting to the newest $limit
+     * is a suffix property, so trimming at the end keeps exactly what the
+     * per-append trims would have kept. An empty $alerts is the loop's
+     * zero-iteration case: the log is returned untouched (no trim applied),
+     * matching what repeated push() calls leave behind.
+     *
+     * @param list<Alert> $alerts  Alerts to fold in, in chronological order
+     * @param int|null    $limit   Maximum entries to retain (null = unbounded)
+     */
+    public function pushAll(array $alerts, ?int $limit = null): self
+    {
+        if ($alerts === []) {
+            return $this;
+        }
+
+        // Spread renumbers integer keys exactly like push()'s append, so a
+        // valid list merges into a valid list; a string-keyed payload keeps
+        // its keys through the merge and the fail-fast ctor refuses it, and a
+        // non-Alert element is refused there too — same ingress law as one
+        // push() per alert.
+        $entries = [...$this->entries, ...$alerts];
+        if ($limit !== null && \count($entries) > $limit) {
+            $entries = \array_slice($entries, \count($entries) - $limit);
+        }
+        return new self($entries);
+    }
+
+    /**
      * Return all recorded alerts.
      *
      * @return list<Alert>

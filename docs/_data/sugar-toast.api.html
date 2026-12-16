@@ -58,6 +58,7 @@
 <tr><td><code>__construct(private readonly array $entries = [])</code></td><td></td></tr>
 <tr><td><code>static new(array $entries = []): self</code></td><td>Factory mirroring Toast::new() / Alert::new() / Action::new() — the house <code>::new()</code> law; every sibling exposes it and the bare constructor previously stood alone. Delegates to the fail-fast ctor, so a non-list or garbage payload throws here exactly as it would at <code>new self(...)</code>.</td></tr>
 <tr><td><code>push(Alert $alert, ?int $limit = null): self</code></td><td>Append an alert, returning a new log instance.</td></tr>
+<tr><td><code>pushAll(array $alerts, ?int $limit = null): self</code></td><td>Append every alert in $alerts, returning a new log instance built with ONE merge and ONE slice.</td></tr>
 <tr><td><code>all(): array</code></td><td>Return all recorded alerts.</td></tr>
 <tr><td><code>count(): int</code></td><td>Return the number of recorded entries.</td></tr>
 </tbody>

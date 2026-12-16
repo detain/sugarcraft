@@ -109,4 +109,67 @@ final class ToastHistoryLogTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         HistoryLog::new(['not-an-alert']);
     }
+
+    public function testPushAllIsResultEquivalentToTheRepeatedPushLoop(): void
+    {
+        // sugar-toast-030: dismiss() used to fold an N-alert queue through
+        // push() one alert at a time — N whole-list copies. pushAll() must be
+        // RESULT-equivalent to that loop under every limit shape the class
+        // supports, so the swap is invisible to callers.
+        $alerts = [];
+        for ($i = 1; $i <= 40; $i++) {
+            $alerts[] = new Alert(ToastType::Info, "a{$i}");
+        }
+
+        // Keep-everything shape (the withHistoryLimit(null) policy).
+        $looped = new HistoryLog();
+        foreach ($alerts as $alert) {
+            $looped = $looped->push($alert, null);
+        }
+        $merged = (new HistoryLog())->pushAll($alerts, null);
+        $this->assertSame(
+            \array_map(fn(Alert $a): string => (string) $a->message, $looped->all()),
+            \array_map(fn(Alert $a): string => (string) $a->message, $merged->all()),
+            'unbounded pushAll must keep every entry in order, like the loop'
+        );
+        $this->assertCount(40, $merged->all());
+
+        // Bounded shape: flood past the cap — oldest evicted first.
+        $looped = new HistoryLog();
+        foreach ($alerts as $alert) {
+            $looped = $looped->push($alert, 7);
+        }
+        $merged = (new HistoryLog())->pushAll($alerts, 7);
+        $this->assertSame(
+            \array_map(fn(Alert $a): string => (string) $a->message, $looped->all()),
+            \array_map(fn(Alert $a): string => (string) $a->message, $merged->all()),
+            'bounded pushAll must retain the same newest-7 suffix as the loop'
+        );
+        $this->assertCount(7, $merged->all());
+
+        // Pre-existing overshoot: an over-cap legacy log (built without a
+        // limit, as Toast's history() door permits) meets the same trim
+        // timing — the first append trims in the loop, one slice does here.
+        $seed = new HistoryLog(\array_slice($alerts, 0, 10));
+        $looped = $seed;
+        foreach (\array_slice($alerts, 10) as $alert) {
+            $looped = $looped->push($alert, 6);
+        }
+        $merged = $seed->pushAll(\array_slice($alerts, 10), 6);
+        $this->assertSame(
+            \array_map(fn(Alert $a): string => (string) $a->message, $looped->all()),
+            \array_map(fn(Alert $a): string => (string) $a->message, $merged->all())
+        );
+        $this->assertSame(['a35', 'a36', 'a37', 'a38', 'a39', 'a40'],
+            \array_map(fn(Alert $a): string => (string) $a->message, $merged->all()));
+
+        // Empty fold is the loop's zero-iteration case: untouched, and no
+        // trim applied even to an over-cap log.
+        $this->assertSame($seed, $seed->pushAll([], 2));
+        $this->assertCount(10, $seed->pushAll([])->all());
+
+        // Ingress law matches push(): garbage payloads die at the ctor door.
+        $this->expectException(\InvalidArgumentException::class);
+        (new HistoryLog())->pushAll(['not-an-alert']);
+    }
 }

@@ -682,9 +682,11 @@ final class Toast
         // and dismiss() is the recovery door — the old expired filter gave
         // transient info ZERO recovery on the default path, a WCAG 2.2.1
         // by-default failure.
-        foreach ($clone->queue as $alert) {
-            $clone->historyLog = $clone->historyLog->push($alert, $clone->historyLimit);
-        }
+        // One merge, one slice: pushAll() is result-equivalent to the old
+        // per-alert push() loop (same retained entries, same eviction under
+        // any withHistoryLimit() shape) without the loop's quadratic
+        // whole-list churn on this hot teardown path.
+        $clone->historyLog = $clone->historyLog->pushAll($clone->queue, $clone->historyLimit);
         $clone->queue = [];
 
         $clone->dismissed = true;
