@@ -251,6 +251,45 @@ final class DecoderHostileCorpusTest extends TestCase
     }
 
     /**
+     * sugar-animation-024 (STEP-20): both walks must honor the GCE length
+     * byte instead of assuming the 8-byte real-world block. A crafted
+     * `21 F9 02 …00` (six bytes) ahead of live blocks must keep the walk
+     * descriptor-synchronized: pre-fix, parseHeader() lands two bytes
+     * inside the following Image Descriptor, steps past it, and the blue
+     * frame is never found; loopCount() walks past the NETSCAPE extension
+     * that follows and reports no loop. Every well-formed length-4 GCE
+     * skips identically to the old fixed $i + 8 — the corpus round-trip
+     * pins above are that proof.
+     */
+    public function testBogusGceLengthByteKeepsBothWalksDescriptorSynced(): void
+    {
+        $bogusGce = "\x21\xF9\x02\x0A\x00\x00"; // declared length 2, terminator 0x00.
+
+        // decode() leg: frame behind the bogus GCE must enter the list.
+        $framesBytes = $this->head(2, 2)
+            . $this->gce(10, 0) . $this->desc(0, 0, 2, 2) . $this->lzw(4, 1)
+            . $bogusGce
+            . $this->desc(0, 0, 2, 1) . $this->lzw(2, 2)
+            . "\x3B";
+        $path = sys_get_temp_dir() . '/flip-sa024-gce-len-' . uniqid('', true) . '.gif';
+        file_put_contents($path, $framesBytes);
+        $this->temp[] = $path;
+
+        [$frames] = $this->replay($path);
+        self::assertNotNull($frames, 'a bogus GCE length declaration must not be refused outright');
+        self::assertCount(2, $frames, 'the frame behind a length-2 GCE must stay in the list');
+
+        // loopCount() leg: the NETSCAPE loop behind the bogus GCE must still
+        // be found — pre-fix the walk steps past its 0x21 marker.
+        $loopBytes = $this->head(2, 2)
+            . $bogusGce
+            . "\x21\xFF\x0B" . 'NETSCAPE2.0' . "\x03\x01" . pack('v', 3) . "\x00"
+            . $this->gce(10, 0) . $this->desc(0, 0, 2, 2) . $this->lzw(4, 1)
+            . "\x3B";
+        self::assertSame(4, Decoder::loopCount($loopBytes), 'loopCount must skip the declared 6-byte GCE and find the loop extension behind it');
+    }
+
+    /**
      * Every committed corpus member replays through the public decoder with
      * a typed outcome and stays inside the memory/wall budgets — this is the
      * growing-corpus invariant the named tests above refine per fixture.

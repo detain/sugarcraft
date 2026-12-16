@@ -258,7 +258,11 @@ final class Decoder
             if ($blockType === 0x21) {
                 $label = ord($bytes[$i + 1] ?? '');
                 if ($label === 0xF9) {
-                    $i += 8; // Fixed 8-byte GCE (same skip as parseHeader()).
+                    // Honor the declared block length (sugar-animation-024):
+                    // real-world encoders always emit the 8-byte `21 F9 04
+                    // …00` GCE, but the walk stays declaration-driven so a
+                    // crafted length byte cannot desync it from parseHeader().
+                    $i = self::skipSubBlocks($bytes, $i + 2, $len);
                     continue;
                 }
                 if ($label === 0xFF
@@ -951,7 +955,16 @@ final class Decoder
                     $lastDisposal = $disposal;
                     $lastTransparent = $transparent;
                     $lastTransparentIndex = $transparentIndex;
-                    $i += 8; // Fixed 8-byte GCE: skip to next block.
+                    // Honor the declared length byte instead of assuming the
+                    // 8-byte block (sugar-animation-024): skipSubBlocks walks
+                    // length byte + data + terminator, which lands on $i + 8
+                    // for every well-formed GCE (byte-identical) and stays
+                    // synchronized for hostile ones. The field reads above
+                    // remain spec-anchored — a crafted block may carry garbage
+                    // timing, but the walk never desyncs, and every read is
+                    // length-guarded, so the worst outcome is a refused or
+                    // truncated frame list, never memory exposure.
+                    $i = self::skipSubBlocks($bytes, $i + 2, $len);
                 } else {
                     // Skip extension block: read sub-block length bytes until the 0x00 terminator.
                     $i = self::skipSubBlocks($bytes, $i + 2, $len);
