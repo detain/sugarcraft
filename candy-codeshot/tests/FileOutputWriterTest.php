@@ -409,4 +409,62 @@ final class FileOutputWriterTest extends TestCase
         $this->assertStringStartsWith('01234567', (string) @file_get_contents($path));
         @unlink($path);
     }
+
+    public function testAControlBytePathIsSweptInBothSlotsOfTheMissingDirectoryRefusal(): void
+    {
+        // STEP-28: a refusal message embeds a path the caller never
+        // sanitized, so the text must arrive pre-swept at build time — a
+        // forged terminal sequence in a path must not survive into the
+        // exception even for callers that skip the CLI's Lang::t display
+        // choke. Both interpolated slots (path and directory) sweep; a
+        // plain path stays byte-identical, which is why the older door
+        // pins' substring asserts are untouched by the sweep.
+        $path = $this->tempDir . "/gate-\x1b[31mred/file\x1b[0m.txt";
+
+        [$diagnostics, $thrown] = $this->e739CaptureDoorAttempt($path);
+
+        $this->assertSame([], $diagnostics);
+        $this->assertInstanceOf(\RuntimeException::class, $thrown);
+        $this->assertStringContainsString('directory does not exist', $thrown->getMessage());
+        $this->assertStringContainsString('gate-red/file.txt', $thrown->getMessage());
+        $this->assertStringNotContainsString("\x1b", $thrown->getMessage());
+    }
+
+    public function testThePostCloseRefusalSweepsTheStoredPropertyPathToo(): void
+    {
+        // The property-reading sites (write-after-close, short write,
+        // flush, close) carry the untouched path on the instance — the
+        // MESSAGE is what sweeps, never the storage. A writer sealed on a
+        // control-byte basename must refuse in swept form.
+        $path = $this->tempDir . "/sealed-\x1b[7mbar.txt";
+
+        $writer = new FileOutputWriter($path);
+        $writer->write('bytes');
+        $writer->close();
+
+        try {
+            $writer->write('more');
+            $this->fail('a post-close write must refuse');
+        } catch (\LogicException $e) {
+            $this->assertStringContainsString('sealed-bar.txt', $e->getMessage());
+            $this->assertStringNotContainsString("\x1b", $e->getMessage());
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testNoThrowMessageInterpolatesARawPathAnymore(): void
+    {
+        // Structural census: every path interpolation in the message
+        // building passes through displayablePath(). The raw curly-brace
+        // form inside a double-quoted string is exactly what STEP-28
+        // removed, so an absence scan over the shipped source jails the
+        // whole family — reverting any one site to "{$path}" reddens this
+        // row without needing a per-site behavior fixture.
+        $source = (string) file_get_contents(__DIR__ . '/../src/FileOutputWriter.php');
+        foreach (['{$path}', '{$directory}', '{$this->path}', '. $path', '. $directory', '. $this->path'] as $rawShape) {
+            $this->assertStringNotContainsString($rawShape, $source);
+        }
+        $this->assertStringContainsString('Sanitize::untrustedForDisplay(', $source);
+    }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\CodeShot;
 
+use SugarCraft\Core\Util\Sanitize;
+
 /**
  * Output writer that forwards chunks straight to a file handle as they
  * arrive. Standalone helper — the renderers return complete bytes and
@@ -27,6 +29,12 @@ namespace SugarCraft\CodeShot;
  * hand over is the gate's lstat dev:ino snapshot: with it, a symlink or a
  * swapped file planted between the caller's gate and this open is refused
  * before the truncate; without it the writer behaves as it always has.
+ *
+ * Every failure message interpolates the path through
+ * {@see displayablePath()}, so an exception's text is safe to embed in a
+ * terminal frame or a log line at BUILD time — the sweep no longer relies
+ * on each caller remembering the CLI display choke. The stored path itself
+ * stays byte-exact; only the rendered message is swept.
  */
 final class FileOutputWriter implements OutputWriter
 {
@@ -64,7 +72,7 @@ final class FileOutputWriter implements OutputWriter
         // runs first and only a passed check reaches ftruncate().
         $handle = fopen($path, 'c');
         if ($handle === false) {
-            throw new \RuntimeException("Failed to open file for writing: {$path}");
+            throw new \RuntimeException('Failed to open file for writing: ' . self::displayablePath($path));
         }
 
         if ($expectedDev !== null && $expectedIno !== null) {
@@ -81,13 +89,13 @@ final class FileOutputWriter implements OutputWriter
                 || $stat['ino'] !== $expectedIno
             ) {
                 fclose($handle);
-                throw new \RuntimeException("Failed to open file for writing: {$path} (identity changed since the caller's gate)");
+                throw new \RuntimeException('Failed to open file for writing: ' . self::displayablePath($path) . " (identity changed since the caller's gate)");
             }
         }
 
         if (!ftruncate($handle, 0)) {
             fclose($handle);
-            throw new \RuntimeException("Failed to open file for writing: {$path} (truncate failed)");
+            throw new \RuntimeException('Failed to open file for writing: ' . self::displayablePath($path) . ' (truncate failed)');
         }
         rewind($handle);
 
@@ -108,34 +116,36 @@ final class FileOutputWriter implements OutputWriter
         // defense when the victim lives outside it, so refuse the link
         // itself before anything dereferences it.
         if (is_link($path)) {
-            throw new \RuntimeException("Failed to open file for writing: {$path} (path is a symbolic link)");
+            throw new \RuntimeException('Failed to open file for writing: ' . self::displayablePath($path) . ' (path is a symbolic link)');
         }
 
         if (is_dir($path)) {
-            throw new \RuntimeException("Failed to open file for writing: {$path} (path is a directory)");
+            throw new \RuntimeException('Failed to open file for writing: ' . self::displayablePath($path) . ' (path is a directory)');
         }
 
         if (!is_dir($directory)) {
-            throw new \RuntimeException("Failed to open file for writing: {$path} (directory does not exist: {$directory})");
+            throw new \RuntimeException('Failed to open file for writing: ' . self::displayablePath($path)
+                . ' (directory does not exist: ' . self::displayablePath($directory) . ')');
         }
 
         if (!is_writable($directory)) {
-            throw new \RuntimeException("Failed to open file for writing: {$path} (directory is not writable: {$directory})");
+            throw new \RuntimeException('Failed to open file for writing: ' . self::displayablePath($path)
+                . ' (directory is not writable: ' . self::displayablePath($directory) . ')');
         }
 
         if (file_exists($path) && !is_writable($path)) {
-            throw new \RuntimeException("Failed to open file for writing: {$path} (file is not writable)");
+            throw new \RuntimeException('Failed to open file for writing: ' . self::displayablePath($path) . ' (file is not writable)');
         }
     }
 
     public function write(string $chunk): void
     {
         if ($this->fp === null) {
-            throw new \LogicException("FileOutputWriter: write() called after close(): {$this->path}");
+            throw new \LogicException('FileOutputWriter: write() called after close(): ' . self::displayablePath($this->path));
         }
         $written = fwrite($this->fp, $chunk);
         if ($written === false || $written !== strlen($chunk)) {
-            throw new \RuntimeException("FileOutputWriter: short write to {$this->path}");
+            throw new \RuntimeException('FileOutputWriter: short write to ' . self::displayablePath($this->path));
         }
     }
 
@@ -160,7 +170,7 @@ final class FileOutputWriter implements OutputWriter
     public function flush(): void
     {
         if ($this->fp !== null && !fflush($this->fp)) {
-            throw new \RuntimeException("FileOutputWriter: flush() failed on {$this->path}");
+            throw new \RuntimeException('FileOutputWriter: flush() failed on ' . self::displayablePath($this->path));
         }
     }
 
@@ -188,8 +198,21 @@ final class FileOutputWriter implements OutputWriter
             $handle = $this->fp;
             $this->fp = null;
             if (!fclose($handle)) {
-                throw new \RuntimeException("FileOutputWriter: close() failed on {$this->path}");
+                throw new \RuntimeException('FileOutputWriter: close() failed on ' . self::displayablePath($this->path));
             }
         }
+    }
+
+    /**
+     * The form of a path that may appear inside a failure message: control
+     * bytes, bidi overrides, and zero-width characters are swept away before
+     * the exception text exists, so a thrown message is safe for a terminal
+     * frame or a log line without the catcher re-sweeping it. Mirrors the
+     * CLI display choke ({@see \SugarCraft\CodeShot\Lang}) at the source, and
+     * is near-idempotent, so a choke that sweeps again changes nothing.
+     */
+    private static function displayablePath(string $path): string
+    {
+        return Sanitize::untrustedForDisplay($path);
     }
 }

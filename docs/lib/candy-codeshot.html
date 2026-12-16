@@ -345,7 +345,7 @@ $svg = $writer->result();</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static parse(string $line, ?SgrState &amp;$carry = null): array</code></td><td>Parse one line of ANSI text into a list of styled segments.</td></tr>
-<tr><td><code>static xterm256ToHex(int $i): string</code></td><td>The colour at xterm-256 palette index <code>$i</code>.</td></tr>
+<tr><td><code>static xterm256ToHex(int $i): string</code></td><td>The color at xterm-256 palette index <code>$i</code>.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-codeshot-codehighlighter"><code>CodeHighlighter</code> <small>final class</small></h4>
@@ -354,9 +354,9 @@ $svg = $writer->result();</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly string $foreground = Palettes::DRACULA[&#039;foreground&#039;], public readonly string $keyword = Palettes::DRACULA[&#039;pink&#039;], public readonly string $string = Palettes::DRACULA[&#039;yellow&#039;], public readonly string $number = Palettes::DRACULA[&#039;purple&#039;], public readonly string $comment = Palettes::DRACULA[&#039;comment&#039;])</code></td><td></td></tr>
-<tr><td><code>static forTheme(Theme $theme): self</code></td><td>Build a highlighter whose TokenKind::Plain colour tracks the given theme&#039;s foreground. Syntax accents come from the theme&#039;s own token slots when it carries them (imported VS Code / flat-palette themes repaint CODE from their tokenColors); slots that are null fall back to accents that stay readable on the theme&#039;s background: the Dracula set on dark themes, a GitHub-Light-ish set on pale ones.</td></tr>
-<tr><td><code>colorFor(TokenKind $kind): string</code></td><td>The hex colour this highlighter paints a given token class with.</td></tr>
-<tr><td><code>highlight(string $code, string $language): string</code></td><td>Tokenise raw <code>$code</code> in <code>$language</code> and return it with truecolor SGR wrapping each recognised token.</td></tr>
+<tr><td><code>static forTheme(Theme $theme): self</code></td><td>Build a highlighter whose TokenKind::Plain color tracks the given theme&#039;s foreground. Syntax accents come from the theme&#039;s own token slots when it carries them (imported VS Code / flat-palette themes repaint CODE from their tokenColors); slots that are null fall back to accents that stay readable on the theme&#039;s background: the Dracula set on dark themes, a GitHub-Light-ish set on pale ones.</td></tr>
+<tr><td><code>colorFor(TokenKind $kind): string</code></td><td>The hex color this highlighter paints a given token class with.</td></tr>
+<tr><td><code>highlight(string $code, string $language): string</code></td><td>Tokenize raw <code>$code</code> in <code>$language</code> and return it with truecolor SGR wrapping each recognized token.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-codeshot-fileoutputwriter"><code>FileOutputWriter</code> <small>final class</small></h4>
@@ -364,7 +364,7 @@ $svg = $writer->result();</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(string $path)</code></td><td></td></tr>
+<tr><td><code>__construct(string $path, ?int $expectedDev = null, ?int $expectedIno = null)</code></td><td></td></tr>
 <tr><td><code>write(string $chunk): void</code></td><td></td></tr>
 <tr><td><code>flush(): void</code></td><td>Push buffered bytes to disk. Unlike write(), flush() on an already closed writer stays a silent no-op instead of raising — the asymmetry is deliberate and narrower than it looks.</td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
@@ -408,6 +408,7 @@ $svg = $writer->result();</code></pre>
 </table>
 <h4 id="api-sugarcraft-codeshot-pngrenderer"><code>PngRenderer</code> <small>final class</small></h4>
 <p>Renders text (with optional ANSI styling) to a PNG image via GD. Requires ext-gd.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -429,7 +430,7 @@ $svg = $writer->result();</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-codeshot-segment"><code>Segment</code> <small>final class</small></h4>
-<p>One styled run produced by AnsiParser::parse(). Holds the literal text plus the foreground colour, background colour, and attribute flags that were active when those bytes were emitted.</p>
+<p>One styled run produced by AnsiParser::parse(). Holds the literal text plus the foreground color, background color, and attribute flags that were active when those bytes were emitted.</p>
 <p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
@@ -450,6 +451,7 @@ $svg = $writer->result();</code></pre>
 </table>
 <h4 id="api-sugarcraft-codeshot-svgrenderer"><code>SvgRenderer</code> <small>final class</small></h4>
 <p>Renders text (with optional ANSI styling) to an SVG document. The output is plain text — no <code>ext-gd</code> / Imagick required — making it safe to drop into pipelines and CI artifacts.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -470,13 +472,13 @@ $svg = $writer->result();</code></pre>
 <tr><td><code>withWindowStyle(WindowStyle|string $style): self</code></td><td></td></tr>
 <tr><td><code>withFont(?string $path): self</code></td><td>Embed a TTF font file (loaded from <code>$path</code>) as base64 into the SVG so the output is fully self-contained.</td></tr>
 <tr><td><code>static sniffFontMime(string $data): ?string</code></td><td>Map a font blob&#039;s leading magic bytes to its <code>@font-face</code> src MIME type, or null when the bytes match no known font signature. Prevents the embedded <code>src</code> from advertising the wrong type (previously hardcoded to <code>font/ttf</code> regardless of the actual format).</td></tr>
-<tr><td><code>withHighlight(int $start, int $end, ?string $color = null): self</code></td><td>Highlight a range of lines with a background colour.</td></tr>
+<tr><td><code>withHighlight(int $start, int $end, ?string $color = null): self</code></td><td>Highlight a range of lines with a background color.</td></tr>
 <tr><td><code>withTitle(string $title): self</code></td><td>Name the document for assistive technology (the SVG &lt;title&gt;/&lt;desc&gt; pair plus role=&quot;img&quot;). PNG bitmaps carry no text metadata; SVG-only setter.</td></tr>
 <tr><td><code>render(string $text): string</code></td><td>Render <code>$text</code> (which may contain ANSI escape sequences) to an SVG document and return the bytes.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-codeshot-theme"><code>Theme</code> <small>final class</small></h4>
-<p>Visual theme shared by SvgRenderer and PngRenderer. Carries the colours of every surface the renderers paint (background, foreground, frame chrome, window controls, line highlight band), plus typographic settings (font family, size, line height). The active window-chrome style lives on the renderers, not the theme.</p>
+<p>Visual theme shared by SvgRenderer and PngRenderer. Carries the colors of every surface the renderers paint (background, foreground, frame chrome, window controls, line highlight band), plus typographic settings (font family, size, line height). The active window-chrome style lives on the renderers, not the theme.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -514,12 +516,29 @@ $svg = $writer->result();</code></pre>
 <tr><td><code>capLabel(): string</code></td><td>The ceiling as people read it: a whole number of MiB gets the unit form the message has always shipped (&quot;32 MiB&quot;), anything else falls back to the raw byte count rather than a rounded lie.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-codeshot-support-gdimagecreatefailed"><code>GdImageCreateFailed</code> <small>final class</small></h4>
+<p>GD refused to allocate the output canvas.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct()</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-codeshot-support-gdwritefailed"><code>GdWriteFailed</code> <small>final class</small></h4>
+<p>imagepng() refused to emit bytes.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct()</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-codeshot-support-outputtoolarge"><code>OutputTooLarge</code> <small>final class</small></h4>
 <p>A render whose canvas would cross the advertised pixel ceiling.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(string $format, int $width, int $height, int $cap)</code></td><td></td></tr>
+<tr><td><code>capLabel(): string</code></td><td>The cap as people read it. A pixel ceiling is not a MiB quantity, so the label digit-groups it (&quot;40,000,000&quot;) instead of the bare wall of digits the English message interpolates; the CLI feeds this into cli.pixels_exceeded {cap} ().</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-codeshot-support-version"><code>Version</code> <small>final class</small></h4>
@@ -533,16 +552,17 @@ $svg = $writer->result();</code></pre>
 </table>
 <h3 id="sugarcraft-codeshot-theme">SugarCraft\CodeShot\Theme</h3>
 <h4 id="api-sugarcraft-codeshot-theme-flatpalettethemeloader"><code>FlatPaletteThemeLoader</code> <small>final class</small></h4>
-<p>Loads a flat JSON palette file and maps its token colours to a Theme that can be used by \SugarCraft\CodeShot\SvgRenderer.</p>
+<p>Loads a flat JSON palette file and maps its token colors to a Theme that can be used by \SugarCraft\CodeShot\SvgRenderer.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static load(string $path): Theme</code></td><td>Load a Theme from a flat JSON palette file at <code>$path</code>.</td></tr>
-<tr><td><code>static fromArray(array $data): Theme</code></td><td>Build a Theme from an already-decoded flat palette array.</td></tr>
+<tr><td><code>static isFlatPaletteShape(array $data): bool</code></td><td>Does this decoded document carry the flat-palette SHAPE — a recognized top-level key, or a colors block naming at least one token this palette maps? Routing keys on shape, not the bare existence of a <code>colors</code> block: dotted <code>editor.*</code> color keys are the VS Code dialect instead.</td></tr>
+<tr><td><code>static fromArray(array $data): Theme</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-codeshot-theme-normalizeshexcolor"><code>NormalizesHexColor</code> <small>trait</small></h4>
-<p>Hex colour normalisation shared by the theme loaders.</p>
+<p>Hex color normalization shared by the theme loaders.</p>
 <h4 id="api-sugarcraft-codeshot-theme-sanitizesfontfamily"><code>SanitizesFontFamily</code> <small>trait</small></h4>
 <p>Font-family sanitisation shared by the theme loaders.</p>
 <h4 id="api-sugarcraft-codeshot-theme-vscodethemeloader"><code>VsCodeThemeLoader</code> <small>final class</small></h4>
@@ -551,7 +571,8 @@ $svg = $writer->result();</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static load(string $path): Theme</code></td><td>Load a Theme from a VS Code JSON theme file at <code>$path</code>.</td></tr>
-<tr><td><code>static fromArray(array $data): Theme</code></td><td>Build a Theme from an already-decoded VS Code theme array.</td></tr>
+<tr><td><code>static isVsCodeShape(array $data): bool</code></td><td>Does this decoded document carry the VS Code theme SHAPE — a tokenColors array, or colors keys in the dotted <code>editor.*</code> family this loader actually reads? Routing keys on shape, not the bare existence of a <code>colors</code> block: the flat-palette format also carries <code>colors</code>, spelled with undotted token names.</td></tr>
+<tr><td><code>static fromArray(array $data): Theme</code></td><td></td></tr>
 </tbody>
 </table>
 
