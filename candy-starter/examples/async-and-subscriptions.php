@@ -22,7 +22,9 @@ declare(strict_types=1);
  * synchronously rejected promise stands in for a failed one. Both settle
  * by their own dispatch, and the run stops itself at a hard tick bound,
  * so a piped invocation (`</dev/null`, e.g. CI) terminates cleanly while
- * an interactive one still quits early on q / Esc / Ctrl+C.
+ * an interactive one still quits early on q / Esc / Ctrl+C. A run stopped
+ * by an external signal exits 128+N through the same stopSignal() tail
+ * bin/start carries.
  *
  * Usage:
  *   php examples/async-and-subscriptions.php
@@ -242,7 +244,15 @@ final class AsyncDemo implements Model
 // Piped runs must still self-terminate (the bound above), so stdin EOF
 // does NOT exit here — the scripted quit does. Interactive runs quit on
 // q / Esc / Ctrl+C exactly like Counter's matrix.
-return (new Program(
-    new AsyncDemo(),
-    new ProgramOptions(exitOnStdinEof: false),
-))->run();
+$program = new Program(new AsyncDemo(), new ProgramOptions(exitOnStdinEof: false));
+$program->run();
+
+// Exit-code tail, same shape as bin/start: a cooperative scripted quit
+// keeps the conventional 0, while a SIGINT / SIGTERM / SIGHUP-stopped run
+// exits 128+N — 130 / 143 / 129 — so supervisors read this example the
+// same way they read any signal-terminated child. A top-level `return`
+// here would be discarded by the CLI SAPI and mask the signal.
+$stoppedBySignal = $program->stopSignal();
+if ($stoppedBySignal !== null) {
+    exit(128 + $stoppedBySignal);
+}

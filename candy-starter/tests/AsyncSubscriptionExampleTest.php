@@ -174,6 +174,30 @@ final class AsyncSubscriptionExampleTest extends TestCase
         $this->assertStringContainsString('php examples/async-and-subscriptions.php', $source);
     }
 
+    public function testTheExampleCarriesTheStopSignalExitTail(): void
+    {
+        // The crown gap candy-starter-STEP-05 closes: a top-level `return`
+        // is discarded by the CLI SAPI, so an example that ends in one exits
+        // 0 even after kill -INT — masking the signal bin/start promises.
+        // Same grep-style family BinStartExitTailTest applies to the reference
+        // bin, aimed at the example's tail block (pattern:candy-starter-exit-tail).
+        $source = (string) file_get_contents(self::EXAMPLE);
+
+        $this->assertStringContainsString('$program->run();', $source, 'the example must run through a captured Program, like bin/start');
+        $this->assertStringContainsString('$program->stopSignal()', $source, 'the tail must consult stopSignal() after the run');
+        $this->assertStringContainsString('exit(128 + $stoppedBySignal)', $source, 'a signal-stopped run must exit 128+N, not 0');
+        $this->assertMatchesRegularExpression(
+            '/if\s*\(\s*\$stoppedBySignal\s*!==\s*null\s*\)\s*\{/',
+            $source,
+            'the guard must be the null-check shape bin/start ships — cooperative quits stay 0',
+        );
+        $this->assertStringNotContainsString(
+            'return (new Program(',
+            $source,
+            'the discarded top-level return shape must not return — it exits 0 even after a kill',
+        );
+    }
+
     private function requireBoundedRunTooling(): void
     {
         if (PHP_OS_FAMILY !== 'Linux') {
