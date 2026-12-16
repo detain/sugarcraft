@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { codeFromHash, wsUrl, apiUrl } from '../auth'
 import { GAP_TIMEOUT_MS, MAX_HELD, SeqCursor } from '../cursor'
-import { ProtocolError, utf8Length } from '../jsonrpc'
+import { isEvent, ProtocolError, utf8Length } from '../jsonrpc'
 import { Backoff, Watchdog } from '../reconnect'
 import { FakeTimers } from '../../__tests__/fakes'
 
@@ -136,5 +136,39 @@ describe('jsonrpc helpers', () => {
     expect(error.kind).toBe('too_many_turns')
     expect(error.retryable).toBe(true)
     expect(ProtocolError.disconnected().kind).toBe('disconnected')
+  })
+})
+
+describe('isEvent', () => {
+  const envelope: Record<string, unknown> = { sessionId: 's', seq: 1, type: 'session.status', ts: 1, durable: true, data: { status: 'idle' } }
+  const frame = (params: unknown): Record<string, unknown> => ({ jsonrpc: '2.0', method: 'event', params })
+  const omit = (obj: Record<string, unknown>, key: string): Record<string, unknown> =>
+    Object.fromEntries(Object.entries(obj).filter(([name]) => name !== key))
+
+  it('accepts a valid event envelope', () => {
+    expect(isEvent(frame(envelope))).toBe(true)
+  })
+
+  it('rejects an event whose params is an empty object (candy-code-web-010)', () => {
+    expect(isEvent(frame({}))).toBe(false)
+  })
+
+  it('rejects an event envelope with no type', () => {
+    expect(isEvent(frame(omit(envelope, 'type')))).toBe(false)
+  })
+
+  it('rejects an event envelope with no ts', () => {
+    expect(isEvent(frame(omit(envelope, 'ts')))).toBe(false)
+  })
+
+  it('rejects an event envelope whose durable is a string', () => {
+    expect(isEvent(frame({ ...envelope, durable: 'true' }))).toBe(false)
+  })
+
+  it('still rejects everything the old legs rejected', () => {
+    expect(isEvent(null)).toBe(false)
+    expect(isEvent('event')).toBe(false)
+    expect(isEvent({ jsonrpc: '2.0', method: 'other', params: envelope })).toBe(false)
+    expect(isEvent({ ...frame(envelope), id: 7 })).toBe(false)
   })
 })

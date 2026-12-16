@@ -51,11 +51,20 @@ export class ProtocolError extends Error {
   }
 }
 
-/** Whether a decoded frame is an `event` notification. */
+/**
+ * Whether a decoded frame is an `event` notification. The three envelope
+ * legs (`type`/`ts`/`durable`) close the boundary asymmetry vs isResponse:
+ * a `params: {}` frame is malformed, and letting it through meant a
+ * type-undefined silent miss downstream plus a NaN `turnStartedAt` (a
+ * `Number(undefined)` fold) — the client's drop-with-accounting path is
+ * the honest landing for it now (candy-code-web-010).
+ */
 export function isEvent(frame: unknown): frame is RpcNotification & { params: EventEnvelope } {
   if (typeof frame !== 'object' || frame === null) return false
   const f = frame as Record<string, unknown>
-  return f.method === 'event' && typeof f.params === 'object' && f.params !== null && !('id' in f)
+  if (f.method !== 'event' || typeof f.params !== 'object' || f.params === null || 'id' in f) return false
+  const p = f.params as Record<string, unknown>
+  return typeof p.type === 'string' && typeof p.ts === 'number' && typeof p.durable === 'boolean'
 }
 
 /** Whether a decoded frame answers a request. */
