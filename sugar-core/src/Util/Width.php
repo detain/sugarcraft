@@ -48,6 +48,12 @@ use SugarCraft\Core\Lang;
  * - The combining table below is Unicode-16.0 Mn+Me data; the fixed ladder
  *   above it stays for the hot cases and for forward-compat padding tails
  *   (U+1AB0..U+1AFF, U+20D0..U+20FF are zero beyond their assigned marks).
+ * - PRESENTATION SELECTORS, per cluster, as upstream x/ansi (via uniseg)
+ *   scores them: an Extended_Pictographic base followed by U+FE0F (VS16) is
+ *   2 cells (U+26A0 U+FE0F, U+2764 U+FE0F), followed by U+FE0E (VS15) is 1.
+ *   A selector after any other base is an ordinary zero-width Extend, so a
+ *   keycap (`1` U+FE0F U+20E3) keeps its digit's 1 cell, as upstream does.
+ *   A lone selector still scores 0.
  */
 final class Width
 {
@@ -1592,10 +1598,114 @@ final class Width
         if (self::isZeroWidth($cp)) {
             return 0;
         }
+        // A presentation selector inside the cluster overrides the base's
+        // default: VS16 asks for the colour (two-cell) glyph, VS15 for the
+        // text (one-cell) one. The shortest cluster that can carry one is a
+        // 2-byte base plus the 3-byte selector, and both selectors share the
+        // EF B8 prefix, so the common cluster pays one strlen and nothing more.
+        if (\strlen($g) >= 5 && \str_contains($g, "\xEF\xB8")) {
+            $selected = self::presentationSelectorWidth($g, $cp);
+            if ($selected !== null) {
+                return $selected;
+            }
+        }
         if (self::isWide($cp) || self::isEmojiPresentation($cp)) {
             return 2;
         }
         return 1;
+    }
+
+    /**
+     * Width a VS15/VS16 presentation selector imposes on cluster `$g`, or
+     * null when the cluster carries none that counts.
+     *
+     * Mirrors charmbracelet/x/ansi.StringWidth, which scores each cluster
+     * through rivo/uniseg's FirstGraphemeClusterInString: when the cluster's
+     * FIRST codepoint is Extended_Pictographic, every U+FE0E sets the width
+     * to 1 and every U+FE0F sets it to 2, the last selector winning, and no
+     * other trailing codepoint is charged. Any other base ignores the
+     * selector (it is Extend, so it scores 0 there), which is why a keycap
+     * like `1` U+FE0F U+20E3 stays at its digit's single cell upstream too.
+     *
+     * WHY: kitty, WezTerm, Ghostty and recent iTerm2 paint U+26A0 U+FE0F
+     * two cells wide. Charging it 1 pushed every row that carried one a cell
+     * past the pane, shifting the right border and, on the last column,
+     * autowrapping a cell onto the next row.
+     */
+    private static function presentationSelectorWidth(string $g, int $base): ?int
+    {
+        if (!self::isExtendedPictographic($base)) {
+            return null;
+        }
+        $vs16 = \strrpos($g, "\u{FE0F}");
+        $vs15 = \strrpos($g, "\u{FE0E}");
+        if ($vs16 === false && $vs15 === false) {
+            return null;
+        }
+        // The base itself is never a selector, so a hit at offset 0 cannot
+        // occur; comparing positions picks whichever selector came last.
+        return (int) $vs16 > (int) $vs15 ? 2 : 1;
+    }
+
+    /**
+     * Unicode Extended_Pictographic, as flat ascending lo,hi pairs.
+     *
+     * Generated from ICU 74.2 (Unicode 15.1) through
+     * `IntlChar::hasBinaryProperty($cp, 64)` (UCHAR_EXTENDED_PICTOGRAPHIC,
+     * whose named constant this PHP build does not export), walked over the
+     * whole codepoint range and merged into runs. Unicode 16.0 leaves the
+     * property unchanged: it was designed to pre-reserve the unassigned
+     * pictographic blocks, so new emoji land inside existing runs. A table
+     * rather than a runtime ICU call keeps the answer independent of the
+     * host's ICU build, the same posture as {@see COMBINING_RANGES}.
+     *
+     * @var list<int>
+     */
+    private const EXTENDED_PICTOGRAPHIC_RANGES = [
+        0x00A9, 0x00A9, 0x00AE, 0x00AE, 0x203C, 0x203C, 0x2049, 0x2049,
+        0x2122, 0x2122, 0x2139, 0x2139, 0x2194, 0x2199, 0x21A9, 0x21AA,
+        0x231A, 0x231B, 0x2328, 0x2328, 0x2388, 0x2388, 0x23CF, 0x23CF,
+        0x23E9, 0x23F3, 0x23F8, 0x23FA, 0x24C2, 0x24C2, 0x25AA, 0x25AB,
+        0x25B6, 0x25B6, 0x25C0, 0x25C0, 0x25FB, 0x25FE, 0x2600, 0x2605,
+        0x2607, 0x2612, 0x2614, 0x2685, 0x2690, 0x2705, 0x2708, 0x2712,
+        0x2714, 0x2714, 0x2716, 0x2716, 0x271D, 0x271D, 0x2721, 0x2721,
+        0x2728, 0x2728, 0x2733, 0x2734, 0x2744, 0x2744, 0x2747, 0x2747,
+        0x274C, 0x274C, 0x274E, 0x274E, 0x2753, 0x2755, 0x2757, 0x2757,
+        0x2763, 0x2767, 0x2795, 0x2797, 0x27A1, 0x27A1, 0x27B0, 0x27B0,
+        0x27BF, 0x27BF, 0x2934, 0x2935, 0x2B05, 0x2B07, 0x2B1B, 0x2B1C,
+        0x2B50, 0x2B50, 0x2B55, 0x2B55, 0x3030, 0x3030, 0x303D, 0x303D,
+        0x3297, 0x3297, 0x3299, 0x3299, 0x1F000, 0x1F0FF, 0x1F10D, 0x1F10F,
+        0x1F12F, 0x1F12F, 0x1F16C, 0x1F171, 0x1F17E, 0x1F17F, 0x1F18E, 0x1F18E,
+        0x1F191, 0x1F19A, 0x1F1AD, 0x1F1E5, 0x1F201, 0x1F20F, 0x1F21A, 0x1F21A,
+        0x1F22F, 0x1F22F, 0x1F232, 0x1F23A, 0x1F23C, 0x1F23F, 0x1F249, 0x1F3FA,
+        0x1F400, 0x1F53D, 0x1F546, 0x1F64F, 0x1F680, 0x1F6FF, 0x1F774, 0x1F77F,
+        0x1F7D5, 0x1F7FF, 0x1F80C, 0x1F80F, 0x1F848, 0x1F84F, 0x1F85A, 0x1F85F,
+        0x1F888, 0x1F88F, 0x1F8AE, 0x1F8FF, 0x1F90C, 0x1F93A, 0x1F93C, 0x1F945,
+        0x1F947, 0x1FAFF, 0x1FC00, 0x1FFFD,
+    ];
+
+    /**
+     * Binary search over {@see EXTENDED_PICTOGRAPHIC_RANGES}.
+     */
+    private static function isExtendedPictographic(int $cp): bool
+    {
+        if ($cp < 0xA9) {
+            return false;
+        }
+        $table = self::EXTENDED_PICTOGRAPHIC_RANGES;
+        $low = 0;
+        $high = (int) (\count($table) / 2) - 1;
+        while ($low <= $high) {
+            $mid = ($low + $high) >> 1;
+            if ($cp < $table[$mid * 2]) {
+                $high = $mid - 1;
+            } elseif ($cp > $table[$mid * 2 + 1]) {
+                $low = $mid + 1;
+            } else {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1882,12 +1992,11 @@ final class Width
      * sugar-core/tests/Util/WidthTest.php are the tripwire that keeps the
      * roster honest to the release it claims.
      *
-     * PRESENTATION SELECTORS ARE NOT CONSULTED: the rule is first-codepoint,
-     * so U+FE0E/U+FE0F never reach this predicate as the scored character —
-     * U+231A followed by U+FE0E (text-style watch) over-counts as 2, and
-     * U+2764 followed by U+FE0F (red heart) under-counts as 1. Declared
-     * limitation class; cluster-level selector handling would rewrite
-     * compute()'s grapheme walk for two glyphs nobody pastes.
+     * PRESENTATION SELECTORS ARE NOT THIS PREDICATE'S BUSINESS: it scores a
+     * lone codepoint's default presentation. A cluster that carries U+FE0E
+     * or U+FE0F after an Extended_Pictographic base is decided first, at the
+     * cluster level, by {@see presentationSelectorWidth()} — so U+2764
+     * U+FE0F (red heart) is 2 and U+231A U+FE0E (text-style watch) is 1.
      *
      * WHY THIS IS NOT FOLDED INTO {@see isWide()}: those tables are the
      * classic block-shaped East-Asian ranges (Markus Kuhn's 2006 set), and
@@ -1993,9 +2102,10 @@ final class Width
      * should re-score. E73 deleted that machine (see {@see compute()}), which
      * left this with zero callers repo-wide.
      *
-     * WHY IT IS KEPT rather than deleted: it is the only "is this codepoint an
-     * emoji" predicate in the class, and a future emoji-presentation rule
-     * (VS16 promotion, say) wants exactly this shape.
+     * WHY IT IS KEPT rather than deleted: it is the only block-shaped "is this
+     * codepoint an emoji" predicate in the class. The VS16 rule did NOT use
+     * it: that rule follows upstream's Extended_Pictographic property
+     * ({@see isExtendedPictographic()}), which these blocks only approximate.
      *
      * WHY IT IS NOT WIRED INTO {@see graphemeWidth()}: it is NOT a width
      * predicate and must not be mistaken for one. The three ranges it covers
