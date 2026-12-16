@@ -374,7 +374,7 @@ suite once, rather than parenthetically at every appearance.
 | `AuthRateLimitBridge`| both            | Composition wrapper: takes any synchronous auth `Middleware` plus the `RateLimit` instance, and charges the session's buckets `penalty` tokens (default 3.0) whenever the wrapped gate refuses (never invokes `$next`). Admits pass through untouched — same `Context`, same `Session`, one call. An async (promise-returning) gate is refused at `handle()` time with a `LogicException`: its verdict does not exist yet, and charging on non-continuation would penalise in-flight auth. |
 | `Spawn`              | InProcess only  | Terminal — spawns a child cmd in a sugar-pty controlled by the supervisor.                          |
 | `BubbleTea`          | HostSshd only   | Terminal — mounts a SugarCraft Program inline reading STDIN, writing STDOUT.                         |
-| `Subsystem`          | both            | Terminal — parses `subsystem <name>` from `Session::command`, dispatches to a registered `SubsystemHandler`. Non-subsystem requests pass through to `$next`. |
+| `Subsystem`          | both            | Terminal — parses `subsystem <name>` from `Session::command`, dispatches to a registered `SubsystemHandler`. Non-subsystem requests pass through to `$next`; an **unregistered** name is refused (one sanitized line, exit `Server::EXIT_DENIED`) unless you build with `passThrough: true`. |
 | `AsyncMiddleware`    | both            | Abstract base for middleware that needs async I/O (LDAP, OAuth, database auth) — return a `PromiseInterface` from `handleAsync()`. The transport waits for the promise to settle before continuing the chain. |
 | `ClosureMiddleware`  | both            | A bare callable as middleware — appended for you by `Server::onSession()` (below). The closure's return value passes through untouched: nothing means sync, a `PromiseInterface` is awaited at the shared settle point, and any stray value dies loudly in the dispatcher (the one enforcement point, unchanged by this door). |
 
@@ -488,7 +488,7 @@ when left alone, and the Auth-suite four live under
 | `AuthRateLimitBridge` | `new AuthRateLimitBridge($gate, $rateLimit, $penalty = 3.0)` | Refusals by `$gate` charge `$rateLimit` `$penalty` extra tokens (detection: the gate did not continue the chain). Synchronous gates only — an async gate draws a `LogicException` at `handle()`; `$penalty <= 0` at construction. |
 | `Spawn` | `new Spawn($factory)` where `fn (Session): array{cmd: list<string>, env?: array}` returns the child command | Terminal. The factory's `cmd` is argv — no shell is involved, and nothing here vetoes it. |
 | `BubbleTea` | `new BubbleTea($factory)` where `fn (Session): object` builds the `Program` | The returned object must expose a `run()` method — anything else raises `RuntimeException` with the Lang key `bubbletea.bad_factory` when the middleware handles the session. Mounts a `Program` on the supervisor's own stdio, which is only sound under `HostSshdTransport`. Under the default `InProcessTransport` it throws `bubbletea.requires_host_sshd` — there is no override flag; the alternatives are `Spawn` plus a wrapper script (`examples/run-program.php`) or the legacy transport. |
-| `Subsystem` | `new Subsystem()` then `->register($name, $handler)` | Terminal for registered names. An **unregistered** name falls through on purpose, so `subsystem sftp` reaches `Spawn` and lands in a shell unless you register the name (or a rejecting handler). |
+| `Subsystem` | `new Subsystem($stderr, $passThrough = false)` then `->register($name, $handler)` | Terminal for registered names. An **unregistered** name is refused by default — one sanitized line on `$stderr` and `markRefused()`, so the process exits `Server::EXIT_DENIED` (`129`) instead of landing in a shell. `passThrough: true` (or `withPassThrough()`) opts back in to the fall-through to `Spawn`. |
 | `AsyncMiddleware` | abstract; subclass and implement `protected handleAsync($ctx, $session, $next): PromiseInterface` | The transport's single settle point drives your promise to completion — never call `PromiseAwait::settle()` yourself, and never await from inside a loop you already run. |
 
 See [Defaults that are open until you close them](#defaults-that-are-open-until-you-close-them)
@@ -1168,7 +1168,7 @@ exit(Server::new()
     // Flat users list = name-only; sshd remains the credential gate —
     // see 'Defaults that are open until you close them' before shipping.
     ->use(new Auth(['alice', 'bob']))
-    ->use($subsystem)  // handles subsystem sftp; others pass through to Spawn
+    ->use($subsystem)  // handles subsystem sftp; unregistered names refuse
     ->use(new Spawn(fn (Session $s) => ['cmd' => ['/bin/bash', '-l']]))
     ->serve());
 ```
@@ -1178,9 +1178,11 @@ exit(Server::new()
 realpath) answered over the session's stdin/stdout, with the same
 privilege model as OpenSSH's `sftp-server` — registering the name hands
 the session user's filesystem to that user, which is what SFTP is for;
-not registering it keeps `subsystem sftp` falling through to `Spawn`.
-Any other named subsystem is yours to add: implement `SubsystemHandler`
-and `register()` the name.
+not registering it refuses `subsystem sftp` with a one-line notice and a
+`129` exit, rather than letting the request fall through to `Spawn` and
+land in a shell. Embedders who want that fall back opt in with
+`passThrough: true` (or `withPassThrough()`). Any other named subsystem
+is yours to add: implement `SubsystemHandler` and `register()` the name.
 
 ## Status
 

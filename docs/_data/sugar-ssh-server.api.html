@@ -314,8 +314,11 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
+<tr><td><code>__construct($stderr = null, bool $passThrough = false)</code></td><td></td></tr>
 <tr><td><code>register(string $name, SubsystemHandler $handler): void</code></td><td>Register a handler for a named subsystem.</td></tr>
 <tr><td><code>has(string $name): bool</code></td><td>Returns true when a handler is registered for the given name.</td></tr>
+<tr><td><code>passThrough(): bool</code></td><td>True when unregistered subsystem names fall through to <code>$next</code> instead of being refused.</td></tr>
+<tr><td><code>withPassThrough(): self</code></td><td>A copy of this middleware that lets unregistered subsystem names fall through to <code>$next</code> — the pre-2026-12 shape, kept as the explicit opt-in door. Registered handlers carry over; the original instance is untouched.</td></tr>
 <tr><td><code>handle(Context $ctx, Session $session, callable $next): void</code></td><td></td></tr>
 </tbody>
 </table>
