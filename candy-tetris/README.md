@@ -416,9 +416,10 @@ When all lines are cleared at once and the board becomes completely empty, an ad
 
 Every earned moment above announces itself on the frame, in plain
 vocabulary. The sidebar score card grows a row only while something is
-armed, and a row that cannot fit is never a badge that gives way — the
-help card pays first, then the SEED stamp, then (only on a fully armed
-floor terminal) the one-row key pointer; badges never drop:
+armed, and when the column overflows the sidebar gives way in a fixed
+order — help card first (a one-row key pointer takes its place), then the
+SEED stamp, then the key pointer itself (only on a fully armed floor
+terminal) — while the earned badges never drop:
 
 | Row on the card | Means |
 |-----------------|-------|
