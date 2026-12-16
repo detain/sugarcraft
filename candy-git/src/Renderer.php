@@ -1100,7 +1100,8 @@ final class Renderer
             '',
             Style::new()->foreground(Color::hex('#c5b6dd'))
                 ->render(Lang::t($prompt)),
-            '',
+            // candy-git-007: one blank lead (the stashOverlay rhythm), not two —
+            // a second blank shifted every action row below the family's cadence.
             '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('c') . '  ' . Lang::t('rebase.continue'),
             '  ' . Style::new()->foreground(Color::hex('#6ee7b7'))->render('a') . '  ' . Lang::t('rebase.abort'),
         ];

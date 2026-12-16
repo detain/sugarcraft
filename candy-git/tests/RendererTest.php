@@ -315,6 +315,36 @@ final class RendererTest extends TestCase
         $this->assertStringContainsString('abort', $out);
     }
 
+    public function testRebaseOverlayKeepsTheSiblingLeadRhythm(): void
+    {
+        // candy-git-007: the card paints title + ONE blank lead + prompt +
+        // actions, then a blank and the esc row — the same cadence as the
+        // sibling overlays (stashOverlay is the cited shape). The second
+        // blank lead used to shift every action row one below the family.
+        $g = new FixtureGit([], [], []);
+        $overlay = new \ReflectionMethod(Renderer::class, 'rebaseOverlay');
+        $overlay->setAccessible(true);
+
+        foreach ([
+            'rebase' => ['rebase: [c]ontinue', 8],
+            'merge' => ['merge: [c]ontinue', 7],
+            'cherry' => ['cherry-pick: [c]ontinue', 7],
+        ] as $kind => [$promptNeedle, $rows]) {
+            $a = new App($g, showRebaseMenu: true, rebaseMenuKind: $kind);
+            $plain = preg_replace('/\x1b\[[0-9;]*m/', '', (string) $overlay->invoke(null, $a));
+            $inner = array_values(array_filter(
+                explode("\n", $plain),
+                static fn (string $row): bool => str_starts_with($row, '│'),
+            ));
+
+            self::assertCount($rows, $inner, $kind . ': title + one blank lead + prompt + actions + blank + esc');
+            self::assertSame('', trim($inner[1], "│ \t"), $kind . ': one blank separates the title from the prompt');
+            self::assertStringContainsString($promptNeedle, $inner[2], $kind . ': the prompt rides directly under that single blank');
+            self::assertStringContainsString('continue', $inner[3], $kind . ': actions follow the prompt with no second blank lead');
+            self::assertStringContainsString('cancel', $inner[$rows - 1], $kind . ': the esc footer is unchanged');
+        }
+    }
+
     public function testRenderSequencerMenuForMergeStop(): void
     {
         // CG-14: the merge stop names itself and offers only the legs git
