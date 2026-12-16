@@ -349,7 +349,6 @@ Server::new()
 <tr><td><code>upDownCounter(string $name, float $amount, array $tags = []): void</code></td><td>Add a positive or negative increment to a synchronous up-down counter.</td></tr>
 <tr><td><code>asyncCounter(string $name, float $value, array $tags = []): void</code></td><td>Record an observation from an asynchronous counter callback.</td></tr>
 <tr><td><code>asyncGauge(string $name, float $value, array $tags = []): void</code></td><td>Record an observation from an asynchronous gauge callback.</td></tr>
-<tr><td><code>describe(Descriptor $descriptor): void</code></td><td>Receive a metric descriptor for dialects that support pre-emitted TYPE/HELP metadata (e.g. Prometheus textfile collector). Backends that do not support this may implement as a no-op.</td></tr>
 <tr><td><code>flush(): void</code></td><td>Flush all pending metric samples to the persistent backend.</td></tr>
 <tr><td><code>remove(string $name, array $tags = []): void</code></td><td>Remove a specific metric series by name and tags. No-op for backends that do not support removal.</td></tr>
 <tr><td><code>clear(): void</code></td><td>Reset all accumulated metrics to zero / empty state. No-op for backends that do not support clearing.</td></tr>

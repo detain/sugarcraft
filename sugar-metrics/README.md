@@ -258,13 +258,14 @@ Error isolation: with the plain constructor the fan-out stops at the first faili
 
 ### Writing a backend
 
-`SugarCraft\Metrics\Backend` is ten `void` methods and nothing else (sugar-metrics-011):
+`SugarCraft\Metrics\Backend` is eleven `void` methods and nothing else (sugar-metrics-011):
 
 | Method | Contract |
 |--------|----------|
 | `counter($name, $value, $tags)` | monotonic add (`$value >= 0`; the registry refuses negatives at the verb) |
 | `gauge($name, $value, $tags)` | set the current level — last write wins, negatives allowed |
 | `histogram($name, $value, $tags)` | observe one sample into the named family's distribution |
+| `summary($name, $value, $tags)` | observe one sample into the named family's summary — the backend keeps the raw observations, no caller-supplied buckets |
 | `upDownCounter($name, $amount, $tags)` | apply a *signed* delta |
 | `asyncCounter($name, $value, $tags)` / `asyncGauge($name, $value, $tags)` | publish an ABSOLUTE reading of externally-owned state |
 | `describe(Descriptor $descriptor)` | record a family's TYPE/HELP metadata; called once per new registration, so a backend with no metadata channel may no-op |

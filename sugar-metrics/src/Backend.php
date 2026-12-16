@@ -7,10 +7,11 @@ namespace SugarCraft\Metrics;
 /**
  * Pluggable metrics emit target.
  *
- * The {@see Registry} forwards every counter / gauge / histogram
- * update to the active backend; backends decide how to persist or
- * forward those samples (StatsD UDP, Prometheus textfile, JSON
- * stream, in-memory for tests, etc.).
+ * The {@see Registry} forwards every counter / gauge / histogram /
+ * summary / up-down counter / async counter / async gauge update to
+ * the active backend; backends decide how to persist or forward
+ * those samples (StatsD UDP, Prometheus textfile, JSON stream,
+ * in-memory for tests, etc.).
  *
  * `tags` is an associative array of dimensional labels. Backends
  * that don't support labels (StatsD legacy mode) DROP them —
@@ -90,6 +91,11 @@ interface Backend
      * Receive a metric descriptor for dialects that support pre-emitted
      * TYPE/HELP metadata (e.g. Prometheus textfile collector).
      * Backends that do not support this may implement as a no-op.
+     *
+     * @internal — call Registry::register() instead (dated 2026-12-16):
+     *             this door bypasses the Registry ledger's conflict and
+     *             idempotency guards, so a descriptor registered here
+     *             never reaches the guard rails (sugar-metrics-052).
      */
     public function describe(Descriptor $descriptor): void;
 
