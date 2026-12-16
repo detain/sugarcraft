@@ -491,12 +491,17 @@ final class RendererGeometryTest extends TestCase
             foreach (['Top projects', 'By language', 'Daily activity', 'total:'] as $english) {
                 self::assertStringNotContainsString($english, $frame, 'English chrome survived: ' . $english);
             }
-            // The German help row needs 67 cells; at 62 the frame trades it
-            // for the key-only variant instead of clipping words away. A
-            // window wide enough gets the translated full row back.
-            self::assertStringContainsString('q/Esc/Ctrl+C  quit', $frame, 'compact help fallback missing at 62');
+            // The German full help row needs 96 cells since STEP-02; at 62 the
+            // frame trades it for the compact variant instead of clipping
+            // words away. STEP-02 also broke the W-3 leak this pin used to
+            // ride: the compact row is now translated German (`beenden`), so
+            // the needle is the key spelling `←h` that only the compact form
+            // carries — the old `q/Esc/Ctrl+C  quit` asserted the English
+            // residue the sweep removed.
+            self::assertStringContainsString('←h', $frame, 'compact help fallback missing at 62');
+            self::assertStringNotContainsString('vorheriger Tag', $frame, 'full German row leaked into a 62-cell frame');
             $wide = self::frame(80, self::busy());
-            self::assertStringContainsString('beenden', $wide, 'full translated help row missing at 80');
+            self::assertStringContainsString('beenden', $wide, 'translated help footer missing at 80');
             foreach (self::plain($frame) as $line) {
                 self::assertLessThanOrEqual(62, Width::string($line), 'row overflows under de: ' . $line);
             }

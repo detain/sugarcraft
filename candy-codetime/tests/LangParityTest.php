@@ -235,4 +235,40 @@ final class LangParityTest extends TestCase
     {
         $this->assertCount(16, self::allLocales());
     }
+
+    /**
+     * STEP-02 anti-W-3 net: the compact help row used to be byte-identical
+     * English in every catalog (de/fr/ja and the rest all shipped
+     * `←h prev · →l next · g today · r reload · …  quit`). The sweep replaced
+     * those WORDS with per-locale translations while the key-spelling tokens
+     * (← → h l g t + - r q/Esc/Ctrl+C) stay verbatim — so no non-en compact
+     * row may equal the English one or still carry its English words.
+     */
+    public function testCompactHelpRowIsTranslatedInEveryNonEnglishLocale(): void
+    {
+        $locales = self::allLocales();
+        foreach (self::nonEnglish() as $locale) {
+            $compact = $locales[$locale]['ui.help_row_compact'];
+            $this->assertNotSame(
+                $locales['en']['ui.help_row_compact'],
+                $compact,
+                "locale {$locale}: the compact help row is still the English original",
+            );
+            foreach (['today', 'reload', 'quit', 'prev', 'next'] as $english) {
+                $this->assertDoesNotMatchRegularExpression(
+                    '/\b' . $english . '\b/',
+                    $compact,
+                    "locale {$locale}: the compact help row leaks the English word '{$english}'",
+                );
+            }
+            // The key spellings the row advertises must survive the sweep.
+            foreach (['←h', '→l', ' g ', ' t ', ' + ', ' - ', ' r ', 'q/Esc/Ctrl+C'] as $needle) {
+                $this->assertStringContainsString(
+                    $needle,
+                    $compact,
+                    "locale {$locale}: the compact help row dropped the key spelling '{$needle}'",
+                );
+            }
+        }
+    }
 }
