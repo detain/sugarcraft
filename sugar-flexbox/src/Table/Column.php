@@ -54,9 +54,11 @@ final class Column
             );
         }
         // Titles are rendered raw into the header line: sanitize at ingress,
-        // same trust boundary the data cells already honour. Header colours
-        // arrive through Table::withHeaderStyle(), never through the title.
-        $this->title = \SugarCraft\Core\Util\Sanitize::untrusted($title);
+        // same trust boundary the data cells already honour — including the
+        // newline/tab flattening, so a title can never inflate the single
+        // header row into extra physical lines. Header colours arrive
+        // through Table::withHeaderStyle(), never through the title.
+        $this->title = $this->sanitize($title);
         $this->formatter = $formatter;
     }
 
@@ -252,7 +254,10 @@ final class Column
      * already ran through here) in `applyStyle()`, and `padded()` truncates/pads
      * by ANSI-aware `Width::`. So a hostile or stale escape living in the raw
      * value must never reach the terminal, while the cell's real colour is
-     * applied afterward and is untouched. The pre-hardening hand-rolled regexes
+     * applied afterward and is untouched. The column title rides this same
+     * sweep at ingress, so a break-bearing title can never inflate the
+     * single header row into extra physical lines.
+     * The pre-hardening hand-rolled regexes
      * this replaces were \x1b-only: blind to 8-bit C1 (`\x9b` CSI → cursor-move /
      * sixel / title-set without ever using \x1b) and they leaked unterminated
      * DCS/APC payload text.

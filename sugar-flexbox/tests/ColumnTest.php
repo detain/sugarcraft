@@ -143,6 +143,24 @@ final class ColumnTest extends TestCase
         $this->assertStringContainsString('東京', $result);
     }
 
+    // ---- title ingress ------------------------------------------------------
+
+    public function testTitleIsFlattenedAtIngressLikeCellContent(): void
+    {
+        // A CSV header or file name can carry hard breaks; the title rides a
+        // single header row, so it must collapse exactly like cell content.
+        $this->assertSame('T I', Column::new("T\r\nI", 5)->title);
+        $this->assertSame('P Q', Column::new("P\nQ", 5)->title);
+        $this->assertSame('A B', Column::new("A\tB", 5)->title);
+        $this->assertSame('XY', Column::new("X\rY", 5)->title);
+    }
+
+    public function testFlattenedTitleKeepsTheSanitizeSweepOfEscapes(): void
+    {
+        $col = Column::new("Es\x1b[31mc\r\nap", 9);
+        $this->assertSame('Esc ap', $col->title, 'the whole CSI sequence is stripped and the break flattened, exactly like the cell sweep');
+    }
+
     // ---- withStyle validation ---------------------------------------------
 
     public function testWithStyleAcceptsValidSgrParams(): void

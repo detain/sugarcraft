@@ -703,6 +703,19 @@ final class TableTest extends TestCase
         $this->assertStringNotContainsString("\x1b", $t->render());
     }
 
+    public function testTitleWithBreaksStaysOnePhysicalHeaderLine(): void
+    {
+        // Header, ruler, one data row: three logical lines, and a title
+        // carrying a hard break must not inflate that into four.
+        $t = Table::new()
+            ->addColumn(Column::new("T\r\nI", 5))
+            ->addRow(['x']);
+        $physical = \explode("\n", $t->render());
+        $this->assertCount(3, $physical, 'the flattened title costs no extra line');
+        $this->assertStringContainsString('T I', $physical[0]);
+        $this->assertSame(5, Width::string($physical[0]), 'the header line is exactly width cells');
+    }
+
     public function testLazyViewKeepsDerivedStateCorrectAcrossMixedWriters(): void
     {
         // N appends settle once on read: filter + sort + appends in any
