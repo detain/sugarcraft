@@ -195,11 +195,18 @@ amber bird reads 13.72:1, the green pipes 11.21:1 and the crash pink
 never information. The `#7d6e98` HINT ink carries both the status hint with
 the keyboard instructions and the persistent best-score segment on the live
 status row, and sits at 3.71:1 — below the 4.5:1 WCAG small-text line, so
-low-vision players may struggle to read either. On white the primaries
-invert to 1.25:1, 1.52:1 and 2.90:1 while the accent inks hold up (HINT
-4.61:1, DOT 12.44:1): the accents survive a light background, the playfield
-colors do not, and no light-background palette is provided — so use a dark
-terminal theme.
+low-vision players may struggle to read either. On white the playfield inks
+collapse: the amber bird drops to 1.25:1 — effectively invisible — the
+green pipes to 1.52:1 and the crash pink to 2.90:1, while the accent inks
+hold up (HINT 4.61:1, DOT 12.44:1). The accents survive a light background,
+the playfield colors do not, and no light-background palette is provided.
+The remedy on a light terminal is therefore `NO_COLOR`, and it is a
+readability rescue rather than a cosmetic opt-out: it selects the ASCII
+posture above, which emits no SGR at all and draws every cell in the
+terminal's own text color, so the board reads on any background. A dark
+terminal theme remains the other remedy; there is no automatic background
+probe (an OSC-11 query would be a `sugar-core` capability, not a flappy
+edit).
 
 Cell widths are computed by sugar-core's `Width::of`, which counts the
 Ambiguous-East-Asian-Width glyphs the board chrome is made of — the `▓`
@@ -366,7 +373,11 @@ such a run is impossible.
   config base the game itself uses. The example runner does not migrate.
 - To reset the leaderboard: `rm ~/.config/.candy-flappy/scores.json`.
 - Color posture follows `sugar-core`'s `ColorProfile::detect()`:
-  `NO_COLOR` forces the ASCII posture; `CLICOLOR_FORCE` / `FORCE_COLOR` can
+  `NO_COLOR` forces the ASCII posture — on a light terminal that is the
+  readability rescue, not just a color-policy opt-out, because the TrueColor
+  palette falls to a measured 1.25:1 bird floor on white while the ASCII
+  board emits no color at all (see the color-posture paragraph under
+  Terminal requirements); `CLICOLOR_FORCE` / `FORCE_COLOR` can
   force color on where detection would otherwise withhold color (and let the CLI draw into a
   pipe on purpose); a non-TTY stdout is refused by the CLI before launch
   (stderr, exit 1), and a `TERM=dumb` terminal gets the plain refusal screen.
