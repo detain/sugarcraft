@@ -94,7 +94,9 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         $useWidth = $this->width ?? count($this->values);
-        $colorStr = $this->color->toFg(ColorMode::profile());
+        // Null color paints uncolored (SparklineArea exemplar): the ctor and
+        // withColor() both accept ?Color, so render must not dereference it blindly.
+        $colorStr = $this->color !== null ? $this->color->toFg(ColorMode::profile()) : '';
 
         // Normalize values to chartHeight
         $min = min($this->values);
@@ -140,11 +142,13 @@ final class SparkArea implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             }
         }
 
-        // Convert to string
+        // Convert to string; no open SGR means no lone reset either (RenderBar
+        // rule: a bare SGR 0 would contradict an uncolored request).
+        $reset = $colorStr !== '' ? Ansi::reset() : '';
         $result = '';
         for ($y = 0; $y < $this->chartHeight; $y++) {
             $line = implode('', $grid[$y]);
-            $result .= $colorStr . $line . Ansi::reset() . "\n";
+            $result .= $colorStr . $line . $reset . "\n";
         }
 
         return rtrim($result, "\n");
