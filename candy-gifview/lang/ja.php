@@ -14,6 +14,7 @@ return [
     'cli.bad_flag'    => 'candy-gifview: 不明なオプション --{flag}',
     'cli.empty_flag'  => 'candy-gifview: -- の後にオプション名がありません',
     'cli.bad_value'   => 'candy-gifview: {flag} の値 \'{value}\' は無効です（正の数を指定してください）',
+    'cli.needs_value' => 'candy-gifview: {flag} の値は \'=\' で添付してください',
     'cli.too_many'    => 'candy-gifview: 予期しない引数 \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} は値を取りません',
     'cli.interval_without_watch' => 'candy-gifview: --watch-interval には --watch が必要',

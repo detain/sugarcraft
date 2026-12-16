@@ -14,6 +14,7 @@ return [
     'cli.bad_flag'    => 'candy-gifview: neznámá volba --{flag}',
     'cli.empty_flag'  => 'candy-gifview: chybí název volby za --',
     'cli.bad_value'   => 'candy-gifview: neplatná hodnota \'{value}\' pro {flag} (očekává se kladné číslo)',
+    'cli.needs_value' => 'candy-gifview: hodnota {flag} musí být připojena pomocí \'=\'',
     'cli.too_many'    => 'candy-gifview: neočekávaný argument \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} nepřijímá hodnotu',
     'cli.interval_without_watch' => 'candy-gifview: --watch-interval vyžaduje --watch',

@@ -14,6 +14,7 @@ return [
     'cli.bad_flag'    => 'candy-gifview: 알 수 없는 옵션 --{flag}',
     'cli.empty_flag'  => 'candy-gifview: -- 뒤에 옵션 이름이 없습니다',
     'cli.bad_value'   => 'candy-gifview: {flag}의 잘못된 값 \'{value}\' (양수를 입력하세요)',
+    'cli.needs_value' => 'candy-gifview: {flag}의 값은 \'=\'로 붙여야 합니다',
     'cli.too_many'    => 'candy-gifview: 예상치 못한 인자 \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag}은(는) 값을 받지 않습니다',
     'cli.interval_without_watch' => 'candy-gifview: --watch-interval에는 --watch가 필요합니다',

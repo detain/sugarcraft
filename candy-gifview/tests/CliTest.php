@@ -352,15 +352,17 @@ final class CliTest extends TestCase
 
     public function testSpaceFormValueFlagsKeepTheLegacyRefusal(): void
     {
-        // P4-3d D0 pin: `--fps 10` still answers the shared bad_value ''
-        // line at the flag's position, exactly like the hand-rolled loop;
-        // sugar-cli's space-form consumption is overridden by the pass.
+        // P4-3d D0 pin: `--fps 10` is still refused at the flag's position,
+        // exactly like the hand-rolled loop; sugar-cli's space-form
+        // consumption is overridden by the pass. The refusal now names the
+        // attachment rule instead of claiming an empty received value the
+        // user never gave.
         [$stdout, $stderr] = self::pipes();
 
         $exit = Cli::main(['candy-gifview', 'x.gif', '--fps', '10'], $stdout, $stderr);
 
         $this->assertSame(1, $exit);
-        $this->assertStringContainsString('invalid value', self::drain($stderr));
+        $this->assertStringContainsString('needs its value attached', self::drain($stderr));
         $this->assertSame('', self::drain($stdout));
     }
 

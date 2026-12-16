@@ -14,6 +14,7 @@ return [
     'cli.bad_flag'    => 'candy-gifview: خيار غير معروف --{flag}',
     'cli.empty_flag'  => 'candy-gifview: اسم الخيار مفقود بعد --',
     'cli.bad_value'   => 'candy-gifview: قيمة غير صالحة \'{value}\' الخاص بـ {flag} (المطلوب رقم موجب)',
+    'cli.needs_value' => 'candy-gifview: يجب إرفاق قيمة {flag} بواسطة \'=\'',
     'cli.too_many'    => 'candy-gifview: وسيط غير متوقع \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: لا يقبل --{flag} أي قيمة',
     'cli.interval_without_watch' => 'candy-gifview: --watch-interval يتطلب --watch',

@@ -14,6 +14,7 @@ return [
     'cli.bad_flag'    => 'candy-gifview: 未知选项 --{flag}',
     'cli.empty_flag'  => 'candy-gifview: -- 后缺少选项名称',
     'cli.bad_value'   => 'candy-gifview: {flag} 的值 \'{value}\' 无效（需要正数）',
+    'cli.needs_value' => 'candy-gifview: {flag} 的值必须用 \'=\' 附加',
     'cli.too_many'    => 'candy-gifview: 多余参数 \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} 不接受值',
     'cli.interval_without_watch' => 'candy-gifview: --watch-interval 需要 --watch',

@@ -14,6 +14,7 @@ return [
     'cli.bad_flag'    => 'candy-gifview: onbekende optie --{flag}',
     'cli.empty_flag'  => 'candy-gifview: optionsnaam ontbreekt na --',
     'cli.bad_value'   => 'candy-gifview: ongeldige waarde \'{value}\' voor {flag} (positief getal verwacht)',
+    'cli.needs_value' => 'candy-gifview: de waarde van {flag} moet met \'=\' worden bevestigd',
     'cli.too_many'    => 'candy-gifview: onverwacht argument \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} verwacht geen waarde',
     'cli.interval_without_watch' => 'candy-gifview: --watch-interval heeft --watch nodig',

@@ -14,6 +14,7 @@ return [
     'cli.bad_flag'    => 'candy-gifview: nieznana opcja --{flag}',
     'cli.empty_flag'  => 'candy-gifview: brak nazwy opcji po --',
     'cli.bad_value'   => 'candy-gifview: nieprawidłowa wartość \'{value}\' dla {flag} (oczekiwano liczby dodatniej)',
+    'cli.needs_value' => 'candy-gifview: wartość {flag} musi być dołączona znakiem \'=\'',
     'cli.too_many'    => 'candy-gifview: nieoczekiwany argument \'{arg}\'',
     'cli.unexpected_value' => 'candy-gifview: --{flag} nie przyjmuje wartości',
     'cli.interval_without_watch' => 'candy-gifview: --watch-interval wymaga --watch',

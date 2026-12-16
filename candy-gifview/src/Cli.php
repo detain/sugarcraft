@@ -269,9 +269,19 @@ final class Cli
                     continue 2;
                 }
 
-                $raw = $token === $prefix ? null : \substr($token, \strlen($prefix) + 1);
+                if ($token === $prefix) {
+                    // A bare value flag never received a value: sugar-cli
+                    // may have eaten the next token as a space-form value,
+                    // but this pass refuses the bare spelling itself, so the
+                    // message names the attachment rule instead of quoting
+                    // an empty value the user never gave. The genuinely
+                    // empty `--fps=` below keeps the bad_value '' line.
+                    return [$pos, Lang::t('cli.needs_value', ['flag' => $prefix])];
+                }
 
-                if ($raw === null || $raw === '') {
+                $raw = \substr($token, \strlen($prefix) + 1);
+
+                if ($raw === '') {
                     return [$pos, Lang::t('cli.bad_value', ['flag' => $prefix, 'value' => ''])];
                 }
 
