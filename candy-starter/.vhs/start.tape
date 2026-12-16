@@ -1,4 +1,4 @@
-# VHS tape — counter app from the bootstrap skeleton.
+# VHS tape — counter app from the template.
 # Render with: `cd candy-starter && vhs .vhs/start.tape` (the tape's
 # Output path and `Type "./bin/start"` are both relative to the lib dir;
 # CI sets working-directory accordingly).

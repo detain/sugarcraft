@@ -157,7 +157,7 @@ Add the dep, import its classes, return them from `view()`. Most are renderers o
 
 ## Forking checklist
 
-The six things you actually have to change after `create-project`:
+The seven things you actually have to change after `create-project`:
 
 1. `composer.json` — rename `name` (and `description`) to your app.
 2. `bin/start` — swap the `use App\Counter;` import and the `new Counter()` inside the `new Program(...)` call for your own Model.

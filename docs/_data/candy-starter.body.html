@@ -1,10 +1,10 @@
-<p class="lede" style="margin-top: 28px;">CandyStarter is the template you start from when you want a new SugarCraft terminal app. <code>composer create-project sugarcraft/candy-starter my-app --stability=dev</code> gives you a working app with a demo <code>Counter</code> Model, PHPUnit wired up, and a <code>bin/start</code> entry point. It mirrors the shape of <a href="https://github.com/charmbracelet/bubbletea-app-template">charmbracelet/bubbletea-app-template</a> (Go), so a Bubble Tea developer will recognize the Model, the update loop and the view. It is a project skeleton, not a library: you copy it, replace the Model, and keep the runtime from <a href="sugar-core.html">sugar-core</a>.</p>
+<p class="lede" style="margin-top: 28px;">CandyStarter is the template you start from when you want a new SugarCraft terminal app. <code>composer create-project sugarcraft/candy-starter my-app --stability=dev</code> gives you a working app with a demo <code>Counter</code> Model, PHPUnit wired up, and a <code>bin/start</code> entry point. It mirrors the shape of <a href="https://github.com/charmbracelet/bubbletea-app-template">charmbracelet/bubbletea-app-template</a> (Go), so a Bubble Tea developer will recognize the Model, the update loop and the view. It is a project template, not a library: you copy it, replace the Model, and keep the runtime from <a href="sugar-core.html">sugar-core</a>.</p>
 
     <h3 style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer create-project sugarcraft/candy-starter my-app --stability=dev</code></pre>
     <p>Packagist carries <code>dev-master</code> today, so the command passes <code>--stability=dev</code>. Without it, <code>create-project</code> refuses a dev-only package. The equivalent shape is <code>composer create-project sugarcraft/candy-starter:dev-master my-app</code>. No <code>candy-starter/v*</code> release tag exists yet, so the flag stays required until the first tag is cut and synced.</p>
-    <p>The package is <code>type: project</code>. Use <code>create-project</code> and nothing else. The <code>require</code> verb is the wrong tool here: Composer does not refuse a require of a project-type package, but the skeleton would land in <code>vendor/</code> and merge its <code>App\</code> autoload map into your host application.</p>
-    <p>PHP 8.3 or newer is required, with <code>ext-intl</code> and <code>ext-mbstring</code> (both hard-required by sugar-core) and <code>ext-ffi</code> (required by sugar-pty, which arrives through sugar-core). The skeleton declares no extensions of its own, so Composer fails with a platform error if one is missing.</p>
+    <p>The package is <code>type: project</code>. Use <code>create-project</code> and nothing else. The <code>require</code> verb is the wrong tool here: Composer does not refuse a require of a project-type package, but the template would land in <code>vendor/</code> and merge its <code>App\</code> autoload map into your host application.</p>
+    <p>PHP 8.3 or newer is required, with <code>ext-intl</code> and <code>ext-mbstring</code> (both hard-required by sugar-core) and <code>ext-ffi</code> (required by sugar-pty, which arrives through sugar-core). The template declares no extensions of its own, so Composer fails with a platform error if one is missing.</p>
 
     <h3 style="margin-top: 32px;">Quickstart</h3>
     <pre class="code"><code class="language-shell">composer create-project sugarcraft/candy-starter my-app --stability=dev
@@ -19,7 +19,7 @@ cd my-app
 ╰─────────────────────────────────────────╯</code></pre>
     <p>Every line of that frame comes from the Model. The rounded border and padding come from one shared <code>Style</code>, and the two text lines come from <code>lang/en.php</code>. The Program harness draws the frame, owns the terminal and runs the loop.</p>
 
-    <h3 style="margin-top: 32px;">What ships in the skeleton</h3>
+    <h3 style="margin-top: 32px;">What ships in the template</h3>
     <pre class="code"><code class="language-text">my-app/
 ├── composer.json         # type: project, requires sugar-core and sugar-style
 ├── phpunit.xml           # failOnWarning gate; tests scan tests/, coverage spans src/
@@ -77,7 +77,7 @@ final class Greeter implements Model
     <p>The demo takes none of these doors. Before any of them opens, the harness dispatches boot messages (<code>EnvMsg</code>, <code>ColorProfileMsg</code> and an initial <code>WindowSizeMsg</code>). Every Model must tolerate them, and the demo's <code>update()</code> treats every non-key Msg as a no-op.</p>
 
     <h3 style="margin-top: 24px;">Files you replace</h3>
-    <p>The skeleton has three things a real app replaces: the Model in <code>src/</code>, the import in <code>bin/start</code>, and the tests that pin the Model's behavior. The Forking checklist below lists the exact edits.</p>
+    <p>The template has three areas a real app replaces: the Model in <code>src/</code>, the import in <code>bin/start</code>, and the tests that pin the Model's behavior. The Forking checklist below lists the seven exact edits.</p>
 
     <h3 style="margin-top: 40px;">Tasks and how-to</h3>
     <h4 style="margin-top: 16px;">Replace the demo Model</h4>
@@ -233,7 +233,7 @@ vendor/bin/phpunit</code></pre>
     <p>Check each package's README for setup and side effects. <code>sugar-ssh-server</code> runs an authenticated server around your Program, and the Lang facade registers its locale directory on first use.</p>
 
     <h3 style="margin-top: 40px;">Forking checklist</h3>
-    <p>These six edits are what you do after <code>create-project</code>:</p>
+    <p>These seven edits are what you do after <code>create-project</code>:</p>
     <ol>
       <li><strong><code>composer.json</code></strong>: rename <code>name</code> and <code>description</code> to your app.</li>
       <li><strong><code>bin/start</code></strong>: swap the <code>use App\Counter;</code> import, and the <code>new Counter()</code> in the <code>new Program(...)</code> call, for your own Model.</li>
@@ -270,12 +270,12 @@ vendor/bin/phpunit</code></pre>
 <section class="section" style="background: var(--card); border-block: 1px solid var(--line);">
     <div class="container">
         <h2>Demos.</h2>
-        <p class="lede">A VHS-recorded GIF of the demo app as it runs from the skeleton. Regenerated automatically on every push that touches the source.</p>
+        <p class="lede">A VHS-recorded GIF of the demo app as it runs from the template. Regenerated automatically on every push that touches the source.</p>
         <div class="demo-grid">
             <div class="demo-card">
-                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/candy-starter/.vhs/start.gif" alt="Terminal recording: the counter app runs from the skeleton — Up/Down change the count, q/Esc/Ctrl+C quits">
+                <img loading="lazy" src="https://raw.githubusercontent.com/detain/sugarcraft/master/candy-starter/.vhs/start.gif" alt="Terminal recording: the counter app runs from the template — Up/Down change the count, q/Esc/Ctrl+C quits">
                 <h3>Counter from scratch</h3>
-                <span class="demo-caption">Live drive of the demo Model that ships in the skeleton — watch the framed count tick up and down before the app quits.</span>
+                <span class="demo-caption">Live drive of the demo Model that ships in the template — watch the framed count tick up and down before the app quits.</span>
             </div>
         </div>
     </div>

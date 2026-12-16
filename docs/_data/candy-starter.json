@@ -1,11 +1,11 @@
 {
     "title": "CandyStarter — SugarCraft",
-    "description": "CandyStarter: starter project for building your own SugarCraft apps — scaffold with composer create-project.",
+    "description": "CandyStarter: the template you start from when building your own SugarCraft apps — create it with composer create-project.",
     "ogTitle": "CandyStarter — SugarCraft",
-    "ogDescription": "Starter project for building your own SugarCraft apps — scaffold with composer create-project.",
+    "ogDescription": "The template you start from for your own SugarCraft apps — create it with composer create-project.",
     "emoji": "🧪",
     "displayName": "CandyStarter",
-    "tagline": "Starter skeleton for SugarCraft apps",
+    "tagline": "The SugarCraft app template you fork",
     "phpVersion": "8.3+",
-    "detailMeta": "          <span class=\"tag-chip accent\">inspired by <a href=\"https://github.com/charmbracelet/bubbletea-app-template\" style=\"color: inherit;\">charmbracelet/bubbletea-app-template</a></span>\n          <span class=\"tag-chip\">starter</span>\n          <span class=\"tag-chip\">skeleton</span>\n          <span class=\"tag-chip\">create-project</span>"
+    "detailMeta": "          <span class=\"tag-chip accent\">inspired by <a href=\"https://github.com/charmbracelet/bubbletea-app-template\" style=\"color: inherit;\">charmbracelet/bubbletea-app-template</a></span>\n          <span class=\"tag-chip\">starter</span>\n          <span class=\"tag-chip\">template</span>\n          <span class=\"tag-chip\">create-project</span>"
 }
