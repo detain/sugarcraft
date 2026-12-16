@@ -392,8 +392,8 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>halfPageDown(): self</code></td><td></td></tr>
 <tr><td><code>pageUp(): self</code></td><td></td></tr>
 <tr><td><code>pageDown(): self</code></td><td></td></tr>
-<tr><td><code>scrollLeft(int $n = 1): self</code></td><td></td></tr>
-<tr><td><code>scrollRight(int $n = 1): self</code></td><td></td></tr>
+<tr><td><code>scrollLeft(int $n = 0): self</code></td><td></td></tr>
+<tr><td><code>scrollRight(int $n = 0): self</code></td><td></td></tr>
 <tr><td><code>gotoTop(): self</code></td><td></td></tr>
 <tr><td><code>gotoBottom(): self</code></td><td></td></tr>
 <tr><td><code>totalLineCount(): int</code></td><td></td></tr>
@@ -534,6 +534,7 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>render(): string</code></td><td>Render the table to a full string (always full frame, never delta).</td></tr>
 <tr><td><code>buildLines(): array</code></td><td>Build all rendered lines (header, separator, data rows).</td></tr>
 <tr><td><code>computeTotalWidth(): int</code></td><td>Total display width of a rendered line, in CELLS: column widths plus the separator&#039;s display width at every joint. Byte counting the separator (strlen) over-reported any non-ASCII joint — &#039; │ &#039; is 5 bytes but 3 cells — and zero columns used to yield a negative total from the (n - 1) joint term.</td></tr>
+<tr><td><code>frameKey(): string</code></td><td>Identity of the frame this table would paint next, as an opaque key.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-flexbox-table-tablerenderer"><code>TableRenderer</code> <small>final class</small></h4>

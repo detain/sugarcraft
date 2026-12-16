@@ -423,7 +423,7 @@ candy-codetime forget --project=old-experiment --apply  # removes them from both
 <tr><td><code>loadDay(\DateTimeImmutable $day): array</code></td><td></td></tr>
 <tr><td><code>loadRange(\DateTimeImmutable $from, \DateTimeImmutable $to): array</code></td><td>Load every heartbeat in [$from, $to] — date range inclusive.</td></tr>
 <tr><td><code>invalidate(): void</code></td><td>Invalidate the day cache (forces reload on next loadDay).</td></tr>
-<tr><td><code>append(Heartbeat $hb, ?CancellationToken $token = null, int $lockTimeoutMs = self::APPEND_LOCK_TIMEOUT_MS): void</code></td><td>Append a heartbeat to today&#039;s JSONL file.</td></tr>
+<tr><td><code>append(Heartbeat $hb, ?CancellationToken $token = null, int $lockTimeoutMs = self::APPEND_LOCK_TIMEOUT_MS): void</code></td><td>Append a heartbeat to the day file named by its own timestamp.</td></tr>
 <tr><td><code>hasAnyHeartbeat(): bool</code></td><td>CT-S46: any non-empty day file answers yes without parsing contents.</td></tr>
 </tbody>
 </table>
@@ -432,7 +432,7 @@ candy-codetime forget --project=old-experiment --apply  # removes them from both
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static default(): self</code></td><td>The shipped palette: the only one that predates theme selection.</td></tr>
+<tr><td><code>static new(): self</code></td><td>The shipped palette: the only one that predates theme selection.</td></tr>
 <tr><td><code>static named(string $name): ?self</code></td><td>The named palettes: default keeps every documented byte, light answers the pastel-on-white complaint (the shipped candy tones wash out on a white terminal), and the rest ride the well-known scheme families. Unknown names answer null — the CLI refuses them, never guesses.</td></tr>
 </tbody>
 </table>

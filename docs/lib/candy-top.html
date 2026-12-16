@@ -309,7 +309,7 @@ php candy-top.phar self-update --rollback</code></pre>
 <tr><td><code>static terminalReset(): string</code></td><td>The bytes that put a terminal back after a crash that skipped the Program&#039;s own teardown (an exception out of update()/view()/a Cmd escapes Program::run() with no finally): end any synchronized frame, reset SGR, every mouse mode and bracketed paste off, cursor shown, alt screen left — what programOptions() turned on and a little more, all harmless when already off. Raw mode itself is put back by the Tty&#039;s destructor.</td></tr>
 <tr><td><code>static pretendBootTimeForTesting(?float $epoch): void</code></td><td>Test seam: pin the boot instant the clock falls back to (null restores live discovery). The suite drives the off-Linux arm this way — /proc/uptime never fails on a Linux host, so without a seam the boot-time fallback could only be reached by lying about the OS.</td></tr>
 <tr><td><code>static pretendBootProbeForTesting(?\Closure $probe): void</code></td><td>Test seam: run the clock as a host without /proc/uptime would, with $probe standing in for the bounded sysctl child discovery (null restores the real OS rules). The Linux suite cannot reach the off-Linux arms — this simulates the SHAPE of such a host (no proc fast path, a probe answering the boot instant) without execing.</td></tr>
-<tr><td><code>static primeBootTime(): void</code></td><td>Prime the boot instant once, at boot, OUTSIDE the event loop. CI wave 5 (5A): the clock closure used to run this discovery inline, and on macOS that meant a synchronous <code>sysctl</code> child inside the loop&#039;s first callback — an unbounded exec (shell_exec waits even after SIGTERM) that starved every 20 fps paint behind it when the spawn stalled on the runner. Discovery now belongs to start(), where a bounded child (queryBootTime()) can cost the frame path nothing; the closure only ever reads the memo.</td></tr>
+<tr><td><code>static primeBootTime(): void</code></td><td>Prime the boot instant once, at boot, OUTSIDE the event loop. CI wave 5 (5A): the clock closure used to run this discovery inline, and on macOS that meant a synchronous <code>sysctl</code> child inside the loop&#039;s first callback — an unbounded exec (shell_exec waits even after SIGTERM) that starved every 20 fps paint behind it when the spawn stalled on the runner. Discovery now belongs to start(), where a bounded child (queryBootTime()) can cost the frame path nothing. The closure still resolves the Linux /proc answer once and memoises it (STEP-19); primeBootTime owns discovery everywhere /proc cannot answer.</td></tr>
 <tr><td><code>static systemClock(): \Closure</code></td><td>The live clock Cmd: wall time plus uptime. /proc/uptime answers on Linux; finding 149 adds the off-Linux fallback — discover the boot instant once and subtract it, so %u/%U stop reading a permanent 0 wherever a dependency-free answer exists (BSD family). Windows has none (kern.boottime is BSD-only, GetTickCount64 would need FFI) and keeps the documented 0 rather than a fabricated number.</td></tr>
 <tr><td><code>init(): \Closure</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
@@ -346,6 +346,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-hostinfo"><code>HostInfo</code> <small>final class</small></h4>
 <p>Facts about the host that are fixed for the run and that the frame layout needs before the first sample arrives: the cpu model shown on the cores sub-box, the logical cpu count that sizes it, and the user/host names for the clock&#039;s <code>/user</code> <code>/host</code> tokens, and the container engine candy-top runs inside (ContainerEngine, btop <code>Cpu::container_engine</code>; &#039;&#039; on a host), shown on the cpu title in place of the <code>x ctr</code> button, and whether it runs libvirt/KVM guests (<code>vmHost</code>, VmFleet::present()), which shows the VM dashboard&#039;s <code>vms</code> title button, and whether it has a BMC device node (<code>bmcHost</code>, bmcPresent()), which shows the ipmi box&#039;s <code>IPMI</code> button.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -660,11 +661,12 @@ php candy-top.phar self-update --rollback</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-top-collect-gpuoutcome"><code>GpuOutcome</code> <small>enum</small></h4>
-<p>How one nvidia-smi query ended — the distinction Gpu&#039;s memoization hinges on: Absent is permanent (no binary, driver refuses, non-zero exit), Timeout is transient (a GPU busy resetting or a slow driver call) and must be retried, never memoized.</p>
-<p>Cases: <code>Ok</code> · <code>Absent</code> · <code>Timeout</code></p>
+<p>How one nvidia-smi query ended — the distinction Gpu&#039;s memoization hinges on: Absent is permanent (no binary, driver refuses, non-zero exit), Timeout and TooLarge are transient and must be retried, never memoized. They are kept apart because a Timeout is a hung driver call (a GPU busy resetting or a slow call — the child had to be killed and may still be stuck), while TooLarge means the child wrote past the output cap and was killed and reaped at the cap: the binary exists and reached the driver, it just misbehaved, so it costs no stuck-child penalty and must not read as the same failure.</p>
+<p>Cases: <code>Ok</code> · <code>Absent</code> · <code>Timeout</code> · <code>TooLarge</code></p>
 <p>PHP also provides <code>cases()</code>.</p>
 <h4 id="api-sugarcraft-top-collect-gpuprocess"><code>GpuProcess</code> <small>final class</small></h4>
 <p>One process on one GPU (btop #1552).</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -978,6 +980,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-collect-vmdomain"><code>VmDomain</code> <small>final class</small></h4>
 <p>The static facts of one running libvirt/KVM guest, as the VM dashboard needs them (candy-top&#039;s own; btop has no VM view).</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -991,6 +994,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-collect-vmfleet"><code>VmFleet</code> <small>final class</small></h4>
 <p>The VM dashboard&#039;s collector: every running libvirt/KVM guest with its cpu, memory, disk and network rates and PSI pressure — files only, no subprocess and no libvirt connection (candy-top&#039;s own; btop has no VM view). Linux; disabled() elsewhere (FreeBSD bhyve is out of scope).</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1042,6 +1046,7 @@ php candy-top.phar self-update --rollback</code></pre>
 <h3 id="sugarcraft-top-collect-freebsd">SugarCraft\Top\Collect\FreeBsd</h3>
 <h4 id="api-sugarcraft-top-collect-freebsd-battery"><code>Battery</code> <small>final class</small></h4>
 <p>Battery percent/status/time/power from the acpi_battery(4) sysctls.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1078,6 +1083,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-collect-freebsd-freq"><code>Freq</code> <small>final class</small></h4>
 <p>CPU frequency from cpufreq(4) sysctls.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1129,6 +1135,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-collect-freebsd-mounts"><code>Mounts</code> <small>final class</small></h4>
 <p>Mounted filesystems with total/free/used space, from <code>mount -p</code> plus statvfs.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1143,6 +1150,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-collect-freebsd-net"><code>Net</code> <small>final class</small></h4>
 <p>Per-interface rx/tx counters and rates from <code>netstat -i -b -n -W</code>.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1229,6 +1237,7 @@ php candy-top.phar self-update --rollback</code></pre>
 <h3 id="sugarcraft-top-collect-gpu">SugarCraft\Top\Collect\Gpu</h3>
 <h4 id="api-sugarcraft-top-collect-gpu-accelerators"><code>Accelerators</code> <small>final class</small></h4>
 <p>Mirrors aristocratos/btop Gpu::collect (src/linux/btop_collect.cpp) — the multi-vendor GPU/NPU collector, which runs Nvml, Rsmi, Asysfs and Intel over consecutive slices of one <code>gpus[]</code>. Several vendors at once are normal (an Intel iGPU next to an NVIDIA or AMD card).</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -1403,12 +1412,12 @@ php candy-top.phar self-update --rollback</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-top-collect-gpu-smiprocess"><code>SmiProcess</code> <small>final class</small></h4>
-<p>Mirrors aristocratos/btop Gpu::Nvml&#039;s bounded <code>nvidia-smi</code> child (the process-list fallback, src/linux/btop_collect.cpp) — as the GPU collectors&#039; view of AsyncCommand, which owns the spawn, the timeout, the reaping, the registry and the shutdown hook (shared with every other helper child, ipmitool included). This adapter only maps a CommandResult onto the GPU memoisation vocabulary: Ok keeps stdout, any other exit or no spawn is Absent (permanent), an overrun is Timeout (retried).</p>
+<p>Mirrors aristocratos/btop Gpu::Nvml&#039;s bounded <code>nvidia-smi</code> child (the process-list fallback, src/linux/btop_collect.cpp) — as the GPU collectors&#039; view of AsyncCommand, which owns the spawn, the timeout, the reaping, the registry and the shutdown hook (shared with every other helper child, ipmitool included). This adapter only maps a CommandResult onto the GPU memoisation vocabulary: Ok keeps stdout, any other exit or no spawn is Absent (permanent), a deadline overrun is Timeout and an output-cap overrun is TooLarge — both transient, both retried.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static run(array $argv, float $timeout = self::TIMEOUT): array</code></td><td>Blocking: [Ok, stdout] on exit 0, [Absent, &#039;&#039;] on any other exit or when nothing could be spawned, [Timeout, &#039;&#039;] past <code>$timeout</code>.</td></tr>
-<tr><td><code>static launch(array $argv, ?LoopInterface $loop = null, float $timeout = self::TIMEOUT): PromiseInterface</code></td><td>Non-blocking: the same outcomes as run(), delivered by the loop. Resolves on the loop thread; never rejects.</td></tr>
+<tr><td><code>static run(array $argv, float $timeout = self::TIMEOUT, int $maxBytes = self::MAX_OUTPUT): array</code></td><td>Blocking: [Ok, stdout] on exit 0, [Absent, &#039;&#039;] on any other exit or when nothing could be spawned, [Timeout, &#039;&#039;] past <code>$timeout</code>, [TooLarge, &#039;&#039;] past <code>$maxBytes</code>.</td></tr>
+<tr><td><code>static launch(array $argv, ?LoopInterface $loop = null, float $timeout = self::TIMEOUT, int $maxBytes = self::MAX_OUTPUT): PromiseInterface</code></td><td>Non-blocking: the same outcomes as run(), delivered by the loop. Resolves on the loop thread; never rejects.</td></tr>
 <tr><td><code>static liveCount(): int</code></td><td>Children spawned and not yet closed (every helper child, not only nvidia-smi).</td></tr>
 <tr><td><code>static shutdown(float $wait = self::REAP_WAIT): void</code></td><td>SIGKILL and reap every live helper child, waiting at most <code>$wait</code> seconds.</td></tr>
 </tbody>
@@ -1530,6 +1539,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-collect-ipmi-ipmisensor"><code>IpmiSensor</code> <small>final class</small></h4>
 <p>One row of <code>ipmitool sensor list</code>: <code>name | value | unit | status | lnr | lcr | lnc | unc | ucr | unr</code>. <code>value</code> is null when the BMC has no reading (<code>na</code>, a disabled or absent device); a discrete sensor keeps its state bitmask in $state (<code>sensor list</code>) or its decoded state in $text (<code>sdr elist</code>: &quot;Fully Redundant&quot;, &quot;Device Absent&quot;). Thresholds are null when the BMC does not define them (<code>na</code>).</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -2022,6 +2032,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-overlay-msgbox"><code>MsgBox</code> <small>final class</small></h4>
 <p>btop&#039;s <code>Menu::msgBox</code>: a centred box of content lines over one <code>Ok</code> button (OK) or a <code>Yes</code> / <code>No</code> pair (YES_NO) — the shape of the size-error box, the signal confirmation and the signal failure box (Menus).</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -2224,6 +2235,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-panel-gpupanel"><code>GpuPanel</code> <small>final class</small></h4>
 <p>btop&#039;s gpu boxes (btop_draw.cpp Gpu::draw) with btop PR #1730&#039;s slots and PR #1881&#039;s grid: ONE panel, registered as <code>gpu</code>, draws every <code>gpuN</code> box in shown_boxes (\SugarCraft\Top\App::panelFor()); which box is being painted comes from PanelFrame::$name, its geometry from \SugarCraft\Top\View\Layout::$gpuBoxes.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -2385,7 +2397,7 @@ php candy-top.phar self-update --rollback</code></pre>
 <tr><td><code>withTreeStore(?TreeStateFile $file, TreeState $state): self</code></td><td>Persist tree collapse choices (#1791c, proc_tree_persist_state) to <code>$file</code>, starting from <code>$state</code> — loaded by bin before the Program starts, like config.conf. Without a file choices are still remembered for the session but never written.</td></tr>
 <tr><td><code>treeState(): TreeState</code></td><td>The remembered tree choices (#1791c).</td></tr>
 <tr><td><code>treeStateDirty(): bool</code></td><td>Whether remembered choices changed since the last successful write.</td></tr>
-<tr><td><code>treeStateSave(Config $config): ?\Closure</code></td><td>The Cmd writing the tree state atomically, answering TreeStateSavedMsg; null without a file or with nothing to write, or with proc_tree_persist_state off in <code>$config</code> (turned off after a change: the pending choices are dropped, not written). The App runs it on every quit path (\SugarCraft\Top\App::stateSave()) and bin after the Program returns (signals, crash) — the debounced in-session save covers the rest. It always writes the LATEST state.</td></tr>
+<tr><td><code>treeStateSave(Config $config): ?\Closure</code></td><td>The Cmd writing the tree state atomically, answering TreeStateSavedMsg; null without a file or with nothing to write, or with proc_tree_persist_state off in <code>$config</code> (turned off after a change: the pending choices are dropped, not written — one user-visible notice fires at the choice itself (treeKey()); silence here keeps write-skipped ticks quiet (candy-top-016)). The App runs it on every quit path (\SugarCraft\Top\App::stateSave()) and bin after the Program returns (signals, crash) — the debounced in-session save covers the rest. It always writes the LATEST state.</td></tr>
 <tr><td><code>followedPid(): ?int</code></td><td>The followed process (btop followed_pid), or null when not following.</td></tr>
 <tr><td><code>box(): string</code></td><td></td></tr>
 <tr><td><code>snapshot(): ?ProcSnapshot</code></td><td>The latest snapshot, null before the first sample.</td></tr>
@@ -2884,6 +2896,7 @@ php candy-top.phar self-update --rollback</code></pre>
 </table>
 <h4 id="api-sugarcraft-top-panel-proc-procentry"><code>ProcEntry</code> <small>final class</small></h4>
 <p>One row of the process list as the proc panel sorts, filters and draws it — btop&#039;s <code>proc_info</code> after Proc::collect&#039;s post-processing.</p>
+<p>Not listed: the methods of <code>SugarCraft\Core\Concerns\Mutable</code>, a trait declared outside src/.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -3302,6 +3315,8 @@ php candy-top.phar self-update --rollback</code></pre>
 <tr><td><code>keys(): array</code></td><td></td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-top-state-treestatedropmsg"><code>TreeStateDropMsg</code> <small>final class</small></h4>
+<p>A tree choice was dropped: <code>proc_tree_persist_state</code> is off, so the collapse/expand applies visually but is never remembered. The load side reads the state file unconditionally while the write side stays silent (candy-top-016), and that asymmetry was invisible; this marker lets the App surface one warning per wiring (\SugarCraft\Top\Panel\ProcPanel::treeKey()), not one per write-skipped tick.</p>
 <h4 id="api-sugarcraft-top-state-treestatefile"><code>TreeStateFile</code> <small>final class</small></h4>
 <p>Where the proc-tree collapse choices live between runs: <code>$XDG_STATE_HOME/candy-top/tree-state.json</code>, else <code>$HOME/.local/state/candy-top/tree-state.json</code>.</p>
 <table class="api-table">
@@ -3310,7 +3325,7 @@ php candy-top.phar self-update --rollback</code></pre>
 <tr><td><code>static new(string $path): self</code></td><td></td></tr>
 <tr><td><code>static defaultPath(?array $env = null): ?string</code></td><td>The XDG state path, or null when neither XDG_STATE_HOME nor HOME is usable. A relative XDG_STATE_HOME is invalid per the base-directory spec and ignored.</td></tr>
 <tr><td><code>path(): string</code></td><td></td></tr>
-<tr><td><code>load(int $now): TreeState</code></td><td>The stored state as of <code>$now</code>; empty on any problem with the file.</td></tr>
+<tr><td><code>load(int $now): TreeStateLoadResult</code></td><td>The stored state as of <code>$now</code>, plus one warning per problem found in the file. A missing file is a silent empty — there is nothing to warn about; an unreadable, oversized or corrupt file loads empty with a warning naming the path. Corrupt covers both undecodable bytes and a well-formed document that is not our state envelope (foreign version, mangled shape): from the user&#039;s side they are the same lost-startup-state surprise. Per-entry junk inside an otherwise valid envelope is still dropped silently by TreeState::fromArray — a salvageable file is a good file. Startup never fails over it.</td></tr>
 <tr><td><code>write(TreeState $state, int $now): int</code></td><td>Atomically store <code>$state</code>, stamping entries touched this session with <code>$now</code>. A payload too large for the read-side MAX_BYTES gate is never left to land and be silently discarded by the next start: the least recently used head is pruned first (the binary-search leg of TreeState::withinBytes()), and the number of dropped entries is returned so the caller can report the reason.</td></tr>
 </tbody>
 </table>
@@ -3320,6 +3335,14 @@ php candy-top.phar self-update --rollback</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly int $revision)</code></td><td></td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-top-state-treestateloadresult"><code>TreeStateLoadResult</code> <small>final class</small></h4>
+<p>Outcome of reading a tree-state file.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly TreeState $state, public readonly array $warnings)</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-top-state-treestatesavedmsg"><code>TreeStateSavedMsg</code> <small>final class</small></h4>

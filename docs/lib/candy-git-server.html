@@ -179,6 +179,7 @@
             <li class="toc-h3"><a href="#sugarcraft-gitserver-lfs">SugarCraft\GitServer\LFS</a></li>
             <li class="toc-h3"><a href="#sugarcraft-gitserver-ssh">SugarCraft\GitServer\SSH</a></li>
             <li class="toc-h3"><a href="#sugarcraft-gitserver-support">SugarCraft\GitServer\Support</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-gitserver-transport">SugarCraft\GitServer\Transport</a></li>
             <li class="toc-h2"><a href="#configuration">Configuration</a></li>
             <li class="toc-h3"><a href="#keys-that-take-effect">Keys that take effect</a></li>
             <li class="toc-h3"><a href="#keys-that-are-read-by-nothing">Keys that are read by nothing</a></li>
@@ -816,6 +817,14 @@ $puller-&gt;runOnce();                  // from cron: pull every due mirror now
 <tr><td><code>static token(string $token): string</code></td><td>Neutralize a client-claimed token for the operator log. The token arrives straight from the peer: a CR/LF inside it forges additional STDERR lines, and an unbounded one floods the log. Strip C0 controls and DEL, collapse whitespace runs, and clip. Identity on any legitimate name — lookups and dispatch still run on the RAW token, so sanitizing here cannot alias a real account or rewrite which route was served.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-gitserver-support-publishstream"><code>PublishStream</code> <small>final class</small></h4>
+<p>Streams one payload into a writer sink in bounded chunks with a deadline.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static send($stream, string $payload, float $deadlineAt): array</code></td><td>Send the whole <code>$payload</code> or as much as the deadline allowed.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-gitserver-support-version"><code>Version</code> <small>final class</small></h4>
 <p>Reads the version stamped into a running phar archive&#039;s metadata.</p>
 <table class="api-table">
@@ -840,6 +849,21 @@ $puller-&gt;runOnce();                  // from cron: pull every due mirror now
 <tr><td><code>terminateAll(): void</code></td><td>Orderly end for every worker: TERM, bounded poll, KILL the stragglers. Idempotent; safe on an empty pool.</td></tr>
 <tr><td><code>peakCount(): int</code></td><td>Maximum simultaneous workers any run of this pool has held.</td></tr>
 <tr><td><code>totalSpawned(): int</code></td><td>Total workers this pool has ever spawned.</td></tr>
+</tbody>
+</table>
+<h3 id="sugarcraft-gitserver-transport">SugarCraft\GitServer\Transport</h3>
+<h4 id="api-sugarcraft-gitserver-transport-packetreader"><code>PacketReader</code> <small>final class</small></h4>
+<p>Streaming reader over a byte stream.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private $stream, private int $remaining, private $onProgress = null)</code></td><td></td></tr>
+<tr><td><code>static forRequest($body, ?int $contentLength = null, $onProgress = null): self</code></td><td>Construct a reader for a whole HTTP request body.</td></tr>
+<tr><td><code>readBytes(int $bytes): string</code></td><td>Read exactly $bytes bytes or fail. Used for header lines and the few fixed-grammar spots that are not pkt-line.</td></tr>
+<tr><td><code>readLine(): array</code></td><td>Read one pkt-line, returning its payload (possibly empty for the flush/delimiter markers). The length prefix is consumed; the marker itself is stripped.</td></tr>
+<tr><td><code>readFrame(): array</code></td><td>Read lines until the flush marker, reassembling a single logical frame (the smart-protocol want-list, or the sideband stream that follows it). Bytes stream through; the cap is total, never per-hop.</td></tr>
+<tr><td><code>drain(): string</code></td><td>Drain the stream to the end without parsing it (the fallback path where git talks in plain bytes). Bounded by the request budget.</td></tr>
+<tr><td><code>consumed(): int</code></td><td>Total bytes this reader has ever handed out.</td></tr>
 </tbody>
 </table>
 

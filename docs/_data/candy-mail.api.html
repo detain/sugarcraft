@@ -23,6 +23,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(array $from, array $to, ?string $subject = null, ?string $body = null, array $cc = [], array $bcc = [], ?string $htmlBody = null, ?string $replyTo = null, array $attachments = [], ?string $signature = null, array $headers = [])</code></td><td></td></tr>
+<tr><td><code>static refuseHeaderControl(string $value, string $field): string</code></td><td>CRLF first (its own named refusal), then the rest of the C0 + DEL class — the same two-stage doctrine the subject gate has carried since the header injection sweep; a value with no place on a header line is refused, not folded.</td></tr>
 <tr><td><code>static new(string $from, string $to, ?string $subject = null, ?string $body = null): self</code></td><td>Create from a single from/to pair with optional subject/body.</td></tr>
 <tr><td><code>withFrom(string $from): self</code></td><td></td></tr>
 <tr><td><code>withTo(string ...$to): self</code></td><td></td></tr>
