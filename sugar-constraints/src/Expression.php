@@ -7,6 +7,9 @@ namespace SugarCraft\Constraints;
 /**
  * Linear expression: sum(a_i * x_i) + c.
  *
+ * Mirrors the Cassowary algorithm's Expression row form (no
+ * charmbracelet/ratatui counterpart).
+ *
  * Formerly the fully-public mutable builder of the retired simplex prototype.
  * Both fields are now frozen: `$terms` and `$constant` are private readonly,
  * seeded by the constructor and read via the bare {@see terms()} and
@@ -24,6 +27,11 @@ namespace SugarCraft\Constraints;
  * {@see GreedySolver} still works in integer cells, not linear terms. It stays
  * NOT part of sugar-constraints's supported surface — {@see LayoutSolver} is
  * the only public contract — so no downstream lib should depend on it.
+ *
+ * Hand-carried withers (dated exemption, S-X06 ruling 2026-11-13, stamped
+ * 2026-12-16): withConstant() constructs `new self(...)` directly — two
+ * constructor inputs, well under the seven-input mutate() threshold, and the
+ * arithmetic methods build through the constructor for the same reason.
  *
  * @internal
  */

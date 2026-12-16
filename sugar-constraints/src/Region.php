@@ -13,6 +13,11 @@ namespace SugarCraft\Constraints;
  * in sugar-cellbuffer — a deliberate leaf-package name collision so sugar-constraints
  * stays dependency-free. The two are converted at the boundary by
  * sugar-style's `RegionBridge`; do not conflate them.
+ *
+ * Hand-carried withers (dated exemption, S-X06 ruling 2026-11-13, stamped
+ * 2026-12-16): withOrigin() constructs `new self(...)` directly — four
+ * constructor inputs, well under the seven-input mutate() threshold, and a
+ * dropped component is a compile-visible arity error at this list length.
  */
 final readonly class Region
 {
