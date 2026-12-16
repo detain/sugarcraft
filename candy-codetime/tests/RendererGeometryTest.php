@@ -629,7 +629,7 @@ final class RendererGeometryTest extends TestCase
             return \SugarCraft\CodeTime\Renderer::render(new \SugarCraft\CodeTime\Dashboard(
                 new NullReader(), $endDay, 7, $stats, 80,
                 \SugarCraft\Core\Util\ColorProfile::TrueColor, null, 'file', 0, 0, null, false, null,
-                $light ? \SugarCraft\CodeTime\Theme::named('light') : \SugarCraft\CodeTime\Theme::default(),
+                $light ? \SugarCraft\CodeTime\Theme::named('light') : \SugarCraft\CodeTime\Theme::new(),
             ));
         };
 

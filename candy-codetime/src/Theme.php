@@ -8,7 +8,7 @@ namespace SugarCraft\CodeTime;
  * The dashboard palette — every colour the Renderer paints.
  *
  * Immutable value object per repo law: a private constructor with public
- * readonly properties and a `::default()` factory, so a built Theme can
+ * readonly properties and a `::new()` factory, so a built Theme can
  * never drift under a live frame. The defaults are EXACTLY the hexes the
  * Renderer shipped since the rename, which is what keeps every existing
  * golden byte-identical across the extraction (CT-S33); named palettes
@@ -29,7 +29,7 @@ final class Theme
     }
 
     /** The shipped palette: the only one that predates theme selection. */
-    public static function default(): self
+    public static function new(): self
     {
         return new self();
     }
@@ -46,7 +46,7 @@ final class Theme
     public static function named(string $name): ?self
     {
         return match ($name) {
-            'default' => self::default(),
+            'default' => self::new(),
             'light' => new self('#c2185b', '#5e35b1', '#00695c', '#7a5901', '#0277bd', '#616161', '#b91c1c', '#be185d'),
             'dracula' => new self('#ff79c6', '#bd93f9', '#50fa7b', '#f1fa8c', '#8be9fd', '#6272a4', '#ff5555', '#ffb86c'),
             'solarized' => new self('#d33682', '#6c71c4', '#859900', '#b58900', '#2aa198', '#93a1a1', '#dc322f', '#cb4b16'),

@@ -98,7 +98,7 @@ final class Dashboard implements Model
          */
         public readonly bool $storeEmpty = false,
     ) {
-        $this->theme = $theme ?? Theme::default();
+        $this->theme = $theme ?? Theme::new();
         // CT-S16 parse-at-boundary honesty: before this door, days=0 silently
         // widened into a two-day window, days=-5 sign-flipped the composed
         // modify() string, and PHP_INT_MAX wrapped around to zero (all

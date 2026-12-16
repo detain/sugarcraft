@@ -24,7 +24,7 @@ final class ThemeTest extends TestCase
 {
     public function testTheDefaultPaletteIsTheShippedColours(): void
     {
-        $theme = Theme::default();
+        $theme = Theme::new();
 
         $this->assertSame('#ff5f87', $theme->title);
         $this->assertSame('#a78bfa', $theme->range);
@@ -51,8 +51,8 @@ final class ThemeTest extends TestCase
 
     public function testEachDefaultFactoryAnswersAFreshImmutableValue(): void
     {
-        $this->assertNotSame(Theme::default(), Theme::default());
-        $this->assertSame(Theme::default()->title, Theme::default()->title);
+        $this->assertNotSame(Theme::new(), Theme::new());
+        $this->assertSame(Theme::new()->title, Theme::new()->title);
     }
 
     /**
@@ -109,6 +109,6 @@ final class ThemeTest extends TestCase
         $this->assertSame('#c2185b', Theme::named('light')?->title);
         $this->assertNull(Theme::named('poster'));
         $this->assertNull(Theme::named(''));
-        $this->assertEquals(Theme::default(), Theme::named('default'));
+        $this->assertEquals(Theme::new(), Theme::named('default'));
     }
 }
