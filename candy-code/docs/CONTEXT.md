@@ -80,14 +80,14 @@ whichever is lower (`CompactorConfig::tierThreshold()`):
 | Tier | Percent | Cap | What happens |
 |---|---|---|---|
 | Reminder | `compaction.reminderPercent` 70 | `compaction.reminderTokens` 100,000 | A short notice rides along with the turn, and the summaries the next tier will need are requested **in the background** |
-| Automatic | `compaction.autoPercent` 85 | `compaction.autoTokens` 150,000 | The older exchanges are replaced by summaries before the prompt is sent |
+| Automatic | `compaction.autoPercent` 85 | `compaction.autoTokens` 200,000 | The older exchanges are replaced by summaries before the prompt is sent |
 | Block | `compaction.blockPercent` 95 | `compaction.blockTokens` none | If the history is *still* over this after compacting, the turn is refused rather than sent |
 
 The absolute caps exist because a percentage alone scales badly: on a
 1M-token window, 70% is 700,000 tokens, far past the point where answers
 stay sharp. With the default caps, a window up to about 142,000 tokens behaves
 exactly as the percentages say; above that the reminder cap binds first, and
-above about 176,000 the automatic cap does too. `compaction.modelTokenCaps`
+above about 235,000 the automatic cap does too. `compaction.modelTokenCaps`
 sets different caps per model (`{"qwen3": {"autoTokens": 300000}}`, matched as
 `provider/model` first, then the model id); a cap of `0` switches that cap
 off. The percentages must ascend (reminder < automatic <

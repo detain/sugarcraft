@@ -14,7 +14,7 @@ use SugarCraft\Code\Context\Pruning\NudgePolicy;
 /**
  * Roadmap N-P4b: the compaction constants as settings, and the user decision
  * that ships two absolute caps ON by default — the reminder at 100k tokens,
- * automatic compaction at 150k, the blocking tier still a percentage only —
+ * automatic compaction at 200k, the blocking tier still a percentage only —
  * with the hard rule that an absolute tier never makes a prompt futile to
  * send (see {@see \SugarCraft\Code\Tests\Chat\AbsoluteCapBreakerTest} for the
  * breaker half, driven through Chat).
@@ -37,16 +37,16 @@ final class CompactionSettingsTest extends TestCase
         $this->assertSame(CompactorConfig::DEFAULT_REMINDER_TOKENS, $config->reminderTokens);
         $this->assertSame(100_000, $config->reminderTokens);
         $this->assertSame(CompactorConfig::DEFAULT_COMPACTION_TOKENS, $config->backgroundCompactionTokens);
-        $this->assertSame(150_000, $config->backgroundCompactionTokens);
+        $this->assertSame(200_000, $config->backgroundCompactionTokens);
         $this->assertNull($config->foregroundBlockingTokens, 'the one tier that refuses stays a percentage');
     }
 
-    public function testAMillionTokenWindowFiresTheReminderAt100kAndCompactsAt150k(): void
+    public function testAMillionTokenWindowFiresTheReminderAt100kAndCompactsAt200k(): void
     {
         $config = CompactorConfig::new();
 
         $this->assertSame(100_000, $config->reminderTokenThreshold(self::MILLION));
-        $this->assertSame(150_000, $config->backgroundCompactionTokenThreshold(self::MILLION));
+        $this->assertSame(200_000, $config->backgroundCompactionTokenThreshold(self::MILLION));
         $this->assertSame(950_000, $config->foregroundBlockingTokenThreshold(self::MILLION));
     }
 
@@ -87,9 +87,9 @@ final class CompactionSettingsTest extends TestCase
 
         $this->assertFalse($compactor->shouldSendReminder(self::compactable(95_000), self::MILLION));
         $this->assertTrue($compactor->shouldSendReminder(self::compactable(102_000), self::MILLION), 'the reminder fires at 100k, not 700k');
-        $this->assertFalse($compactor->shouldCompact(self::compactable(140_000), self::MILLION));
-        $this->assertTrue($compactor->shouldCompact(self::compactable(155_000), self::MILLION), 'compaction fires at 150k, not 850k');
-        $this->assertFalse($compactor->shouldCompactForeground(self::compactable(155_000), self::MILLION), 'no refusal anywhere near the caps');
+        $this->assertFalse($compactor->shouldCompact(self::compactable(190_000), self::MILLION));
+        $this->assertTrue($compactor->shouldCompact(self::compactable(205_000), self::MILLION), 'compaction fires at 200k, not 850k');
+        $this->assertFalse($compactor->shouldCompactForeground(self::compactable(205_000), self::MILLION), 'no refusal anywhere near the caps');
     }
 
     // =====================================================================
@@ -98,7 +98,7 @@ final class CompactionSettingsTest extends TestCase
 
     /**
      * Ten preserved exchanges of 20k tokens each: compaction keeps all of them,
-     * so it could never bring a 1M session under 150k. The tier stands down
+     * so it could never bring a 1M session under 200k. The tier stands down
      * instead of re-compacting on every prompt — and so does the reminder.
      */
     public function testAKeptTailOverTheCapStandsTheAbsoluteTiersDown(): void
@@ -107,19 +107,19 @@ final class CompactionSettingsTest extends TestCase
         $history = self::heavyTail(20_000);
 
         $this->assertGreaterThan(200_000, self::estimate($history));
-        $this->assertFalse($compactor->shouldCompact($history, self::MILLION), 'compacting cannot get under 150k');
+        $this->assertFalse($compactor->shouldCompact($history, self::MILLION), 'compacting cannot get under 200k');
         $this->assertFalse($compactor->shouldSendReminder($history, self::MILLION), 'nor under 100k');
     }
 
     public function testAKeptTailBetweenTheCapsStandsOnlyTheReminderDown(): void
     {
         $compactor = ContextCompactor::new();
-        // ~120k kept tail plus ~40k of older, condensable exchanges.
-        $history = [...self::pairs(2, 20_000), ...self::heavyTail(12_000)];
+        // ~120k kept tail plus ~100k of older, condensable exchanges.
+        $history = [...self::pairs(5, 20_000), ...self::heavyTail(12_000)];
 
-        $this->assertGreaterThan(150_000, self::estimate($history));
+        $this->assertGreaterThan(200_000, self::estimate($history));
         $this->assertFalse($compactor->shouldSendReminder($history, self::MILLION), 'the tail alone is over 100k');
-        $this->assertTrue($compactor->shouldCompact($history, self::MILLION), 'but compacting does get under 150k');
+        $this->assertTrue($compactor->shouldCompact($history, self::MILLION), 'but compacting does get under 200k');
     }
 
     public function testThePercentageTierNeverStandsDown(): void
@@ -251,7 +251,7 @@ final class CompactionSettingsTest extends TestCase
             'compaction.keepRecent' => 4,
         ]);
 
-        $this->assertSame([100_000, 150_000, null], [$config->reminderTokens, $config->backgroundCompactionTokens, $config->foregroundBlockingTokens], 'a descending cap drags the whole trio to the base ladder (ISS-085)');
+        $this->assertSame([100_000, 200_000, null], [$config->reminderTokens, $config->backgroundCompactionTokens, $config->foregroundBlockingTokens], 'a descending cap drags the whole trio to the base ladder (ISS-085)');
         $this->assertTrue($config->foregroundBlockingTokensSet, 'the fallback counts as configured');
         $this->assertSame(4, $config->recentPreserveCount, 'the other keys still apply');
     }
@@ -264,7 +264,7 @@ final class CompactionSettingsTest extends TestCase
             'compaction.blockTokens' => 400_000,
         ]);
 
-        $this->assertSame([100_000, 150_000, null], [$config->reminderTokens, $config->backgroundCompactionTokens, $config->foregroundBlockingTokens], '"no cap" is a suffix, never a prefix: the measured reminder=0 crossing would let the uncapped percentage ride past the capped tier (ISS-085 early-null leg)');
+        $this->assertSame([100_000, 200_000, null], [$config->reminderTokens, $config->backgroundCompactionTokens, $config->foregroundBlockingTokens], '"no cap" is a suffix, never a prefix: the measured reminder=0 crossing would let the uncapped percentage ride past the capped tier (ISS-085 early-null leg)');
         $this->assertTrue($config->reminderTokensSet, 'the fallback counts as configured');
     }
 
@@ -327,7 +327,7 @@ final class CompactionSettingsTest extends TestCase
             'compaction.summaryAssistantChars' => $defaults->summaryAssistantMaxChars,
             'compaction.toolOutputChars' => $defaults->toolOutputMaxChars,
             'compaction.reminderTokens' => 100_000,
-            'compaction.autoTokens' => 150_000,
+            'compaction.autoTokens' => 200_000,
             'compaction.blockTokens' => null,
             'compaction.modelTokenCaps' => [],
         ];

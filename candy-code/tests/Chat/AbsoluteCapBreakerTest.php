@@ -18,11 +18,11 @@ use SugarCraft\Code\Message;
 
 /**
  * Roadmap N-P4b, the user decision's hard rule, driven through Chat: the
- * absolute caps are on by default (reminder 100k, automatic compaction 150k)
+ * absolute caps are on by default (reminder 100k, automatic compaction 200k)
  * and an absolute tier must NEVER make the thrash breaker refuse a prompt.
  *
  * The shape is a 1M-token session whose ten preserved exchanges alone weigh
- * ~200k estimated tokens — over the 150k cap, so no compaction could get under
+ * ~250k estimated tokens — over the 200k cap, so no compaction could get under
  * it. The tier stands down: every prompt goes straight out, nothing is paid
  * for a summary that buys nothing, and the breaker's run never moves.
  */
@@ -57,7 +57,7 @@ final class AbsoluteCapBreakerTest extends TestCase
 
     /**
      * The other side of the same rule: where condensing the older exchanges
-     * DOES get under 150k, a 1M session compacts there — at 150k, not 850k.
+     * DOES get under 200k, a 1M session compacts there — at 200k, not 850k.
      */
     public function testAMillionTokenSessionCompactsAtTheCap(): void
     {
@@ -74,7 +74,7 @@ final class AbsoluteCapBreakerTest extends TestCase
         $this->assertNotNull($cmd);
         $this->assertSame(0, $main->calls, 'the turn is parked behind the summary');
         self::resolve($cmd);
-        $this->assertSame(1, $summarizer->calls, 'the 150k cap fired the automatic tier');
+        $this->assertSame(1, $summarizer->calls, 'the 200k cap fired the automatic tier');
         $this->assertSame(0, self::refills($parked));
     }
 
@@ -108,23 +108,23 @@ final class AbsoluteCapBreakerTest extends TestCase
         return str_repeat('z', 60_000) . " {$attempt}";
     }
 
-    /** @return list<Message> one small older exchange, then ten of ~20k tokens */
+    /** @return list<Message> one small older exchange, then ten of ~25k tokens */
     private static function heavyTail(): array
     {
         $history = [Message::user('first question'), Message::assistant('first answer')];
         for ($i = 0; $i < 10; $i++) {
-            $history[] = Message::user(str_repeat(chr(97 + $i), 40_000));
-            $history[] = Message::assistant(str_repeat(chr(107 + $i), 40_000));
+            $history[] = Message::user(str_repeat(chr(97 + $i), 50_000));
+            $history[] = Message::assistant(str_repeat(chr(107 + $i), 50_000));
         }
 
         return $history;
     }
 
-    /** @return list<Message> eight older ~20k exchanges, then ten trivial ones: ~160k, condensable */
+    /** @return list<Message> eleven older ~20k exchanges, then ten trivial ones: ~220k, condensable */
     private static function condensable(): array
     {
         $history = [];
-        for ($i = 0; $i < 8; $i++) {
+        for ($i = 0; $i < 11; $i++) {
             $history[] = Message::user(str_repeat(chr(97 + $i), 40_000));
             $history[] = Message::assistant(str_repeat(chr(107 + $i), 40_000));
         }

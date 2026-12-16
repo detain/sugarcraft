@@ -1039,7 +1039,7 @@ tier will need are requested in the background), at 85% older exchanges are
 summarised first and the rewrite is reported in the transcript, and at 95% a
 turn still over the window after compacting is refused rather than spent on a
 request the provider would reject. By default the reminder is also capped at
-100,000 tokens and automatic compaction at 150,000, whichever comes first, so a
+100,000 tokens and automatic compaction at 200,000, whichever comes first, so a
 1M-token window need not reach 700,000 tokens before the first reminder; the
 `compaction.*` settings change every figure, per model too
 ([`docs/SETTINGS.md`](docs/SETTINGS.md#compaction-thresholds)). Inside a turn,

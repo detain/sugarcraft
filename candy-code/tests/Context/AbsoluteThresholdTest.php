@@ -62,7 +62,7 @@ final class AbsoluteThresholdTest extends TestCase
 
     /**
      * N-P4b (a user decision): the reminder and automatic tiers carry their
-     * absolute caps by default — 100k and 150k — and the blocking tier, the
+     * absolute caps by default — 100k and 200k — and the blocking tier, the
      * one that refuses, does not. "Configured" stays false: a per-model
      * override that leaves a cap out still inherits these.
      */
@@ -71,7 +71,7 @@ final class AbsoluteThresholdTest extends TestCase
         $config = CompactorConfig::new();
 
         $this->assertSame(100_000, $config->reminderTokens);
-        $this->assertSame(150_000, $config->backgroundCompactionTokens);
+        $this->assertSame(200_000, $config->backgroundCompactionTokens);
         $this->assertNull($config->foregroundBlockingTokens);
         $this->assertFalse($config->reminderTokensSet);
         $this->assertFalse($config->backgroundCompactionTokensSet);
@@ -79,7 +79,7 @@ final class AbsoluteThresholdTest extends TestCase
         $this->assertSame([], $config->modelTokenOverrides);
 
         $this->assertSame(100_000, $config->reminderTokenThreshold(self::WINDOW));
-        $this->assertSame(150_000, $config->backgroundCompactionTokenThreshold(self::WINDOW));
+        $this->assertSame(200_000, $config->backgroundCompactionTokenThreshold(self::WINDOW));
         $this->assertSame(950_000, $config->foregroundBlockingTokenThreshold(self::WINDOW));
     }
 
@@ -269,7 +269,7 @@ final class AbsoluteThresholdTest extends TestCase
 
         $resolved = $config->forModel('qwen3');
 
-        $this->assertSame(150_000, $resolved->backgroundCompactionTokens, 'an autoTokens under the reminder cap is dropped whole, not half-applied (ISS-085)');
+        $this->assertSame(200_000, $resolved->backgroundCompactionTokens, 'an autoTokens under the reminder cap is dropped whole, not half-applied (ISS-085)');
         $this->assertSame(100_000, $resolved->reminderTokens);
     }
 
@@ -282,7 +282,7 @@ final class AbsoluteThresholdTest extends TestCase
 
         $resolved = $config->forModel('qwen3');
 
-        $this->assertSame(150_000, $resolved->backgroundCompactionTokens, 'an early "no cap" in front of a finite cap would ride its percentage past the smaller cap — the entry is refused whole (ISS-085 early-null leg)');
+        $this->assertSame(200_000, $resolved->backgroundCompactionTokens, 'an early "no cap" in front of a finite cap would ride its percentage past the smaller cap — the entry is refused whole (ISS-085 early-null leg)');
         $this->assertSame(100_000, $resolved->reminderTokens, 'clearing the lower cap no longer makes the pair ascending: null is the far end only');
     }
 

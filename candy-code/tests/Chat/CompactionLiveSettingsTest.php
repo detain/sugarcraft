@@ -290,11 +290,12 @@ final class CompactionLiveSettingsTest extends TestCase
         return trim((string) preg_replace('/[│╭╮╰╯─✔ℹ\s]+/u', ' ', Ansi::strip($toast->view('', 400, 24))));
     }
 
-    /** @return list<Message> eight older ~20k exchanges, then ten trivial ones: ~160k, condensable */
+    /** @return list<Message> eleven older ~20k exchanges, then ten trivial ones: ~220k, condensable */
     private static function condensable(): array
     {
         $history = [];
-        for ($i = 0; $i < 8; $i++) {
+        // Eleven ~20k exchanges: ~220k, over the 200k automatic cap.
+        for ($i = 0; $i < 11; $i++) {
             $history[] = Message::user(str_repeat(\chr(97 + $i), 40_000));
             $history[] = Message::assistant(str_repeat(\chr(107 + $i), 40_000));
         }

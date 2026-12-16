@@ -25,11 +25,11 @@ use SugarCraft\Code\Tools\BuiltIn\Compress;
  *
  * DEFAULTS (roadmap N-P4b, a user decision): the reminder tier is capped at
  * {@see DEFAULT_REMINDER_TOKENS} (100k) and the automatic-compaction tier at
- * {@see DEFAULT_COMPACTION_TOKENS} (150k); the blocking tier keeps NO cap, so
+ * {@see DEFAULT_COMPACTION_TOKENS} (200k); the blocking tier keeps NO cap, so
  * the only tier that refuses a prompt is still a percentage of the window.
  * Quality degrades well before 70% of a 1M window, which is the case the caps
  * exist for. A window up to ~142k tokens is untouched — its percentage tiers
- * (70% of 142,857 = 100k, 85% of 176,470 = 150k) come first.
+ * (70% of 142,857 = 100k, 85% of 235,294 = 200k) come first.
  *
  * AN ABSOLUTE TIER NEVER REFUSES. The thrash breaker counts only compactions
  * that left the turn UNSENT, which only the blocking tier (or the spend cap)
@@ -72,8 +72,13 @@ final readonly class CompactorConfig
     /** The reminder tier's default absolute cap (N-P4b): min(70%, 100k). */
     public const DEFAULT_REMINDER_TOKENS = 100_000;
 
-    /** The automatic-compaction tier's default absolute cap (N-P4b): min(85%, 150k). */
-    public const DEFAULT_COMPACTION_TOKENS = 150_000;
+    /**
+     * The automatic-compaction tier's default absolute cap: min(85%, 200k).
+     * N-P4b shipped 150k; the owner raised it to 200k on 2026-12-16 once the
+     * tiers measured the real request ({@see \SugarCraft\Code\Host\ContextMeter::occupancy()})
+     * rather than a history estimate scaled up to 3x.
+     */
+    public const DEFAULT_COMPACTION_TOKENS = 200_000;
 
     /**
      * The base trio of absolute caps, keyed by the {@see ABSOLUTE_FIELDS}

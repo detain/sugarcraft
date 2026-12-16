@@ -1186,15 +1186,15 @@ server session reads them when it starts.
 - **The absolute caps** sit beside the percentages, and a tier fires at
   whichever is LOWER. **On by default:** the reminder at
   `compaction.reminderTokens` = 100,000 tokens and automatic compaction at
-  `compaction.autoTokens` = 150,000. The refusal's cap,
+  `compaction.autoTokens` = 200,000. The refusal's cap,
   `compaction.blockTokens`, is unset: the only tier that refuses a prompt
   stays a percentage of the window. `0` turns a cap off.
 
 Why on: a model's quality degrades well before 70% of a 1M-token window, and
 a percentage alone scales the wrong way there — the first reminder would land
 at 700,000 tokens. The reminder cap only binds on a window over about 142,000
-tokens and the automatic one over about 176,000 (70% of 142,857 is 100,000; 85%
-of 176,470 is 150,000), so a 128k model behaves exactly as the percentages
+tokens and the automatic one over about 235,000 (70% of 142,857 is 100,000; 85%
+of 235,294 is 200,000), so a 128k model behaves exactly as the percentages
 always said. The trade-off is cost: on a large
 window compaction, and the in-turn step budget that follows
 `compaction.autoTokens`, run sooner and more often, and each model-written
@@ -1308,7 +1308,7 @@ project-settable.
 | `compaction.summaryAssistantChars` | Context & Compaction | int | `100` | P U C | — | live | tuning |
 | `compaction.toolOutputChars` | Context & Compaction | int | `2000` | P U C | — | live | tuning |
 | `compaction.reminderTokens` | Context & Compaction | int | `100000` | P U C | — | live | tuning |
-| `compaction.autoTokens` | Context & Compaction | int | `150000` | P U C | — | live | tuning |
+| `compaction.autoTokens` | Context & Compaction | int | `200000` | P U C | — | live | tuning |
 | `compaction.blockTokens` | Context & Compaction | int | unset (no cap) | P U C | — | live | tuning |
 | `compaction.modelTokenCaps` | Context & Compaction | object | `{}` | P U C | — | live | tuning |
 | `compaction.idleOfferSeconds` | Context & Compaction | int | `3600` | P U C | — | live | tuning |
