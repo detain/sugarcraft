@@ -1381,7 +1381,9 @@ changes) — is published for local renders and a future containerised CI job.
 
 Render output is covered by golden-file snapshot tests. Fixture files live
 in `tests/fixtures/` with a `.golden` extension and are compared against
-actual ANSI byte output via `SugarCraft\Testing\Snapshot\Assertions::assertGoldenAnsi()`.
+rendered output via `SugarCraft\Testing\Snapshot\Assertions::assertGoldenAnsi()`.
+The corpus today is one file, `tests/fixtures/renderer-frame.golden`, written
+by `tests/GoldenRenderTest.php`.
 
 `assertGoldenAnsi()` is **create-only**: a missing golden is written and the
 assertion passes; an existing golden is only ever compared. There is no
@@ -1389,10 +1391,16 @@ in-place re-record switch — after an intentional output change, delete the
 stale golden and re-run the test, then review the regenerated file:
 
 ```sh
-rm tests/fixtures/session.roundtrip.golden
-vendor/bin/phpunit --filter session.roundtrip
-git diff tests/fixtures/session.roundtrip.golden
+rm tests/fixtures/renderer-frame.golden
+vendor/bin/phpunit --filter GoldenRenderTest
+git diff tests/fixtures/renderer-frame.golden
 ```
+
+Cassette and session round-trips have no golden file of their own: they are
+pinned in test code — `tests/CoreEmitterRoundTripTest.php`,
+`tests/Format/CassetteHeaderThemeRoundTripTest.php` and
+`tests/Tape/DecompilerRoundTripTest.php` re-serialize and assert against
+inline expectations, not fixtures.
 
 For the tape corpus the same rule applies in bulk, with a drift guard:
 
