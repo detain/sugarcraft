@@ -29,16 +29,41 @@ final class ProgressReporterTest extends TestCase
         $this->assertSame(['current' => 10, 'total' => 10, 'label' => 'Complete'], $calls[1]);
     }
 
-    public function testSilentProgressReporterDoesNothing(): void
+    /**
+     * sugar-core-032 (plan M27): the old body ended in assertTrue(true) and could
+     * never fail — it asserted only that no exception escaped. Silence is three
+     * testable promises, each arm dying under its own mutation: an emitted
+     * progress line reddens the capture, a stored callback reddens the property
+     * census, and a future callback-carrying API (withCallback(), a callable
+     * report() argument) reddens the signature scan. A throw still reddens the
+     * first calls — the old pin's only real content survives as a side effect.
+     */
+    public function testSilentProgressReporterEmitsNothingAndHoldsNoCallback(): void
     {
         $reporter = new SilentProgressReporter();
 
-        // Should not throw
-        $reporter->report(0, 100);
-        $reporter->report(50, 100, 'Middle');
-        $reporter->report(100, 100, 'Done');
+        \ob_start();
+        $this->assertNull($reporter->report(0, 100));
+        $this->assertNull($reporter->report(50, 100, 'Middle'));
+        $this->assertNull($reporter->report(100, 100, 'Done'));
+        $this->assertSame('', \ob_get_clean(), 'SilentProgressReporter::report() must emit nothing');
 
-        $this->assertTrue(true); // If we get here, no exception was thrown
+        $held = [];
+        foreach ((new \ReflectionClass($reporter))->getProperties() as $property) {
+            if ($property->isInitialized($reporter) && $property->getValue($reporter) instanceof \Closure) {
+                $held[] = $property->getName();
+            }
+        }
+        $this->assertSame([], $held, 'SilentProgressReporter must hold no callback to invoke');
+
+        $callbackApi = [];
+        foreach ((new \ReflectionClass($reporter))->getMethods() as $method) {
+            $signature = (string) $method;
+            if (\str_contains($signature, 'Closure') || \str_contains($signature, 'callable')) {
+                $callbackApi[] = $method->getName();
+            }
+        }
+        $this->assertSame([], $callbackApi, 'SilentProgressReporter must expose no callback-taking API');
     }
 
     public function testProgressReporterInterfaceContract(): void
