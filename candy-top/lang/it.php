@@ -605,6 +605,7 @@ return [
     'options.desc.proc_tree_persist_state' => "Ricorda l'espansione manuale dell'albero.\n\nSalva le scelte manuali di espansione/\ncompressione tra le esecuzioni di candy-top\ntramite la discendenza dei nomi dei processi.\n\nI PID non vengono salvati perché cambiano.\n\nSalvato in \$XDG_STATE_HOME/candy-top/\ntree-state.json (altrimenti ~/.local/state).",
     'state.warn.write_failed' => "Impossibile salvare lo stato dell'albero in {path}: {reason}",
     'state.warn.pruned' => "Stato dell'albero salvato dopo aver scartato {paths} percorsi usati meno di recente per restare sotto {bytes} byte",
+    'state.warn.corrupt' => 'Impossibile usare il file di stato dell\'albero {path}: illeggibile, troppo grande o danneggiato.',
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "Quanti riquadri gpu affiancare invece di impilarli verticalmente.\n\"Auto\" usa tutte le colonne che la larghezza del terminale consente, oppure impostare un numero (1-6) per forzarlo.",
     'options.desc.gpu_box_columns' => "Riquadri GPU affiancati.\n\nQuanti riquadri gpu mettere in una riga\ninvece di impilarli verticalmente.\n\n\"Auto\" usa tutte le colonne che la larghezza\ndel terminale consente (un riquadro è largo\nalmeno 34 colonne).\n\nOppure un numero da 1 a 6 per forzarlo.",

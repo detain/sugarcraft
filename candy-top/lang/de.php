@@ -605,6 +605,7 @@ return [
     'options.desc.proc_tree_persist_state' => "Manuelles Aufklappen im Baum merken.\n\nManuelle Auf-/Zuklapp-Entscheidungen über\ncandy-top-Läufe hinweg anhand der\nProzessnamen-Abstammung speichern.\n\nPIDs werden nicht gespeichert, da sie sich ändern.\n\nGespeichert in \$XDG_STATE_HOME/candy-top/\ntree-state.json (sonst ~/.local/state).",
     'state.warn.write_failed' => 'Baumzustand konnte nicht nach {path} gespeichert werden: {reason}',
     'state.warn.pruned' => 'Baumzustand gespeichert, nachdem {paths} am längsten nicht genutzte Pfade verworfen wurden, um unter {bytes} Bytes zu bleiben',
+    'state.warn.corrupt' => 'Baumzustandsdatei {path} konnte nicht verwendet werden: nicht lesbar, zu groß oder beschädigt.',
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "Wie viele GPU-Boxen nebeneinander statt vertikal gestapelt angeordnet werden.\n\"Auto\" nutzt so viele Spalten, wie die Terminalbreite erlaubt, oder eine Zahl (1-6) zum Erzwingen.",
     'options.desc.gpu_box_columns' => "GPU-Boxen nebeneinander.\n\nWie viele GPU-Boxen in einer Zeile statt\nvertikal gestapelt angeordnet werden.\n\n\"Auto\" nutzt so viele Spalten, wie die\nTerminalbreite erlaubt (eine Box ist mindestens\n34 Spalten breit).\n\nOder eine Zahl 1 - 6 zum Erzwingen.",

@@ -605,6 +605,7 @@ return [
     'options.desc.proc_tree_persist_state' => "Onthoud handmatig uitklappen van de boom.\n\nSla handmatige uit-/inklapkeuzes op tussen\nruns van candy-top via de voorouderlijn\nvan procesnamen.\n\nPID's worden niet opgeslagen omdat ze\nveranderen.\n\nOpgeslagen in \$XDG_STATE_HOME/candy-top/\ntree-state.json (anders ~/.local/state).",
     'state.warn.write_failed' => 'Kon boomstatus niet opslaan in {path}: {reason}',
     'state.warn.pruned' => 'Boomstatus opgeslagen na het weglaten van {paths} minst recent gebruikte paden om onder {bytes} bytes te blijven',
+    'state.warn.corrupt' => 'Kan boomstatusbestand {path} niet gebruiken: onleesbaar, te groot of beschadigd.',
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "Hoeveel gpu-vakken naast elkaar geplaatst worden in plaats van ze verticaal te stapelen.\n\"Auto\" gebruikt zoveel kolommen als de terminalbreedte toelaat, of stel een getal (1-6) in om het te forceren.",
     'options.desc.gpu_box_columns' => "GPU-vakken naast elkaar.\n\nHoeveel gpu-vakken in één rij geplaatst\nworden in plaats van ze verticaal te stapelen.\n\n\"Auto\" gebruikt zoveel kolommen als de\nterminalbreedte toelaat (een vak is minstens\n34 kolommen breed).\n\nOf een getal van 1 - 6 om het te forceren.",

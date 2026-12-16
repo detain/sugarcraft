@@ -168,7 +168,7 @@ final class ProcPanelTreeStateTest extends TestCase
         $this->assertCount(1, $saved);
         $this->assertTrue($saved[0]->ok);
         $this->assertFileExists($this->path());
-        $this->assertTrue(TreeStateFile::new($this->path())->load(time())->lookup("systemd\x1fchromium\x1fchromium"));
+        $this->assertTrue(TreeStateFile::new($this->path())->load(time())->state->lookup("systemd\x1fchromium\x1fchromium"));
 
         $p = $this->send($p, $saved[0]);
         $this->assertFalse($p->treeStateDirty());
@@ -207,7 +207,7 @@ final class ProcPanelTreeStateTest extends TestCase
         $this->assertNotNull($save = $p->treeStateSave($this->config));
         $save();
 
-        $loaded = TreeStateFile::new($this->path())->load(time());
+        $loaded = TreeStateFile::new($this->path())->load(time())->state;
         $q = $this->sample(ProcPanel::new(self::replay([self::RECREATED]))->withTreeStore(TreeStateFile::new($this->path()), $loaded));
         $this->assertTrue($q->collapsed()[51] ?? false, 'systemd→chromium→chromium again');
         $this->assertFalse($q->collapsed()[50] ?? false);
@@ -326,7 +326,7 @@ final class ProcPanelTreeStateTest extends TestCase
         $this->assertTrue($saved[0]->ok);
         $p = $this->send($p, $saved[0]);
         $this->assertFalse($p->treeStateDirty(), 'the write carried the refresh too');
-        $stored = TreeStateFile::new($this->path())->load(time());
+        $stored = TreeStateFile::new($this->path())->load(time())->state;
         $this->assertTrue($stored->lookup("systemd\x1fchromium\x1fchromium"));
         $this->assertTrue($stored->lookup("systemd\x1fchromium\x1fzygote"));
     }
@@ -355,7 +355,7 @@ final class ProcPanelTreeStateTest extends TestCase
         $msgs = Cmds::run($app->quitCmd());
         $this->assertInstanceOf(TreeStateSavedMsg::class, $msgs[0]);
         $this->assertInstanceOf(QuitMsg::class, $msgs[1]);
-        $this->assertTrue(TreeStateFile::new($this->path())->load(time())->lookup("systemd\x1fchromium\x1fchromium"));
+        $this->assertTrue(TreeStateFile::new($this->path())->load(time())->state->lookup("systemd\x1fchromium\x1fchromium"));
 
         $clean = App::start($this->config, ThemeConfig::new(), $host, ['proc' => $this->sample($this->stored())]);
         $this->assertNull($clean->stateSave());

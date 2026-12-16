@@ -605,6 +605,7 @@ return [
     'options.desc.proc_tree_persist_state' => "수동 트리 펼침 기억.\n\n수동 펼침/접힘 선택을 프로세스 이름\n계보를 사용해 candy-top 실행 간에\n저장합니다.\n\nPID는 바뀌므로 저장되지 않습니다.\n\n\$XDG_STATE_HOME/candy-top/\ntree-state.json (없으면 ~/.local/state)에 저장.",
     'state.warn.write_failed' => '트리 상태를 {path}에 저장할 수 없습니다: {reason}',
     'state.warn.pruned' => '{bytes} 바이트 이내로 유지하려고 가장 오래 사용하지 않은 경로 {paths}개를 버리고 트리 상태를 저장했습니다',
+    'state.warn.corrupt' => '트리 상태 파일 {path}을(를) 사용할 수 없습니다: 읽을 수 없거나 너무 크거나 손상되었습니다.',
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "gpu 박스를 세로로 쌓는 대신 나란히 배치할 열 수.\n\"Auto\"는 터미널 너비가 허용하는 만큼 열을 사용하며, 숫자(1-6)를 지정해 강제할 수 있습니다.",
     'options.desc.gpu_box_columns' => "GPU 박스를 나란히 배치.\n\ngpu 박스를 세로로 쌓는 대신 한 행에\n배치할 개수.\n\n\"Auto\"는 터미널 너비가 허용하는 만큼\n열을 사용합니다 (박스는 최소\n34열 너비).\n\n또는 1 - 6 숫자로 강제합니다.",

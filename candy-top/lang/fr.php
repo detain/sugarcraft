@@ -605,6 +605,7 @@ return [
     'options.desc.proc_tree_persist_state' => "Mémoriser le dépliage manuel de l'arbre.\n\nEnregistrer d'une exécution de candy-top à l'autre\nles choix manuels de dépliage/repliage, selon\nl'ascendance par nom de processus.\n\nLes PID ne sont pas enregistrés car ils changent.\n\nEnregistré dans \$XDG_STATE_HOME/candy-top/\ntree-state.json (sinon ~/.local/state).",
     'state.warn.write_failed' => "Impossible d'enregistrer l'état de l'arbre dans {path} : {reason}",
     'state.warn.pruned' => "État de l'arbre enregistré après abandon de {paths} chemins les moins récemment utilisés pour rester sous {bytes} octets",
+    'state.warn.corrupt' => 'Impossible d\'utiliser le fichier d\'état de l\'arborescence {path} : illisible, trop volumineux ou corrompu.',
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "Nombre de boîtes GPU à placer côte à côte au lieu de les empiler verticalement.\n\"Auto\" utilise autant de colonnes que la largeur du terminal le permet, ou indiquer un nombre (1-6) pour le forcer.",
     'options.desc.gpu_box_columns' => "Boîtes GPU côte à côte.\n\nNombre de boîtes gpu à placer sur une même ligne\nau lieu de les empiler verticalement.\n\n\"Auto\" utilise autant de colonnes que la largeur\ndu terminal le permet (une boîte fait au moins\n34 colonnes de large).\n\nOu un nombre 1 - 6 pour le forcer.",

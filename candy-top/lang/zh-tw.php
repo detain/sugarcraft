@@ -605,6 +605,7 @@ return [
     'options.desc.proc_tree_persist_state' => "記住手動的樹狀展開。\n\n按行程名稱譜系，跨 candy-top 執行\n儲存手動的展開/摺疊選擇。\n\nPID 會變化，因此不儲存。\n\n儲存在 \$XDG_STATE_HOME/candy-top/\ntree-state.json（否則為 ~/.local/state）。",
     'state.warn.write_failed' => '無法將樹狀狀態儲存到 {path}：{reason}',
     'state.warn.pruned' => '為保持在 {bytes} 位元組以內，已丟棄 {paths} 個最久未使用的路徑後儲存了樹狀狀態',
+    'state.warn.corrupt' => '無法使用樹狀狀態檔案 {path}：無法讀取、過大或已損壞。',
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "並排放置多少個 gpu 面板，而不是縱向堆疊。\n\"Auto\" 使用終端機寬度允許的最多列數，也可設定數字（1-6）強制指定。",
     'options.desc.gpu_box_columns' => "GPU 面板並排顯示。\n\n在一行中放置多少個 gpu 面板，\n而不是縱向堆疊。\n\n\"Auto\" 使用終端機寬度允許的最多\n列數（面板寬度至少 34 列）。\n\n或用 1 - 6 的數字強制指定。",

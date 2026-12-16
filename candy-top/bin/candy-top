@@ -333,11 +333,16 @@ $panels = Panels::standard($host, $config, $fake, $platform, $gpuProbe);
 // btop PR #1791c, proc_tree_persist_state: remembered tree collapse choices live in
 // $XDG_STATE_HOME/candy-top/tree-state.json (never config.conf). Loaded even
 // with the option off, so turning it on mid-session restores them and a later
-// save cannot drop them; an unusable file loads empty.
+// save cannot drop them; an unusable file loads empty and warns once here.
 $statePath = TreeStateFile::defaultPath();
 if ($statePath !== null && ($panels['proc'] ?? null) instanceof ProcPanel) {
     $stateFile = TreeStateFile::new($statePath);
-    $panels['proc'] = $panels['proc']->withTreeStore($stateFile, $stateFile->load(time()));
+    $stateResult = $stateFile->load(time());
+    foreach ($stateResult->warnings as $warning) {
+        // The warning names the file the user can fix; see the $report law.
+        $report($warning);
+    }
+    $panels['proc'] = $panels['proc']->withTreeStore($stateFile, $stateResult->state);
 }
 // btop `lowcolor`: the 256-colour cube whenever truecolor is off.
 $config = $config->with('lowcolor', !$config->bool('truecolor'));

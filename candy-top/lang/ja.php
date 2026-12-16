@@ -605,6 +605,7 @@ return [
     'options.desc.proc_tree_persist_state' => "手動のツリー展開を記憶。\n\n手動の展開/折りたたみの選択を、プロセス名の\n系譜を使って candy-top の実行間で保存します。\n\nPID は変わるため保存されません。\n\n\$XDG_STATE_HOME/candy-top/\ntree-state.json (なければ ~/.local/state) に保存。",
     'state.warn.write_failed' => 'ツリーの状態を {path} に保存できませんでした: {reason}',
     'state.warn.pruned' => '{bytes} バイト以内に収めるため、最も長く使われていない {paths} 個のパスを削除してツリーの状態を保存しました',
+    'state.warn.corrupt' => 'ツリー状態ファイル {path} を使用できません: 読み取り不可、大きすぎるか破損しています。',
     // ---- gpu boxes (U4 #1730/#1881/#985/#1839) ----
     'config.desc.gpu_box_columns' => "gpu ボックスを縦に積まず、横に並べる列数。\n\"Auto\" はターミナル幅が許す限りの列数を使います。数値 (1-6) を指定すると強制できます。",
     'options.desc.gpu_box_columns' => "GPU ボックスを横に並べる。\n\ngpu ボックスを縦に積まず、1 行に\n並べる数。\n\n\"Auto\" はターミナル幅が許す限りの\n列数を使います (ボックスの幅は\n最低 34 桁)。\n\nまたは 1 - 6 の数値で強制します。",

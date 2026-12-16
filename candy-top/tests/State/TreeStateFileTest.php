@@ -43,7 +43,9 @@ final class TreeStateFileTest extends TestCase
 
     public function testMissingFileLoadsEmpty(): void
     {
-        $this->assertSame(0, TreeStateFile::new($this->dir . '/none.json')->load(self::NOW)->count());
+        $result = TreeStateFile::new($this->dir . '/none.json')->load(self::NOW);
+        $this->assertSame(0, $result->state->count());
+        $this->assertSame([], $result->warnings, 'there is nothing to warn about when there is no file');
     }
 
     /**
@@ -72,7 +74,7 @@ final class TreeStateFileTest extends TestCase
 
         $this->assertGreaterThan(0, $dropped, 'the oversized least-recently-used head is pruned');
         $this->assertLessThanOrEqual(TreeStateFile::MAX_BYTES, filesize($this->dir . '/big.json'));
-        $back = $file->load(self::NOW);
+        $back = $file->load(self::NOW)->state;
         $this->assertGreaterThan(0, $back->count(), 'the next start still reads it');
         $this->assertSame($state->count() - $dropped, $back->count());
         $this->assertNull($back->lookup($make(0)), 'the oldest choice went first');
@@ -93,7 +95,8 @@ final class TreeStateFileTest extends TestCase
         $this->assertSame(['version' => 1, 'entries' => [['path' => ['systemd', 'chromium'], 'collapsed' => true, 'at' => self::NOW]]], $json);
 
         $loaded = $file->load(self::NOW + 10);
-        $this->assertTrue($loaded->lookup("systemd\x1fchromium"));
+        $this->assertSame([], $loaded->warnings, 'a healthy file loads without warnings');
+        $this->assertTrue($loaded->state->lookup("systemd\x1fchromium"));
     }
 
     /** @return iterable<string, array{string}> */
@@ -111,7 +114,10 @@ final class TreeStateFileTest extends TestCase
     {
         $path = $this->dir . '/tree-state.json';
         file_put_contents($path, $payload);
-        $this->assertSame(0, TreeStateFile::new($path)->load(self::NOW)->count());
+        $result = TreeStateFile::new($path)->load(self::NOW);
+        $this->assertSame(0, $result->state->count());
+        $this->assertCount(1, $result->warnings, 'a corrupt convenience file says so once');
+        $this->assertStringContainsString($path, $result->warnings[0], 'the warning names the path the user can fix');
     }
 
     public function testOversizedFileIsIgnored(): void
@@ -119,7 +125,10 @@ final class TreeStateFileTest extends TestCase
         $path = $this->dir . '/tree-state.json';
         $entry = '{"path":["a"],"collapsed":true,"at":' . self::NOW . '}';
         file_put_contents($path, '{"version":1,"entries":[' . $entry . ']' . str_repeat(' ', TreeStateFile::MAX_BYTES) . '}');
-        $this->assertSame(0, TreeStateFile::new($path)->load(self::NOW)->count());
+        $result = TreeStateFile::new($path)->load(self::NOW);
+        $this->assertSame(0, $result->state->count());
+        $this->assertCount(1, $result->warnings, 'a file past the gate is not silently discarded');
+        $this->assertStringContainsString($path, $result->warnings[0], 'the warning names the path the user can fix');
     }
 
     public function testUnreadableFileLoadsEmpty(): void
@@ -130,14 +139,19 @@ final class TreeStateFileTest extends TestCase
         $path = $this->dir . '/tree-state.json';
         file_put_contents($path, '{"version":1,"entries":[]}');
         chmod($path, 0000);
-        $this->assertSame(0, TreeStateFile::new($path)->load(self::NOW)->count());
+        $result = TreeStateFile::new($path)->load(self::NOW);
+        $this->assertSame(0, $result->state->count());
+        $this->assertCount(1, $result->warnings, 'a file we cannot open says so once');
+        $this->assertStringContainsString($path, $result->warnings[0], 'the warning names the path the user can fix');
     }
 
     public function testDirectoryInPlaceOfTheFileLoadsEmpty(): void
     {
         $path = $this->dir . '/tree-state.json';
         mkdir($path);
-        $this->assertSame(0, TreeStateFile::new($path)->load(self::NOW)->count());
+        $result = TreeStateFile::new($path)->load(self::NOW);
+        $this->assertSame(0, $result->state->count());
+        $this->assertSame([], $result->warnings, 'a directory is indistinguishable from absent at this gate');
     }
 
     public function testWriteFailureThrowsAndKeepsNothingBehind(): void
