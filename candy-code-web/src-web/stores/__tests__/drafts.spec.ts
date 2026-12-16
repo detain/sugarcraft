@@ -135,6 +135,73 @@ describe('forgetting a session (MA-12)', () => {
 })
 
 /**
+ * candy-code-web-004: a foreign whole-map write arriving inside this tab's
+ * debounce window used to REPLACE the memory map wholesale — discarding the
+ * keystroke still in flight, and letting the pending flush re-persist the
+ * foreign stale text over storage. Now the merge is per-key: a dirty key
+ * keeps its in-flight value (and a pending erase keeps its absence), the
+ * rest adopt the foreign map, and the flush lands the merged result.
+ */
+describe('cross-tab merge preserves a locally-dirty key (candy-code-web-004)', () => {
+  it('an in-flight keystroke survives a foreign stale write and lands in storage', () => {
+    // Both tabs flush s1 + s2 first, so this tab's map is on disk.
+    layout.setDraft('s1', 'shared')
+    layout.setDraft('s2', 'shared')
+    vi.advanceTimersByTime(300)
+
+    // This tab types into s1 — inside the 300 ms window nothing is on disk.
+    layout.setDraft('s1', 'typed here')
+
+    // Tab B flushes a map built BEFORE this keystroke: it carries the stale
+    // s1 plus its own new key.
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: storageKey('drafts'),
+        newValue: JSON.stringify({ s1: 'stale from B', s2: 'shared', sB: 'B only' }),
+      }),
+    )
+
+    // Memory: the dirty key kept its in-flight value, the rest adopted B's.
+    expect(layout.draft('s1')).toBe('typed here')
+    expect(layout.draft('sB')).toBe('B only')
+
+    // Disk after the trailing edge: the merged result, not the stale map.
+    vi.advanceTimersByTime(300)
+    expect(storedDrafts()).toEqual({ s1: 'typed here', s2: 'shared', sB: 'B only' })
+  })
+
+  it('a pending erase stays erased through a foreign write that still holds the key', () => {
+    layout.setDraft('s1', 'doomed')
+    vi.advanceTimersByTime(300)
+
+    layout.setDraft('s1', '')
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: storageKey('drafts'),
+        newValue: JSON.stringify({ s1: 'doomed', sB: 'B only' }),
+      }),
+    )
+    expect(layout.draft('s1')).toBe('')
+
+    vi.advanceTimersByTime(300)
+    expect(storedDrafts()).toEqual({ sB: 'B only' })
+  })
+
+  it('a clean key adopts the foreign value (merge, not preservation, of everything else)', () => {
+    layout.setDraft('s1', 'flushed')
+    vi.advanceTimersByTime(300)
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: storageKey('drafts'),
+        newValue: JSON.stringify({ s1: 'B rewrote it' }),
+      }),
+    )
+    expect(layout.draft('s1')).toBe('B rewrote it')
+  })
+})
+
+/**
  * CW-DBA-5 (reviews-1103): the map is bounded to DRAFT_LIMIT entries by
  * dropping insertion-first keys — but a TOUCH (re-setting a draft that
  * already has a slot) kept the original slot, so the draft you keep

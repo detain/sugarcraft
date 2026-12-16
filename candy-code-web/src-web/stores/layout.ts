@@ -132,6 +132,14 @@ export const useLayoutStore = defineStore('layout', () => {
   const pendingErases = new Set<string>()
 
   /**
+   * Keys with a persist pending: `setDraft` adds when it schedules,
+   * `persistDrafts` clears on flush. The cross-tab storage watcher consults
+   * this set so a foreign whole-map write merges around this tab's in-flight
+   * edits instead of clobbering them (candy-code-web-004).
+   */
+  const dirtyKeys = new Set<string>()
+
+  /**
    * Write the draft map: read-modify-write over the FRESHEST stored copy, so
    * a second tab editing another session's draft is carried forward instead
    * of clobbered by this tab's snapshot (MA-14: the whole-map rewrite used
@@ -156,6 +164,9 @@ export const useLayoutStore = defineStore('layout', () => {
     }
     for (const id of pendingErases) delete merged[id]
     pendingErases.clear()
+    // Everything this tab owed storage is in it: nothing is in-flight for
+    // the cross-tab merge to protect until the next keystroke re-dirties.
+    dirtyKeys.clear()
     // Bound the map: the oldest drafts go first (also against the merged
     // view — a tab that learned other tabs' keys must not persist past them).
     const keys = Object.keys(merged)
@@ -183,6 +194,9 @@ export const useLayoutStore = defineStore('layout', () => {
     const keys = Object.keys(next)
     for (const key of keys.slice(0, Math.max(0, keys.length - DRAFT_LIMIT))) delete next[key]
     drafts.value = next
+    // Mark the key in-flight until the trailing edge flushes it: the
+    // cross-tab watcher merges foreign writes around exactly this set.
+    dirtyKeys.add(sessionId)
     // Persist on a trailing edge, not per keystroke; blur/pagehide flush.
     if (persistTimer !== null) clearTimeout(persistTimer)
     persistTimer = setTimeout(persistDrafts, DRAFT_PERSIST_DEBOUNCE_MS)
@@ -219,6 +233,7 @@ export const useLayoutStore = defineStore('layout', () => {
       persistTimer = null
     }
     pendingErases.clear()
+    dirtyKeys.clear()
     drafts.value = {}
   })
 
@@ -236,8 +251,12 @@ export const useLayoutStore = defineStore('layout', () => {
     focused.value = null
   })
 
-  // A draft written in ANOTHER tab replaces this tab's copy of the whole map
-  // (both tabs now RMW, so the arriving map carries this tab's latest keys);
+  // A draft written in ANOTHER tab merges into this tab's map: a key this
+  // tab still owes a flush keeps its in-flight value (the foreign map was
+  // built before this tab's keystroke, so adopting it wholesale would
+  // discard that edit AND let the pending flush re-persist the stale text —
+  // candy-code-web-004), the rest adopt the foreign map (both tabs now RMW,
+  // so the arriving map carries this tab's last-flushed keys);
   // a removal — sign-out elsewhere — empties it, so the next keystroke here
   // cannot resurrect it from memory (same law promptHistory already obeys).
   // MAJOR-1: the event key is matched PER EVENT, never against a snapshot of
@@ -261,13 +280,21 @@ export const useLayoutStore = defineStore('layout', () => {
           persistTimer = null
         }
         pendingErases.clear()
+        dirtyKeys.clear()
         drafts.value = {}
         return
       }
       try {
         const parsed = JSON.parse(event.newValue) as unknown
         if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          drafts.value = parsed as Record<string, string>
+          const foreign = parsed as Record<string, string>
+          const next: Record<string, string> = { ...foreign }
+          for (const key of dirtyKeys) {
+            const inFlight = drafts.value[key]
+            if (inFlight !== undefined) next[key] = inFlight
+            else delete next[key] // this tab's pending erase outranks the stale copy
+          }
+          drafts.value = next
         }
       } catch {
         // unparseable neighbour write: keep this tab's memory, next flush wins
