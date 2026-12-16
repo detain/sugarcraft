@@ -78,6 +78,18 @@
 <tr><td><code>withAdjacentBonus(int $adjacentBonus): self</code></td><td></td></tr>
 </tbody>
 </table>
+<h3>SugarCraft\Fuzzy\Concerns</h3>
+<h4 id="api-sugarcraft-fuzzy-concerns-derivesbatching"><code>DerivesBatching</code> <small>trait</small></h4>
+<p>Derives score(), matchAll() and matchAllGenerator() from one match().</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>abstract match(string $query, string $candidate): ?MatchResult</code></td><td>The one door a consuming ranker must implement: score a single pair.</td></tr>
+<tr><td><code>score(string $query, string $candidate): int</code></td><td>Score through the uniform door: exactly <code>match()?-&gt;score ?? 0</code>.</td></tr>
+<tr><td><code>matchAll(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): array</code></td><td>Match-every-then-sort derivation of the batch door.</td></tr>
+<tr><td><code>matchAllGenerator(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): \Generator</code></td><td>Yield-from-matchAll derivation of the streaming door.</td></tr>
+</tbody>
+</table>
 <h3>SugarCraft\Fuzzy\Matcher</h3>
 <h4 id="api-sugarcraft-fuzzy-matcher-charfold"><code>CharFold</code> <small>final class</small></h4>
 <p>Per-codepoint lowercase folding that stays 1:1 with the original string.</p>

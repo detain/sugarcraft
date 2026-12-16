@@ -32,6 +32,13 @@ namespace SugarCraft\Fuzzy;
  * Smith-Waterman caps. Choose deliberately; see the README's two algorithm
  * sections.
  *
+ * IMPLEMENTING THIS INTERFACE: a custom ranker implements {@see self::match()}
+ * and consumes {@see \SugarCraft\Fuzzy\Concerns\DerivesBatching} to get
+ * score(), matchAll() and matchAllGenerator() derived from it; hand-rolling
+ * all four doors re-implements prose recipes and invites the drift the
+ * rank()→matchAll and score() BC-breaks proved costly (finding
+ * sugar-fuzzy-012).
+ *
  * @see https://github.com/sahilm/fuzzy
  * @see https://github.com/charmbracelet/bubbletea
  */
@@ -59,7 +66,9 @@ interface FuzzyMatcher
      * `match($query, $candidate)?->score ?? 0` for the same matcher — use it
      * for ranking/filtering when highlight indices are not required. An empty
      * query or candidate scores 0, consistent with the empty-query rule on
-     * {@see self::match()}.
+     * {@see self::match()}. Custom implementers:
+     * {@see \SugarCraft\Fuzzy\Concerns\DerivesBatching} derives this door
+     * from match() alone (finding sugar-fuzzy-012).
      *
      * @api Adding this method is a BC break for OUT-OF-TREE implementers of
      *      this interface (finding sugar-fuzzy-033, route (a): score was a
@@ -85,7 +94,9 @@ interface FuzzyMatcher
      * ARRAY INPUTS CARRY KEYS: when $candidates is an array, each result's
      * {@see MatchResult::$candidateKey} is the key that candidate had in the
      * input (finding sugar-fuzzy-021); non-array iterables yield null there,
-     * as do the single-pair `match()`/`score()` routes.
+     * as do the single-pair `match()`/`score()` routes. Custom implementers:
+     * {@see \SugarCraft\Fuzzy\Concerns\DerivesBatching} derives this door
+     * from match() alone (finding sugar-fuzzy-012).
      *
      * @param string    $query      The search query
      * @param iterable<string> $candidates candidate strings to score
@@ -105,7 +116,9 @@ interface FuzzyMatcher
      * and for API symmetry with {@see self::matchAll()}, not for
      * per-candidate laziness; callers wanting true unranked streaming should
      * iterate their own list and call {@see self::match()} directly. Output
-     * is identical to {@see self::matchAll()}.
+     * is identical to {@see self::matchAll()}. Custom implementers:
+     * {@see \SugarCraft\Fuzzy\Concerns\DerivesBatching} implements exactly
+     * this yield-from-matchAll barrier shape.
      *
      * @param string    $query      The search query
      * @param iterable<string> $candidates candidate strings to score
