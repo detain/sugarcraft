@@ -974,7 +974,21 @@ final class CheckDocsAssets
             }
             foreach (array_unique(array_map('serialize', $claims)) as $key) {
                 [$name, $method] = unserialize($key);
-                if (self::isIllustrativeName($name, $declared, $external, $imports)) {
+                // FX-DOCSASSET (docs-STEP-06 rider, 2026-12-16): parity with
+                // the *Test/*Tests arm of isNonClassName(), which the bare-span
+                // leg below consults — test classes live under <slug>/tests/,
+                // which classIndex() never reads, so a fork checklist saying
+                // "bump the 16 in LocaleParityTest::testSixteenLocalesShip()"
+                // names its own suite, not the src API. ONLY the test-suffix
+                // arm is mirrored here, not the whole predicate: a Name::method(
+                // mention reads unambiguously as a class claim, so exempting
+                // the ALL_CAPS and declared-symbol-name arms would let real
+                // undeclared claims slip past this leg unchecked (census
+                // measures the difference: the full predicate silently drops
+                // 565 claims, the suffix arm drops exactly the one it names).
+                $bare = ltrim($name, '\\');
+                if (self::isIllustrativeName($name, $declared, $external, $imports)
+                    || str_ends_with($bare, 'Test') || str_ends_with($bare, 'Tests')) {
                     continue;
                 }
                 $census['claims']++;
