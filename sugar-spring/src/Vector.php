@@ -63,6 +63,16 @@ final class Vector implements \JsonSerializable
         return new self($x, $y, $z);
     }
 
+    /**
+     * Component-wise addition. Overflow past PHP_FLOAT_MAX makes a component
+     * INF, and the constructor door then refuses the RESULT with
+     * `InvalidArgumentException` — an arithmetic call on two valid vectors can
+     * throw. That is policy, not oversight: the scalar readers
+     * {@see length()}/{@see lengthSquared()} answer the same magnitude with
+     * INF because a length may honestly be unrepresentable, while a Vector
+     * must stay finite to keep its own invariants (json round-trip,
+     * normalize's guard band).
+     */
     public function add(self $other): self
     {
         return new self(
@@ -72,6 +82,12 @@ final class Vector implements \JsonSerializable
         );
     }
 
+    /**
+     * Component-wise subtraction. Same overflow policy as {@see add()}: a
+     * difference that overflows to INF is refused by the constructor with
+     * `InvalidArgumentException`, where {@see Point::delta()}'s caller-facing
+     * scalar readers would have returned INF.
+     */
     public function sub(self $other): self
     {
         return new self(
@@ -81,7 +97,13 @@ final class Vector implements \JsonSerializable
         );
     }
 
-    /** Scale all three components by `$s`. */
+    /**
+     * Scale all three components by `$s`. Overflow — a finite component times
+     * a finite `$s` passing PHP_FLOAT_MAX — is refused by the constructor with
+     * `InvalidArgumentException`, per the {@see add()} policy; a non-finite
+     * `$s` is refused the same way (it is an operation argument, but it
+     * reaches the data-plane door through the products).
+     */
     public function scale(float $s): self
     {
         return new self($this->x * $s, $this->y * $s, $this->z * $s);
@@ -102,7 +124,15 @@ final class Vector implements \JsonSerializable
         return $this->x * $other->x + $this->y * $other->y + $this->z * $other->z;
     }
 
-    /** Cross product. Returns a new perpendicular {@see Vector}. */
+    /**
+     * Cross product. Returns a new perpendicular {@see Vector}. Overflow
+     * policy as in {@see add()}: a component product that passes
+     * PHP_FLOAT_MAX becomes INF and the constructor refuses the result with
+     * `InvalidArgumentException`, while {@see dot()} — the scalar sibling of
+     * this same pair of inputs — would simply return INF. Perpendicularity
+     * survives the refusal only as a fact about the arithmetic; the type
+     * never carries an INF component.
+     */
     public function cross(self $other): self
     {
         return new self(
@@ -153,6 +183,13 @@ final class Vector implements \JsonSerializable
 
     /**
      * Linear interpolation between this vector and $other.
+     *
+     * Overflow policy as in {@see add()}: extreme endpoints (or a large
+     * out-of-band `$t`) can push a component past PHP_FLOAT_MAX to INF, and
+     * the constructor refuses the result with `InvalidArgumentException`; a
+     * non-finite `$t` is refused the same way through its products. The
+     * scalar readers on the same magnitudes answer INF instead — the
+     * throw-vs-INF split is the documented class policy, not drift.
      *
      * @param self $other  The target vector
      * @param float $t     Interpolation factor (0.0 = this, 1.0 = $other)

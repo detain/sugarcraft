@@ -532,12 +532,12 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <tr><td><code>__construct(public readonly float $x, public readonly float $y, public readonly float $z = 0.0)</code></td><td></td></tr>
 <tr><td><code>static zero(): self</code></td><td></td></tr>
 <tr><td><code>static new(float $x, float $y, float $z = 0.0): self</code></td><td>Factory alias of the constructor — the house <code>::new()</code> entry shape (finding 052); the same door as <code>new Vector(...)</code>.</td></tr>
-<tr><td><code>add(self $other): self</code></td><td></td></tr>
-<tr><td><code>sub(self $other): self</code></td><td></td></tr>
-<tr><td><code>scale(float $s): self</code></td><td>Scale all three components by <code>$s</code>.</td></tr>
+<tr><td><code>add(self $other): self</code></td><td>Component-wise addition. Overflow past PHP_FLOAT_MAX makes a component INF, and the constructor door then refuses the RESULT with <code>InvalidArgumentException</code> — an arithmetic call on two valid vectors can throw. That is policy, not oversight: the scalar readers length()/lengthSquared() answer the same magnitude with INF because a length may honestly be unrepresentable, while a Vector must stay finite to keep its own invariants (json round-trip, normalize&#039;s guard band).</td></tr>
+<tr><td><code>sub(self $other): self</code></td><td>Component-wise subtraction. Same overflow policy as add(): a difference that overflows to INF is refused by the constructor with <code>InvalidArgumentException</code>, where Point::delta()&#039;s caller-facing scalar readers would have returned INF.</td></tr>
+<tr><td><code>scale(float $s): self</code></td><td>Scale all three components by <code>$s</code>. Overflow — a finite component times a finite <code>$s</code> passing PHP_FLOAT_MAX — is refused by the constructor with <code>InvalidArgumentException</code>, per the add() policy; a non-finite <code>$s</code> is refused the same way (it is an operation argument, but it reaches the data-plane door through the products).</td></tr>
 <tr><td><code>length(): float</code></td><td>Euclidean length in 3D. Returns INF when the squared components sum past PHP_FLOAT_MAX (finite components ~1e154 and up).</td></tr>
 <tr><td><code>dot(self $other): float</code></td><td>Dot product.</td></tr>
-<tr><td><code>cross(self $other): self</code></td><td>Cross product. Returns a new perpendicular Vector.</td></tr>
+<tr><td><code>cross(self $other): self</code></td><td>Cross product. Returns a new perpendicular Vector. Overflow policy as in add(): a component product that passes PHP_FLOAT_MAX becomes INF and the constructor refuses the result with <code>InvalidArgumentException</code>, while dot() — the scalar sibling of this same pair of inputs — would simply return INF. Perpendicularity survives the refusal only as a fact about the arithmetic; the type never carries an INF component.</td></tr>
 <tr><td><code>lengthSquared(): float</code></td><td>Squared Euclidean length — avoids sqrt() for comparisons. Returns INF on overflow exactly like length() (components ~1e154 and up).</td></tr>
 <tr><td><code>normalize(): self</code></td><td>Normalized (unit) vector.</td></tr>
 <tr><td><code>lerp(self $other, float $t): self</code></td><td>Linear interpolation between this vector and $other.</td></tr>
