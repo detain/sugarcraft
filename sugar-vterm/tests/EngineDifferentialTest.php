@@ -77,6 +77,11 @@ final class EngineDifferentialTest extends TestCase
             // vterm-14: the per-cell combining ceiling is the SAME bound in
             // both engines — past 32 marks the flood must degrade to
             // identical capped state, not a divergence.
+            // VS16 widens an Extended_Pictographic base to a pair in BOTH
+            // engines (sugar-core Width scores the cluster 2); VS15 and a
+            // keycap stay one cell; at the margin the pair wraps.
+            'vs16 widens pictograph' => ["\u{26A0}\u{FE0F}x\u{26A0}\u{FE0E}y1\u{FE0F}\u{20E3}z"],
+            'vs16 at right margin wraps' => [str_repeat('x', 19) . "\u{2764}\u{FE0F}done"],
             'combining flood capped' => ["e" . str_repeat("\xcc\x81", 40) . "x"],
             'backspace then write' => ["ab\x1b[Dc"],
             'origin clamp' => ["\x1b[99;99Hcorner"],

@@ -942,6 +942,15 @@ Combining marks that arrive at column 0 or immediately after a wide-char
 continuation cell are silently dropped — nothing in the preceding column
 to attach to.
 
+**Presentation selectors.** U+FE0F (VS16) after an Extended_Pictographic base
+such as ⚠ ✔ ❤ asks for the color glyph, which sugar-core `Width::string`
+scores 2 cells (as upstream x/ansi and kitty/WezTerm/Ghostty do). Both engines
+widen the already-printed cell when the selector arrives: the base gains a
+continuation tail and the cursor moves one further column. On the last column
+the pair wraps to the next line like any wide glyph (with DECAWM off it stays
+in its single cell). U+FE0E (VS15) and keycaps (`1` U+FE0F U+20E3) stay one
+cell.
+
 ## Synchronized output (DEC 2026)
 
 DEC 2026 (`CSI ?2026 h` / `CSI ?2026 l`) enables **synchronized output

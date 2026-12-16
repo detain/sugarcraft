@@ -2260,11 +2260,80 @@ final class ScreenHandler implements SubparamsAwareHandler
 
         $updated = $prev->withCombining($combining);
 
+        if (
+            $combining === "\u{FE0F}"
+            && $updated->combiningCount > $prev->combiningCount
+            && $this->presentationWidens($r, $c, $updated->grapheme . $updated->combining, $prev->rendition)
+        ) {
+            $this->widenToEmojiPresentation($r, $c, $updated);
+            return;
+        }
+
         if ($this->mode->syncUpdate) {
             $this->queueMutation($r, $c, $updated);
             return;
         }
         $this->buffer->put($r, $c, $updated);
+    }
+
+    /**
+     * True when U+FE0F just turned the 1-cell glyph at ($row, $col) into a
+     * 2-cell cluster that this grid can re-lay out as a wide pair.
+     *
+     * The width verdict is sugar-core's Width::string() on the whole cluster
+     * (Extended_Pictographic base + VS16 = 2; VS15 or any other base stays
+     * 1, so a keycap `1` U+FE0F U+20E3 is untouched), which keeps the grid in
+     * step with every pane that measured the same text before writing it.
+     * A host already followed by its own continuation is wide already, and a
+     * DECDWL line keeps its glyph-plus-pad geometry, so neither re-lays out.
+     */
+    private function presentationWidens(int $row, int $col, string $cluster, Rendition $rendition): bool
+    {
+        if ($rendition === Rendition::DoubleWidth || $this->buffer->cols < 2) {
+            return false;
+        }
+        if ($col + 1 < $this->buffer->cols && $this->buffer->cell($row, $col + 1)->continuation) {
+            return false;
+        }
+        return Width::string($cluster) === 2;
+    }
+
+    /**
+     * Re-lay out the glyph at ($row, $col) as a wide pair once VS16 arrived.
+     *
+     * Mirrors charmbracelet/x/vt, which writes a whole grapheme cluster at
+     * the width x/ansi scores for it: the base was printed 1 cell wide
+     * before its selector arrived (the rune stream has no look-ahead), so the
+     * pair is claimed now, exactly as kitty, WezTerm and Ghostty widen the
+     * cell on VS16. With room on the row the glyph takes the column the
+     * cursor sits on as its tail. Parked on the last column (phantom cell
+     * armed) it cannot widen in place, so it wraps the way any wide glyph
+     * that misses the margin does: the old cell is blanked and the pair lands
+     * at column 0 of the next line. With DECAWM off there is nowhere to go,
+     * so the glyph keeps its single cell, the mark attached.
+     */
+    private function widenToEmojiPresentation(int $row, int $col, Cell $glyph): void
+    {
+        if ($col + 1 >= $this->buffer->cols) {
+            if (!$this->mode->autoWrap) {
+                $this->putCell($row, $col, $glyph);
+                return;
+            }
+            $this->putCell($row, $col, $this->eraseHandler->blankCell($this->sgr));
+            $this->cursor = $this->lineFeedNext();
+            $row = $this->cursor->row;
+            $col = 0;
+            // The target line's DEC rendition stamp wins, as for any print.
+            $glyph = $glyph->withRendition($this->buffer->cell($row, $col)->rendition);
+        }
+
+        $this->eraseWidePartners($row, $col, $col + 1);
+        $this->putCell($row, $col, $glyph);
+        $this->putCell($row, $col + 1, Cell::continuation($glyph));
+
+        $nextCol = $col + 2;
+        $this->cursor = $this->cursor->withCol(min($this->buffer->cols - 1, $nextCol));
+        $this->wrapPending = $nextCol >= $this->buffer->cols;
     }
 
     /**

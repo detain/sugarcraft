@@ -232,6 +232,10 @@ final class CsiHandlerImpl implements CsiHandler
                     // carried explicitly: the host's held marks plus this one.
                     combiningCount: $prev->combiningCount + 1,
                 );
+                if ($grapheme === "\u{FE0F}" && $this->presentationWidens($row, $host, $updated)) {
+                    $this->widenToEmojiPresentation($row, $host, $updated);
+                    return;
+                }
                 $this->grid->put($row, $host, $updated);
             }
             return;
@@ -325,6 +329,56 @@ final class CsiHandlerImpl implements CsiHandler
         // advancing a full line; the advance happens on the next graphic
         // print (xterm `cursor_off` semantics).
         $nextCol = $col + $width + $extra;
+        $this->cursor = $this->cursor->at($row, min($this->grid->cols - 1, $nextCol));
+        $this->wrapPending = $nextCol >= $this->grid->cols;
+    }
+
+    /**
+     * True when U+FE0F just turned the 1-cell glyph at ($row, $col) into a
+     * 2-cell cluster — the renderer twin of
+     * {@see \SugarCraft\Vterm\Handler\ScreenHandler::presentationWidens()}.
+     * The renderer keeps marks inside `char`, so the cell's char IS the
+     * cluster sugar-core's Width::string() scores.
+     */
+    private function presentationWidens(int $row, int $col, Cell $glyph): bool
+    {
+        if ($glyph->rendition === Rendition::DoubleWidth || $this->grid->cols < 2) {
+            return false;
+        }
+        if ($col + 1 < $this->grid->cols && $this->grid->cell($row, $col + 1)->continuation) {
+            return false;
+        }
+        return Width::string($glyph->char) === 2;
+    }
+
+    /**
+     * Re-lay out the glyph at ($row, $col) as a wide pair once VS16 arrived —
+     * the renderer twin of
+     * {@see \SugarCraft\Vterm\Handler\ScreenHandler::widenToEmojiPresentation()}
+     * (Mirrors charmbracelet/x/vt's whole-cluster width). In place when the
+     * row has room; from the last column it wraps like any wide glyph that
+     * misses the margin (old cell blanked, pair at column 0 of the next
+     * line); with DECAWM off the glyph keeps its single cell.
+     */
+    private function widenToEmojiPresentation(int $row, int $col, Cell $glyph): void
+    {
+        if ($col + 1 >= $this->grid->cols) {
+            if (!$this->autoWrap) {
+                $this->grid->put($row, $col, $glyph);
+                return;
+            }
+            $this->grid->put($row, $col, Cell::empty());
+            $this->lineFeedWrap();
+            $row = $this->cursor->row;
+            $col = 0;
+            $glyph = $glyph->withRendition($this->grid->cell($row, $col)->rendition);
+        }
+
+        $this->eraseWidePartners($row, $col, $col + 1);
+        $this->grid->put($row, $col, $glyph);
+        $this->grid->put($row, $col + 1, Cell::continuation($glyph));
+
+        $nextCol = $col + 2;
         $this->cursor = $this->cursor->at($row, min($this->grid->cols - 1, $nextCol));
         $this->wrapPending = $nextCol >= $this->grid->cols;
     }
