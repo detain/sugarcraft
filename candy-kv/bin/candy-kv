@@ -530,6 +530,24 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         if ($opts['format'] === null) {
             usage($bin, 'cli.usage_export');
         }
+        // candy-kv-001: the dash doctrine (README, STDIN) makes a bare '-'
+        // outside import a LITERAL database name, and Store::dbPath()'s
+        // grammar admits '-' — so the once-documented pre-encrypt backup
+        // `export json -` matched no rows and wrote '{}' at exit 0 right
+        // before an irreversible `encrypt --yes`. Refuse the sentinel
+        // spelling at the door; inventing a STDOUT sentinel would change
+        // what the whole grammar says a dash means.
+        if ($opts['db'] === '-') {
+            fwrite(STDERR, "candy-kv: '-' is a database name here, not a STDOUT sentinel — the STDIN dash belongs to import. Omit it to export the default database.\n");
+            exit(2);
+        }
+        // candy-kv-002: an explicit database that is not there joins the
+        // miss class exactly like the five sibling arms (get :283, list
+        // :328, delete :355/:366, delete-db :506) — a typo'd name must not
+        // launder into an empty '{}' at exit 0.
+        if ($opts['db'] !== null && !\in_array($opts['db'], $store->listDatabases(), true) && !$store->isReservedDatabase($opts['db'])) {
+            reportDatabaseMiss($store, $opts['db']);
+        }
         $exitCode = (new ExportCommand($store))->run(
             $opts['format'],
             $opts['db'],

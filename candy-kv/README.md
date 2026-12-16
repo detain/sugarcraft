@@ -299,9 +299,12 @@ candy-kv import json - < backup.json
 The `-` STDIN sentinel is meaningful only as `import`'s path argument. Option
 parsing exempts a bare `-` from the dash prefix for **every** subcommand
 (`ArgParser::isOptionLike()`), so elsewhere it is literal data, never a STDIN
-switch and never an error: `set k -` stores a one-character dash value,
+switch: `set k -` stores a one-character dash value,
 `get -` looks up a key literally named `-`, and `list -` is a pattern matching
-the single character `-`.
+the single character `-`. The one exception is `export`, where the third
+position is a database name: a literal `-` there can only ever match no
+database, so the export door refuses the spelling as a usage error (exit 2)
+instead of writing an empty document at exit 0.
 
 There is no prompt and no tty check behind the STDIN fallback (`SizeCap::readStream(STDIN, ...)`
 in `bin/candy-kv`): running `candy-kv set k`
@@ -590,8 +593,11 @@ mode `off` — reading it fails loud (no secret configured) rather than echo
 back envelope bytes as content. Do not hand-author values in that shape.
 
 **Losing the key loses the values.** There is no recovery path, no backdoor
-reset. Export a plaintext backup (`candy-kv export json -`) before the first
-`--yes` if the data matters that much. Sealed rows on a box without the same
+reset. Export a plaintext backup (`candy-kv export json > backup.json`, or
+`candy-kv export json mydb > mydb.json` for one named database) before the
+first `--yes` if the data matters that much. `export json -` is refused:
+outside `import`, a bare `-` is a literal database name, never a STDOUT
+sentinel. Sealed rows on a box without the same
 secret are honest read errors, not corrupt files.
 
 ## Data directory

@@ -819,6 +819,44 @@ final class CliContractTest extends TestCase
         $this->assertStringContainsString('Unknown export format', $export['stderr']);
     }
 
+    public function testExportRefusesTheDashDatabaseNameAsUsageError(): void
+    {
+        // candy-kv-001 (STEP-01): the README once sold `export json -` as
+        // the pre-encrypt backup. Per the dash doctrine a bare '-' outside
+        // import is a LITERAL database name (Store::dbPath()'s grammar
+        // admits it), so the documented command matched no rows and wrote
+        // '{}' at exit 0 right before an irreversible `encrypt --yes`.
+        // The door now refuses the sentinel spelling (exit 2, usage class)
+        // instead of inventing a STDOUT sentinel the grammar never had.
+        $this->runKv(['set', 'alpha', 'one']);
+
+        $run = $this->runKv(['export', 'json', '-']);
+        $this->assertSame(2, $run['exit'], $run['stdout'] . $run['stderr']);
+        $this->assertStringContainsString('database name here, not a STDOUT sentinel', $run['stderr']);
+        $this->assertSame('', $run['stdout'], 'a refused export must not write the empty document');
+    }
+
+    public function testExportOfAMissingDatabaseJoinsTheMissClass(): void
+    {
+        // candy-kv-002 (STEP-01): the export arm routes an explicit
+        // database that is not there through reportDatabaseMiss() exactly
+        // like its five siblings (get/list/delete/delete-db/prune) — a
+        // typo'd name answers with the localized miss at exit 1, never a
+        // silent '{}' at exit 0 that a `> backup.json` redirect would
+        // happily truncate into a fake backup.
+        $this->runKv(['set', 'token@passwords', 'sekret']);
+
+        $run = $this->runKv(['export', 'json', 'passwrods']);
+        $this->assertSame(1, $run['exit'], $run['stdout'] . $run['stderr']);
+        $this->assertStringContainsString('Database not found: passwrods', $run['stderr']);
+        $this->assertStringContainsString("Did you mean database 'passwords'", $run['stderr']);
+        $this->assertSame('', $run['stdout'], 'the miss must not emit an empty document');
+
+        $good = $this->runKv(['export', 'json', 'passwords']);
+        $this->assertSame(0, $good['exit'], $good['stdout'] . $good['stderr']);
+        $this->assertStringContainsString('token@passwords', $good['stdout'], 'an existing database still exports qualified');
+    }
+
     public function testGetMissNamesTheKeyWhenNoSuggestionFits(): void
     {
         $run = $this->runKv(['get', 'zzz-no-such-thing-xyz']);
