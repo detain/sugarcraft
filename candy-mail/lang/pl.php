@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => 'Skomponowana wiadomość ma {bytes} bajtów; relay zgłosił limit SIZE {limit} bajtów — odmówiono przed DATA',
     'attachment.wrapper_refused' => 'Odmowa odczytu {path}: protokoły strumieni (phar://, data://, ...) nie są źródłami załączników - archiwum phar jest deserializowane z metadanych w chwili dotknięcia. Podaj natywną ścieżkę pliku, opcjonalnie z prefiksem file://.',
     'resend.invalid_api_key' => 'Klucz API Resend ma postać niekompatybilną z nagłówkiem Authorization: musi to być drukowalny ASCII bez spacji i znaków sterujących.',
+    'resend.invalid_api_url' => 'Adres URL API Resend {url} jest nieprawidłowy: ten interfejs akceptuje wyłącznie adresy https.',
     'email.header_too_long' => 'Nagłówek {field} zawiera token bez spacji dłuższy niż linia 998 oktetów; ten klient łamie tylko w spacjach, więc odmowa przed wysyłką zamiast uszkodzonej linii.',
     'attachment.filename_too_long' => 'Nazwa pliku załącznika przekracza limit {limit} oktetów (parametr Content-Disposition nie daje się podzielić, a systemy plików ograniczają nazwy do 255 bajtów).',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'Klucz API Mailgun ma kształt, który nie zmieści się w nagłówku Authorization: musi składać się z drukowalnych znaków ASCII bez spacji i znaków sterujących.',
     'mailgun.invalid_domain' => 'Domena Mailgun {domain} nie jest prawidłową nazwą hosta (tylko litery, cyfry, kropki i myślniki)',
     'mailgun.invalid_region' => 'Nieznany region Mailgun {region} (dozwolone: us, eu)',
+    'mailgun.invalid_base_url' => 'Adres URL punktu końcowego Mailgun {url} jest nieprawidłowy: ten interfejs akceptuje wyłącznie adresy https.',
     'mailgun.network_error' => 'Błąd sieci Mailgun: {error}',
     'mailgun.api_error' => 'Błąd API Mailgun ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun wymaga klucza API: ustaw CANDY_MAIL_MAILGUN_API_KEY',

@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => 'Olusturulan mesaj {bytes} bayt; aktarici {limit} baytluk SIZE tavani ilan etti — DATA oncesinde reddedildi',
     'attachment.wrapper_refused' => '{path} okunamadı: akış sarmalayıcı protokolleri (phar://, data://, ...) ek kaynağı değildir - bir phar arşivi dokunulduğu anda üstverisi geri ayrıştırılır. Yerel bir dosya yolu verin, isteğe bağlı olarak file:// önekiyle.',
     'resend.invalid_api_key' => 'Resend API anahtarının Authorization başlığına taşınamayacak bir biçimi var: yazılabilir ASCII olmalı, boşluk veya kontrol karakteri içermemeli.',
+    'resend.invalid_api_url' => 'Resend API URL\'si {url} geçersiz: bu nokta yalnızca https URL\'lerini kabul eder.',
     'email.header_too_long' => '{field} başlığı, tek 998-oktetlik satırın taşıyamayacağı kadar uzun, boşluksuz bir simge içeriyor; bu istemci yalnızca boşluklarda katlar, bozuk satır çıkarmaktansa önceden reddedilir.',
     'attachment.filename_too_long' => 'Ek dosya adı {limit} oktet tavanını aşıyor (bir Content-Disposition parametresi bölünemez ve dosya sistemleri adları 255 baytla sınırlar).',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'Mailgun API anahtarının biçimi bir Authorization başlığına sığmıyor: boşluk veya denetim karakteri içermeyen yazdırılabilir ASCII olmalıdır.',
     'mailgun.invalid_domain' => 'Mailgun alan adı {domain} geçerli bir ana makine adı değil (yalnızca harf, rakam, nokta ve tire)',
     'mailgun.invalid_region' => 'Bilinmeyen Mailgun bölgesi {region} (izin verilenler: us, eu)',
+    'mailgun.invalid_base_url' => 'Mailgun uç noktası URL\'si {url} geçersiz: bu nokta yalnızca https URL\'lerini kabul eder.',
     'mailgun.network_error' => 'Mailgun ağ hatası: {error}',
     'mailgun.api_error' => 'Mailgun API hatası ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun bir API anahtarı gerektirir: CANDY_MAIL_MAILGUN_API_KEY ayarlayın',

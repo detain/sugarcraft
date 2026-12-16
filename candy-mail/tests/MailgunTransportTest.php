@@ -45,8 +45,8 @@ final class MailgunTransportTest extends TestCase
             'region is case-insensitive'
         );
 
-        $seam = new MailgunTransport('key-1', 'mg.example.com', baseUrl: 'http://127.0.0.1:9/');
-        $this->assertSame('http://127.0.0.1:9/v3/mg.example.com/messages', $seam->endpoint());
+        $seam = new MailgunTransport('key-1', 'mg.example.com', baseUrl: 'https://127.0.0.1:9/');
+        $this->assertSame('https://127.0.0.1:9/v3/mg.example.com/messages', $seam->endpoint());
     }
 
     public function testConstructorRefusesHostileDomainRegionAndKey(): void
@@ -98,7 +98,7 @@ final class MailgunTransportTest extends TestCase
 
     public function testSendRefusalsHappenBeforeAnyHttpWork(): void
     {
-        $dead = 'http://127.0.0.1:1';
+        $dead = 'https://127.0.0.1:1';
         foreach ([
             [new MailgunTransport('', 'mg.example.com', baseUrl: $dead), $this->email(), \InvalidArgumentException::class],
             [new MailgunTransport('key-1', '', baseUrl: $dead), $this->email(), \InvalidArgumentException::class],
@@ -220,7 +220,7 @@ final class MailgunTransportTest extends TestCase
         DialogueGate::requireCurlAndFork();
         [$port, $pid, $log] = $this->forkFakeApi(200, 'OK', '{"id":"<1@mg>","message":"Queued."}');
         try {
-            (new MailgunTransport('key-wire', 'mg.example.com', baseUrl: "http://127.0.0.1:$port"))->send($this->email());
+            $this->fakeApiTransport('key-wire', 'mg.example.com', $port)->send($this->email());
             $request = $this->pollText($log, 'plain body');
             $this->assertStringContainsString('POST /v3/mg.example.com/messages', $request);
             $this->assertStringContainsString('Authorization: Basic ' . \base64_encode('api:key-wire'), $request);
@@ -236,7 +236,7 @@ final class MailgunTransportTest extends TestCase
         DialogueGate::requireCurlAndFork();
         [$port, $pid, $log] = $this->forkFakeApi(401, 'Unauthorized', \str_repeat('Z', 900));
         try {
-            (new MailgunTransport('key-bad', 'mg.example.com', baseUrl: "http://127.0.0.1:$port"))->send($this->email());
+            $this->fakeApiTransport('key-bad', 'mg.example.com', $port)->send($this->email());
             $this->fail('a 401 must throw');
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('401', $e->getMessage());
@@ -252,7 +252,43 @@ final class MailgunTransportTest extends TestCase
     {
         DialogueGate::requireCurlAndFork();
         $this->expectException(\RuntimeException::class);
-        (new MailgunTransport('key-1', 'mg.example.com', baseUrl: 'http://127.0.0.1:1'))->send($this->email());
+        (new MailgunTransport('key-1', 'mg.example.com', baseUrl: 'https://127.0.0.1:1'))->send($this->email());
+    }
+
+    public function testBaseUrlSchemeIsPinnedAtTheConstructor(): void
+    {
+        foreach ([
+            'http://api.example',
+            'ftp://api.example',
+            'api.example',
+            'https://user:pw@api.example',
+            'http://127.0.0.1:1',
+        ] as $url) {
+            try {
+                new MailgunTransport('key-1', 'mg.example.com', baseUrl: $url);
+                $this->fail("expected a refusal for $url");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($url, $e->getMessage());
+            }
+        }
+
+        $https = new MailgunTransport('key-1', 'mg.example.com', baseUrl: 'https://api.example.test/');
+        $this->assertSame('https://api.example.test/v3/mg.example.com/messages', $https->endpoint());
+    }
+
+    /**
+     * candy-mail-STEP-10: the constructor pins the seam to https (candy-mail-010).
+     * The forked fake API is a cleartext loopback socket, so the dial URL is
+     * installed post-construction — the floor under test stays production code.
+     */
+    private function fakeApiTransport(string $key, string $domain, int $port): MailgunTransport
+    {
+        $transport = new MailgunTransport($key, $domain, baseUrl: 'https://fake-api.invalid');
+        $url       = new \ReflectionProperty($transport, 'baseUrl');
+        $url->setAccessible(true);
+        $url->setValue($transport, "http://127.0.0.1:$port");
+
+        return $transport;
     }
 
     /** @return array{0:int,1:int,2:string} [port, pid, log] */

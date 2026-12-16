@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => 'Složená zpráva má {bytes} B; relé inzerovalo strop SIZE {limit} B - zamítnuto před DATA',
     'attachment.wrapper_refused' => 'Čtení {path} zamítnuto: stream wrapper protokoly (phar://, data://, ...) nejsou zdrojem příloh - metadata phar archivu se deserializují okamžikem dotyku. Zadejte nativní cestu k souboru, volitelně s prefixem file://.',
     'resend.invalid_api_key' => 'Klíč Resend API má tvar, který neprojde hlavičkou Authorization: musí to tisknutelné ASCII bez mezer a řídicích znaků.',
+    'resend.invalid_api_url' => 'URL API Resend {url} je neplatná: toto rozhraní přijímá pouze URL https.',
     'email.header_too_long' => 'Hlavička {field} obsahuje token bez mezer delší než řádek 998 oktetů; tento klient láme pouze na mezerách, proto odmítnutí před odesláním místo poškozeného řádku.',
     'attachment.filename_too_long' => 'Název přílohy přesahuje strop {limit} oktetů (parametr Content-Disposition nelze dělit a souborové systémy omezují názvy na 255 bajtů).',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'Klíč API Mailgun má tvar, který nelze vložit do hlavičky Authorization: musí být z tisknutelného ASCII bez mezer a řídicích znaků.',
     'mailgun.invalid_domain' => 'Doména Mailgun {domain} není platný název hostitele (pouze písmena, číslice, tečky a pomlčky)',
     'mailgun.invalid_region' => 'Neznámý region Mailgun {region} (povoleno: us, eu)',
+    'mailgun.invalid_base_url' => 'URL koncového bodu Mailgun {url} je neplatná: toto rozhraní přijímá pouze URL https.',
     'mailgun.network_error' => 'Chyba sítě Mailgun: {error}',
     'mailgun.api_error' => 'Chyba API Mailgun ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun vyžaduje klíč API: nastavte CANDY_MAIL_MAILGUN_API_KEY',

@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => '合成されたメッセージは {bytes} バイトです。リレーは SIZE 上限 {limit} バイトを通告しています — DATA 前に拒否されました',
     'attachment.wrapper_refused' => '{path} の読み取りを拒否しました: ストリームラッパープロトコル (phar://, data:// など) は添付ファイルの入力元ではありません — phar アーカイブは触れた瞬間にメタデータがデシリアライズされます。ファイルパスはネイティブなものを指定してください (file:// 接頭辞は可)。',
     'resend.invalid_api_key' => 'Resend API キーの形式が Authorization ヘッダーに載せられるものではありません: スペースや制御文字を含まない印字可能 ASCII である必要があります。',
+    'resend.invalid_api_url' => 'Resend API URL {url} が無効です: このシームは https URL のみを受け入れます。',
     'email.header_too_long' => 'ヘッダー {field} は 1 行 998 オクテットに収まらない空白なしトークンを含みます。このクライアントは空白位置でしか折り返さないため、壊れた行を出す前に送信拒否します。',
     'attachment.filename_too_long' => '添付ファイル名が {limit} オクテットの上限を超えています (Content-Disposition 参数は分割できず、ファイルシステムも名前を 255 バイトに制限します)。',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'Mailgun の API キーの形式は Authorization ヘッダーに載せられません: 空白や制御文字を含まない印字可能な ASCII である必要があります。',
     'mailgun.invalid_domain' => 'Mailgun のドメイン {domain} は有効なホスト名ではありません (英字、数字、ドット、ハイフンのみ)',
     'mailgun.invalid_region' => '不明な Mailgun リージョン {region} (使用可能: us, eu)',
+    'mailgun.invalid_base_url' => 'Mailgun エンドポイント URL {url} が無効です: このシームは https URL のみを受け入れます。',
     'mailgun.network_error' => 'Mailgun ネットワークエラー: {error}',
     'mailgun.api_error' => 'Mailgun API エラー ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun には API キーが必要です: CANDY_MAIL_MAILGUN_API_KEY を設定してください',

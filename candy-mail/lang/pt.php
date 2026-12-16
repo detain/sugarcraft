@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => 'A mensagem composta tem {bytes} bytes; o relay anunciou um teto SIZE de {limit} bytes - recusado antes de DATA',
     'attachment.wrapper_refused' => 'Leitura de {path} recusada: protocolos de contêiner de fluxo (phar://, data://, ...) não são fontes de anexo - um arquivo phar tem seus metadados desserializados no momento em que é tocado. Passe um caminho de arquivo nativo, opcionalmente com prefixo file://.',
     'resend.invalid_api_key' => 'A chave de API Resend tem um formato que não cabe num cabeçalho Authorization: deve ser ASCII imprimível, sem espaços nem caracteres de controle.',
+    'resend.invalid_api_url' => 'A URL da API Resend {url} não é válida: esta interface aceita somente URLs https.',
     'email.header_too_long' => 'O cabecalho {field} traz um token sem espacos maior do que uma linha de 998 octetos suporta; este cliente so quebra em espacos, recusando antes do envio para nao emitir linha corrompida.',
     'attachment.filename_too_long' => 'O nome do arquivo anexo excede o teto de {limit} octetos (um parametro Content-Disposition nao pode ser dividido e os sistemas de arquivos limitam nomes a 255 bytes).',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'A chave de API do Mailgun tem uma forma que não cabe num cabeçalho Authorization: tem de ser ASCII imprimível sem espaços nem caracteres de controlo.',
     'mailgun.invalid_domain' => 'O domínio Mailgun {domain} não é um nome de anfitrião válido (apenas letras, dígitos, pontos e hífenes)',
     'mailgun.invalid_region' => 'Região Mailgun desconhecida {region} (permitidas: us, eu)',
+    'mailgun.invalid_base_url' => 'A URL do endpoint Mailgun {url} não é válida: esta interface aceita somente URLs https.',
     'mailgun.network_error' => 'Erro de rede do Mailgun: {error}',
     'mailgun.api_error' => 'Erro da API do Mailgun ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun precisa de uma chave de API: defina CANDY_MAIL_MAILGUN_API_KEY',

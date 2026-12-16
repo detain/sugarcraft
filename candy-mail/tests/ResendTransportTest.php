@@ -31,10 +31,7 @@ final class ResendTransportTest extends TestCase
         // API logs the Authorization header it received.
         [$port, $pid, $log] = $this->forkFakeApi(200, 'OK', '{"id":"pin-1"}');
         try {
-            $transport = new ResendTransport(
-                're_constructor_pin_key',
-                "http://127.0.0.1:$port/emails"
-            );
+            $transport = $this->fakeApiTransport('re_constructor_pin_key', $port);
             $transport->send(new Email(
                 from:    ['sender@example.com'],
                 to:      ['them@example.com'],
@@ -56,7 +53,7 @@ final class ResendTransportTest extends TestCase
         // The old comment claimed send() does not validate recipients — it
         // guards the envelope BEFORE any HTTP work. Assert the refusal
         // directly; the unreachable URL proves nothing was ever dialed.
-        $transport = new ResendTransport('re_test_key_123', 'http://127.0.0.1:1/emails');
+        $transport = new ResendTransport('re_test_key_123', 'https://127.0.0.1:1/emails');
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('at least one recipient');
@@ -86,7 +83,7 @@ final class ResendTransportTest extends TestCase
             $this->assertStringContainsString('Mailgun', $en['resend.cid_unsupported']);
 
             // The unreachable URL proves nothing was dialed before the refusal.
-            $transport = new ResendTransport('re_test_key_123', 'http://127.0.0.1:1/emails');
+            $transport = new ResendTransport('re_test_key_123', 'https://127.0.0.1:1/emails');
             try {
                 $transport->send($email);
                 $this->fail('an inline attachment must be refused, not posted without its Content-ID');
@@ -219,7 +216,7 @@ final class ResendTransportTest extends TestCase
     {
         [$port, $pid, $log] = $this->forkFakeApi(200, 'OK', '{"id":"fake-1"}');
         try {
-            $transport = new ResendTransport('re_arm_key', "http://127.0.0.1:$port/emails");
+            $transport = $this->fakeApiTransport('re_arm_key', $port);
             $email     = new Email(
                 from:    ['sender@example.com'],
                 to:      ['them@example.com'],
@@ -251,7 +248,7 @@ final class ResendTransportTest extends TestCase
         $body = \str_repeat('A', 500) . 'BEYOND-THE-CAP';
         [$port, $pid, $log] = $this->forkFakeApi(500, 'Internal Server Error', $body);
         try {
-            $transport = new ResendTransport('re_arm_key', "http://127.0.0.1:$port/emails");
+            $transport = $this->fakeApiTransport('re_arm_key', $port);
             $email     = new Email(from: ['sender@example.com'], to: ['them@example.com'], subject: 'Arms');
 
             try {
@@ -282,7 +279,7 @@ final class ResendTransportTest extends TestCase
         $port = (int) \substr((string) \strrchr((string) \stream_socket_get_name($server, false), ':'), 1);
         \fclose($server);
 
-        $transport = new ResendTransport('re_arm_key', "http://127.0.0.1:$port/emails");
+        $transport = new ResendTransport('re_arm_key', "https://127.0.0.1:$port/emails");
         $email     = new Email(from: ['sender@example.com'], to: ['them@example.com'], subject: 'Arms');
 
         try {
@@ -291,6 +288,44 @@ final class ResendTransportTest extends TestCase
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('Resend network error', $e->getMessage());
         }
+    }
+
+    public function testApiUrlSchemeIsPinnedAtTheConstructor(): void
+    {
+        foreach ([
+            'http://api.example',
+            'ftp://api.example',
+            'api.example',
+            'https://user:pw@api.example',
+            'http://127.0.0.1:1/emails',
+        ] as $url) {
+            try {
+                new ResendTransport('re_key_123', apiUrl: $url);
+                $this->fail("expected a refusal for $url");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString($url, $e->getMessage());
+            }
+        }
+
+        $read    = static fn (ResendTransport $t): string => (new \ReflectionProperty($t, 'apiUrl'))->getValue($t);
+        $https   = new ResendTransport('re_key_123', apiUrl: 'https://api.example.test/emails');
+        $this->assertSame('https://api.example.test/emails', $read($https));
+        $this->assertSame(ResendTransport::API_URL, $read(new ResendTransport('re_key_123')));
+    }
+
+    /**
+     * candy-mail-STEP-10: the constructor pins the seam to https (candy-mail-010).
+     * The forked fake API is a cleartext loopback socket, so the dial URL is
+     * installed post-construction — the floor under test stays production code.
+     */
+    private function fakeApiTransport(string $key, int $port): ResendTransport
+    {
+        $transport = new ResendTransport($key, apiUrl: 'https://fake-api.invalid/emails');
+        $url       = new \ReflectionProperty($transport, 'apiUrl');
+        $url->setAccessible(true);
+        $url->setValue($transport, "http://127.0.0.1:$port/emails");
+
+        return $transport;
     }
 
     /**
@@ -445,7 +480,7 @@ final class ResendTransportTest extends TestCase
         $source = CancellationSource::new();
         $source->cancel();
 
-        $transport = new ResendTransport('re_test_key_123', apiUrl: 'http://127.0.0.1:1/');
+        $transport = new ResendTransport('re_test_key_123', apiUrl: 'https://127.0.0.1:1/');
         $email = new Email(['from@example.com'], ['to@example.com'], 'Subject', 'Body');
 
         $this->expectException(\RuntimeException::class);

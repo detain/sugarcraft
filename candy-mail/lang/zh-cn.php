@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => '组装后的消息为 {bytes} 字节；中继通告的 SIZE 上限为 {limit} 字节 — 在 DATA 前拒绝',
     'attachment.wrapper_refused' => '拒绝读取 {path}：流包装器协议（phar://、data:// 等）不是附件来源 - phar 归档一被触碰就会反序列化其元数据。请提供本地文件路径，可带 file:// 前缀。',
     'resend.invalid_api_key' => 'Resend API 密钥的格式无法放入 Authorization 头：必须是不含空格或控制字符的可打印 ASCII。',
+    'resend.invalid_api_url' => 'Resend API URL {url} 无效：此接口仅接受 https URL。',
     'email.header_too_long' => '邮件头 {field} 包含一个 998 字节行装不下的无空格词元；本客户端仅在空格处换行，因此拒发而非输出损坏的行。',
     'attachment.filename_too_long' => '附件文件名超过 {limit} 字节上限（Content-Disposition 参数无法拆分，文件系统也将名称限制在 255 字节）。',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'Mailgun API 密钥的格式无法放入 Authorization 头：必须是不含空格或控制字符的可打印 ASCII。',
     'mailgun.invalid_domain' => 'Mailgun 域名 {domain} 不是有效的主机名（仅限字母、数字、点和连字符）',
     'mailgun.invalid_region' => '未知的 Mailgun 区域 {region}（允许：us、eu）',
+    'mailgun.invalid_base_url' => 'Mailgun 端点 URL {url} 无效：此接口仅接受 https URL。',
     'mailgun.network_error' => 'Mailgun 网络错误：{error}',
     'mailgun.api_error' => 'Mailgun API 错误（{status}）：{body}',
     'cli.mailgun_key_required' => '--transport=mailgun 需要 API 密钥：请设置 CANDY_MAIL_MAILGUN_API_KEY',

@@ -35,7 +35,13 @@ final class ResendTransport implements Transport
      *                        The seam exists so the response arms (success,
      *                        api_error + truncation, network error) are
      *                        behavioral pins over a forked fake API instead
-     *                        of reflection-only tautologies.
+     *                        of reflection-only tautologies. The seam is
+     *                        https-only (candy-mail-010): a Bearer credential
+     *                        must never ride a cleartext initial URL, so any
+     *                        other scheme is refused at construction, and the
+     *                        fake-API arms install their cleartext dial
+     *                        post-construction via a reflection helper in the
+     *                        test file.
      */
     public function __construct(#[\SensitiveParameter] string $apiKey = '', string $apiUrl = '')
     {
@@ -50,6 +56,20 @@ final class ResendTransport implements Transport
             // where the caller still owns the value, rather than mid-HTTP.
             // (Empty stays empty: send() owns that refusal.)
             throw new \InvalidArgumentException(Lang::t('resend.invalid_api_key'));
+        }
+        if ($apiUrl !== '') {
+            // candy-mail-010 (NET-001/SEC-004): same stance as the key-shape
+            // gate above and MailgunTransport's baseUrl floor — the seam is
+            // TEST-ONLY, but a non-https spelling would carry the Bearer
+            // token in cleartext on the initial URL. Refuse, never rewrite.
+            $parts = \parse_url($apiUrl);
+            if (!\is_array($parts)
+                || ($parts['scheme'] ?? '') !== 'https'
+                || ($parts['host'] ?? '') === ''
+                || isset($parts['user']) || isset($parts['pass'])
+            ) {
+                throw new \InvalidArgumentException(Lang::t('resend.invalid_api_url', ['url' => $apiUrl]));
+            }
         }
         $this->apiKey = $apiKey;
         $this->apiUrl = $apiUrl !== '' ? $apiUrl : self::API_URL;

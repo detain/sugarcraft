@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => '組合後的消息為 {bytes} 位元組；中繼通告的 SIZE 上限為 {limit} 位元組 — 在 DATA 前拒絕',
     'attachment.wrapper_refused' => '拒絕讀取 {path}：流包裝器協議（phar://、data:// 等）不是附件來源 - phar 封存一被觸碰就會還原序列化其中繼資料。請提供本地檔案路徑，可帶 file:// 前綴。',
     'resend.invalid_api_key' => 'Resend API 金鑰的格式無法放入 Authorization 頭：必須是不含空白或控制字元的可打印 ASCII。',
+    'resend.invalid_api_url' => 'Resend API URL {url} 無效：此介面僅接受 https URL。',
     'email.header_too_long' => '郵件標頭 {field} 包含一個 998 位元組行裝不下的無空白詞元；本客戶端僅在空白處換行，因此拒發而非輸出損毀的行。',
     'attachment.filename_too_long' => '附件檔名超過 {limit} 位元組上限（Content-Disposition 參數無法拆分，檔案系統也將名稱限制在 255 位元組）。',
 
@@ -95,6 +96,7 @@ return [
     'mailgun.invalid_api_key' => 'Mailgun API 金鑰的格式無法放入 Authorization 標頭：必須是不含空白或控制字元的可列印 ASCII。',
     'mailgun.invalid_domain' => 'Mailgun 網域 {domain} 不是有效的主機名稱（僅限字母、數字、點和連字號）',
     'mailgun.invalid_region' => '未知的 Mailgun 區域 {region}（允許：us、eu）',
+    'mailgun.invalid_base_url' => 'Mailgun 端點 URL {url} 無效：此介面僅接受 https URL。',
     'mailgun.network_error' => 'Mailgun 網路錯誤：{error}',
     'mailgun.api_error' => 'Mailgun API 錯誤（{status}）：{body}',
     'cli.mailgun_key_required' => '--transport=mailgun 需要 API 金鑰：請設定 CANDY_MAIL_MAILGUN_API_KEY',

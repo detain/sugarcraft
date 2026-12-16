@@ -48,7 +48,12 @@ final class MailgunTransport implements Transport
      * @param string $baseUrl TEST-ONLY endpoint seam, same stance as
      *                        {@see ResendTransport}: empty keeps the regional
      *                        production host; the seam lets the response arms
-     *                        run against a forked fake API.
+     *                        run against a forked fake API. The seam is
+     *                        https-only (candy-mail-010): the Basic credential
+     *                        must never ride a cleartext initial URL, so any
+     *                        other scheme is refused here, and the fake-API
+     *                        arms install their cleartext dial post-construction
+     *                        via a reflection helper in the test file.
      */
     public function __construct(
         #[\SensitiveParameter] string $apiKey = '',
@@ -73,6 +78,23 @@ final class MailgunTransport implements Transport
         $region = \strtolower($region);
         if ($region !== self::REGION_US && $region !== self::REGION_EU) {
             throw new \InvalidArgumentException(Lang::t('mailgun.invalid_region', ['region' => $region]));
+        }
+        if ($baseUrl !== '') {
+            // candy-mail-010 (NET-001/SEC-004): the seam is TEST-ONLY today,
+            // but an embedder who points it at http:// ships the Basic
+            // credential in cleartext on the initial URL — FOLLOWLOCATION is
+            // off, so redirect downgrade was never the vector; this is. The
+            // scheme floor is refused at the constructor, the same
+            // boundary-parse stance as the key/domain/region gates above:
+            // halt a misconfiguration, never silently rewrite it.
+            $parts = \parse_url($baseUrl);
+            if (!\is_array($parts)
+                || ($parts['scheme'] ?? '') !== 'https'
+                || ($parts['host'] ?? '') === ''
+                || isset($parts['user']) || isset($parts['pass'])
+            ) {
+                throw new \InvalidArgumentException(Lang::t('mailgun.invalid_base_url', ['url' => $baseUrl]));
+            }
         }
         $this->apiKey  = $apiKey;
         $this->domain  = $domain;

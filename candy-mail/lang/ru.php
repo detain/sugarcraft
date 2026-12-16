@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => 'Составленное письмо занимает {bytes} байт; ретранслятор объявил потолок SIZE {limit} байт — отказ до DATA',
     'attachment.wrapper_refused' => 'Чтение {path} отклонено: протоколы потоковых обёрток (phar://, data://, ...) не являются источниками вложений - метаданные phar-архива десериализуются при первом же обращении. Укажите нативный путь к файлу, при желании с префиксом file://.',
     'resend.invalid_api_key' => 'Ключ API Resend имеет форму, невозможную для заголовка Authorization: только печатный ASCII без пробелов и управляющих символов.',
+    'resend.invalid_api_url' => 'URL API Resend {url} недействительна: этот интерфейс принимает только https-URL.',
     'email.header_too_long' => 'Заголовок {field} содержит токен без пробелов длиннее строки в 998 октетов; этот клиент переносит только по пробелам, поэтому отказ до отправки, а не испорченная строка.',
     'attachment.filename_too_long' => 'Имя файла-вложения превышает лимит в {limit} октетов (параметр Content-Disposition нельзя разбить, а файловые системы ограничивают имена 255 байтами).',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'Ключ API Mailgun имеет форму, которая не может находиться в заголовке Authorization: он должен состоять из печатаемых символов ASCII без пробелов и управляющих символов.',
     'mailgun.invalid_domain' => 'Домен Mailgun {domain} не является допустимым именем хоста (только буквы, цифры, точки и дефисы)',
     'mailgun.invalid_region' => 'Неизвестный регион Mailgun {region} (допустимы: us, eu)',
+    'mailgun.invalid_base_url' => 'URL конечной точки Mailgun {url} недействительна: этот интерфейс принимает только https-URL.',
     'mailgun.network_error' => 'Сетевая ошибка Mailgun: {error}',
     'mailgun.api_error' => 'Ошибка API Mailgun ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun требует ключ API: задайте CANDY_MAIL_MAILGUN_API_KEY',

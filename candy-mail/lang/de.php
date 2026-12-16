@@ -89,6 +89,7 @@ return [
     'smtp.size_exceeded' => 'Die zusammengesetzte Nachricht ist {bytes} Bytes groß; der Relay bewirbt eine SIZE-Grenze von {limit} Bytes - vor DATA abgelehnt',
     'attachment.wrapper_refused' => 'Lesen von {path} verweigert: Stream-Wrapper-Protokolle (phar://, data://, ...) sind keine Anlagequellen - ein phar-Archiv wird beim ersten Antasten als Metadaten deserialisiert. Geben Sie einen nativen Dateipfad an, optional mit file://-Präfix.',
     'resend.invalid_api_key' => 'Der Resend-API-Schluessel hat eine Form, die keinen Authorization-Header passieren kann: druckbares ASCII ohne Leer- oder Steuerzeichen ist erforderlich.',
+    'resend.invalid_api_url' => 'Die Resend-API-URL {url} ist ungültig: dieser Ansatz akzeptiert nur https-URLs.',
     'email.header_too_long' => 'Der Header {field} trägt ein Token ohne Leerzeichen, das länger als eine 998-Oktett-Zeile ist; dieser Client faltet nur an Leerzeichen - daher Ablehnung vor dem Senden statt einer beschädigten Zeile.',
     'attachment.filename_too_long' => 'Der Dateiname der Anlage überschreitet die Grenze von {limit} Oktetten (ein Content-Disposition-Parameter ist nicht teilbar, und Dateisysteme begrenzen Namen auf 255 Bytes).',
 
@@ -100,6 +101,7 @@ return [
     'mailgun.invalid_api_key' => 'Der Mailgun-API-Schlüssel hat eine Form, die nicht in einen Authorization-Header passt: er muss aus druckbarem ASCII ohne Leerzeichen oder Steuerzeichen bestehen.',
     'mailgun.invalid_domain' => 'Die Mailgun-Domain {domain} ist kein gültiger Hostname (nur Buchstaben, Ziffern, Punkte und Bindestriche)',
     'mailgun.invalid_region' => 'Unbekannte Mailgun-Region {region} (zulässig: us, eu)',
+    'mailgun.invalid_base_url' => 'Die Mailgun-Endpunkt-URL {url} ist ungültig: dieser Ansatz akzeptiert nur https-URLs.',
     'mailgun.network_error' => 'Mailgun-Netzwerkfehler: {error}',
     'mailgun.api_error' => 'Mailgun-API-Fehler ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun benötigt einen API-Schlüssel: setzen Sie CANDY_MAIL_MAILGUN_API_KEY',

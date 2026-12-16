@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => 'Het samengestelde bericht is {bytes} bytes; de relay adverteert een SIZE-plafond van {limit} bytes - geweigerd vóór DATA',
     'attachment.wrapper_refused' => 'Lezen van {path} geweigerd: streamwrapper-protocollen (phar://, data://, ...) zijn geen bijlagebronnen - een phar-archief wordt metadata-gedeserialiseerd zodra het aangeraakt wordt. Geef een natief pad op, optioneel met file://-voorvoegsel.',
     'resend.invalid_api_key' => 'De Resend API-sleutel heeft een vorm die niet in een Authorization-header past: printbare ASCII zonder spaties of controletekens is vereist.',
+    'resend.invalid_api_url' => 'De Resend-API-URL {url} is ongeldig: deze interface accepteert alleen https-URLs.',
     'email.header_too_long' => 'Header {field} bevat een token zonder spaties dat langer is dan een regel van 998 octetten; deze client vouwt alleen op spaties, dus weigeren vooraleer een bedorven regel te zenden.',
     'attachment.filename_too_long' => 'De bijlagenamen overschrijdt het plafond van {limit} octetten (een Content-Disposition-parameter is niet op te splitsen en bestandssystemen beperken namen tot 255 bytes).',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'De Mailgun-API-sleutel heeft een vorm die niet in een Authorization-header past: hij moet afdrukbaar ASCII zijn zonder spaties of controletekens.',
     'mailgun.invalid_domain' => 'Het Mailgun-domein {domain} is geen geldige hostnaam (alleen letters, cijfers, punten en koppeltekens)',
     'mailgun.invalid_region' => 'Onbekende Mailgun-regio {region} (toegestaan: us, eu)',
+    'mailgun.invalid_base_url' => 'De Mailgun-endpoint-URL {url} is ongeldig: deze interface accepteert alleen https-URLs.',
     'mailgun.network_error' => 'Mailgun-netwerkfout: {error}',
     'mailgun.api_error' => 'Mailgun-API-fout ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun heeft een API-sleutel nodig: stel CANDY_MAIL_MAILGUN_API_KEY in',

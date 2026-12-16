@@ -82,6 +82,7 @@ return [
     'smtp.size_exceeded' => 'الرسالة المركّبة حجمها {bytes} بايت; أعلن المُرحّل سقف SIZE قدره {limit} بايت - رُفضت قبل DATA',
     'attachment.wrapper_refused' => 'رفض قراءة {path}: بروتوكولات الالتفاف التدفقي (phar://، data://، ...) ليست مصادر للمرفقات - تُفكك بيانات وصف الأرشيف phar بمجرد لمسها. مرر مسار ملف أصلي، مع لاحقة file:// اختياريًا.',
     'resend.invalid_api_key' => 'مفتاح Resend API له شكل لا يستطيع الركوب في ترويسة Authorization: يجب أن يكون ASCII قابلًا للطباعة بدون مسافات أو محارف تحكم.',
+    'resend.invalid_api_url' => 'عنوان URL لواجهة Resend {url} غير صالح: هذه النقطة لا تقبل إلا عناوين https.',
     'email.header_too_long' => 'الترويسة {field} تحمل رمزًا بلا مسافات أطول من ما تحتمله سطر 998 ثمانيات؛ هذا العميل يطوي عند المسافات فقط، فيُرفض قبل السلك بدل إخراج سطر تالف.',
     'attachment.filename_too_long' => 'اسم ملف المرفق يتجاوز سقف {limit} ثمانيات (لا يمكن تقسيم معلمة Content-Disposition وأنظمة الملفات تحد الأسماء بـ 255 بايتًا).',
 
@@ -93,6 +94,7 @@ return [
     'mailgun.invalid_api_key' => 'شكل مفتاح Mailgun API لا يصلح لوضعه في ترويسة Authorization: يجب أن يكون ASCII قابلًا للطباعة بلا مسافات أو محارف تحكم.',
     'mailgun.invalid_domain' => 'نطاق Mailgun ‏{domain} ليس اسم مضيف صالحًا (أحرف وأرقام ونقاط وشرطات فقط)',
     'mailgun.invalid_region' => 'منطقة Mailgun غير معروفة {region} (المسموح: us, eu)',
+    'mailgun.invalid_base_url' => 'عنوان URL لنقطة نهاية Mailgun {url} غير صالح: هذه النقطة لا تقبل إلا عناوين https.',
     'mailgun.network_error' => 'خطأ شبكة في Mailgun: {error}',
     'mailgun.api_error' => 'خطأ في واجهة Mailgun API ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun يحتاج إلى مفتاح API: اضبط CANDY_MAIL_MAILGUN_API_KEY',

@@ -89,6 +89,7 @@ return [
     'smtp.size_exceeded' => 'The composed message is {bytes} bytes; the relay advertised a SIZE ceiling of {limit} bytes - refused before DATA',
     'attachment.wrapper_refused' => 'Refusing to read {path}: stream wrapper protocols (phar://, data://, ...) are not attachment sources - a phar archive is metadata-unserialized the moment it is touched. Pass a native file path, optionally with a file:// prefix.',
     'resend.invalid_api_key' => 'The Resend API key has a shape that cannot ride an Authorization header: it must be printable ASCII with no spaces or control characters.',
+    'resend.invalid_api_url' => 'The Resend API URL {url} is not valid: the seam accepts only https URLs.',
     'email.header_too_long' => 'Header {field} carries a whitespace-free token longer than one 998-octet line can hold; this client folds only at spaces, so refuse before the wire rather than emit a corrupt line.',
     'attachment.filename_too_long' => 'Attachment filename exceeds the {limit}-octet ceiling (a Content-Disposition parameter cannot be split and filesystems cap names at 255 bytes).',
 
@@ -100,6 +101,7 @@ return [
     'mailgun.invalid_api_key' => 'The Mailgun API key has a shape that cannot ride an Authorization header: it must be printable ASCII with no spaces or control characters.',
     'mailgun.invalid_domain' => 'The Mailgun domain {domain} is not a valid hostname (letters, digits, dots, and hyphens only)',
     'mailgun.invalid_region' => 'Unknown Mailgun region {region} (allowed: us, eu)',
+    'mailgun.invalid_base_url' => 'The Mailgun endpoint URL {url} is not valid: the seam accepts only https URLs.',
     'mailgun.network_error' => 'Mailgun network error: {error}',
     'mailgun.api_error' => 'Mailgun API error ({status}): {body}',
     'cli.mailgun_key_required' => '--transport=mailgun needs an API key: set CANDY_MAIL_MAILGUN_API_KEY',

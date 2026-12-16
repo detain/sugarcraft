@@ -89,6 +89,7 @@ return [
     'smtp.size_exceeded' => 'Le message composé pèse {bytes} octets ; le relais annonce un plafond SIZE de {limit} octets - refusé avant DATA',
     'attachment.wrapper_refused' => 'Lecture de {path} refusée : les protocoles conteneur de flux (phar://, data://, ...) ne sont pas des sources de pièce jointe — une archive phar est désérialisée en métadonnées dès qu\'on la touche. Indiquez un chemin de fichier natif, éventuellement préfixé file://.',
     'resend.invalid_api_key' => 'La clé API Resend a une forme incapable de transiter dans un en-tête Authorization : de l\'ASCII imprimable, sans espaces ni caractères de contrôle.',
+    'resend.invalid_api_url' => 'L\'URL de l\'API Resend {url} est invalide : ce point d\'ancrage n\'accepte que les URLs https.',
     'email.header_too_long' => 'L\'en-tete {field} porte un jeton sans espace plus long qu\'une ligne de 998 octets ; ce client ne plie qu\'aux espaces, refus avant emission plutot qu\'une ligne corrompue.',
     'attachment.filename_too_long' => 'Le nom du fichier joint depasse le plafond de {limit} octets (un parametre Content-Disposition ne se scinde pas et les systemes de fichiers limitent les noms a 255 octets).',
 
@@ -100,6 +101,7 @@ return [
     'mailgun.invalid_api_key' => 'La clé d\'API Mailgun a une forme qui ne peut pas figurer dans un en-tête Authorization : elle doit être en ASCII imprimable, sans espaces ni caractères de contrôle.',
     'mailgun.invalid_domain' => 'Le domaine Mailgun {domain} n\'est pas un nom d\'hôte valide (lettres, chiffres, points et traits d\'union uniquement)',
     'mailgun.invalid_region' => 'Région Mailgun inconnue {region} (autorisées : us, eu)',
+    'mailgun.invalid_base_url' => 'L\'URL de point de terminaison Mailgun {url} est invalide : ce point d\'ancrage n\'accepte que les URLs https.',
     'mailgun.network_error' => 'Erreur réseau Mailgun : {error}',
     'mailgun.api_error' => 'Erreur de l\'API Mailgun ({status}) : {body}',
     'cli.mailgun_key_required' => '--transport=mailgun nécessite une clé d\'API : définissez CANDY_MAIL_MAILGUN_API_KEY',
