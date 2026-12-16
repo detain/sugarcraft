@@ -138,6 +138,31 @@ public function testComposedFrameRoundTripsItsLinkThroughTheNextRender(): void
         $this->assertStringContainsString("\x1b]8;;" . self::URL . "\x1b\\CLICKY", $again, 'link lost on the second render');
     }
 
+    public function testHandAuthoredParamsLessFrameKeepsSemicolonUrlWhole(): void
+    {
+        // sugar-toast-036: a hand-authored 2-part open '8;<url>' whose URL
+        // itself contains a ';' must open the FULL url. The old explode-3
+        // shape mis-sliced 'https://…?a=1;b=2' to the tail 'b=2' and glued
+        // that garbage to the cells. Polarity 1 (pass-through): the whole
+        // URL round-trips intact.
+        $url = 'https://example.invalid/?a=1;b=2';
+        $out = $this->withToast("\x1b]8;{$url}\x1b\\SEMI\x1b]8;;\x1b\\ tail\n" . \str_repeat("filler\n", 5));
+        $this->assertStringContainsString("\x1b]8;;{$url}\x1b\\SEMI", $out, 'semicolon URL must survive whole (no b=2 mis-slice)');
+        $this->assertStringNotContainsString("\x1b]8;;b=2", $out, 'the mis-sliced tail must never reach the wire as a link');
+    }
+
+    public function testParamsShapedHeadStillParsesAsParamsNotUrl(): void
+    {
+        // Polarity 2 (params recognition): a key=value-shaped first field
+        // IS params — '8;id=abc;<url>' opens with the id carried, exactly
+        // as cellbuffer's toAnsi() will re-emit it. Pass-through must not
+        // swallow the params field into the URL.
+        $url = 'https://example.invalid/page';
+        $out = $this->withToast("\x1b]8;id=abc;{$url}\x1b\\IDED\x1b]8;;\x1b\\ tail\n" . \str_repeat("filler\n", 5));
+        $this->assertStringContainsString("\x1b]8;id=abc;{$url}\x1b\\IDED", $out, 'id params must survive the round-trip');
+        $this->assertStringNotContainsString("\x1b]8;;id=abc;{$url}", $out, 'params must not slide into the URL field');
+    }
+
     public function testEmptyQueueStillReturnsBackgroundByteIdentical(): void
     {
         // The M1 corruption only appeared with a toast on screen; the empty

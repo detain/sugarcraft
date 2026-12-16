@@ -1714,27 +1714,42 @@ final class Toast
     /**
      * Map an OSC payload to the running hyperlink state (host-frame
      * ingestion only). '8;<params>;<url>' opens a link (empty url closes
-     * the current one, per spec); every other OSC leaves the state
-     * unchanged. URLs carrying control bytes cannot build a Hyperlink
-     * (cellbuffer refuses them) — the link is discarded, the text stays.
+     * the current one, per spec) and the hand-authored params-less form
+     * '8;<url>' opens too; every other OSC leaves the state unchanged.
+     * URLs carrying control bytes cannot build a Hyperlink (cellbuffer
+     * refuses them) — the link is discarded, the text stays.
      */
     private function hyperlinkFromOscPayload(string $payload, ?Hyperlink $current): ?Hyperlink
     {
         if (!\str_starts_with($payload, '8;')) {
             return $current;
         }
-        $parts = \explode(';', $payload, 3);
-        // Standard frames are '8;<params>;<url>'; sugar-cellbuffer's own
-        // toAnsi() emits the params-less short form '8;<url>', which must
-        // round-trip — a host feeding its previous composed frame back in
-        // keeps its links, not silently closing them.
-        $url = \end($parts);
-        $url = $url === false ? '' : $url;
+        $params = '';
+        $url = \substr($payload, 2);
+        $sep = \strpos($url, ';');
+        if ($sep !== false) {
+            $head = \substr($url, 0, $sep);
+            // sugar-cellbuffer's Hyperlink::toAnsi() emits the SPEC form
+            // `\e]8;;<url>\e\` (Hyperlink.php: `"\x1b]8;{$params};{$url}\x1b\\"`
+            // with an empty params field), so a cellbuffer frame arrives
+            // as '8;;<url>' and the empty-head split below is what
+            // round-trips it — a host feeding its previous composed frame
+            // back in keeps its links, not silently closing them. The
+            // tolerance here is for hand-authored frames whose first field
+            // is NOT key=value-shaped: a URL's ':' or '/' precedes any
+            // '=', so the ';' belongs to the URL itself and the whole
+            // remainder passes through — '8;https://x?a=1;b=2' must open
+            // the full URL, never mis-slice to 'b=2'.
+            if ($head === '' || \preg_match('/^[A-Za-z0-9_-]+=/', $head) === 1) {
+                $params = $head;
+                $url = \substr($url, $sep + 1);
+            }
+        }
         if ($url === '') {
             return null;
         }
         $id = '';
-        if (\count($parts) === 3 && $parts[1] !== '' && \preg_match('/^id=([\x20-\x7e]*)$/', $parts[1], $m) === 1) {
+        if ($params !== '' && \preg_match('/^id=([\x20-\x7e]*)$/', $params, $m) === 1) {
             $id = $m[1];
         }
         try {
