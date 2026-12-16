@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => '描述符标签键不是有效的 Prometheus 标签名称：{key}',
     'descriptor.name_empty'           => '描述符名称不能为空',
     'descriptor.name_invalid'         => '描述符名称不是有效的 Prometheus 指标名称：{name}',
-    'descriptor.type_invalid'         => '描述符类型必须是 counter、gauge、histogram、summary 之一：{type}',
+    'descriptor.type_invalid'         => '描述符类型必须是 counter、gauge、histogram、summary、upDownCounter、asyncCounter、asyncGauge 之一：{type}',
     'jsonstream.encode_failed'        => 'JsonStream 无法编码指标记录：{name}',
     'jsonstream.flush_failed'         => 'JsonStream 刷新失败',
     'memory.max_samples'              => 'maxSamplesPerKey 必须 >= 1，实际为 {value}',

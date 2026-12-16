@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'ディスクリプタのラベルキーは有効な Prometheus ラベル名ではありません：{key}',
     'descriptor.name_empty'           => 'ディスクリプタ名は空にできません',
     'descriptor.name_invalid'         => 'ディスクリプタ名は有効な Prometheus メトリクス名ではありません：{name}',
-    'descriptor.type_invalid'         => 'ディスクリプターの型は counter、gauge、histogram、summary のいずれかでなければなりません: {type}',
+    'descriptor.type_invalid'         => 'ディスクリプターの型は counter、gauge、histogram、summary、upDownCounter、asyncCounter、asyncGauge のいずれかでなければなりません: {type}',
     'jsonstream.encode_failed'        => 'JsonStream はメトリクスのレコードをエンコードできませんでした：{name}',
     'jsonstream.flush_failed'         => 'JsonStream のフラッシュに失敗しました',
     'memory.max_samples'              => 'maxSamplesPerKey は 1 以上である必要があります。指定値: {value}',

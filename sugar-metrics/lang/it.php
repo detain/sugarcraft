@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'la chiave di etichetta del descrittore non è un nome di etichetta Prometheus valido: {key}',
     'descriptor.name_empty'           => 'il nome del descrittore non deve essere vuoto',
     'descriptor.name_invalid'         => 'il nome del descrittore non è un nome metrica Prometheus valido: {name}',
-    'descriptor.type_invalid'         => 'il tipo del descrittore deve essere uno tra counter, gauge, histogram, summary: {type}',
+    'descriptor.type_invalid'         => 'il tipo del descrittore deve essere uno tra counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge: {type}',
     'jsonstream.encode_failed'        => 'jsonstream non ha potuto codificare il record della metrica: {name}',
     'jsonstream.flush_failed'         => 'flush di jsonstream fallito',
     'memory.max_samples'              => 'maxSamplesPerKey deve essere >= 1, ricevuto {value}',

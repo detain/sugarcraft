@@ -20,9 +20,22 @@ namespace SugarCraft\Metrics;
 final class Descriptor
 {
     /**
+     * The declarable kind roster (sugar-metrics-018): the four Prometheus
+     * wire types plus the three kinds the registry's other instruments
+     * carry. The whitelist lives here — the ctor door and the message
+     * roster read this const, and PrometheusFileBackend::wireType() maps
+     * the async/up-down arms onto their wire types.
+     */
+    private const TYPES = ['counter', 'gauge', 'histogram', 'summary', 'upDownCounter', 'asyncCounter', 'asyncGauge'];
+
+    /**
      * @param non-empty-string                           $name      Fully-qualified metric name.
      * @param non-empty-string                           $help      Human-readable description.
-     * @param 'counter'|'gauge'|'histogram'|'summary'   $type      Prometheus metric type.
+     * @param 'counter'|'gauge'|'histogram'|'summary'|'upDownCounter'|'asyncCounter'|'asyncGauge'
+     *                                                               $type      Declarable metric kind (sugar-metrics-018:
+     *                                                                      the seven instrument kinds; the exposition maps
+     *                                                                      upDownCounter/asyncGauge onto TYPE gauge and
+     *                                                                      asyncCounter onto TYPE counter).
      *                                                                      "summary" renders quantile / _sum / _count lines via
      *                                                                      PrometheusFileBackend::summary() (exemplars unsupported).
      * @param list<non-empty-string>                     $labelKeys Ordered list of label names for this metric.
@@ -84,7 +97,7 @@ final class Descriptor
         if (preg_match('/[\x00-\x1F\x7F]/', $help) === 1) {
             throw new \InvalidArgumentException(Lang::t('descriptor.help_invalid'));
         }
-        if (in_array($type, ['counter', 'gauge', 'histogram', 'summary'], true) === false) {
+        if (in_array($type, self::TYPES, true) === false) {
             throw new \InvalidArgumentException(Lang::t('descriptor.type_invalid', ['type' => Util::displaySafe($type)]));
         }
         $seen = [];

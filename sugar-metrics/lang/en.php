@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'descriptor label key is not a valid Prometheus label name: {key}',
     'descriptor.name_empty'           => 'descriptor name must not be empty',
     'descriptor.name_invalid'         => 'descriptor name is not a valid Prometheus metric name: {name}',
-    'descriptor.type_invalid'         => 'descriptor type must be one of counter, gauge, histogram, summary: {type}',
+    'descriptor.type_invalid'         => 'descriptor type must be one of counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge: {type}',
     'jsonstream.encode_failed'        => 'jsonstream could not encode the record for metric: {name}',
     'jsonstream.flush_failed'         => 'jsonstream flush failed',
     'memory.max_samples'              => 'maxSamplesPerKey must be >= 1, got {value}',

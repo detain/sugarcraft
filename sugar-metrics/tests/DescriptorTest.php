@@ -38,10 +38,13 @@ final class DescriptorTest extends TestCase
     public static function validTypesProvider(): array
     {
         return [
-            'counter'   => ['counter'],
-            'gauge'     => ['gauge'],
-            'histogram' => ['histogram'],
-            'summary'   => ['summary'],
+            'counter'       => ['counter'],
+            'gauge'         => ['gauge'],
+            'histogram'     => ['histogram'],
+            'summary'       => ['summary'],
+            'upDownCounter' => ['upDownCounter'],
+            'asyncCounter'  => ['asyncCounter'],
+            'asyncGauge'    => ['asyncGauge'],
         ];
     }
 
@@ -62,7 +65,7 @@ final class DescriptorTest extends TestCase
     public function testInvalidTypeThrows(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('counter, gauge, histogram, summary');
+        $this->expectExceptionMessage('counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge');
         new Descriptor('name', 'help', 'bad_type');
     }
 

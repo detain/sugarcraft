@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'klíč štítku deskriptoru není platný název štítku Prometheus: {key}',
     'descriptor.name_empty'           => 'název deskriptoru nesmí být prázdný',
     'descriptor.name_invalid'         => 'název deskriptoru není platný název metriky Prometheus: {name}',
-    'descriptor.type_invalid'         => 'typ deskriptoru musi být jedním z counter, gauge, histogram, summary: {type}',
+    'descriptor.type_invalid'         => 'typ deskriptoru musi být jedním z counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge: {type}',
     'jsonstream.encode_failed'        => 'jsonstream nezakódoval záznam metriky: {name}',
     'jsonstream.flush_failed'         => 'vyprázdnění jsonstream selhalo',
     'memory.max_samples'              => 'maxSamplesPerKey musí být >= 1, obdrženo {value}',

@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'ключ метки дескриптора не является допустимым именем метки Prometheus: {key}',
     'descriptor.name_empty'           => 'имя дескриптора не должно быть пустым',
     'descriptor.name_invalid'         => 'имя дескриптора не является допустимым именем метрики Prometheus: {name}',
-    'descriptor.type_invalid'         => 'тип дескриптора должен быть одним из counter, gauge, histogram, summary: {type}',
+    'descriptor.type_invalid'         => 'тип дескриптора должен быть одним из counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge: {type}',
     'jsonstream.encode_failed'        => 'jsonstream не смог закодировать запись метрики: {name}',
     'jsonstream.flush_failed'         => 'сброс буфера jsonstream не выполнен',
     'memory.max_samples'              => 'maxSamplesPerKey должен быть >= 1, получено {value}',

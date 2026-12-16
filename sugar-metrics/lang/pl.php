@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'klucz etykiety deskryptora nie jest prawidłową nazwą etykiety Prometheus: {key}',
     'descriptor.name_empty'           => 'nazwa deskryptora nie może być pusta',
     'descriptor.name_invalid'         => 'nazwa deskryptora nie jest prawidłową nazwą metryki Prometheus: {name}',
-    'descriptor.type_invalid'         => 'typ deskryptora musi by jednym z counter, gauge, histogram, summary: {type}',
+    'descriptor.type_invalid'         => 'typ deskryptora musi by jednym z counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge: {type}',
     'jsonstream.encode_failed'        => 'jsonstream nie mógł zakodować rekordu metryki: {name}',
     'jsonstream.flush_failed'         => 'opróżnianie jsonstream nie powiodło się',
     'memory.max_samples'              => 'maxSamplesPerKey musi być >= 1, otrzymano {value}',

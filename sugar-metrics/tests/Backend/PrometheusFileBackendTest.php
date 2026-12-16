@@ -230,6 +230,45 @@ final class PrometheusFileBackendTest extends TestCase
         $this->assertStringContainsString('hits 5', $content);
     }
 
+    /**
+     * sugar-metrics-018: the three non-wire descriptor kinds fold onto their
+     * exposition TYPE — upDownCounter/asyncGauge render as gauge,
+     * asyncCounter as counter — for idle families.
+     */
+    public function testNonWireDescriptorKindsFoldToTheirWireType(): void
+    {
+        $b = new PrometheusFileBackend($this->path);
+        $b->describe(new Descriptor('pool_size', 'Open pool members', 'upDownCounter'));
+        $b->describe(new Descriptor('gc_total', 'GC runs so far', 'asyncCounter'));
+        $b->describe(new Descriptor('mem_rss', 'Resident memory', 'asyncGauge'));
+        $b->flush();
+
+        $content = (string) file_get_contents($this->path);
+        $this->assertStringContainsString("# TYPE pool_size gauge\n", $content);
+        $this->assertStringContainsString("# TYPE gc_total counter\n", $content);
+        $this->assertStringContainsString("# TYPE mem_rss gauge\n", $content);
+        $this->assertStringContainsString('# HELP pool_size Open pool members', $content);
+    }
+
+    /**
+     * sugar-metrics-018: behind samples the descriptor branch of headerFor()
+     * is the one that renders, so the fold must win over the emit loop's
+     * inferred type and never leak the instrument-kind spelling onto the
+     * wire.
+     */
+    public function testFoldedDescriptorTypeWinsBehindSamples(): void
+    {
+        $b = new PrometheusFileBackend($this->path);
+        $b->describe(new Descriptor('jobs_done', 'Completed jobs', 'asyncCounter'));
+        $b->counter('jobs_done', 3);
+        $b->flush();
+
+        $content = (string) file_get_contents($this->path);
+        $this->assertSame(1, substr_count($content, '# TYPE jobs_done counter'));
+        $this->assertStringNotContainsString('asyncCounter', $content);
+        $this->assertStringContainsString('jobs_done 3', $content);
+    }
+
     public function testDestructorSwallowsFlushFailure(): void
     {
         // Make flush() fail *cleanly* (no PHP warning): point the backend at a

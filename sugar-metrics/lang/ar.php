@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'مفتاح وسم الموصِّف ليس اسم وسم Prometheus صالحًا: {key}',
     'descriptor.name_empty'           => 'يجب ألا يكون اسم الموصِّف فارغًا',
     'descriptor.name_invalid'         => 'اسم الموصِّف ليس اسم مقياس Prometheus صالحًا: {name}',
-    'descriptor.type_invalid'         => 'يجب أن يكون نوع الوصف أحد counter أو gauge أو histogram أو summary: {type}',
+    'descriptor.type_invalid'         => 'يجب أن يكون نوع الوصف أحد counter أو gauge أو histogram أو summary أو upDownCounter أو asyncCounter أو asyncGauge: {type}',
     'jsonstream.encode_failed'        => 'تعذر على jsonstream ترميز السجل للمقياس: {name}',
     'jsonstream.flush_failed'         => 'فشل تفريغ jsonstream',
     'memory.max_samples'              => 'يجب أن يكون maxSamplesPerKey أكبر من أو يساوي 1، القيمة: {value}',

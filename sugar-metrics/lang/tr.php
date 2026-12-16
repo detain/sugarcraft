@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'tanımlayıcı etiket anahtarı geçerli bir Prometheus etiket adı değil: {key}',
     'descriptor.name_empty'           => 'tanımlayıcı adı boş olmamalıdır',
     'descriptor.name_invalid'         => 'tanımlayıcı adı geçerli bir Prometheus metrik adı değil: {name}',
-    'descriptor.type_invalid'         => 'tanimlayici turi counter, gauge, histogram, summary deerlerinden biri olmalidr: {type}',
+    'descriptor.type_invalid'         => 'tanimlayici turi counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge deerlerinden biri olmalidr: {type}',
     'jsonstream.encode_failed'        => 'jsonstream, metrik kaydını kodlayamadı: {name}',
     'jsonstream.flush_failed'         => 'jsonstream akıtma başarısız',
     'memory.max_samples'              => 'maxSamplesPerKey >= 1 olmalıdır, alınan {value}',

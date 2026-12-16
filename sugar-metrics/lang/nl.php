@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => 'labelsleutel van descriptor is geen geldige Prometheus-labelnaam: {key}',
     'descriptor.name_empty'           => 'naam van descriptor mag niet leeg zijn',
     'descriptor.name_invalid'         => 'descriptornaam is geen geldige Prometheus-metriknaam: {name}',
-    'descriptor.type_invalid'         => 'het descriptor-type moet een zijn van counter, gauge, histogram, summary: {type}',
+    'descriptor.type_invalid'         => 'het descriptor-type moet een zijn van counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge: {type}',
     'jsonstream.encode_failed'        => 'jsonstream kon het record voor metrik niet coderen: {name}',
     'jsonstream.flush_failed'         => 'sporen van jsonstream mislukt',
     'memory.max_samples'              => 'maxSamplesPerKey moet >= 1 zijn, gekregen {value}',

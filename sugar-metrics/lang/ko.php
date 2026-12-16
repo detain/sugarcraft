@@ -28,7 +28,7 @@ return [
     'descriptor.label_invalid'        => '설명자 레이블 키가 유효한 Prometheus 레이블 이름이 아닙니다: {key}',
     'descriptor.name_empty'           => '설명자 이름은 비어 있을 수 없습니다',
     'descriptor.name_invalid'         => '설명자 이름이 유효한 Prometheus 메트릭 이름이 아닙니다: {name}',
-    'descriptor.type_invalid'         => '기술자 유형은 counter, gauge, histogram, summary 중 하나여야 합니다: {type}',
+    'descriptor.type_invalid'         => '기술자 유형은 counter, gauge, histogram, summary, upDownCounter, asyncCounter, asyncGauge 중 하나여야 합니다: {type}',
     'jsonstream.encode_failed'        => 'JsonStream이 메트릭 레코드를 인코딩할 수 없습니다: {name}',
     'jsonstream.flush_failed'         => 'JsonStream 플러시 실패',
     'memory.max_samples'              => 'maxSamplesPerKey는 1 이상이어야 합니다. 받은 값: {value}',

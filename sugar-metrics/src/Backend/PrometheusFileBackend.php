@@ -731,7 +731,7 @@ final class PrometheusFileBackend implements Backend
                 continue;
             }
             $body .= "# HELP {$name} " . self::escapeHelp($descriptor->help) . "\n";
-            $body .= "# TYPE {$name} {$descriptor->type}\n";
+            $body .= "# TYPE {$name} " . self::wireType($descriptor->type) . "\n";
         }
 
 
@@ -1283,9 +1283,26 @@ final class PrometheusFileBackend implements Backend
             $d = $this->descriptors[$name];
             $this->descriptorEmittedForFlush[$name] = true;
             return "# HELP {$name} " . self::escapeHelp($d->help) . "\n"
-                . "# TYPE {$name} {$d->type}\n";
+                . "# TYPE {$name} " . self::wireType($d->type) . "\n";
         }
         return "# TYPE {$name} {$inferredType}\n";
+    }
+
+    /**
+     * Fold a declarable descriptor kind onto its Prometheus wire TYPE
+     * (sugar-metrics-018): the registry carries seven instrument kinds but
+     * the exposition knows only the four wire types, so the non-wire arms
+     * map onto the type their emit loops already infer — upDownCounter and
+     * asyncGauge render as gauge, asyncCounter as counter. The four wire
+     * types pass through byte-unchanged.
+     */
+    private static function wireType(string $type): string
+    {
+        return match ($type) {
+            'upDownCounter', 'asyncGauge' => 'gauge',
+            'asyncCounter'                => 'counter',
+            default                       => $type,
+        };
     }
 
     private function metricLine(string $name, string $labels, float $value): string
