@@ -46,5 +46,6 @@ return [
     'auth.reject_unpaired'            => 'key not paired with the requested user: {fingerprint} as {name}',
     'auth.reject_validation'          => 'key validation failed: {fingerprint}',
     'auth.allowlist_unsupported'      => 'Auth allowlist contains an entry of an unsupported type: {type} — skipped, it can never match',
+    'authmethods.bad_list'            => 'AuthMethods list in Context must be a list of string values',
     'middleware.async_auth_failed'    => 'auth failed: {why}',
 ];

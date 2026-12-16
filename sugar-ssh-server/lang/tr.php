@@ -46,5 +46,6 @@ return [
     'auth.reject_unpaired' => 'anahtar istenen kullanıcıyla eşleşmiyor: {fingerprint} / {name}',
     'auth.reject_validation' => 'anahtar doğrulaması başarısız: {fingerprint}',
     'auth.allowlist_unsupported' => 'İzin listesi desteklenmeyen bir türe sahip bir giriş içeriyor: {type} — atlandı, asla eşleşemez',
+    'authmethods.bad_list' => 'Context içindeki AuthMethods listesi bir dize değerleri listesi olmalıdır',
     'middleware.async_auth_failed' => 'kimlik doğrulama başarısız: {why}',
 ];

@@ -46,5 +46,6 @@ return [
     'auth.reject_unpaired' => 'clé non associée à l’utilisateur demandé : {fingerprint} comme {name}',
     'auth.reject_validation' => 'échec de la validation de la clé : {fingerprint}',
     'auth.allowlist_unsupported' => 'La liste autorisée contient une entrée d’un type non pris en charge : {type} — ignorée, ne peut jamais correspondre',
+    'authmethods.bad_list' => 'La liste AuthMethods dans Context doit être une liste de valeurs de type chaîne',
     'middleware.async_auth_failed' => 'échec d’authentification : {why}',
 ];

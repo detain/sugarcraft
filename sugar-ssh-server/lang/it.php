@@ -46,5 +46,6 @@ return [
     'auth.reject_unpaired' => 'chiave non abbinata all’utente richiesto: {fingerprint} come {name}',
     'auth.reject_validation' => 'convalida della chiave fallita: {fingerprint}',
     'auth.allowlist_unsupported' => 'L’allowlist contiene una voce di un tipo non supportato: {type} — saltata, non potrà mai corrispondere',
+    'authmethods.bad_list' => 'L’elenco AuthMethods in Context deve essere un elenco di valori stringa',
     'middleware.async_auth_failed' => 'autenticazione fallita: {why}',
 ];

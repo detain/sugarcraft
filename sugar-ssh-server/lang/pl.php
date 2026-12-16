@@ -46,5 +46,6 @@ return [
     'auth.reject_unpaired' => 'klucz nie jest sparowany żadanym użytkownikiem: {fingerprint} jako {name}',
     'auth.reject_validation' => 'walidacja klucza nie powiodła się: {fingerprint}',
     'auth.allowlist_unsupported' => 'Lista dozwolona zawiera wpis nieobsługiwanego typu: {type} — pominięty, nigdy nie będzie pasować',
+    'authmethods.bad_list' => 'Lista AuthMethods w Context musi być listą wartości tekstowych',
     'middleware.async_auth_failed' => 'uwierzytelnianie nie powiodło się: {why}',
 ];

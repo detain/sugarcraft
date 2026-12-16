@@ -46,5 +46,6 @@ return [
     'auth.reject_unpaired' => 'المفتاح غير مرتبط بالمستخدم المطلوب: {fingerprint} باسم {name}',
     'auth.reject_validation' => 'فشل التحقق من المفتاح: {fingerprint}',
     'auth.allowlist_unsupported' => 'قائمة السماح للمصادقة تحتوي على مدخل من نوع غير مدعوم: {type} — تم تجاهله، لا يمكن أن يطابق أبدًا',
+    'authmethods.bad_list' => 'يجب أن تكون قائمة AuthMethods في Context قائمة بالقيم النصية',
     'middleware.async_auth_failed' => 'فشلت المصادقة: {why}',
 ];

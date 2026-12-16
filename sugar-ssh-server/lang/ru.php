@@ -46,5 +46,6 @@ return [
     'auth.reject_unpaired' => 'ключ не связан с запрошенным пользователем: {fingerprint} как {name}',
     'auth.reject_validation' => 'проверка ключа не удалась: {fingerprint}',
     'auth.allowlist_unsupported' => 'Список разрешённых содержит запись неподдерживаемого типа: {type} — пропущена, никогда не сможет совпасть',
+    'authmethods.bad_list' => 'Список AuthMethods в Context должен быть списком строковых значений',
     'middleware.async_auth_failed' => 'ошибка аутентификации: {why}',
 ];

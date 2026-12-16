@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\SshServer\Middleware\Auth;
 
 use SugarCraft\SshServer\Context;
+use SugarCraft\SshServer\Lang;
 use SugarCraft\SshServer\Middleware;
 use SugarCraft\SshServer\Session;
 use SugarCraft\SshServer\StreamHelper;
@@ -101,7 +102,24 @@ final class AuthMethods implements Middleware
         if (!is_array($v)) {
             return [];
         }
+        // Audit 043: the list is trusted no further than the types it is
+        // checked against. The @var below used to be a bare assertion over
+        // whatever landed in Context; now every member is proven a string
+        // and the key set a 0-based sequential list, mirroring the Spawn
+        // cmd/env shape law — a poisoned read refuses loud under its own
+        // named message instead of riding the docblock claim into
+        // implode() or a caller's switch on method names.
+        $methods = [];
+        $expect  = 0;
+        foreach ($v as $k => $m) {
+            if ($k !== $expect || !is_string($m)) {
+                throw new \InvalidArgumentException(Lang::t('authmethods.bad_list'));
+            }
+            $methods[] = $m;
+            ++$expect;
+        }
+
         /** @var list<string> */
-        return $v;
+        return $methods;
     }
 }

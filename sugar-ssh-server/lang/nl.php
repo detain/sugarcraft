@@ -46,5 +46,6 @@ return [
     'auth.reject_unpaired' => 'sleutel niet gekoppeld aan de gevraagde gebruiker: {fingerprint} als {name}',
     'auth.reject_validation' => 'validatie van sleutel mislukt: {fingerprint}',
     'auth.allowlist_unsupported' => 'De toegestane lijst bevat een item van een niet-ondersteund type: {type} — overgeslagen, kan nooit overeenkomen',
+    'authmethods.bad_list' => 'De AuthMethods-lijst in Context moet een lijst van tekenreeksen zijn',
     'middleware.async_auth_failed' => 'authenticatie mislukt: {why}',
 ];

@@ -130,4 +130,48 @@ final class AuthMethodsTest extends TestCase
         });
         $this->assertTrue($reached);
     }
+
+    public function testFromContextRefusesNonStringMember(): void
+    {
+        // Audit 043: the @var list<string> on fromContext used to be a bare
+        // assertion over whatever landed under the key. A poisoned write —
+        // the body's `['a', 7]` case — must refuse loud, not ride the
+        // docblock claim into the caller's implode() or method switch.
+        foreach ([42, 3.14, null, [], true] as $poison) {
+            $ctx = Context::background()->withValue('auth.methods', ['a', $poison]);
+
+            try {
+                AuthMethods::fromContext($ctx);
+                $this->fail('a non-string member must die at validation, got type ' . \gettype($poison));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('string values', $e->getMessage());
+            }
+        }
+    }
+
+    public function testFromContextRefusesNonSequentialKeys(): void
+    {
+        // The key arm of the same law: `list<string>` promises 0-based
+        // sequential keys, and an associative or gapped write breaks that
+        // promise as loudly as a bad member type does.
+        foreach ([[0 => 'a', 2 => 'c'], ['x' => 'publickey'], [1 => 'a']] as $poison) {
+            $ctx = Context::background()->withValue('auth.methods', $poison);
+
+            try {
+                AuthMethods::fromContext($ctx);
+                $this->fail('a non-list key set must die at validation');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('string values', $e->getMessage());
+            }
+        }
+    }
+
+    public function testFromContextReturnsTheListUnchangedWhenEveryMemberIsChecked(): void
+    {
+        // The other polarity: a clean list is returned as a list, element
+        // for element — the validation earns the docblock, it does not
+        // replace it with a coercion.
+        $ctx = Context::background()->withValue('auth.methods', ['publickey', 'password']);
+        $this->assertSame(['publickey', 'password'], AuthMethods::fromContext($ctx));
+    }
 }
