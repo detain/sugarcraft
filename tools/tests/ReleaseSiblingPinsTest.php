@@ -174,7 +174,7 @@ final class ReleaseSiblingPinsTest extends TestCase
         $this->assertCount(2, $manifest['repositories']);
     }
 
-    public function testInjectPreservesForeignReposAndDedupesPreExistingPathRows(): void
+    public function testInjectPreservesForeignReposAndNormalizesClosurePathRows(): void
     {
         $root = $this->makeChainFixture();
         $app = $root . '/candy-demo';
@@ -194,12 +194,93 @@ final class ReleaseSiblingPinsTest extends TestCase
         $manifest = \json_decode((string) \file_get_contents($app . '/composer.json'), true);
         $this->assertSame(['composer', 'path', 'path'], \array_column($manifest['repositories'], 'type'));
         $this->assertSame('https://repo.example.test', $manifest['repositories'][0]['url']);
-        // Dedupe is BY URL BASENAME: sugar-a stays exactly one row (the
-        // pre-existing symlink:true one is left alone — not this script's job
-        // to rewrite what it did not add), sugar-b is the only addition.
+        // Dedupe is BY URL BASENAME: sugar-a stays exactly one row — but the
+        // pre-existing symlink:true row is NORMALIZED, not skipped (tooling-045:
+        // the header docblock's "symlink:false is load-bearing" is an invariant
+        // of every closure row, and Guard 4 is the downstream price of leaving
+        // it violated). The url and row position stay exactly as found.
         $this->assertSame('../sugar-a', $manifest['repositories'][1]['url']);
+        $this->assertSame(false, $manifest['repositories'][1]['options']['symlink']);
+        $this->assertSame('../sugar-b', $manifest['repositories'][2]['url']);
+        $this->assertSame(false, $manifest['repositories'][2]['options']['symlink']);
+        $this->assertCount(3, $manifest['repositories']);
+        $this->assertStringContainsString('normalized 1 pre-existing path-repo row', $run['output']);
+    }
+
+    public function testInjectNormalizesLinkedModeRowsKeepingUrlAndOtherOptions(): void
+    {
+        $root = $this->makeChainFixture();
+        $app = $root . '/candy-demo';
+        $this->writeJson($app . '/composer.json', [
+            'name' => 'candy/candy-demo',
+            'require' => ['sugarcraft/sugar-a' => '@dev'],
+            'repositories' => [
+                // The linked-mode shapes refresh-deps --mode=linked leaves in a
+                // working checkout: explicit symlink:true, and options absent
+                // entirely (composer's default tries to symlink). Both must
+                // land at strict false; a row OUTSIDE the closure (sugar-z)
+                // belongs to the app and must be left byte-untouched.
+                ['type' => 'path', 'url' => '../sugar-a', 'options' => ['symlink' => true, 'minor-dist' => 99]],
+                ['type' => 'path', 'url' => '../sugar-z', 'options' => ['symlink' => true]],
+            ],
+        ]);
+
+        $run = $this->runScript(['inject', $app, '--root', $root, '--sha', self::SHA]);
+        $this->assertSame(0, $run['exit'], $run['output']);
+
+        /** @var array<string,mixed> $manifest */
+        $manifest = \json_decode((string) \file_get_contents($app . '/composer.json'), true);
+        $this->assertSame(false, $manifest['repositories'][0]['options']['symlink']);
+        // Sibling options survive the normalization — only the symlink arm moves.
+        $this->assertSame(99, $manifest['repositories'][0]['options']['minor-dist']);
+        $this->assertSame(true, $manifest['repositories'][1]['options']['symlink']);
         $this->assertSame('../sugar-b', $manifest['repositories'][2]['url']);
         $this->assertCount(3, $manifest['repositories']);
+    }
+
+    public function testInjectIsIdempotentAcrossAlreadyNormalizedRows(): void
+    {
+        $root = $this->makeChainFixture();
+        $app = $root . '/candy-demo';
+        $this->writeJson($app . '/composer.json', [
+            'name' => 'candy/candy-demo',
+            'require' => ['sugarcraft/sugar-a' => '@dev'],
+            'repositories' => [
+                ['type' => 'path', 'url' => '../sugar-a', 'options' => ['symlink' => false]],
+            ],
+        ]);
+
+        $first = $this->runScript(['inject', $app, '--root', $root, '--sha', self::SHA]);
+        $this->assertSame(0, $first['exit'], $first['output']);
+        // Nothing moved means nothing announced: a clean second pass must not
+        // claim normalizations it did not make.
+        $this->assertStringNotContainsString('normalized', $first['output']);
+        $manifestAfterOne = (string) \file_get_contents($app . '/composer.json');
+
+        $second = $this->runScript(['inject', $app, '--root', $root, '--sha', self::SHA]);
+        $this->assertSame(0, $second['exit'], $second['output']);
+        $this->assertSame($manifestAfterOne, (string) \file_get_contents($app . '/composer.json'));
+        $this->assertStringNotContainsString('normalized', $second['output']);
+    }
+
+    public function testInjectRefusesANonObjectOptionsRowForAClosureSibling(): void
+    {
+        $root = $this->makeChainFixture();
+        $app = $root . '/candy-demo';
+        $this->writeJson($app . '/composer.json', [
+            'name' => 'candy/candy-demo',
+            'require' => ['sugarcraft/sugar-a' => '@dev'],
+            'repositories' => [
+                ['type' => 'path', 'url' => '../sugar-a', 'options' => 'symlink'],
+            ],
+        ]);
+
+        // Fail-closed like the rest of the script: a corrupt options field
+        // cannot be certified either way, so refuse rather than guess.
+        $run = $this->runScript(['inject', $app, '--root', $root, '--sha', self::SHA]);
+        $this->assertSame(2, $run['exit'], $run['output']);
+        $this->assertStringContainsString('non-object options', $run['output']);
+        $this->assertStringContainsString('symlink', $run['output']);
     }
 
     public function testInjectRefusesASiblingWithNoDirectoryInTheCheckout(): void

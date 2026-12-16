@@ -206,25 +206,48 @@ if ($mode === 'inject') {
         }
     }
 
-    // Inject path repositories, preserving any entries already present.
+    // Inject path repositories, preserving entries already present — with one
+    // enforcement (tooling-045): a closure row that survives from a linked
+    // checkout has its symlink option normalized, not silently skipped.
     /** @var list<array<string,mixed>> $repos */
     $repos = $manifest['repositories'] ?? [];
     if (!is_array($repos)) {
         $repos = [];
     }
-    $existingUrls = [];
-    foreach ($repos as $repo) {
+    /** @var array<string,int> $existingIndexes basename => repositories[] offset */
+    $existingIndexes = [];
+    foreach ($repos as $index => $repo) {
         if (($repo['type'] ?? '') === 'path' && isset($repo['url'])) {
-            $existingUrls[basename(rtrim((string) $repo['url'], '/'))] = true;
+            $existingIndexes[basename(rtrim((string) $repo['url'], '/'))] = (int) $index;
         }
     }
+    /** @var list<string> $normalized */
+    $normalized = [];
     foreach (array_keys($closure) as $name) {
         $pkg = (string) explode('/', $name, 2)[1];
-        if (isset($existingUrls[$pkg])) {
+        if (array_key_exists($pkg, $existingIndexes)) {
+            // Basename-matched rows come from a linked-mode tree or CI's
+            // scratch injection — carrying symlink:true, the exact shape
+            // build-phar Guard 4 refuses downstream. The declared invariant
+            // (header docblock) is that EVERY closure row carries
+            // symlink:false, so normalize the row in place: the url and any
+            // sibling options stay exactly as found. Rows OUTSIDE the
+            // closure belong to the app and are never touched.
+            $index = $existingIndexes[$pkg];
+            $options = $repos[$index]['options'] ?? [];
+            if (!is_array($options)) {
+                fwrite(STDERR, "pin-siblings: repositories[] row for {$pkg} has a non-object options field — refusing to guess its symlink state\n");
+                exit(2);
+            }
+            if (($options['symlink'] ?? null) !== false) {
+                $options['symlink'] = false;
+                $repos[$index]['options'] = $options;
+                $normalized[] = $pkg;
+            }
             continue;
         }
         $repos[] = ['type' => 'path', 'url' => '../' . $pkg, 'options' => ['symlink' => false]];
-        $existingUrls[$pkg] = true;
+        $existingIndexes[$pkg] = count($repos) - 1;
     }
     $manifest['repositories'] = $repos;
 
@@ -261,6 +284,9 @@ if ($mode === 'inject') {
         exit(2);
     }
 
+    if ($normalized !== []) {
+        printf("pin-siblings: normalized %d pre-existing path-repo row(s) to symlink:false: %s\n", count($normalized), implode(', ', $normalized));
+    }
     printf("pin-siblings: injected %d sibling path-repos into %s; sidecar %s\n", count($closure), $manifestPath, (string) $out);
     exit(0);
 }
