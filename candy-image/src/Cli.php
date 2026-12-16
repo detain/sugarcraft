@@ -861,6 +861,22 @@ final class Cli
     }
 
     /**
+     * Test seams for the three --dump-detect detection legs
+     * (candy-image-006/012): when non-null the leg calls the seam instead
+     * of the real layer, so a refusal arm can make exactly one leg throw
+     * and pin that its guard — not a 255 exit — answers. A test seam, not
+     * a knob: null is the production shape, set only by tests through
+     * Reflection (the Detect::lastDa1Reply / Mosaic::autoMemo idiom).
+     *
+     * @var ?\Closure(array): mixed
+     */
+    private static ?\Closure $termDbLegSeam = null;
+    /** @var ?\Closure(): mixed */
+    private static ?\Closure $probeLegSeam = null;
+    /** @var ?\Closure(): mixed */
+    private static ?\Closure $autoLegSeam = null;
+
+    /**
      * Print the resolved terminal detection state — the chafa
      * --dump-detect surface that answers "why is my image blank in this
      * terminal". Read-only: env table, TermDb match,
@@ -897,28 +913,51 @@ final class Cli
         }
         $write('env: ' . implode('  ', $envParts));
 
-        $info = TermDb::matchChain($env);
-        $passthrough = [];
-        foreach ($info->passthrough as $protocol => $needed) {
-            $passthrough[] = $protocol . ($needed ? '=needs' : '=direct');
-        }
-        $write('term-db: chain=' . $info->chain
-            . '  claims=' . ($info->claims === [] ? '(none)' : implode(',', $info->claims))
-            . '  passthrough=' . ($passthrough === [] ? '(none)' : implode(',', $passthrough))
-            . '  mux=' . ($info->mux ?? '(none)'));
+        try {
+            $termDb = self::$termDbLegSeam;
+            $info = $termDb === null ? TermDb::matchChain($env) : $termDb($env);
+            $passthrough = [];
+            foreach ($info->passthrough as $protocol => $needed) {
+                $passthrough[] = $protocol . ($needed ? '=needs' : '=direct');
+            }
+            $write('term-db: chain=' . $info->chain
+                . '  claims=' . ($info->claims === [] ? '(none)' : implode(',', $info->claims))
+                . '  passthrough=' . ($passthrough === [] ? '(none)' : implode(',', $passthrough))
+                . '  mux=' . ($info->mux ?? '(none)'));
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            // The detection layers' declared input vocabulary: name it on
+            // stderr and exit 2, exactly as the still-render lane does. An
+            // escaping throw here exited 255 — a code the 0/1/2 table does
+            // not promise (candy-image-006/012).
+            self::err($stderr, $e->getMessage());
 
-        $cap = Detect::probe();
-        $write('detect: sixel=' . ($cap->sixel ? 'yes' : 'no')
-            . '  kitty=' . ($cap->kitty ? 'yes' : 'no')
-            . '  iterm2=' . ($cap->iterm2 ? 'yes' : 'no')
-            . '  halfblock=' . ($cap->halfblock ? 'yes' : 'no')
-            . '  chafa=' . ($cap->chafa ? 'yes' : 'no')
-            . '  tmux=' . ($cap->inTmux ? 'yes' : 'no'));
-        $write('detect: summary=' . $cap->detectSummary());
-        $write('cell-px: ' . ($cap->cellSize === null
-            ? '(not probed)'
-            : $cap->cellSize->cellWidth . 'x' . $cap->cellSize->cellHeight));
-        $write('default-fg: ' . ($cap->defaultFg ?? '(unknown)') . '  default-bg: ' . ($cap->defaultBg ?? '(unknown)'));
+            return self::EXIT_INPUT;
+        } catch (\Throwable $e) {
+            return self::internalFault($e, $stderr);
+        }
+
+        try {
+            $probe = self::$probeLegSeam;
+            $cap = $probe === null ? Detect::probe() : $probe();
+            $write('detect: sixel=' . ($cap->sixel ? 'yes' : 'no')
+                . '  kitty=' . ($cap->kitty ? 'yes' : 'no')
+                . '  iterm2=' . ($cap->iterm2 ? 'yes' : 'no')
+                . '  halfblock=' . ($cap->halfblock ? 'yes' : 'no')
+                . '  chafa=' . ($cap->chafa ? 'yes' : 'no')
+                . '  tmux=' . ($cap->inTmux ? 'yes' : 'no'));
+            $write('detect: summary=' . $cap->detectSummary());
+            $write('cell-px: ' . ($cap->cellSize === null
+                ? '(not probed)'
+                : $cap->cellSize->cellWidth . 'x' . $cap->cellSize->cellHeight));
+            $write('default-fg: ' . ($cap->defaultFg ?? '(unknown)') . '  default-bg: ' . ($cap->defaultBg ?? '(unknown)'));
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            // Same contract shape as the term-db guard above.
+            self::err($stderr, $e->getMessage());
+
+            return self::EXIT_INPUT;
+        } catch (\Throwable $e) {
+            return self::internalFault($e, $stderr);
+        }
 
         $da1 = Detect::lastDa1Reply();
         // A silently-echoing terminal leaves '' here — not null — and a
@@ -926,8 +965,18 @@ final class Cli
         // (candy-image-032). The empty string joins the null arm's '(none)'.
         $write('da1-reply: ' . ($da1 === null || $da1 === '' ? '(none)' : str_replace("\x1b", 'ESC', $da1)));
 
-        $mosaic = Mosaic::auto();
-        $write('auto: protocol=' . $mosaic->protocol() . '  mode=' . ($mosaic->modeDetail() ?? '-'));
+        try {
+            $auto = self::$autoLegSeam;
+            $mosaic = $auto === null ? Mosaic::auto() : $auto();
+            $write('auto: protocol=' . $mosaic->protocol() . '  mode=' . ($mosaic->modeDetail() ?? '-'));
+        } catch (\InvalidArgumentException | \RuntimeException $e) {
+            // Same contract shape as the term-db guard above.
+            self::err($stderr, $e->getMessage());
+
+            return self::EXIT_INPUT;
+        } catch (\Throwable $e) {
+            return self::internalFault($e, $stderr);
+        }
         $write('tmux-transaction: ' . (Detect::autoPassthrough() ? 'enabled' : 'disabled'));
 
         try {

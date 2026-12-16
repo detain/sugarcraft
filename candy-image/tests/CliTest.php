@@ -1310,6 +1310,65 @@ final class CliTest extends TestCase
     }
 
     /**
+     * STEP-12 (candy-image-006/012): the three --dump-detect detection legs
+     * (TermDb::matchChain, Detect::probe, Mosaic::auto) ran bare while the
+     * Mosaic::diagnose below them was guarded — a throw from any of them
+     * escaped main() and the process died with 255, a code the documented
+     * 0/1/2 table does not promise. Each leg now carries the still-render
+     * catch shape: the declared input vocabulary is named on stderr and
+     * exits 2. The legs ride private test seams (the Detect::lastDa1Reply
+     * reflection idiom) so exactly one layer can be made to throw; the
+     * markers pair names the line the refusing leg must NOT print and the
+     * line the leg before it must still have printed.
+     */
+    public function testDumpDetectRefusesAThrowingDetectionLegInsideTheExitContract(): void
+    {
+        $markers = [
+            'termDbLegSeam' => ['term-db: chain=', 'env: TERM='],
+            'probeLegSeam' => ['detect: sixel=', 'term-db: chain='],
+            'autoLegSeam' => ['auto: protocol=', 'da1-reply:'],
+        ];
+
+        foreach ($markers as $seam => [$absent, $present]) {
+            $prop = new \ReflectionProperty(Cli::class, $seam);
+            $prop->setAccessible(true);
+            $prop->setValue(null, static fn (): never => throw new \RuntimeException('dump-detect-leg-boom-' . $seam));
+
+            try {
+                [$exit, $out, $err] = self::drive(['--dump-detect']);
+            } finally {
+                $prop->setValue(null, null);
+            }
+
+            $this->assertSame(Cli::EXIT_INPUT, $exit, $seam . ': a throwing leg must exit 2, never escape as 255');
+            $this->assertStringContainsString('dump-detect-leg-boom-' . $seam, $err, $seam . ': the refusal must be named on stderr');
+            $this->assertStringContainsString($present, $out, $seam . ': every leg before the refusing one must still have printed');
+            $this->assertStringNotContainsString($absent, $out, $seam . ': the run must stop at the refusing leg');
+        }
+    }
+
+    /**
+     * STEP-12 companion: a throw outside the layers' declared vocabulary is
+     * library drift, not user input — internalFault names its class and the
+     * exit code stays inside the contract.
+     */
+    public function testDumpDetectNamesTheClassForAThrowableDetectionLeg(): void
+    {
+        $prop = new \ReflectionProperty(Cli::class, 'probeLegSeam');
+        $prop->setAccessible(true);
+        $prop->setValue(null, static fn (): never => throw new \LogicException('dump-detect-throwable-probe'));
+
+        try {
+            [$exit, , $err] = self::drive(['--dump-detect']);
+        } finally {
+            $prop->setValue(null, null);
+        }
+
+        $this->assertSame(Cli::EXIT_INPUT, $exit);
+        $this->assertStringContainsString('internal fault — LogicException: dump-detect-throwable-probe', $err, 'drift must name its class instead of exiting 255');
+    }
+
+    /**
      * Argv validation of --format is probe-free: Mosaic::fromModeString($raw,
      * probe: false), so the auto() memo stays unset after the argv pass and
      * --passthrough is applied before any terminal probe runs. The file is
