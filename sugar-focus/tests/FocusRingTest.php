@@ -1391,6 +1391,58 @@ final class FocusRingTest extends TestCase
         self::assertCacheConsistent($ring);
     }
 
+    public function testRestoreWithoutIdsKeyFallsThroughToEmptyRing(): void
+    {
+        // A snapshot file that lost its "ids" leg entirely (truncated write,
+        // hand-edited to nothing) is the `?? []` fall-through, not a throw:
+        // the empty ring is what fromJson() callers rebuild their defaults on.
+        $ring = FocusRing::restore([]);
+
+        self::assertSame(FocusRing::new()->jsonSerialize(), $ring->jsonSerialize());
+        self::assertTrue($ring->isEmpty());
+        self::assertNull($ring->current());
+        self::assertSame(-1, $ring->index());
+    }
+
+    public function testRestoreRejectsScalarIdsOnTheNotAnArrayLeg(): void
+    {
+        // A scalar "ids" (json_decode of {"ids":"abc"}) must hit the top-level
+        // !is_array guard BEFORE the element walk, so the message is the
+        // generic one — no offset/type suffix. assertSame on the full string
+        // is what distinguishes this leg from the element-level throw, whose
+        // message shares the same prefix (expectExceptionMessage would match
+        // both).
+        try {
+            FocusRing::restore(['ids' => 'abc']);
+            self::fail('scalar ids must throw InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame(
+                'FocusRing::restore() requires "ids" to be a list of strings',
+                $e->getMessage(),
+                'the !is_array leg answers without the offset/type suffix',
+            );
+        }
+    }
+
+    public function testRestoreIgnoresStringIndexAndRoutesThroughTheEnabledWall(): void
+    {
+        // The positional leg is gated on is_int(), so a stringified index
+        // (yaml/ini round-trips hand '2' as text) never enters the clamp — it
+        // falls to the enabled-wall route instead. Without the gate, '2'
+        // would loose-compare its way onto region 'c'.
+        $plain = FocusRing::restore(['ids' => ['a', 'b', 'c'], 'index' => '2']);
+
+        self::assertSame('a', $plain->current(), 'a string index is ignored: first region, not the clamped "2"');
+
+        // And the route it lands on is the enabled wall, not a bare zero:
+        // with a disabled head the fallback must skip it.
+        $walled = FocusRing::restore(['ids' => ['a', 'b', 'c'], 'disabled' => ['a'], 'index' => '2']);
+
+        self::assertSame('b', $walled->current(), 'the string index falls through to the enabled-wall route');
+        self::assertSame(0, $walled->enabledIndex());
+        self::assertCacheConsistent($walled);
+    }
+
     // ─── fromJson(): the guarded decode convenience ────────────────────────
 
     public function testFromJsonRoundTripsThePersistedSnapshot(): void
