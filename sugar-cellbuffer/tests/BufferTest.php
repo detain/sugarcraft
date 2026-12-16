@@ -2004,6 +2004,51 @@ final class BufferTest extends TestCase
         Buffer::new(3, 2)->applyDiff([new MoveCursorOp(-1, 0)]);
     }
 
+    public function testDiffRoundTripsAnOrphanContinuationWithoutDuplicatingTheNextGlyph(): void
+    {
+        // sugar-cellbuffer-004: [a, b, orphan cont, d, e] vs blank used to
+        // skip the width-0 column uncounted, so the run advance fell short
+        // of the run's physical span, e was re-walked and re-emitted, and
+        // the round-trip rendered 'abdee'. Skipped orphan columns now count
+        // into runCols; the replay collapses the orphan column, so the TEXT
+        // round-trips (cell-for-cell it does not — see applyDiff docblock).
+        $prev = Buffer::new(5, 1);
+        $curr = Buffer::fromGrid(5, 1, [
+            Cell::new('a'),
+            Cell::new('b'),
+            Cell::continuation(),
+            Cell::new('d'),
+            Cell::new('e'),
+        ]);
+
+        $result = $prev->applyDiff($curr->diff($prev));
+
+        $this->assertSame('abde', rtrim($result->text()));
+        $this->assertSame('e', $result->cellAt(3, 0)->rune(), 'e lands at its run position, once');
+        $this->assertSame(' ', $result->cellAt(4, 0)->rune(), 'no duplicated e past the collapsed orphan column');
+    }
+
+    public function testApplyDiffRefusesAnUnknownOpLikeTheEncoderDoes(): void
+    {
+        // sugar-cellbuffer-005: the if/elseif chain used to fall through and
+        // silently drop an op type it predates — a lost edit without a trace
+        // — while DiffEncoder::encode() refuses the identical shape loudly.
+        // Both replay paths now agree an unrecognized op is a bug.
+        $ops = [new Support\PhantomOp()];
+
+        $encoderMessage = null;
+        try {
+            (new DiffEncoder())->encode($ops);
+        } catch (\InvalidArgumentException $e) {
+            $encoderMessage = $e->getMessage();
+        }
+        $this->assertNotNull($encoderMessage, 'the byte path must keep refusing the phantom op');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Unknown diff op ' . Support\PhantomOp::class);
+        Buffer::new(3, 1)->applyDiff($ops);
+    }
+
     public function testApplyDiffSetCellOpClipsCursorAtRightEdge(): void
     {
         $prev = Buffer::new(3, 1);

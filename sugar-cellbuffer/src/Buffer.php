@@ -946,14 +946,30 @@ final class Buffer implements \JsonSerializable
                 $runLink = $currLink;
                 $runLen = 1;
                 // Columns the run physically occupies (leads count their own
-                // width; continuations are consumed by their lead), so the
-                // cursor advance matches what the encoder will step over.
+                // width; a lead's continuations are consumed by that lead,
+                // orphan continuations count one column each), so the cursor
+                // advance matches what the encoder will step over.
                 $runCols = $currCell->width() > 0 ? $currCell->width() : 1;
                 $nextCol = $col + 1;
 
                 while ($nextCol < $this->width) {
                     $nextCell = $this->grid[$row * $this->width + $nextCol];
                     if ($nextCell->width() === 0) {
+                        // A width-0 column inside the span claimed by a
+                        // collected lead is that lead's own continuation —
+                        // its width already counted into runCols. A width-0
+                        // column at or past the claimed span is an ORPHAN
+                        // (misaligned pair; legal input, since fromGrid is
+                        // deliberately silent about wide-pair ALIGNMENT).
+                        // The replay steps over the orphan column all the
+                        // same, so it must count into the run's span:
+                        // skipping it uncounted left the cursor advance
+                        // short, and the cell past the gap was re-walked
+                        // and re-emitted — a duplicated glyph on round-trip
+                        // (sugar-cellbuffer-004).
+                        if ($nextCol >= $col + $runCols) {
+                            $runCols++;
+                        }
                         $nextCol++;
                         continue;
                     }
@@ -1056,9 +1072,18 @@ final class Buffer implements \JsonSerializable
      * buffer (round-trip inverse of diff):
      * $previous->applyDiff($current->diff($previous)) renders as $current.
      *
+     * The inverse is cell-for-cell exact for ALIGNED grids. A misaligned
+     * grid is legal input (fromGrid is deliberately silent about wide-pair
+     * alignment) and can carry ORPHAN continuations: diff() counts those
+     * columns into the run span so the glyph after the gap is never
+     * re-walked and duplicated, but the replay collapses the orphan
+     * column — the rendered text round-trips, the cell-for-cell grid does
+     * not (sugar-cellbuffer-004).
+     *
      * @param list<\SugarCraft\CellBuffer\Diff\DiffOp> $ops
      * @return self
-     * @throws \InvalidArgumentException on a MoveCursorOp with negative coords
+     * @throws \InvalidArgumentException on a MoveCursorOp with negative
+     *         coords, or on an op type this chain does not recognise
      *
      * Boundary policy (both sides of zero, asymmetric by design and now
      * stated): NEGATIVE cursor coordinates are a programmer error in the op
@@ -1168,6 +1193,14 @@ final class Buffer implements \JsonSerializable
                     }
                     $cursorCol += $op->count * $width;
                 }
+            } else {
+                // sugar-cellbuffer-005: an op type this chain predates must
+                // not vanish silently — a dropped edit leaves the replayed
+                // buffer wrong without a trace, while the byte path refuses
+                // the identical shape. Mirrors the roster refusal in
+                // DiffEncoder::encodeOp(): the two replay paths now agree an
+                // unrecognized op is a programmer error, not data loss.
+                throw new \InvalidArgumentException('Unknown diff op ' . $op::class);
             }
         }
 
