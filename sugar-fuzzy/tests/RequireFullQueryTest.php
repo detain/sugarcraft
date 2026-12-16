@@ -202,6 +202,137 @@ final class RequireFullQueryTest extends TestCase
     }
 
     /**
+     * sugar-fuzzy-034 cure: in full-query mode score() runs alignFullQuery's
+     * own DP without the trace table (no first align, no traceback). It must
+     * return exactly what the traced route — `match()?->score ?? 0` — reports
+     * on every shape that made the traced route interesting: covering, the
+     * non-covering fallback, the gap-heavy floor, refusals and empties. The
+     * rows are asserted equal, and the exact-value legs stop both routes from
+     * drifting together: neutering the flooring reddens the floor rows.
+     */
+    #[Test]
+    public function testScoreEqualsMatchScoreAcrossCorpus(): void
+    {
+        $strict = SmithWatermanMatcher::new(requireFullQuery: true);
+        $gapHeavy = 'a' . str_repeat('x', 30) . 'b';
+
+        $corpus = [
+            ['app', 'apple'],                  // plain best already covers
+            ['gst', 'git status'],             // non-covering best → covering fallback
+            ['ab', $gapHeavy],                 // negative covering path → floored at 1
+            ['bxz', 'abcdef'],                 // no covering alignment → 0/null
+            ['cba', 'abc'],                    // out of order → 0/null
+            ['aa', 'a'],                       // query longer than candidate → 0/null
+            ['aabaa', 'axacxxxaxcbacaacxbx'],  // zero-total path (gapOpen regression shape)
+            ['cac', 'aaxcxacxcabba'],          // trailing-skip shape under positive gaps
+            ['', 'anything'],                  // empty query
+            ['anything', ''],                  // empty candidate
+            ['GS', 'Git Status'],              // case-folded coverage
+        ];
+
+        foreach ($corpus as [$q, $c]) {
+            $this->assertSame(
+                $strict->match($q, $c)?->score ?? 0,
+                $strict->score($q, $c),
+                "score()/match() equality on '{$q}'|'{$c}'",
+            );
+        }
+
+        // Exact-value legs: equality alone would survive both routes moving.
+        $this->assertSame(11, $strict->score('gst', 'git status'));
+        $this->assertSame(1, $strict->score('ab', $gapHeavy));
+        $this->assertSame(0, $strict->score('bxz', 'abcdef'));
+        $this->assertSame(17, $strict->score('aabaa', 'axacxxxaxcbacaacxbx'));
+    }
+
+    /**
+     * Consumer-shape pin (the treelist door): sugar-treelist filters with
+     * `score($query, $item) > 0` (Model.php's boolean filter). The fast route
+     * must agree with the traced route on WHICH candidates survive, not just
+     * on their scores — a flooring or pre-screen drift flips rows in or out
+     * of the visible list.
+     */
+    #[Test]
+    public function testScoreFilterAgreesWithMatchFilter(): void
+    {
+        $strict = SmithWatermanMatcher::new(requireFullQuery: true);
+        $gapHeavy = 'a' . str_repeat('x', 30) . 'b';
+        $candidates = ['apple', 'applet', 'apricot', 'banana', 'xapx', 'pa', 'gst', $gapHeavy, 'git status'];
+
+        foreach (['app', 'gst', 'ab', 'bxz'] as $query) {
+            $byScore = array_values(array_filter(
+                $candidates,
+                static fn(string $c): bool => $strict->score($query, $c) > 0,
+            ));
+            $byMatch = array_values(array_filter(
+                $candidates,
+                static fn(string $c): bool => $strict->match($query, $c) !== null,
+            ));
+            $this->assertSame($byMatch, $byScore, "boolean-filter rows agree for '{$query}'");
+        }
+    }
+
+    /**
+     * The no-trace arm is the same DP as the traced one, so it must agree
+     * under every public profile shape the traced route is pinned on — the
+     * negative-gapOpen odd shape and the degenerate matchScore 0 floor
+     * included. Scope: `score() ≡ match()?->score` holds when align()'s
+     * gapOpen cannot lift a covering path above alignFullQuery's skip-only
+     * charge (gapOpen <= gapExtend); the positive-gapExtend shape where it
+     * can is characterized separately below.
+     */
+    #[Test]
+    public function testScoreEqualsMatchScoreUnderOddProfiles(): void
+    {
+        $profiles = [
+            ScoringProfile::canonical(),
+            ScoringProfile::strict(),
+            ScoringProfile::lenient(),
+            new ScoringProfile(gapOpen: 2, gapExtend: -3, adjacentBonus: -2),
+            new ScoringProfile(matchScore: 0, adjacentBonus: 0),
+        ];
+        $pairs = [
+            ['app', 'apple'],
+            ['gst', 'git status'],
+            ['ab', 'a' . str_repeat('x', 30) . 'b'],
+            ['aabaa', 'axacxxxaxcbacaacxbx'],
+            ['cac', 'aaxcxacxcabba'],
+            ['bxz', 'abcdef'],
+        ];
+
+        foreach ($profiles as $p => $profile) {
+            $strict = SmithWatermanMatcher::new($profile, requireFullQuery: true);
+            foreach ($pairs as [$q, $c]) {
+                $this->assertSame(
+                    $strict->match($q, $c)?->score ?? 0,
+                    $strict->score($q, $c),
+                    "profile #{$p}: score()/match() equality on '{$q}'|'{$c}'",
+                );
+            }
+        }
+    }
+
+    /**
+     * Characterization (probe-derived, not invented): on `gapExtend: 1` with
+     * the default `gapOpen: -5`, `match('app', 'apple')` keeps plain mode's
+     * covering best — 21, whose path leaves a 0 cell paying gapOpen once and
+     * then the positive extension — while the covering max under
+     * alignFullQuery's documented skip-only rule is 19. score() is the
+     * covering DP's answer (the S09 contract); the routes legitimately
+     * disagree only on this shape, and pinning the numbers keeps the
+     * disagreement from silently widening.
+     */
+    #[Test]
+    public function testPositiveGapExtendShapeKeepsAlignBestInMatchAndCoveringMaxInScore(): void
+    {
+        $strict = SmithWatermanMatcher::new(new ScoringProfile(gapExtend: 1), requireFullQuery: true);
+
+        $this->assertSame(21, $strict->match('app', 'apple')?->score);
+        $this->assertSame([0, 1, 2], $strict->match('app', 'apple')?->matchedIndices);
+        $this->assertSame(19, $strict->score('app', 'apple'));
+    }
+
+    /**
      * Exhaustive check: for small strings the result must be the best of ALL
      * in-order placements of the query, scored with align()'s step rules —
      * unless plain mode's best already covers the query, in which case the

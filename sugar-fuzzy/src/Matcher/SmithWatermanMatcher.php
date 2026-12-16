@@ -253,8 +253,14 @@ final class SmithWatermanMatcher implements FuzzyMatcher
      * traceback bookkeeping that {@see self::match()} needs for matched indices.
      * Returns the identical score to `match($query, $candidate)?->score ?? 0`
      * for the same matcher — use it for ranking/filtering when highlighting
-     * indices are not required. Under {@see self::withRequireFullQuery()} the
-     * coverage check needs the traceback, so this delegates to `match()`.
+     * indices are not required. Under {@see self::withRequireFullQuery()} it
+     * runs alignFullQuery()'s covering DP without the trace table — the max
+     * over covering alignments floored at 1, no first align and no traceback
+     * (finding sugar-fuzzy-034). Every shipped preset has non-positive gap
+     * steps, where that is exactly match()'s score; on a profile whose gap
+     * steps can ADD score, match() may keep plain mode's covering best (a
+     * path through gap-in-candidate steps the covering DP does not allow),
+     * and score() reports the covering max.
      *
      * @param string $query     The search query (needle)
      * @param string $candidate The candidate string to score (haystack)
@@ -266,13 +272,13 @@ final class SmithWatermanMatcher implements FuzzyMatcher
             return 0;
         }
 
-        if ($this->requireFullQuery) {
-            return $this->match($query, $candidate)?->score ?? 0;
-        }
-
         $prepared = $this->prepare($query, $candidate);
         if ($prepared === null) {
             return 0;
+        }
+
+        if ($this->requireFullQuery) {
+            return $this->alignFullQuery($prepared[0], $prepared[1], false)[0];
         }
 
         return $this->align($prepared[0], $prepared[1], false)[0];
@@ -693,11 +699,17 @@ final class SmithWatermanMatcher implements FuzzyMatcher
      * Callers guarantee $q is a subsequence of $c (see {@see self::prepare()}),
      * so a covering path exists.
      *
+     * With `$withTraceback` false the same DP runs without the trace table
+     * (no per-row allocation, no fill, no traceback): the answer is then just
+     * the floored best, which is what {@see self::score()} needs in full-query
+     * mode (finding sugar-fuzzy-034 — the score is the DP's own max, so the
+     * no-trace arm cannot drift from the traced one on tie handling).
+     *
      * @param list<string> $q Folded query (whole, under the query cap)
      * @param list<string> $c Folded candidate prefix
-     * @return array{0: int, 1: list<int>} [score >= 1, matched indices (one per query char)]
+     * @return array{0: int, 1: list<int>} [score >= 1, matched indices (one per query char; empty when $withTraceback is false)]
      */
-    private function alignFullQuery(array $q, array $c): array
+    private function alignFullQuery(array $q, array $c, bool $withTraceback = true): array
     {
         $queryLen = count($q);
         $candidateLen = count($c);
@@ -710,13 +722,13 @@ final class SmithWatermanMatcher implements FuzzyMatcher
         // Rows are allocated once and swapped (see align() for the rationale).
         $prevRow = array_fill(0, $candidateLen, null);
         $currRow = array_fill(0, $candidateLen, null);
-        $trace = [str_repeat('0', $candidateLen + 1)];
+        $trace = $withTraceback ? [str_repeat('0', $candidateLen + 1)] : [];
 
         for ($i = 1; $i <= $queryLen; $i++) {
             $qChar = $q[$i - 1];
             $qPrev = $i > 1 ? $q[$i - 2] : false;
             $cPrev = true;
-            $traceRow = str_repeat('0', $candidateLen + 1);
+            $traceRow = $withTraceback ? str_repeat('0', $candidateLen + 1) : '';
             $left = null;
             // Row 1 may start at any column: its diagonal base is always 0.
             $diagBase = $i === 1 ? 0 : null;
@@ -746,14 +758,18 @@ final class SmithWatermanMatcher implements FuzzyMatcher
                 }
 
                 $currRow[$k] = $cell;
-                $traceRow[$k + 1] = $origin;
+                if ($withTraceback) {
+                    $traceRow[$k + 1] = $origin;
+                }
                 $left = $cell;
                 $diagBase = $i === 1 ? 0 : $prevRow[$k];
                 $cPrev = $cChar;
             }
 
             [$prevRow, $currRow] = [$currRow, $prevRow];
-            $trace[] = $traceRow;
+            if ($withTraceback) {
+                $trace[] = $traceRow;
+            }
         }
 
         $best = null;
@@ -770,7 +786,9 @@ final class SmithWatermanMatcher implements FuzzyMatcher
             throw new \LogicException('alignFullQuery() requires the query to be a subsequence of the candidate');
         }
 
-        return [max(1, $best), $this->traceback($trace, $q, $c, $queryLen, $bestJ)];
+        // The no-trace arm answers with the DP's own floored max and no
+        // indices (score() never reads them); the traced arm is unchanged.
+        return [max(1, $best), $withTraceback ? $this->traceback($trace, $q, $c, $queryLen, $bestJ) : []];
     }
 
     /**
