@@ -420,6 +420,63 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // Handoff rescans (P1-8)
+    // -------------------------------------------------------------------------
+
+    public function testARecordHandedOffInTheSecondOfTheLastScanIsStillAdopted(): void
+    {
+        $this->plantRecord('sess_20261004120000_dddddddd', $this->deadPid(), $this->liveOwner(), $this->project, "x\n");
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        // A future mtime holds the directory "changed in the second of the
+        // scan" for good, the window a whole-second mtime cannot resolve.
+        touch($this->indexDir(), time() + 100);
+        $this->assertSame([], $supervisor->adoptHandedOff(), 'a record that was not handed off is not taken');
+
+        $this->plantRecord('sess_20261004120000_eeeeeeee', $this->deadPid(), $this->liveOwner(), $this->project, "x\n", ['handoff' => true]);
+        touch($this->indexDir(), time() + 100);
+
+        $this->assertSame(['sess_20261004120000_eeeeeeee'], array_keys($supervisor->adoptHandedOff()));
+    }
+
+    public function testAListingAlreadyClaimedOverIsNotClaimedAgain(): void
+    {
+        $files = $this->plantRecord('sess_20261004120000_ffffffff', $this->deadPid(), $this->liveOwner(), $this->project, "x\n");
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        touch($this->indexDir(), time() + 100);
+        $this->assertSame([], $supervisor->adoptHandedOff());
+
+        // Writers rename a fresh id into place, so an in-place edit is the one
+        // change only a claim would see: it shows the claim did not run.
+        $record = json_decode((string) file_get_contents($files['record']), true);
+        file_put_contents($files['record'], (string) json_encode(['handoff' => true] + $record));
+        $this->assertSame([], $supervisor->adoptHandedOff(), 'the same listing is not claimed over twice');
+
+        $this->plantRecord('sess_20261004120000_abababab', $this->deadPid(), $this->deadOwner(), $this->project, "x\n");
+        touch($this->indexDir(), time() + 100);
+        $this->assertSame(['sess_20261004120000_ffffffff'], array_keys($supervisor->adoptHandedOff()), 'a new listing is');
+    }
+
+    public function testAClaimThatLostItsLockIsRetriedAfterTheWindowCloses(): void
+    {
+        $files = $this->plantRecord('sess_20261004120000_cdcdcdcd', $this->deadPid(), $this->liveOwner(), $this->project, "x\n", ['handoff' => true]);
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $held = fopen($files['record'], 'r');
+        $this->assertIsResource($held);
+        $this->assertTrue(flock($held, LOCK_EX));
+        try {
+            $this->assertSame([], $supervisor->adoptHandedOff(), 'another holder\'s lock: nothing read');
+        } finally {
+            flock($held, LOCK_UN);
+            fclose($held);
+        }
+
+        // The mtime gate alone would now say "nothing changed since the scan".
+        touch($this->indexDir(), time() - 100);
+
+        $this->assertSame(['sess_20261004120000_cdcdcdcd'], array_keys($supervisor->adoptHandedOff()));
+    }
+
+    // -------------------------------------------------------------------------
     // Fixtures
     // -------------------------------------------------------------------------
 
@@ -437,9 +494,10 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
      * Leave what a supervisor that has since exited would have: a private IPC
      * directory holding the session's files, and its index record.
      *
+     * @param array<string, mixed> $extra record fields that override the defaults
      * @return array{record: string, socket: string, buffer: string, log: string, token: string, dir: string}
      */
-    private function plantRecord(string $id, int $daemonPid, array $owner, string $workingDirectory, string $buffer): array
+    private function plantRecord(string $id, int $daemonPid, array $owner, string $workingDirectory, string $buffer, array $extra = []): array
     {
         $dir = $this->root . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . posix_getuid() . '_' . bin2hex(random_bytes(8));
         mkdir($dir, 0o700);
@@ -455,7 +513,7 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
         file_put_contents($files['token'], 'token');
 
         $record = $this->indexDir() . '/' . $id . '.json';
-        file_put_contents($record, (string) json_encode($this->record($id, $dir, $daemonPid, $owner, $workingDirectory)));
+        file_put_contents($record, (string) json_encode($extra + $this->record($id, $dir, $daemonPid, $owner, $workingDirectory)));
         chmod($record, 0o600);
 
         return ['record' => $record] + $files + ['dir' => $dir];

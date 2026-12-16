@@ -243,6 +243,17 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     private int $handoffScannedAt = 0;
 
     /**
+     * The sorted record paths the last {@see adoptHandedOff()} claim pass
+     * walked; null forces the next pass. Directory mtimes are whole seconds,
+     * so in the second the directory last changed every poll must look
+     * again — this is what keeps that look to a listing when the listing is
+     * the one already claimed over.
+     *
+     * @var list<string>|null
+     */
+    private ?array $handoffScannedPaths = null;
+
+    /**
      * The permission mode daemons spawned WITHOUT an explicit one run in
      * (ISS-004), as its kebab value; null leaves them on the daemon's own
      * documented background (`bypass-permissions`) resolution. A `serve`
@@ -2737,8 +2748,14 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * background poll reaps it and announces its result like any `/bg`.
      *
      * Called from {@see hasActiveSessions()} and {@see tick()}, i.e. on every
-     * host poll; the directory is scanned again only when it changed at or
+     * host poll; the directory is listed again only when it changed at or
      * after the second of the previous scan, so an idle host pays one `stat`.
+     * A whole-second mtime cannot say whether a change in that second came
+     * before or after the scan, so through that second every poll lists the
+     * directory — but records are written by rename under fresh ids, so a
+     * listing identical to the one last claimed over holds nothing new, and
+     * the claims (an open, a lock and a decode per record) are skipped.
+     * A claim that lost its lock to another process forces the next pass.
      *
      * @return array<string, BackgroundSession>
      */
@@ -2755,16 +2772,26 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         }
         $this->handoffScannedAt = time();
 
+        $paths = glob($dir . '/sess_*.json') ?: [];
+        if ($paths === $this->handoffScannedPaths) {
+            return [];
+        }
+        $this->handoffScannedPaths = $paths;
+
         $adopted = [];
-        foreach (glob($dir . '/sess_*.json', GLOB_NOSORT) ?: [] as $path) {
+        foreach ($paths as $path) {
             $id = basename($path, '.json');
             if (preg_match(self::SESSION_ID_PATTERN, $id) !== 1 || isset($this->sessions[$id])) {
                 continue;
             }
 
-            $session = $this->claimIndexRecord($path, $id, null, handoff: true);
+            $contended = false;
+            $session = $this->claimIndexRecord($path, $id, null, handoff: true, contended: $contended);
             if ($session !== null) {
                 $adopted[$id] = $session;
+            } elseif ($contended) {
+                $this->handoffScannedAt = 0;
+                $this->handoffScannedPaths = null;
             }
         }
 
@@ -2851,8 +2878,11 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * only a record marked `handoff` whose owner is THIS process is taken —
      * the session a forked turn child spawned for it — whatever project it
      * names, and the mark is cleared so it is taken once.
+     *
+     * $contended is set when the lock was held elsewhere: the record went
+     * unread, so the caller cannot treat it as examined.
      */
-    private function claimIndexRecord(string $path, string $id, ?string $want, bool $handoff = false): ?BackgroundSession
+    private function claimIndexRecord(string $path, string $id, ?string $want, bool $handoff = false, bool &$contended = false): ?BackgroundSession
     {
         $uid = posix_getuid();
         clearstatcache(true, $path);
@@ -2871,6 +2901,8 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
 
         try {
             if (!flock($handle, LOCK_EX | LOCK_NB)) {
+                $contended = true;
+
                 return null;
             }
 
