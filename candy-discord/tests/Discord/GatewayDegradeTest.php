@@ -29,7 +29,8 @@ final class GatewayDegradeTest extends TestCase
         $gateway = new Gateway('tok', Log::silent(), $loop, 'ws://127.0.0.1:' . $port, false);
         $gateway->start();
         $this->runFor($loop, 700);
-        $intents = (int) ($fake->lastIdentify['intents'] ?? 0);
+        self::assertArrayHasKey('intents', $fake->lastIdentify, 'IDENTIFY must reach the fake before its intent mask is judged');
+        $intents = (int) $fake->lastIdentify['intents'];
         self::assertSame(0, $intents & self::CONTENT);
         self::assertFalse($gateway->messageContentEnabled());
         $gateway->stop();
