@@ -61,10 +61,19 @@ final class SizeQueryDescriptorTest extends TestCase
     {
         $cli = (self::scanTargets())['src/Cli.php'];
 
+        // candy-image-014: the facade is built on the CALLER'S stream
+        // ($stdout threaded through viewportCells), never on the
+        // process-global STDOUT. The signature default keeps the bin path
+        // reading STDOUT exactly as before.
         $this->assertMatchesRegularExpression(
-            '/new Tty\((\\\\)STDOUT\)[\s\S]{0,200}->isTty\(\)[\s\S]{0,200}->size\(\)/',
+            '/public static function viewportCells\(\$stream = \\\\STDOUT/',
             $cli,
-            'the size read must sit inside the isTty branch of a facade built on STDOUT',
+            'the ladder must default to STDOUT for direct callers while accepting an injected stream',
+        );
+        $this->assertMatchesRegularExpression(
+            '/new Tty\(\$stream\)[\s\S]{0,200}->isTty\(\)[\s\S]{0,200}->size\(\)/',
+            $cli,
+            'the size read must sit inside the isTty branch of a facade built on the threaded stream',
         );
     }
 

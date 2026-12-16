@@ -526,8 +526,14 @@ final class Cli
      *        sugar-animation decode so a host running the viewer inside an
      *        event loop can move that work off it; null keeps the library
      *        decoder byte-for-byte.
+     * @param ?\Closure(resource): ?array{cols:int,rows:int} $ttySize seam
+     *        (candy-image-014): replaces the tty geometry probe behind
+     *        {@see viewportCells()}, answering live winsize for the stream
+     *        it is handed or null for "no tty speaks"; null keeps the
+     *        sugar-core Tty facade — now built on $stdout, never on the
+     *        process-global STDOUT.
      */
-    public static function main(array $argv, $stdout, $stderr, ?\Closure $play = null, ?\Closure $decode = null): int
+    public static function main(array $argv, $stdout, $stderr, ?\Closure $play = null, ?\Closure $decode = null, ?\Closure $ttySize = null): int
     {
         $file = null;
         $format = 'auto';
@@ -670,7 +676,7 @@ final class Cli
             // the width itself (1:1) on the still lane — refusing every
             // spelling of a ceiling-reaching box with the same named
             // usage error.
-            [$viewportW, $viewportH] = self::viewportCells();
+            [$viewportW, $viewportH] = self::viewportCells($stdout, $ttySize);
             $cellsW = $width ?? $viewportW;
             $cellsH = $height ?? ($animate ? $viewportH : $cellsW);
             if ($cellsW * $cellsH >= self::MAX_CELL_PRODUCT) {
@@ -813,7 +819,7 @@ final class Cli
             // would mojibake the still render (candy-image-023). The arm
             // restores the previous page before the exit code is returned;
             // off Windows (or without the FFI seam) it is a no-op.
-            $restoreCodepage = self::armWindowsOutputCodepage();
+            $restoreCodepage = self::armWindowsOutputCodepage($stdout);
             try {
                 $delivery = self::writePayload($stdout, $bytes);
                 if ($delivery === null && !str_ends_with($bytes, "\n")) {
@@ -1146,8 +1152,21 @@ final class Cli
     /**
      * Size the render box to the terminal viewport (cols, rows-1 status
      * allowance for the animate path). The ladder rides the never-throwing
-     * sugar-core Tty facade on STDOUT: a live tty size, then COLUMNS/LINES,
-     * then the fixed 60x24 fallback (piped/CI carries no signal).
+     * sugar-core Tty facade on the CALLER'S output stream: a live tty size,
+     * then COLUMNS/LINES, then the fixed 60x24 fallback (piped/CI carries no
+     * signal).
+     *
+     * candy-image-014: the probe used to stand on the process-global STDOUT
+     * even though main() takes an injected $stdout for embeddable hosts (the
+     * m19 doctrine two methods up). An embedded host whose real STDOUT is
+     * redirected (candy-code pane, tests) — or a tty the host never chose to
+     * size for — got the wrong rung; the ladder now consults the stream the
+     * bytes will actually travel on, defaulting to STDOUT for the bin's
+     * direct call. The optional $ttySize seam replaces exactly the tty rung
+     * (isTty + size) so the coupling is pinned in-process without a real
+     * console: it is handed $stream and answers a size or null for "no tty
+     * speaks here", and null falls through to the env rung like any cold
+     * probe would.
      *
      * The old seat read descriptor 1 through the core posix backend's raw
      * winsize query behind its own stream_isatty() gate. That call throws
@@ -1161,13 +1180,21 @@ final class Cli
      * spells the ioctl literal or its fd trap here. The try/catch stays as a
      * belt: a probe death must never reach 255 from this rung either.
      *
+     * @param resource|null            $stream   output stream the box sizes for
+     * @param ?\Closure(resource): ?array{cols:int,rows:int} $ttySize seam (candy-image-014):
+     *        fake tty geometry source for tests; null keeps the Tty facade
      * @return array{int, int} [cellsW, cellsH]
      */
-    public static function viewportCells(): array
+    public static function viewportCells($stream = \STDOUT, ?\Closure $ttySize = null): array
     {
-        if (\is_resource(\STDOUT)) {
+        if ($ttySize !== null) {
+            $size = $ttySize($stream);
+            if ($size !== null && $size['cols'] > 0 && $size['rows'] > 0) {
+                return [$size['cols'], max(1, $size['rows'] - 1)];
+            }
+        } elseif (\is_resource($stream)) {
             try {
-                $tty = new Tty(\STDOUT);
+                $tty = new Tty($stream);
                 if ($tty->isTty()) {
                     $size = $tty->size();
                     if ($size['cols'] > 0 && $size['rows'] > 0) {
@@ -1219,6 +1246,11 @@ final class Cli
      * A piped redirected file has no console codepage to speak of, so a
      * tty is part of the contract. Public so the truth table is pinned
      * in-process on every platform, not only on the Windows runner.
+     *
+     * candy-image-014: the gate consults the caller's $stdout (the stream
+     * the payload will be written to), not the process-global STDOUT, so an
+     * embedded host arms the console of the terminal it is actually drawing
+     * into — or, with a redirected injected stream, correctly does not arm.
      */
     public static function shouldArmConsoleCodepage(bool $isWindows, bool $isTty): bool
     {
@@ -1232,11 +1264,18 @@ final class Cli
      * degrades to shipping the render in the console's own page rather
      * than crashing, mirroring the viewportCells ladder's philosophy.
      *
+     * candy-image-014: the tty leg asks the caller's $stdout — the stream
+     * the payload will actually be written to — not the process-global
+     * STDOUT, so an embedded host arms the console it is drawing into and
+     * a redirected injected stream correctly stays unarmed. The default
+     * keeps the bin/direct-call shape byte-identical.
+     *
+     * @param resource $stdout
      * @return null|callable():void restore closure, or null when unarmed
      */
-    private static function armWindowsOutputCodepage(): ?callable
+    private static function armWindowsOutputCodepage($stdout = \STDOUT): ?callable
     {
-        if (!self::shouldArmConsoleCodepage(\PHP_OS_FAMILY === 'Windows', \is_resource(\STDOUT) && \stream_isatty(STDOUT))) {
+        if (!self::shouldArmConsoleCodepage(\PHP_OS_FAMILY === 'Windows', \is_resource($stdout) && \stream_isatty($stdout))) {
             return null;
         }
 

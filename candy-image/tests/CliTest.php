@@ -79,10 +79,10 @@ final class CliTest extends TestCase
     }
 
     /** @param list<string> $args */
-    private static function drive(array $args, ?\Closure $play = null, ?\Closure $decode = null): array
+    private static function drive(array $args, ?\Closure $play = null, ?\Closure $decode = null, ?\Closure $ttySize = null): array
     {
         [$stdout, $stderr] = self::pipes();
-        $exit = Cli::main(array_merge(['candy-image'], $args), $stdout, $stderr, $play, $decode);
+        $exit = Cli::main(array_merge(['candy-image'], $args), $stdout, $stderr, $play, $decode, $ttySize);
 
         return [$exit, self::drain($stdout), self::drain($stderr)];
     }
@@ -1069,6 +1069,106 @@ final class CliTest extends TestCase
     }
 
     /**
+     * candy-image-014 (STEP-11): the tty rung of the viewport ladder must
+     * consult the stream the caller handed main(), not the process-global
+     * STDOUT — an embedded host (candy-code pane, this suite) whose real
+     * STDOUT is redirected otherwise sizes the box from a stream it never
+     * chose. The $ttySize seam replaces exactly that rung and is handed the
+     * injected stream, so the coupling is pinned in-process without a real
+     * console.
+     */
+    public function testViewportCellsSeamRidesTheInjectedStreamNotProcessGlobal(): void
+    {
+        $stashed = $this->stashColumnsLines();
+        try {
+            [$stdout, $stderr] = self::pipes();
+            $handed = null;
+            $cells = Cli::viewportCells(
+                $stdout,
+                static function ($stream) use (&$handed): array {
+                    $handed = $stream;
+
+                    return ['cols' => 97, 'rows' => 31];
+                },
+            );
+
+            $this->assertSame([97, 30], $cells, 'the seam rung applies the rows-1 status allowance');
+            $this->assertIsResource($handed);
+            $this->assertSame(
+                'php://memory',
+                stream_get_meta_data($handed)['uri'],
+                'the probe must be handed the caller stream, not the process STDOUT',
+            );
+
+            // A seam that answers "no tty speaks here" falls through the
+            // ladder exactly like a cold facade probe would: env rung first.
+            $this->assertSame(
+                [Cli::FALLBACK_CELLS_W, Cli::FALLBACK_CELLS_H],
+                Cli::viewportCells($stdout, static fn ($stream): ?array => null),
+                'a null seam answer must not short-circuit the ladder',
+            );
+
+            putenv('COLUMNS=123');
+            putenv('LINES=45');
+            $this->assertSame(
+                [123, 44],
+                Cli::viewportCells($stdout, static fn ($stream): ?array => null),
+                'the env rung still answers under the seam',
+            );
+
+            fclose($stderr);
+        } finally {
+            $this->restoreColumnsLines($stashed);
+        }
+    }
+
+    /**
+     * candy-image-014 end-to-end: the sized rung must reach main()'s box
+     * guard through the injected stream. A fake console of 5000x5001 feeds
+     * the still-path product guard (worst-case 25,000,000 cells ≥
+     * MAX_CELL_PRODUCT) the same way the env pair did in
+     * testBoxGuardBoundsEveryDerivation — while process STDOUT (piped
+     * phpunit) says nothing of the kind, proving the derivation rode the
+     * seam, not the process global.
+     */
+    public function testMainSizingFollowsTheInjectedStdoutStream(): void
+    {
+        $stashed = $this->stashColumnsLines();
+        try {
+            $handed = null;
+            [$exit, , $err] = self::drive(
+                ['--format=ascii', 'x.png'],
+                null,
+                null,
+                static function ($stream) use (&$handed): array {
+                    $handed = $stream;
+
+                    return ['cols' => 5000, 'rows' => 5001];
+                },
+            );
+
+            $this->assertSame(Cli::EXIT_USAGE, $exit, $err);
+            $this->assertStringContainsString('box too large', $err, 'the tty rung must feed the product guard through main()');
+            $this->assertIsResource($handed);
+            $this->assertSame(
+                'php://memory',
+                stream_get_meta_data($handed)['uri'],
+                'the derivation rode the injected stream, not process STDOUT',
+            );
+
+            // Without the seam the same drive falls to the fixed fallback
+            // (60x24): no refusal, and the run dies on the missing file —
+            // the documented ladder is unflipped for hosts that inject no
+            // size source.
+            [$exit, , $err2] = self::drive(['--format=ascii', 'x.png']);
+            $this->assertSame(Cli::EXIT_INPUT, $exit);
+            $this->assertStringNotContainsString('box too large', $err2);
+        } finally {
+            $this->restoreColumnsLines($stashed);
+        }
+    }
+
+    /**
      * A userland stream whose writes are always accepted, but only half at
      * a time: the loop drives every payload to a deterministic 1-byte
      * shortfall with zero warnings — the delivery-accounting contract
@@ -1260,9 +1360,12 @@ final class CliTest extends TestCase
         $source = (string) file_get_contents(__DIR__ . '/../src/Cli.php');
 
         $this->assertMatchesRegularExpression(
-            '/armWindowsOutputCodepage\(\);\s*try\s*\{.*?writePayload\(\$stdout, \$bytes\).*?finally\s*\{\s*if \(\$restoreCodepage !== null\)/s',
+            // candy-image-014: the arm now rides the caller's $stdout — the
+            // threaded arg is part of the pinned shape, so a regression to a
+            // process-global STDOUT read cannot slip past this wiring pin.
+            '/armWindowsOutputCodepage\(\$stdout\);\s*try\s*\{.*?writePayload\(\$stdout, \$bytes\).*?finally\s*\{\s*if \(\$restoreCodepage !== null\)/s',
             $source,
-            'the payload writes must sit between the arm and its finally-restore'
+            'the payload writes must sit between the stream-threaded arm and its finally-restore'
         );
         $this->assertMatchesRegularExpression(
             '/if \(!self::shouldArmConsoleCodepage\(\\\\PHP_OS_FAMILY === \'Windows\'[^\n]*\n\s*return null;/s',
