@@ -331,6 +331,44 @@ final class SahilmMatcherTest extends TestCase
     }
 
     #[Test]
+    public function testCamelCaseInversionPinnedNotFlipped(): void
+    {
+        // sugar-fuzzy-004, document-not-flip arm: the port's camelCase
+        // predicate keys on the MATCHED char being lowercase while the
+        // PREVIOUS CANDIDATE char is uppercase, so the bonus lands on the
+        // lowercase tail of a hump — the inversion of upstream's
+        // uppercase-head reward (fuzzy.go:180). Byte-exact witness
+        // (live-probed): 'ar' @ 'fooBar' scores 19 with indices [4,5]; the
+        // camel-zero control below (matchScore 1 + firstCharBonus 15 +
+        // 2 x lowerCaseBonus 1 + consecutiveBonus 5 = 9) proves the missing
+        // +10 is exactly the camel grant riding the 'a' at index 4. A
+        // future flip of the predicate reddens this pin loudly.
+        $result = $this->matcher->match('ar', 'fooBar');
+
+        $this->assertNotNull($result);
+        $this->assertSame(19, $result->score);
+        $this->assertSame([4, 5], $result->indices());
+
+        $camelZero = new SahilmMatcher(false, SahilmScoring::canonical()->withCamelBonus(0));
+        $this->assertSame(9, $camelZero->match('ar', 'fooBar')?->score);
+    }
+
+    #[Test]
+    public function testAdjacentRunBonusIsFlatNotCompounding(): void
+    {
+        // sugar-fuzzy-005 characterization: the adjacent-match bonus is a
+        // FLAT consecutiveBonus per matched char after the first, where
+        // upstream compounds the run (fuzzy.go:272-277 → 5, 15, 35 for runs
+        // of 1/2/3). Live pins: 'a'/'ab'/'abc' @ 'abc' score 17/24/31 — a
+        // constant +7 delta (matchScore 1 + consecutiveBonus 5 +
+        // lowerCaseBonus 1), not an escalating one. If the run bonus ever
+        // compounds, the deltas move and this pin reddens.
+        $this->assertSame(17, $this->matcher->match('a', 'abc')?->score);
+        $this->assertSame(24, $this->matcher->match('ab', 'abc')?->score);
+        $this->assertSame(31, $this->matcher->match('abc', 'abc')?->score);
+    }
+
+    #[Test]
     public function testGreedyFirstOccurrenceNoBacktrack(): void
     {
         // Greedy matching: advances on first occurrence of each query char,

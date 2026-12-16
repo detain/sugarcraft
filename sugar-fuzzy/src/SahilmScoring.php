@@ -12,9 +12,17 @@ namespace SugarCraft\Fuzzy;
  * constants the matcher always used, so passing none, or the canonical
  * weights, preserves existing output byte-for-byte.
  *
- * Mirrors the bonus-constant shape of sahilm/fuzzy's scorer (first-char,
- * separator, camelCase and adjacent-match bonuses); the canonical VALUES are
- * this port's historical constants, which the characterization suites pin.
+ * Bonus family inventory (finding sugar-fuzzy-005): first-char, separator and
+ * camelCase mirror families sahilm/fuzzy has, but the adjacent-match leg is
+ * FLAT here — one consecutiveBonus per matched char after the first — where
+ * upstream compounds the run (fuzzy.go:272-277: 5, 15, 35 for runs of 1/2/3;
+ * the port scores 'a'/'ab'/'abc' @ 'abc' at 17/24/31, a constant +7 delta).
+ * Two terms are PORT-INVENTED with no upstream counterpart: the matchScore:1
+ * per-character floor and lowerCaseBonus keyed on the CANDIDATE's case. The
+ * camelCase predicate is also inverted vs upstream (finding sugar-fuzzy-004;
+ * see the compute() site in SahilmMatcher). The canonical VALUES are this
+ * port's historical constants, which the characterization suites pin; the
+ * README inventory leg routes to sugar-fuzzy-STEP-18.
  *
  * Accepted weights: like {@see ScoringProfile}, the constructor takes any six
  * integers unguarded (finding sugar-fuzzy-009). The EMPTY-HIT shape named

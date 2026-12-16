@@ -16,6 +16,18 @@ use SugarCraft\Fuzzy\SahilmScoring;
  * Features: separator bonus, camelCase bonus, first-character bonus, lower-case
  * bonus, consecutive match bonus.
  *
+ * BONUS FAMILY INVENTORY (finding sugar-fuzzy-005): the five features above
+ * are not all upstream's. First-char, separator and camelCase bonuses mirror
+ * bonus families sahilm/fuzzy has (the camelCase PREDICATE is inverted here —
+ * see the compute() site and finding sugar-fuzzy-004); the consecutive-match
+ * bonus is FLAT in this port, where upstream compounds the run
+ * (fuzzy.go:272-277: 5, 15, 35 for runs of 1/2/3, while the port scores
+ * 'a'/'ab'/'abc' @ 'abc' at 17/24/31 — a constant +7 delta). Two families are
+ * PORT-INVENTED with no upstream counterpart: the matchScore:1 per-character
+ * floor and lowerCaseBonus keyed on the CANDIDATE's case.
+ * {@see \SugarCraft\Fuzzy\SahilmScoring} carries the same inventory at the
+ * weights seat; the README inventory leg routes to sugar-fuzzy-STEP-18.
+ *
  * Greedy first-occurrence matching — advances on the first occurrence of each
  * query char and never backtracks; a scattered early alignment is preferred
  * over a later contiguous run. This DIVERGES from sahilm/fuzzy: upstream
@@ -70,9 +82,15 @@ final class SahilmMatcher implements FuzzyMatcher
     /**
      * @param bool $caseSensitive When false (default), matching is case-insensitive but
      *                            bonuses (separator, camelCase, first-char, lower-case) are
-     *                            still computed from the ORIGINAL character case in the candidate.
-     *                            This matches the behavior of sahilm/fuzzy: bonuses reflect what
-     *                            the user actually typed, not the lowercased comparison text.
+     *                            still computed from the ORIGINAL character case in the
+     *                            candidate — never the folded comparison text, and never
+     *                            the query's case (README "Case sensitivity"). The old
+     *                            tail sentence claimed this "matches the behavior of
+     *                            sahilm/fuzzy: bonuses reflect what the user actually
+     *                            typed" — mislabel retired (finding sugar-fuzzy-020): the
+     *                            mechanism keys on the CANDIDATE's case, not what the
+     *                            user typed, and upstream's camelCase predicate differs
+     *                            from this port's anyway (finding sugar-fuzzy-004).
      * @param SahilmScoring|null $scoring Bonus weights (default: {@see SahilmScoring::canonical()})
      */
     public function __construct(bool $caseSensitive = false, ?SahilmScoring $scoring = null)
@@ -316,7 +334,18 @@ final class SahilmMatcher implements FuzzyMatcher
                     if (isset(self::SEPARATOR_LOOKUP[$prevCharLower])) {
                         $charScore += $this->scoring->separatorBonus;
                     }
-                    // CamelCase bonus - current is lowercase but prev was uppercase
+                    // CamelCase bonus — DIVERGENT predicate (finding
+                    // sugar-fuzzy-004): fires when the MATCHED char is
+                    // lowercase and the previous CANDIDATE char is uppercase,
+                    // so the bonus lands on the lowercase tail of a hump
+                    // (measured: 'ar' @ 'fooBar' scores 19 with indices
+                    // [4,5] — the +10 rides the 'a' at index 4). Upstream
+                    // rewards matching the UPPERCASE head itself
+                    // (fuzzy.go:180). Stated, not flipped: the inversion is
+                    // pinned byte-exact by
+                    // SahilmMatcherTest::testCamelCaseInversionPinnedNotFlipped
+                    // and its camel-zero control; the flip is the Phase-5
+                    // fidelity option and would redden that pin loudly.
                     $candidateCharOrig = $cOrig[$candidateIdx];
                     $prevCandidateCharOrig = $cOrig[$candidateIdx - 1];
                     if ($this->isLowerCase($candidateCharOrig) && $this->isUpperCase($prevCandidateCharOrig)) {

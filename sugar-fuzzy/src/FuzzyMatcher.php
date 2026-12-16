@@ -14,7 +14,7 @@ namespace SugarCraft\Fuzzy;
  * The key feature: ranked matches WITH scored matched character indices,
  * so UI filter highlighting becomes possible.
  *
- * Mirrors the `Match` (String + Score + MatchedIndexes) shape of the upstream
+ * Mirrors the `Match` (Str + Score + MatchedIndexes) shape of the upstream
  * `sahilm/fuzzy` (Go) recorded in docs/MATCHUPS.md, combined with the internal
  * Smith-Waterman port; used by bubble tea-style filter models. (FUZZY-14 /
  * finding sugar-fuzzy-025: this citation once named `Candidate` — a
