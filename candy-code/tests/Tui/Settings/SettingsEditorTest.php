@@ -188,8 +188,11 @@ final class SettingsEditorTest extends TestCase
         // "`untrusted_*`": the substring pass reads the help sentence on purpose.
         // And so does `git.lspAutoDetect` — its help conditions auto-start on
         // "projects you have trusted for hooks", the same sentence law.
+        // Pa-3 (O4 context wave): `context.compactTargetRatio`/`context.retainRecentTurns`
+        // match the same help sentence — the context tab now rides the cross-category
+        // search, so the expected set gains Context next to Git.
         self::assertEqualsCanonicalizing(
-            [SettingCategory::Git->value, SettingCategory::HooksMcp->value, SettingCategory::Permissions->value, SettingCategory::Server->value],
+            [SettingCategory::Context->value, SettingCategory::Git->value, SettingCategory::HooksMcp->value, SettingCategory::Permissions->value, SettingCategory::Server->value],
             array_values($categories),
         );
 
