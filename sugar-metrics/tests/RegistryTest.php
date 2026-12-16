@@ -436,4 +436,120 @@ final class RegistryTest extends TestCase
             $this->assertStringContainsString('late', $e->getMessage());
         }
     }
+
+    /**
+     * sugar-metrics-003 (acceptance (a)): the finding's measured repro.
+     * PHP coerces numeric-string keys to int at literal-construction time
+     * and array_merge then RENUMBERS ints — default ["5"=>"a"] plus
+     * per-call ["200"=>"b"] used to land as [0=>"a", 1=>"b"]: label names
+     * destroyed, values kept. Red pre-fix.
+     */
+    public function testNumericStringTagKeysSurviveTheMerge(): void
+    {
+        $b = new InMemoryBackend();
+        $r = (new Registry($b))->withTags(['5' => 'a']);
+        $r->counter('m', 1.0, ['200' => 'b']);
+        $this->assertSame(1.0, $b->counterValue('m', ['5' => 'a', '200' => 'b']));
+        // The renumbered tuple must be its own (empty) series: proof the
+        // merge never wrote the labels as 0/1.
+        $this->assertSame(0.0, $b->counterValue('m', ['0' => 'a', '1' => 'b']));
+    }
+
+    /**
+     * sugar-metrics-003: "per-call wins on key conflicts" is now TRUE for
+     * numeric keys too — the old array_merge made it false for them by
+     * construction (no key equality survived the renumbering).
+     */
+    public function testPerCallTagWinsOnTrueKeyEqualityAcrossTheMerge(): void
+    {
+        $b = new InMemoryBackend();
+        $r = (new Registry($b))->withTags(['5' => 'a', 'env' => 'prod']);
+        $r->counter('m', 1.0, ['5' => 'b']);
+        $this->assertSame(1.0, $b->counterValue('m', ['5' => 'b', 'env' => 'prod']));
+        $this->assertSame(0.0, $b->counterValue('m', ['5' => 'a', 'env' => 'prod']));
+    }
+
+    /**
+     * sugar-metrics-003 (acceptance (c), emit door): a label key the
+     * Prometheus label grammar cannot express at all throws at every verb
+     * — the instrument route replays through these same verbs, so pinning
+     * the seven pins the five instruments too.
+     */
+    public function testEveryEmitVerbRefusesNonCharsetLabelKeysAtTheDoor(): void
+    {
+        /** @var array<string, \Closure(Registry, array<string,string>): void> $verbs */
+        $verbs = [
+            'counter'       => static fn (Registry $r, array $t) => $r->counter('m', 1.0, $t),
+            'gauge'         => static fn (Registry $r, array $t) => $r->gauge('m', 1.0, $t),
+            'histogram'     => static fn (Registry $r, array $t) => $r->histogram('m', 1.0, $t),
+            'summary'       => static fn (Registry $r, array $t) => $r->summary('m', 1.0, $t),
+            'upDownCounter' => static fn (Registry $r, array $t) => $r->upDownCounter('m', 1.0, $t),
+            'asyncCounter'  => static fn (Registry $r, array $t) => $r->asyncCounter('m', 1.0, $t),
+            'asyncGauge'    => static fn (Registry $r, array $t) => $r->asyncGauge('m', 1.0, $t),
+        ];
+        /** @var array<string, string> $badKeys */
+        $badKeys = [
+            'hyphen'  => 'a-b',
+            'space'   => 'a b',
+            'colon'   => 'a:b',
+            'newline' => "a\nb",
+            'empty'   => '',
+        ];
+        foreach ($verbs as $verb => $emit) {
+            foreach ($badKeys as $label => $key) {
+                $b = new InMemoryBackend();
+                $r = new Registry($b);
+                try {
+                    $emit($r, [$key => 'v']);
+                    $this->fail("{$verb}() must refuse the non-charset label key ({$label})");
+                } catch (\InvalidArgumentException $e) {
+                    $this->assertStringContainsString('valid Prometheus label name', $e->getMessage());
+                }
+                // The door sits before the backend call, so the refused
+                // emit stored nothing anywhere.
+                $this->assertSame(0.0, $b->counterValue('m'), "{$verb} ({$label}) must store nothing");
+            }
+        }
+    }
+
+    /**
+     * sugar-metrics-003 (acceptance (c), ctor door): default tags ride
+     * EVERY emit, so they are validated once at construction — which,
+     * because withTags() IS a ctor call, also covers the child route.
+     */
+    public function testCtorDoorRefusesNonCharsetDefaultTags(): void
+    {
+        $b = new InMemoryBackend();
+        try {
+            new Registry($b, ['a-b' => 'x']);
+            $this->fail('the constructor must refuse a non-charset default tag key');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('valid Prometheus label name', $e->getMessage());
+        }
+        $r = new Registry($b);
+        try {
+            $r->withTags(['a:b' => 'x']);
+            $this->fail('withTags() must refuse a non-charset tag key');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('valid Prometheus label name', $e->getMessage());
+        }
+    }
+
+    /**
+     * The door's deliberate exception: digit-only keys pass. PHP has
+     * already coerced "200" to int before any library code sees it, the
+     * acceptance pins them as preserved label names, and the backend
+     * folds a digit-first key to _200 — representable, unlike the bytes
+     * the strict grammar refuses. The colon asymmetry (legal in a metric
+     * NAME, illegal in a label KEY) is pinned too.
+     */
+    public function testDigitOnlyKeysPassTheDoorWhileColonsDoNot(): void
+    {
+        $b = new InMemoryBackend();
+        $r = new Registry($b);
+        $r->counter('m', 1.0, ['_ok' => 'v', 'a1' => 'v', '200' => 'v']);
+        $this->assertSame(1.0, $b->counterValue('m', ['_ok' => 'v', 'a1' => 'v', '200' => 'v']));
+        $this->expectException(\InvalidArgumentException::class);
+        $r->counter('m', 1.0, ['a:b' => 'v']);
+    }
 }

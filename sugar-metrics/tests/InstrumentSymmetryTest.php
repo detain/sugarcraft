@@ -118,4 +118,49 @@ final class InstrumentSymmetryTest extends TestCase
         $hits->inc(1.0, ['route' => '/x']);
         $this->assertSame(2.0, $b->counterValue('hits', ['route' => '/x']));
     }
+
+    /**
+     * sugar-metrics-013 (acceptance (b), structural): all five sync
+     * instruments must carry the async polarity — the no-per-call-tags leg
+     * returns the static set verbatim, and the merge leg is the
+     * key-preserving overlay. Reverting the polarity or restoring
+     * array_merge reddens this pin (and the behavior leg below), which is
+     * the mutation guard the finding's 4.3x tag-pipeline cost demanded.
+     */
+    public function testSyncInstrumentsCarryTheAsyncMergePolarity(): void
+    {
+        foreach (['Counter', 'Gauge', 'Summary', 'Histogram', 'UpDownCounter'] as $class) {
+            $src = (string) file_get_contents(__DIR__ . '/../src/Instrument/' . $class . '.php');
+            $this->assertStringContainsString(
+                '$tags === [] ? $this->tags : Util::mergeTagSets($this->tags, $tags)',
+                $src,
+                $class . ' must carry the async polarity with the key-preserving merge',
+            );
+            $this->assertStringNotContainsString(
+                'array_merge($this->tags',
+                $src,
+                $class . ' must not array_merge its static tags — array_merge renumbers numeric keys (sugar-metrics-003)',
+            );
+        }
+    }
+
+    /**
+     * sugar-metrics-013 + -003 (behavior): the documented static-tags
+     * pattern paid array_merge on EVERY bare inc() — and array_merge even
+     * with an EMPTY overlay renumbers numeric static keys (['5'] + [] =>
+     * [0]), so the old shape corrupted the finding's repro through the
+     * instrument route too. Red pre-fix.
+     */
+    public function testStaticTagsRideVerbatimAndNumericKeysSurviveTheInstrument(): void
+    {
+        $b = new InMemoryBackend();
+        $r = new Registry($b);
+        $hits = $r->newCounter('m', '', ['5' => 'x']);
+        $hits->inc();
+        $this->assertSame(1.0, $b->counterValue('m', ['5' => 'x']));
+        $this->assertSame(0.0, $b->counterValue('m', ['0' => 'x']));
+
+        $hits->inc(1.0, ['200' => 'y']);
+        $this->assertSame(1.0, $b->counterValue('m', ['5' => 'x', '200' => 'y']));
+    }
 }

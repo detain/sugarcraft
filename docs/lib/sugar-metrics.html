@@ -361,6 +361,7 @@ Server::new()
 <tbody>
 <tr><td><code>static new(string $name, string $help, string $type, array $labelKeys = []): self</code></td><td>House-idiom factory (sugar-metrics-014): <code>Descriptor::new(name:, help:, type:)</code>.</td></tr>
 <tr><td><code>static isValidName(string $name): bool</code></td><td>Single source of truth for the metric-name grammar (sugar-metrics-054).</td></tr>
+<tr><td><code>static isValidLabelKey(string $key): bool</code></td><td>Single source of truth for the label-name grammar (sugar-metrics-003).</td></tr>
 <tr><td><code>__construct(public readonly string $name, public readonly string $help, public readonly string $type, public readonly array $labelKeys = [])</code></td><td></td></tr>
 </tbody>
 </table>
@@ -418,6 +419,7 @@ Server::new()
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
+<tr><td><code>static mergeTagSets(array $base, array $overlay): array</code></td><td>Key-preserving tag overlay (sugar-metrics-003): <code>$overlay</code> wins on true key equality while every label NAME survives. array_merge() cannot be used for tag sets — PHP coerces numeric-string keys to int at literal-construction time and array_merge then RENUMBERS them, so <code>[&quot;5&quot;=&gt;&quot;a&quot;] + [&quot;200&quot;=&gt;&quot;b&quot;]</code> merged to <code>[0=&gt;&quot;a&quot;, 1=&gt;&quot;b&quot;]</code>, rewriting every label name while keeping the values (the finding&#039;s measured repro). Used by Registry::mergeTags() and the five sync instruments&#039; static/per-call merge.</td></tr>
 <tr><td><code>static tagKey(array $tags): string</code></td><td>Sort tags by key and build a stable, collision-free <code>k=v|k2=v2</code> string. Every key and value is backslash-escaped first (<code>\</code> → <code>\\</code>, <code>|</code> → <code>\|</code>, <code>=</code> → <code>\=</code>), so a separator that appears inside a tag payload cannot impersonate the pair delimiter: without it, <code>[&#039;x&#039; =&gt; &#039;a|y=b&#039;]</code> and <code>[&#039;x&#039; =&gt; &#039;a&#039;, &#039;y&#039; =&gt; &#039;b&#039;]</code> would serialize identically and collapse two distinct series into one cardinality slot.</td></tr>
 <tr><td><code>static nameToken(string $name): string</code></td><td>The storage-key NAME segment gets the identical escape a tag token gets (see self::escapeTagToken()). In-memory accumulation accepts arbitrary raw names — there is no sanitize-name gate on that path — so without this the name &#039;x|y=1&#039; would land in exactly the bucket &#039;x&#039; + tags [&#039;y&#039; =&gt; &#039;1&#039;] folds into (finding 013). One escaper for every segment makes the separator unforgeable from both sides, and the map stays readable: a clean name escapes to itself, so the storage key of every well-behaved series is unchanged.</td></tr>
 <tr><td><code>static nonFiniteToken(float $value): ?string</code></td><td>Canonical exposition spellings for non-finite readings.</td></tr>

@@ -99,6 +99,73 @@ final class MetricNameGrammarTest extends TestCase
         );
     }
 
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function labelKeyGrammarProvider(): array
+    {
+        return [
+            'plain' => ['route', true],
+            'underscore-first' => ['_le', true],
+            'digit-after-first' => ['k1', true],
+            // the label grammar is STRICTER than the name grammar: the
+            // colon is legal in a metric name, never in a label key
+            'colon' => ['a:b', false],
+            // refusals — both doors must agree on every one of these
+            'empty' => ['', false],
+            'digit-first' => ['9l', false],
+            'hyphen' => ['a-b', false],
+            'space-inside' => ['foo bar', false],
+            'trailing-newline' => ["foo\n", false],
+        ];
+    }
+
+    /**
+     * @dataProvider labelKeyGrammarProvider
+     */
+    public function testTheLabelKeyGrammarTruthTable(string $key, bool $expected): void
+    {
+        $this->assertSame($expected, Descriptor::isValidLabelKey($key), var_export($key, true));
+    }
+
+    /**
+     * @dataProvider labelKeyGrammarProvider
+     */
+    public function testTheDescriptorCtorLabelDoorAgreesWithTheGrammar(string $key, bool $expected): void
+    {
+        // The DTO door: sugar-metrics-STEP-04 routed the ctor's inline
+        // charset check through the SSOT, so the two can never diverge.
+        // (The Registry emit door adds the deliberate digit-only
+        // exception — pinned in RegistryTest, not here.)
+        try {
+            new Descriptor('m', 'help', 'counter', [$key]);
+            $threw = false;
+        } catch (\InvalidArgumentException) {
+            $threw = true;
+        }
+        $this->assertSame($expected, ! $threw, 'the Descriptor ctor label door disagrees with isValidLabelKey()');
+    }
+
+    public function testTheLabelKeyGrammarLiteralLivesInExactlyOneSourceOfTruth(): void
+    {
+        $descriptor = (string) file_get_contents(__DIR__ . '/../src/Descriptor.php');
+        $registry = (string) file_get_contents(__DIR__ . '/../src/Registry.php');
+        // The label charset [a-zA-Z_][a-zA-Z0-9_] (no colon — the name
+        // grammar's [a-zA-Z_:] brackets cannot match this substring) may
+        // appear exactly once, inside isValidLabelKey(). Registry's
+        // digit-only exception is a permissive [0-9] regex, not a fork.
+        $this->assertSame(
+            1,
+            substr_count($descriptor, '[a-zA-Z_][a-zA-Z0-9_]'),
+            'the label-key charset literal must appear exactly once in Descriptor.php'
+        );
+        $this->assertSame(
+            0,
+            substr_count($registry, '[a-zA-Z_][a-zA-Z0-9_]'),
+            'Registry.php must not carry its own copy of the label-key charset'
+        );
+    }
+
     private function forgedDescriptorPayload(string $name): string
     {
         return sprintf(

@@ -10,6 +10,29 @@ namespace SugarCraft\Metrics;
 final class Util
 {
     /**
+     * Key-preserving tag overlay (sugar-metrics-003): `$overlay` wins on
+     * true key equality while every label NAME survives. array_merge()
+     * cannot be used for tag sets — PHP coerces numeric-string keys to int
+     * at literal-construction time and array_merge then RENUMBERS them,
+     * so `["5"=>"a"] + ["200"=>"b"]` merged to `[0=>"a", 1=>"b"]`,
+     * rewriting every label name while keeping the values (the finding's
+     * measured repro). Used by Registry::mergeTags() and the five sync
+     * instruments' static/per-call merge.
+     *
+     * @param array<string,string> $base
+     * @param array<string,string> $overlay
+     * @return array<string,string>
+     */
+    public static function mergeTagSets(array $base, array $overlay): array
+    {
+        $merged = $base;
+        foreach ($overlay as $key => $value) {
+            $merged[$key] = $value;
+        }
+        return $merged;
+    }
+
+    /**
      * Sort tags by key and build a stable, collision-free
      * `k=v|k2=v2` string. Every key and value is backslash-escaped
      * first (`\` → `\\`, `|` → `\|`, `=` → `\=`), so a separator that

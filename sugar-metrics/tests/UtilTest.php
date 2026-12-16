@@ -102,4 +102,17 @@ final class UtilTest extends TestCase
             Util::tagKey(['x' => 'a|y=b']),
         );
     }
+
+    /**
+     * sugar-metrics-003: the overlay helper exists because array_merge()
+     * renumbers integer keys — and PHP coerces numeric-string tag keys to
+     * int at literal-construction time, so the renumbering is unavoidable
+     * there. Pin the preservation AND the overlay-wins semantics.
+     */
+    public function testMergeTagSetsPreservesNumericKeysWhereArrayMergeRenumbersThem(): void
+    {
+        $merged = Util::mergeTagSets(['5' => 'a'], ['200' => 'b', '5' => 'c']);
+        $this->assertSame(['5' => 'c', '200' => 'b'], $merged);
+        $this->assertNotSame(array_merge(['5' => 'a'], ['200' => 'b']), $merged);
+    }
 }

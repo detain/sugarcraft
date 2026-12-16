@@ -49,6 +49,21 @@ final class Descriptor
         return preg_match('/^[a-zA-Z_:][a-zA-Z0-9_:]*$/D', $name) === 1;
     }
 
+    /**
+     * Single source of truth for the label-name grammar (sugar-metrics-003).
+     *
+     * Label names are stricter than metric names: the colon is legal in a
+     * metric name but NOT in a label name, and label keys ride the
+     * exposition line unescaped just like the name. The /D anchor matters
+     * for the same reason as isValidName(): a bare $ also matches before a
+     * trailing newline. The Descriptor ctor is one door; the Registry emit
+     * verbs are the other (they never construct a DTO).
+     */
+    public static function isValidLabelKey(string $key): bool
+    {
+        return preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $key) === 1;
+    }
+
     public function __construct(
         public readonly string $name,
         public readonly string $help,
@@ -77,10 +92,9 @@ final class Descriptor
             if (is_string($k) === false || $k === '') {
                 throw new \InvalidArgumentException(Lang::t('descriptor.label_empty'));
             }
-            // Label names are stricter than metric names: the colon is
-            // legal in a metric name but NOT in a label name, and label
-            // keys ride the exposition line unescaped just like the name.
-            if (preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $k) !== 1) {
+            // Label-key grammar is owned by self::isValidLabelKey(); this
+            // is its first door (the Registry emit verbs are the second).
+            if (self::isValidLabelKey($k) === false) {
                 throw new \InvalidArgumentException(Lang::t('descriptor.label_invalid', ['key' => Util::displaySafe($k)]));
             }
             // A duplicated key silently collapses the series: two label

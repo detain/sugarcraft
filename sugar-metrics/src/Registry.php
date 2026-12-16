@@ -143,6 +143,9 @@ final class Registry
             // the registry would silently record nothing. Refuse at the door.
             throw new \InvalidArgumentException(Lang::t('registry.cardinality_limit', ['limit' => (string) $cardinalityLimit]));
         }
+        // Default tags ride EVERY emit, so the label-key door runs once
+        // here instead of per call (sugar-metrics-003).
+        self::refuseInvalidLabelKeys($defaultTags);
         $this->defaultTags = $defaultTags;
         $this->defaultTagsKey = Util::tagKey($defaultTags);
         $this->cardinalityLimit = $cardinalityLimit;
@@ -447,7 +450,11 @@ final class Registry
         // (sugar-metrics-003): re-registering a clashing name on the child
         // now throws instead of silently overwriting the shared backend's
         // TYPE/HELP.
-        return new self($this->backend, array_merge($this->defaultTags, $tags), $this->cardinalityLimit, $this->descriptors);
+        //
+        // The merge is the key-preserving overlay too (sugar-metrics-003):
+        // array_merge() here renumbered numeric default-tag keys on every
+        // withTags() child, corrupting the names before any emit ran.
+        return new self($this->backend, Util::mergeTagSets($this->defaultTags, $tags), $this->cardinalityLimit, $this->descriptors);
     }
 
     public function backend(): Backend
@@ -505,7 +512,44 @@ final class Registry
      */
     private function mergeTags(array $tags): array
     {
-        return $tags === [] ? $this->defaultTags : array_merge($this->defaultTags, $tags);
+        if ($tags === []) {
+            return $this->defaultTags;
+        }
+        // sugar-metrics-003: the emit door — a call-site label key the
+        // Prometheus grammar cannot express at all throws here, at the
+        // verb, instead of riding the merged set into the backend's
+        // silent sanitize fold.
+        self::refuseInvalidLabelKeys($tags);
+        // Key-preserving overlay, not array_merge(): the renumbering the
+        // finding measured (["5"]+["200"] -> [0]+[1]) is what
+        // Util::mergeTagSets() exists to forbid here and in the sync
+        // instruments. Per-call still wins on true key equality.
+        return Util::mergeTagSets($this->defaultTags, $tags);
+    }
+
+    /**
+     * Loud label-key door (sugar-metrics-003).
+     *
+     * The strict grammar is Descriptor::isValidLabelKey() — the S03
+     * SSOT pattern, label-key half, shared with the Descriptor ctor
+     * door so both refuse the same bytes. Digit-only keys are the
+     * deliberate exception: PHP has already coerced "5"/"200" to int
+     * before any library code sees them, the acceptance pins them as
+     * preserved label names, and the backend folds a digit-first key to
+     * `_5` — representable, unlike punctuation/whitespace/control bytes
+     * or the empty key, which are refused.
+     *
+     * @param array<string,string> $tags
+     */
+    private static function refuseInvalidLabelKeys(array $tags): void
+    {
+        foreach ($tags as $key => $value) {
+            $name = (string) $key;
+            if (Descriptor::isValidLabelKey($name) === true || preg_match('/^[0-9]+$/D', $name) === 1) {
+                continue;
+            }
+            throw new \InvalidArgumentException(Lang::t('descriptor.label_invalid', ['key' => Util::displaySafe($name)]));
+        }
     }
 
     /**

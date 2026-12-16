@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Metrics\Instrument;
 
 use SugarCraft\Metrics\Registry;
+use SugarCraft\Metrics\Util;
 
 /**
  * A synchronous instrument that adds positive and negative
@@ -46,7 +47,11 @@ final class UpDownCounter
      */
     public function add(float $amount, array $tags = []): void
     {
-        $merged = $this->tags === [] ? $tags : \array_merge($this->tags, $tags);
+        // sugar-metrics-013: the async polarity — no per-call tags means
+        // the static set rides verbatim, no merge paid per emit. The merge
+        // itself is key-preserving (sugar-metrics-003): array_merge here
+        // would renumber numeric static keys ahead of the Registry door.
+        $merged = $tags === [] ? $this->tags : Util::mergeTagSets($this->tags, $tags);
         $this->registry->upDownCounter($this->name, $amount, $merged);
     }
 
