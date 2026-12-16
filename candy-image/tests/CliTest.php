@@ -95,6 +95,14 @@ final class CliTest extends TestCase
         $this->assertStringContainsString('usage:', $out);
         $this->assertStringContainsString('candy-image', $out);
         $this->assertSame('', $err);
+
+        // STEP-07 (candy-image-005): the usage alternation must carry the
+        // whole FORMATS roster. Derived from the const (the VALUE_ROSTER
+        // parity arm below is the precedent), so a future roster edit moves
+        // this pin with it instead of leaving the help surface lagging.
+        $formats = (new \ReflectionClass(Cli::class))->getConstant('FORMATS');
+        $this->assertIsArray($formats);
+        $this->assertStringContainsString('[--format=' . implode('|', $formats) . ']', $out);
     }
 
     public function testShortHelpFlagExitsZero(): void

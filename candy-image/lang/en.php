@@ -9,7 +9,7 @@
 declare(strict_types=1);
 
 return [
-    'cli.usage' => 'usage: candy-image <file> [--format=auto|sixel|kitty|iterm2|half|quarter|ascii|ansi16|ansi256|truecolor|symbols|symbol|sym]'
+    'cli.usage' => 'usage: candy-image <file> [--format=auto|sixel|kitty|iterm2|half|halfblock|quarter|quarterblock|ascii|ansi16|ansi256|truecolor|symbols|symbol|sym]'
         . ' [--width=N|--size=WxH] [--height=N] [--scale=fit|shrink|fill|stretch|none|crop]'
         . ' [--symbols=CLASS[+CLASS...]] [--canvas=truecolor|ansi256|ansi16|fgbg] [--work=N]'
         . ' [--animate] [--passthrough=auto|none] [--polite[=on|off]] [--dump-detect] [--version] [--help|-h]',

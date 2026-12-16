@@ -79,4 +79,17 @@ final class LangTest extends TestCase
         $result = Lang::t('nonexistent.key');
         $this->assertSame('candy-image.nonexistent.key', $result);
     }
+
+    /**
+     * STEP-07 (candy-image-005): cli.usage's format alternation is the
+     * Cli::FORMATS roster verbatim — derived, not hand-copied, so the help
+     * string and the argv vocabulary can never drift apart again.
+     */
+    public function testUsageCarriesTheFullFormatsRoster(): void
+    {
+        $formats = (new \ReflectionClass(\SugarCraft\CandyImage\Cli::class))->getConstant('FORMATS');
+
+        $this->assertIsArray($formats);
+        $this->assertStringContainsString('[--format=' . implode('|', $formats) . ']', Lang::t('cli.usage'));
+    }
 }
