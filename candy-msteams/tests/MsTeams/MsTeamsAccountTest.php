@@ -665,6 +665,22 @@ final class MsTeamsAccountTest extends TestCase
         self::assertStringContainsString('second ask', $this->served->seenText);
     }
 
+    public function testAThreadReplyStillAnswersWhenNoGraphReadIsConfigured(): void
+    {
+        $threadId = '19:chan@thread.tacv2;messageid=1700000000000';
+        $this->serveFace(['groups' => [$threadId => ['policy' => 'allowlist', 'requireMention' => false]], 'threadContext' => ['enabled' => true]]);
+        $activity = $this->activity('u1', 'and what about this', 'groupChat');
+        $activity['conversation']['id'] = $threadId;
+        $activity['replyToId'] = '1700000000000';
+        $activity['channelData'] = ['team' => ['id' => '19:team@thread.tacv2'], 'channel' => ['id' => '19:chan@thread.tacv2']];
+        $this->face->handleActivity($activity);
+        $this->awaitSends(1);
+
+        self::assertSame(1, $this->served->sendSeen, 'the reply reaches the model without the thread');
+        self::assertStringContainsString('and what about this', $this->served->seenText);
+        self::assertStringNotContainsString('Earlier replies', $this->served->seenText, 'no thread block without the read');
+    }
+
     private function mentioned(string $fromId, string $text): array
     {
         return $this->activity($fromId, '<at>candy</at> ' . $text, 'groupChat', [

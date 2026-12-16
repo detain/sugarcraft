@@ -91,6 +91,44 @@ final class Rest
     /** Set once a drain has cancelled the in-flight legs: nothing may arm a retry after that. */
     private bool $disposing = false;
 
+    /**
+     * A JSON read from Microsoft Graph, with the Graph token. Only a Graph URL is
+     * ever dialled from here, and a read is never retried: a thread snapshot that
+     * arrives late is worth less than the answer going out without it.
+     *
+     * @return PromiseInterface<array<mixed>>
+     */
+    public function graphGet(string $url): PromiseInterface
+    {
+        if ($this->graphTokens === null) {
+            return \React\Promise\reject(new RestException('graph reads are not configured', 0, $url));
+        }
+        if (!\str_starts_with($url, 'https://graph.microsoft.com/')) {
+            return \React\Promise\reject(new RestException('refusing a non-Graph read', 0, $url));
+        }
+
+        return $this->graphTokens->token()->then(function (string $token) use ($url): PromiseInterface {
+            return $this->http->request('GET', $url, [
+                'Authorization' => 'Bearer ' . $token,
+                'Accept' => 'application/json',
+            ])->then(
+                function (ResponseInterface $response) use ($url): array {
+                    $status = $response->getStatusCode();
+                    $raw = (string) $response->getBody();
+                    if ($status >= 400) {
+                        throw new RestException("msteams graph {$status} on read", $status, $url);
+                    }
+                    $decoded = \json_decode($raw, true);
+
+                    return \is_array($decoded) ? $decoded : [];
+                },
+                function (\Throwable $e) use ($url): never {
+                    throw new RestException('msteams graph read failed: ' . $e->getMessage(), 0, $url, $e);
+                },
+            );
+        });
+    }
+
     public function __construct(
         private readonly TokenBroker $tokens,
         private readonly Log $log,
@@ -98,6 +136,8 @@ final class Rest
         ?LoopInterface $loop = null,
         ?TextSafety $safety = null,
         ?Browser $http = null,
+        /** Reads from Microsoft Graph (thread context) mint their own token; null means none are configured. */
+        private readonly ?TokenBroker $graphTokens = null,
     ) {
         $this->loop = $loop ?? Loop::get();
         $this->safety = $safety ?? new TextSafety();

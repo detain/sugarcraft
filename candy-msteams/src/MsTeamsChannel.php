@@ -7,6 +7,7 @@ namespace CandyCode\Bundles\MsTeams;
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
 use CandyCode\Bundles\MsTeams\Candy\ServeError;
 use CandyCode\Bundles\MsTeams\MsTeams\Commands;
+use CandyCode\Bundles\MsTeams\MsTeams\GraphThread;
 use CandyCode\Bundles\MsTeams\MsTeams\Jwt;
 use CandyCode\Bundles\MsTeams\MsTeams\Jwk;
 use CandyCode\Bundles\MsTeams\MsTeams\JwtException;
@@ -360,7 +361,11 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
             $jwt = new Jwt($triple['appId'], $roster);
             $this->validators[$triple['appId']] = ['account' => $account, 'jwt' => $jwt];
             $broker = new TokenBroker($triple, $this->log, $authBase);
-            $rest = new Rest($broker, $this->log, $insecure, $this->loop, $this->safety);
+            // Graph reads (thread context) mint their own token; nothing is minted
+            // until a read is actually made, so an account that never reads a
+            // thread never asks Microsoft for a Graph token.
+            $graphBroker = new TokenBroker($triple, $this->log, $authBase, null, GraphThread::SCOPE);
+            $rest = new Rest($broker, $this->log, $insecure, $this->loop, $this->safety, null, $graphBroker);
             $this->faces[] = new MsTeamsAccount(
                 $account,
                 $triple['appId'],

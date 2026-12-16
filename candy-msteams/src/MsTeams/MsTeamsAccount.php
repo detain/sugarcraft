@@ -474,6 +474,36 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             return;
         }
 
+        $root = $this->threadRoot($activity, $conversationId, $isDm);
+        if ($root === null) {
+            $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments);
+
+            return;
+        }
+        // A reply in a channel thread: the earlier replies join the prompt. A read
+        // that fails (no Graph permission, a throttle, a bad id) still answers, on
+        // the message alone, and says so in the log.
+        $messageId = (string) ($activity['id'] ?? '');
+        $this->rest->graphGet(GraphThread::repliesUrl($root['teamId'], $root['channelId'], $root['rootId']))->then(
+            function (array $graph) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $messageId): void {
+                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $this->withThread(GraphThread::replies($graph, $messageId), $text), $isMention, $rawAttachments);
+            },
+            function (\Throwable $e) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments): void {
+                $this->log->warn('msteams_thread_context_unavailable', ['error' => $e->getMessage()]);
+                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments);
+            },
+        );
+    }
+
+    /**
+     * The prompt goes out once its channel-level and thread-level context are in
+     * place: the ambient window first, then the media path or a plain inbound.
+     *
+     * @param array{serviceUrl?: string, conversationId?: string, activityId?: string, tenantId?: string} $ref
+     * @param list<array<mixed>> $rawAttachments
+     */
+    private function dispatchPrompt(string $key, array $ref, string $conversationId, bool $isDm, string $text, bool $isMention, array $rawAttachments): void
+    {
         $text = $this->withAmbientContext($conversationId, $isDm, $text);
 
         if ($rawAttachments === []) {
@@ -485,6 +515,44 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         // Graph-hosted content is refused LOUD (a disclosed skip note),
         // never a silent drop, and never a dial with our token.
         $this->collectMediaAndDispatch($rawAttachments, $key, $ref, $text, $isMention);
+    }
+
+    /**
+     * The team, channel and thread root of a channel reply, or null when thread
+     * context is off, the message is not a reply, or Teams did not name them all.
+     *
+     * @return array{teamId: string, channelId: string, rootId: string}|null
+     */
+    private function threadRoot(array $activity, string $conversationId, bool $isDm): ?array
+    {
+        if ($isDm || $this->nested('threadContext', 'enabled', false) !== true) {
+            return null;
+        }
+        if ((string) ($activity['replyToId'] ?? '') === '') {
+            return null;
+        }
+        $channelData = \is_array($activity['channelData'] ?? null) ? $activity['channelData'] : [];
+        $team = \is_array($channelData['team'] ?? null) ? $channelData['team'] : [];
+        $channel = \is_array($channelData['channel'] ?? null) ? $channelData['channel'] : [];
+        $teamId = (string) ($team['id'] ?? '');
+        $channelId = (string) ($channel['id'] ?? '');
+        $rootId = GraphThread::rootId($conversationId);
+        if ($teamId === '' || $channelId === '' || $rootId === '') {
+            return null;
+        }
+
+        return ['teamId' => $teamId, 'channelId' => $channelId, 'rootId' => $rootId];
+    }
+
+    /** @param list<array{author: string, text: string}> $replies */
+    private function withThread(array $replies, string $text): string
+    {
+        if ($replies === []) {
+            return $text;
+        }
+        $lines = \array_map(static fn (array $row): string => $row['author'] . ': ' . $row['text'], $replies);
+
+        return Lang::t('channels.msteams.thread.block', ['lines' => \implode("\n", $lines), 'text' => $text]);
     }
 
     /**

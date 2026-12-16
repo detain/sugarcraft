@@ -62,6 +62,8 @@ final class TokenBroker
         private readonly Log $log,
         private readonly string $authBase = Endpoint::DEFAULT_AUTH,
         ?\Closure $clock = null,
+        /** The Bot Framework scope by default; Graph reads pass their own. */
+        private readonly string $scope = self::SCOPE,
     ) {
         $this->clock = $clock ?? static fn (): float => \microtime(true);
         $this->http = (new Browser())
@@ -103,7 +105,7 @@ final class TokenBroker
             'grant_type' => 'client_credentials',
             'client_id' => $this->credentials['appId'],
             'client_secret' => $this->credentials['appPassword'],
-            'scope' => self::SCOPE,
+            'scope' => $this->scope,
         ]);
 
         /** @var \React\Promise\PromiseInterface<string> $pending */
