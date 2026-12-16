@@ -322,9 +322,13 @@ $custom  = new SmithWatermanMatcher(ScoringProfile::canonical()->withAdjacentBon
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public readonly string $needle, public readonly string $haystack, public readonly int $score, public readonly array $matchedIndices, public readonly int|string|null $candidateKey = null)</code></td><td></td></tr>
+<tr><td><code>static noMatch(string $needle, string $haystack): self</code></td><td>The zero-score, zero-indices result for a candidate that matched nothing.</td></tr>
 <tr><td><code>isEmpty(): bool</code></td><td>Whether the match is empty (no characters matched).</td></tr>
 <tr><td><code>isMatched(): bool</code></td><td>Whether this result represents a valid match (score &gt; 0).</td></tr>
 <tr><td><code>indices(): array</code></td><td></td></tr>
+<tr><td><code>withHaystack(string $haystack): self</code></td><td>A copy carrying a different haystack — the candidate text the indices are offsets into (finding sugar-fuzzy-025: consumers rebuilt the whole result positionally to swap one field; Renderer.php:7215 also read the</td></tr>
+<tr><td><code>withIndices(array $matchedIndices): self</code></td><td>A copy carrying a different index list, same CODE-POINT contract as the ctor&#039;s <code>$matchedIndices</code> (the canonical-spelling source for the value this replaces is self::indices()).</td></tr>
+<tr><td><code>withScore(int $score): self</code></td><td>A copy carrying a different score (higher = better match).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-fuzzy-matchresultsorter"><code>MatchResultSorter</code> <small>final class</small></h4>

@@ -50,6 +50,24 @@ final class MatchResult
     ) {}
 
     /**
+     * The zero-score, zero-indices result for a candidate that matched nothing.
+     *
+     * Finding sugar-fuzzy-010: the empty-query contract (match()/matchAll()
+     * refuse an empty query — PARITY-verified upstream-nil behavior, UNTOUCHED
+     * here) left consumers hand-writing the passthrough: README told them to,
+     * and four candy-code sites each rebuilt
+     * `new MatchResult($query, $label, 0, [])` positionally. This named
+     * constructor collapses those bodies to one call. Pure ergonomics: the
+     * polarity is pinned (isEmpty() true, isMatched() false) and
+     * candidateKey stays null exactly as for every construction outside the
+     * matchers.
+     */
+    public static function noMatch(string $needle, string $haystack): self
+    {
+        return new self($needle, $haystack, 0, []);
+    }
+
+    /**
      * Whether the match is empty (no characters matched).
      */
     public function isEmpty(): bool
@@ -76,5 +94,59 @@ final class MatchResult
     public function indices(): array
     {
         return $this->matchedIndices;
+    }
+
+    /**
+     * A copy carrying a different haystack — the candidate text the indices
+     * are offsets into (finding sugar-fuzzy-025: consumers rebuilt the whole
+     * result positionally to swap one field; Renderer.php:7215 also read the
+     * @deprecated property while doing it — the collapse route is
+     * {@see self::indices()}).
+     */
+    public function withHaystack(string $haystack): self
+    {
+        return $this->mutate(haystack: $haystack);
+    }
+
+    /**
+     * A copy carrying a different index list, same CODE-POINT contract as the
+     * ctor's `$matchedIndices` (the canonical-spelling source for the value
+     * this replaces is {@see self::indices()}).
+     *
+     * @param list<int> $matchedIndices
+     */
+    public function withIndices(array $matchedIndices): self
+    {
+        return $this->mutate(matchedIndices: $matchedIndices);
+    }
+
+    /** A copy carrying a different score (higher = better match). */
+    public function withScore(int $score): self
+    {
+        return $this->mutate(score: $score);
+    }
+
+    /**
+     * The one private builder every with*() routes through (AGENTS.md
+     * "Immutable + fluent"; the compliant sibling is ScoringProfile::mutate —
+     * five positional fields, below the >=7 Concerns\Mutable threshold).
+     * Named forwarding with ?? fallbacks keeps the untouched fields the
+     * single source of their current values; the @deprecated $matchedIndices
+     * property STAYS public readonly (removal is BC, not this era) and is
+     * rebuilt through the ctor, so every with*() returns a NEW instance.
+     */
+    private function mutate(
+        ?string $haystack = null,
+        ?int $score = null,
+        /** @param list<int>|null $matchedIndices */
+        ?array $matchedIndices = null,
+    ): self {
+        return new self(
+            $this->needle,
+            $haystack ?? $this->haystack,
+            $score ?? $this->score,
+            $matchedIndices ?? $this->matchedIndices,
+            $this->candidateKey,
+        );
     }
 }
