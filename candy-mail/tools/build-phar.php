@@ -38,7 +38,7 @@ declare(strict_types=1);
  * root mirroring the package layout, so the bin's phar:// guard resolves the
  * archive's own vendor and every `__DIR__`-relative DATA read keeps the layout
  * it was written against — crucially Lang's catalog loads (lang/<code>.php,
- * 16 locales) through is_file()+require-style reads, both phar://-safe (the
+ * 17 locales) through is_file()+require-style reads, both phar://-safe (the
  * candy-vcr glob lesson does not apply here). lang/ needs only to BE in the
  * manifest; its absence would silently strip the error-message locale
  * vocabulary from the shipped artifact and leave Lang falling back to raw
