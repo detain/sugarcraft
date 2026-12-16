@@ -186,6 +186,22 @@ final class DashboardTest extends TestCase
         $this->assertNull($cmd);
     }
 
+    public function testShiftedPlusStillStepsTheWindowUpTheLadder(): void
+    {
+        $store = new Store($this->storeDir);
+        $day = new \DateTimeImmutable('2024-06-07');
+        $d = new Dashboard($store, $day, 7, new Stats([], []), 62);
+
+        // The '+' rune is itself shift-produced: the widen key must answer a
+        // shifted press, or real keyboards lose it entirely (candy-codetime-003).
+        [$next, $cmd] = $d->update(new KeyMsg(KeyType::Char, '+', shift: true));
+
+        $this->assertNotSame($d, $next);
+        $this->assertSame(14, $next->days);
+        $this->assertEquals($day, $next->endDay);
+        $this->assertNull($cmd);
+    }
+
     public function testMinusKeyStepsTheWindowDownTheLadder(): void
     {
         $store = new Store($this->storeDir);
@@ -680,9 +696,30 @@ final class DashboardTest extends TestCase
             new KeyMsg(KeyType::Char, 'h', alt: true),
             new KeyMsg(KeyType::Char, 'l', ctrl: true),
             new KeyMsg(KeyType::Char, 'g', shift: true),
+            new KeyMsg(KeyType::Char, '+', ctrl: true),
+            new KeyMsg(KeyType::Char, '+', alt: true),
+            new KeyMsg(KeyType::Char, 't', ctrl: true),
+            new KeyMsg(KeyType::Char, 't', alt: true),
+            new KeyMsg(KeyType::Char, 't', shift: true),
         ] as $msg) {
             [$next, $cmd] = $d->update($msg);
             $this->assertSame($d, $next, $msg->string() . ' must not rebuild');
+            $this->assertNull($cmd, $msg->string() . ' must not command');
+        }
+
+        // '-' shrinks the window ladder, and the default fixture sits on the
+        // 7-day floor rung where stepWindow(-1) is identity: on that base the
+        // minus arms would pass with NO guard at all (vacuity measured while
+        // pinning candy-codetime-003), so they ride a 14-day dashboard where
+        // a stray rebuild is observable.
+        $wide = $this->makeDashboard(14);
+        foreach ([
+            new KeyMsg(KeyType::Char, '-', ctrl: true),
+            new KeyMsg(KeyType::Char, '-', alt: true),
+            new KeyMsg(KeyType::Char, '-', shift: true),
+        ] as $msg) {
+            [$next, $cmd] = $wide->update($msg);
+            $this->assertSame($wide, $next, $msg->string() . ' must not rebuild');
             $this->assertNull($cmd, $msg->string() . ' must not command');
         }
 

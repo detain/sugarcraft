@@ -196,13 +196,14 @@ final class Dashboard implements Model
         if ($msg->type === KeyType::Char && $msg->rune === 'g' && !$msg->ctrl && !$msg->alt && !$msg->shift) {
             return [$this->shift(Store::MAX_RANGE_DAYS * 2), null];
         }
-        if ($msg->type === KeyType::Char && $msg->rune === '+') {
+        // '+' is itself shift-produced on most keyboards: guard ctrl/alt only, never shift.
+        if ($msg->type === KeyType::Char && $msg->rune === '+' && !$msg->ctrl && !$msg->alt) {
             return [$this->stepWindow(+1), null];
         }
-        if ($msg->type === KeyType::Char && $msg->rune === '-') {
+        if ($msg->type === KeyType::Char && $msg->rune === '-' && !$msg->ctrl && !$msg->alt && !$msg->shift) {
             return [$this->stepWindow(-1), null];
         }
-        if ($msg->type === KeyType::Char && $msg->rune === 't') {
+        if ($msg->type === KeyType::Char && $msg->rune === 't' && !$msg->ctrl && !$msg->alt && !$msg->shift) {
             return [new self(
                 $this->source,
                 $this->endDay,
