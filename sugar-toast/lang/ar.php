@@ -19,7 +19,7 @@ return [
     'type.success' => 'نجاح',
 
     // Default dismiss prompt
-    'dismiss' => 'اضغط أي مفتاح للإغلاق',
+    'dismiss' => 'اضغط مفتاح Escape للإغلاق',
 
     // Notification counter - count-neutral phrasing (ar 3-10 needs the
     // plural إشعارات, never carried by a singular stem); {count} is a contract.

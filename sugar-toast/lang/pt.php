@@ -19,10 +19,10 @@ return [
     'type.success' => 'Sucesso',
 
     // Default dismiss prompt
-    'dismiss' => 'Prima uma tecla para dispensar',
+    'dismiss' => 'Prima Escape para dispensar',
 
     // Notification counter
-    'count' => '{count} notificação(ões)',
+    'count' => 'Notificações: {count}',
 
     // Action-fold row: buttons past the per-alert cap; {count} is a contract.
     'more' => '+{count} mais',

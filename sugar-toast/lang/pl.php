@@ -19,7 +19,7 @@ return [
     'type.success' => 'Sukces',
 
     // Default dismiss prompt
-    'dismiss' => 'Naciśnij dowolny klawisz, aby zamknąć',
+    'dismiss' => 'Naciśnij Escape, aby zamknąć',
 
     // Notification counter - count-neutral phrasing (pl cannot carry three
     // plural forms in a parenthetical); {count} is a contract.

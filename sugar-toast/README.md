@@ -372,7 +372,7 @@ locale is pinned by the locale-parity guard (`LangCoverageTest`).
 | `type.warning`    | `Warning`                         | —            |
 | `type.error`      | `Error`                           | —            |
 | `type.success`    | `Success`                         | —            |
-| `dismiss`         | `Press any key to dismiss`        | —            |
+| `dismiss`         | `Press Escape to dismiss`         | —            |
 | `count`           | `Notifications: {count}`          | `{count}`    |
 | `more`            | `+{count} more`                   | `{count}`    |
 | `truncated`       | `…[truncated]`                    | —            |
@@ -399,7 +399,7 @@ use SugarCraft\Toast\Lang;
 use SugarCraft\Toast\ToastType;
 
 $label   = ToastType::Error->label();             // 'Error' (i18n-aware)
-$prompt  = Lang::t('dismiss');                     // 'Press any key to dismiss'
+$prompt  = Lang::t('dismiss');                     // 'Press Escape to dismiss'
 $counter = Lang::t('count', ['count' => 3]);       // 'Notifications: 3'
 ```
 

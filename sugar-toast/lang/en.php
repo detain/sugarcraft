@@ -16,7 +16,7 @@ return [
     'type.success' => 'Success',
 
     // Default dismiss prompt
-    'dismiss' => 'Press any key to dismiss',
+    'dismiss' => 'Press Escape to dismiss',
 
     // Notification counter - count-neutral phrasing; the {count}
     // placeholder is a contract, only values translate.

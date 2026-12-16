@@ -19,7 +19,7 @@ return [
     'type.success' => 'Başarılı',
 
     // Default dismiss prompt
-    'dismiss' => 'Kapatmak için bir tuşa basın',
+    'dismiss' => 'Kapatmak için Escape tuşuna basın',
 
     // Notification counter
     'count' => '{count} bildirim',

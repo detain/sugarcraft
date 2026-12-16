@@ -19,7 +19,7 @@ return [
     'type.success' => '成功',
 
     // Default dismiss prompt
-    'dismiss' => '按任意鍵關閉',
+    'dismiss' => '按 Escape 鍵關閉',
 
     // Notification counter
     'count' => '{count} 則通知',
@@ -31,5 +31,5 @@ return [
     'truncated' => '…[已截斷]',
 
     // Stack-fold row: alerts that do not fit the viewport budget; {count} is a contract.
-    'hidden' => '+{count} 項已隱藏',
+    'hidden' => '{count} 項已隱藏',
 ];

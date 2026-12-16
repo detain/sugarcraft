@@ -19,10 +19,10 @@ return [
     'type.success' => 'Successo',
 
     // Default dismiss prompt
-    'dismiss' => 'Premi un tasto per chiudere',
+    'dismiss' => 'Premi Escape per chiudere',
 
     // Notification counter
-    'count' => '{count} notifica(e)',
+    'count' => 'Notifiche: {count}',
 
     // Action-fold row: buttons past the per-alert cap; {count} is a contract.
     'more' => '+{count} altri',

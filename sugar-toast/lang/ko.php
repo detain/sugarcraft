@@ -19,7 +19,7 @@ return [
     'type.success' => '성공',
 
     // Default dismiss prompt
-    'dismiss' => '아무 키나 눌러 닫기',
+    'dismiss' => 'Escape 키로 닫기',
 
     // Notification counter
     'count' => '알림 {count}개',

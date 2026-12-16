@@ -19,7 +19,7 @@ return [
     'type.success' => 'Úspěch',
 
     // Default dismiss prompt
-    'dismiss' => 'Stisknutím libovolné klávesy zavřete',
+    'dismiss' => 'Stisknutím klávesy Escape zavřete',
 
     // Notification counter
     'count' => '{count} oznámení',

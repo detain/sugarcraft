@@ -19,10 +19,10 @@ return [
     'type.success' => 'Succes',
 
     // Default dismiss prompt
-    'dismiss' => 'Druk op een willekeurige toets om te sluiten',
+    'dismiss' => 'Druk op Escape om te sluiten',
 
     // Notification counter
-    'count' => '{count} melding(en)',
+    'count' => 'Aantal meldingen: {count}',
 
     // Action-fold row: buttons past the per-alert cap; {count} is a contract.
     'more' => '+{count} meer',

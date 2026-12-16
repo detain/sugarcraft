@@ -19,7 +19,7 @@ return [
     'type.success' => 'Успех',
 
     // Default dismiss prompt
-    'dismiss' => 'Нажмите любую клавишу, чтобы закрыть',
+    'dismiss' => 'Нажмите Escape, чтобы закрыть',
 
     // Notification counter
     'count' => 'Уведомлений: {count}',

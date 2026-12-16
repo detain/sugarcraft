@@ -19,10 +19,10 @@ return [
     'type.success' => 'Éxito',
 
     // Default dismiss prompt
-    'dismiss' => 'Pulse una tecla para descartar',
+    'dismiss' => 'Pulse Escape para descartar',
 
     // Notification counter
-    'count' => '{count} notificación(es)',
+    'count' => 'Notificaciones: {count}',
 
     // Action-fold row: buttons past the per-alert cap; {count} is a contract.
     'more' => '+{count} más',

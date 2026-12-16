@@ -19,7 +19,7 @@ return [
     'type.success' => '成功',
 
     // Default dismiss prompt
-    'dismiss' => '任意のキーで閉じる',
+    'dismiss' => 'Escapeキーで閉じる',
 
     // Notification counter
     'count' => '通知 {count} 件',
@@ -31,5 +31,5 @@ return [
     'truncated' => '…[省略]',
 
     // Stack-fold row: alerts that do not fit the viewport budget; {count} is a contract.
-    'hidden' => '+{count}件非表示',
+    'hidden' => '他{count}件非表示',
 ];
