@@ -41,17 +41,7 @@ final class ConnectorApi
         }
 
         return $this->tokens->token()->then(function (string $token) use ($serviceUrl, $conversationId, $activity, $reference): PromiseInterface {
-            $body = [
-                'type' => $activity['type'] ?? 'message',
-                'from' => ['id' => (string) ($reference['bot'] ?? $reference['bot']['id'] ?? ''), 'name' => 'candy-code'],
-                'recipient' => $reference['user'] ?? null,
-                'conversation' => $reference['conversation'] ?? [],
-                'locale' => 'en-US',
-            ] + $activity;
-            if (($activity['type'] ?? 'message') === 'message' && isset($body['text']) && \is_string($body['text']) && $body['text'] !== '') {
-                $body['textType'] = 'text';
-            }
-            $body = \array_filter($body, static fn (mixed $v): bool => $v !== null);
+            $body = self::replyBody($reference, $activity);
 
             return $this->post(
                 \rtrim($serviceUrl, '/') . '/v3/conversations/' . \rawurlencode($conversationId) . '/activities',
@@ -59,6 +49,38 @@ final class ConnectorApi
                 $body,
             );
         });
+    }
+
+    /**
+     * Build the reply payload sent to the connector for one activity.
+     *
+     * tooling-STEP-08: TeamsAdapter::referenceOf() always stores the bot
+     * ACCOUNT ARRAY under $reference['bot'], so the previous
+     * `$reference['bot'] ?? $reference['bot']['id']` precedence reached the
+     * cast with an array — every reply shipped from.id = 'Array' (plus an
+     * Array-to-string warning). The id lives one level deeper. Extracted as
+     * a static helper so the payload shape is testable without a connector
+     * round-trip.
+     *
+     * @param array<string,mixed> $reference
+     * @param array<string,mixed> $activity
+     *
+     * @return array<string,mixed>
+     */
+    private static function replyBody(array $reference, array $activity): array
+    {
+        $body = [
+            'type' => $activity['type'] ?? 'message',
+            'from' => ['id' => (string) ($reference['bot']['id'] ?? ''), 'name' => 'candy-code'],
+            'recipient' => $reference['user'] ?? null,
+            'conversation' => $reference['conversation'] ?? [],
+            'locale' => 'en-US',
+        ] + $activity;
+        if (($activity['type'] ?? 'message') === 'message' && isset($body['text']) && \is_string($body['text']) && $body['text'] !== '') {
+            $body['textType'] = 'text';
+        }
+
+        return \array_filter($body, static fn (mixed $v): bool => $v !== null);
     }
 
     /**
