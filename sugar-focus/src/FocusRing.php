@@ -25,8 +25,9 @@ namespace SugarCraft\Focus;
  * paths, which return the receiver unchanged so callers can cheaply detect
  * "nothing moved" with ===.
  *
- * Mirrors the focus-traversal role of charmbracelet/bubbles' focus handling and
- * sugar-dashboard's FocusManager, but as a standalone, dependency-free, ordered ring.
+ * Original SugarCraft design: there is no 1:1 Go counterpart to port — this
+ * fills an analogous role to charmbracelet/bubbles' focus handling (and
+ * sugar-dashboard's FocusManager), but as a standalone, dependency-free, ordered ring.
  */
 final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializable
 {
