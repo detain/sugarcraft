@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: {count} alt arka uç başarısız. Hatalar: {errors}',
     'descriptor.help_empty'           => 'tanımlayıcı yardımı boş olmamalıdır',
     'descriptor.help_invalid'         => 'tanımlayıcı yardımı denetim karakterleri içermemelidir',
+    'descriptor.label_duplicate'       => 'tanımlayıcı etiket anahtarları yinelenen içeremez: {key}',
     'descriptor.label_empty'          => 'tanımlayıcı etiket anahtarları boş olmayan dizeler olmalıdır',
     'descriptor.label_invalid'        => 'tanımlayıcı etiket anahtarı geçerli bir Prometheus etiket adı değil: {key}',
     'descriptor.name_empty'           => 'tanımlayıcı adı boş olmamalıdır',

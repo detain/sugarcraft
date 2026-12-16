@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: {count} backends secundários falharam. Erros: {errors}',
     'descriptor.help_empty'           => 'a ajuda do descritor não pode estar vazia',
     'descriptor.help_invalid'         => 'a ajuda do descritor não pode conter caracteres de controlo',
+    'descriptor.label_duplicate'       => 'as chaves de etiqueta do descritor não devem conter duplicados: {key}',
     'descriptor.label_empty'          => 'as chaves de etiqueta do descritor devem ser cadeias não vazias',
     'descriptor.label_invalid'        => 'a chave de etiqueta do descritor não é um nome de etiqueta Prometheus válido: {key}',
     'descriptor.name_empty'           => 'o nome do descritor não pode estar vazio',

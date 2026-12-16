@@ -72,4 +72,22 @@ final class DescriptorTest extends TestCase
         $this->expectExceptionMessage('non-empty');
         new Descriptor('name', 'help', 'counter', ['valid', '']);
     }
+
+    public function testDuplicateLabelKeyThrows(): void
+    {
+        // sugar-metrics-022: a duplicated key silently collapses the series
+        // (two slots, one rendered label pair), so the ctor must refuse it —
+        // and the message has to name the offending key.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('duplicates: a');
+        Descriptor::new('m', 'h', 'counter', ['a', 'a']);
+    }
+
+    public function testDistinctLabelKeysStayGreen(): void
+    {
+        // The gate must not false-positive on a valid list (or the empty one
+        // the other pins already build with).
+        $d = Descriptor::new('m', 'h', 'counter', ['a', 'b']);
+        $this->assertSame(['a', 'b'], $d->labelKeys);
+    }
 }

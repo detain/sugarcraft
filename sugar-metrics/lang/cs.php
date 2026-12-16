@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: {count} dílčích backendů selhalo. Chyby: {errors}',
     'descriptor.help_empty'           => 'nápověva deskriptoru nesmí být prázdná',
     'descriptor.help_invalid'         => 'nápověva deskriptoru nesmí obsahovat řídicí znaky',
+    'descriptor.label_duplicate'       => 'klíče štítků deskriptoru nesmí obsahovat duplicity: {key}',
     'descriptor.label_empty'          => 'klíče štítků deskriptoru musí být neprázdné řetězce',
     'descriptor.label_invalid'        => 'klíč štítku deskriptoru není platný název štítku Prometheus: {key}',
     'descriptor.name_empty'           => 'název deskriptoru nesmí být prázdný',

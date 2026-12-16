@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: 子バックエンド {count} 個が失敗しました。エラー: {errors}',
     'descriptor.help_empty'           => 'ディスクリプタの help は空にできません',
     'descriptor.help_invalid'         => 'ディスクリプタの help に制御文字を含めることはできません',
+    'descriptor.label_duplicate'       => 'ディスクリプタのラベルキーに重複を含めることはできません：{key}',
     'descriptor.label_empty'          => 'ディスクリプタのラベルキーは空でない文字列でなければなりません',
     'descriptor.label_invalid'        => 'ディスクリプタのラベルキーは有効な Prometheus ラベル名ではありません：{key}',
     'descriptor.name_empty'           => 'ディスクリプタ名は空にできません',

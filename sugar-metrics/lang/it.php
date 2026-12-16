@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: {count} backend figlio/i falliti. Errori: {errors}',
     'descriptor.help_empty'           => 'la guida del descrittore non deve essere vuota',
     'descriptor.help_invalid'         => 'la guida del descrittore non deve contenere caratteri di controllo',
+    'descriptor.label_duplicate'       => 'le chiavi di etichetta del descrittore non devono contenere duplicati: {key}',
     'descriptor.label_empty'          => 'le chiavi di etichetta del descrittore devono essere stringhe non vuote',
     'descriptor.label_invalid'        => 'la chiave di etichetta del descrittore non è un nome di etichetta Prometheus valido: {key}',
     'descriptor.name_empty'           => 'il nome del descrittore non deve essere vuoto',

@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: {count} subbackend(s) mislukt. Fouten: {errors}',
     'descriptor.help_empty'           => 'hulptekst van descriptor mag niet leeg zijn',
     'descriptor.help_invalid'         => 'hulptekst van descriptor mag geen stuurcodes bevatten',
+    'descriptor.label_duplicate'       => 'labelsleutels van descriptor mogen geen duplicaten bevatten: {key}',
     'descriptor.label_empty'          => 'labelsleutels van descriptor moeten niet-lege strings zijn',
     'descriptor.label_invalid'        => 'labelsleutel van descriptor is geen geldige Prometheus-labelnaam: {key}',
     'descriptor.name_empty'           => 'naam van descriptor mag niet leeg zijn',

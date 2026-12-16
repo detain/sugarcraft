@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: فشل {count} من الخلفيات الفرعية. الأخطاء: {errors}',
     'descriptor.help_empty'           => 'يجب ألا يكون نص المساعدة للموصِّف فارغًا',
     'descriptor.help_invalid'         => 'يجب ألا يحتوي نص المساعدة للموصِّف على محارف تحكم',
+    'descriptor.label_duplicate'       => 'مفاتيح وسوم الموصِّف لا يجب أن تحتوي على تكرار: {key}',
     'descriptor.label_empty'          => 'يجب أن تكون مفاتيح وسوم الموصِّف سلاسل غير فارغة',
     'descriptor.label_invalid'        => 'مفتاح وسم الموصِّف ليس اسم وسم Prometheus صالحًا: {key}',
     'descriptor.name_empty'           => 'يجب ألا يكون اسم الموصِّف فارغًا',

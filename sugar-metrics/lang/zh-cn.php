@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend：{count} 个子后端失败。错误：{errors}',
     'descriptor.help_empty'           => '描述符 help 不能为空',
     'descriptor.help_invalid'         => '描述符 help 不能包含控制字符',
+    'descriptor.label_duplicate'       => '描述符标签键不得包含重复项：{key}',
     'descriptor.label_empty'          => '描述符标签键必须为非空字符串',
     'descriptor.label_invalid'        => '描述符标签键不是有效的 Prometheus 标签名称：{key}',
     'descriptor.name_empty'           => '描述符名称不能为空',

@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend : {count} backend(s) enfant(s) en échec. Erreurs : {errors}',
     'descriptor.help_empty'           => 'l\'aide du descripteur ne doit pas être vide',
     'descriptor.help_invalid'         => 'l\'aide du descripteur ne doit pas contenir de caractères de contrôle',
+    'descriptor.label_duplicate'       => 'les clés d\'étiquette du descripteur ne doivent pas contenir de doublons : {key}',
     'descriptor.label_empty'          => 'les clés d\'étiquette du descripteur doivent être des chaînes non vides',
     'descriptor.label_invalid'        => 'la clé de libellé du descripteur est un nom de libellé Prometheus invalide : {key}',
     'descriptor.name_empty'           => 'le nom du descripteur ne doit pas être vide',

@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: {count} Child-Backend(s) fehlgeschlagen. Fehler: {errors}',
     'descriptor.help_empty'           => 'Hilfe des Deskriptors darf nicht leer sein',
     'descriptor.help_invalid'         => 'Hilfe des Deskriptors darf keine Steuerzeichen enthalten',
+    'descriptor.label_duplicate'       => 'Deskriptor-Labelschlüssel dürfen keine Duplikate enthalten: {key}',
     'descriptor.label_empty'          => 'Deskriptor-Labelschlüssel müssen nicht leere Strings sein',
     'descriptor.label_invalid'        => 'Deskriptor-Labelschlüssel ist kein gültiger Prometheus-Labelname: {key}',
     'descriptor.name_empty'           => 'Name des Deskriptors darf nicht leer sein',

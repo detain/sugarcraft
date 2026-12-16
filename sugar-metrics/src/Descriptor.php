@@ -72,6 +72,7 @@ final class Descriptor
         if (in_array($type, ['counter', 'gauge', 'histogram', 'summary'], true) === false) {
             throw new \InvalidArgumentException(Lang::t('descriptor.type_invalid', ['type' => Util::displaySafe($type)]));
         }
+        $seen = [];
         foreach ($labelKeys as $k) {
             if (is_string($k) === false || $k === '') {
                 throw new \InvalidArgumentException(Lang::t('descriptor.label_empty'));
@@ -82,6 +83,13 @@ final class Descriptor
             if (preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $k) !== 1) {
                 throw new \InvalidArgumentException(Lang::t('descriptor.label_invalid', ['key' => Util::displaySafe($k)]));
             }
+            // A duplicated key silently collapses the series: two label
+            // slots with one name render a single {a="..."} pair, so the
+            // second value vanishes. Refuse it at the ctor instead.
+            if (isset($seen[$k])) {
+                throw new \InvalidArgumentException(Lang::t('descriptor.label_duplicate', ['key' => Util::displaySafe($k)]));
+            }
+            $seen[$k] = true;
         }
     }
 }

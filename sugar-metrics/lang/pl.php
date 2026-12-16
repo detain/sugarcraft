@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: {count} backendów podrzędnych nie powiodło się. Błędy: {errors}',
     'descriptor.help_empty'           => 'opis deskryptora nie może być pusty',
     'descriptor.help_invalid'         => 'opis deskryptora nie może zawierać znaków sterujących',
+    'descriptor.label_duplicate'       => 'klucze etykiet deskryptora nie mogą zawierać duplikatów: {key}',
     'descriptor.label_empty'          => 'klucze etykiet deskryptora muszą być niepustymi ciągami',
     'descriptor.label_invalid'        => 'klucz etykiety deskryptora nie jest prawidłową nazwą etykiety Prometheus: {key}',
     'descriptor.name_empty'           => 'nazwa deskryptora nie może być pusta',

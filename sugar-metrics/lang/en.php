@@ -23,6 +23,7 @@ return [
     'multibackend.aggregate'          => 'MultiBackend: {count} child backend(s) failed. Errors: {errors}',
     'descriptor.help_empty'           => 'descriptor help must not be empty',
     'descriptor.help_invalid'         => 'descriptor help must not contain control characters',
+    'descriptor.label_duplicate'       => 'descriptor label keys must not contain duplicates: {key}',
     'descriptor.label_empty'          => 'descriptor label keys must be non-empty strings',
     'descriptor.label_invalid'        => 'descriptor label key is not a valid Prometheus label name: {key}',
     'descriptor.name_empty'           => 'descriptor name must not be empty',
