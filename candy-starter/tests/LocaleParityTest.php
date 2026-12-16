@@ -22,6 +22,12 @@ use PHPUnit\Framework\TestCase;
  * en.php is the source of truth; the test file list is derived from the
  * lang/ directory itself, so adding a locale file automatically brings it
  * under the guard.
+ *
+ * Boundary (candy-starter-020): this guard is structural parity, NOT
+ * translation coverage. A locale file that is a verbatim copy of en.php
+ * (cp en.php ar.php) satisfies every arm above and sails through green —
+ * whether a value actually reads as the target language is a human review
+ * question, deliberately out of scope here.
  */
 final class LocaleParityTest extends TestCase
 {
