@@ -129,7 +129,7 @@ To try the CLI without touching your real store, sandbox it first:
 ```bash
 candy-kv set <key> [value] [--ttl SECONDS] [--binary|--text]   # no value reads STDIN — silently, no prompt (see STDIN)
 candy-kv get <key> [--sanitize]                               # exact stored bytes by default
-candy-kv list [-k|-v] [-r] [-d DELIM] [@db] [pattern]         # one row per entry; @db scopes the listing
+candy-kv list [-k|-v] [-r] [-d DELIM] [@db|pattern]           # one row per entry; one positional: @db scope OR pattern, never both
 candy-kv delete <key> [--dry-run]                             # exact key or glob pattern
 candy-kv list-dbs                                             # databases present in the dir
 candy-kv delete-db <name>                                     # remove one database file (and its sidecars)
@@ -450,8 +450,13 @@ $dbName = null, ?string $pattern = null): string` for callers that want the
 document as a value. Key-bearing commands route to a named
 database through the `key@dbname` suffix; the CLI `list` scans the default
 database unless its first positional is a lone `@db` token, which scopes the
-listing to that database (`list @notes 'user-*'`), while `export <format> [db]`
-takes an explicit database name.
+listing to that database (`list @notes`). The token is the documented db-selector
+grammar, not a value slot: `list` accepts at most one positional and a lone
+`@db` token nulls the pattern, so scope and pattern are never both —
+`list @notes 'user-*'` is refused with `candy-kv: list takes at most 1
+argument(s), got extra "user-*".` and exit 2. Filtering a scoped listing is
+programmatic (`Store::list($pattern, $db)`), while `export <format> [db]` takes
+an explicit database name.
 
 ## Public API
 
