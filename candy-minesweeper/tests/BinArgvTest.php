@@ -264,6 +264,36 @@ final class BinArgvTest extends TestCase
         $this->assertStringContainsString($en['ui.resume'], $output, 'frame one must announce the resume option');
     }
 
+    public function testPickWithSavegameInSlotSuppressesTheResumeNotice(): void
+    {
+        // candy-minesweeper-024/032: `--pick` used to arm the boot resume
+        // notice beside a board the picker paints over — pickerFrame has no
+        // notice lane, so the hint was constructed and dropped on the floor,
+        // then stranded for the board frame q/Esc walk back to (onPicker
+        // closes the overlay with the notice carried through untouched). The
+        // binary now suppresses it when the picker wins. The leg below walks
+        // picker → board (PtyLaunch re-types q: first press closes the
+        // overlay, second quits), so the absence assertion is a real
+        // mutation pin — dropping the suppression re-arms the notice and the
+        // board frame paints it. The non-picker boot above pins the other
+        // half: a board launch still toasts, so suppressing there too turns
+        // that test red.
+        $dir = sys_get_temp_dir() . '/mines-slot-' . uniqid((string) getmypid(), true);
+        mkdir($dir . '/candy-minesweeper', 0700, true);
+        $slot = $dir . '/candy-minesweeper/savegame.json';
+        file_put_contents($slot, '{}');
+
+        [$code, $output] = PtyLaunch::run(['--pick'], 40, 100, 'q', ['XDG_CONFIG_HOME' => $dir]);
+        unlink($slot);
+        rmdir($dir . '/candy-minesweeper');
+        rmdir($dir);
+
+        $this->assertSame(0, $code, 'picker boot must quit on q — pty: ' . PtyLaunch::printable($output));
+        $this->assertStringContainsString('choose a board', $output, '--pick still paints the picker first');
+        $en = require __DIR__ . '/../lang/en.php';
+        $this->assertStringNotContainsString($en['ui.resume'], $output, 'the resume hint must not strand in the board frame behind the picker');
+    }
+
     public function testGiantDigitArgumentsRefuseWithoutFatalError(): void
     {
         // Beyond every legal board, digit argv must land on the translated

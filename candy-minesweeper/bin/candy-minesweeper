@@ -349,9 +349,14 @@ if ($statsPath !== null && is_file($statsPath)) {
 }
 
 // Boot announcement: if a savegame sits in the slot, say so on frame
-// one — the player no longer has to remember that L exists.
+// one — the player no longer has to remember that L exists. Suppressed
+// for --pick (candy-minesweeper-024/032): the picker overlay paints no
+// notice band — Renderer::pickerFrame never reads the notice — so the
+// toast would be constructed here and dropped on the floor, and a hint
+// to a control the picker cannot reach is half-broken anyway. The boot
+// board path keeps painting it.
 $slot = Game::savePath();
-$resumeNotice = ($slot !== null && is_file($slot)) ? Lang::t('ui.resume') : null;
+$resumeNotice = (!$pick && $slot !== null && is_file($slot)) ? Lang::t('ui.resume') : null;
 
 // Keymap (P4-3b): the shipped verb table with the player's keys.json
 // folded on top. The slot lives beside the savegame (XDG_CONFIG_HOME/
