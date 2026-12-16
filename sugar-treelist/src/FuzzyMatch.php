@@ -58,6 +58,19 @@ final class FuzzyMatch
     private bool $strictMode;
 
     /**
+     * Work-count seam (sugar-treelist-004): total SSOT matcher builds in this
+     * process. Monotonic and never reset — pins read deltas around the call
+     * they bound, so test order cannot skew them.
+     */
+    private static int $builds = 0;
+
+    /** Total {@see self::buildMatcher()} runs since process start (test seam). */
+    public static function buildCount(): int
+    {
+        return self::$builds;
+    }
+
+    /**
      * @param ScoringProfile|null $profile            Scoring weights (default: canonical)
      * @param int                 $maxCandidateLength Candidate characters that take part in the
      *                                                alignment (DoS cap, >= 1; over-cap candidates
@@ -154,6 +167,7 @@ final class FuzzyMatch
 
     private function buildMatcher(): void
     {
+        self::$builds++;
         $this->matcher = SmithWatermanMatcher::new(
             $this->profile,
             maxCandidateLength: $this->maxCandidateLength,
@@ -228,7 +242,9 @@ final class FuzzyMatch
 
         $hits = [];
         foreach ($items as $index => $item) {
-            $score = $scoreByString[(string) $item] ?? null;
+            // sugar-treelist-029: ride the strings collected above — a second
+            // (string) $item here doubled every computed __toString per call.
+            $score = $scoreByString[$strings[$index]] ?? null;
             if ($score !== null) {
                 $hits[] = [$item, $score, $index];
             }
@@ -249,10 +265,15 @@ final class FuzzyMatch
     /**
      * Streaming form of {@see self::match()} — yields the same ranked pairs.
      *
-     * Ranking is a global property, so the generator drains the full scoring
-     * pass before its first yield (the SSOT's matchAllGenerator() carries the
-     * same limitation and identical output); the generator form is for
-     * consuming large ranked results without materialising the whole list.
+     * LAZINESS LIMITATION (sugar-treelist-010): ranking is a global property,
+     * so this drains the whole scoring pass — match() materialises its
+     * candidate strings, score map and ranked hit list — before the first
+     * `yield`; a generator that yielded per-candidate could only emit *input*
+     * order, which would change the documented result ordering. The generator
+     * form is retained for API symmetry with the SSOT's matchAllGenerator()
+     * (identical limitation, identical output) and for streaming consumption
+     * of the ranked pairs — it does not spare the caller the materialised
+     * list, only the hand-off of one.
      *
      * @param string            $query
      * @param list<\Stringable> $items

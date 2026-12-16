@@ -8,6 +8,7 @@ use Psr\Log\LoggerInterface;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Fuzzy\ScoringProfile;
 
 /**
  * Core list model — stores items, renders visible lines within a viewport.
@@ -614,16 +615,30 @@ final class Model
      * over a few thousand items, pre-screen with a cheap str_contains filter
      * and fuzzy-rank the survivors — see the README narrow-first recipe.
      *
-     * @param string              $query   The search query (empty clears the filter)
-     * @param ScoringProfile|null $profile Scoring weights to filter with (null = canonical)
+     * A host that needs different doors than strict mode opens — a wider
+     * candidate cap, a looser alignment, a tuned profile bundle — passes a
+     * pre-configured {@see FuzzyMatch} via $matcher (sugar-treelist-003);
+     * its own knobs then govern membership exactly as configured, replacing
+     * the strict rule rather than layering under it. Passing $profile
+     * alongside $matcher is a contradiction and refused.
+     *
+     * @param string                    $query   The search query (empty clears the filter)
+     * @param ScoringProfile|null       $profile Scoring weights for the default matcher (null = canonical); the type is the canonical sugar-fuzzy class — the local ScoringProfile alias names the same one
+     * @param FuzzyMatch|null           $matcher Pre-configured matcher to filter with (null = build a strict-mode matcher from $profile)
+     * @throws \InvalidArgumentException If both $profile and $matcher are given
      */
-    public function withFuzzyFilter(string $query, ?ScoringProfile $profile = null): self
+    public function withFuzzyFilter(string $query, ?ScoringProfile $profile = null, ?FuzzyMatch $matcher = null): self
     {
         if ($query === '') {
             return $this->withoutFuzzyFilter();
         }
+        if ($profile !== null && $matcher !== null) {
+            throw new \InvalidArgumentException('withFuzzyFilter() takes either a scoring profile or a pre-configured FuzzyMatch, not both.');
+        }
 
-        $matcher = (new FuzzyMatch($profile))->withStrictMode();
+        // sugar-treelist-004: strict at the construction site — the with-clone
+        // route built the SSOT matcher twice and threw the first one away.
+        $matcher ??= new FuzzyMatch($profile, strictMode: true);
 
         return $this->withFilterFn(
             static fn(\Stringable $item): bool => $matcher->score($query, (string) $item) > 0

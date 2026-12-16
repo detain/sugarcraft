@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\TreeList\Tests;
 
 use SugarCraft\Core\Util\Width;
-use SugarCraft\TreeList\{DefaultPrefixer, DefaultSuffixer, FilterState, Lang, Model, Prefixer, ScoringProfile, StringItem, Suffixer};
+use SugarCraft\TreeList\{DefaultPrefixer, DefaultSuffixer, FilterState, FuzzyMatch, Lang, Model, Prefixer, ScoringProfile, StringItem, Suffixer};
 use SugarCraft\TreeList\Tests\Support\RowDeltaAssertions;
 use PHPUnit\Framework\TestCase;
 
@@ -2828,6 +2828,74 @@ final class ModelTest extends TestCase
         $retuned   = $model->withFuzzyFilter('gst', $extreme);
         $this->assertSame(['git status --short'], \array_map(strval(...), $this->valuesOf($canonical)));
         $this->assertSame(['git status --short'], \array_map(strval(...), $this->valuesOf($retuned)));
+    }
+
+    /**
+     * sugar-treelist-004: the door runs buildMatcher() exactly ONCE per call.
+     * The old site built a default FuzzyMatch and then ->withStrictMode()
+     * cloned and rebuilt, so the first SSOT matcher was immediately garbage.
+     * Work-count seam: FuzzyMatch::buildCount() is a monotonic process-wide
+     * counter; the pin reads the delta around the call it bounds.
+     */
+    public function testWithFuzzyFilterBuildsItsMatcherExactlyOnce(): void
+    {
+        $model = Model::tree()->withWidth(40)->withHeight(6)
+            ->withItemsFromArray(['apple', 'banana']);
+
+        $before = FuzzyMatch::buildCount();
+        $model->withFuzzyFilter('ap');
+        $this->assertSame(1, FuzzyMatch::buildCount() - $before, 'strict at the ctor flag: one build per door call');
+
+        $before = FuzzyMatch::buildCount();
+        $model->withFuzzyFilter('ap', ScoringProfile::strict());
+        $this->assertSame(1, FuzzyMatch::buildCount() - $before, 'the profile leg builds once too');
+
+        $reused = FuzzyMatch::new();
+        $before = FuzzyMatch::buildCount();
+        $model->withFuzzyFilter('ap', matcher: $reused);
+        $this->assertSame(0, FuzzyMatch::buildCount() - $before, 'a passed-in matcher is never rebuilt by the door');
+    }
+
+    /**
+     * sugar-treelist-003: the $matcher leg is a true passthrough — the
+     * passed matcher's own knobs govern membership, replacing the hardcoded
+     * strict rule instead of layering under it. A non-strict matcher keeps
+     * every item with any positive local alignment.
+     */
+    public function testWithFuzzyFilterAcceptsAPreConfiguredMatcher(): void
+    {
+        $model = Model::tree()->withWidth(40)->withHeight(6)->withItemsFromArray([
+            'git status --short',
+            'docker status',
+        ]);
+
+        // Default door: strict coverage — 'gst' lands only on the git line.
+        $this->assertSame(
+            ['git status --short'],
+            \array_map(strval(...), $this->valuesOf($model->withFuzzyFilter('gst'))),
+        );
+
+        // Same query through a non-strict matcher: 'docker status' survives on
+        // its in-order s/t alignment — the host's configuration decides.
+        $loose = $model->withFuzzyFilter('gst', matcher: FuzzyMatch::new());
+        $this->assertSame(
+            ['git status --short', 'docker status'],
+            \array_map(strval(...), $this->valuesOf($loose)),
+        );
+    }
+
+    /**
+     * sugar-treelist-003: $profile and $matcher describe the same slot — the
+     * door cannot tune a matcher it was handed, so the contradiction is
+     * refused loudly rather than silently ignoring one leg.
+     */
+    public function testWithFuzzyFilterRefusesAProfileAndAMatcherTogether(): void
+    {
+        $model = Model::tree()->withWidth(40)->withHeight(6)
+            ->withItemsFromArray(['apple']);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $model->withFuzzyFilter('ap', ScoringProfile::strict(), FuzzyMatch::new());
     }
 
     /**

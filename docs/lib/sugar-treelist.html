@@ -367,6 +367,7 @@ if (!$model->isEmpty()) {
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
+<tr><td><code>static buildCount(): int</code></td><td>Total self::buildMatcher() runs since process start (test seam).</td></tr>
 <tr><td><code>__construct(?ScoringProfile $profile = null, int $maxCandidateLength = SmithWatermanMatcher::DEFAULT_MAX_CANDIDATE_LENGTH, bool $strictMode = false)</code></td><td></td></tr>
 <tr><td><code>static new(?ScoringProfile $profile = null, int $maxCandidateLength = SmithWatermanMatcher::DEFAULT_MAX_CANDIDATE_LENGTH, bool $strictMode = false): self</code></td><td>House factory (sugar-treelist-027): mirrors the constructor&#039;s defaults.</td></tr>
 <tr><td><code>withProfile(ScoringProfile $profile): self</code></td><td>Set a custom scoring profile.</td></tr>
@@ -428,7 +429,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>setLineOffset(int $n): self</code></td><td></td></tr>
 <tr><td><code>withFilterFn(\Closure $fn): self</code></td><td>Set a filter function and return a new Model with filtering active.</td></tr>
 <tr><td><code>withoutFilter(): self</code></td><td>Clear the filter and return a new Model with unfiltered items.</td></tr>
-<tr><td><code>withFuzzyFilter(string $query, ?ScoringProfile $profile = null): self</code></td><td>Filter items by fuzzy relevance to a query, and return a new Model.</td></tr>
+<tr><td><code>withFuzzyFilter(string $query, ?ScoringProfile $profile = null, ?FuzzyMatch $matcher = null): self</code></td><td>Filter items by fuzzy relevance to a query, and return a new Model.</td></tr>
 <tr><td><code>withoutFuzzyFilter(): self</code></td><td>Clear a filter installed by self::withFuzzyFilter().</td></tr>
 <tr><td><code>withItem(mixed $value): self</code></td><td>Add an item to the list.</td></tr>
 <tr><td><code>addItem(mixed $value): self</code></td><td></td></tr>

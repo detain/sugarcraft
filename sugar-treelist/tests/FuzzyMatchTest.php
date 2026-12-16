@@ -312,4 +312,38 @@ final class FuzzyMatchTest extends TestCase
         $result  = $matcher->match('ab', [new StringItem('abx')]);
         $this->assertSame(10, $result[0][1]);
     }
+
+    /**
+     * sugar-treelist-029: a computed Stringable pays its cast exactly ONCE per
+     * match() call — the hit-rebuild walk rides the candidate strings the
+     * scoring walk already collected instead of re-casting (string) $item.
+     * House work-count seam (anonymous Stringable counting casts, the
+     * tests/ModelTest.php find()-needle exemplar).
+     */
+    public function testMatchCastsEachItemExactlyOnce(): void
+    {
+        $items = [];
+        foreach (['abx', 'aby', 'xyz'] as $value) {
+            $items[] = new class($value) implements \Stringable {
+                public int $casts = 0;
+
+                public function __construct(private string $value)
+                {
+                }
+
+                public function __toString(): string
+                {
+                    $this->casts++;
+                    return $this->value;
+                }
+            };
+        }
+
+        $result = $this->matcher->match('ab', $items);
+
+        $this->assertCount(2, $result, 'abx and aby score above the floor; xyz does not');
+        foreach ($items as $index => $item) {
+            $this->assertSame(1, $item->casts, "item {$index} is cast once per match() call, hit or miss");
+        }
+    }
 }
