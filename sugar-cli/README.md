@@ -92,7 +92,10 @@ echo StatusLine::error('connection refused'), "\n";
   `$theme->withColorProfile(\SugarCraft\Core\Util\ColorProfile::detectTerminal(null, STDOUT))`.
   `detect()` throws an `InvalidArgumentException` when a stream you pass
   explicitly is not an open resource; the implicit `STDOUT` substitute
-  never errors.
+  never errors. `Theme::detectFor($stream)` is that explicit-stream arm on
+  its own: the same downgrade ladder for callers who already know their
+  destination (a file handle, a pty master), with no `STDOUT` substitution
+  behind it.
 
   Two seeded styles bypass the downgrade because they are rendered as
   given and emit SGR even through a pipe: `Frame::new()`'s slate border
@@ -126,8 +129,13 @@ echo StatusLine::error('connection refused'), "\n";
   its lines at the box edge — no `…` — because the border itself is the
   truncation marker.
 - **`Logo`** — Unicode box-drawing text art: `Logo::sugarcraft()` (66
-  cells wide, deliberately not clamped to the terminal) plus
-  `Logo::fromAscii($art)` for custom multi-line art. All escape bytes —
+  cells wide, deliberately not clamped to the terminal),
+  `Logo::sugarcraftNarrow()` — the same wordmark without the box border,
+  no line over 40 cells, preferred under 66 columns — and
+  `Logo::fromAscii($art)` for custom multi-line art. `fits($cols)` answers
+  whether every art line stays inside the target width (measured in
+  display cells), so a launcher can route between the presets instead of
+  letting the art wrap. All escape bytes —
   SGR included — and control bytes are stripped on ingress; newlines are
   the layout;
   `->withColor($hex)` tints the art, and a second call replaces the tint.
@@ -144,9 +152,10 @@ echo StatusLine::error('connection refused'), "\n";
   spinner). Messages take the same width budget as `StatusLine` (tree
   glyphs and the progress bar are never clipped — the bar's cells are
   reserved before the message is measured). `subStepWithProgress()` also
-  takes a trailing `?int $frame` to pin the spinner glyph whenever bytes
-  must be deterministic (goldens, recorded sessions); omitted, it walks
-  the wall clock. The stage glyphs are public constants — `Stage::GLYPH_ARROW`,
+  takes a `?int $frame` to pin the spinner glyph whenever bytes must be
+  deterministic (goldens, recorded sessions); omitted, it walks the wall
+  clock. Its last parameter is `int $segments` — the bar's cell count,
+  defaulting to `Stage::BAR_SEGMENTS` (10). The stage glyphs are public constants — `Stage::GLYPH_ARROW`,
   `Stage::GLYPH_BULLET`, `Stage::GLYPH_HASH` — and the spinner walks
   `Stage::SPINNER_FRAMES` (ten braille frames); at a width too small to fit the
   prefix, bar and suffix together, the bar is dropped and the line degrades to
@@ -271,6 +280,9 @@ Parse rules:
   option; an empty variable counts as unset, and a flag accepts
   `1/true/yes/on` and `0/false/no/off`. `withDefault()` applies after both,
   except that a falsy flag variable switches the flag off over its default.
+  `ParsedArgs::source($name)` names the origin of a resolved value — a
+  `ValueSource` case (`Argv`, `Env`, or `Default`) — and returns null when
+  nothing, not even a default, supplied one.
 - **Requires and conflicts.** `requires('key', 'cert')` and `conflicts('json',
   'plain')` count argv and env, never a default. An option given on argv
   silences the env fallback of the others in its conflict set, and a
@@ -305,7 +317,12 @@ Parse rules:
 
 A `UsageError` carries `kind()` (a `UsageErrorKind`), `params()` and an
 English `message()`; a localized CLI renders its own text from the kind and
-params. A malformed spec (duplicate names, a rule naming an undeclared
+params. Typed readers answer the same questions without digging through
+`params()`: `command()` is the command path the error was raised in (root
+first), `option()` is the option the error is about as `--name` (an unknown
+short keeps its `-x` spelling; null for a command or argument error), and
+`suggestion()` is the did-you-mean candidate, or null when nothing was
+close enough. A malformed spec (duplicate names, a rule naming an undeclared
 option, a required option with a default) throws instead, since it is a
 programmer error.
 
@@ -394,6 +411,10 @@ Per-option modes on `Option`:
   or followed by another option, the option is given (`has()` is true) with
   a null value; `--resume abc` still takes `abc`. Help, usage and the
   manpage show it as `--resume[=<RESUME>]`.
+- **Value placeholder** — `withValueName('FILE')` sets the name help, usage
+  and the manpage show for the value (`--model <MODEL>`); the default is
+  the option's name uppercased with `-` spelled `_` — which is where the
+  `RESUME` in `--resume[=<RESUME>]` comes from.
 - **Reject empty values** — `withNonEmpty()`. `--model=` or `--model ''` is
   a `UsageErrorKind::EmptyValue` error instead of the empty string.
 - **Boolean switch values** — `Option::flag('safe-mode')->withSwitchValues()`.
