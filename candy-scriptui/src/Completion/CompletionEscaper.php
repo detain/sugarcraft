@@ -43,4 +43,32 @@ final class CompletionEscaper
             static fn (string $n): bool => self::safeName($n) !== null,
         ));
     }
+
+    /**
+     * Renders one zsh `_describe` candidate line: the command label and its
+     * option list are emitted as pure quoted data on their own statement
+     * line, never joined into a statement the shell evaluates or word-splits
+     * (`eval`/`set -- $line`). Every token is gated by {@see safeName()}, so
+     * a crafted `!`/`^`/`;`/paren/quote label is refused outright instead of
+     * escaping onto a line zsh parses — an escaping pass sharing a statement
+     * with the shell's own parser is what let crafted labels reach execution
+     * historically (candy-scriptui-001).
+     *
+     * @param list<string> $opts Option tokens (already `--`-prefixed) for the command.
+     * @return string|null The candidate line, or null if any token is unsafe.
+     */
+    public static function renderZshLabel(string $name, array $opts = []): ?string
+    {
+        if (self::safeName($name) === null) {
+            return null;
+        }
+        foreach ($opts as $opt) {
+            if (self::safeName($opt) === null) {
+                return null;
+            }
+        }
+        $padded = implode("\n" . str_repeat(' ', 16), $opts);
+
+        return "        '{$name}:' \"({$padded})\" \\";
+    }
 }

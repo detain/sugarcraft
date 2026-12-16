@@ -62,17 +62,20 @@ final class ZshCompletion
                     }
                 }
             }
-            $commandOptions[$safeName] = implode("\n" . str_repeat(' ', 16), $optNames);
+            $commandOptions[$safeName] = $optNames;
         }
 
         $rootCmds = implode("\n" . str_repeat(' ', 12), $commandNames);
 
+        // Each candidate line is rendered by CompletionEscaper::renderZshLabel:
+        // pure quoted data on its own statement line, never joined into a
+        // statement the shell evals or word-splits (candy-scriptui-001).
         $cmdBlocks = [];
         foreach ($commandNames as $name) {
-            $opts = $commandOptions[$name] ?? '';
-            $cmdBlocks[] = <<<ZSH
-        '{$name}:' "({$opts})" \\
-ZSH;
+            $line = CompletionEscaper::renderZshLabel($name, $commandOptions[$name] ?? []);
+            if ($line !== null) {
+                $cmdBlocks[] = $line;
+            }
         }
 
         $cmdBlocksStr = implode("\n", $cmdBlocks);

@@ -170,6 +170,7 @@
 <tbody>
 <tr><td><code>static safeName(string $name): ?string</code></td><td>Returns the name unchanged if it is safe for shell interpolation; returns null if the name could contain shell metacharacters and must not be emitted into a completion script.</td></tr>
 <tr><td><code>static filterSafeList(array $names): array</code></td><td>Like safeName() but filters an entire list, returning only the safe elements in their original order.</td></tr>
+<tr><td><code>static renderZshLabel(string $name, array $opts = []): ?string</code></td><td>Renders one zsh <code>_describe</code> candidate line: the command label and its option list are emitted as pure quoted data on their own statement line, never joined into a statement the shell evaluates or word-splits (<code>eval</code>/<code>set -- $line</code>). Every token is gated by safeName(), so a crafted <code>!</code>/<code>^</code>/<code>;</code>/paren/quote label is refused outright instead of escaping onto a line zsh parses — an escaping pass sharing a statement with the shell&#039;s own parser is what let crafted labels reach execution historically (candy-scriptui-001).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-scriptui-completion-fishcompletion"><code>FishCompletion</code> <small>final class</small></h4>
