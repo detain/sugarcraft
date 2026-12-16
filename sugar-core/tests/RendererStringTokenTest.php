@@ -50,7 +50,8 @@ final class RendererStringTokenTest extends TestCase
         $delta = $this->renderPair($seq . 'helloworld', $seq . 'helloWORLD');
 
         $this->assertSame(
-            Ansi::syncBegin() . Ansi::cursorTo(1, 6) . Ansi::eraseToLineEnd() . 'WORLD' . Ansi::syncEnd(),
+            // Same width as the old row: paint-then-erase has no tail to clear.
+            Ansi::syncBegin() . Ansi::cursorTo(1, 6) . 'WORLD' . Ansi::syncEnd(),
             $delta,
         );
     }
@@ -67,7 +68,9 @@ final class RendererStringTokenTest extends TestCase
         $delta = $this->renderPair("abc\x1b]8;;\nline2 here", "abX\x1b]8;;\nline2 hexe");
 
         // Row 2 diverges at "here" → "hexe": a partial repaint from col 9.
-        $this->assertStringContainsString(Ansi::cursorTo(2, 9) . Ansi::eraseToLineEnd() . 'xe', $delta);
+        // Painted over the old cells; the row keeps its width, so no erase.
+        $this->assertStringContainsString(Ansi::cursorTo(2, 9) . 'xe', $delta);
+        $this->assertStringNotContainsString(Ansi::eraseToLineEnd(), $delta);
         $this->assertStringNotContainsString('line2', $delta);
     }
 }

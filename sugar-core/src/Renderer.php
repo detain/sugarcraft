@@ -20,8 +20,9 @@ use SugarCraft\Core\Util\Width;
  *
  *   - **Full-screen line-diff** (default since v1; still the safe
  *     baseline). For each row that changed it emits
- *     `cursorTo(row, 1) + eraseLine + new_line`. Small frames, but
- *     repaints whole lines even when only one cell changed.
+ *     `cursorTo(row, 1) + new_line`, then erases the old row's tail only
+ *     when the new row is narrower (see {@see eraseTail()}). Small frames,
+ *     but repaints whole lines even when only one cell changed.
  *   - **Full-screen cell-diff** (the "cursed renderer", default in
  *     Bubble Tea v2, opt-in here via `$cellDiff: true`). For each
  *     row that changed it tokenises both prev and current lines via
@@ -158,6 +159,18 @@ final class Renderer
     /**
      * Original line-diff: full repaint of every row that changed.
      *
+     * Each row is PAINTED FIRST and its leftover tail erased after, never
+     * erased and then painted. A frame can reach the terminal only partly:
+     * the queued {@see Writer} sends what the pty accepts and leaves the rest
+     * for the loop's write watcher, and DEC 2026 holds a synchronized update
+     * only up to the terminal's own timeout (or not at all). Erase-first made
+     * every row at the cut show blank from the cut onward until the rest
+     * arrived; paint-first shows the new prefix over the old suffix, so a
+     * cell that holds text in both frames never shows blank.
+     *
+     * Mirrors charmbracelet/bubbletea.standardRenderer.flush, which writes
+     * the line and then `EraseLineRight` for the remainder.
+     *
      * @param list<string> $prev
      * @param list<string> $curr
      */
@@ -171,12 +184,37 @@ final class Renderer
             if ($a === $b) {
                 continue;
             }
-            $payload .= Ansi::cursorTo($i + 1, 1) . Ansi::eraseLine();
-            if ($b !== null) {
-                $payload .= $b;
-            }
+            $payload .= $b === null
+                ? Ansi::cursorTo($i + 1, 1) . Ansi::eraseLine()
+                : Ansi::cursorTo($i + 1, 1) . $b . self::eraseTail($a, $b, $b);
         }
         return $payload;
+    }
+
+    /**
+     * Bytes that clear what is left of the previous row once `$curr` has
+     * been painted over it: empty when nothing of the old row can remain.
+     *
+     * Erased only when the new row is narrower than the old one. The screen
+     * row past the last-rendered row's width is already blank — the first
+     * frame clears the screen, a dropped row is erased, and every repaint
+     * clears its own leftover tail here — so a row at least as wide as the
+     * old one covers everything the old one painted. That also keeps the
+     * erase off a row that fills the terminal: there the cursor parks on the
+     * last column with the wrap pending, and `CSI K` would erase that last
+     * cell (the reason bubbletea erases only rows narrower than the screen).
+     *
+     * `$painted` is the byte run just written. When it carries an escape it
+     * may leave SGR open, and `CSI K` paints the erased cells in the current
+     * background, so a reset goes first; a plain run changes no SGR state.
+     * `$prev` null is a row past the previous frame's last row: blank already.
+     */
+    private static function eraseTail(?string $prev, string $curr, string $painted): string
+    {
+        if ($prev === null || Width::string($curr) >= Width::string($prev)) {
+            return '';
+        }
+        return (str_contains($painted, "\x1b") ? Ansi::reset() : '') . Ansi::eraseToLineEnd();
     }
 
     /**
@@ -185,6 +223,9 @@ final class Renderer
      * the first divergence. Falls through to a full line repaint
      * when the partial would be larger than the full payload.
      *
+     * Paint-then-erase, as {@see diffLines()}: both the partial and the
+     * full repaint write their text before any erase of the old tail.
+     *
      * @param list<string> $prev
      * @param list<string> $curr
      */
@@ -192,11 +233,6 @@ final class Renderer
     {
         $max = max(count($prev), count($curr));
         $payload = '';
-        // The erase bytes are row-independent; the full-repaint payload is
-        // assembled only when it actually wins the comparison (PERF-05:
-        // measuring `strlen($partial) <= strlen($full)` previously built
-        // the loser string every divergent row, every frame).
-        $erase = Ansi::eraseLine();
         for ($i = 0; $i < $max; $i++) {
             $a = $prev[$i] ?? null;
             $b = $curr[$i] ?? null;
@@ -204,17 +240,28 @@ final class Renderer
                 continue;
             }
             if ($a === null || $b === null) {
-                $payload .= Ansi::cursorTo($i + 1, 1) . $erase;
-                if ($b !== null) {
-                    $payload .= $b;
+                $payload .= $b === null
+                    ? Ansi::cursorTo($i + 1, 1) . Ansi::eraseLine()
+                    : Ansi::cursorTo($i + 1, 1) . $b;
+                continue;
+            }
+            // Both candidates end in the same eraseTail() decision except
+            // for the SGR reset, which depends on the bytes each one paints;
+            // compare the painted heads (PERF-05: the full repaint string is
+            // only assembled when it wins).
+            [$partial, $partialPainted] = $this->repaintLine($i + 1, $a, $b);
+            $full = Ansi::cursorTo($i + 1, 1);
+            if (strlen($partial) <= strlen($full) + strlen($b)) {
+                $tail = self::eraseTail($a, $b, $partialPainted);
+                // A row that only lost invisible bytes (a trailing reset, say)
+                // and is no narrower has nothing to paint and nothing to
+                // erase: a bare cursor move would be wasted bytes.
+                if ($partialPainted !== '' || $tail !== '') {
+                    $payload .= $partial . $tail;
                 }
                 continue;
             }
-            $partial = $this->repaintLine($i + 1, $a, $b);
-            $prefix  = Ansi::cursorTo($i + 1, 1) . $erase;
-            $payload .= strlen($partial) <= strlen($prefix) + strlen($b)
-                ? $partial
-                : $prefix . $b;
+            $payload .= $full . $b . self::eraseTail($a, $b, $b);
         }
         return $payload;
     }
@@ -222,11 +269,14 @@ final class Renderer
     /**
      * Token-aware partial repaint of one row. Computes the longest
      * common token prefix between `$prev` and `$curr`, tracks SGR
-     * state across that prefix, then emits
-     * `cursorTo(row, col_after_prefix) + eraseToLineEnd +
-     *  active_SGR + suffix_from_first_diff`.
+     * state across that prefix, then returns
+     * `cursorTo(row, col_after_prefix) + active_SGR + suffix_from_first_diff`
+     * and the painted run (`active_SGR + suffix`) the caller hands to
+     * {@see eraseTail()}. The erase of any leftover tail is the caller's.
+     *
+     * @return array{0:string,1:string}
      */
-    private function repaintLine(int $row, string $prev, string $curr): string
+    private function repaintLine(int $row, string $prev, string $curr): array
     {
         $prevTokens = $this->getTokens($prev);
         $currTokens = $this->getTokens($curr);
@@ -245,7 +295,7 @@ final class Renderer
                 $byteOffset += self::tokenByteLength($ct);
                 continue;
             }
-            // Both TEXT: walk character-by-character to find the
+            // Both TEXT: walk cluster-by-cluster to find the
             // longest common visible prefix. Anything else breaks.
             if ($pt->type === Token::TEXT && $ct->type === Token::TEXT) {
                 [$advBytes, $advCells] = self::commonTextPrefix($pt->data, $ct->data);
@@ -255,24 +305,29 @@ final class Renderer
             break;
         }
         if ($byteOffset >= strlen($curr)) {
-            return Ansi::cursorTo($row, $col + 1) . Ansi::eraseToLineEnd();
+            // Nothing new to paint: `$curr` is a prefix of `$prev`, and
+            // eraseTail() clears whatever of `$prev` is wider.
+            return [Ansi::cursorTo($row, $col + 1), ''];
         }
-        return Ansi::cursorTo($row, $col + 1)
-             . Ansi::eraseToLineEnd()
-             . $sgr->toPrefix()
-             . substr($curr, $byteOffset);
+        $painted = $sgr->toPrefix() . substr($curr, $byteOffset);
+        return [Ansi::cursorTo($row, $col + 1) . $painted, $painted];
     }
 
     /**
-     * Longest common UTF-8 grapheme-aware prefix between two text
-     * runs. Returns `[byte_count, cell_count]`.
+     * Longest common grapheme-cluster prefix between two text runs.
+     * Returns `[byte_count, cell_count]`.
      *
-     * The walk is O(min(len(a), len(b))) codepoints and consults
-     * `Width::string()` per cluster — that is the honest cost centre of
-     * a partial repaint (PERF leg sc-18: kept, not hidden). A memo
-     * table is deliberately NOT added: keyed by arbitrary user-content
+     * Walks {@see Width::nextCluster()} clusters on both sides and stops at
+     * the first that differs, so a repaint never starts inside a cluster:
+     * comparing per codepoint advanced past a shared U+26A0 whose U+FE0F
+     * (or combining mark) differed, charged it the base's 1 cell instead of
+     * the cluster's 2, and resumed painting at an orphaned selector.
+     *
+     * The walk consults `Width::string()` per cluster — that is the honest
+     * cost centre of a partial repaint (PERF leg sc-18: kept, not hidden). A
+     * memo table is deliberately NOT added: keyed by arbitrary user-content
      * substrings it would be unbounded, and the walk ends at the first
-     * differing token, which in practice is within the row's prefix.
+     * differing cluster, which in practice is within the row's prefix.
      *
      * @return array{0:int,1:int}
      */
@@ -282,30 +337,14 @@ final class Renderer
         $cells = 0;
         $aLen = strlen($a);
         $bLen = strlen($b);
-        $i = 0;
-        while ($i < $aLen && $i < $bLen) {
-            // Walk one UTF-8 codepoint at a time to keep multi-byte
-            // characters atomic. We don't need full grapheme
-            // segmentation here — partial repaints inside a grapheme
-            // cluster are rare enough that this approximation is fine.
-            $byte = ord($a[$i]);
-            $len = match (true) {
-                ($byte & 0x80) === 0    => 1,
-                ($byte & 0xe0) === 0xc0 => 2,
-                ($byte & 0xf0) === 0xe0 => 3,
-                ($byte & 0xf8) === 0xf0 => 4,
-                default                 => 1,
-            };
-            if ($i + $len > $aLen || $i + $len > $bLen) {
+        while ($bytes < $aLen && $bytes < $bLen) {
+            $cluster = Width::nextCluster($a, $bytes);
+            $len = strlen($cluster);
+            if ($len === 0 || Width::nextCluster($b, $bytes) !== $cluster) {
                 break;
             }
-            if (substr($a, $i, $len) !== substr($b, $i, $len)) {
-                break;
-            }
-            $cluster = substr($a, $i, $len);
             $cells += Width::string($cluster);
             $bytes += $len;
-            $i += $len;
         }
         return [$bytes, $cells];
     }

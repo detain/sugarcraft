@@ -226,11 +226,138 @@ final class RendererTest extends TestCase
         fseek($out, $firstEnd);
         $delta = (string) stream_get_contents($out);
 
-        // Partial repaint should advance the cursor past the common
-        // prefix, erase to end, then emit the suffix.
-        $this->assertStringContainsString(Ansi::eraseToLineEnd(), $delta);
-        $this->assertStringContainsString('WORLD', $delta);
+        // Partial repaint advances the cursor past the common prefix
+        // ("hello " is 6 cells) and paints the suffix in the default SGR the
+        // prefix ended on. The new row is as wide as the old, so nothing of
+        // the old row is left over and no erase follows (paint-then-erase).
+        $this->assertSame(
+            Ansi::syncBegin() . Ansi::cursorTo(1, 7) . 'WORLD' . Ansi::syncEnd(),
+            $delta,
+        );
         $this->assertStringNotContainsString('hello', $delta);
+        fclose($out);
+    }
+
+    /**
+     * Render `$first`, then `$second`, and return only the bytes the second
+     * render wrote (sliced with ftell/fseek, never ftruncate).
+     *
+     * @param resource $out
+     */
+    private function delta(Renderer $r, $out, string $first, string $second): string
+    {
+        $r->render($first);
+        $start = ftell($out);
+        $r->render($second);
+        fseek($out, $start);
+        return (string) stream_get_contents($out);
+    }
+
+    /**
+     * Paint-then-erase (D-render Fix A): a changed row is written first and
+     * only then is the old row's leftover tail erased, so a frame cut short
+     * on the wire never shows a blank hole where both frames hold text.
+     */
+    public function testLineDiffPaintsTheRowBeforeErasingTheShorterTail(): void
+    {
+        [$out, $r] = $this->make();
+        $delta = $this->delta($r, $out, "keep\nabcdef", "keep\nabc");
+
+        $this->assertSame(
+            Ansi::syncBegin() . Ansi::cursorTo(2, 1) . 'abc' . Ansi::eraseToLineEnd() . Ansi::syncEnd(),
+            $delta,
+        );
+        fclose($out);
+    }
+
+    /** A row at least as wide as the one it replaces covers it: no erase at all. */
+    public function testLineDiffSkipsTheEraseWhenTheRowDoesNotShrink(): void
+    {
+        [$out, $r] = $this->make();
+        $delta = $this->delta($r, $out, "alpha\nbeta\ngamma", "alpha\nBETA!\ngamma");
+
+        $this->assertSame(Ansi::syncBegin() . Ansi::cursorTo(2, 1) . 'BETA!' . Ansi::syncEnd(), $delta);
+        $this->assertStringNotContainsString('[2K', $delta);
+        fclose($out);
+    }
+
+    /**
+     * The erased tail takes the CURRENT background (BCE), so a styled row is
+     * followed by an SGR reset before `CSI 0 K`: an unbalanced background in
+     * the painted run must not flood the cleared cells.
+     */
+    public function testLineDiffResetsSgrBeforeErasingAfterAStyledRow(): void
+    {
+        [$out, $r] = $this->make();
+        $delta = $this->delta($r, $out, 'plain text row', "\x1b[41mred");
+
+        $this->assertSame(
+            Ansi::syncBegin() . Ansi::cursorTo(1, 1) . "\x1b[41mred" . Ansi::reset() . Ansi::eraseToLineEnd() . Ansi::syncEnd(),
+            $delta,
+        );
+        fclose($out);
+    }
+
+    /** Dropped rows have nothing to paint and keep the whole-line erase. */
+    public function testLineDiffStillErasesDroppedRowsWhole(): void
+    {
+        [$out, $r] = $this->make();
+        $delta = $this->delta($r, $out, "a\nb\nc", 'a');
+
+        $this->assertSame(
+            Ansi::syncBegin()
+                . Ansi::cursorTo(2, 1) . Ansi::eraseLine()
+                . Ansi::cursorTo(3, 1) . Ansi::eraseLine()
+                . Ansi::syncEnd(),
+            $delta,
+        );
+        fclose($out);
+    }
+
+    public function testCellDiffPaintsTheSuffixBeforeErasingTheShorterTail(): void
+    {
+        [$out, $r] = $this->makeCellDiff();
+        $delta = $this->delta($r, $out, 'count: 10 items', 'count: 9 items');
+
+        $this->assertSame(
+            Ansi::syncBegin() . Ansi::cursorTo(1, 8) . '9 items' . Ansi::eraseToLineEnd() . Ansi::syncEnd(),
+            $delta,
+        );
+        fclose($out);
+    }
+
+    /** A row that only lost invisible bytes is not repainted and not erased. */
+    public function testCellDiffEmitsNothingVisibleForAnInvisibleOnlyChange(): void
+    {
+        [$out, $r] = $this->makeCellDiff();
+        $delta = $this->delta($r, $out, "abc\x1b[0m", 'abc');
+
+        // An empty payload sends no frame at all, not even the sync pair.
+        $this->assertSame('', $delta);
+        fclose($out);
+    }
+
+    /**
+     * The common-prefix walk is per grapheme cluster: a shared U+26A0 whose
+     * U+FE0F was added must be repainted whole, never resumed at an orphaned
+     * selector, and a VS16 cluster ahead of the change is charged its 2 cells.
+     */
+    public function testCellDiffNeverResumesInsideAVs16Cluster(): void
+    {
+        [$out, $r] = $this->makeCellDiff();
+        $delta = $this->delta($r, $out, "a\u{26A0} tail", "a\u{26A0}\u{FE0F} tail");
+        $this->assertSame(
+            Ansi::syncBegin() . Ansi::cursorTo(1, 2) . "\u{26A0}\u{FE0F} tail" . Ansi::syncEnd(),
+            $delta,
+        );
+        fclose($out);
+
+        [$out, $r] = $this->makeCellDiff();
+        $delta = $this->delta($r, $out, "x\u{26A0}\u{FE0F} status: ok", "x\u{26A0}\u{FE0F} status: up");
+        $this->assertSame(
+            Ansi::syncBegin() . Ansi::cursorTo(1, 13) . 'up' . Ansi::syncEnd(),
+            $delta,
+        );
         fclose($out);
     }
 
