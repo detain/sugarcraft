@@ -101,9 +101,13 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
      * master-write path corrupted raw-mode children that never echoed it
      * back). Cleared in the same finally that drops the master, so a beat
      * never writes to a channel from a finished run (stale-beat law,
-     * audit sugar-ssh-server-016).
+     * audit sugar-ssh-server-016). The type says `resource`, not
+     * `resource|closed`: a closed stream keeps its `resource` zval —
+     * there is no `closed` type — so a non-null read is no proof of
+     * usability; the is_resource() door at the beat site is the real
+     * guard against a handle the caller detached after teardown.
      *
-     * @var resource|closed|null
+     * @var resource|null
      */
     private mixed $outputStream = null;
 
@@ -339,7 +343,7 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
         // Absent means absent — a deployment that supplies one out of band
         // owns what the value then means.
         $authMethod = null;
-        $authEnv = $_SERVER['SSH_USER_AUTH'] ?? getenv('SSH_USER_AUTH') ?: '';
+        $authEnv = ($_SERVER['SSH_USER_AUTH'] ?? getenv('SSH_USER_AUTH')) ?: '';
         if ($authEnv !== '') {
             // SSH_USER_AUTH may be "publickey,password" or a key blob.
             // Extract the first method token as a hint.

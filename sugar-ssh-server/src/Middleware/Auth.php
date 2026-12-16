@@ -309,7 +309,7 @@ final class Auth implements Middleware
         }
         // SSH_USER_AUTH is an OpenSSH ExposeAuthInfo multi-line blob.
         // Extract the first SHA256 (or MD5) fingerprint token from it.
-        $blob = $_SERVER['SSH_USER_AUTH'] ?? getenv('SSH_USER_AUTH') ?: '';
+        $blob = ($_SERVER['SSH_USER_AUTH'] ?? getenv('SSH_USER_AUTH')) ?: '';
         if ($blob === '') {
             return null;
         }

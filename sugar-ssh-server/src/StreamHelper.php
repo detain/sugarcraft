@@ -41,6 +41,7 @@ final class StreamHelper
             @\chmod($path, $mode);
         }
     }
+
     /**
      * @param resource|null $stream Injected stream, or null to open $target
      * @param string        $target Stream URI opened when $stream is null
