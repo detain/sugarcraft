@@ -561,21 +561,6 @@ final class Chat implements Model
     public const DEBUG_STREAM_ENV = 'CANDY_CODE_DEBUG_STREAM';
 
     /**
-     * Floor of the E17 calibration factor — an alias: the clamp and the
-     * argument for 1.0 live on {@see \SugarCraft\Code\Host\ContextMeter::CALIBRATION_MIN}
-     * since O-2c moved the meter there. Kept so the constructor docblock's
-     * citation resolves to the one value.
-     */
-    private const TOKEN_CALIBRATION_MIN = \SugarCraft\Code\Host\ContextMeter::CALIBRATION_MIN;
-
-    /**
-     * Ceiling of the E17 calibration factor — an alias of
-     * {@see \SugarCraft\Code\Host\ContextMeter::CALIBRATION_MAX}, which
-     * carries the argument for 3.0.
-     */
-    private const TOKEN_CALIBRATION_MAX = \SugarCraft\Code\Host\ContextMeter::CALIBRATION_MAX;
-
-    /**
      * Whether {@see DEBUG_STREAM_ENV} asks for the observer-failure report —
      * one funnel so the call site cannot drift on the gate, exactly as
      * {@see \SugarCraft\Code\Context\RuleLoader} funnels its own refusals.
@@ -1582,33 +1567,12 @@ final class Chat implements Model
          */
         ?RulesState $rulesState = null,
     /**
-         * The {@see rawTokenProxy()} figure — PRE-calibration, deliberately:
-         * pairing a real against a calibrated estimate would fold the prior
-         * factor into the observation — for the history THIS Chat dispatched
-         * a turn with, kept from submit until the turn settles so the
-         * settlement can pair it with what the provider actually counted —
-         * the last-real-measurement half of E17. Null when no turn is
-         * awaiting its observation; one-shot, cleared by
-         * {@see turnEstimateObservation()} on the first settled AssistantMsg
-         * either way, so a compaction or titler settlement can never pair
-         * with a dispatch estimate it did not pay for.
+         * The last request the provider counted, and the estimate of the rows
+         * it covered — every context figure is measured from it
+         * ({@see \SugarCraft\Code\Host\ContextMeter::occupancy()}). Set when
+         * a turn settles, from its LAST step's usage; null before the first.
          */
-        private readonly ?int $promptEstimateAtDispatch = null,
-    /**
-         * Empirical scale factor from the ESTIMATOR's unit (script-weighted
-         * {@see TokenEstimate} + 10 per message, {@see rawTokenProxy()}) to the PROVIDER's
-         * counted tokens, derived from the last
-         * settled turn that reported usage (E17 step (a): "use the last real
-         * measurement to calibrate the estimator"). Null = no observation
-         * yet, which is every offline run, every non-reporting provider, and
-         * every turn before the first settlement — and it behaves exactly as
-         * the raw proxy always did. Clamped on the way in to
-         * [{@see TOKEN_CALIBRATION_MIN}, {@see TOKEN_CALIBRATION_MAX}]: the
-         * observation can tighten the tier's estimate but can never loosen
-         * the raw proxy below itself. {@see estimateTokenCount()} is the sole
-         * reader; see it for the unit caveat the clamp bounds exist to cap.
-         */
-        private readonly ?float $tokenEstimateCalibration = null,
+        private readonly ?\SugarCraft\Code\Context\ContextAnchor $contextAnchor = null,
     /**
          * The search tool `/websearch` runs on, so the command's success path
          * is reachable without a live SearXNG endpoint.
@@ -7840,13 +7804,16 @@ final class Chat implements Model
         $runner = $this->turnRunner();
         $sessionId = $this->currentSessionId;
         $root = $this->projectRoot;
-        $historyTokens = $this->contextTokens();
+        // Over the history, never the in-flight reading: the snapshot's
+        // parts are priced against the rows it holds.
+        $occupancy = $this->contextOccupancyOf($this->history);
+        $occupancyTokens = $occupancy->measured ? $occupancy->tokens : null;
 
-        return Cmd::promise(static function () use ($context, $runner, $sessionId, $root, $historyTokens): PromiseInterface {
+        return Cmd::promise(static function () use ($context, $runner, $sessionId, $root, $occupancyTokens): PromiseInterface {
             $deferred = new Deferred();
             try {
                 $runner->saveContext($sessionId, ContextCategories::from(
-                    ContextSources::measure($context, ContextSources::priceInstructionFiles($root), $historyTokens)
+                    ContextSources::measure($context, ContextSources::priceInstructionFiles($root), occupancyTokens: $occupancyTokens)
                 ));
             } catch (\Throwable) {
                 // A measurement that failed leaves the previous stamp in
@@ -8638,14 +8605,9 @@ final class Chat implements Model
             // being the drain owner the moment the user types, and every
             // mid-session notice for the rest of the session goes nowhere.
             'drainsRuntimeNotices' => $this->drainsRuntimeNotices,
-            // Both halves of the E17 estimator calibration are model state on
-            // purpose (not tracker fields): the estimate is a per-DISPATCH
-            // pairing that belongs to the turn this clone submitted, and the
-            // factor is a read-only-after-settlement decision the next
-            // keystroke must still see — dropped from this map either one
-            // would evaporate on the first character typed after settling.
-            'promptEstimateAtDispatch' => $this->promptEstimateAtDispatch,
-            'tokenEstimateCalibration' => $this->tokenEstimateCalibration,
+            // Model state, not a tracker field: dropped here the anchor would
+            // evaporate on the first character typed after settling.
+            'contextAnchor' => $this->contextAnchor,
             'webSearch' => $this->webSearch,
             'promptSuggestion' => $this->promptSuggestion,
             'promptHistory' => $this->promptHistory,
@@ -9781,19 +9743,16 @@ final class Chat implements Model
         $postCompact = null;
 
         // Which route this dispatch takes — `off` skips the automatic tier yet
-        // still refuses an over-window prompt, the tiers read the ISS-015
-        // calibrated figure — is the shared judgement
+        // still refuses an over-window prompt — is the shared judgement
         // SessionTurnRules::compactionRoute() (TUIARCH-04); what each route
         // then spends (breaker, park, heuristic) stays this driver's own.
-        // ISS-015: every between-prompt tier on this route reads the calibrated
-        // estimate plus tool-argument bytes — the status bar's figure — not the
-        // content-only wire tally, so a session heavy in Write/Edit payloads
-        // cannot show 85% on the bar while the tier sits silent.
-        $tierTokenCount = \SugarCraft\Code\Host\CompactionService::tierTokenCount($tokenCount, $this->history);
+        // Every tier reads the status bar's own figure — the anchored request
+        // size, tool arguments included (ISS-015) — never the content-only
+        // wire tally the compactor keeps.
         $route = \SugarCraft\Code\Host\SessionTurnRules::compactionRoute(
             $this->compactor->config()->autoCompacts(),
-            fn(): bool => $this->compactor->shouldCompactForeground($wireHistory, $tokenLimit, $tierTokenCount),
-            fn(): bool => $this->compactor->shouldCompact($wireHistory, $tokenLimit, $tierTokenCount),
+            fn(): bool => $this->compactor->shouldCompactForeground($wireHistory, $tokenLimit, $tokenCount),
+            fn(): bool => $this->compactor->shouldCompact($wireHistory, $tokenLimit, $tokenCount),
         );
         if ($route === \SugarCraft\Code\Host\SessionTurnRules::ROUTE_FOREGROUND_BLOCKED) {
             return $this->foregroundBlockedResponse($text, $this->history, $tokenCount, $tokenLimit);
@@ -11031,13 +10990,13 @@ final class Chat implements Model
         // alongside it so the user sees context is filling up well before
         // the hard 85%/95% compaction tiers would kick in.
         $baseWire = self::compactionWire($baseHistory);
-        // ISS-015: same wider numerator as submit()'s tiers — calibrated
-        // estimate plus tool-argument bytes — so the 70% nudge, the 85% tier
-        // and the status bar all read one figure.
+        // ISS-015: same numerator as submit()'s tiers — the anchored request
+        // size, tool arguments included — so the 70% nudge, the 85% tier and
+        // the status bar all read one figure.
         $dueForReminder = $this->compactor->shouldSendReminder(
             $baseWire,
             $tokenLimit,
-            \SugarCraft\Code\Host\CompactionService::tierTokenCount($this->estimateTokenCount($baseHistory), $baseHistory),
+            $this->estimateTokenCount($baseHistory),
         );
 
         // The reminder law — strip unconditionally, append conditionally, and
@@ -11083,7 +11042,7 @@ final class Chat implements Model
         // arithmetic the reminder above runs, over the dispatched history.
         $sessionModel = $this->backend instanceof Backend\EngineBackend ? $this->backend->model() : '';
         $aheadTokens = $backgroundSummary !== null || $dueForReminder
-            ? \SugarCraft\Code\Host\CompactionService::tierTokenCount($this->estimateTokenCount($dispatched), $dispatched)
+            ? $this->estimateTokenCount($dispatched)
             : 0;
         if ($backgroundSummary !== null && (
             $backgroundSummary['sessionId'] !== $this->currentSessionId
@@ -11153,19 +11112,6 @@ final class Chat implements Model
             'streamingText' => '',
             'reasoningText' => '',
             'expanded' => $this->expandedAfterLiveThought(null),
-            // E17: pair THIS number — the RAW proxy over exactly the
-            // history being dispatched — with what the provider reports when
-            // the turn settles. Recomputed here rather than threaded from
-            // submit()'s tier because $baseHistory IS the history the tier
-            // last measured (raw history, compacted, or rescued, whichever
-            // won). RAW rather than estimateTokenCount()'s calibrated output
-            // on purpose: pairing real against raw×f would fold the previous
-            // factor back into the observation and send it cycling period-2
-            // around the true ratio's square root — see
-            // {@see rawTokenProxy()}. Against the raw proxy the settled
-            // factor IS the correction, so consecutive turns against a
-            // steady provider CONVERGE instead of alternating.
-            'promptEstimateAtDispatch' => $this->rawTokenProxy($baseHistory),
             'backgroundSummary' => $backgroundSummary,
             // ISS-102: the row exists from this turn on; the minter is spent.
             'sessionMint' => null,
@@ -11706,7 +11652,8 @@ final class Chat implements Model
             memoryStore: $this->memoryStore,
             webSearch: $this->webSearch,
             contextTokenLimit: $this->contextTokenLimit(),
-            contextTokens: $this->contextTokens(),
+            contextTokens: ($occupancy = $this->contextOccupancyOf($this->history))->tokens,
+            contextMeasured: $occupancy->measured,
             workspace: $this->workspace,
             grants: \SugarCraft\Code\Permissions\SessionPermissionMemo::fromGrants($this->permissionGrants),
             scheduleRegistry: $this->scheduleRegistry,
@@ -15054,7 +15001,7 @@ final class Chat implements Model
         $overTier = $this->compactor->shouldCompact(
             $wireHistory,
             $tokenLimit,
-            \SugarCraft\Code\Host\CompactionService::tierTokenCount($this->estimateTokenCount($this->history), $this->history),
+            $this->estimateTokenCount($this->history),
         );
         if (!IdleCompactionPolicy::shouldAutoCompact(
             $overTier,
@@ -20457,36 +20404,50 @@ final class Chat implements Model
     }
 
     /**
-     * Estimate token count for a message history: the script-weighted
-     * {@see TokenEstimate} (1 token ≈ 4 chars for ASCII/Latin, heavier for CJK,
-     * other non-Latin scripts and emoji - audit 15b-13) + 10 per message, the
-     * same figure as {@see ContextCompactor}'s internal countTokens() since
-     * 15b-13-rem, so the idle-compaction threshold agrees with what /compact
-     * itself would report in every script. They read the same rows too: this
-     * skips UI-only rows, and the compactor is never handed them
-     * ({@see compactionWire()}).
-     *
-     * CALIBRATED since E17: the raw script-weighted + 10 proxy is multiplied by the
-     * session's last estimate-vs-real observation ({@see $tokenEstimateCalibration})
-     * when one exists. Read that field's docblock and
-     * {@see turnEstimateObservation()} before concluding the units here are
-     * the provider's — they are an EMPIRICAL SCALE toward them, bounded to
-     * [1.0, 3.0], and until {@see Providers\CompleteResponse::$usage} is
-     * populated through `Runtime`'s fold the scale carries the whole turn's
-     * billed total over a prompt-only estimate (HIGH, safe direction).
-     * Consequence for the claim above: with a calibration in force this
-     * agrees with the provider's counter MORE than
-     * {@see ContextCompactor::countTokens()} does — the compactor still
-     * counts raw — so the 70% idle nudge can arrive a little earlier than a
-     * `/compact` would self-report. That is a nudge deciding to fire, not a
-     * tier refusing, and the direction (nudge before the lossy automatic
-     * route is ever needed) is the correct one to be wrong in.
+     * The size of the request $history would send — the figure every
+     * context tier reads, and over the live history the one the status bar
+     * and the context pane show ({@see contextOccupancyOf()}).
      *
      * @param list<Message> $history
      */
     private function estimateTokenCount(array $history): int
     {
-        return $this->contextMeter()->estimate($history, $this->tokenEstimateCalibration);
+        return $this->contextOccupancyOf($history)->tokens;
+    }
+
+    /**
+     * {@see \SugarCraft\Code\Host\ContextMeter::occupancy()} over $history
+     * with this session's anchor, the fixed overhead its last context
+     * measurement priced, and its ledger's live prunes.
+     *
+     * @param list<Message> $history
+     */
+    private function contextOccupancyOf(array $history): \SugarCraft\Code\Context\ContextOccupancy
+    {
+        return $this->contextMeter()->occupancy(
+            $history,
+            $this->contextAnchor,
+            $this->turnRunner()->heldContext($this->currentSessionId)?->overheadTokens() ?? 0,
+            $this->contextLedgerView()?->wireFreedTokens($history) ?? 0,
+        );
+    }
+
+    /**
+     * The one context reading the status bar and the context pane show.
+     * While a turn runs, the engine's own measurement of the step in flight
+     * ({@see \SugarCraft\Code\Host\ContextMeter::liveOccupancy()}); else
+     * {@see contextOccupancyOf()} over the history.
+     */
+    public function contextOccupancy(): \SugarCraft\Code\Context\ContextOccupancy
+    {
+        return \SugarCraft\Code\Host\ContextMeter::liveOccupancy($this->liveStep(), $this->liveUsage())
+            ?? $this->contextOccupancyOf($this->history);
+    }
+
+    /** What the context ledger prunes out of what the history still sends. */
+    public function contextPrunedTokens(): int
+    {
+        return $this->contextLedgerView()?->wireFreedTokens($this->history) ?? 0;
     }
 
     /**
@@ -20530,7 +20491,7 @@ final class Chat implements Model
             $costPer1k,
             $lastActivity,
             \SugarCraft\Code\Config\Settings\UiSettings::float('resumeCostWarnUsd'),
-            $this->tokenEstimateCalibration,
+            $this->estimateTokenCount($this->history),
         );
         if ($estimate === null) {
             return null;
@@ -20551,29 +20512,6 @@ final class Chat implements Model
                 ]),
             )],
         ]), null];
-    }
-
-    /**
-     * The PRE-calibration proxy — {@see TokenEstimate::ofText()} (chars/4
-     * for ASCII/Latin, heavier per character for CJK, other scripts and
-     * emoji) + 10 per message — the raw half of
-     * {@see estimateTokenCount()}, exposed as its own concept because the
-     * observation must be paired against THIS, never against the calibrated
-     * output: recording raw×f at dispatch and folding real/(raw×f) at settle
-     * carries the previous factor back into every later observation, and the
-     * factor then cycles period-2 around the square root of the true ratio
-     * (a real 4× ratio oscillates 1.33↔3.0 forever, under-estimating every
-     * other turn — the direction that fires the tier LATE). Paired against
-     * the raw proxy, the stored factor is the true correction itself and
-     * repeated settles against a steady provider converge to it.
-     *
-     * @param list<Message> $history
-     */
-    private function rawTokenProxy(array $history): int
-    {
-        // Audit 15b-15's attachment and image weights live with the rest of
-        // the arithmetic: {@see \SugarCraft\Code\Host\ContextMeter::rawTokens()}.
-        return $this->contextMeter()->rawTokens($history);
     }
 
     /**
@@ -20602,7 +20540,7 @@ final class Chat implements Model
      */
     public function contextUsagePercent(): float
     {
-        return $this->estimateTokenCount($this->history) / $this->contextTokenLimit();
+        return $this->contextOccupancy()->tokens / $this->contextTokenLimit();
     }
 
     /**
@@ -20617,7 +20555,7 @@ final class Chat implements Model
      */
     public function contextTokens(): int
     {
-        return $this->estimateTokenCount($this->history);
+        return $this->contextOccupancy()->tokens;
     }
 
     /**
@@ -20794,66 +20732,29 @@ final class Chat implements Model
     }
 
     /**
-     * Pair the estimate this Chat dispatched its turn with, against what
-     * the settled Message says the provider actually counted, and return the
-     * mutate keys that record the outcome.
+     * The mutate keys a settled reply leaves the context anchor with: the
+     * LAST step's prompt as the provider counted it, over $sent — the history
+     * that request was built from (the settled turn's rows, without the
+     * reply). One request, never the turn's sum: summed steps carry every
+     * prompt again plus every completion, which once pinned a scale factor
+     * at 3x and compacted at a third of the cap. A turn that reported no
+     * step frame was one request, so its reply's usage is that request's.
+     * Nothing usable keeps the existing anchor.
      *
-     * THE ESTIMATE SIDE IS RAW — {@see rawTokenProxy()}, not the calibrated
-     * figure — and the choice is load-bearing arithmetic, not style: the
-     * provider settles the SAME history the dispatch measured, so real/raw is
-     * the true correction and storing it converges across repeated settles.
-     * Pairing against the calibrated estimate instead (raw×f) would store
-     * real/(raw×f) = r/f, a map whose period-2 orbit around √r never settles
-     * (r=4 cycles f between 1.33 and 3.0) and half the turns run
-     * under-estimated — fires the tier LATE, the unsafe direction.
-     *
-     * THE UNIT STORY, named rather than papered over, because the pairing is
-     * not the clean prompt-vs-prompt comparison E17 step (a) ultimately
-     * wants: the estimate is script-weighted over the history the tier measured, and
-     * the observation is the provider's count of a prompt that also carries
-     * the system block, the tool schemas, and the fresh user turn — summed
-     * over every step the agentic loop made, completion tokens included,
-     * because that is what a {@see Usage} carries when the split has not been
-     * crossed onto its carrier. {@see Providers\CompleteResponse::$usage}
-     * landed in this commit as the carrier; until `Runtime`'s two fold sites
-     * and the providers pass it, {@see Usage::promptTokens()} answers null
-     * and this prefers the total it does answer with — the conversation's OWN
-     * total ({@see Usage::ownTokens()}), never the share its Task sub-agents
-     * billed into the turn, which measures their prompts, not this one. A
-     * turn whose every token was delegated therefore observes nothing and
-     * keeps the existing factor. Both distortions push
-     * the same way — observed HIGH — so the calibrated estimate fires the
-     * tier EARLIER than the raw proxy, the safe direction against an
-     * overflow, and {@see \SugarCraft\Code\Host\ContextMeter::CALIBRATION_MAX} bounds how early;
-     * {@see \SugarCraft\Code\Host\ContextMeter::CALIBRATION_MIN} refuses to let any pairing loosen the
-     * proxy below itself. When the carrier is wired the first expression
-     * starts answering and the inflation stops by itself — that is why the
-     * prompt half is preferred wherever both exist.
-     *
-     * ONE-SHOT BY CONSTRUCTION: `promptEstimateAtDispatch` is cleared on
-     * every return, observed or not. Only `submit()` sets it, only the
-     * settled AssistantMsg arm reads it, and the four other
-     * {@see accountUsage()} callers (titler, compaction, superseded-tool,
-     * parked summary) never route through that arm — so no non-chat billing
-     * can masquerade as a history-size observation. An unobserved settle (a
-     * stream that reported nothing, the ordinary case) leaves the EXISTING
-     * factor alone by omitting the key rather than nulling it: one silent
-     * turn must not erase a measurement a loud turn already made.
-     *
-     * @return array{promptEstimateAtDispatch: null, tokenEstimateCalibration?: float}
+     * @param list<Message> $sent
+     * @return array{contextAnchor?: \SugarCraft\Code\Context\ContextAnchor}
      */
-    private function turnEstimateObservation(?Usage $usage): array
+    private function contextAnchorAfter(?Usage $replyUsage, array $sent): array
     {
-        $calibration = $this->contextMeter()->calibrationFrom($this->promptEstimateAtDispatch, $usage);
+        $live = $this->liveStepGeneration === $this->generation ? $this->liveUsage : null;
+        $stepped = $live !== null || ($this->liveStepGeneration === $this->generation && $this->liveStep !== null);
+        $anchor = $this->contextMeter()->anchor(
+            $stepped ? $live?->usage : $replyUsage,
+            $sent,
+            $this->contextLedgerView()?->wireFreedTokens($sent) ?? 0,
+        );
 
-        if ($calibration === null) {
-            return ['promptEstimateAtDispatch' => null];
-        }
-
-        return [
-            'promptEstimateAtDispatch' => null,
-            'tokenEstimateCalibration' => $calibration,
-        ];
+        return $anchor === null ? [] : ['contextAnchor' => $anchor];
     }
 
     /**
@@ -21361,7 +21262,7 @@ final class Chat implements Model
 
     /**
      * The INTRA-exchange rescue of the 95% blocking tier (prompt_plan.md P4.S4,
-     * backlog §12.2 ) over this session's compactor and calibrated estimate —
+     * backlog §12.2 ) over this session's compactor and its context figure —
      * see {@see \SugarCraft\Code\Host\CompactionService::intraExchangeTruncation()} for what it truncates, why it
      * splices rather than rebuilds, and the alignment contract both call sites
      * ({@see submit()} and {@see applyModelCompaction()}) keep.

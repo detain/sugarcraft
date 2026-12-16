@@ -692,6 +692,20 @@ final readonly class ContextLedger
         return $tokens;
     }
 
+    /**
+     * {@see freedTokens()} counted only over what $history still SENDS: a
+     * prune of a row a compaction has since hidden stays in the ledger (the
+     * engine's sync keeps every row's ref stable, so its entry is not
+     * forgotten), but that row is off the wire already, and subtracting its
+     * saving again made the pruned figure outgrow the whole history.
+     *
+     * @param list<\SugarCraft\Code\Message> $history
+     */
+    public function wireFreedTokens(array $history): int
+    {
+        return $this->syncAgainstHistory(\SugarCraft\Code\Message::agentVisible($history))->freedTokens();
+    }
+
     public function isEmpty(): bool
     {
         return $this->prunes === [] && $this->droppedContextRows === [] && $this->blocks === [] && $this->nudges === [];

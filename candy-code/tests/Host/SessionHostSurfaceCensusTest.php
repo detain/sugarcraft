@@ -67,7 +67,10 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * 37 methods and 5 public signatures. The channel-refusal notice filter
      * (`channelRefusalsForNotice`, the project-tier drop the launch notice
      * applies) was added the same way, taking it to 38 methods and 6 public
-     * signatures.
+     * signatures. The context-occupancy unification (report G, 2026-12-16)
+     * hand-appended SessionHost's `occupancy` and `prunedTokens` the same way
+     * (the one context figure and the ledger's prune share of it), taking the
+     * SessionHost golden to 106 methods.
      *
      * A split that COPIES instead of MOVES cannot hide: PHP lets a class
      * method shadow a same-named trait method silently, so the body count
@@ -222,7 +225,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 104\n",
+            "METHODS 106\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  private admitExpanded(string \$typed, ?string \$expanded, ?SugarCraft\\Code\\Commands\\CommandSpec \$spec = null): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -280,6 +283,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private meter(): SugarCraft\\Code\\Host\\ContextMeter hidden\n",
             "  public modelOverride(): ?array public\n",
             "  public static new(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, array \$history = [], ?SugarCraft\\Code\\Host\\TranscriptStore \$transcripts = null, ?SugarCraft\\Code\\Session\\SessionLock \$lease = null, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig = null, ?array \$customCommands = null, ?Closure \$mcpProvider = null, bool \$ephemeral = false, ?string \$ephemeralName = null): self public\n",
+            "  private occupancy(array \$history): SugarCraft\\Code\\Context\\ContextOccupancy hidden\n",
             "  private occupy(SugarCraft\\Code\\Host\\Commands\\CommandEffect \$effect): void hidden\n",
             "  public onClientCall(?Closure \$hook): void public\n",
             "  public onEvent(Closure \$listener): Closure public\n",
@@ -292,6 +296,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public permissionGate(): ?SugarCraft\\Code\\Permissions\\PermissionGate public\n",
             "  public permissionMode(): ?SugarCraft\\Code\\Permissions\\PermissionMode public\n",
             "  public primaryAgentOverride(): ?string public\n",
+            "  private prunedTokens(array \$history): int hidden\n",
             "  public pump(): int public\n",
             "  private pumpRuntimeNotices(): void hidden\n",
             "  public queued(): array public\n",

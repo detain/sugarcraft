@@ -24,7 +24,6 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
-use SugarCraft\Code\Util\TokenEstimate;
 use SugarCraft\Code\Usage;
 
 final class ContextCompactorTest extends TestCase
@@ -2908,24 +2907,6 @@ final class ContextCompactorTest extends TestCase
             'a tail that scales under the cap fires: unit conversion, not a second stand-down rule',
         );
         $this->assertFalse($compactor->shouldCompact($wire, 100_000, (int) ceil($standDownAt)));
-    }
-
-    public function testTierTokenCountAddsToolCallArgumentsAndSkipsHiddenRows(): void
-    {
-        $arguments = ['content' => str_repeat('x', 4_000)];
-        $history = [
-            Message::user('hi'),
-            new Message(Role::Assistant, 'done', time(), toolCalls: [new ToolCall('Write', $arguments)]),
-            Message::assistant(str_repeat('y', 40_000))->withUiOnly(true),
-        ];
-
-        $count = CompactionService::tierTokenCount(100, $history);
-
-        $this->assertSame(
-            100 + TokenEstimate::ofText((string) json_encode($arguments)),
-            $count,
-            'the base estimate plus the argument JSON at script weight, the hidden giant contributing nothing',
-        );
     }
 
     /**

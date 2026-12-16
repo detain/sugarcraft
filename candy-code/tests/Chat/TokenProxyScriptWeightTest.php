@@ -131,20 +131,18 @@ final class TokenProxyScriptWeightTest extends TestCase
         $this->assertSame($visible->contextTokens(), $padded->contextTokens());
     }
 
-    public function testCalibrationPairsAgainstTheScriptWeightedRawProxy(): void
+    public function testTheDeltaAfterAnAnchorIsScriptWeighted(): void
     {
-        // Dispatch over 4,000 ideographs: raw 4,010. A provider count of 8,020
-        // is exactly a 2.0 factor ONLY if the dispatch record used the same
-        // weighted proxy; paired against codepoints/4 (1,010) the ratio is
-        // 7.9 and the factor clamps to 3.0.
-        $chat = new Chat(history: [Message::user(str_repeat('漢', 4_000))], backend: new EchoBackend());
+        // A one-request turn anchors on its 8,000-token prompt; the rows the
+        // next request adds are estimated at script weight, so an ideograph
+        // reply counts far more than codepoints/4 would.
+        $chat = new Chat(history: [Message::user('go')], backend: new EchoBackend());
         [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'x'));
         [$chat] = $chat->update(new KeyMsg(KeyType::Enter, ''));
         [$chat] = $chat->update(new AssistantMsg(
-            Message::assistant('done')->withUsage(Usage::new(8_020, 0.001)),
+            Message::assistant(str_repeat('漢', 4_000))->withUsage(Usage::new(8_100, 0.001, inputTokens: 8_000, outputTokens: 100, cacheReadTokens: 0, cacheCreationTokens: 0)),
         ));
 
-        // (4,010 + 'x' 11 + 'done' 11) × 2.0
-        $this->assertSame(8_064, $chat->contextTokens());
+        $this->assertSame(8_000 + TokenEstimate::ofText(str_repeat('漢', 4_000)) + 10, $chat->contextTokens());
     }
 }

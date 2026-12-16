@@ -3630,15 +3630,13 @@ final class Renderer
      * {@see Chat::contextTokenLimit()}) rather than being re-derived from the
      * percentage — the renderer must not hardcode a budget Chat resolves.
      *
-     * The pair still carries a leading `~`, but for a narrower reason than it
-     * used to: since Phase 5 item 4 the limit IS the model's
-     * advertised context window whenever the backend can report one, so it is
-     * no longer "not the provider's window". The count on the left of the
-     * slash is what stays an approximation — a script-weighted character proxy
-     * ({@see \SugarCraft\Code\Util\TokenEstimate}), not a tokenizer count —
-     * which also means the percentage between two units that do not
-     * quite match. Labelling it is the honest option; printing "12.4K"
-     * unqualified would read as a figure the provider reported.
+     * The count is the whole next request — system prompt, tool schemas and
+     * history — anchored on the provider's count of the last request with
+     * only the rows since estimated ({@see Chat::contextOccupancy()}), the
+     * same figure the context pane totals and the compaction tiers judge.
+     * It keeps its leading `~` because that delta, and every figure before
+     * the first response, is a script-weighted estimate
+     * ({@see \SugarCraft\Code\Util\TokenEstimate}), not a tokenizer count.
      *
      * A backend with no model behind it (echo, a shelled-out command) reports
      * no window - {@see \SugarCraft\Code\Providers\EchoProvider} answers 0
@@ -3663,9 +3661,9 @@ final class Renderer
 
         // Roadmap 3.B-4 (DCP §13.2 H, `ctx 38% (−52K pruned)`): what the
         // session's ledger takes out of what the model is sent — prunes and
-        // compressed sections — beside the figure for the rows themselves.
-        // Read from the runner's memory copy, never the store.
-        $freed = $chat->contextLedgerView()?->freedTokens() ?? 0;
+        // compressed sections — counted only over rows still sent, and
+        // already subtracted from the figure beside it.
+        $freed = $chat->contextPrunedTokens();
         $pruned = $freed > 0 ? '−' . self::formatTokenCount($freed) : '';
 
         $figures = ['used' => $used, 'limit' => $limit, 'percent' => $percent, 'pruned' => $pruned];

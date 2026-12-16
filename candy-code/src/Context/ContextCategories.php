@@ -117,7 +117,14 @@ final readonly class ContextCategories
             );
         }
 
-        $messages = max(0, $b->historyTokens - $b->prunedTokens());
+        $overhead = ($system ?? 0) + ($builtins ?? 0) + ($mcp ?? 0) + ($agents ?? 0)
+            + ($memory ?? 0) + ($project ?? 0) + ($repo ?? 0) + ($skills ?? 0);
+        // Anchored, the Messages row is what the provider-counted request
+        // leaves after the other parts, so the rows sum to the one figure the
+        // status bar shows; unanchored it is the history's own estimate.
+        $messages = $b->occupancyTokens !== null
+            ? max(0, $b->occupancyTokens - $overhead)
+            : max(0, $b->historyTokens - $b->prunedTokens());
         $messageSub = [];
         foreach ($b->largest as $row) {
             $messageSub[] = self::sub('#' . $row['index'] . ' ' . $row['role'], $row['tokens']);
@@ -128,8 +135,7 @@ final readonly class ContextCategories
             $fileSub[] = self::sub($file['path'], null, bytes: $file['bytes'], personal: $file['personal']);
         }
 
-        $content = ($system ?? 0) + ($builtins ?? 0) + ($mcp ?? 0) + ($agents ?? 0)
-            + ($memory ?? 0) + ($project ?? 0) + ($repo ?? 0) + ($skills ?? 0) + $messages;
+        $content = $overhead + $messages;
         $buffer = self::bufferTokens($b);
         $free = max(0, $b->window - $content - ($buffer ?? 0));
 
@@ -258,6 +264,17 @@ final readonly class ContextCategories
         }
 
         return $sum;
+    }
+
+    /**
+     * Every content row but Messages: the fixed part of a request (system
+     * prompt, tool schemas, memory, skills) — what the session adds to its
+     * history estimate before the provider has counted anything
+     * ({@see \SugarCraft\Code\Host\ContextMeter::occupancy()}).
+     */
+    public function overheadTokens(): int
+    {
+        return $this->contentTokens() - ($this->tokensOf(ContextCategory::Messages) ?? 0);
     }
 
     /** The tokens of one category's row, null when it was not measured. */

@@ -8,21 +8,27 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Context\ContextAnchor;
 use SugarCraft\Code\Context\ContextCompactor;
+use SugarCraft\Code\Context\ContextOccupancy;
+use SugarCraft\Code\Context\ContextPressure;
 use SugarCraft\Code\Context\ContextWindow;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
+use SugarCraft\Code\Events\StepStarted;
+use SugarCraft\Code\Events\UsageUpdated;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Usage;
 use SugarCraft\Code\Util\TokenEstimate;
 
 /**
- * How full a session's context window is: the token estimate every context
- * tier reads, its calibration against what the provider really counted,
- * the window it is measured against, and the idle-compaction question asked
- * of the pair (roadmap O-2c, Appendix O §4.2 "token estimate calibration").
+ * How full a session's context window is: the one occupancy figure every
+ * context tier and readout reads, anchored on what the provider really counted
+ * ({@see occupancy()}), the window it is measured against, and the
+ * idle-compaction question asked of the pair (roadmap O-2c).
  *
  * WHY IT LEFT {@see Chat}. The arithmetic never needed a screen — it reads a
- * history, a backend and one float — but it lived as Chat privates, so a host
+ * history, a backend and one anchor — but it lived as Chat privates, so a host
  * running sessions without a TUI (the server Appendix O designs) would have
  * had to re-spell it, and two spellings of a tier's numerator is how the 70%
  * reminder and the 85% compaction drift into measuring different things.
@@ -31,37 +37,13 @@ use SugarCraft\Code\Util\TokenEstimate;
  *
  * STATELESS BY DESIGN. One meter serves every session of a workspace — it is
  * registered once on {@see WorkspaceContext} and read through
- * {@see WorkspaceContext::service()} — so the per-session state (the history,
- * the calibration factor, the estimate taken at dispatch) stays on the session
+ * {@see WorkspaceContext::service()} — so the per-session state (the history
+ * and its {@see ContextAnchor}) stays on the session
  * and is handed in. Nothing here mutates, which is what lets a forked turn
  * child and the parent agree without coordinating.
  */
 final class ContextMeter
 {
-    /**
-     * Floor of the calibration factor — 1.0, ON PURPOSE: an observation
-     * implying the provider counts FEWER tokens than the raw proxy (possible:
-     * the +10-per-message overhead dominates a history of short messages,
-     * and an unreported-usage streak paired wrongly could produce anything)
-     * must not make the blocking tier LOUDER about fitting than the raw
-     * proxy already was. Fail-open keeps the pre-E17 behaviour as the floor.
-     */
-    public const CALIBRATION_MIN = 1.0;
-
-    /**
-     * Ceiling of the calibration factor. The raw proxy runs LOW ("code
-     * and CJK tokenize worse than chars/4"), so the legitimate span above 1.0
-     * is real but bounded; the observation meanwhile carries the whole turn's
-     * BILLED TOTAL against a PROMPT-only estimate whenever the provider has
-     * not crossed the split onto {@see \SugarCraft\Code\Providers\CompleteResponse::$usage},
-     * which inflates it by every completion's worth of tokens. 3.0 caps that
-     * bundled error: the tier may fire up to a third early — the safe
-     * direction against an overflow — and no single chatty turn can triple
-     * the session's estimate. Widening this bound is a real decision, not a
-     * tuning knob.
-     */
-    public const CALIBRATION_MAX = 3.0;
-
     /**
      * Audit 15b-15: what one attached image is counted as by
      * {@see rawTokens()}. Anthropic bills an image at roughly
@@ -99,6 +81,14 @@ final class ContextMeter
      */
     private static ?\WeakMap $rowShares = null;
 
+    /**
+     * Each row's tool-call argument share, cached for the same reason as
+     * {@see $rowShares}.
+     *
+     * @var \WeakMap<Message, int>|null
+     */
+    private static ?\WeakMap $argumentShares = null;
+
     private function __construct()
     {
     }
@@ -109,18 +99,9 @@ final class ContextMeter
     }
 
     /**
-     * The PRE-calibration proxy — {@see TokenEstimate::ofText()} (chars/4
-     * for ASCII/Latin, heavier per character for CJK, other scripts and
-     * emoji) + 10 per message, plus every inlined attachment.
-     *
-     * Its own concept because E17's observation must be paired against THIS,
-     * never against the calibrated output: recording raw×f at dispatch and
-     * folding real/(raw×f) at settle carries the previous factor back into
-     * every later observation, and the factor then cycles period-2 around the
-     * square root of the true ratio (a real 4× ratio oscillates 1.33↔3.0
-     * forever, under-estimating every other turn — the direction that fires
-     * the tier LATE). Paired against the raw proxy, the stored factor is the
-     * true correction itself and repeated settles converge to it.
+     * The content proxy — {@see TokenEstimate::ofText()} (chars/4 for
+     * ASCII/Latin, heavier per character for CJK, other scripts and emoji)
+     * + 10 per message, plus every inlined attachment.
      *
      * The same figure as {@see ContextCompactor}'s countTokens() since
      * 15b-13-rem, over the same rows: UI-only rows are skipped here, and the
@@ -178,28 +159,101 @@ final class ContextMeter
     }
 
     /**
-     * The estimate every context tier reads: {@see rawTokens()} scaled by the
-     * session's last estimate-vs-real observation when one exists.
+     * The history's share of the next request: {@see rawTokens()} plus every
+     * tool-call argument the rows carry (a Write payload, an Edit's strings —
+     * they travel beside the content, so the content tally misses them,
+     * ISS-015), less what the context ledger prunes out of the wire.
      *
-     * The scale is EMPIRICAL, bounded to [{@see CALIBRATION_MIN},
-     * {@see CALIBRATION_MAX}], and until the provider reports a prompt split it
-     * carries the whole turn's billed total over a prompt-only estimate (HIGH,
-     * the safe direction). With a calibration in force this agrees with the
-     * provider's counter MORE than {@see ContextCompactor}'s raw count does,
-     * so the 70% nudge can arrive a little before a `/compact` would
-     * self-report — a nudge deciding to fire, not a tier refusing.
+     * @param list<Message> $history
+     * @param int $prunedTokens the ledger's live freed figure
+     *        ({@see \SugarCraft\Code\Context\Pruning\ContextLedger::wireFreedTokens()})
+     */
+    public function wireTokens(array $history, int $prunedTokens = 0): int
+    {
+        self::$argumentShares ??= new \WeakMap();
+        $arguments = 0;
+        foreach ($history as $msg) {
+            if ($msg->uiOnly || $msg->toolCalls === []) {
+                continue;
+            }
+            $arguments += self::$argumentShares[$msg] ??= self::argumentShare($msg);
+        }
+
+        return max(0, $this->rawTokens($history) + $arguments - max(0, $prunedTokens));
+    }
+
+    /**
+     * How many tokens the next request carries — the one figure the status
+     * bar, the context pane and every compaction tier read.
+     *
+     * Anchored when $anchor still covers $history: the provider's own count
+     * of the last request plus the estimate of what the history gained or
+     * lost since ({@see wireTokens()} now less what it was then). A removal
+     * since — a prune, a dropped row — subtracts in the same unit it was
+     * added in. Otherwise the estimate alone: $overheadTokens (the system
+     * prompt, tool schemas, memory and skills the last context measurement
+     * priced; 0 when none was taken) plus the wire.
      *
      * @param list<Message> $history
      */
-    public function estimate(array $history, ?float $calibration): int
+    public function occupancy(array $history, ?ContextAnchor $anchor, int $overheadTokens = 0, int $prunedTokens = 0): ContextOccupancy
     {
-        $total = $this->rawTokens($history);
-
-        if ($calibration === null) {
-            return $total;
+        $wire = $this->wireTokens($history, $prunedTokens);
+        if ($anchor !== null && $anchor->covers($history)) {
+            // Never below the history alone: a delta can over-subtract when
+            // the estimate ran high on the rows that left, and the request
+            // can never be smaller than the rows it still carries.
+            return new ContextOccupancy(max($wire, $anchor->promptTokens + $wire - $anchor->wireTokens), true, $wire);
         }
 
-        return max(1, (int) round($total * $calibration));
+        return new ContextOccupancy(max(0, $overheadTokens) + $wire, false, $wire);
+    }
+
+    /**
+     * The anchor a settled request gives: $stepUsage is the LAST step's usage
+     * (one request, never the turn's sum) and $sent the history that request
+     * was built from. Null when the provider reported no prompt figure.
+     *
+     * @param list<Message> $sent
+     */
+    public function anchor(?Usage $stepUsage, array $sent, int $prunedTokens = 0): ?ContextAnchor
+    {
+        return ContextAnchor::of($stepUsage, $sent, $this->wireTokens($sent, $prunedTokens));
+    }
+
+    /**
+     * The reading of a turn in flight, or null when nothing was measured yet:
+     * the engine already measures every step's request (anchored on the
+     * provider's count of the step before, {@see \SugarCraft\Code\Context\ContextPressure}),
+     * and once a step's response is billed its own prompt figure is newer
+     * still. The host's history does not hold the turn's rows until it
+     * settles, so its own estimate would lag the turn by every step.
+     */
+    public static function liveOccupancy(?StepStarted $step, ?UsageUpdated $usage): ?ContextOccupancy
+    {
+        $billed = $usage === null ? null : ContextPressure::promptTokensOf($usage->usage);
+        if ($billed !== null && $billed > 0 && ($step === null || $usage->step >= $step->step)) {
+            return new ContextOccupancy($billed, true, 0);
+        }
+        $pressure = $step?->pressure;
+        if ($pressure === null) {
+            return null;
+        }
+
+        return new ContextOccupancy($pressure->tokens, $pressure->anchorTokens !== null, $pressure->deltaTokens);
+    }
+
+    /** One row's tool-call arguments at script weight. */
+    private static function argumentShare(Message $msg): int
+    {
+        $total = 0;
+        foreach ($msg->toolCalls as $call) {
+            if ($call instanceof ToolCall && $call->arguments !== []) {
+                $total += TokenEstimate::ofText((string) json_encode($call->arguments));
+            }
+        }
+
+        return $total;
     }
 
     /**
@@ -231,37 +285,5 @@ final class ContextMeter
         int $idleSeconds = IdleCompactionPolicy::IDLE_SECONDS,
     ): bool {
         return IdleCompactionPolicy::shouldPrompt($tokenCount, $lastActivityAt, $tokenLimit, idleSeconds: $idleSeconds);
-    }
-
-    /**
-     * The calibration factor one settled turn implies, or null when the turn
-     * observed nothing (and the session's existing factor must stand).
-     *
-     * `$estimateAtDispatch` is the RAW proxy ({@see rawTokens()}) taken when
-     * the turn was sent — see that method for why pairing against the
-     * calibrated figure never converges. The observed side prefers the
-     * provider's prompt count and otherwise takes the conversation's OWN total
-     * ({@see Usage::ownTokens()}), never the share Task sub-agents billed into
-     * the turn, which measures their prompts rather than this one; a turn
-     * whose every token was delegated therefore observes nothing. The result
-     * is clamped to [{@see CALIBRATION_MIN}, {@see CALIBRATION_MAX}].
-     *
-     * A null answer is deliberately "keep the old factor", not "clear it": one
-     * silent turn must not erase a measurement a loud turn already made.
-     */
-    public function calibrationFrom(?int $estimateAtDispatch, ?Usage $usage): ?float
-    {
-        // ownTokens(), not totalTokens: since B4 a turn's total also carries
-        // the tokens its Task sub-agents billed, and a sub-agent's fifty steps
-        // are no part of THIS conversation's prompt (audit B4-rem(iii)).
-        $observed = $usage?->promptTokens() ?? $usage?->ownTokens();
-
-        if ($estimateAtDispatch === null || $estimateAtDispatch <= 0 || $observed === null || $observed <= 0) {
-            return null;
-        }
-
-        $ratio = $observed / $estimateAtDispatch;
-
-        return min(self::CALIBRATION_MAX, max(self::CALIBRATION_MIN, $ratio));
     }
 }

@@ -232,7 +232,7 @@ final class ContextPane
         $muted = Style::new()->foreground($theme->shellMuted);
         foreach ($model->categories->rows as $row) {
             $category = $row['category'];
-            // The Messages row follows the live turn; every other row keeps
+            // The Messages row follows the live figure; every other row keeps
             // its snapshot (ContextPaneModel::messageTokens()).
             $tokens = $category === ContextCategory::Messages
                 ? $model->messageTokens()
@@ -312,11 +312,11 @@ final class ContextPane
     public static function model(App $a): ContextPaneModel
     {
         $chat = $a->chat;
-        $freed = $chat?->contextLedgerView()?->freedTokens();
+        $freed = $chat?->contextPrunedTokens();
 
         return new ContextPaneModel(
             categories: self::heldCategories($a),
-            historyTokens: $chat?->contextTokens() ?? 0,
+            liveTokens: $chat?->contextTokens(),
             window: $chat?->contextTokenLimit() ?? 0,
             expanded: $a->contextPaneExpanded,
             drill: $a->contextDrill,

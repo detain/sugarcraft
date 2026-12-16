@@ -54,7 +54,7 @@ final class ResumeCostEstimate
     public const DEFAULT_WARN_USD = 0.25;
 
     private function __construct(
-        /** Calibrated token estimate of the history about to be re-sent. */
+        /** The request about to be re-sent, in tokens. */
         public readonly int $tokens,
         /** What the re-send would bill as fresh input; null = no price on file. */
         public readonly ?float $costUsd,
@@ -69,6 +69,9 @@ final class ResumeCostEstimate
      * @param ?float                         $costPer1kInput the model's input price; null = no price on file
      * @param \DateTimeImmutable|null        $lastActivityAt session's last activity; null = unknown (treated cold)
      * @param float                          $warnUsd        `resumeCostWarnUsd`; <= 0 disables
+     * @param ?int                           $tokens         the session's context figure
+     *                                                       ({@see ContextMeter::occupancy()}); null
+     *                                                       measures the history's own estimate
      * @param \DateTimeImmutable|null        $now            injectable clock for the TTL edge
      */
     public static function of(
@@ -77,13 +80,13 @@ final class ResumeCostEstimate
         ?float $costPer1kInput,
         ?\DateTimeImmutable $lastActivityAt,
         float $warnUsd,
-        ?float $calibration = null,
+        ?int $tokens = null,
         ?\DateTimeImmutable $now = null,
     ): ?self {
         if ($warnUsd <= 0.0) {
             return null;
         }
-        $tokens = $meter->estimate($history, $calibration);
+        $tokens ??= $meter->wireTokens($history);
         if ($tokens <= 0) {
             return null;
         }

@@ -384,7 +384,7 @@ final class TurnControllerTest extends TestCase
         }
         $compaction = CompactionService::new();
         $compactor = new ContextCompactor(CompactorConfig::new());
-        $estimate = static fn (array $rows): int => ContextMeter::new()->estimate($rows, null);
+        $estimate = static fn (array $rows): int => ContextMeter::new()->wireTokens($rows);
         $limit = (int) ($estimate($history) / 0.9);
 
         $tier = TurnController::new()->inlineTier(

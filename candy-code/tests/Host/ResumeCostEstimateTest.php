@@ -13,7 +13,7 @@ use SugarCraft\Code\Message;
  * C-SES-7.d: the resume-cost arithmetic, pinned as the pure function it is.
  * Every branch of {@see ResumeCostEstimate::of()} — the disabled knob, the
  * warm cache, the priced threshold, the unpriced `≥`, the unknown-activity
- * cold rule, calibration scaling — and both renderings of
+ * cold rule, the session's context figure — and both renderings of
  * {@see ResumeCostEstimate::formatTokens()}. The clock is ALWAYS injected
  * and every instant is built from a fixed epoch, so the TTL edge is pinned
  * to the second and no test drifts with the wall clock.
@@ -173,28 +173,28 @@ final class ResumeCostEstimateTest extends TestCase
     }
 
     // =====================================================================
-    // Calibration parity and the renderings
+    // Context-figure parity and the renderings
     // =====================================================================
 
-    public function testTheCalibrationScalesTheEstimateLikeEveryOtherContextTier(): void
+    public function testTheSessionsContextFigureIsPricedLikeEveryOtherContextTier(): void
     {
-        $uncalibrated = $this->estimate(150_000, 0.005, 3_600, 0.1);
-        $calibrated = ResumeCostEstimate::of(
+        $estimated = $this->estimate(150_000, 0.005, 3_600, 0.1);
+        $measured = ResumeCostEstimate::of(
             $this->meter,
             [Message::user(str_repeat('x', 150_000))],
             0.005,
             $this->ago(3_600),
             0.1,
-            calibration: 2.0,
+            tokens: 75_020,
             now: $this->now(),
         );
-        $this->assertNotNull($uncalibrated);
-        $this->assertNotNull($calibrated);
-        // 150k chars measure 37_510 raw (the meter's per-message framing
-        // included); the session calibration multiplies the same raw figure.
-        $this->assertSame(37_510, $uncalibrated->tokens);
-        $this->assertSame(75_020, $calibrated->tokens);
-        $this->assertEqualsWithDelta(2.0, $calibrated->costUsd / $uncalibrated->costUsd, 0.001);
+        $this->assertNotNull($estimated);
+        $this->assertNotNull($measured);
+        // 150k chars measure 37_510 on their own (the meter's per-message
+        // framing included); a session's anchored figure is priced as given.
+        $this->assertSame(37_510, $estimated->tokens);
+        $this->assertSame(75_020, $measured->tokens);
+        $this->assertEqualsWithDelta(2.0, $measured->costUsd / $estimated->costUsd, 0.001);
     }
 
     public function testFormatTokensPrintsRawBelowOneThousandAndRoundedKiloTalliesAtOrAboveIt(): void

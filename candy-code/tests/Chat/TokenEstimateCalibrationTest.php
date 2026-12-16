@@ -8,43 +8,45 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\App\AssistantMsg;
+use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Context\CompactorConfig;
+use SugarCraft\Code\Context\ContextCompactor;
+use SugarCraft\Code\Events\StepStarted;
+use SugarCraft\Code\Events\UsageUpdated;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Usage;
 
 /**
- * E17: the context tiers compared a chars/4 + 10-per-message ESTIMATE against
- * a provider-counted window — two units that "must never be summed, compared,
- * or shown as one figure" (the {@see Usage} docblock's own words). This suite
- * pins the calibration that answers the comparison's side of that mismatch:
- * the last settled turn's real measurement scales the estimator
- * ({@see Chat::turnEstimateObservation()}), bounded to [1.0, 3.0] and
- * fail-open to the raw proxy whenever nothing was measured.
+ * How the context figure every tier reads is tied to what the provider really
+ * counted (report G, 2026-12-16). It used to be a history estimate scaled by
+ * the settled turn's usage over the estimate taken at dispatch — but that usage
+ * was the turn's SUM over every step, completion and reasoning included, so a
+ * ten-step turn pinned the factor at its 3.0 ceiling and automatic compaction
+ * fired at a third of the history the cap meant. Now a settled turn anchors the
+ * figure on its LAST request's prompt, and only the rows since are estimated.
  *
- * Everything is driven the way a user drives it — submit a draft, settle the
- * reply — because the pairing lives in the DISPATCH record, not in the
- * tracker: a test that poked the calibration by hand could not see the
- * submit-to-settle seam break. Fixture arithmetic, stated once because every
- * expected value below reads off it: the seeded `hello` history estimates
- * ceil(5/4)+10 = 12, which is the dispatch-side figure; settling GROWS the
- * history by the submitted prompt (`x`: 1+10 = 11) and the reply
- * (`done`: 1+10 = 11), so a post-settle `contextTokens()` reads over
- * 12+11+11 = 34 raw. A reported 24 against the 12 estimate is exactly a 2.0
- * factor — 34 × 2 = 68 is the number several tests expect.
+ * Driven the way a user drives it — submit a draft, the turn's frames arrive,
+ * settle the reply. Fixture arithmetic: the seeded `hello` estimates
+ * ceil(5/4)+10 = 12; the submitted `x` is 1+10 = 11 and the reply `done` 1+10 =
+ * 11, so a settled, unanchored history reads 12+11+11 = 34, and an anchored
+ * one reads the anchor plus the reply's 11.
  */
 final class TokenEstimateCalibrationTest extends TestCase
 {
-    /** @param list<Message> $history */
-    private function calibratableChat(array $history): Chat
-    {
-        return new Chat(history: $history, backend: new EchoBackend());
-    }
+    /** The generation the first dispatch from a fresh Chat runs under. */
+    private const FIRST_TURN = 1;
 
     /**
-     * Type a draft and submit it through the real dispatch path, leaving the
-     * Chat inFlight with its estimate-for-dispatch recorded.
+     * @param list<Message> $history
+     * @param \ArrayObject<int, array{0: int, 1: object}>|null $inbox
      */
+    private function chat(array $history, ?\ArrayObject $inbox = null): Chat
+    {
+        return new Chat(history: $history, backend: new EchoBackend(), liveToolEvents: $inbox ?? new \ArrayObject());
+    }
+
     private function dispatchDraft(Chat $chat, string $draft): Chat
     {
         foreach (mb_str_split($draft) as $char) {
@@ -55,209 +57,136 @@ final class TokenEstimateCalibrationTest extends TestCase
         return $next;
     }
 
-    /** Settle the inFlight turn with a Message carrying $usage. */
     private function settle(Chat $chat, ?Usage $usage): Chat
     {
-        [$next] = $chat->update(new AssistantMsg(
-            Message::assistant('done')->withUsage($usage),
-        ));
+        [$next] = $chat->update(new AssistantMsg(Message::assistant('done')->withUsage($usage)));
 
         return $next;
     }
 
-    public function testTheEstimatorIsTheRawProxyUntilSomethingIsMeasured(): void
+    /**
+     * Feed one engine step's frames through the live pump.
+     *
+     * @param \ArrayObject<int, array{0: int, 1: object}> $inbox
+     */
+    private function step(Chat $chat, \ArrayObject $inbox, int $step, Usage $usage, int $generation = self::FIRST_TURN): Chat
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
+        $inbox[] = [$generation, new StepStarted($step, 50)];
+        $inbox[] = [$generation, new UsageUpdated($step, $usage, null)];
+        for ($i = 0; $i < 2; $i++) {
+            [$chat] = $chat->update(new ToolEventPumpMsg());
+        }
 
-        $this->assertSame(12, $chat->contextTokens(), 'chars/4 + 10 with no factor — the pre-E17 answer, preserved for every unmeasured session');
+        return $chat;
     }
 
-    public function testASettledTurnCalibratesTheEstimatorToTheProvidersFigure(): void
+    /** One step's usage on an OpenAI-shaped (sglang) wire: no cache-creation bucket. */
+    private static function sglangStep(int $fresh, int $cached, int $completion): Usage
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(24, 0.001));
-
-        $this->assertSame(
-            68,
-            $chat->contextTokens(),
-            'the provider counted 24 against a 12 estimate (factor 2.0), now scaled over the 34-token settled history',
-        );
+        return Usage::new($fresh + $cached + $completion, 0.0, inputTokens: $fresh, outputTokens: $completion, cacheReadTokens: $cached);
     }
 
-    public function testAnInflatedObservationIsClampedToTheCeiling(): void
+    public function testTheFigureIsTheEstimateUntilSomethingIsMeasured(): void
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(1200, 0.5));
-
-        $this->assertSame(
-            102,
-            $chat->contextTokens(),
-            'a 100x pairing may move the tier, but only to the 3.0 ceiling — 34 raw × 3',
-        );
+        self::assertSame(12, $this->chat([Message::user('hello')])->contextTokens());
     }
 
-    public function testAnObservationBelowTheProxyDoesNotLoosenTheTier(): void
+    public function testAOneRequestTurnAnchorsOnItsPromptNotItsTotal(): void
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(3, 0.0));
+        $chat = $this->dispatchDraft($this->chat([Message::user('hello')]), 'x');
+        // total 36, prompt 4 + 20 + 0 = 24: the completion is never prompt.
+        $chat = $this->settle($chat, Usage::new(36, 0.002, inputTokens: 4, outputTokens: 12, cacheReadTokens: 20, cacheCreationTokens: 0));
 
-        $this->assertSame(
-            34,
-            $chat->contextTokens(),
-            'the floor is the raw proxy: a short-turn pairing must not make the 95% tier believe there is MORE room than chars/4 already claimed',
-        );
+        self::assertSame(24 + 11, $chat->contextTokens(), 'the counted prompt plus the reply the next request adds');
     }
 
-    public function testThePromptHalfIsPreferredOverTheTotalWhereverBothExist(): void
+    public function testABareTotalAnchorsNothing(): void
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        // total 36, but the cache buckets resolve promptTokens() to
-        // 4 + 20 + 0 = 24 — the moment CompleteResponse::$usage crosses the
-        // fold, this is the shape that arrives. 24 pairs with the 12-token
-        // dispatch estimate for a 2.0 factor (68 over the settled 34); had the
-        // total been preferred the factor would clamp at 3.0 and the answer
-        // would be 102 — the two are far apart on purpose.
-        $usage = Usage::new(36, 0.002, inputTokens: 4, outputTokens: 12, cacheReadTokens: 20, cacheCreationTokens: 0);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), $usage);
+        $chat = $this->settle($this->dispatchDraft($this->chat([Message::user('hello')]), 'x'), Usage::new(1200, 0.5));
 
-        $this->assertSame(
-            68,
-            $chat->contextTokens(),
-            'calibration pairs the tier estimate against the PROMPT side when the carrier reports it — not the total that includes completion tokens',
-        );
+        self::assertSame(34, $chat->contextTokens(), 'a total with no split names no prompt — the estimate stands, never 1200 or a scaled 102');
     }
 
-    public function testTheTotalFallbackLeavesOutTheShareSubAgentsBilled(): void
+    /** Report G test 1: sglang never reports cache creation; input + cached read is its prompt. */
+    public function testAnSglangShapedTurnAnchorsOnInputPlusCachedRead(): void
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        // No prompt buckets, so the fallback reads the total — 60, of which a
-        // Task sub-agent billed 36. The conversation's own 24 pairs with the
-        // 12-token estimate for a 2.0 factor (68 over the settled 34). Read
-        // as a whole, 60/12 = 5.0 clamps to the 3.0 ceiling and answers 102.
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(60, 0.01, delegatedTokens: 36));
+        $chat = $this->settle($this->dispatchDraft($this->chat([Message::user('hello')]), 'x'), self::sglangStep(4, 20, 3_000));
 
-        $this->assertSame(
-            68,
-            $chat->contextTokens(),
-            'a sub-agent\'s steps are not this conversation\'s prompt — the fallback must read ownTokens(), not totalTokens (audit B4-rem(iii))',
-        );
+        self::assertSame(24 + 11, $chat->contextTokens());
     }
 
-    public function testATurnWhoseEveryTokenWasDelegatedObservesNothing(): void
+    /**
+     * Report G test 2: a ten-step turn measures exactly like a one-step turn
+     * whose request had the same final size — the reply's summed usage (ten
+     * prompts and ten completions) is never the measurement.
+     */
+    public function testATenStepTurnAnchorsOnItsLastStepNotTheSum(): void
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(1200, 0.5, delegatedTokens: 1200));
+        $inbox = new \ArrayObject();
+        $chat = $this->dispatchDraft($this->chat([Message::user('hello')], $inbox), 'x');
+        $steps = [];
+        for ($n = 1; $n <= 10; $n++) {
+            $steps[] = $usage = self::sglangStep(1_000, 59_000, 3_000);
+            $chat = $this->step($chat, $inbox, $n, $usage);
+        }
+        $chat = $this->settle($chat, Usage::sum($steps));
 
-        $this->assertSame(
-            34,
-            $chat->contextTokens(),
-            'with no own tokens there is no measurement of this prompt, so no factor is stored — the raw 34 stands',
-        );
+        self::assertSame(60_000 + 11, $chat->contextTokens(), 'the last request\'s 60,000 — not 630,000, and not a 3x scale');
     }
 
-    public function testASilentSettlementKeepsTheLastMeasurement(): void
+    /**
+     * Report G test 4 (regression): a 744.5K window, about 60K of history and
+     * a ten-step sglang turn must not compact. Before, the summed usage pinned
+     * the scale at 3.0 and 60K read as 180K, over the 150K cap.
+     */
+    public function testATenStepTurnOverSixtyThousandTokensDoesNotCompactOnALargeWindow(): void
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(24, 0.001));
-        $this->assertSame(68, $chat->contextTokens(), 'fixture arithmetic: factor 2.0 over the settled 34');
+        $inbox = new \ArrayObject();
+        $history = [];
+        for ($i = 0; $i < 30; $i++) {
+            $history[] = Message::user(str_repeat('u', 4_000));
+            $history[] = Message::assistant(str_repeat('a', 4_000));
+        }
+        $chat = $this->dispatchDraft($this->chat($history, $inbox), 'x');
+        $steps = [];
+        for ($n = 1; $n <= 10; $n++) {
+            $steps[] = $usage = self::sglangStep(2_000, 98_000, 4_000);
+            $chat = $this->step($chat, $inbox, $n, $usage);
+        }
+        $chat = $this->settle($chat, Usage::sum($steps));
 
-        // Second turn, provider reports NOTHING (the ordinary streamed answer):
-        // one silent turn must not erase what a measured turn already said.
-        // History grows by `y` (11) and the reply (11) → 56 raw, still × 2.0.
+        self::assertSame(100_011, $chat->contextTokens(), 'system, tools and ~60K of history as the provider counted them');
+        $compactor = new ContextCompactor(CompactorConfig::new());
+        self::assertFalse($compactor->shouldCompact(\SugarCraft\Code\Host\CompactionService::compactionWire($chat->history), 744_500, $chat->contextTokens()));
+    }
+
+    public function testASilentSettlementKeepsTheAnchorAndAddsItsRows(): void
+    {
+        $chat = $this->settle($this->dispatchDraft($this->chat([Message::user('hello')]), 'x'), self::sglangStep(4, 20, 3));
+        self::assertSame(35, $chat->contextTokens());
+
+        // Second turn, the provider reports nothing: the anchor stands and
+        // the new prompt `y` (11) and reply (11) are estimated on top.
         $chat = $this->settle($this->dispatchDraft($chat, 'y'), null);
 
-        $this->assertSame(112, $chat->contextTokens(), 'the factor survives an unreported settlement');
+        self::assertSame(35 + 22, $chat->contextTokens());
     }
 
-    public function testThePairingIsOneShotAndNeverReused(): void
+    public function testTheAnchorSurvivesOrdinaryKeystrokes(): void
     {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(24, 0.001));
-        $this->assertSame(68, $chat->contextTokens());
-
-        // A stray settled AssistantMsg with NO dispatch behind it — a replay,
-        // an out-of-band embedder send — must find the estimate consumed and
-        // pair with nothing: the factor stays at the one real observation.
-        // (Were the stale estimate reused, 1200/12 would clamp to 3.0 and the
-        // 45-token history would answer 135.)
-        $chat = $this->settle($chat, Usage::new(1200, 0.5));
-
-        $this->assertSame(
-            90,
-            $chat->contextTokens(),
-            'the estimate is cleared on consumption — an undispatched settlement cannot calibrate the session twice',
-        );
-    }
-
-    public function testTheFactorSurvivesOrdinaryKeystrokes(): void
-    {
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(24, 0.001));
+        $chat = $this->settle($this->dispatchDraft($this->chat([Message::user('hello')]), 'x'), self::sglangStep(4, 20, 3));
 
         [$idle] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
 
-        $this->assertSame(
-            68,
-            $idle->contextTokens(),
-            'a calibration that evaporated on the next keystroke would be no calibration at all — the factor is mutate-carried model state',
-        );
+        self::assertSame(35, $idle->contextTokens(), 'the anchor is mutate-carried model state');
     }
 
-    public function testConsecutiveSettlesAgainstASteadyProviderConvergeInsteadOfOscillating(): void
+    public function testWhileATurnRunsTheFigureIsTheEnginesOwnStepMeasurement(): void
     {
-        // STEADY-STATE regression (de review fix 2): every prior test in this
-        // file observes ONE settle, where the raw-record and calibrated-record
-        // pairings agree by construction (f₀ = 1 is a no-op). The defect only
-        // appears on the SECOND settle: pairing real against the previous
-        // turn's CALIBRATED estimate stores r/f and the factor cycles
-        // period-2 around √r. A steady provider counting 2x the raw proxy
-        // must hold the factor at 2.0 forever, not alternate 2.0↔1.0.
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(24, 0.001));
-        $this->assertSame(68, $chat->contextTokens(), 'first pairing: real 24 over the RAW-12 dispatch estimate — factor 2.0 over the settled 34');
+        $inbox = new \ArrayObject();
+        $chat = $this->dispatchDraft($this->chat([Message::user('hello')], $inbox), 'x');
+        $chat = $this->step($chat, $inbox, 1, self::sglangStep(500, 41_500, 900));
 
-        // Second turn: dispatch estimates RAW 34; the provider bills 2x = 68.
-        // Raw-record stores 68/34 = 2.0 (converged). The reverted
-        // calibrated-record pairing would store 68/(34×2.0) = 1.0 and the
-        // settled 56-token history would answer 56 — an under-count.
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(68, 0.002));
-
-        $this->assertSame(
-            112,
-            $chat->contextTokens(),
-            'the second steady settle KEEPS the 2.0 factor over the now-56 raw history — 56 would be the period-2 collapse the raw-record pairing exists to prevent',
-        );
-        $this->assertGreaterThanOrEqual(68, $chat->contextTokens(), 'the estimator must not under-count the figure the provider just billed — the late-fire direction the oscillation produced');
-
-        // Third settle, same provider behavior — a convergent map is fixed,
-        // an oscillating one would have flipped back to 1.0 at the second
-        // turn and answer 78 here.
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(112, 0.003));
-
-        $this->assertSame(
-            156,
-            $chat->contextTokens(),
-            'third steady settle, factor still 2.0 over the settled 78 raw — convergence, not oscillation',
-        );
-    }
-
-    public function testASteadyInflatedProviderPinsAtTheCeilingAndNeverUnderCountsTheLastBilledFigure(): void
-    {
-        // r = 4 (beyond the 3.0 ceiling): raw-record pins f at 3.0 on EVERY
-        // settle (each ratio clamps independently), while the period-2 orbit
-        // alternated 3.0 ↔ 1.33 — and the 1.33 turn answered ~75 over a
-        // history the provider had just billed at 136.
-        $chat = $this->calibratableChat([Message::user('hello')]);
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(48, 0.004));
-        $this->assertSame(102, $chat->contextTokens(), '4x over raw 12 clamps to 3.0 across the settled 34');
-
-        $chat = $this->settle($this->dispatchDraft($chat, 'x'), Usage::new(136, 0.008));
-
-        $this->assertSame(
-            168,
-            $chat->contextTokens(),
-            '136 real over the RAW-34 estimate re-clamps to 3.0 over the settled 56 — the calibrated pairing would have stored 136/102 = 1.33 and answered ~75',
-        );
-        $this->assertGreaterThanOrEqual(136, $chat->contextTokens(), 'even at the ceiling the estimate stays above what the last turn billed');
+        self::assertSame(42_000, $chat->contextTokens(), 'the step the provider just billed, not the host\'s lagging history');
     }
 }

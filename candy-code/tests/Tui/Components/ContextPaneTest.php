@@ -224,14 +224,15 @@ final class ContextPaneTest extends TestCase
         self::assertSame([null], $coldKeys);
     }
 
-    public function testLiveHistoryTokensOverrideTheMessagesRowAndTheTotal(): void
+    public function testTheLiveFigureDrivesTheMessagesRowAndTheTotal(): void
     {
         $model = self::modelWithSnapshot();
         $cold = (int) $model->usedTokens();
-        $running = $model->withHistoryTokens(45000)->withStale(true);
+        self::assertSame(self::snapshotFixture()->contentTokens(), $cold, 'a live figure equal to the snapshot reads the snapshot');
+        $running = $model->withLiveTokens($cold + 5000)->withStale(true);
 
         self::assertSame(45000, $running->messageTokens());
-        self::assertSame($cold - 40000 + 45000, $running->usedTokens());
+        self::assertSame($cold + 5000, $running->usedTokens(), 'the total IS the live figure — the status bar\'s');
 
         [, $keys] = ContextPane::layoutModel(
             $running->withExpanded(true),
@@ -253,15 +254,29 @@ final class ContextPaneTest extends TestCase
             self::BOX_WIDTH,
             4
         ))[1]);
-        self::assertStringContainsString(TokenCount::compact($cold - 40000 + 45000), $collapsed);
-        // ...and a settled (non-stale) snapshot keeps the measured figure instead.
-        $settled = Ansi::strip(self::bodyOf(ContextPane::renderModel(
-            $model->withHistoryTokens(45000),
+        self::assertStringContainsString(TokenCount::compact($cold + 5000), $collapsed);
+        // ...and with no live figure supplied the snapshot's own rows stand.
+        $snapshotOnly = Ansi::strip(self::bodyOf(ContextPane::renderModel(
+            $model->withLiveTokens(null),
             Theme::byName('dark'),
             self::BOX_WIDTH,
             4
         ))[1]);
-        self::assertStringContainsString(TokenCount::compact($cold), $settled);
+        self::assertStringContainsString(TokenCount::compact($cold), $snapshotOnly);
+    }
+
+    /**
+     * The owner's screen read 199.7K on the bar and 42.6K in the pane: the
+     * pane subtracted a lifetime pruned figure from the history and clamped
+     * the Messages row to 0. The pruned figure is already out of the live
+     * figure, so it is shown, never subtracted again.
+     */
+    public function testAPrunedFigureNeverEmptiesTheMessagesRow(): void
+    {
+        $model = self::modelWithSnapshot()->withPrunedTokens(1_800_000)->withLiveTokens(199_700);
+
+        self::assertSame(199_700 - self::snapshotFixture()->overheadTokens(), $model->messageTokens());
+        self::assertSame(199_700, $model->usedTokens());
     }
 
     public function testFooterCarriesCacheAndPruningLegsWithoutFabrication(): void
@@ -288,12 +303,12 @@ final class ContextPaneTest extends TestCase
 
     private static function modelWithSnapshot(): ContextPaneModel
     {
-        return new ContextPaneModel(categories: self::snapshotFixture(), historyTokens: 40000, window: 200000);
+        return new ContextPaneModel(categories: self::snapshotFixture(), liveTokens: self::snapshotFixture()->contentTokens(), window: 200000);
     }
 
     private static function measuringModel(): ContextPaneModel
     {
-        return new ContextPaneModel(categories: null, historyTokens: 1200, window: 200000);
+        return new ContextPaneModel(categories: null, liveTokens: 1200, window: 200000);
     }
 
     private static function snapshotFixture(): ContextCategories

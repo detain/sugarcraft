@@ -22,7 +22,7 @@ use SugarCraft\Code\Protocol\Methods\MemoryMethods;
  * law, extended to the wire).
  *
  * WHAT IT IS NOT. No second estimate of anything: the history figure is the
- * caller's (the status bar's, carrying the session's calibration), the
+ * meter's, and the total is the caller's anchored figure (the status bar's), the
  * instruction documents are the loader's own record, memory rows are the
  * `memory.list` item shape, and the MCP rows are `Bootstrap::mcpServerInventory()`
  * — the read-never-run census, with its `detail` field DROPPED: an http
@@ -43,9 +43,11 @@ final class ContextSources
      * prompt layers from a backend that assembles its own prompt, tool schemas
      * from an engine backend, the ledger's pruning, and the cache-break watch.
      *
-     * $historyTokens overrides the context's own figure — a {@see SessionHost}
-     * passes its calibrated estimate (the status bar's), while a driver that
-     * only has the context's number passes null and gets that.
+     * $historyTokens is the history's own estimate before pruning; null
+     * measures it ({@see ContextMeter::wireTokens()}). $occupancyTokens is the
+     * session's anchored figure (the status bar's); null reads the context's
+     * own when it says it is measured, and leaves the parts' sum as the
+     * total otherwise.
      *
      * @param array{files: list<array{path: string, bytes: int, personal: bool}>, refused: list<array{path: string, reason: string}>}|null $instructionFiles
      */
@@ -53,6 +55,7 @@ final class ContextSources
         CommandContext $context,
         ?array $instructionFiles,
         ?int $historyTokens = null,
+        ?int $occupancyTokens = null,
     ): ContextBreakdown {
         $backend = $context->backend;
         $sections = null;
@@ -76,12 +79,13 @@ final class ContextSources
             $sections,
             $tools,
             (int) $context->contextTokenLimit,
-            $historyTokens ?? (int) $context->contextTokens,
+            $historyTokens ?? ContextMeter::new()->wireTokens($context->history),
             instructionFiles: $instructionFiles,
             compactorConfig: $compactorConfig,
         )
             // Roadmap 5.6 remainder: what the session's ledger prunes out.
-            ->withPruning($context->contextLedger(), $context->history);
+            ->withPruning($context->contextLedger(), $context->history)
+            ->withOccupancy($occupancyTokens ?? ($context->contextMeasured ? $context->contextTokens : null));
         if ($backend instanceof EngineBackend) {
             // Roadmap 3.B-5: the session's prompt-cache breaks, off the
             // watch every clone of the backend shares.

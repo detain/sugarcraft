@@ -225,15 +225,11 @@ trait HandlesTurnCompletion
                 // Whatever settled, it ends a workflow turn if one was running
                 // (driveWorkflowFiber() delivers the run's report here).
                 ['workflowTurnInFlight' => false],
-                // E17: fold this turn's estimate-vs-real observation into the
-                // calibration HERE — this mutate is the one point every exit
-                // of the arm passes through, the tool-call branch above it
-                // and the plain reply below, so the pairing is neither missed
-                // on multi-step turns nor done twice. Reading
-                // $msg->message->usage, not the tracker: the tracker holds the
-                // session SUM, and calibration needs THIS turn against the
-                // estimate THIS dispatch recorded.
-                $this->turnEstimateObservation($msg->message->usage),
+                // The context anchor moves HERE — the one point every exit of
+                // the arm passes through — onto the turn's last request, over
+                // the rows it carried ($turnHistory, the reply not yet among
+                // them).
+                $this->contextAnchorAfter($msg->message->usage, $turnHistory),
             ));
 
             // Check if the message has tool calls to execute

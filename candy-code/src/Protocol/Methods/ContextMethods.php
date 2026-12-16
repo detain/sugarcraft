@@ -31,8 +31,8 @@ use SugarCraft\Code\Support\PrivateDir;
  * ({@see \SugarCraft\Code\Host\ContextSources}).
  *
  * WHY A SESSION CALL. The breakdown is per-session — history, pruning
- * ledger and cache breaks belong to the host, and its calibrated history
- * estimate lives there, not in a recomputable global. A client wanting the
+ * ledger and cache breaks belong to the host, and its anchored context
+ * figure lives there, not in a recomputable global. A client wanting the
  * workspace halves without a session can read `memory.list`, the skills
  * prompt listing and `candy-code mcp list` surfaces it already has.
  *

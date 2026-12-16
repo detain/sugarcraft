@@ -422,13 +422,12 @@ trait SessionAdmission
         // refuses an over-window prompt with the blocking refusal. What the
         // COMPACT route then spends stays this driver's own.
         $config = $this->compactor->config();
-        // ISS-015: the tiers read the calibrated estimate plus tool-argument
-        // bytes (the status bar's figure), not the content-only wire tally.
-        $tierTokenCount = CompactionService::tierTokenCount($tokenCount, $this->history);
+        // ISS-015: the tiers read the anchored request size, tool arguments
+        // included (the status bar's figure), not the content-only wire tally.
         $route = SessionTurnRules::compactionRoute(
             $config->autoCompacts(),
-            fn(): bool => $this->compactor->shouldCompactForeground($wireHistory, $tokenLimit, $tierTokenCount),
-            fn(): bool => $this->compactor->shouldCompact($wireHistory, $tokenLimit, $tierTokenCount),
+            fn(): bool => $this->compactor->shouldCompactForeground($wireHistory, $tokenLimit, $tokenCount),
+            fn(): bool => $this->compactor->shouldCompact($wireHistory, $tokenLimit, $tokenCount),
         );
         if ($route === SessionTurnRules::ROUTE_FOREGROUND_BLOCKED) {
             $rows = $this->compaction()->foregroundBlockedRows('', $this->history, $tokenCount, $tokenLimit);

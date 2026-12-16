@@ -279,6 +279,23 @@ final class ContextCategoriesTest extends TestCase
         self::assertSame(500, $cats->tokensOf(ContextCategory::Messages));
     }
 
+    /**
+     * Report G: anchored, the Messages row is the provider-counted total less
+     * the fixed parts, so the rows sum to the status bar's figure; the pruned
+     * figure is already out of that total and never subtracted again.
+     */
+    public function testAnAnchoredOccupancySetsTheMessagesRowAndTheTotal(): void
+    {
+        $tools = [new \SugarCraft\Code\Tools\BuiltIn\Glob()];
+        $b = ContextBreakdown::measure([Message::user('hi')], null, $tools, 744_500, 66_600)->withOccupancy(110_000);
+        $cats = ContextCategories::from($b);
+
+        self::assertSame(110_000, $b->totalTokens());
+        self::assertSame(110_000, $cats->contentTokens());
+        self::assertSame(110_000 - $cats->overheadTokens(), $cats->tokensOf(ContextCategory::Messages));
+        self::assertGreaterThan(0, $cats->overheadTokens(), 'fixture: the tool schemas are a fixed part');
+    }
+
     /** Every case names its category row, and every row's key is translated. */
     public function testEveryCategoryHasItsLabelKey(): void
     {

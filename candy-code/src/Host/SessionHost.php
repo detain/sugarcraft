@@ -228,10 +228,13 @@ final class SessionHost
      */
     private ?TimerInterface $idleAutoTimer = null;
 
-    /** E17 calibration of the token estimate, and the raw proxy it pairs with. */
-    private ?float $calibration = null;
+    /** The last request the provider counted — every context figure's anchor. */
+    private ?\SugarCraft\Code\Context\ContextAnchor $anchor = null;
 
-    private ?int $estimateAtDispatch = null;
+    /** The running turn's newest step usage, and whether it reported steps at all. */
+    private ?\SugarCraft\Code\Usage $lastStepUsage = null;
+
+    private bool $stepped = false;
 
     /** @var \ArrayObject<int, array{0: int, 1: object}> the turn's live inbox */
     private readonly \ArrayObject $inbox;
@@ -1286,8 +1289,8 @@ final class SessionHost
      * ({@see \SugarCraft\Code\Protocol\Methods\ContextMethods}). Built through
      * the same {@see commandContext()} `/context` runs with and measured by
      * the same {@see \SugarCraft\Code\Host\ContextSources} provider — with the
-     * history figure taken from this host's own calibrated estimate, exactly
-     * as the status bar shows it. No `Chat` state is reached: the session IS
+     * total taken from this host's own anchored context figure, exactly as
+     * the status bar shows it. No `Chat` state is reached: the session IS
      * the provider (the seam WEB-3a's brief anticipated).
      *
      * @return array<string, mixed>
@@ -1299,7 +1302,7 @@ final class SessionHost
 
         return ContextSources::answer(
             workspace: $this->workspace,
-            breakdown: ContextSources::measure($context, $instructionFiles, historyTokens: $this->estimate($this->history)),
+            breakdown: ContextSources::measure($context, $instructionFiles),
             instructionFiles: $instructionFiles,
         );
     }
@@ -1362,12 +1365,12 @@ final class SessionHost
         // The 70% reminder: dropped from the base unconditionally, appended
         // only when due, so the history holds at most one, current, copy.
         $tokenLimit = $this->meter()->limit($this->backend());
-        // ISS-015: the reminder tier reads the same wider numerator the submit
-        // path's tiers do — calibrated estimate plus tool-argument bytes.
+        // ISS-015: the reminder tier reads the same figure the submit path's
+        // tiers do — the anchored request size, tool arguments included.
         $dueForReminder = $this->compactor->shouldSendReminder(
             CompactionService::compactionWire($baseHistory),
             $tokenLimit,
-            CompactionService::tierTokenCount($this->estimate($baseHistory), $baseHistory),
+            $this->estimate($baseHistory),
         );
         $preStrip = $baseHistory;
         $baseHistory = CompactionService::withoutContextReminders($baseHistory);
@@ -1395,7 +1398,7 @@ final class SessionHost
         $aheadEngine = $this->backend();
         $currentModel = $aheadEngine instanceof EngineBackend ? $aheadEngine->model() : '';
         $aheadTokens = $this->aheadOfNeed !== null || $dueForReminder
-            ? CompactionService::tierTokenCount($this->estimate($dispatched), $dispatched)
+            ? $this->estimate($dispatched)
             : 0;
         if ($this->aheadOfNeed !== null && (
             !CompactionService::aheadOfNeedModelMatches($this->aheadOfNeed['model'] ?? null, $currentModel)
@@ -1435,7 +1438,8 @@ final class SessionHost
         }
 
         $this->history = [...$baseHistory, ...$newTurnMessages];
-        $this->estimateAtDispatch = $this->meter()->rawTokens($baseHistory);
+        $this->lastStepUsage = null;
+        $this->stepped = false;
         $cancellation = CancellationSource::new();
         $this->turn = $cancellation;
         $generation = ++$this->generation;
@@ -1530,7 +1534,14 @@ final class SessionHost
                 return;
             }
 
-            $this->calibration = $this->meter()->calibrationFrom($this->estimateAtDispatch, $reply->usage) ?? $this->calibration;
+            // The anchor moves onto the turn's LAST request (one step's
+            // usage, never the turn's sum) over the rows it carried; a turn
+            // that reported no step frame was one request.
+            $this->anchor = $this->meter()->anchor(
+                $this->stepped ? $this->lastStepUsage : $reply->usage,
+                $this->history,
+                $this->prunedTokens($this->history),
+            ) ?? $this->anchor;
             $this->foldLeftoverAnswers($generation);
             $this->inbox->exchangeArray([]);
             $this->settleOpenAsks('the turn ended');
@@ -1708,6 +1719,13 @@ final class SessionHost
         $runner = $this->runner();
         $projector = $runner->projector();
 
+        if ($event instanceof \SugarCraft\Code\Events\StepStarted || $event instanceof \SugarCraft\Code\Events\UsageUpdated) {
+            $this->stepped = true;
+            if ($event instanceof \SugarCraft\Code\Events\UsageUpdated && $event->usage !== null) {
+                $this->lastStepUsage = $event->usage;
+            }
+        }
+
         if ($event instanceof ToolStarted) {
             $placeholder = $projector->placeholder($event);
             $this->history[] = $placeholder;
@@ -1842,10 +1860,32 @@ final class SessionHost
         }
     }
 
-    /** @param list<Message> $history */
+    /**
+     * The size of the request $history would send — the one figure every
+     * tier reads ({@see ContextMeter::occupancy()}).
+     *
+     * @param list<Message> $history
+     */
     private function estimate(array $history): int
     {
-        return $this->meter()->estimate($history, $this->calibration);
+        return $this->occupancy($history)->tokens;
+    }
+
+    /** @param list<Message> $history */
+    private function occupancy(array $history): \SugarCraft\Code\Context\ContextOccupancy
+    {
+        return $this->meter()->occupancy(
+            $history,
+            $this->anchor,
+            $this->runner()->heldContext($this->sessionId)?->overheadTokens() ?? 0,
+            $this->prunedTokens($history),
+        );
+    }
+
+    /** @param list<Message> $history */
+    private function prunedTokens(array $history): int
+    {
+        return $this->runner()->heldLedger($this->sessionId)?->wireFreedTokens($history) ?? 0;
     }
 
     /**

@@ -89,6 +89,11 @@ final readonly class ContextBreakdown
      * @param ?CompactorConfig $compactorConfig the session's compaction config,
      *        kept so the autocompact-buffer row reads the same threshold the
      *        session will act on; never serialized to the wire
+     * @param int|null $occupancyTokens the whole next request as the session
+     *        measured it against the provider's last count
+     *        ({@see \SugarCraft\Code\Host\ContextMeter::occupancy()});
+     *        null while unanchored, when the parts' sum is the estimate
+     *        ({@see withOccupancy()})
      */
     public function __construct(
         public int $window,
@@ -109,7 +114,18 @@ final readonly class ContextBreakdown
         public ?array $mcpServers = null,
         public ?int $agentsTokens = null,
         public ?CompactorConfig $compactorConfig = null,
+        public ?int $occupancyTokens = null,
     ) {
+    }
+
+    /**
+     * This breakdown measured against the session's anchored occupancy: the
+     * Messages row becomes what the provider-counted total leaves after the
+     * other parts, so the rows sum to the figure the status bar shows.
+     */
+    public function withOccupancy(?int $occupancyTokens): self
+    {
+        return $this->mutate(['occupancyTokens' => $occupancyTokens === null ? null : max(0, $occupancyTokens)]);
     }
 
     /** How many pruned outputs {@see withPruning()} lists, newest first. */
@@ -122,15 +138,17 @@ final readonly class ContextBreakdown
      * superseded `<turn-context>` rows left out, and the active step summary;
      * `files` groups the files every pruned call named
      * ({@see \SugarCraft\Code\Compactor::describeTargets()}, roadmap 3.B-5).
-     * Only what still names a row of $history counts ({@see
-     * \SugarCraft\Code\Context\Pruning\ContextLedger::syncAgainstHistory()}),
-     * and the figures are the ledger's own estimates of what each saves.
+     * Only what still names an AGENT-VISIBLE row of $history counts ({@see
+     * \SugarCraft\Code\Context\Pruning\ContextLedger::wireFreedTokens()}): a
+     * prune of a row a compaction has since hidden saves nothing the wire
+     * still carries. The figures are the ledger's own estimates of what each
+     * saves.
      *
      * @param list<Message> $history
      */
     public function withPruning(\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, array $history): self
     {
-        $ledger = $ledger->syncAgainstHistory($history);
+        $ledger = $ledger->syncAgainstHistory(Message::agentVisible($history));
         $tools = [];
         $arguments = [];
         foreach ($history as $row) {
@@ -212,9 +230,9 @@ final readonly class ContextBreakdown
      * @param list<Message> $history the transcript as it stands
      * @param list<array{label: string, stability: string, sections: int, bytes: int, tokens: int}>|null $sections
      * @param iterable<Tool>|null $tools the tools sent with each request, null when unknown
-     * @param int $historyTokens the history estimate the status bar shows — passed
-     *        in rather than recomputed so the two can never disagree (it carries
-     *        the session's calibration, which only `Chat` holds)
+     * @param int $historyTokens the history's own estimate before pruning
+     *        ({@see \SugarCraft\Code\Host\ContextMeter::wireTokens()}); the
+     *        status bar's anchored figure rides {@see withOccupancy()}
      * @param array{files: list<array{path: string, bytes: int, personal: bool}>, refused: list<array{path: string, reason: string}>}|null $instructionFiles
      *        the session's instruction documents as the loader named them
      *        (roadmap VIS-2a); null says "this session did not price them",
@@ -341,11 +359,16 @@ final readonly class ContextBreakdown
     }
 
     /**
-     * Every measured part summed, less what the context ledger prunes out of
-     * the history: the next request's estimated size.
+     * The next request's size: the anchored occupancy when the session has
+     * one, else every measured part summed, less what the context ledger
+     * prunes out of the history.
      */
     public function totalTokens(): int
     {
+        if ($this->occupancyTokens !== null) {
+            return $this->occupancyTokens;
+        }
+
         return max(0, ($this->systemTokens() ?? 0) + ($this->toolTokens ?? 0) + $this->historyTokens - $this->prunedTokens());
     }
 

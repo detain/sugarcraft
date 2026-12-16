@@ -57,6 +57,45 @@ final class ContextPaneShellTest extends TestCase
         $this->resetShellChrome();
     }
 
+    /**
+     * Report G, test 1: the status bar and the pane's total are one number for
+     * one App state — before the provider has counted anything (the snapshot's
+     * fixed parts plus the history estimate) and after (the anchored count).
+     */
+    public function testTheStatusBarAndThePaneTotalAreOneFigure(): void
+    {
+        $indicator = new \ReflectionMethod(ShellRenderer::class, 'contextIndicator');
+        foreach ([null, 'anchored'] as $case) {
+            $chat = $this->measuredChat();
+            if ($case !== null) {
+                $anchor = \SugarCraft\Code\Host\ContextMeter::new()->anchor(
+                    \SugarCraft\Code\Usage::new(1, inputTokens: 61_000, cacheReadTokens: 0, cacheCreationTokens: 0),
+                    $chat->history,
+                );
+                $chat = new Chat(
+                    history: $chat->history,
+                    backend: new EchoBackend(),
+                    workspace: $chat->workspace(),
+                    contextAnchor: $anchor,
+                );
+            }
+            $app = $this->plainApp()->withChat($chat);
+            $model = ContextPane::model($app);
+
+            self::assertSame($chat->contextTokens(), $model->usedTokens(), "pane total = status bar figure ({$case})");
+            self::assertSame(
+                $chat->contextTokens() - self::ctxSnapshot()->overheadTokens(),
+                $model->messageTokens(),
+                "the Messages row is what the figure leaves after the fixed parts ({$case})",
+            );
+            self::assertStringContainsString(
+                (string) intdiv($chat->contextTokens(), 1000),
+                (string) $indicator->invoke(null, $chat, 200),
+                "the bar prints that same figure ({$case})",
+            );
+        }
+    }
+
     public function testTheDockedBoxNeverOverRunsTheFrame(): void
     {
         $base = $this->measuredApp();

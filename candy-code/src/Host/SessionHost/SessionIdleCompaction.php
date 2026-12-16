@@ -276,7 +276,7 @@ trait SessionIdleCompaction
         // predicate replaces the over-tier test with its below-the-tier floor
         // and re-measures the provider's cache clock against the same anchor.
         $windowLimit = $this->meter()->limit($this->backend());
-        $tierTokens = CompactionService::tierTokenCount($this->estimate($this->history), $this->history);
+        $tierTokens = $this->estimate($this->history);
         $foldDue = $config->idleAutoMode === CompactorConfig::IDLE_AUTO_CACHE_TTL
             ? IdleCompactionPolicy::shouldAutoCompactAtCacheTtl(
                 $this->workspace->backend,

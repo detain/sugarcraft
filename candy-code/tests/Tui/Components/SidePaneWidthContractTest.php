@@ -228,7 +228,6 @@ final class SidePaneWidthContractTest extends TestCase
                 mcpToolTokens: 800,
                 mcpServers: [['name' => 'alpha', 'tokens' => 500]],
             )),
-            historyTokens: 40000,
             window: 200000,
         );
     }

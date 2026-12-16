@@ -473,7 +473,7 @@ trait HandlesRunControl
         $tokenLimit = $this->contextTokenLimit();
         if (!IdleCompactionPolicy::shouldAutoCompactAtCacheTtl(
             $this->backend,
-            \SugarCraft\Code\Host\CompactionService::tierTokenCount($this->estimateTokenCount($this->history), $this->history),
+            $this->estimateTokenCount($this->history),
             $tokenLimit,
             $this->lastActivityAt,
         )) {
@@ -572,7 +572,7 @@ trait HandlesRunControl
             $this->workspaceUserConfig(),
             $sessionKey,
             $backend,
-            \SugarCraft\Code\Host\CompactionService::tierTokenCount($this->estimateTokenCount($this->history), $this->history),
+            $this->estimateTokenCount($this->history),
             $this->contextTokenLimit(),
             foldDue: false, // the fold arm above just answered this tick; a second fold cannot be due
             turnInFlight: false, // $this->inFlight above IS this gate

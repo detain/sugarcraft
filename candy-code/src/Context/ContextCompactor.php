@@ -48,9 +48,8 @@ use SugarCraft\Code\Util\TokenEstimate;
  * script-weighted estimate plus 10 per message - ASCII still counts four
  * characters per token. Since ISS-015 the between-prompt TIERS do not stop at
  * that tally when a caller can do better: each accepts an optional
- * $calibratedTokens numerator - the session's calibrated
- * {@see \SugarCraft\Code\Host\ContextMeter::estimate()} plus the tool-argument
- * bytes ({@see \SugarCraft\Code\Host\CompactionService::tierTokenCount()}) —
+ * $calibratedTokens numerator - the session's anchored request size,
+ * tool-call arguments included ({@see \SugarCraft\Code\Host\ContextMeter::occupancy()}) —
  * the same figure the status bar shows, so the two can no longer disagree about
  * how full the window is. The bare countTokens() path remains for callers that
  * measure a wire with no Message list behind it.
@@ -177,13 +176,13 @@ final class ContextCompactor
      * compaction threshold (85% by default, or its absolute cap when that is
      * lower — {@see CompactorConfig::backgroundCompactionTokenThreshold()}), on
      * $calibratedTokens when the caller supplies one (ISS-015 — the session's
-     * calibrated estimate plus tool-argument bytes) and on
+     * anchored request size, tool arguments included) and on
      * {@see countTokens()}'s script-weighted estimate otherwise.
      *
      * @param array<array{role:string,content:string}> $messages Wire-format messages.
      * @param int $tokenLimit Maximum tokens allowed in context window.
      * @param int|null $calibratedTokens ISS-015: wider-unit numerator over the
-     *        same rows; {@see \SugarCraft\Code\Host\CompactionService::tierTokenCount()}.
+     *        same rows; {@see \SugarCraft\Code\Host\ContextMeter::occupancy()}.
      */
     public function shouldCompact(array $messages, int $tokenLimit, ?int $calibratedTokens = null): bool
     {
@@ -223,10 +222,10 @@ final class ContextCompactor
      *        filling up, never stand down" test.
      * @param int $threshold The tier's effective threshold in the same unit.
      * @param int|null $calibratedTokens ISS-015: when the caller counted in a
-     *        wider unit than {@see countTokens()} (the session's calibrated
-     *        estimate plus tool-argument bytes), the preserved-tail floor is
-     *        scaled into that same unit — a raw-tally floor compared against a
-     *        calibrated threshold would stand the tier down on histories that
+     *        wider unit than {@see countTokens()} (the session's anchored
+     *        request size, tool arguments included), the preserved-tail floor
+     *        is scaled into that same unit — a raw-tally floor compared against
+     *        a wider-unit threshold would stand the tier down on histories that
      *        compacting genuinely can rescue.
      */
     private function absoluteTierIsFutile(array $messages, int $tokenCount, int $tokenLimit, int $percent, int $threshold, ?int $calibratedTokens = null): bool
@@ -590,8 +589,8 @@ final class ContextCompactor
      * $tokenCount is {@see countTokens()}'s script-weighted {@see TokenEstimate}
      * + 10 per message UNLESS the caller hands in its $calibratedTokens — since
      * ISS-015 the live callers do, so what is counted against the threshold is
-     * the session's calibrated {@see \SugarCraft\Code\Host\ContextMeter::estimate()}
-     * plus the tool-argument bytes, the figure the status bar shows, not the
+     * the session's anchored {@see \SugarCraft\Code\Host\ContextMeter::occupancy()},
+     * tool arguments included, the figure the status bar shows, not the
      * content-only tally. $tokenLimit is the provider's real window only on the one path
      * where there is one to have: callers reach it through
      * {@see \SugarCraft\Code\Context\ContextWindow::ofBackend()}, which

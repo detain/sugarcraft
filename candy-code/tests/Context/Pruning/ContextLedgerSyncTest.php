@@ -98,6 +98,28 @@ final class ContextLedgerSyncTest extends TestCase
         $this->assertTrue($synced->dropsContextRow($contextRow));
     }
 
+    /**
+     * Report G, test 2: compaction hides rows rather than deleting them, so a
+     * prune of a row compaction later hid still named a row of the history and
+     * kept adding to the pruned figure — 1.8M "pruned" against a 66K history.
+     * Only what the history still SENDS counts, and the ledger itself keeps
+     * the entry (the engine's refs stay stable).
+     */
+    public function testAPruneOfARowCompactionHidDropsOutOfTheWireFreedFigure(): void
+    {
+        $call = Message::assistant('')->withToolCalls([new ToolCall('Read', ['file_path' => 'a.php'], 'hidden')]);
+        $result = Message::assistant('out')->withToolResults([new ToolResult('Read', 'out', null, 'hidden')]);
+        $ledger = ContextLedger::new()->withPrune(self::entry('hidden'))->withPrune(self::entry('live'));
+        $live = Message::assistant('')->withToolCalls([new ToolCall('Read', ['file_path' => 'b.php'], 'live')]);
+
+        $visible = [Message::user('go'), $call, $result, $live];
+        $this->assertSame(200, $ledger->wireFreedTokens($visible));
+
+        $compacted = [Message::user('go'), $call->withUiOnly(true), $result->withUiOnly(true), $live];
+        $this->assertSame(100, $ledger->wireFreedTokens($compacted), 'the hidden row is off the wire already');
+        $this->assertSame(200, $ledger->syncAgainstHistory($compacted)->freedTokens(), 'the ledger\'s own sync still keeps the entry');
+    }
+
     public function testRefsRoundTripThroughJsonAndACorruptRefIsDropped(): void
     {
         $ledger = ContextLedger::new()->withPrune(self::entry('a'))->withRefsAssigned([...self::step('a'), ...self::step('42')]);

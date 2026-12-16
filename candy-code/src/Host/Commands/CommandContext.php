@@ -51,7 +51,10 @@ final class CommandContext
      * @param int $cols the terminal width a table fits to; a headless driver passes a wide default
      * @param bool $readOnly whether this window may not write the session (another TUI holds its lock)
      * @param int|null $contextTokenLimit the window `/context` measures against, when known
-     * @param int|null $contextTokens the history's token estimate, the status bar's own
+     * @param int|null $contextTokens the next request's size, the status bar's own
+     *        ({@see \SugarCraft\Code\Host\ContextMeter::occupancy()})
+     * @param bool $contextMeasured whether $contextTokens is anchored on the
+     *        provider's last count rather than the estimate alone
      * @param SessionPermissionMemo $grants the session's "always" answers, which `/permissions` lists and revokes
      * @param TokenTracker|null $spendTracker the session's live spend tracker, when the driver carries one (C-SES-9)
      * @param float|null $spendCap the session's cost cap in USD, when configured (C-SES-9)
@@ -85,6 +88,7 @@ final class CommandContext
         public readonly bool $windowAssumed = false,
         /** The transcript generation this command runs under; a `/clear` moves it on. */
         public readonly int $transcriptEpoch = 0,
+        public readonly bool $contextMeasured = false,
     ) {
     }
 
@@ -119,6 +123,7 @@ final class CommandContext
         ?CompactionSource $lastCompaction = null,
         bool $windowAssumed = false,
         int $transcriptEpoch = 0,
+        bool $contextMeasured = false,
     ): self {
         return new self(
             history: array_values($history),
@@ -148,6 +153,7 @@ final class CommandContext
             lastCompaction: $lastCompaction,
             windowAssumed: $windowAssumed,
             transcriptEpoch: $transcriptEpoch,
+            contextMeasured: $contextMeasured,
         );
     }
 
