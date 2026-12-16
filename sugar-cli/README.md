@@ -68,22 +68,32 @@ echo StatusLine::error('connection refused'), "\n";
   the builder requires all seven slots before `build()` succeeds.
   `Theme::detect()` is the `ansi()` palette downgraded to what the output
   can show, via sugar-core's `ColorProfile::detectTerminal()` (`detect()`
-  plus the dumb-terminal veto) — its ladder, in order: `CLICOLOR_FORCE` / `FORCE_COLOR` are resolved first and outrank
-  tty-ness and `TERM=dumb`, so a forced stream keeps full colour even
-  through a pipe; otherwise a non-tty STDOUT (`myapp --help | less`) and
-  `TERM=dumb` resolve the same way and emit no escape bytes at all —
-  that downgrade drops the bold attribute along with the colour, unlike
-  `NO_COLOR`, which the force vars outrank, drops colour while keeping
-  bold, and resolves to the Ascii profile; BSD `CLICOLOR=0` drops colour
-  unless forced. The roster authority is sugar-core's `ColorProfile`
-  docblock — sugar-cli never re-implements the order. **Every presenter
-  called without a theme uses
-  `Theme::detect()`**; an explicitly passed theme is rendered as given —
-  apply the same downgrade to any preset with
-  `$theme->withColorProfile(\SugarCraft\Core\Util\ColorProfile::detectTerminal(null, STDOUT))`
-  (`detect()` throws an `InvalidArgumentException` when a stream you pass
+  plus the dumb-terminal veto). Its ladder consults, in order:
+
+  1. `CLICOLOR_FORCE` / `FORCE_COLOR` resolve first and outrank tty-ness,
+     `TERM=dumb` and `NO_COLOR` alike: a forced stream keeps full colour
+     even through a pipe.
+  2. Otherwise a non-tty STDOUT (`myapp --help | less`) and `TERM=dumb`
+     resolve the same way: no escape bytes at all. This downgrade drops
+     the bold attribute along with the colour.
+  3. `NO_COLOR` resolves to the Ascii profile: colour is dropped, bold
+     is kept — the difference from the rung above.
+  4. BSD `CLICOLOR=0` drops colour, unless a force variable was set.
+  5. With none of the above in play, the sugar-core profile ladder picks
+     the depth — `Ascii`, `Ansi`, `Ansi256` or `TrueColor` — from
+     `TERM`, `COLORTERM` and the other conventions.
+
+  The roster authority is sugar-core's `ColorProfile` docblock —
+  sugar-cli never re-implements the order.
+
+  **Every presenter called without a theme uses `Theme::detect()`**; an
+  explicitly passed theme is rendered as given. Apply the same downgrade
+  to any preset with
+  `$theme->withColorProfile(\SugarCraft\Core\Util\ColorProfile::detectTerminal(null, STDOUT))`.
+  `detect()` throws an `InvalidArgumentException` when a stream you pass
   explicitly is not an open resource; the implicit `STDOUT` substitute
-  never errors).
+  never errors.
+
   Two seeded styles bypass the downgrade because they are rendered as
   given and emit SGR even through a pipe: `Frame::new()`'s slate border
   (`#64748b`) and the tint from `Logo::withColor()`. Both can opt in to
