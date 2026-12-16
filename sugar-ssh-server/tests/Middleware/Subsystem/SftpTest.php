@@ -423,6 +423,26 @@ final class SftpTest extends TestCase
         $this->assertSame($tmp . '/bol6b-nope/file', substr($replies[1]['body'], 8, $len));
     }
 
+    public function testAnEmptyPathRealpathResolvesToTheCwdAndTheSessionSurvives(): void
+    {
+        // OpenSSH's sftp-server maps an empty REALPATH path to the process
+        // cwd ("."): a degenerate path is content, not framing damage, so
+        // the loop must keep serving the request that follows it. Before
+        // the fix this wire ended the session after one BAD_MESSAGE.
+        $cwd = \realpath(getcwd()) ?: getcwd();
+        $replies = $this->drive([
+            $this->req(Sftp::REALPATH, 1, $this->str('')),
+            $this->req(Sftp::REALPATH, 2, $this->str($this->dir)),
+        ]);
+        $this->assertCount(2, $replies);
+        $this->assertSame(Sftp::NAME, $replies[0]['type']);
+        $len = unpack('N', substr($replies[0]['body'], 4, 4))[1];
+        $this->assertSame($cwd, substr($replies[0]['body'], 8, $len));
+        $this->assertSame(Sftp::NAME, $replies[1]['type']);
+        $len2 = unpack('N', substr($replies[1]['body'], 4, 4))[1];
+        $this->assertSame(\realpath($this->dir), substr($replies[1]['body'], 8, $len2));
+    }
+
     public function testMissingTailRejoinsTheCanonicalPrefixSegmentBySegment(): void
     {
         // Host-portable stand-in for the macOS /tmp -> /private/tmp fold:

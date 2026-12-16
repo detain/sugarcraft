@@ -110,7 +110,12 @@ final class Sftp implements SubsystemHandler
     public const ATTR_PERMISSIONS = 0x4;
     public const ATTR_TIMES = 0x8;
 
-    /** Wire cap from the draft; a longer length header is never allocated. */
+    /**
+     * Ceiling on one packet's length header; a longer header is never
+     * allocated. The value is OpenSSH's 256 KB buffer practice — the
+     * transport every real client actually speaks — not draft-03 §3,
+     * which caps packets at 32768; the permissive ceiling is deliberate.
+     */
     public const MAX_PACKET_BYTES = 262_144;
 
     /** Largest READ payload answered in one reply (§6 read). */
@@ -813,10 +818,19 @@ final class Sftp implements SubsystemHandler
     {
         $end = null;
         $value = $this->string($payload, $cursor);
-        if ($value === null || $value === '') {
+        if ($value === null) {
             return null;
         }
-        // A NUL inside a path would truncate every PHP filesystem call
+        if ($value === '') {
+            // A well-framed empty path is degenerate content, not framing
+            // damage: OpenSSH's sftp-server resolves it against the process
+            // cwd as ".", and the request answers with a recoverable status
+            // if the operation itself fails. Session-kill stays reserved
+            // for streams that cannot be resynced.
+            $end = $cursor + 4;
+            return '.';
+        }
+        // A NUL inside a path would truncate every PHP filesystem
         // and desync what was checked from what was opened.
         if (str_contains($value, "\0")) {
             return null;
