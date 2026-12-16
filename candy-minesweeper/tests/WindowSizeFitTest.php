@@ -62,15 +62,45 @@ final class WindowSizeFitTest extends TestCase
         $easy = Game::withDifficulty(Difficulty::Easy);
         self::assertSame(17, $easy->requiredRows());
 
-        // A riding toast (the boot resume hint) adds one line.
+        // A riding toast (the boot resume hint) costs NO extra line: it
+        // paints into the spare the budget already carries (finding -002).
         $toasted = Game::withDifficulty(Difficulty::Easy, notice: 'toast');
-        self::assertSame(18, $toasted->requiredRows());
+        self::assertSame(17, $toasted->requiredRows());
 
-        // Expert (30×16) is the board the README claimed "fits 80×24 exactly" —
-        // it does, but only until the resume hint exists: 16+8 = 24, +1 = 25.
+        // Expert (30×16) fills the 80×24 reference terminal exactly —
+        // 16+8 = 24 — and the resume hint rides that same 24-row frame
+        // instead of tipping it over (the old +1 made it 25).
         $expert = Game::withDifficulty(Difficulty::Expert);
         self::assertSame(24, $expert->requiredRows());
-        self::assertSame(25, Game::withDifficulty(Difficulty::Expert, notice: 'resume')->requiredRows());
+        self::assertSame(24, Game::withDifficulty(Difficulty::Expert, notice: 'resume')->requiredRows());
+    }
+
+    public function testMidGameToastOnTheExactFitTerminalKeepsPaintingTheBoard(): void
+    {
+        // candy-minesweeper-002 acceptance: on Expert's exact fit (80×24)
+        // ANY standing toast used to trip tooSmall() — the frame collapsed
+        // to the notice screen, gameplay keys went dead, and even boot
+        // with a save present was refused. The toast now occupies the
+        // spare line the budget already reserves.
+        $game = Game::withDifficulty(Difficulty::Expert, notice: 'resume')
+            ->update(new WindowSizeMsg(80, 24))[0];
+        self::assertFalse($game->tooSmall());
+
+        $frame = Renderer::render($game);
+        foreach (self::BOARD_EDGE as $edge) {
+            self::assertStringContainsString($edge, $frame, 'a toast must not brick the exact-fit frame');
+        }
+        self::assertStringContainsString('resume', $frame, 'the toast still paints, above the status');
+        self::assertStringNotContainsString('needs a terminal', $frame);
+
+        // Movement still steers while the toast stands — the key gate in
+        // update() reads the same budget.
+        [$moved] = $game->update(new KeyMsg(KeyType::Char, 'j'));
+        self::assertSame(1, $moved->cursorY, 'the down-move must land while the toast rides');
+
+        // Framed board + toast + status + four help lines fill the
+        // terminal exactly: 16 + 2 + 1 + 1 + 4 = 24 rows, no more.
+        self::assertSame(24, substr_count(rtrim($frame, "\n"), "\n") + 1);
     }
 
     public function testShrinkBelowBudgetPaintsNoticeNotBoard(): void

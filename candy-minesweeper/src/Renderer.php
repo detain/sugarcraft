@@ -228,8 +228,12 @@ final class Renderer
         ];
         $helpStyle = SugarStyle::new()->foreground(Color::hex(self::ink('#7d6e98', '#5b4a7f')));
         // Toast: save/load/restart outcomes (and the boot resume hint)
-        // ride their own line ABOVE the status, so a load that lands on a
-        // lost board still shows the boom/cleared banner underneath it.
+        // ride the ONE spare line the fit budget already reserves between
+        // the board and the status — requiredRows() counts that line
+        // whether or not a notice stands (candy-minesweeper-002) — so a
+        // load that lands on a lost board still shows the boom/cleared
+        // banner underneath it, and a mid-game toast never costs the
+        // frame a row.
         $toastPlain = $g->notice === null ? null : '» ' . $g->notice;
         $toastStyle = SugarStyle::new()->foreground(Color::hex(self::ink('#fde68a', '#854d0e')));
 

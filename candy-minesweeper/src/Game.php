@@ -186,13 +186,16 @@ final class Game implements Model
     /**
      * Terminal rows the current frame consumes: board height, the rounded
      * border (2), the status line (1), the four-line help footer, and a
-     * spare line — plus one more while a toast rides above the status.
-     * Below this the board cannot be shown whole, and the game refuses
-     * rather than painting a clipped minefield.
+     * spare line. A toast rides INSIDE that spare line — the Renderer
+     * paints it between the board and the status (Renderer::frame) — so a
+     * notice never grows the budget (candy-minesweeper-002: the old +1
+     * double-counted it and bricked Expert mid-toast on the 24-row
+     * reference terminal). Below this the board cannot be shown whole,
+     * and the game refuses rather than painting a clipped minefield.
      */
     public function requiredRows(): int
     {
-        return $this->board->height + 8 + ($this->notice !== null ? 1 : 0);
+        return $this->board->height + 8;
     }
 
     /** True when the live terminal cannot host the full frame. */

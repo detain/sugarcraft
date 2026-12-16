@@ -32,4 +32,32 @@ final class BinBootFitTest extends TestCase
         self::assertStringContainsString("\x1b[?1049h", $output, 'fitting boot must enter the alt screen');
         self::assertSame(0, $code, 'output was: ' . PtyLaunch::printable($output));
     }
+
+    public function testExpertWithASavePresentBootsOnTheExactFitTerminal(): void
+    {
+        // candy-minesweeper-002 at the boot seam: a present savefile arms
+        // the resume toast, the toast used to add +1 to requiredRows(), and
+        // the gate at bin's head refused Expert-with-save on the 80×24
+        // reference terminal (25 > 24) even though the toast rides the
+        // spare line the budget already carries.
+        $dir = sys_get_temp_dir() . '/msw-bootfit-' . uniqid('s', true);
+        $slot = $dir . '/candy-minesweeper';
+        mkdir($slot, 0700, true);
+        // The boot gate only checks is_file() — 'L', the payload's only
+        // reader, is never pressed in this leg — so a minimal envelope in
+        // the documented shape (v = 1, Game's private SAVE_VERSION) arms
+        // the hint honestly without driving the save API through a window.
+        file_put_contents($slot . '/savegame.json', '{"v":1,"board":"","cursorX":0,"cursorY":0,"elapsed":0}');
+        try {
+            [$code, $output] = PtyLaunch::run(['--expert'], 24, 80, 'q', ['XDG_CONFIG_HOME' => $dir]);
+            self::assertStringNotContainsString('needs a terminal', $output,
+                'Expert-with-save must not be refused at boot: ' . PtyLaunch::printable($output));
+            self::assertStringContainsString("\x1b[?1049h", $output, 'the admitted boot must enter the alt screen');
+            self::assertSame(0, $code, 'output was: ' . PtyLaunch::printable($output));
+        } finally {
+            @unlink($slot . '/savegame.json');
+            @rmdir($slot);
+            @rmdir($dir);
+        }
+    }
 }
