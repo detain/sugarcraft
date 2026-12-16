@@ -411,9 +411,12 @@ final class CliTest extends TestCase
 
     /**
      * candy-image-030: the per-leg 100,000 cap alone admitted boxes that
-     * render for multiple minutes (5000x5000 = 25M cells measured no
-     * output in 20 s). The product ceiling refuses them as a named usage
-     * error instead; in-bounds boxes keep their measured budget.
+     * render for multiple minutes. The product ceiling refuses them as a
+     * named usage error instead; in-bounds boxes keep their budget.
+     * candy-image-002 re-derived that ceiling from a wall-clock budget to
+     * MAX_CELL_PRODUCT (5,000,000 cells, ~9 s on the measured ascii rate),
+     * down from the old 25,000,000 which sat ON the multi-minute-freeze
+     * box it was meant to refuse — so the refusal now names 5,000,000.
      */
     public function testOversizedBoxProductIsRefusedAsTooLarge(): void
     {
@@ -422,7 +425,7 @@ final class CliTest extends TestCase
 
             $this->assertSame(Cli::EXIT_USAGE, $exit, $raw);
             $this->assertStringContainsString('box too large', $err, $raw);
-            $this->assertStringContainsString('25,000,000', $err, $raw);
+            $this->assertStringContainsString('5,000,000', $err, $raw);
             $this->assertSame('', $out, $raw);
         }
 
@@ -431,11 +434,15 @@ final class CliTest extends TestCase
         $this->assertSame(Cli::EXIT_USAGE, $exit);
         $this->assertStringContainsString('box too large', $err);
 
-        // Boundary: 24,999,999 cells is in bounds (bad value, not too
-        // large).
-        [$exit, , $err] = self::drive(['--size=4999x5001', 'x.png']);
-        $this->assertSame(Cli::EXIT_INPUT, $exit, '4999x5001 = 24,999,999 parses through');
+        // Boundary (re-derived): 4,998,000 cells is in bounds (bad value,
+        // not too large); the ceiling itself is the first refusal.
+        [$exit, , $err] = self::drive(['--size=2499x2000', 'x.png']);
+        $this->assertSame(Cli::EXIT_INPUT, $exit, '2499x2000 = 4,998,000 parses through');
         $this->assertStringNotContainsString('box too large', $err);
+
+        [$exit, , $err] = self::drive(['--size=2500x2000', 'x.png']);
+        $this->assertSame(Cli::EXIT_USAGE, $exit, '2500x2000 = 5,000,000 reaches the ceiling');
+        $this->assertStringContainsString('box too large', $err);
 
         // candy-image-001 (STEP-01) disclosed flip: a lone leg is NOT
         // "not a product" — the unset leg rides the aspect derivation,
@@ -445,6 +452,118 @@ final class CliTest extends TestCase
         [$exit, , $err] = self::drive(['--width=100000', 'x.png']);
         $this->assertSame(Cli::EXIT_USAGE, $exit);
         $this->assertStringContainsString('box too large', $err);
+    }
+
+    /**
+     * candy-image-002: every oversized-box refusal — the cell-product
+     * guard, the Sixel pixel-canvas leg, the animate decoder-grid leg —
+     * converges on ONE app-side rc=1 cli.box_too_large line. Before this
+     * step the two protocol legs leaked the library's own wording at
+     * rc=2 (sixel.canvas_too_large InvalidArgumentException,
+     * decoder.grid_too_large RuntimeException); the boundary table below
+     * pins each leg at/below/above its ceiling and the byte-shape of the
+     * refusal (rc=1, 'box too large', nothing on stdout) across both
+     * entry paths.
+     */
+    public function testOversizedBoxRefusalsConvergeOnOneRc1Shape(): void
+    {
+        // --- Product guard entry (cell arithmetic, file never opened).
+        // below: 4,998,000 parses through to the missing-file refusal.
+        [$exit, , $err] = self::drive(['--size=2499x2000', 'x.png']);
+        $this->assertSame(Cli::EXIT_INPUT, $exit);
+        $this->assertStringNotContainsString('box too large', $err);
+
+        // at: the ceiling itself refuses (exclusive bound).
+        [$exit, $out, $err] = self::drive(['--size=2500x2000', 'x.png']);
+        $this->assertSame(Cli::EXIT_USAGE, $exit);
+        $this->assertStringContainsString('box too large', $err);
+        $this->assertStringContainsString('5,000,000', $err);
+        $this->assertSame('', $out);
+
+        // above: same shape.
+        [$exit, , $err] = self::drive(['--size=2501x2000', 'x.png']);
+        $this->assertSame(Cli::EXIT_USAGE, $exit);
+        $this->assertStringContainsString('box too large', $err);
+
+        // --- Sixel pixel-canvas entry. The renderer's canvas is cells ×
+        // font pixels (defaults 10×20 on an unprobed Capability), so the
+        // 50,000,000-pixel source ceiling lands at 250,000 CELLS — far
+        // under the 5,000,000 product guard. 800x400 = 320,000 cells
+        // used to sail past the product guard into the renderer and
+        // leak sixel.canvas_too_large at rc=2.
+        if (extension_loaded('gd')) {
+            $png = $this->uniqueTempPath('.png');
+            $im = \imagecreatetruecolor(16, 16);
+            \imagefilledrectangle($im, 0, 0, 15, 15, \imagecolorallocate($im, 20, 90, 160));
+            \imagepng($im, $png);
+            \imagedestroy($im);
+
+            [$exit, $out, $err] = self::drive(['--format=sixel', '--size=800x400', $png]);
+            $this->assertSame(Cli::EXIT_USAGE, $exit, 'the sixel canvas refusal is a usage error, not a leaked library exception');
+            $this->assertStringContainsString('box too large', $err);
+            $this->assertStringContainsString('250,000', $err, 'the refusal names the sixel leg\'s own effective ceiling');
+            $this->assertStringContainsString('320,000', $err, 'and the box that reached it');
+            $this->assertStringNotContainsString('sixel.canvas_too_large', $err, 'library wording must not surface');
+            $this->assertStringNotContainsString('canvas', $err);
+            $this->assertSame('', $out);
+
+            // below: a small sixel box still renders its bytes.
+            [$exit, $out] = self::drive(['--format=sixel', '--size=100x100', $png]);
+            $this->assertSame(Cli::EXIT_OK, $exit);
+            $this->assertStringContainsString("\x1bP", $out, 'a passing sixel render still emits DCS bytes');
+        }
+
+        // --- Animate decoder-grid entry. The decoder caps its cell grid
+        // at 100,000 (strict >, mirrored by the app-side pre-refusal);
+        // a box over it used to leak decoder.grid_too_large at rc=2.
+        // The $play seam exempts the loop; the guard must still fire
+        // because it consults the DECODER's ceiling, not the loop.
+        [$exit, $out, $err] = self::drive(
+            ['--animate', '--size=401x250', '/nonexistent/candy-image-absent.gif'],
+            static fn (mixed $player): int => 0,
+        );
+        $this->assertSame(Cli::EXIT_USAGE, $exit, '100,250 cells reaches the decoder grid ceiling and refuses app-side');
+        $this->assertStringContainsString('box too large', $err);
+        $this->assertStringContainsString('100,000', $err, 'the refusal names the decoder\'s own ceiling');
+        $this->assertStringNotContainsString('grid', $err, 'decoder wording must not surface');
+        $this->assertSame('', $out);
+
+        if (extension_loaded('gd')) {
+            $gif = $this->uniqueTempPath('.gif');
+            $im = \imagecreatetruecolor(8, 8);
+            \imagegif($im, $gif);
+            \imagedestroy($im);
+
+            // at: 100,000 cells is exactly what the decoder decodes (its
+            // bound is strict >), so the pre-refusal must not shadow it.
+            [$exit, , $err] = self::drive(
+                ['--animate', '--size=400x250', $gif],
+                static fn (mixed $player): int => 0,
+            );
+            $this->assertSame(Cli::EXIT_OK, $exit, 'the decoder\'s own at-boundary box still plays: ' . $err);
+            $this->assertStringNotContainsString('box too large', $err);
+
+            // The $decode seam replaces the decoder, so the app-side
+            // grid pre-refusal must not shadow it: the same over-grid
+            // box reaches the seam (same doctrine as the $play terminal
+            // exemption). What the seam then answers is the seam's own
+            // business — this arm delegates to the real decoder, which
+            // keeps its rc=2 grid refusal, so the pin is that the
+            // refusal is the DECODER's, not the app's.
+            $seen = null;
+            [$exit, , $err] = self::drive(
+                ['--animate', '--size=401x250', $gif],
+                static fn (mixed $player): int => 0,
+                static function (string $path, int $cellsW, int $cellsH) use (&$seen): array {
+                    $seen = [$cellsW, $cellsH];
+
+                    return Decoder::decode($path, $cellsW, $cellsH);
+                },
+            );
+            $this->assertSame(Cli::EXIT_INPUT, $exit, 'the seam runs; its own decoder error is what exits, not an app-side rc=1');
+            $this->assertStringNotContainsString('box too large', $err, 'the app pre-refusal must not fire in front of a seam decode');
+            $this->assertSame([401, 250], $seen, 'the seam received the over-grid box');
+        }
     }
 
     /**

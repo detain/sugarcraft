@@ -20,6 +20,7 @@ use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Tty;
 use SugarCraft\Core\Util\Tty\Kernel32;
 use SugarCraft\Core\Util\Tty\Kernel32Interface;
+use SugarCraft\Image\CellGeometry;
 use SugarCraft\Image\Detect;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
@@ -139,13 +140,24 @@ final class Cli
     public const MAX_CELL_DIM = 100_000;
 
     /**
-     * Product ceiling for the whole render box (candy-image-030): the
-     * per-leg cap admits --size=5000x5000 = 25M cells, which measured
-     * no output in 20 s and mimics a freeze. Rendering scales with
-     * width × height, so boxes reaching this product are refused; the
-     * bound is exclusive so the measured-frozen 25M box itself refuses.
+     * Product ceiling for the whole render box, re-derived from a
+     * wall-clock budget (candy-image-002). The old 25M figure (from
+     * candy-image-030) sat exactly ON the box that "measured no output
+     * in 20 s" — a ceiling that itself freezes for minutes is not a
+     * refusal. Measured on this host (2026-12-16, PHP 8.3.37, ext-gd,
+     * `--format=ascii`, the cheapest text tier): 200x100 in 0.18 s,
+     * 500x500 in 0.59 s, 1000x1000 in 1.9 s, 2000x1000 in 3.5 s — a
+     * steady ~1.8 µs/cell. A 10 s interactive-patience budget at that
+     * rate divides to 5,000,000 cells (≈9 s worst case on the measured
+     * rate); the bound stays exclusive, so a box reaching the product
+     * refuses. Dearer tiers breach sooner on their own arithmetic —
+     * the Sixel pixel canvas and the animate decoder grid — and each
+     * gets a protocol-aware pre-refusal at its entry, so every
+     * oversized box converges on this one rc=1 wording instead of
+     * leaking library exceptions at rc=2. The per-leg MAX_CELL_DIM
+     * still caps each leg. (STEP-33 re-quotes the README figures.)
      */
-    public const MAX_CELL_PRODUCT = 25_000_000;
+    public const MAX_CELL_PRODUCT = 5_000_000;
 
     /**
      * --format vocabulary: every chicle vocabulary word mapped by
@@ -685,6 +697,26 @@ final class Cli
                     return self::EXIT_USAGE;
                 }
 
+                // The decoder holds its own, far smaller grid ceiling
+                // (100,000 cells) and answers a box over it with a
+                // library RuntimeException — which the rc=2 catch inside
+                // animate() re-emitted as decoder wording (candy-image-
+                // 002). Refuse app-side first on the single
+                // cli.box_too_large line at rc=1; the strict comparison
+                // mirrors the decoder's own boundary, so a box it would
+                // decode is never refused here. The $decode seam is
+                // exempt: it replaces exactly that decoder, so its
+                // ceiling cannot apply (same doctrine as the $play
+                // exemption above).
+                if ($decode === null && $cellsW * $cellsH > Decoder::MAX_CELLS) {
+                    self::err($stderr, Lang::t('cli.box_too_large', [
+                        'cells' => number_format($cellsW * $cellsH),
+                        'limit' => number_format(Decoder::MAX_CELLS),
+                    ]));
+
+                    return self::EXIT_USAGE;
+                }
+
                 return self::animate($file, $cellsW, $cellsH, $stdout, $stderr, $play, $decode);
             }
 
@@ -709,6 +741,37 @@ final class Cli
                 }
                 if ($scale !== null) {
                     $mosaic = $mosaic->withScale($scale);
+                }
+                // Sixel paints a PIXEL canvas (cells × terminal font
+                // size), so a box that rides under the cell-product
+                // ceiling can still blow the source's pixel budget
+                // inside the renderer — which answered with a library
+                // InvalidArgumentException (sixel.canvas_too_large) that
+                // the rc=2 catch below re-emitted as library wording
+                // (candy-image-002). Recompute the same canvas the
+                // renderer will (protocol() names the inner behind a
+                // tmux/screen decorator, so detection is not shadowed
+                // by passthrough) and refuse app-side on the single
+                // rc=1 box_too_large line when it reaches maxPixels.
+                // The comparison mirrors SixelRenderer::encodeInto()
+                // byte-for-byte, so a canvas it would render is never
+                // refused here and one it would throw on is refused
+                // first.
+                if (str_contains($mosaic->protocol(), 'sixel')) {
+                    $cellPx = 10 * 20;
+                    $font = $mosaic->fontSize();
+                    if ($font !== null) {
+                        $cellPx = $font['cellWidth'] * $font['cellHeight'];
+                    }
+                    $renderH = $height ?? CellGeometry::heightCells($cellsW, $image->aspectRatio());
+                    if ($image->maxPixels > 0 && $cellsW * $renderH * $cellPx > $image->maxPixels) {
+                        self::err($stderr, Lang::t('cli.box_too_large', [
+                            'cells' => number_format($cellsW * $renderH),
+                            'limit' => number_format(intdiv($image->maxPixels, $cellPx)),
+                        ]));
+
+                        return self::EXIT_USAGE;
+                    }
                 }
                 $bytes = $mosaic->render($image, $cellsW, $height);
             } catch (\InvalidArgumentException | \RuntimeException $e) {
