@@ -80,11 +80,41 @@ final class SiteBodyTruthTest extends TestCase
             $this->markTestSkipped('monorepo docs tree not present in this clone');
         }
 
-        $this->assertStringNotContainsString(
-            '/examples',
-            $body,
-            'the starter ships no examples/ tree — no link or row may promise one',
+        // The body cites the shipped examples with the repo-relative
+        // spelling 'examples/<name>.php'. A blanket '/examples' absence-ban
+        // predated the examples/ tree landing (candy-starter-STEP-01) and was
+        // false to what the page now lawfully carries; the real rule is the
+        // inversion (candy-starter-STEP-03): every citation must resolve to a
+        // file on disk — no link may point at a phantom example — and every
+        // shipped example must be cited. A future '/examples/…' docs edit is
+        // a legitimate spelling and must never redden this guard.
+        preg_match_all('#examples/([A-Za-z0-9._-]+\.php)#', $body, $found);
+        $cited = array_values(array_unique($found[1]));
+        $this->assertNotEmpty(
+            $cited,
+            'the body names no examples/ files — the copyable-examples claim has nothing behind it',
         );
+
+        foreach ($cited as $name) {
+            $this->assertFileExists(
+                dirname(__DIR__) . '/examples/' . $name,
+                'the body points at a phantom example: ' . $name,
+            );
+        }
+
+        $dir = dirname(__DIR__) . '/examples';
+        $shipped = array_values(array_filter(
+            scandir($dir) ?: [],
+            static fn (string $file): bool => str_ends_with($file, '.php'),
+        ));
+        foreach ($shipped as $name) {
+            $this->assertContains(
+                $name,
+                $cited,
+                'examples/' . $name . ' ships but the body never cites it — readers cannot find it',
+            );
+        }
+
         $this->assertStringNotContainsString(
             'GIFs of every example',
             $body,
