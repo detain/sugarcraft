@@ -1,0 +1,130 @@
+{
+  "protocol": 1,
+  "$defs": {
+    "SessionId": {
+      "type": "string",
+      "description": "Opaque session identifier issued by `session.create`."
+    },
+    "Usage": {
+      "type": "object",
+      "description": "Token accounting for one assistant turn.",
+      "properties": {
+        "input": { "type": "integer" },
+        "output": { "type": "integer" },
+        "cached": { "type": ["integer", "null"] }
+      },
+      "required": ["input", "output"]
+    },
+    "Cursor": {
+      "type": "object",
+      "properties": {
+        "seq": { "type": "integer" },
+        "id": { "type": "string" }
+      },
+      "required": ["seq"],
+      "additionalProperties": false
+    },
+    "EventEnvelope": {
+      "type": "object",
+      "description": "The wire frame every server event arrives in.",
+      "properties": {
+        "sessionId": { "oneOf": [{ "$ref": "#/$defs/SessionId" }, { "type": "null" }] },
+        "seq": { "type": "integer", "minimum": 1, "description": "Durable session events only; gap-free per session." },
+        "type": { "type": "string" },
+        "ts": { "type": "integer", "minimum": 0, "description": "Milliseconds since the epoch." },
+        "durable": { "type": "boolean" },
+        "data": { "type": "object", "additionalProperties": {} }
+      },
+      "required": ["sessionId", "type", "ts", "durable", "data"]
+    },
+    "Meta": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "MaybeUsage": { "oneOf": [{ "$ref": "#/$defs/Usage" }, { "type": "null" }] },
+    "Dotted": {
+      "type": "object",
+      "properties": {
+        "a.b": { "type": "boolean" },
+        "c": { "type": "string" }
+      },
+      "required": ["c"]
+    }
+  },
+  "methods": {
+    "session.send": {
+      "description": "Append a user turn to a session.",
+      "params": {
+        "type": "object",
+        "properties": {
+          "sessionId": { "$ref": "#/$defs/SessionId" },
+          "text": { "type": "string" },
+          "usage": { "$ref": "#/$defs/MaybeUsage" }
+        },
+        "required": ["sessionId", "text"]
+      },
+      "result": {
+        "type": "object",
+        "properties": { "ok": { "type": "boolean" } },
+        "required": ["ok"]
+      },
+      "scope": "write",
+      "idempotent": true
+    },
+    "session.list": {
+      "params": {
+        "type": "object",
+        "properties": { "cursor": { "$ref": "#/$defs/Cursor" } }
+      },
+      "result": { "type": "array", "items": { "$ref": "#/$defs/SessionId" } },
+      "scope": "read"
+    },
+    "permission.respond": {
+      "params": {
+        "type": "object",
+        "properties": {
+          "requestId": { "type": "string" },
+          "decision": { "enum": ["allow", "deny"] }
+        },
+        "required": ["requestId", "decision"]
+      },
+      "result": { "type": "null" },
+      "scope": "approve"
+    },
+    "admin.reload": {
+      "params": {
+        "type": "object",
+        "properties": { "mode": { "const": "hard" } }
+      },
+      "result": {
+        "type": "object",
+        "properties": { "meta": { "$ref": "#/$defs/Meta" } }
+      },
+      "scope": "admin"
+    }
+  },
+  "events": {
+    "assistant.delta": {
+      "data": {
+        "type": "object",
+        "properties": { "text": { "type": "string" } },
+        "required": ["text"]
+      },
+      "durable": false,
+      "scope": "session"
+    },
+    "tool.finished": {
+      "data": { "$ref": "#/$defs/Usage" },
+      "durable": true,
+      "scope": "session"
+    },
+    "server.tick": {
+      "data": {
+        "type": "object",
+        "properties": { "at": { "type": "integer" } }
+      },
+      "durable": false,
+      "scope": "server"
+    }
+  }
+}

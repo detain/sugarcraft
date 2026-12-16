@@ -8,11 +8,39 @@ import { EVENT_KINDS, IDEMPOTENT_METHODS, METHOD_SCOPES, PROTOCOL } from '../gen
 const schemaPath = resolve(process.cwd(), '../candy-code/docs/protocol/candy-code.v1.schema.json')
 const generatedPath = resolve(process.cwd(), 'src-web/protocol/generated.ts')
 
+// A committed miniature of the schema (candy-code-web-STEP-25): the fixture
+// leg below always has its tie-back target, so a split-repo clone gets the
+// guard instead of a vanishing skip. Its expected output beside it is the
+// generator's own bytes for that fixture — when scripts/gen-protocol.mjs
+// changes output shape, regenerate it by calling generate() on this schema
+// and writing the result over fixtures/generated.expected.ts.
+const fixtureSchemaPath = resolve(process.cwd(), 'src-web/protocol/__tests__/fixtures/candy-code.v1.schema.json')
+const fixtureExpectedPath = resolve(process.cwd(), 'src-web/protocol/__tests__/fixtures/generated.expected.ts')
+
 describe('gen:protocol', () => {
-  it.skipIf(!existsSync(schemaPath))('generated.ts matches the server schema (run `npm run gen:protocol`)', () => {
+  it('generated.ts matches the server schema (run `npm run gen:protocol`)', () => {
+    if (!existsSync(schemaPath)) {
+      // Out-of-tree there is no sibling schema to tie back against — but the
+      // absence must be loud, not laundered into a skip (the old
+      // `it.skipIf(!existsSync(...))` let a moved or deleted schema pass as
+      // "not applicable"). The fixture leg below still guards the generator
+      // standalone, so opting out of this leg is an explicit, named call.
+      if (process.env.CANDY_CODE_WEB_NO_SCHEMA_TIEBACK) return
+      throw new Error(
+        `no protocol schema at ${schemaPath} — run inside the sugarcraft monorepo, ` +
+          'or set CANDY_CODE_WEB_NO_SCHEMA_TIEBACK=1 to opt out of this leg ' +
+          '(the bundled-fixture leg still ties the generator back standalone)',
+      )
+    }
     const schema = JSON.parse(readFileSync(schemaPath, 'utf8'))
     const fresh = generate(schema, 'candy-code/docs/protocol/candy-code.v1.schema.json')
     expect(readFileSync(generatedPath, 'utf8')).toBe(fresh)
+  })
+
+  it('the generator ties the bundled fixture back to its committed output', () => {
+    const schema = JSON.parse(readFileSync(fixtureSchemaPath, 'utf8'))
+    const fresh = generate(schema, 'candy-code/docs/protocol/candy-code.v1.schema.json')
+    expect(readFileSync(fixtureExpectedPath, 'utf8')).toBe(fresh)
   })
 
   it('maps the JSON Schema subset the protocol uses', () => {
