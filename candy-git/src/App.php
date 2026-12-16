@@ -14,6 +14,7 @@ use SugarCraft\Core\Msg\ColorProfileMsg;
 use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Util\Clamp;
@@ -235,6 +236,62 @@ final class App implements Model
                 confirmWidget: $this->confirmWidget,
                 notice: $this->notice,
             ), null];
+        }
+        if ($msg instanceof MouseWheelMsg) {
+            // candy-git-004 (T-5): the wheel scrolls the pane under the
+            // pointer — movement only, never a row jump (that stays the
+            // click's law) — and it steps through the same clamped cursor
+            // moves the j/k keys perform. Press alone counts: a notch
+            // arrives as a Press/Release pair (sugar-core's decode), so
+            // answering both would double every wheel click. An open
+            // overlay owns the wheel exactly as it swallows clicks — the
+            // help card and the diff pager scroll with their own page
+            // arithmetic. Shift is the fast wheel: one page, the same fold
+            // the Page keys use (pageStep).
+            $dir = match ($msg->button) {
+                MouseButton::WheelUp   => -1,
+                MouseButton::WheelDown => 1,
+                default                => 0,
+            };
+            if ($dir === 0 || $msg->action !== MouseAction::Press) {
+                return [$this, null];
+            }
+
+            if ($this->showHelp) {
+                $step = $msg->shift ? max(1, min(1000000, $this->overlayBodyRows() - 5)) : 1;
+                return [$this->withAll(helpScroll: $dir < 0
+                    ? max(0, $this->helpScroll - $step)
+                    : $this->helpScroll + $step), null];
+            }
+
+            if ($this->diffViewer !== null) {
+                $step = $msg->shift ? max(1, $this->overlayBodyRows() - 6) : 1;
+                return [$this->withDiffViewer($this->diffViewer->scrollBy($dir * $step)), null];
+            }
+
+            $hit = Renderer::hitTest($this, $msg->x, $msg->y);
+            if ($hit === null && !$this->isTyping()) {
+                return [$this, null]; // dead cell answers to no pane (the click law)
+            }
+            if ($hit === null) {
+                // A text buffer owns the keyboard: the wheel routes to the
+                // focused pane, where the keys would land anyway.
+                $step = $msg->shift ? $this->pageStep($this->pane) : 1;
+                return [$this->moveCursor($dir * $step), null];
+            }
+            [$pane] = $hit;
+            $step = $msg->shift ? $this->pageStep($pane) : 1;
+            $base = $this->withAll(
+                pane: $pane,
+                error: $this->error,
+                successMessage: $this->successMessage,
+                pendingConfirm: $this->pendingConfirm,
+                pendingConfirmSet: true,
+                confirmWidget: $this->confirmWidget,
+                notice: $this->notice,
+            );
+
+            return [$base->moveCursor($dir * $step), null];
         }
         // Async refresh arrivals (P4-6a). Each lane answers for its own pane;
         // the banner clears only when all three lanes of the current
@@ -1491,13 +1548,25 @@ final class App implements Model
         if ($type === KeyType::End) {
             return $this->moveCursor(1000000000);
         }
-        $page = match ($this->pane) {
+        $step = $this->pageStep($this->pane);
+        return $this->moveCursor($type === KeyType::PageUp ? -$step : +$step);
+    }
+
+    /**
+     * One page of pane movement: the visible body minus a two-row overlap,
+     * floored at one row and capped like every other scroll fold so an
+     * unsized (null-height) terminal cannot overflow. Shared by the Page
+     * keys and the wheel arm's Shift notch (candy-git-004) so the fast
+     * wheel pages exactly as the keyboard pages.
+     */
+    private function pageStep(Pane $pane): int
+    {
+        $rows = match ($pane) {
             Pane::Status   => $this->statusBodyRows(),
             Pane::Branches => $this->branchesBodyRows(),
             Pane::Log      => $this->logBodyRows(),
         };
-        $step = max(1, min($page, 1000000) - 2);
-        return $this->moveCursor($type === KeyType::PageUp ? -$step : +$step);
+        return max(1, min($rows, 1000000) - 2);
     }
 
     /** Arms a destructive action: the stored key is answered by a matching repeat press, and the amber notice lane shows the request for as long as the arm lives. The repeat-press gate is a real sugar-widgets Confirm armed with the trigger key alone (DISC-GIT-1); non-Char triggers carry the identity gate without a widget. */
