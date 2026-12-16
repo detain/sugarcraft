@@ -1,9 +1,9 @@
 {
-    "tests": 34179,
-    "assertions": 802440,
+    "tests": 34280,
+    "assertions": 802775,
     "failures": 0,
     "skipped": 11,
-    "measured_at": "2026-12-14",
+    "measured_at": "2026-12-16",
     "php": "8.3.37",
     "command": "bash scripts/paratest.sh --against-json candy-code/tests/Config/Support/suite-figure.json --print-failures --out <dir> (cwd=monorepo root, junit at <dir>/junit.xml, linked siblings, sandbox ~/sc-win2, K=32 from nproc 64)",
     "regenerate": "php tests/Config/Support/refresh-suite-figure.php <junit.xml> (cwd=candy-code) — then update the README headline from the same run"
