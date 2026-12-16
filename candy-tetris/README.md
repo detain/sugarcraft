@@ -21,6 +21,10 @@ From a source checkout (run the commands below from this `candy-tetris/` directo
 
 Requires PHP 8.3+ with mbstring and intl; Composer.
 
+The first solo launch shows an on-ramp card before play begins: press the
+begin key (**Space** or **Enter** by default) to start (the card is
+documented under First run below).
+
 ```bash
 composer install
 ./bin/candy-tetris         # Single player mode
