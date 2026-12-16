@@ -241,6 +241,17 @@ final class FocusKeymapTest extends TestCase
         self::assertSame(3, $after->totalBindings());
     }
 
+    public function testMergeAcceptsAListTableKeyedPositionallyFromZero(): void
+    {
+        // A list table is lenient by design: PHP keys it 0, 1, ... and the
+        // digit-string coercion applies identically on lookup, so the
+        // positional entries land as the '0'/'1' bindings they are stored as.
+        $map = FocusKeymap::of('dialog')->mergeRegionBindings('dialog', ['save', 'cancel']);
+
+        self::assertSame('save', $map->actionFor('dialog', '0'));
+        self::assertSame('cancel', $map->actionFor('dialog', '1'));
+    }
+
     public function testQueriesAnswerAboutUnknownRegionsInsteadOfBlaming(): void
     {
         $map = FocusKeymap::of('editor');

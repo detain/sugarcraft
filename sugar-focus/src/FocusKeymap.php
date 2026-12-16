@@ -388,7 +388,7 @@ final class FocusKeymap implements Countable, JsonSerializable
      * swaps, or a host that stores bindings externally and refreshes them on
      * load. Validated like bind(); always returns a new map.
      *
-     * @param array<array-key, string> $bindings key => action
+     * @param array<array-key, string> $bindings key => action (a list table keys positionally from '0')
      *
      * @throws InvalidArgumentException on an unregistered region or a malformed table
      */
@@ -404,7 +404,7 @@ final class FocusKeymap implements Countable, JsonSerializable
      * ritual's helper: merge the dialog's keys over its region when it opens,
      * and background regions were never touched, so closing needs no undo.
      *
-     * @param array<array-key, string> $additional key => action
+     * @param array<array-key, string> $additional key => action (a list table keys positionally from '0')
      *
      * @throws InvalidArgumentException on an unregistered region or a malformed table
      */
@@ -508,7 +508,7 @@ final class FocusKeymap implements Countable, JsonSerializable
      * string, non-empty when cast — digit-string coercion applies as it does
      * in bind()), actions must be non-empty strings.
      *
-     * @param array<array-key, mixed> $table
+     * @param array<array-key, mixed> $table key => action (a list table keys positionally from '0')
      *
      * @return array<array-key, string>
      *
