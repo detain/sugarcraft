@@ -155,6 +155,13 @@ function answerChoice(option: string): void {
 
 /** y / a / n answer the focused card, the TUI's keys. */
 function onKey(event: KeyboardEvent): void {
+  // candy-code-web-002: a modified key is somebody else's shortcut — Cmd/Ctrl+A
+  // over a focused card must not commit a session-wide `always` grant (the
+  // MA-34 saveArmed two-click only guards the persisted variant, not this
+  // cascade answer path). And a key still under IME composition is not yet a
+  // decision — the door closes before any verdict is read.
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.isComposing) return
   if (event.target instanceof HTMLButtonElement && (event.key === 'Enter' || event.key === ' ')) return
   if (event.target instanceof HTMLInputElement) return
   if (event.key === 'y') answer('once')

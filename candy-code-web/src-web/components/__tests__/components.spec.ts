@@ -190,6 +190,22 @@ describe('PermissionCard', () => {
     expect(wrapper.emitted('answer')?.map((payload) => payload.slice(0, 3))).toEqual([['reject', false, '']])
   })
 
+  it('refuses y / a / n chords and IME composition; bare keys still answer (candy-code-web-002)', async () => {
+    for (const key of ['y', 'a', 'n']) {
+      for (const modifier of ['ctrlKey', 'metaKey', 'altKey']) {
+        const wrapper = mount(PermissionCard, { props: { ask, canAnswer: true } })
+        await wrapper.trigger('keydown', { key, [modifier]: true })
+        expect(wrapper.emitted('answer')).toBeUndefined()
+        // Refusing the chord must not disarm the bare key behind it.
+        await wrapper.trigger('keydown', { key })
+        expect(wrapper.emitted('answer')?.length).toBe(1)
+      }
+      const composing = mount(PermissionCard, { props: { ask, canAnswer: true } })
+      await composing.trigger('keydown', { key, isComposing: true })
+      expect(composing.emitted('answer')).toBeUndefined()
+    }
+  })
+
   it('sends the note with a rejection, not with an allow', async () => {
     for (const [id, expected] of [['ask-reject', ['reject', false, 'use rg']], ['ask-once', ['once', false, '']]] as const) {
       const wrapper = mount(PermissionCard, { props: { ask, canAnswer: true } })
