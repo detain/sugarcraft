@@ -209,13 +209,21 @@ final class Attachment
         }
 
         // Filename and mimeType are interpolated into MIME
-        // part headers at send time. The package already refuses CR/LF in
-        // subjects and addresses (Email::sanitizeHeader); attachments rode the
-        // same interpolation channel unguarded, letting an archive/web-upload
-        // filename forge arbitrary headers — or whole MIME sub-parts — into
-        // outgoing mail. Fail loud at construction, not silent-strip at send.
-        self::refuseHeaderInjection($filename, 'attachment filename');
-        self::refuseHeaderInjection($mimeType, 'attachment MIME type');
+        // part headers at send time. The package already refuses CR/LF (and,
+        // in the envelope channel, the rest of the C0 + DEL class) before
+        // those values reach a header line; attachments rode the same
+        // interpolation channel with the weaker gate, letting an
+        // archive/web-upload filename forge arbitrary headers — or whole MIME
+        // sub-parts — into outgoing mail. Fail loud at construction, not
+        // silent-strip at send. candy-mail-STEP-23 routes both fields through
+        // Email's shared header-control predicate so the envelope and the
+        // MIME part channel cannot drift: CRLF keeps its named refusal, and
+        // ESC/NUL/DEL-bearing values now join the invalid-header-character
+        // refusal instead of constructing. Backslash stays legal BY DESIGN —
+        // printable ASCII with no header meaning; the transports escape or
+        // percent-encode it at wire time.
+        Email::refuseHeaderControl($filename, 'attachment filename');
+        Email::refuseHeaderControl($mimeType, 'attachment MIME type');
         // The CR/LF gate stops line breaks, but a
         // parameter suffix smuggles onto the SAME wire line without one.
         self::refuseMalformedMimeType($mimeType);
@@ -246,18 +254,6 @@ final class Attachment
         $this->mimeType  = $mimeType;
         $this->encoding  = $encoding;
         $this->cid       = $cid;
-    }
-
-    /**
-     * Refuse CR/LF in a value that will be interpolated into a MIME header.
-     *
-     * @throws \InvalidArgumentException on any CR or LF byte
-     */
-    private static function refuseHeaderInjection(string $value, string $field): void
-    {
-        if (\preg_match('/[\r\n]/', $value)) {
-            throw new \InvalidArgumentException(Lang::t('email.crlf_in_header', ['field' => $field]));
-        }
     }
 
     /**

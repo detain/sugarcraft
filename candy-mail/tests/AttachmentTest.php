@@ -90,4 +90,46 @@ final class AttachmentTest extends TestCase
         $att = Attachment::fromContent('img', 'pic.png', 'image/png');
         $this->assertNull($att->cid);
     }
+
+    /**
+     * candy-mail-STEP-23: the ESC byte has no place on a header line — it
+     * opens ANSI/escape sequences in consumers that echo the name verbatim.
+     * The Attachment gate now shares Email's header-control class, so the
+     * value refuses at construction instead of riding the wire.
+     */
+    public function testFilenameCarryingEscIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The attachment filename header contains forbidden control characters (printable text only)');
+
+        Attachment::fromContent('payload', "es\x1Bcape.txt");
+    }
+
+    /**
+     * candy-mail-STEP-23: NUL is in the refused C0 + DEL class — an
+     * embedded-NUL name truncates differently in every consumer that touches
+     * C strings, which is exactly the ambiguity the header gate refuses to
+     * carry.
+     */
+    public function testFilenameCarryingNulIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The attachment filename header contains forbidden control characters (printable text only)');
+
+        Attachment::fromContent('payload', "nul\x00.txt");
+    }
+
+    /**
+     * Backslash is printable ASCII with no header-grammar meaning: it stays
+     * LEGAL BY DESIGN (Windows-style paths keep working). SmtpTransport's
+     * RFC 2231 parameter encoder escapes it at wire time and the HTTP
+     * transports percent-encode it, so nothing unsafely reaches a parser.
+     * This keep-leg stops a future reader from double-guarding the name.
+     */
+    public function testFilenameCarryingBackslashStaysAccepted(): void
+    {
+        $att = Attachment::fromContent('payload', 'C:\\dir\\report.txt');
+
+        $this->assertSame('C:\\dir\\report.txt', $att->filename);
+    }
 }

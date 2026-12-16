@@ -173,12 +173,19 @@ final class Email
     }
 
     /**
-     * CRLF first (its own named refusal), then the full C0 + DEL class — the
-     * same two-stage doctrine the subject gate has carried since the header
-     * injection sweep; a value with no place on a header line is refused, not
-     * folded.
+     * CRLF first (its own named refusal), then the rest of the C0 + DEL
+     * class — the same two-stage doctrine the subject gate has carried since
+     * the header injection sweep; a value with no place on a header line is
+     * refused, not folded.
+     *
+     * This is the package's ONE shared header-control predicate:
+     * Attachment's part-header gate (candy-mail-STEP-23) routes through it so
+     * the envelope channel and the MIME part channel cannot drift apart. The
+     * class deliberately keeps HTAB (\x09) legal — RFC 5322 WSP may appear on
+     * a header line — while the address gate (sanitizeAddr) refuses it,
+     * because a bare address token has no WSP at all.
      */
-    private static function refuseHeaderControl(string $value, string $field): string
+    public static function refuseHeaderControl(string $value, string $field): string
     {
         if (\preg_match('/[\r\n]/', $value)) {
             throw new \InvalidArgumentException(Lang::t('email.crlf_in_header', ['field' => $field]));
@@ -276,25 +283,18 @@ final class Email
     }
 
     /**
-     * Reject CRLF and the C0/DEL control-byte class in a header field value.
-     *
-     * Refused class (candy-mail-003, parity with sanitizeAddr's C0+DEL
-     * refusal and the stripStrayControl body doctrine — refusal, not
-     * stripping): 0x00-0x08, 0x0B-0x0C, 0x0E-0x1F, 0x7F. TAB stays legal
-     * (header WSP); CR/LF are caught by the dedicated CRLF refusal above.
+     * Reject CRLF and the C0/DEL control-byte class in a header field value
+     * (candy-mail-003). As of candy-mail-STEP-23 the refused class lives in
+     * refuseHeaderControl — this gate only handles the nullable-field shape,
+     * so the value gate, the custom-header loop and the MIME part gate
+     * (Attachment) run one predicate and cannot drift apart.
      */
     private function sanitizeHeader(?string $value, string $field): ?string
     {
         if ($value === null) {
             return null;
         }
-        if (\preg_match('/[\r\n]/', $value)) {
-            throw new \InvalidArgumentException(Lang::t('email.crlf_in_header', ['field' => $field]));
-        }
-        if (\preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value)) {
-            throw new \InvalidArgumentException(Lang::t('email.invalid_header_char', ['field' => $field]));
-        }
-        return $value;
+        return self::refuseHeaderControl($value, $field);
     }
 
     /**
