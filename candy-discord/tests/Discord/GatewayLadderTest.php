@@ -43,8 +43,15 @@ final class GatewayLadderTest extends TestCase
     {
         $this->connect(true);
         self::assertSame(1, $this->fake->identifyCount);
-        self::assertSame('tok', $this->fake->lastIdentify['token'] ?? null);
-        $intents = (int) ($this->fake->lastIdentify['intents'] ?? 0);
+        // FakeGateway::$lastIdentify's absence sentinel is [], not a
+        // judged value: coalescing a missing key into null/'0' let a
+        // never-arrived IDENTIFY masquerade as a bad one. Witness the
+        // precondition itself (STEP-63 carry; the GatewayDegradeTest
+        // pattern landed approved).
+        self::assertArrayHasKey('token', $this->fake->lastIdentify, 'IDENTIFY must reach the fake before its token is judged');
+        self::assertArrayHasKey('intents', $this->fake->lastIdentify, 'IDENTIFY must reach the fake before its intent mask is judged');
+        self::assertSame('tok', $this->fake->lastIdentify['token']);
+        $intents = (int) $this->fake->lastIdentify['intents'];
         self::assertNotSame(0, $intents & self::CONTENT);
         self::assertNotSame(0, $intents & self::GUILD_MESSAGES);
         self::assertSame('app-9', $this->gateway->applicationId);
