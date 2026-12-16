@@ -12,11 +12,12 @@ use PHPUnit\Framework\TestCase;
  * Wire-int pins for the interaction callback roster (candy-discord-STEP-20).
  *
  * Finding candy-discord-020: the callback-type truth disagreed three ways —
- * the roster claimed 7 = UPDATE_MESSAGE (that is the DEFERRED form), the
- * live answer legs emitted a bare 6, and the transport docblock repeated
- * the mislabel. The Buttons roster is now the single source for these
- * ints; this test is what keeps it honest against the Discord wire spec,
- * because the sandbox can never dial a real interaction.
+ * the transport docblock called 7 "deferred update" (7 is UPDATE_MESSAGE),
+ * a dead roster constant carried 7 = UPDATE_MESSAGE (correctly named,
+ * never called), and the live ACK leg emitted a bare 6. The Buttons roster
+ * is now the single source for these ints; this test is what keeps it
+ * honest against the Discord wire spec, because the sandbox can never dial
+ * a real interaction.
  */
 final class ButtonsWireRosterTest extends TestCase
 {
@@ -29,9 +30,9 @@ final class ButtonsWireRosterTest extends TestCase
     public static function expectedRoster(): array
     {
         return [
-            ['RESPONSE_TYPE_MESSAGE', 4],                // CHANNEL_MESSAGE_WITH_SOURCE
-            ['RESPONSE_TYPE_UPDATE_MESSAGE', 6],         // UPDATE_MESSAGE
-            ['RESPONSE_TYPE_DEFERRED_MESSAGE', 7],       // DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE
+            ['RESPONSE_TYPE_MESSAGE', 4],                  // CHANNEL_MESSAGE_WITH_SOURCE
+            ['RESPONSE_TYPE_DEFERRED_UPDATE_MESSAGE', 6],  // DEFERRED_UPDATE_MESSAGE
+            ['RESPONSE_TYPE_UPDATE_MESSAGE', 7],           // UPDATE_MESSAGE
         ];
     }
 

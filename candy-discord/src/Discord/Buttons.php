@@ -44,13 +44,18 @@ final class Buttons
 
     // Interaction callback types (candy-discord-STEP-20): this roster is
     // the single source for the wire ints. Discord defines 4 =
-    // CHANNEL_MESSAGE_WITH_SOURCE, 5 = DEFERRED_UPDATE_MESSAGE, 6 =
-    // UPDATE_MESSAGE, 7 = DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE. The old
-    // UPDATE_MESSAGE = 7 was mislabeled (that is the deferred form) and
-    // dead; the live answer-leg call passed a bare 6.
+    // CHANNEL_MESSAGE_WITH_SOURCE, 5 = DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE,
+    // 6 = DEFERRED_UPDATE_MESSAGE, 7 = UPDATE_MESSAGE (the r1 fix: a first
+    // pass rotated 6/7 the wrong way against both the plan body and the
+    // real enum). The live button ACK stops the spinner and leaves the
+    // message to the permission.resolved event — that is the deferred
+    // form, so it names the 6 below; the original UPDATE_MESSAGE = 7 was
+    // correctly named but dead (zero callers), and a bare 6 used to sit at
+    // the call site. 5 is unrostered until some leg defers a channel
+    // message (body: named constants 4/6/7 at the live sites).
     public const RESPONSE_TYPE_MESSAGE = 4;
-    public const RESPONSE_TYPE_UPDATE_MESSAGE = 6;
-    public const RESPONSE_TYPE_DEFERRED_MESSAGE = 7;
+    public const RESPONSE_TYPE_DEFERRED_UPDATE_MESSAGE = 6;
+    public const RESPONSE_TYPE_UPDATE_MESSAGE = 7;
 
     public const FLAG_EPHEMERAL = 64;
     public const FLAG_COMPONENTS_V2 = 32768;

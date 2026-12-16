@@ -157,9 +157,9 @@ final class Rest
 
     /**
      * An interaction answer. Type 4 = CHANNEL_MESSAGE_WITH_SOURCE, type 6 =
-     * UPDATE_MESSAGE, type 7 = DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE — the
-     * named ints live on {@see Buttons} as the single source; flags 64 =
-     * ephemeral (docs/SPEC.md §7.5: approvals are single-use and answered
+     * DEFERRED_UPDATE_MESSAGE, type 7 = UPDATE_MESSAGE — the named ints
+     * live on {@see Buttons} as the single source; flags 64 = ephemeral
+     * (docs/SPEC.md §7.5: approvals are single-use and answered
      * in the channel that asked).
      */
     public function respondInteraction(string $id, string $token, int $type, array $data, int $flags = 0): \React\Promise\PromiseInterface
