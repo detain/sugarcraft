@@ -8,6 +8,7 @@ use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
 use SugarCraft\Plugins\Host\AskExpiry;
 use CandyCode\Bundles\MsTeams\Bridge\PlatformFace;
 use CandyCode\Bundles\MsTeams\Bridge\StreamingFace;
+use CandyCode\Bundles\MsTeams\Support\AmbientWindow;
 use CandyCode\Bundles\MsTeams\Support\Keys;
 use CandyCode\Bundles\MsTeams\Support\Log;
 use CandyCode\Bundles\MsTeams\Support\MediaSniff;
@@ -86,6 +87,9 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
     private array $revealedGroups = [];
 
     private const REVEAL_MEMO_CAP = 64;
+
+    /** Built on first use, and only when the operator has enabled the ambient window. */
+    private ?AmbientWindow $ambient = null;
 
     public function __construct(
         private readonly string $account,
@@ -416,6 +420,12 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
                 return;
             }
         } elseif (!$this->allowedGroup($conversationId, $authorId, $isMention, $degraded, $serviceUrl)) {
+            // Chat the bot was not called into is still the context its next
+            // answer needs, so it is kept, but only for a conversation it serves.
+            if (!$isMention && !$degraded && $this->chatIsServed($conversationId, $authorId)) {
+                $this->recordAmbient($conversationId, (string) ($from['name'] ?? $authorId), \strip_tags($content));
+            }
+
             return;
         }
         // The access floor passed: this conversation is one the bot serves,
@@ -463,6 +473,8 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if (!($isDm || $isMention || $this->boolCfg('respondWithoutMention', false) || $this->groupTakesPlainPrompts($conversationId, $degraded))) {
             return;
         }
+
+        $text = $this->withAmbientContext($conversationId, $isDm, $text);
 
         if ($rawAttachments === []) {
             $this->router->inbound('msteams', $key, $ref, $text, $isMention);
@@ -664,6 +676,72 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         return $row !== null
             && (string) ($row['policy'] ?? 'allowlist') !== 'disabled'
             && (bool) ($row['requireMention'] ?? true) === false;
+    }
+
+    /**
+     * Off unless the operator opts in: keeping chat the bot was not addressed
+     * in is a choice made on other people's behalf, so it is never the default.
+     */
+    private function ambientWindow(): ?AmbientWindow
+    {
+        if ($this->nested('ambient', 'enabled', false) !== true) {
+            return null;
+        }
+        $this->ambient ??= new AmbientWindow(
+            maxMessages: $this->positiveInt('ambient', 'maxMessages', 20),
+            maxChars: $this->positiveInt('ambient', 'maxChars', 500),
+            maxAgeSeconds: $this->positiveInt('ambient', 'maxAgeSeconds', 3600),
+        );
+
+        return $this->ambient;
+    }
+
+    private function positiveInt(string $section, string $key, int $default): int
+    {
+        $value = $this->nested($section, $key, $default);
+
+        return \is_int($value) && $value > 0 ? $value : $default;
+    }
+
+    /**
+     * The access floor without its mention arm: whether this conversation and
+     * author are ones the bot serves at all. A blocked or unlisted conversation
+     * never has its chat kept.
+     */
+    private function chatIsServed(string $conversationId, string $authorId): bool
+    {
+        $row = $this->groupRow($conversationId);
+        if ($row === null) {
+            return $this->strCfg('groupPolicy', 'allowlist') === 'open';
+        }
+
+        return (string) ($row['policy'] ?? 'allowlist') !== 'disabled' && self::groupRowAllows($row, $authorId);
+    }
+
+    private function recordAmbient(string $conversationId, string $author, string $text): void
+    {
+        $this->ambientWindow()?->record($conversationId, $author, $text, \time());
+    }
+
+    /**
+     * The chat the bot skipped, handed in front of the message it was called
+     * for. Entries are released as they are handed over, so one turn never
+     * sees the same chat twice, and anything newer waits for the next turn.
+     */
+    private function withAmbientContext(string $conversationId, bool $isDm, string $text): string
+    {
+        $window = $isDm ? null : $this->ambientWindow();
+        if ($window === null) {
+            return $text;
+        }
+        $seen = $window->snapshot($conversationId, \time());
+        if ($seen === []) {
+            return $text;
+        }
+        $window->release($conversationId, \array_column($seen, 'id'));
+        $lines = \array_map(static fn (array $row): string => $row['author'] . ': ' . $row['text'], $seen);
+
+        return Lang::t('channels.msteams.ambient.block', ['lines' => \implode("\n", $lines), 'text' => $text]);
     }
 
     /** The approver roster (the same list that answers tool asks). An empty roster answers nobody. */

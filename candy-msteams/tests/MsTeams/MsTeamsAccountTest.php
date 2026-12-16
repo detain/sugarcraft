@@ -629,6 +629,49 @@ final class MsTeamsAccountTest extends TestCase
         self::assertSame('just words', $this->served->seenText);
     }
 
+    public function testUnaddressedGroupChatIsNotKeptUnlessTheOperatorOptsIn(): void
+    {
+        $this->serveFace(['groups' => ['conv-1' => ['policy' => 'allowlist']]]);
+        $this->face->handleActivity($this->activity('u1', 'the build broke', 'groupChat'));
+        $this->face->handleActivity($this->mentioned('u1', 'can you look'));
+        $this->awaitSends(1);
+
+        self::assertSame('can you look', $this->served->seenText, 'off by default: the skipped chat never reaches the model');
+    }
+
+    public function testTheNextAddressedTurnSeesTheChatTheBotSkipped(): void
+    {
+        $this->serveFace(['groups' => ['conv-1' => ['policy' => 'allowlist']], 'ambient' => ['enabled' => true]]);
+        $this->face->handleActivity($this->activity('u1', 'the build broke', 'groupChat'));
+        $this->face->handleActivity($this->activity('u2', 'known, fixing', 'groupChat'));
+        $this->face->handleActivity($this->mentioned('u1', 'can you look'));
+        $this->awaitSends(1);
+
+        self::assertStringContainsString('the build broke', $this->served->seenText);
+        self::assertStringContainsString('known, fixing', $this->served->seenText);
+        self::assertStringContainsString('can you look', $this->served->seenText, 'the addressed message is still the prompt');
+    }
+
+    public function testAnAmbientEntryIsHandedOverOnceAndNotRepeated(): void
+    {
+        $this->serveFace(['groups' => ['conv-1' => ['policy' => 'allowlist']], 'ambient' => ['enabled' => true]]);
+        $this->face->handleActivity($this->activity('u1', 'the build broke', 'groupChat'));
+        $this->face->handleActivity($this->mentioned('u1', 'first ask'));
+        $this->awaitSends(1);
+        $this->face->handleActivity($this->mentioned('u1', 'second ask'));
+        $this->awaitSends(2);
+
+        self::assertStringNotContainsString('the build broke', $this->served->seenText, 'the first turn cleared what it sent');
+        self::assertStringContainsString('second ask', $this->served->seenText);
+    }
+
+    private function mentioned(string $fromId, string $text): array
+    {
+        return $this->activity($fromId, '<at>candy</at> ' . $text, 'groupChat', [
+            ['type' => 'mention', 'mentioned' => ['user' => ['id' => '28:' . self::APP_ID]]],
+        ]);
+    }
+
     public function testARealUnsupportedFileIsStillDisclosed(): void
     {
         $this->serveFace();
