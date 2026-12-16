@@ -108,11 +108,12 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
     <table class="api-table">
     <tr><th>Situation</th><th>Prints</th><th>Stream</th><th>Exit status</th></tr>
     <tr><td>Readable file argument or piped stdin</td><td>report</td><td>stdout</td><td><strong>0</strong></td></tr>
+    <tr><td>Several readable files named (bulk)</td><td>headers + reports, in argument order</td><td>stdout</td><td><strong>0</strong></td></tr>
+    <tr><td>Several files named, any of them unreadable</td><td>refusal of the first offender</td><td>stderr</td><td><strong>1</strong></td></tr>
     <tr><td><code>--help</code> or <code>-h</code></td><td>usage</td><td>stdout</td><td><strong>0</strong></td></tr>
     <tr><td><code>--version</code></td><td>version line</td><td>stdout</td><td><strong>0</strong></td></tr>
     <tr><td>Exec mode (<code>-- cmd [args…]</code>)</td><td>report</td><td>stdout</td><td>the child's exit status</td></tr>
     <tr><td>No source: no operand and stdin is a terminal</td><td>usage</td><td>stderr</td><td><strong>1</strong></td></tr>
-    <tr><td>More than one source named</td><td>usage</td><td>stderr</td><td><strong>1</strong></td></tr>
     <tr><td>Operand is not a readable regular file</td><td>refusal</td><td>stderr</td><td><strong>1</strong></td></tr>
     </table>
 
@@ -120,7 +121,7 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
     <p>Messages the tool prints itself, such as usage and refusals, are translated. The locale is read from <code>LC_ALL</code>, then <code>LC_MESSAGES</code>, then <code>LANG</code>, and the first usable value wins. <code>fr_FR.UTF-8</code> resolves to <code>fr</code>, and an unknown locale falls back to English. The labels inside a report are always English, so report bytes never depend on the caller's locale. Seventeen locale catalogs ship in <code>lang/</code>.</p>
 
     <h2 style="margin-top: 40px;">Keys and input</h2>
-    <p>The tool has no keyboard handling and no key bindings. Its input is bytes: a file operand, a pipe on stdin, or the output of a command after <code>--</code>. Pass exactly one source. Naming two files is refused with usage, rather than reporting the first and silently dropping the other.</p>
+    <p>The tool has no keyboard handling and no key bindings. Its input is bytes: a file operand, a pipe on stdin, or the output of a command after <code>--</code>. Naming several files is a bulk run: the report loop repeats per named file in argument order, each report opening under a <code>==&gt; path &lt;==</code> header (the GNU <code>tail</code> convention). A single named file keeps its byte-exact report with no header at all, and duplicate names are reported once per occurrence. Nothing is reported until every named operand has passed the readability gate: one unreadable name refuses the whole run — the refusal names the first offender and exits 1 — rather than streaming a partial batch.</p>
     <p>A path that carries a scheme such as <code>php://</code> or <code>data://</code> is refused as a stream wrapper. Pipe those bytes on stdin instead. Process substitution (<code>&lt;(cmd)</code>), FIFOs and other special files are not readable regular files either, so pipe them as well.</p>
 
     <h2 style="margin-top: 40px;">Theming</h2>
