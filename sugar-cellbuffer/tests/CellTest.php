@@ -392,6 +392,45 @@ final class CellTest extends TestCase
         $this->assertNotSame($a->style(), $b->style());
     }
 
+    public function testValuesEqualNullSafePairCompare(): void
+    {
+        $cell = Cell::new('x');
+
+        // Both-null is the equal verdict; a one-sided null never is.
+        $this->assertTrue(Cell::valuesEqual(null, null));
+        $this->assertFalse(Cell::valuesEqual(null, $cell));
+        $this->assertFalse(Cell::valuesEqual($cell, null));
+
+        // Same instance (the shared blank singleton) rides the short-circuit.
+        $this->assertTrue(Cell::valuesEqual(Cell::blank(), Cell::blank()));
+
+        // Value-equal distinct instances agree with equals().
+        $this->assertTrue(Cell::valuesEqual(Cell::new('x'), Cell::new('x')));
+        $this->assertFalse(Cell::valuesEqual(Cell::new('x'), Cell::new('y')));
+    }
+
+    public function testValuesEqualDelegatesToEquals(): void
+    {
+        $style = Style::bold();
+        $link = Hyperlink::new('https://example.com');
+
+        $pairs = [
+            [Cell::new('x', $style, $link, 1), Cell::new('x', $style, $link, 1)],
+            [Cell::new('x', $style, $link, 1), Cell::new('y', $style, $link, 1)],
+            [Cell::new('x'), Cell::new('x', Style::new(null, null, Style::ATTR_ITALIC))],
+            [Cell::new('中', null, null, 2), Cell::new('中', null, null, 2)],
+            [Cell::continuation(), Cell::blank()],
+        ];
+
+        foreach ($pairs as [$a, $b]) {
+            $this->assertSame(
+                $a->equals($b),
+                Cell::valuesEqual($a, $b),
+                'valuesEqual must agree with equals on every non-null pair'
+            );
+        }
+    }
+
     /**
      * @return array<string, array{0: string}>
      */

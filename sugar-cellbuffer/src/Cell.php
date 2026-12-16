@@ -315,6 +315,28 @@ final class Cell implements \JsonSerializable
     }
 
     /**
+     * Null-safe value equality: two optional cells are the same render
+     * state iff both are null, or both are non-null and value-equal.
+     *
+     * Mirrors the {@see self::equals()} vs Style::valuesEqual pair shape so
+     * `?Cell` compare sites can express the both-null leg without a null
+     * dance at every call.
+     */
+    public static function valuesEqual(?self $a, ?self $b): bool
+    {
+        // Identity short-circuit (same MM05 law as Style::valuesEqual): the
+        // shared blank and continuation singletons ride the diff hot path
+        // neighbour-to-neighbour, so the field walk re-compares an object
+        // already proven equal to itself. Sound because Cell is immutable
+        // and equals() is reflexive; null === null rides the same leg.
+        if ($a === $b) {
+            return true;
+        }
+
+        return $a === null ? $b === null : ($b !== null && $a->equals($b));
+    }
+
+    /**
      * Serialization hook for caching/IPC use cases.
      *
      * @return array{rune: string, style: ?array, link: ?array, width: int}
