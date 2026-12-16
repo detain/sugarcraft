@@ -189,7 +189,7 @@ final class WorkflowControlMidRunTest extends TestCase
         [$paused, $cmd] = self::typed($running, '/workflow pause three')->update(new KeyMsg(KeyType::Enter, ''));
 
         self::assertNull($cmd);
-        self::assertStringNotContainsString('do not run while a turn is in flight', self::last($paused)->content, 'the pause is not refused');
+        self::assertStringNotContainsString('does not run while a turn is in flight', self::last($paused)->content, 'the pause is not refused');
         self::assertStringContainsString('Pause requested', self::last($paused)->content);
         self::assertTrue($paused->inFlight, 'answering the pause must not release the run\'s turn');
         self::assertSame('', $paused->inputBuf);
@@ -230,7 +230,7 @@ final class WorkflowControlMidRunTest extends TestCase
 
         foreach (['/workflow run three', '/workflow resume three', '/workflow list', '/clear'] as $draft) {
             [$after] = self::typed($running, $draft)->update(new KeyMsg(KeyType::Enter, ''));
-            self::assertStringContainsString('do not run while a turn is in flight', self::last($after)->content, "{$draft} must still be refused mid-run");
+            self::assertStringContainsString('does not run while a turn is in flight', self::last($after)->content, "{$draft} must still be refused mid-run");
             self::assertSame($draft, $after->inputBuf, 'and the draft kept');
         }
 
@@ -245,7 +245,7 @@ final class WorkflowControlMidRunTest extends TestCase
 
         [$after] = self::typed($turn, '/workflow pause three')->update(new KeyMsg(KeyType::Enter, ''));
 
-        self::assertStringContainsString('do not run while a turn is in flight', self::last($after)->content, 'only a workflow turn lets the pause through');
+        self::assertStringContainsString('does not run while a turn is in flight', self::last($after)->content, 'only a workflow turn lets the pause through');
         self::assertSame('/workflow pause three', $after->inputBuf);
     }
 

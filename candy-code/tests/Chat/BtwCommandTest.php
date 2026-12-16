@@ -92,7 +92,8 @@ final class BtwCommandTest extends TestCase
         self::assertSame(TurnController::ROUTE_SIDE_QUESTION, $turns->midTurnRoute('/btw what now?', false, $enter));
         self::assertSame(TurnController::ROUTE_SIDE_QUESTION, $turns->midTurnRoute('/btw:what now?', false, $enter));
         self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/btwx', false, $enter));
-        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/compact', false, $enter));
+        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/clear', false, $enter));
+        self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/compact', false, $enter), '/compact waits for the turn instead');
         self::assertNotSame(TurnController::ROUTE_SIDE_QUESTION, $turns->midTurnRoute('btw what now?', false, $enter->withDelivery(QueueMode::Followup)));
     }
 

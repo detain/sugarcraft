@@ -209,7 +209,7 @@ final class AttachRemoteCommandsTest extends TestCase
     public function testACommandRefusedByABusyServerLandsAsAnErrorRow(): void
     {
         $host = $this->attached();
-        [$chat, $backend] = $this->window($host, '/status');
+        [$chat, $backend] = $this->window($host, '/clear');
 
         // A real turn on the server first — the window's own attachment is
         // the one running it, so the server is busy when the command lands
@@ -225,9 +225,9 @@ final class AttachRemoteCommandsTest extends TestCase
         [$folded] = $afterEnter->update($msg);
 
         $contents = \array_map(static fn (Message $m): string => $m->content, $folded->history);
-        self::assertSame('/status', $contents[2] ?? '', 'the refusal still echoes what was typed');
+        self::assertSame('/clear', $contents[2] ?? '', 'the refusal still echoes what was typed');
         self::assertStringContainsString('was not run on the server', $contents[3] ?? '');
-        self::assertStringContainsString('status', $contents[3] ?? '', 'the row names the command');
+        self::assertStringContainsString('clear', $contents[3] ?? '', 'the row names the command');
 
         $this->fixture->backend->settle(Message::assistant('released'));
         $this->await($own);

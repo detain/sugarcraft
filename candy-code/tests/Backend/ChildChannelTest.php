@@ -139,7 +139,7 @@ final class ChildChannelTest extends TestCase
         $channel = $this->channel($child, $written);
 
         self::assertTrue(SettledPromise::askAnswer($channel->ask(new ToolCall('call_1', 'Edit', []), ForkChannelEofIsUnansweredTest::gateAsk()))->permits());
-        self::assertSame([['steerId' => 's1', 'text' => 'use tabs']], $channel->takeSteers());
+        self::assertSame([['steerId' => 's1', 'text' => 'use tabs', 'interrupt' => false]], $channel->takeSteers());
         self::assertSame([], $channel->takeSteers(), 'a steer was handed out twice');
         self::assertSame([['kind' => 'cancel_soft']], $channel->takeControls());
     }
@@ -151,9 +151,9 @@ final class ChildChannelTest extends TestCase
         $channel = $this->channel($child, $written);
         self::assertSame([], $channel->takeSteers(), 'an empty socket must not block');
 
-        self::send($parent, ['kind' => ChildChannel::STEER, 'steerId' => 's2', 'text' => 'stop after this']);
+        self::send($parent, ['kind' => ChildChannel::STEER, 'steerId' => 's2', 'text' => 'stop after this', 'interrupt' => true]);
 
-        self::assertSame([['steerId' => 's2', 'text' => 'stop after this']], $channel->takeSteers());
+        self::assertSame([['steerId' => 's2', 'text' => 'stop after this', 'interrupt' => true]], $channel->takeSteers());
     }
 
     public function testAlwaysIsRememberedForTheSameCallOnly(): void

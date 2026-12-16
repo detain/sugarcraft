@@ -594,7 +594,7 @@ argument, so `/undo it` is a prompt.
 While a turn is in flight, Enter on a command line follows the command's
 mid-turn policy, declared in its `builtin-commands/` spec
 (`withMidTurn(MidTurnPolicy::…)`). **Run**: a view-only command (`/help`,
-`/keys`, `/context`, `/usage`, `/status`, `/notices`, `/rules`, `/doctor`,
+`/context`, `/usage`, `/status`, `/notices`, `/rules`, `/doctor`,
 `/insights`, `/diff`, `/export`, `/copy`, `/theme`, `/pane`, `/layout`,
 `/settings`) answers now with rows the agent never reads, and the turn keeps
 running. **Queue**: `/compact`, `/model`, `/effort`, `/fast`, `/budget`,
@@ -604,7 +604,8 @@ model-summarized `/compact` holds the rest of the queue until its summary
 lands. **Refuse** (the default, so a new command is refused until its spec
 says otherwise): every other command — `/clear`, `/rewind`, `/undo`, `/redo`,
 `/new` and the like rewrite or switch the history the turn is about to append
-to — answers with a notice and keeps the draft. Bare `/exit` and `/quit` still
+to, and `/keys`, whose reference is an idle-only overlay — answers with a
+notice and keeps the draft. Bare `/exit` and `/quit` still
 quit. One more pair gets through, and only while
 the turn is a `/workflow run` or `/workflow resume`: `/workflow pause <id>` and
 `/workflow status <id>`, because pausing a live run is the reason to type at it

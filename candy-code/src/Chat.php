@@ -11962,8 +11962,8 @@ final class Chat implements Model
         // TUI-4a (plan_comparison 6.14): the ONE argument this row takes.
         // `/keys reload` re-applies the `keybindings` setting through
         // Bootstrap::reloadKeybindings() and consumes the draft WITHOUT
-        // opening the reference. MID-TURN nothing new refuses — `submit()`
-        // already refuses every command while a turn runs, so the word waits;
+        // opening the reference. MID-TURN `/keys` is refused (its
+        // MidTurnPolicy is the default Refuse), so the word waits;
         // and because the turn child read its settings when the turn STARTED,
         // a reload issued the moment a turn ends applies to the next turn as
         // the settings docs already promise for every other save.

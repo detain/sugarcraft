@@ -649,13 +649,14 @@ final class InFlightInputQueueTest extends TestCase
 
         // The destructive and session-switching commands are the reason the
         // rule exists; they must stay refused whatever else is reclassified.
-        foreach (['clear', 'rewind', 'undo', 'redo', 'new'] as $name) {
+        // `/keys` opens the reference, an idle-only overlay (KeyHelpTest).
+        foreach (['clear', 'rewind', 'undo', 'redo', 'new', 'keys'] as $name) {
             $this->assertContains($name, $seen['refuse'] ?? [], "/{$name} must be refused mid-turn");
         }
         foreach (['compact', 'model'] as $name) {
             $this->assertContains($name, $seen['queue'] ?? [], "/{$name} must queue mid-turn");
         }
-        foreach (['help', 'context', 'keys'] as $name) {
+        foreach (['help', 'context', 'usage'] as $name) {
             $this->assertContains($name, $seen['run'] ?? [], "/{$name} must run mid-turn");
         }
     }

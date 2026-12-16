@@ -279,11 +279,11 @@ final class MenuCommandDraftPreservationTest extends TestCase
     {
         [$chat] = (new Chat(inputBuf: 'long running task', backend: new EchoBackend()))
             ->update(new KeyMsg(KeyType::Enter, ''));
-        $chat = (new \ReflectionMethod(Chat::class, 'mutate'))->invoke($chat, ['inputBuf' => '/model']);
+        $chat = (new \ReflectionMethod(Chat::class, 'mutate'))->invoke($chat, ['inputBuf' => '/clear']);
 
         [$next] = $chat->update(new KeyMsg(KeyType::Enter, ''));
 
-        $this->assertSame('/model', $next->inputBuf);
+        $this->assertSame('/clear', $next->inputBuf);
         $this->assertStringContainsString('Your draft is still in the box', $this->lastOf($next)->content);
     }
 }
