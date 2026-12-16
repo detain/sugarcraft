@@ -609,6 +609,36 @@ final class GifDecoderTest extends TestCase
         }
     }
 
+    /**
+     * @testdox MM-15: an APG (animated PNG) file refuses with a named decode refusal, not a generic "not a GIF"
+     *
+     * The APG spec deliberately chose an 8-byte magic that mimics the GIF
+     * family's (`\x89APG\r\n\x1A\x08` beside `\x89PNG\r\n\x1A\x0A` and
+     * `GIF89a`), so a caller holding one almost certainly means an
+     * animation. The refusal names the container that actually arrived and
+     * points at the fix; it fires in hydrate(), the one gate both open and
+     * same-source reopen cross, and before any decoder touches the bytes —
+     * which is why this pin needs no GD fixture and no valid header at all.
+     */
+    public function testAnApgSignatureRefusesByNameBeforeAnyDecode(): void
+    {
+        $path = sys_get_temp_dir() . '/sugar-video-apg-' . uniqid('', true) . '.gif';
+        // The 8-byte APG prefix plus payload bytes past the 13-byte header
+        // floor the upstream signature gate would otherwise use: what the
+        // bytes say after byte 8 must never matter, the prefix alone refuses.
+        $this->tempGifPath = $path;
+        file_put_contents($path, "\x89APG\x0D\x0A\x1A\x08" . str_repeat("\x00", 64));
+
+        try {
+            (new GifDecoder())->open($path, 8, 4, 10.0);
+            self::fail('the APG refusal was expected');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('APG (Animated PNG)', $e->getMessage(), 'the refusal names the container that arrived');
+            self::assertStringContainsString('not a GIF', $e->getMessage(), 'and says plainly what it is not');
+            self::assertStringContainsString('GIF89a', $e->getMessage(), 'the advice points at the re-encode');
+        }
+    }
+
     // -------------------------------------------------------------------------
     // M40 — the converted-frame cache
     // -------------------------------------------------------------------------

@@ -37,6 +37,7 @@ return [
     // GIF source ingress (the bounded one-time capture in GifDecoder::readBoundedBytes)
     'gif.source_unreadable' => 'sugar-video: GIF source "{path}" cannot be decoded — {reason}',
     'gif.source_too_large' => 'sugar-video: GIF source is {size} bytes, above the {max}-byte ceiling — the whole file must fit in memory before playback starts',
+    'gif.apg_refused' => 'sugar-video: this file is an APG (Animated PNG), not a GIF — the APG signature opens where a GIF header must, and no GIF decoder can play it; re-encode the animation as GIF89a or serve it through a PNG-native path',
 
     // Remote-source request headers (see Source/HttpHeaders — rejected before anything
     // reaches ffmpeg, because a CR/LF in a header value is request smuggling)

@@ -36,6 +36,17 @@ final class GifDecoder implements Decoder
     public const MAX_SOURCE_BYTES = 67_108_864; // 64 MiB
 
     /**
+     * The 8-byte APG (Animated PNG) container signature: 0x89 "APG" 0x0D
+     * 0x0A 0x1A 0x08, chosen by the APG spec to sit unmistakably beside the
+     * PNG and GIF magics without colliding with either. {@see hydrate()}
+     * refuses bytes that open with it BY NAME: APG is a real animation
+     * format a caller can mistake for a GIF-adjacent file, and letting it
+     * fall through to the generic "not a GIF" refusal would blame the wrong
+     * thing — the refusal says which container actually arrived.
+     */
+    private const APG_SIGNATURE = "\x89APG\x0D\x0A\x1A\x08";
+
+    /**
      * Resident-pixel budget for the whole decoded frame list (M6; cap
      * re-derived by SV-M42 from the post-M40 representation).
      *
@@ -242,6 +253,17 @@ final class GifDecoder implements Decoder
         $bytes = $this->bytes;
         if ($bytes === null) {
             throw new \RuntimeException('GIF hydrate called without a captured source — open() must precede it.');
+        }
+
+        // APG refuses before anything else reads these bytes: hydrate is the
+        // one gate every decode path crosses (open and same-source reopen),
+        // so the named refusal cannot be routed around. The generic
+        // upstream "not a GIF" would be true but useless here — APG is the
+        // one animated container whose magic deliberately mimics the GIF
+        // family's, so a caller holding one almost certainly means an
+        // animation and deserves to hear which format actually arrived.
+        if (str_starts_with($bytes, self::APG_SIGNATURE)) {
+            throw new \RuntimeException(Lang::t('gif.apg_refused'));
         }
 
         $this->cellsW = $cellsW;
