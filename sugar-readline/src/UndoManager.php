@@ -61,6 +61,13 @@ final class UndoManager
      */
     public function __construct(array $undoStack = [], array $redoStack = [])
     {
+        // Seeds obey the same bound as push(): trim to the newest MAX_STATES
+        // here so the deep past falls off at construction, not invisibly at
+        // the first push (finding 037 — the boundary parses, it does not
+        // validate later).
+        $undoStack = \array_slice($undoStack, 0, self::MAX_STATES);
+        $redoStack = \array_slice($redoStack, 0, self::MAX_STATES);
+
         $this->undoTop   = self::chain($undoStack);
         $this->undoCount = \count($undoStack);
         $this->undoLen   = $this->undoCount;

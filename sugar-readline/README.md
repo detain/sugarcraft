@@ -12,9 +12,10 @@
 
 sugar-readline — an interactive line-editing prompt library for terminal UIs on PHP 8.3+.
 
-Status: the full surface ships green with examples, and `Readline::interactive()` has since 2026-11 carried the
-raw-mode ritual a host needs — what remains before a 🟢 readiness badge is a real in-repo consumer; the
-docs/MATCHUPS.md row (🟡) records the open G5 adoption call.
+Status: the full surface is covered by the test suite and runnable examples, and
+`Readline::interactive()` has since 2026-11 carried the raw-mode ritual a host needs — what remains
+before a 🟢 readiness badge is a real in-repo consumer; the docs/MATCHUPS.md row (🟡) records the
+open G5 adoption call.
 
 ## Features
 
@@ -715,7 +716,8 @@ host that wants localized prompts supplies them pre-localized.
   `T::t('readline.confirm.yes', [], 'ja')`. Applications re-theme any string
   with `T::overrideNamespace('readline', $dir)`.
 - `'confirm.hint'` stays `[y/n]` in every locale: it names the literal keys
-  you press, not a word. Count chrome rides whole-sentence keys with named
+  you press, not a word. Chrome that carries counts (the filter bar, the page
+  footer) is translated as whole sentences with named
   `{placeholder}` tokens per the `LOCALES.md` plural policy —
   `selection.matches_one`/`matches_other` are chosen at the call site and a
   translation may reorder its tokens, never rename them.

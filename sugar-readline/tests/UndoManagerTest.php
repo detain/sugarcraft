@@ -148,6 +148,61 @@ final class UndoManagerTest extends TestCase
         $this->assertSame('s1', $current, 'the deepest surviving undo state');
     }
 
+    public function testSeedStackIsTrimmedToTheCapKeepingNewest(): void
+    {
+        // 513 seeded states, newest first: s0 is the newest, s512 the oldest.
+        // The ctor must trim at the boundary so the deep past falls off at
+        // construction, not invisibly at the first push (finding 037).
+        $seeds = [];
+        for ($i = 0; $i <= UndoManager::MAX_STATES; $i++) {
+            $seeds[] = 's' . $i;
+        }
+
+        $um = new UndoManager($seeds);
+
+        $undone = 0;
+        $current = 'live';
+        while (true) {
+            [$um, $current, $ok] = $um->undo($current);
+
+            if (!$ok) {
+                break;
+            }
+
+            $undone++;
+        }
+
+        // Post-trim count is the cap, not 513, and the deepest surviving
+        // seeded state is s511: s512 vanished at the boundary.
+        $this->assertSame(UndoManager::MAX_STATES, $undone);
+        $this->assertSame('s' . (UndoManager::MAX_STATES - 1), $current, 'the deepest surviving seeded state');
+    }
+
+    public function testRedoSeedStackIsTrimmedToTheCap(): void
+    {
+        $seeds = [];
+        for ($i = 0; $i <= UndoManager::MAX_STATES; $i++) {
+            $seeds[] = 'r' . $i;
+        }
+
+        $um = new UndoManager([], $seeds);
+
+        $redone = 0;
+        $current = 'live';
+        while (true) {
+            [$um, $current, $ok] = $um->redo($current);
+
+            if (!$ok) {
+                break;
+            }
+
+            $redone++;
+        }
+
+        $this->assertSame(UndoManager::MAX_STATES, $redone);
+        $this->assertSame('r' . (UndoManager::MAX_STATES - 1), $current, 'the deepest surviving seeded state');
+    }
+
     public function testImmutability(): void
     {
         $um1 = new UndoManager();

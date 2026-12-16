@@ -164,7 +164,7 @@ final class UndoManagerChainTest extends TestCase
         $this->assertTrue($manager->canUndo(), 'the redo walk pushed the states back onto undo');
     }
 
-    public function testRawSeededStacksWalkUncappedLikeTheOldArrays(): void
+    public function testSeededStacksAreTrimmedToTheCapKeepingNewest(): void
     {
         $undoSeed = [];
         $redoSeed = [];
@@ -185,8 +185,12 @@ final class UndoManagerChainTest extends TestCase
             $last = $restored;
             $walked++;
         }
-        $this->assertSame(600, $walked, 'a raw-seeded stack deeper than the cap walks fully');
-        $this->assertSame('u599', $last);
+        // Seeds obey the same bound as push() (finding 037): the ctor trims
+        // to the newest MAX_STATES, so the deep past falls off at the
+        // boundary instead of invisibly at the first push. This test used to
+        // pin the old uncapped-seed law the fix retires.
+        $this->assertSame(UndoManager::MAX_STATES, $walked, 'a raw-seeded stack deeper than the cap trims at the boundary');
+        $this->assertSame('u' . (UndoManager::MAX_STATES - 1), $last);
 
         $manager = new UndoManager($undoSeed, $redoSeed);
         $walked  = 0;
@@ -198,8 +202,8 @@ final class UndoManagerChainTest extends TestCase
             $last = $restored;
             $walked++;
         }
-        $this->assertSame(600, $walked);
-        $this->assertSame('r599', $last);
+        $this->assertSame(UndoManager::MAX_STATES, $walked);
+        $this->assertSame('r' . (UndoManager::MAX_STATES - 1), $last);
     }
 
     public function testHotOperationsNeverCopyTheStack(): void
