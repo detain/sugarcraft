@@ -224,11 +224,35 @@ final class CassowarySolverTest extends TestCase
         $this->assertSame([0, 0], array_map(static fn (Region $r): int => $r->width, $regions));
     }
 
-    public function testRejectsKeyedArray(): void
+    /**
+     * @return array<string, array{0: array<array-key, Constraint>}>
+     */
+    public static function nonListConstraintShapes(): array
     {
+        return [
+            'string-keyed' => [['a' => new Length(10)]],
+            'integer-keyed sparse' => [[0 => new Length(10), 2 => new Fill(1)]],
+        ];
+    }
+
+    /**
+     * @param array<array-key, Constraint> $constraints
+     */
+    #[DataProvider('nonListConstraintShapes')]
+    public function testNonListConstraintArraysAreRefusedByName(array $constraints): void
+    {
+        // sugar-constraints-033: the sparse arm mirrors the greedy control at
+        // SolverContractTest::testASparseConstraintArrayIsRefusedByName.
+        // array_is_list() catches both shapes; a guard retune that
+        // special-cased string keys would let the integer-keyed hole reach
+        // the positional encode() bookkeeping. Mutation-proved 2026-12-16:
+        // neutering the guard reddens both arms, the string-key retune reddens
+        // the sparse arm only.
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Constraints must be a list');
-        CassowarySolver::new()->solve(Region::fromSize(100, 24), Direction::Horizontal, ['a' => new Length(10)]);
+
+        /** @phpstan-ignore-next-line intentional non-list shapes for the guard */
+        CassowarySolver::new()->solve(Region::fromSize(100, 24), Direction::Horizontal, $constraints);
     }
 
     public function testRejectsUnsupportedConstraintType(): void
@@ -244,6 +268,41 @@ final class CassowarySolverTest extends TestCase
         $reflection = new \ReflectionClass(CassowarySolver::class);
         $this->assertTrue($reflection->hasConstant('PIVOT_CAP_FACTOR'));
         $this->assertGreaterThan(0, (int) $reflection->getConstant('PIVOT_CAP_FACTOR'));
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string}>
+     */
+    public static function runtimeGuardShapes(): array
+    {
+        return [
+            'negative right-hand side' => ['optimize', 'row encoding produced a negative right-hand side'],
+            'infeasible residual' => ['optimize', 'has no feasible tiling within the span'],
+            'pivot cap' => ['pivotToOptimum', 'failed to converge within'],
+            'integerisation invariant' => ['integerize', 'integerisation invariant failed'],
+        ];
+    }
+
+    /**
+     * sugar-constraints-034: these four RuntimeException doors are
+     * structurally unreachable through solve() — the deviation pairs keep
+     * every encoding feasible and the sum row bounds every structural — so
+     * no public input can drive them. Pin their shape in the established
+     * reflection style of testPivotCapGuardIsDefined instead of silence: each
+     * throw must stay inside the method whose docblock names it as the
+     * fail-fast door. Deleting one, or quietly turning it into a return,
+     * reddens this pin rather than passing unnoticed.
+     */
+    #[DataProvider('runtimeGuardShapes')]
+    public function testUnreachableRuntimeExceptionGuardsKeepTheirShape(string $method, string $refusal): void
+    {
+        $reflection = new \ReflectionMethod(CassowarySolver::class, $method);
+        $lines = file((string) $reflection->getFileName());
+        $this->assertIsArray($lines);
+        $body = implode('', array_slice($lines, $reflection->getStartLine() - 1, $reflection->getEndLine() - $reflection->getStartLine() + 1));
+
+        $this->assertStringContainsString('throw new \RuntimeException(', $body, "{$method}() must keep a RuntimeException door");
+        $this->assertStringContainsString($refusal, $body, "{$method}() must keep the '{$refusal}' refusal");
     }
 
     public function testOverconstrainedRowneverOverfills(): void
