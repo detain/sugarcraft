@@ -121,6 +121,24 @@ final class ToastActionLabelIngressTest extends TestCase
         }
     }
 
+    public function testColonSubparameterSgrDiesWholeInLabels(): void
+    {
+        // ITU T.416 colon sub-parameters (`38:2::1:2:3m`) are NOT canonical
+        // SGR: the kept arm's parameter class is `[0-9;]`-only by the
+        // asymmetry law, so the whole construct must die in the drop arm.
+        // Before `:` joined that class the sequence matched no arm, the bare
+        // ESC arm ate only the ESC byte, and "[38:2::1:2:3m" painted as
+        // visible garbage.
+        $label = Action::new("\x1b[38:2::1:2:3mCOLOR\x1b[0m", static function () {})->label;
+        $this->assertStringNotContainsString('38:2', $label, 'colon-SGR construct survived label ingress');
+        $this->assertSame('COLOR', self::sgrStrip($label));
+
+        $out = $this->render([Action::new("\x1b[38:2::1:2:3mCOLOR\x1b[0m", static function () {})]);
+        $this->assertStringNotContainsString('[38:2', $out, 'colon-SGR residue painted on the wire');
+        $this->assertSame(0, \substr_count($out, "\x1b[38:"), 'colon-SGR control bytes on the wire');
+        $this->assertStringContainsString('[COLOR]', self::sgrStrip($out));
+    }
+
     /**
      * n2: the psalm `non-empty-string` promise made executable — the wire
      * must never carry an empty "[]" button.

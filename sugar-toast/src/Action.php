@@ -21,8 +21,9 @@ namespace SugarCraft\Toast;
  * whole label channel flows through. Inline CSI-SGR styling survives (a
  * red "Delete" is a legitimate design ask, and the message channel already
  * honours it); every other control construct is stripped, so a label sourced
- * from hostile text can never emit raw TAB/LF bytes, OSC framing, or
- * non-styling escapes onto the wire. sugar-mouse
+ * from hostile text can never emit raw TAB/LF bytes, OSC framing,
+ * colon-subparameter SGR (`38:2::1:2:3m` — the kept arm is canonical-only),
+ * or non-styling escapes onto the wire. sugar-mouse
  * zone sentinels U+E000/U+E001 are ordinary printable PUA glyphs here and
  * pass through by the same documented law as the message channel
  * (README "Security & Trust Boundary").
@@ -60,7 +61,8 @@ final class Action
      * Kept: CSI SGR sequences — parameter bytes `[0-9;]` with optional
      * intermediates and final `m`, rewritten in canonical form. Dropped: OSC
      * strings (BEL- or ST-terminated), DCS/APC/PM/SOS strings, non-SGR CSI
-     * sequences (DEC-private `?…m` included), any remaining bare ESC byte,
+     * sequences (DEC-private `?…m` and colon-subparameter SGR like
+     * `38:2::1:2:3m` included), any remaining bare ESC byte,
      * all C0 controls (TAB and DEL included), and C1 controls. The PUA zone
      * sentinels U+E000/U+E001 are outside every drop set and survive
      * untouched, exactly as documented.
@@ -72,6 +74,9 @@ final class Action
      * ("non-SGR CSI can never be mistaken for a kept sequence") false. The
      * `?` lives only in the drop-arm class now; do not "tidy" the two
      * parameter classes into one shared pattern, the asymmetry IS the law.
+     * The same holds for `:`: colon sub-parameters (ITU T.416 style) die
+     * whole in the drop arm — the kept arm is canonical-only, so admitting
+     * them anywhere would leave their payload printing as visible garbage.
      *
      * @throws \InvalidArgumentException when nothing printable remains
      */
@@ -88,7 +93,7 @@ final class Action
             . '|\x1b\][\s\S]*'                                  // unterminated OSC: fail-closed swallow
             . '|\x1b[\x50\x58\x5e\x5f][\s\S]*?(?:\x07|\x1b\\\\)' // DCS/APC/PM/SOS terminated
             . '|\x1b[\x50\x58\x5e\x5f][\s\S]*'                  // …and fail-closed swallow
-            . '|\x1b\[[0-9;?]*[ -\/]*[@-~]'                     // non-SGR CSI (incl. DEC-private ?…m): dropped
+            . '|\x1b\[[0-9;?:]*[ -\/]*[@-~]'                    // non-SGR CSI (incl. DEC-private ?…m and colon-subparameter 38:2:…m): dropped whole
             . '|\x1b'                                           // bare ESC: dropped
             . '|[\x{00}-\x{1F}\x{7F}-\x{9F}]/u',                // C0 (TAB/LF/CR all), DEL, C1
             static fn (array $m): string => isset($m['sgr'])
@@ -105,7 +110,7 @@ final class Action
             // by the grid width law either way; the cell grid's own stance
             // is reproducing malformed bytes, never executing them.
             $out = \preg_replace_callback(
-                '/\x1b\[(?<sgr>[0-9;]*)(?<si>[ -\/]*)m|\x1b\][\s\S]*?(?:\x07|\x1b\\\\)|\x1b\][\s\S]*|\x1b[\x50\x58\x5e\x5f][\s\S]*?(?:\x07|\x1b\\\\)|\x1b[\x50\x58\x5e\x5f][\s\S]*|\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b|[\x00-\x1F\x7F]/',
+                '/\x1b\[(?<sgr>[0-9;]*)(?<si>[ -\/]*)m|\x1b\][\s\S]*?(?:\x07|\x1b\\\\)|\x1b\][\s\S]*|\x1b[\x50\x58\x5e\x5f][\s\S]*?(?:\x07|\x1b\\\\)|\x1b[\x50\x58\x5e\x5f][\s\S]*|\x1b\[[0-9;?:]*[ -\/]*[@-~]|\x1b|[\x00-\x1F\x7F]/',
                 static fn (array $m): string => isset($m['sgr'])
                     ? "\x1b[{$m['sgr']}{$m['si']}m"
                     : '',
