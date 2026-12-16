@@ -376,9 +376,21 @@ final class SqliteBackend implements HeartbeatReader
         }
         return $rows;
     }
-    /** CT-S46: one indexed existence probe, never a row walk. */
+    /**
+     * CT-S46: one indexed existence probe, never a row walk.
+     *
+     * The answer is bound to the probe's exact truth value. querySingle
+     * returns int 1 on a row, NULL on zero rows, and false when prepare or
+     * exec fails (all three shapes measured). The old `!== null` binding
+     * read the failure shape as "has heartbeat" — false !== null — so a
+     * backend whose table was dropped out from under its open handle
+     * claimed data it could not read, and the two HeartbeatReader
+     * implementations disagreed observably at the dashboard's
+     * getting-started gate. `=== 1` answers yes only to a row.
+     */
     public function hasAnyHeartbeat(): bool
     {
-        return @$this->db->querySingle('SELECT 1 FROM heartbeats LIMIT 1') !== null;
+        $probe = @$this->db->querySingle('SELECT 1 FROM heartbeats LIMIT 1');
+        return $probe === 1;
     }
 }

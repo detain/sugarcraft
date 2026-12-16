@@ -681,6 +681,33 @@ final class DashboardTest extends TestCase
         }
     }
 
+    // CT-S46 (STEP-01 arm): the getting-started pane must reach a
+    // sqlite-backed source too — the storeEmpty leg of recompute() reads the
+    // reader's own probe, so the two HeartbeatReader implementations must
+    // agree observably at this consumer.
+    public function testTheSqliteSourceDrivesTheGettingStartedPane(): void
+    {
+        if (!extension_loaded('sqlite3')) {
+            $this->markTestSkipped('sqlite3 extension not loaded');
+        }
+        $backend = new SqliteBackend($this->tmp . '/getting-started.db');
+
+        $empty = Dashboard::start($backend);
+        $this->assertTrue($empty->storeEmpty, 'an empty sqlite store is first-run state');
+        $stripped = preg_replace('/\x1b\[[0-9;]*m/', '', $empty->view());
+        $this->assertStringContainsString('Nothing recorded yet', $stripped, 'a source answering false paints the getting-started rows');
+
+        $backend->insert(new Heartbeat(
+            time: (new \DateTimeImmutable('today'))->setTime(9, 0)->getTimestamp(),
+            project: 'from-sqlite', language: 'php', file: 'a.php', duration: 600,
+        ));
+        $filled = $empty->reload();
+        $this->assertFalse($filled->storeEmpty, 'the first sqlite beat retires the getting-started block');
+        $stripped = preg_replace('/\x1b\[[0-9;]*m/', '', $filled->view());
+        $this->assertStringNotContainsString('Nothing recorded yet', $stripped, 'a source answering true keeps the ordinary panes');
+        $this->assertStringContainsString('from-sqlite', $stripped);
+    }
+
     // CT-S60: letter commands answer unmodified keys only (fleet idiom),
     // and h/l/g replace arrow-key-only navigation for compact keyboards.
 

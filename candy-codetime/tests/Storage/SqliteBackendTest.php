@@ -526,6 +526,29 @@ final class SqliteBackendTest extends TestCase
         $this->assertTrue($this->backend->hasAnyHeartbeat());
     }
 
+    public function testAProbeThatFailsToPrepareAnswersNoHeartbeat(): void
+    {
+        // CT-S46 polarity pin: querySingle answers int 1 on a row, NULL on a
+        // zero-row result AND false when prepare fails — measured, not
+        // assumed. The old `!== null` binding read the third shape as
+        // "has heartbeat" (false !== null is true), so a backend whose table
+        // was dropped out from under its open handle claimed data it could
+        // not read. The `=== 1` form is what forces every non-row answer to
+        // say no; reverting reddens this arm (the saboteur pattern follows
+        // the precedent of DashboardTest's swapped-out database).
+        $this->backend->insert(new Heartbeat(time: 1718900000, project: 'p', language: 'php', file: 'a.php', duration: 60));
+        $this->assertTrue($this->backend->hasAnyHeartbeat(), 'a stored beat answers yes');
+
+        $saboteur = new \SQLite3($this->dbPath);
+        $saboteur->exec('DROP TABLE heartbeats');
+        $saboteur->close();
+
+        $this->assertFalse(
+            $this->backend->hasAnyHeartbeat(),
+            'a probe that failed to prepare must answer "no heartbeat", not the `false !== null` yes',
+        );
+    }
+
     public function testTheBusyTimeoutAndPrivacyThrowArmsArePinnedInSource(): void
     {
         // Finding 075, SqliteBackend side: the busy-timeout refusal and the
