@@ -19,10 +19,14 @@ use CandyCode\Bundles\Discord\Lang;
  * pressed); the bridge filters that id against the configured approver
  * roster (docs/SPEC.md §9.6's binding law) before answering at all.
  *
- * TTL (docs/SPEC.md §7.5): the ask lives 30 min server-side (`permission.pending` after
- * a restart re-presents the open ones); a stale button answers nothing —
- * the reply lands as `already_resolved` or a not-found — and the edit
- * retires it with a "question expired" line.
+ * TTL (docs/SPEC.md §7.9 + §11.6's co-TTL pair): there is no fixed "30 min server-side"
+ * life — the core refuses an open ask at `AskExpiry::ASK_EXPIRY_SECONDS` (1800 s)
+ * from `askedAt`, and the card's advertised window follows that ceiling:
+ * `approvalTtlSeconds()` is min(ttlMinutes×60, ceiling), so a configured window
+ * ABOVE the ceiling is loudly refused (it would lie) and a shorter one self-clamps
+ * to early expiry. A stale button answers nothing — the reply lands as
+ * `already_resolved` or a not-found — and the edit retires it with a
+ * "question expired" line.
  */
 final class Buttons
 {
