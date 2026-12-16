@@ -1367,7 +1367,7 @@ function cmdRepoCreate(array $args): int
     // No clone URL is printed: whether anything listens depends on a
     // running server, and a "Clone URL: ssh://…" line invites users to
     // believe the repo is reachable before one is (i18n law — raw string,
-    // all 16 locales stay untouched and the cli.repo_clone_url key goes
+    // all 17 locales stay untouched and the cli.repo_clone_url key goes
     // unused). The hint names the command that actually serves it. The
     // visibility clause is state-aware: an operator who passed --public
     // has already satisfied "private until --public", so telling them to
