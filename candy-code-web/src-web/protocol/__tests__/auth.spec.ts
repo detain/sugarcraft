@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import {
   AuthError,
   LOGIN_SECRET_HEADER,
@@ -11,6 +12,38 @@ import {
 } from '../auth'
 import { loadPromptHistory } from '../../stores/promptHistory'
 import { onKeyErased, readJson, storageKey, writeJson } from '../../stores/storage'
+
+/**
+ * candy-code-web-STEP-33: the logout chain now rides the push store's
+ * `disable()`, whose server leg dials `connection.request`. Mocked exactly
+ * as push.spec.ts mocks it (same recorder shape) so the chain under test
+ * reaches a controllable RPC instead of a live client; every other export of
+ * the module stays real for the rest of this file's imports.
+ */
+const pushRecorder = vi.hoisted(() => {
+  return {
+    rpc: [] as Array<{ method: string; params: Record<string, unknown> }>,
+    throwOnUnsubscribe: false,
+  }
+})
+
+vi.mock('../../stores/connection', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('../../stores/connection')
+  const connection = {
+    scopes: [] as string[],
+    connected: false,
+    onHello: () => (): void => {},
+    hello: null,
+    request: async (method: string, params: Record<string, unknown>) => {
+      pushRecorder.rpc.push({ method, params })
+      if (method === 'push.unsubscribe' && pushRecorder.throwOnUnsubscribe) {
+        throw new Error('auth.spec armed RPC failure: ' + method)
+      }
+      return { unsubscribed: true }
+    },
+  }
+  return { ...actual, useConnectionStore: () => connection }
+})
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -335,5 +368,89 @@ describe('cache scope (CW-DBA-9 / OD-28 namespacing)', () => {
     await logout(fetchImpl)
     expect(localStorage.getItem(POINTER)).toBeNull()
     expect(localStorage.getItem(`candy-code-web:${pointer}/drafts`)).toBeNull()
+  })
+})
+
+/**
+ * candy-code-web-STEP-33: the logout chain unwinds the push channel through
+ * the push store's `disable()` — browser `pushManager` unsubscribe first,
+ * then the `push.unsubscribe` server-row delete — both legs fail-soft. The
+ * shape below is push.spec.ts's fake runtime narrowed to the disable path
+ * (a live subscription on one registration).
+ */
+describe('logout unsubscribes the push channel (candy-code-web-STEP-33)', () => {
+  const ENDPOINT = 'https://push.example/s/abcdef'
+
+  function installPushRuntime(opts: { unsubscribeRejects?: boolean } = {}): { marks: string[] } {
+    const marks: string[] = []
+    const subscription = {
+      endpoint: ENDPOINT,
+      unsubscribe: async () => {
+        marks.push('browser-unsubscribe')
+        if (opts.unsubscribeRejects) throw new Error('auth.spec armed browser teardown failure')
+        return true
+      },
+    }
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistration: async () => ({ pushManager: { getSubscription: async () => subscription } }),
+        getRegistrations: async () => [],
+      },
+    })
+    return { marks }
+  }
+
+  it('sign-out unsubscribes the browser subscription and deletes the server row', async () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    pushRecorder.rpc = []
+    const { marks } = installPushRuntime()
+    try {
+      const { fetchImpl } = responder(() => json(200, { ok: true }))
+      await logout(fetchImpl)
+      // Browser leg attempted first, and the RPC leg dialed with the endpoint.
+      expect(marks).toEqual(['browser-unsubscribe'])
+      const dial = pushRecorder.rpc.find((entry) => entry.method === 'push.unsubscribe')
+      expect(dial?.params).toEqual({ endpoint: ENDPOINT })
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
+  })
+
+  it('a rejecting push.unsubscribe RPC never strands sign-out', async () => {
+    localStorage.clear()
+    setActivePinia(createPinia())
+    pushRecorder.rpc = []
+    pushRecorder.throwOnUnsubscribe = true
+    const { marks } = installPushRuntime()
+    try {
+      const { fetchImpl } = responder(() => json(200, { ok: true }))
+      await logout(fetchImpl) // resolves — both legs attempted, nothing escapes
+      expect(marks).toEqual(['browser-unsubscribe'])
+      expect(pushRecorder.rpc.some((entry) => entry.method === 'push.unsubscribe')).toBe(true)
+      expect(storedLoginSecret()).toBeNull()
+    } finally {
+      pushRecorder.throwOnUnsubscribe = false
+      Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
+  })
+
+  it('a rejecting browser unsubscribe still dials nothing further and cannot throw', async () => {
+    // disable()'s own catch swallows the teardown failure; the logout chain
+    // resolves regardless — the sign-out sweep must not be gated on push.
+    localStorage.clear()
+    setActivePinia(createPinia())
+    pushRecorder.rpc = []
+    const { marks } = installPushRuntime({ unsubscribeRejects: true })
+    try {
+      const { fetchImpl } = responder(() => json(200, { ok: true }))
+      await logout(fetchImpl)
+      expect(marks).toEqual(['browser-unsubscribe'])
+      expect(pushRecorder.rpc).toEqual([])
+      expect(storedLoginSecret()).toBeNull()
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker')
+    }
   })
 })

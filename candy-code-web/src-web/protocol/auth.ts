@@ -171,7 +171,17 @@ export async function canvasLink(sessionId: string, artifactId: string, fetchImp
  * localStorage: cards the service worker already queued to the OS inbox
  * carry session bodies in their notification text, and they survive the tab
  * (`stores/push.ts`). It is fail-soft by contract — a refusing push surface
- * never blocks the rest of sign-out. The module is imported lazily on
+ * never blocks the rest of sign-out. candy-code-web-STEP-33 adds the second
+ * push leg to the same chain: the store's `disable()`, which rides the
+ * existing two-leg unwind (browser `pushManager.getSubscription()` →
+ * `unsubscribe()`, then the server-side `push.unsubscribe` row delete) —
+ * reused from the settings-toggle path, not re-implemented, so logout and
+ * the toggle can never drift apart. It is fail-soft the same way, and it
+ * deliberately does NOT touch the persisted consent flag: push consent is a
+ * preference the logout contract keeps, and the next login's `reconcile()`
+ * re-validates or rolls it back. A store that cannot even be created (no
+ * active pinia) throws into the catch and is swallowed for the same reason.
+ * The module is imported lazily on
  * purpose: a static auth → push edge would close an import cycle (push's
  * connection store calls back into this file's logout) and would re-order
  * the SettingsView graph that the push suite pins its connection
@@ -184,8 +194,15 @@ export async function logout(fetchImpl: Fetch = fetch): Promise<void> {
     clearLoginSecret()
     clearPromptHistory()
     dropCacheScope()
-    const { closeNotificationInbox } = await import('../stores/push')
+    const { closeNotificationInbox, usePushStore } = await import('../stores/push')
     await closeNotificationInbox()
+    try {
+      await usePushStore().disable()
+    } catch {
+      // Fail-soft: a refusing push surface (or no active pinia to build the
+      // store against) never strands sign-out — the server row self-heals at
+      // the core's next 404/410 drop, exactly as on the toggle-off path.
+    }
   }
 }
 

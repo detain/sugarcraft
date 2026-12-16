@@ -2,9 +2,11 @@
 // only caller of the consent handshake (`dormantRoster`'s `push.*` rows drop
 // with it): permission → service-worker registration →
 // `pushManager.subscribe(vapidKey)` → `push.subscribe`, and OFF unwinds both
-// sides (browser, then server). The module's other exit,
-// `closeNotificationInbox()`, is called from the logout chain in
-// `protocol/auth.ts` — no consent, no handshake, only the OS-inbox sweep.
+// sides (browser, then server). The module's other exits ride the logout
+// chain in `protocol/auth.ts` (candy-code-web-STEP-33):
+// `closeNotificationInbox()` — no consent, no handshake, only the OS-inbox
+// sweep — and the store's `disable()`, which unwinds a live push channel
+// through the same two legs the toggle-off path already rides.
 //
 // The laws this file keeps:
 //   * CONSENT GATES EVERYTHING. No push call — not even the read-only
@@ -296,5 +298,5 @@ export const usePushStore = defineStore('push', () => {
     if (on && consent.value && !active.value) void reconcile()
   })
 
-  return { consent, problem, active, visible, serverOffersPush, setConsent, reconcile }
+  return { consent, problem, active, visible, serverOffersPush, setConsent, reconcile, disable }
 })
