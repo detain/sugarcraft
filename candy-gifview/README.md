@@ -248,7 +248,7 @@ The key table is fixed in the player model; keys are not rebindable.
   `T::setLocale(T::detect())` before its first message; `T::detect()`
   consults `LC_ALL`, then `LC_MESSAGES`, then `LANG`. Where those variables
   never exist (native Windows cmd), pick the locale explicitly with
-  `--lang=CODE` (any position, last one wins) or export `LANG=de.UTF-8`
+  `--lang=CODE` (any position before the `--` hatch; last one wins) or export `LANG=de.UTF-8`
   (`set LANG=de.UTF-8`). The in-app playback chrome (the status line) is
   currently English-only.
 - **Reduced motion is not auto-detected**: unlike `sugar-spring` and
