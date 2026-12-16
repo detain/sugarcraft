@@ -33,7 +33,7 @@ final class JsonSerializationSurfaceTest extends TestCase
     {
         return [
             'buffer' => [Buffer::new(2, 1)->withCellAt(0, 0, Cell::new('x', Style::bold(), new Hyperlink('https://example.com', 'a')))],
-            'cell' => [Cell::new('x', new Style(0x010203, null, Style::ATTR_ITALIC, null, null, 0x0A141E), new Hyperlink('https://example.com'), 2)],
+            'cell' => [Cell::new('中', new Style(0x010203, null, Style::ATTR_ITALIC, null, null, 0x0A141E), new Hyperlink('https://example.com'), 2)],
             'position' => [new Position(-1, 4)],
             'region' => [new Region(new Position(1, 2), 3, 4)],
             'style' => [new Style(0xFF00FF, 0x0A141E, Style::ATTR_BOLD, 5, null, 0x102030)],

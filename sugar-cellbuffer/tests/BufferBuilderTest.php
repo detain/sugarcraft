@@ -47,7 +47,7 @@ final class BufferBuilderTest extends TestCase
 
             $region = Region::new(Position::new(mt_rand(0, $w - 1), mt_rand(0, $h - 1)), mt_rand(1, $w), mt_rand(1, $h));
             $sweep = match (mt_rand(0, 2)) {
-                0 => Cell::new('▓', null, null, 2),
+                0 => Cell::new('中', null, null, 2),
                 1 => Cell::new('-', null, null, 1),
                 default => Cell::blank(),
             };

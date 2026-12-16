@@ -809,16 +809,20 @@ final class BufferTest extends TestCase
 
     public function testMixedWidthSameRuneRunNeverEmitsRepeatRun(): void
     {
-        // [A(w1), A(w2 lead), cont, blank] vs all-blank: the run collector
-        // hops continuation columns, so both 'A' leads join one run. The
-        // old equality check ignored width, the w1 lead won the REP branch,
-        // and applyDiff() replayed every position at width 1 — the
-        // documented round-trip invariant died silently (live probe:
+        // [A(w1), 中(w2 lead), cont, blank] vs all-blank: the run collector
+        // hops continuation columns, so both leads join one run whenever the
+        // old equality check ignores width. The total rune-vs-width contract
+        // (sugar-cellbuffer-003) makes the original same-rune mixed-width
+        // shape unconstructable — width now rides the rune — so the probe
+        // uses the legal mixed pair: a w1 'A' and a w2 '中' lead. Without
+        // width-aware equality the w1 lead still wins the REP branch and
+        // applyDiff() replays every position at width 1 — the documented
+        // round-trip invariant still dies silently (live probe pre-fix:
         // widths [1,2,0,1] restored as [1,1,1,1]).
         $prev = Buffer::new(4, 1);
         $curr = Buffer::fromGrid(4, 1, [
             Cell::new('A'),
-            Cell::new('A', null, null, 2),
+            Cell::new('中', null, null, 2),
             Cell::continuation(),
             Cell::new(),
         ]);
@@ -845,9 +849,10 @@ final class BufferTest extends TestCase
         // The [w2, w1] order survived the old code only because the w2
         // lead defused the REP branch — positional luck, not law. Pin the
         // round-trip explicitly now that width is part of the equality.
+        // (Under the total contract the w2 lead rides '中', not 'A'.)
         $prev = Buffer::new(4, 1);
         $curr = Buffer::fromGrid(4, 1, [
-            Cell::new('A', null, null, 2),
+            Cell::new('中', null, null, 2),
             Cell::continuation(),
             Cell::new('A'),
             Cell::new(),
@@ -866,13 +871,15 @@ final class BufferTest extends TestCase
     public function testUniformWidthRepeatStillRoundTrips(): void
     {
         // Guard the guard: same-rune same-width runs keep their behaviour.
+        // (The leads ride '中' — the only legal width-2 pairing for a
+        // uniform repeat under the total rune-vs-width contract.)
         $prev = Buffer::new(8, 1);
         $curr = Buffer::fromGrid(8, 1, [
-            Cell::new('A', null, null, 2),
+            Cell::new('中', null, null, 2),
             Cell::continuation(),
-            Cell::new('A', null, null, 2),
+            Cell::new('中', null, null, 2),
             Cell::continuation(),
-            Cell::new('A', null, null, 2),
+            Cell::new('中', null, null, 2),
             Cell::continuation(),
             Cell::new(),
             Cell::new(),

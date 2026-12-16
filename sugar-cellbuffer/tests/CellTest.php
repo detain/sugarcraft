@@ -49,7 +49,7 @@ final class CellTest extends TestCase
 
     public function testNewWithExplicitWidth(): void
     {
-        $cell = Cell::new('x', null, null, 2);
+        $cell = Cell::new('中', null, null, 2);
 
         $this->assertSame(2, $cell->width());
     }
@@ -105,14 +105,14 @@ final class CellTest extends TestCase
         $this->assertFalse($cell1->equals($cell5));
 
         // Width differs — the key divergence from DiffOptimiser::cellsEqual
-        $cell6 = Cell::new('x', $style, $link, 2);
+        $cell6 = Cell::new('中', $style, $link, 2);
         $this->assertFalse($cell1->equals($cell6));
     }
 
     /**
      * Pins the documented control-byte contract (see Cell class docblock):
-     * Cell deliberately does NOT validate its rune — control bytes are
-     * stored and returned VERBATIM, so callers rendering untrusted text
+     * Cell deliberately does NOT validate its rune's BYTES — control bytes
+     * are stored and returned VERBATIM, so callers rendering untrusted text
      * must sanitize before building cells. A hard reject in Cell::new()/
      * the constructor was evaluated but deferred because foundation
      * consumers (sugar-treelist, candy-code, sugar-table) splat pre-rendered
@@ -120,17 +120,38 @@ final class CellTest extends TestCase
      * pass-through is ever swapped for a hard reject, this test fails —
      * forcing that decision (and its dependents' sanitization) to be
      * revisited deliberately.
+     *
+     * The pass-through is now paired with the TOTAL rune-vs-width contract
+     * (sugar-cellbuffer-003): control bytes ride a measuring base unchanged
+     * (ESC sequences strip to zero columns before measuring), but a rune
+     * that measures zero columns can no longer satisfy any legal width —
+     * the lone-control shapes are named refusals, not stored cells.
      */
     public function testRuneStoresControlBytesVerbatim(): void
     {
-        foreach (["\x00", "\x07", "\x1b", "\x1f", "\x7f"] as $ctrl) {
+        // Control bytes riding a measuring base pass through verbatim.
+        foreach (["\x1b[0mA", "\x00A", "\x07A", "\x1fA", "\x7fA"] as $ctrl) {
             $cell = Cell::new($ctrl);
             $this->assertSame($ctrl, $cell->rune());
         }
 
         // Same pass-through via the raw constructor (the applyDiff sink path).
-        $viaCtor = new Cell("\x1b[0m", null, null, 1);
-        $this->assertSame("\x1b[0m", $viaCtor->rune());
+        $viaCtor = new Cell("\x1b[0mA", null, null, 1);
+        $this->assertSame("\x1b[0mA", $viaCtor->rune());
+
+        // A lone control byte measures zero columns: it is now the width-1
+        // zero-measure refusal, not a stored cell.
+        foreach (["\x00", "\x07", "\x1b", "\x1f", "\x7f"] as $ctrl) {
+            try {
+                Cell::new($ctrl);
+                $this->fail('lone control byte ' . bin2hex($ctrl) . ' must be refused');
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString(
+                    'must carry a rune: the empty string is legal only in width-0 continuations',
+                    $e->getMessage()
+                );
+            }
+        }
     }
 
     public function testSerializeDefault(): void
@@ -228,12 +249,28 @@ final class CellTest extends TestCase
         new Cell(str_repeat('─', 5), null, null, 3);
     }
 
-    public function testWidthsBelowThreeAreNotReMeasured(): void
+    public function testWidthsBelowThreeAreMeasuredToo(): void
     {
-        // The law binds spans only: 0/1/2 keep their historic leniency so
-        // combining clusters and hand-declared wide cells never regress.
-        $this->assertSame(2, (new Cell('x', null, null, 2))->width());
-        $this->assertSame(1, (new Cell('ab', null, null, 1))->width());
+        // The contract is TOTAL (sugar-cellbuffer-003): the 1/2 bands lost
+        // their historic leniency, so a narrow rune behind a wide
+        // declaration and an overlong rune behind a narrow one are both
+        // named refusals now. The width-0 continuation still measures 0.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cell of width 2 cannot hold a rune only 1 display columns wide');
+
+        new Cell('x', null, null, 2);
+    }
+
+    public function testAnOverlongRuneBehindWidthOneIsRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cell of width 1 cannot hold a rune 2 display columns wide');
+
+        new Cell('ab', null, null, 1);
+    }
+
+    public function testTheZeroWidthContinuationStaysLegal(): void
+    {
         $this->assertSame(0, Cell::continuation()->width());
     }
 
@@ -296,9 +333,9 @@ final class CellTest extends TestCase
     {
         $style = Style::new(0xff0000);
         $link = Hyperlink::new('https://test.com');
-        $cell = new Cell('R', $style, $link, 2);
+        $cell = new Cell('中', $style, $link, 2);
 
-        $this->assertSame('R', $cell->rune());
+        $this->assertSame('中', $cell->rune());
         $this->assertSame($style, $cell->style());
         $this->assertSame($link, $cell->link());
         $this->assertSame(2, $cell->width());
@@ -337,8 +374,11 @@ final class CellTest extends TestCase
 
     public function testEqualsDifferentWidth(): void
     {
+        // Under the total rune-vs-width contract a width difference
+        // necessarily rides a different rune: width 1 pairs 'X', width 2
+        // pairs the measuring '中'.
         $a = Cell::new('X', null, null, 1);
-        $b = Cell::new('X', null, null, 2);
+        $b = Cell::new('中', null, null, 2);
 
         $this->assertFalse($a->equals($b));
     }
@@ -425,27 +465,38 @@ final class CellTest extends TestCase
             'withLink(null) must clear only the link',
         );
         self::assertTrue(
-            $base->withRune('X')->equals(new Cell('X', $style, $link, 2)),
+            $base->withRune('日')->equals(new Cell('日', $style, $link, 2)),
             'withRune must keep style, link and width',
         );
-        self::assertTrue(
-            $base->withWidth(1)->equals(new Cell('中', $style, $link, 1)),
-            'withWidth must keep rune, style and link',
-        );
 
-        // Derived width-2 leads keep riding the pair law unchanged, and a
+        // Derived width-2 leads keep riding the contract unchanged, and a
         // derivation never mutates its source (readonly clone law).
         $derived = $base->withStyle($other);
         self::assertSame(2, $derived->width());
         self::assertSame(0x102030, $base->style()->fg());
+
+        // Under the total contract a derivation that desyncs rune and width
+        // is refused: '中' measures 2, so width 1 cannot ride it.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Cell of width 1 cannot hold a rune 2 display columns wide');
+        $base->withWidth(1);
     }
 
-    public function testWithWidthRefiresTheSpanLaw(): void
+    public function testWithWidthRefiresTheContract(): void
     {
         $span = Cell::new('一二', null, null, 4);
 
-        // Shrinking a span within the pair-law band (<=2) is legal:
-        self::assertSame(2, $span->withWidth(2)->width());
+        // The 1/2 band is measured too now: '一二' spans 4 columns, so
+        // shrinking the declaration to 2 desyncs and is refused.
+        try {
+            $span->withWidth(2);
+            $this->fail('withWidth must re-fire the rune-vs-width contract');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString(
+                'Cell of width 2 cannot hold a rune 4 display columns wide',
+                $e->getMessage()
+            );
+        }
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('requires a rune exactly 5 display columns');
@@ -464,7 +515,7 @@ final class CellTest extends TestCase
 
         // Non-default shapes are never coalesced into the shared blanks:
         self::assertNotSame(Cell::new(), Cell::new('a'));
-        self::assertNotSame(Cell::blank(), Cell::new(' ', null, null, 2));
+        self::assertNotSame(Cell::blank(), Cell::new('中', null, null, 2));
         self::assertNotSame(Cell::blank(), Cell::new(' ', new Style(), null, 1));
 
         // Serialized round-trips come back value-equal but as their own

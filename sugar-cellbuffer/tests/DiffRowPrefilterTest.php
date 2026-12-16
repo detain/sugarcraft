@@ -52,7 +52,7 @@ final class DiffRowPrefilterTest extends TestCase
                 // fill sweeps (clip row range pruned)
                 1 => $prev->fill(
                     Region::new(Position::new(0, mt_rand(0, 8)), 7, 3),
-                    $runes[mt_rand(0, count($runes) - 1)] === '' ? Cell::blank() : Cell::new('▓', $styles[1], null, 2),
+                    $runes[mt_rand(0, count($runes) - 1)] === '' ? Cell::blank() : Cell::new('中', $styles[1], null, 2),
                 ),
                 // blits (wipe-all memo path)
                 2 => $prev->withRegion(
@@ -102,7 +102,11 @@ final class DiffRowPrefilterTest extends TestCase
         $mutants = [
             'rune' => static fn (): Cell => Cell::new('z'),
             'rune-multibyte' => static fn (): Cell => Cell::new('é'),
-            'width' => static fn (): Cell => Cell::new('x', null, null, 2),
+            // Under the total rune-vs-width contract a width mutant
+            // necessarily co-moves the rune ('中' measures 2): the width
+            // leg of rowKey() is still exercised — the digest changes —
+            // but it can no longer be isolated from the rune byte.
+            'width' => static fn (): Cell => Cell::new('中', null, null, 2),
             'style-attrs' => static fn (): Cell => Cell::new('x', new Style(attrs: Style::ATTR_BOLD)),
             'style-fg' => static fn (): Cell => Cell::new('x', new Style(fg: 0x112233)),
             'style-bg' => static fn (): Cell => Cell::new('x', new Style(bg: 0x445566)),
@@ -142,11 +146,11 @@ final class DiffRowPrefilterTest extends TestCase
             ],
             [
                 Cell::new('A'),
-                Cell::new("A\x1fB"),
+                Cell::new("A\x1f"),
             ],
             [
                 Cell::new('A'),
-                Cell::new("A\x1eB"),
+                Cell::new("A\x1e"),
             ],
         ];
 
@@ -244,14 +248,17 @@ final class DiffRowPrefilterTest extends TestCase
     {
         $b = Buffer::new($w, $h);
         for ($i = 0; $i < intdiv($w * $h, 3); $i++) {
+            // The total rune-vs-width contract (sugar-cellbuffer-003)
+            // forbids an independent width draw: width must ride the rune.
+            $rune = $runes[mt_rand(0, count($runes) - 1)];
             $b = $b->withCellAt(
                 mt_rand(0, $w - 1),
                 mt_rand(0, $h - 1),
                 Cell::new(
-                    $runes[mt_rand(0, count($runes) - 1)],
+                    $rune,
                     $styles[mt_rand(0, count($styles) - 1)],
                     $links[mt_rand(0, count($links) - 1)],
-                    mt_rand(0, 1) === 1 ? 2 : 1,
+                    in_array($rune, ['中', '🎉'], true) ? 2 : 1,
                 ),
             );
         }
@@ -268,14 +275,16 @@ final class DiffRowPrefilterTest extends TestCase
     {
         $out = $b;
         for ($i = 0; $i < 5; $i++) {
+            // Width rides the rune — see randomFrame (sugar-cellbuffer-003).
+            $rune = $runes[mt_rand(0, count($runes) - 1)];
             $out = $out->withCellAt(
                 mt_rand(0, $b->width() - 1),
                 mt_rand(0, $b->height() - 1),
                 Cell::new(
-                    $runes[mt_rand(0, count($runes) - 1)],
+                    $rune,
                     $styles[mt_rand(0, count($styles) - 1)],
                     $links[mt_rand(0, count($links) - 1)],
-                    mt_rand(0, 1) === 1 ? 2 : 1,
+                    in_array($rune, ['中', '🎉'], true) ? 2 : 1,
                 ),
             );
         }

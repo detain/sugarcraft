@@ -13,6 +13,13 @@ use SugarCraft\Core\Util\Width;
  * inline {@see Style}, an optional OSC 8 {@see Hyperlink}, and a
  * display-cell width (1 for normal, 2 for wide chars like CJK/emoji).
  *
+ * RUNE-VS-WIDTH CONTRACT (total, sugar-cellbuffer-003): the declared
+ * width must equal what the rune measures — width 0 is the empty-rune
+ * continuation, and every width >= 1 cell carries a rune whose
+ * Width::of() equals the declared width. The width > 2 run-length band
+ * has measured this way since STEP-01 (the SPAN LAW); 0/1/2 now
+ * measure under the same law instead of riding historic leniency.
+ *
  * When width is 2 or more the following width-1 columns in the buffer
  * MUST each be an empty "continuation" cell (rune '', width 0).
  * Buffer's mutating API ({@see Buffer::withCellAt()}, fill(),
@@ -34,6 +41,10 @@ use SugarCraft\Core\Util\Width;
  * compositors) legitimately splat
  * pre-rendered strings char-by-char into runes and rely on the
  * pass-through behaviour, so validation has to live at those call sites.
+ * The rune-vs-width contract binds the PAIRING, not the bytes: control
+ * bytes riding a measuring base (e.g. "\x1b[0mA" at width 1) still pass
+ * through verbatim, while a rune that measures zero columns (a lone C0
+ * or DEL byte) can no longer satisfy any legal width.
  *
  * Cell is a readonly value object: rebuild via new rather than with*().
  *
@@ -51,16 +62,22 @@ final class Cell implements \JsonSerializable
      * @param Style|null $style  Per-cell style or null for defaults
      * @param Hyperlink|null $link OSC 8 hyperlink or null
      * @param int         $width  Columns the rune occupies (0 continuation,
-     *                            1 normal, 2 wide). Widths above 2 are run-length
-     *                            spans and carry the SPAN LAW: the rune must be
-     *                            exactly $width display columns wide (sugar-table
+     *                            1 normal, 2 wide). The contract is TOTAL:
+     *                            width 0 requires the empty rune, width >= 1
+     *                            requires Width::of(rune) === $width. Widths
+     *                            above 2 are run-length spans and keep the
+     *                            measure-exact SPAN LAW wording (sugar-table
      *                            border fills store the full-width run as the
      *                            lead's rune). A short rune behind a large
      *                            declared width under-paints every frame it
      *                            touches — such pairings are refused.
      *
-     * @throws \InvalidArgumentException when $width is negative, or when a
-     *         width > 2 span declares more columns than its rune occupies.
+     * @throws \InvalidArgumentException when $width is negative, when a
+     *         width-0 continuation carries a rune, when a width >= 1 cell
+     *         carries the empty rune, or when the rune measures a different
+     *         number of display columns than the declared width — every leg
+     *         names itself, and the width > 2 span leg keeps the SPAN LAW
+     *         wording.
      */
     public function __construct(
         /**
@@ -77,19 +94,74 @@ final class Cell implements \JsonSerializable
         public readonly int $width,
     ) {
         // Negative widths desync every column computation (toAnsi, diff,
-        // encoder cursor). Widths above 2 are the legal run-length idiom
-        // (sugar-table border fills), so larger values must MEASURE UP —
-        // the width-vs-rune desync class (a one-char rune painting a
-        // four-column cell under-paints three columns of every frame,
-        // silently) is refused at the type, once, where it is created.
+        // encoder cursor), and ANY rune-vs-width desync mispaints every
+        // frame the cell touches — so the pairing contract is TOTAL
+        // (sugar-cellbuffer-003): refused at the type, once, where it is
+        // created. The width > 2 run-length band (sugar-table border
+        // fills) keeps its measure-exact SPAN LAW wording unchanged.
+        self::assertRuneWidthContract($rune, $width);
+    }
+
+    /**
+     * The total rune-vs-width contract, shared by the constructor and
+     * {@see self::__unserialize()} so the wire door enforces exactly the
+     * shape the open door does (sugar-cellbuffer-003).
+     *
+     * Legs, each with its own named refusal: a negative width; a width-0
+     * continuation carrying content; a width >= 1 cell whose rune measures
+     * zero columns (the empty string, or a lone C0/DEL byte); a rune
+     * measuring fewer columns than declared (narrow); a rune measuring
+     * more (wide); and the width > 2 band, which keeps the SPAN LAW
+     * wording frozen by STEP-01 verbatim.
+     *
+     * @param bool $wireDoor keeps the historic short span refusal (no
+     *                       ", got N" tail) on the deserialization hook;
+     *                       every other leg is worded identically on both
+     *                       doors.
+     */
+    private static function assertRuneWidthContract(string $rune, int $width, bool $wireDoor = false): void
+    {
         if ($width < 0) {
             throw new \InvalidArgumentException("Cell width must not be negative: {$width}");
         }
-        if ($width > 2 && Width::of($rune) !== $width) {
+
+        if ($width === 0) {
+            if ($rune !== '') {
+                throw new \InvalidArgumentException(
+                    "Cell continuation (width 0) must carry the empty rune, got a rune " . Width::of($rune) . ' display columns wide'
+                );
+            }
+
+            return;
+        }
+
+        $measured = Width::of($rune);
+        if ($measured === $width) {
+            return;
+        }
+
+        if ($width > 2) {
             throw new \InvalidArgumentException(
-                "Cell run-length span of width {$width} requires a rune exactly {$width} display columns wide, got " . Width::of($rune)
+                "Cell run-length span of width {$width} requires a rune exactly {$width} display columns wide"
+                . ($wireDoor ? '' : ", got {$measured}")
             );
         }
+
+        if ($measured === 0) {
+            throw new \InvalidArgumentException(
+                "Cell of width {$width} must carry a rune: the empty string is legal only in width-0 continuations"
+            );
+        }
+
+        if ($measured < $width) {
+            throw new \InvalidArgumentException(
+                "Cell of width {$width} cannot hold a rune only {$measured} display columns wide (a width-{$width} cell needs a rune that occupies exactly {$width} columns)"
+            );
+        }
+
+        throw new \InvalidArgumentException(
+            "Cell of width {$width} cannot hold a rune {$measured} display columns wide (a width-{$width} cell needs a rune that occupies exactly {$width} columns)"
+        );
     }
 
     /**
@@ -217,9 +289,10 @@ final class Cell implements \JsonSerializable
      * Display width in terminal cells.
      *
      * @return int 0 (continuation), 1 (normal), 2 (wide/CJK/emoji), or a
-     *              larger column count for run-length spans — spans of 3+
-     *              must carry a rune of exactly that many columns (the
-     *              span law enforced by the constructor; 0 or above).
+     *              larger column count for run-length spans — every band
+     *              carries a rune measuring exactly that many columns (the
+     *              total rune-vs-width contract enforced by the
+     *              constructor; 0 or above).
      */
     public function width(): int { return $this->width; }
 
@@ -263,16 +336,11 @@ final class Cell implements \JsonSerializable
         $style = self::requireKey($data, 'style', 'Cell');
         $link = self::requireKey($data, 'link', 'Cell');
         $width = (int) self::requireKey($data, 'width', 'Cell');
-        if ($width < 0) {
-            throw new \InvalidArgumentException("Cell width must not be negative: {$width}");
-        }
-        if ($width > 2 && Width::of((string) $rune) !== $width) {
-            // The span law is a constructor invariant, so it is re-applied
-            // here: a forged payload cannot mint a desyncing run-length cell.
-            throw new \InvalidArgumentException(
-                "Cell run-length span of width {$width} requires a rune exactly {$width} display columns wide"
-            );
-        }
+        // The rune-vs-width contract is a constructor invariant, so it is
+        // re-applied here: a forged payload cannot mint a desyncing cell.
+        // The wire door keeps the historic SHORT span refusal (no ", got N"
+        // tail) so its message stays byte-identical to the pre-STEP-104 one.
+        self::assertRuneWidthContract((string) $rune, $width, wireDoor: true);
 
         $this->rune = $rune;
         if ($style !== null && !is_array($style)) {
