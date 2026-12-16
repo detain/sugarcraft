@@ -135,6 +135,15 @@ describe('composer # quick-add (C-CTX-3.c)', () => {
     expect(wrapper.find(CHIP).exists()).toBe(false)
     expect(wrapper.emitted('send')?.at(-1)?.[0]).toBe('# first\nsecond line')
 
+    // A CR-only or U+2028 break is still a second line, as the TUI's
+    // QuickAddNote treats it: a pasted plan is never offered as a note.
+    for (const draft of ['# first\rsecond line', '# first\u2028second line']) {
+      await wrapper.setProps({ modelValue: draft })
+      await wrapper.find(INPUT).trigger('keydown', { key: 'Enter' })
+      expect(wrapper.find(CHIP).exists()).toBe(false)
+      expect(wrapper.emitted('send')?.at(-1)?.[0]).toBe(draft)
+    }
+
     await wrapper.setProps({ modelValue: '#' })
     await wrapper.find(INPUT).trigger('keydown', { key: 'Enter' })
     expect(wrapper.find(CHIP).exists()).toBe(false)

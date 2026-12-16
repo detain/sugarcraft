@@ -839,7 +839,7 @@ const quickAddError = ref<string | null>(null);
 
 function quickAddLine(value: string): string | null {
     const text = value.trim();
-    if (!text.startsWith("#") || text.startsWith("##") || text.includes("\n")) return null;
+    if (!text.startsWith("#") || text.startsWith("##") || /[\r\n\v\f\u0085\u2028\u2029]/.test(text)) return null;
     const body = text.slice(1).trim();
     if (body === "") return null;
     return `- ${body}\n`;
