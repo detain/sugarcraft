@@ -31,6 +31,12 @@ use SugarCraft\Constraints\Region;
 final readonly class DockGeometry
 {
     /**
+     * Raw carrier: the promoted properties hold the payload exactly as the
+     * factories fill it. The method read path is canonical (finding 025) —
+     * hosts read through {@see regionFor()}, {@see dividerColumns()} and
+     * {@see isEmpty()}; the properties stay public only as the underlying
+     * storage, and both paths hand out the identical list.
+     *
      * @param array<string,Region> $regions paneId => Region, center included under its pane id
      * @param list<array{x:int,side:Side}> $dividerColumns one row per active side's divider column
      */
@@ -94,9 +100,11 @@ final readonly class DockGeometry
      * The region assigned to a pane, or null when the pane is absent from
      * this geometry. Absent covers three distinct states — the pane was never
      * docked, its side was dropped by the degradation ladder, or the frame was
-     * degenerate. A null alone does not say which; hosts that must distinguish
-     * a dropped side from an undocked pane compare against the input
-     * {@see DockLayout} (its slots()/columnShare() still describe intent).
+     * degenerate — and a null alone does not say which. Disambiguation recipe:
+     * {@see isEmpty()} true means the whole frame was degenerate; otherwise
+     * compare against the input {@see DockLayout} — a pane id its
+     * slots()/columnShare() still describe was dropped by the degradation
+     * ladder, and one they never named was never docked.
      * Note a 0-width region is NOT null: an active side planned at 0 columns
      * keeps a width-0 region by design (see the DockLayout class notes).
      */
@@ -106,6 +114,12 @@ final readonly class DockGeometry
     }
 
     /**
+     * The divider columns for this frame — the canonical read path for this
+     * payload (finding 025). The promoted {@see self::$dividerColumns}
+     * property is the raw carrier both factories fill; the two hand out the
+     * identical list, and dropping one path is a BC break that rides the next
+     * breaking window — until then, prefer this method.
+     *
      * @return list<array{x:int,side:Side}>
      */
     public function dividerColumns(): array
