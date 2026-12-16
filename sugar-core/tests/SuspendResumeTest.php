@@ -5,18 +5,23 @@ declare(strict_types=1);
 namespace SugarCraft\Core\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Msg\ExceptionMsg;
 use SugarCraft\Core\Msg\ResumeMsg;
 use SugarCraft\Core\Msg\SuspendMsg;
 
 /**
- * Suspend family integrity (sc-10, finding sugar-core-014): the stash must
- * reach the model even behind a WithFilter, a no-pcntl build must refuse the
- * whole cycle rather than emit a Resume for a suspend that never happened,
- * and one real stop must deliver AT MOST ONE Resume however many SIGCONTs
- * wake it. Every leg ends in a genuine process stop, so the suite hosts a
- * child Program ({@see /Support/suspend-child.php}) and drives it with real
- * TSTP/CONT from the parent — the only shape that can observe the contract
- * without stopping PHPUnit itself.
+ * Suspend family integrity (sc-10, findings sugar-core-014 + sugar-core-012):
+ * the stash must reach the model even behind a WithFilter; a build missing
+ * any part of the capability set the stop actually raises with — pcntl off
+ * entirely, or the posix pair off with full pcntl — must loudly refuse the
+ * whole cycle on the ExceptionMsg channel before the terminal is touched,
+ * rather than run half of it or emit a Resume for a suspend that never
+ * happened; and one real stop must deliver AT MOST ONE Resume however many
+ * SIGCONTs wake it. The stop legs end in a genuine process stop while the
+ * refusal legs never stop, so the suite hosts a child Program
+ * ({@see /Support/suspend-child.php}) and drives it with real TSTP/CONT from
+ * the parent — the only shape that can observe the contract without stopping
+ * PHPUnit itself.
  */
 final class SuspendResumeTest extends TestCase
 {
@@ -41,6 +46,34 @@ final class SuspendResumeTest extends TestCase
         $this->assertArrayNotHasKey(SuspendMsg::class, $seen, 'no-pcntl builds dispatch NEITHER suspend msg');
         $this->assertArrayNotHasKey(ResumeMsg::class, $seen, 'no-pcntl builds fake no Resume either');
         $this->assertSame(0, $exitCode);
+    }
+
+    public function testPosixAbsentBuildRefusesSuspendLoudlyAndKeepsTheTerminal(): void
+    {
+        // sugar-core-012: pcntl alone is not enough — the stop is raised with
+        // posix_kill(posix_getpid(), SIGTSTP). A build with the full pcntl
+        // surface but no posix pair must refuse loudly BEFORE stashing or
+        // tearing down, not run half the cycle and fake a Resume.
+        $this->skipWithoutPcntlTools();
+
+        [$proc, $toChild, $markers, $stderr] = $this->startChild(filter: false, noPosix: true);
+        \fwrite($toChild, 'z');
+        // Same EOF-quit close as the no-pcntl leg (sc-05): drive the exit and
+        // watch /proc across the whole run so any stop would surface.
+        $neverStopped = true;
+        $exitCode = $this->finishChild($proc, $toChild, $markers, $stderr, $neverStopped);
+
+        $seen = $this->markerCounts();
+        $this->assertTrue($neverStopped, 'a build without the posix pair cannot stop and must not try');
+        $this->assertArrayHasKey(ExceptionMsg::class, $seen, 'the refusal is loud: an ExceptionMsg reaches the model');
+        $this->assertArrayNotHasKey(SuspendMsg::class, $seen, 'the stash never runs on a refused suspend');
+        $this->assertArrayNotHasKey(ResumeMsg::class, $seen, 'a refusal fakes no Resume either');
+        $refusals = \array_values(\array_filter(
+            $this->exceptionTexts(),
+            static fn (string $text): bool => \stripos($text, 'suspend') !== false,
+        ));
+        $this->assertNotEmpty($refusals, 'the ExceptionMsg names the refused suspend cycle');
+        $this->assertSame(0, $exitCode, 'the child still exits cleanly through the EOF-quit arm');
     }
 
     public function testPlainChildSeesStashAndExactlyOneResumeThroughARealStop(): void
@@ -82,7 +115,7 @@ final class SuspendResumeTest extends TestCase
     /**
      * @return array{0: resource, 1: resource, 2: resource, 3: resource} proc, stdin-writer, marker stream, stderr stream
      */
-    private function startChild(bool $filter, bool $noPcntl = false): array
+    private function startChild(bool $filter, bool $noPcntl = false, bool $noPosix = false): array
     {
         $cmd = [\PHP_BINARY, '-f', self::CHILD, $filter ? 'filter' : 'pass'];
         if ($noPcntl) {
@@ -97,6 +130,20 @@ final class SuspendResumeTest extends TestCase
                     'pcntl_waitpid', 'pcntl_exec', 'pcntl_strerror', 'pcntl_get_last_error',
                     'pcntl_getpriority', 'pcntl_setpriority',
                 ]),
+                '-f',
+                self::CHILD,
+                $filter ? 'filter' : 'pass',
+            ];
+        }
+        if ($noPosix) {
+            // sugar-core-012 probe shape: full pcntl surface alive, the posix
+            // pair the stop actually raises with switched off — only a child
+            // can wear it, and function_exists() answers false for disabled
+            // builtins, which is exactly what the guard reads.
+            $cmd = [
+                \PHP_BINARY,
+                '-d',
+                'disable_functions=posix_getpid,posix_kill',
                 '-f',
                 self::CHILD,
                 $filter ? 'filter' : 'pass',
@@ -360,6 +407,19 @@ final class SuspendResumeTest extends TestCase
         }
 
         return $counts;
+    }
+
+    /** @return list<string> messages from the child's EXC: marker lines */
+    private function exceptionTexts(): array
+    {
+        $texts = [];
+        foreach (\explode("\n", $this->markerBuffer) as $line) {
+            if (\strncmp($line, 'EXC:', 4) === 0) {
+                $texts[] = \substr($line, 4);
+            }
+        }
+
+        return $texts;
     }
 
     /** One char of Linux /proc task state, or 'gone'. */

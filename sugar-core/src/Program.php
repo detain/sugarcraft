@@ -2027,13 +2027,21 @@ final class Program
      * handler so the process actually stops, then on wake restore
      * terminal state and dispatch exactly one ResumeMsg (sugar-core-014).
      *
-     * Without pcntl the process can never stop, so the whole cycle is
-     * refused quietly: running half of it (stash, then an immediate
-     * Resume for a suspend that never happened) told the model a lie.
+     * Without the full process-control surface the stop can never happen,
+     * so the whole cycle is refused loudly and up front — on the
+     * ExceptionMsg channel the model can name — instead of quietly:
+     * pcntl alone is not enough, the stop itself is raised with
+     * posix_getpid()/posix_kill() below, and running half of the cycle
+     * (stash, teardown, then an immediate Resume for a suspend that never
+     * happened) told the model a lie. sugar-core-012 gate: the guard
+     * checks the same extension set the stop uses.
      */
     private function suspendProgram(): void
     {
-        if (!function_exists('pcntl_signal') || !defined('SIGTSTP') || !defined('SIGCONT')) {
+        if (!function_exists('pcntl_signal') || !defined('SIGTSTP') || !defined('SIGCONT')
+            || !function_exists('posix_getpid') || !function_exists('posix_kill')) {
+            $this->dispatch(new ExceptionMsg(new TerminalException(Lang::t('program.suspend_unavailable'))));
+
             return;
         }
 

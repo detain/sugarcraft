@@ -211,9 +211,10 @@ $opts = (new ProgramOptionsBuilder())
   skin-toned emoji measures 4 cells instead of 2 — and the cell-budget invariants the TUI
   renderers rely on stop holding.
 - `pcntl` — **suggested, not required, and declared as `ext-pcntl` in `composer.json`.** The
-  graceful signal surface is POSIX-only; without it SIGWINCH resize, Ctrl-Z suspend/resume and
-  the SIGINT/SIGTERM/SIGHUP stop path silently degrade (they are never *wrong*, just absent —
-  see **Terminal and platform capabilities** below).
+  graceful signal surface is POSIX-only; without it SIGWINCH resize and the
+  SIGINT/SIGTERM/SIGHUP stop path silently degrade (they are never *wrong*, just absent —
+  the Ctrl-Z suspend/resume path is the loud exception: it refuses on the
+  `ExceptionMsg` channel, see **Terminal and platform capabilities** below).
 - `FFI` extension (required on Windows for raw TTY support)
 - `react/event-loop` ^1.6 (Composer)
 - `react/promise` ^3.3 (Composer) — the promise surface `Cmd` results and
@@ -245,16 +246,17 @@ and which backend the platform is. This section is the single place the
 degradation legs are stated together (the code's own guards carry the
 per-site detail; findings sugar-core-028/031/034 are the audit trail).
 
-**`ext-pcntl` gates the signal surface — all of it, silently.** When pcntl
+**`ext-pcntl` gates the signal surface — most of it silently.** When pcntl
 is absent (`function_exists('pcntl_signal')` false — always true on native
 Windows, and true on a POSIX build configured `--disable-pcntl`), these
-behave as follows. Nothing throws; the capability is simply not there:
+behave as follows. Nothing throws on the legs below; the capability is
+simply not there. Ctrl-Z suspend is the one loud refusal — see its row:
 
 | Capability | With pcntl | Without pcntl |
 | --- | --- | --- |
 | `Tty::onResize()` | installs a SIGWINCH handler, returns `true` | returns `false`; the caller keeps a fixed-size view until it re-queries |
 | `Tty::drainSignals()` | returns the dispatched bitmask | returns `false` — the documented sentinel (it is a public poll surface with no in-lib caller; the working delivery is the handler `onResize()` installs, dispatched by async signals or the tick's `pcntl_signal_dispatch()`) |
-| Ctrl-Z suspend / resume (`SIGTSTP`/`SIGCONT`) | full stop-and-restore cycle | **refused quietly** — `suspendProgram()` returns before stashing, because running half the cycle would tell the model it suspended when it never stopped |
+| Ctrl-Z suspend / resume (`SIGTSTP`/`SIGCONT`, gated together with the `posix_getpid()`/`posix_kill()` pair the stop itself raises with) | full stop-and-restore cycle | **refused loudly, before the terminal is touched** — `suspendProgram()` dispatches an `ExceptionMsg` naming the missing capability and returns without stashing or tearing down, because running half the cycle would tell the model it suspended when it never stopped |
 | graceful SIGINT/SIGTERM/SIGHUP teardown | `installSignalHandlers()` routes them to `stopProgram()`, so `run()`'s `finally` restores the terminal | the program relies on the stdin byte reader for Ctrl-C; a `kill` (default disposition) can still land mid-frame — the same stranding pcntl closes, reachable only by signals nobody routed |
 
 `installProgramSignal()` also never *guesses* a predecessor: on pcntl builds

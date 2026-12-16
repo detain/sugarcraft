@@ -14,9 +14,11 @@ declare(strict_types=1);
  * argv[1]: 'pass' = no WithFilter installed; 'filter' = a pass-through
  * WithFilter is installed (the stash must reach the model either way).
  *
- * argv[2] (optional): 'no-pcntl' = the parent already disabled every pcntl_*
- * function with -d disable_functions, so the build shape the suspend guard
- * sees is the no-pcntl one.
+ * argv[2] (optional): 'no-pcntl' or 'no-posix' = the parent already
+ * disabled that capability set with -d disable_functions, so the build
+ * shape the suspend guard sees is the missing-capability one — every
+ * pcntl_* leg off, or the posix_getpid()/posix_kill() pair the real stop
+ * is raised with.
  */
 
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
@@ -25,6 +27,7 @@ use React\EventLoop\StreamSelectLoop;
 use SugarCraft\Core\Cmd;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
+use SugarCraft\Core\Msg\ExceptionMsg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
@@ -86,6 +89,11 @@ final class SuspendChildModel implements Model
     public function update(Msg $msg): array
     {
         \fwrite(STDOUT, 'MSG:' . $msg::class . "\n");
+        if ($msg instanceof ExceptionMsg) {
+            // A refusal's own words ride the marker stream too, so a test can
+            // pin WHAT was refused, not only THAT a refusal arrived.
+            \fwrite(STDOUT, 'EXC:' . $msg->exception->getMessage() . "\n");
+        }
         if ($msg instanceof KeyMsg && $msg->rune === 'z') {
             return [$this, Cmd::suspend()];
         }
