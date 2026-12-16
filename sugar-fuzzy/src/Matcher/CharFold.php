@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Fuzzy\Matcher;
 
+use InvalidArgumentException;
+
 /**
  * Per-codepoint lowercase folding that stays 1:1 with the original string.
  *
@@ -117,9 +119,25 @@ final class CharFold
      * Lowercase a single code point. The result may be multi-code-point
      * (U+0130 İ → i + U+0307) — callers must compare whole elements, never
      * re-split the fold.
+     *
+     * Enforced, not just advertised (finding sugar-fuzzy-022): the argument
+     * must count exactly one code point; a lone invalid byte counts as one,
+     * matching mb_str_split's element enumeration. Anything else throws
+     * before the memo is read or written, so a whole-string fold can never
+     * squat a MEMO_LIMIT slot.
+     *
+     * @throws InvalidArgumentException if $char is not exactly one code point
      */
     public static function fold(string $char): string
     {
+        $length = mb_strlen($char, 'UTF-8');
+        if ($length !== 1) {
+            throw new InvalidArgumentException(sprintf(
+                'CharFold::fold() takes a single code point, %d given.',
+                $length,
+            ));
+        }
+
         $cached = self::$memo[$char] ?? null;
         if ($cached !== null) {
             return $cached;
