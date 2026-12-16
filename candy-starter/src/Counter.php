@@ -24,7 +24,7 @@ use SugarCraft\Style\Style;
  * Picked deliberately as the "hello, world" of TUI development: small
  * enough to read in one screen, but exercises every piece of the
  * runtime: Model immutability, Msg dispatch, Cmd::quit() shutdown,
- * keyboard handling, and SugarStyle styling in view().
+ * keyboard handling, and sugar-style / SugarCraft\Style styling in view().
  *
  * The Model is immutable — `update()` returns a *new* Counter
  * rather than mutating $n. This is the Elm-style Model–Update–View
