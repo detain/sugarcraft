@@ -181,6 +181,35 @@ final readonly class Rail
     }
 
     /**
+     * Does the stored (or given) geometry actually fit the rail? perRow()
+     * floors at one, so a rail narrower than a single card still renders —
+     * and silently LIES about what is visible (sugar-gallery-016). This is
+     * the detection seam a host wants before laying a screen around the
+     * rail; the rail keeps its floor and clamps an over-wide column into
+     * itself at paint rather than collapsing to blank, mirroring
+     * {@see PosterGrid::fitsViewport()}. Defaults to the rail's stored
+     * geometry; explicit arguments always win.
+     *
+     * @throws InvalidArgumentException when no geometry is stored and an
+     *         argument is omitted — the same remedy-naming law as
+     *         {@see moveCursor()}.
+     */
+    public function fitsViewport(?int $railWidth = null, ?int $cardWidth = null): bool
+    {
+        if ($railWidth === null || $cardWidth === null) {
+            if ($this->geometry === null) {
+                throw new InvalidArgumentException(
+                    'Rail::fitsViewport() needs $railWidth/$cardWidth arguments or stored geometry — pass them or build the rail via withGeometry() first',
+                );
+            }
+            $railWidth ??= $this->geometry['railWidth'];
+            $cardWidth ??= $this->geometry['cardWidth'];
+        }
+
+        return max(1, $railWidth) >= max(4, $cardWidth);
+    }
+
+    /**
      * Move the cursor by $delta, scrolling so it stays visible. Omit $perRow
      * to use the stored geometry set by {@see withGeometry()}; an explicit
      * $perRow always wins (override). With no stored geometry and no
@@ -327,7 +356,25 @@ final readonly class Rail
             $blocks[] = $card->render($focused && $absolute === $this->cursor, $cardWidth, $posterHeight);
         }
 
-        return $head . "\n" . Layout::joinHorizontalWithSpacing(0.0, $spacing, ...$blocks);
+        $joined = Layout::joinHorizontalWithSpacing(0.0, $spacing, ...$blocks);
+
+        if ($cardWidth > $railWidth) {
+            // sugar-gallery-016: the perRow() floor of 1 means a card wider
+            // than the rail still paints — one 12-cell column on a 6-cell
+            // rail — so the "every row fits the rail" invariant held only
+            // while the window math promised at least one whole column.
+            // Clip the overflowing rows cell-wise to the rail (the same
+            // ellipsis marker fitHead() uses for the header). When
+            // cardWidth <= railWidth the intdiv window above guarantees
+            // every joined row already fits, so the clip never fires on the
+            // normal path and existing byte-pins stay untouched.
+            $joined = implode("\n", array_map(
+                static fn (string $row): string => Width::clipCells($row, $railWidth),
+                explode("\n", $joined),
+            ));
+        }
+
+        return $head . "\n" . $joined;
     }
 
     /**

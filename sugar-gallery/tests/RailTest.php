@@ -493,4 +493,39 @@ final class RailTest extends TestCase
             '▸ Card 0      Card 1      Card 2  ',
         ]), $frame, 'md5 2504c6713e6eb66531d5ab0e5c4f36a0 — the whole rail, stamped after SG-S23 settled the yield priority');
     }
+
+    public function testAnOverWideRailIsCellClippedIntoTheRail(): void
+    {
+        // sugar-gallery-016: the perRow() floor of 1 let a card wider than
+        // the rail paint at full width — 12-cell columns on a 6-cell rail —
+        // breaking the class's own "every row fits the rail" invariant.
+        // The clamp path now caps every emitted row at railWidth, and
+        // fitsViewport() tells the host before the lie ever renders.
+        $rail = Rail::new('R', $this->cards(3))->withGeometry(6, 12, 2);
+        self::assertFalse($rail->fitsViewport(), 'a 6-wide rail cannot hold a 12-wide card');
+
+        $frame = $rail->render(6, false, 12, 1);
+        foreach (explode("\n", $frame) as $line) {
+            self::assertLessThanOrEqual(6, Width::string($line), 'every clipped row stays inside the rail');
+        }
+    }
+
+    public function testFitsViewportHonoursTheBoundaryAndTheFloors(): void
+    {
+        // Equal-width is THE fitting boundary: one column exactly the rail.
+        self::assertTrue(Rail::new('R')->withGeometry(10, 10)->fitsViewport());
+        // The render floors are respected: a sub-4 card still paints 4
+        // wide, so a 3-wide rail cannot honestly hold it.
+        self::assertFalse(Rail::new('R')->withGeometry(3, 3)->fitsViewport(), 'cardWidth floors at 4 against a 3-wide rail');
+        // Explicit arguments always win over stored geometry — the same
+        // override law moveCursor() applies to $perRow.
+        self::assertTrue(Rail::new('R')->withGeometry(6, 12)->fitsViewport(railWidth: 20, cardWidth: 10));
+    }
+
+    public function testFitsViewportWithoutGeometryOrArgumentsFailsLoud(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('needs $railWidth/$cardWidth arguments or stored geometry');
+        Rail::new('R')->fitsViewport();
+    }
 }
