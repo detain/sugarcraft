@@ -35,6 +35,13 @@ use SugarCraft\Mouse\Zone;
  * `withFocusedIndex`) derives a NEW Breadcrumb and leaves the receiver
  * untouched, in line with the repo-wide immutable convention.
  *
+ * Dated exemption (sugar-navstack-028, 2026-12-16): the legacy `set*`
+ * family is a deliberate exception to that convention — hosts and
+ * {@see Shell} call sites were built against the in-place contract, and
+ * converting them to derive-a-new-bar would change observable sharing
+ * for no behavioral gain. New code uses the `with*` family; the `set*`
+ * family stays byte-identical to its pre-P2-5 behavior.
+ *
  * **Trust split** — titles taken from the stack (or handed to
  * {@see renderTitles()}) are untrusted and run through
  * {@see TitleSanitizer::sanitize()} — terminal controls, zone sentinels,
@@ -457,6 +464,12 @@ final class Breadcrumb
      * the shared settings/frame objects can only be CHANGED by swapping a
      * receiver's own reference, never through the object). A trait
      * adoption would be ceremony around one line.
+     *
+     * Dated exemption (sugar-navstack-028, 2026-12-16): this raw-clone
+     * copy() is the mutable-by-design deviation the class docblock
+     * stamps above — the shallow clone is the deliberate mechanism the
+     * `with*` family derives new bars through, kept off sugar-core
+     * Concerns\Mutable for the reasons just listed.
      */
     private function copy(): self
     {

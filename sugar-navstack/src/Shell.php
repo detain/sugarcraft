@@ -123,6 +123,14 @@ final class Shell
      * Breadcrumb is mutable-by-design — a trait copy would obscure the
      * one deliberate shallow-clone sharing (item identity survives, pinned
      * by ShellTest). This deviation is documented, not accidental.
+     *
+     * Dated exemption (sugar-navstack-028, 2026-12-16): the raw clone
+     * above stands in place of sugar-core Concerns\Mutable because the
+     * Shell's `with*()` family hands back a CALLER-BUILT NavStack — a
+     * positional mutate() rebuild cannot express that swap — and the
+     * Breadcrumb it shallow-clones is itself mutable-by-design (the
+     * sibling dated exemptions sit in the {@see NavStack} and
+     * {@see Breadcrumb} class docblocks).
      */
     private function copy(NavStack $newStack): self
     {
