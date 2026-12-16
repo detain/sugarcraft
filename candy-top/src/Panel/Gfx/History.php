@@ -26,6 +26,14 @@ final class History
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['series']);
+    }
+
     public static function new(): self
     {
         return new self([]);
@@ -102,7 +110,7 @@ final class History
             \ARRAY_FILTER_USE_KEY,
         );
 
-        return new self($kept);
+        return $this->mutate(['series' => $kept]);
     }
 
     /** @return list<string> */

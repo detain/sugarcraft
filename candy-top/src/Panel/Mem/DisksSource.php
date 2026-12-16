@@ -46,6 +46,14 @@ final class DisksSource implements AsyncSource
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['mounts'], $v['io'], $v['kernelName']);
+    }
+
     /**
      * @param (\Closure(string): string)|null $kernelName defaults to basename(realpath($device))
      */
@@ -87,7 +95,7 @@ final class DisksSource implements AsyncSource
             $mounts = CollectorSource::of($c->withSelection($selection));
         }
 
-        return new self($mounts, $this->io, $this->kernelName);
+        return $this->mutate(['mounts' => $mounts]);
     }
 
     public function mounts(): Source

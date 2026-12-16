@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Collect;
 
+use SugarCraft\Core\Concerns\Mutable;
+
 /**
  * The static facts of one running libvirt/KVM guest, as the VM dashboard
  * needs them (candy-top's own; btop has no VM view).
@@ -28,6 +30,7 @@ namespace SugarCraft\Top\Collect;
  */
 final class VmDomain
 {
+    use Mutable;
     /**
      * @param ?list<string> $interfaces host-side tap names
      * @param list<string>  $macs       guest NIC MACs, lower-case
@@ -138,7 +141,7 @@ final class VmDomain
     /** Copy with the taps identified (by MAC). */
     public function withInterfaces(array $interfaces): self
     {
-        return new self($this->name, $this->domainId, $this->vcpus, $this->memBytes, $this->currentMemBytes, array_values($interfaces), $this->macs, $this->pid, $this->fromXml);
+        return $this->mutate(['interfaces' => array_values($interfaces)]);
     }
 
     /** A sysfs-safe interface name: what the kernel allows, no path tricks. */

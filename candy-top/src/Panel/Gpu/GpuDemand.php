@@ -25,6 +25,14 @@ final class GpuDemand
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['vendors'], $v['processes']);
+    }
+
     /**
      * The demand `$config` implies: its shown_gpus, and per-process rows
      * when `$processes` (the proc box's columns) or the config-level hook
@@ -45,7 +53,7 @@ final class GpuDemand
 
     public function withProcesses(bool $on = true): self
     {
-        return new self($this->vendors, $on);
+        return $this->mutate(['processes' => $on]);
     }
 
     /** Every vendor either names; per-process rows when either wants them. */

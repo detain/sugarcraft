@@ -44,6 +44,14 @@ final class FakeMounts implements Source
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['selection'], $v['step']);
+    }
+
     public static function new(?MountSelection $selection = null): self
     {
         return new self($selection ?? MountSelection::new(), 0);
@@ -51,7 +59,7 @@ final class FakeMounts implements Source
 
     public function withSelection(MountSelection $selection): self
     {
-        return new self($selection, $this->step);
+        return $this->mutate(['selection' => $selection]);
     }
 
     public function selection(): MountSelection

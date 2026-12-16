@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Panel\Proc;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Top\Collect\Process;
 
 /**
@@ -28,6 +29,7 @@ use SugarCraft\Top\Collect\Process;
  */
 final class ProcEntry
 {
+    use Mutable;
     public function __construct(
         public readonly Process $process,
         public readonly float $cpu,
@@ -84,19 +86,6 @@ final class ProcEntry
      */
     public function with(array $o): self
     {
-        return new self(
-            $this->process,
-            $o['cpu'] ?? $this->cpu,
-            $o['cpuC'] ?? $this->cpuC,
-            $o['mem'] ?? $this->mem,
-            $o['threads'] ?? $this->threads,
-            $this->ioRead,
-            $this->ioWrite,
-            $o['prefix'] ?? $this->prefix,
-            $o['depth'] ?? $this->depth,
-            $o['collapsed'] ?? $this->collapsed,
-            $o['gpu'] ?? $this->gpu,
-            $o['gpuMem'] ?? $this->gpuMem,
-        );
+        return $this->mutate(array_filter($o, static fn (mixed $v): bool => $v !== null));
     }
 }

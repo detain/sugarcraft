@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Overlay;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Top\Input\KeyName;
@@ -27,6 +28,7 @@ use SugarCraft\Top\View\Surface;
  */
 final class MsgBox implements Overlay
 {
+    use Mutable;
     public const OK = 0;
 
     public const YES_NO = 1;
@@ -113,7 +115,7 @@ final class MsgBox implements Overlay
 
     public function withSelected(int $selected): self
     {
-        return new self($this->width, $this->type, $this->title, $this->content, $selected, $this->yes, $this->alwaysShown);
+        return $this->mutate(['selected' => $selected]);
     }
 
     /**

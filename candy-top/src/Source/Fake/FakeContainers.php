@@ -45,6 +45,14 @@ final class FakeContainers implements ContainerCollector
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['current'], $v['vms']);
+    }
+
     public static function new(): self
     {
         return new self([]);
@@ -52,7 +60,7 @@ final class FakeContainers implements ContainerCollector
 
     public function withVms(bool $vms): self
     {
-        return $vms === $this->vms ? $this : new self($this->current, $vms);
+        return $vms === $this->vms ? $this : $this->mutate(['vms' => $vms]);
     }
 
     public function enabled(): bool

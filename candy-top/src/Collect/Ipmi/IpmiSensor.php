@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Collect\Ipmi;
 
+use SugarCraft\Core\Concerns\Mutable;
+
 /**
  * One row of `ipmitool sensor list`:
  * `name | value | unit | status | lnr | lcr | lnc | unc | ucr | unr`.
@@ -15,6 +17,8 @@ namespace SugarCraft\Top\Collect\Ipmi;
  */
 final class IpmiSensor
 {
+    use Mutable;
+
     public function __construct(
         public readonly string $name,
         public readonly ?float $value,
@@ -35,19 +39,16 @@ final class IpmiSensor
     /** A copy with another value and status (fake data, tests). */
     public function withValue(?float $value, ?SensorStatus $status = null): self
     {
-        return new self(
-            $this->name, $value, $this->unit, $this->kind, $status ?? $this->status,
-            $this->lnr, $this->lcr, $this->lnc, $this->unc, $this->ucr, $this->unr, $this->state, $this->text,
-        );
+        return $this->mutate(['value' => $value, 'status' => $status ?? $this->status]);
     }
 
     /** A copy carrying `$from`'s six thresholds (values come from `sdr elist`, thresholds from one `sensor list`). */
     public function withThresholds(self $from): self
     {
-        return new self(
-            $this->name, $this->value, $this->unit, $this->kind, $this->status,
-            $from->lnr, $from->lcr, $from->lnc, $from->unc, $from->ucr, $from->unr, $this->state, $this->text,
-        );
+        return $this->mutate([
+            'lnr' => $from->lnr, 'lcr' => $from->lcr, 'lnc' => $from->lnc,
+            'unc' => $from->unc, 'ucr' => $from->ucr, 'unr' => $from->unr,
+        ]);
     }
 
     /** True when any threshold is defined. */

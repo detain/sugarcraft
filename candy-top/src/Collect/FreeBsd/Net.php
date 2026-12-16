@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Collect\FreeBsd;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Top\Collect\AsyncSampling;
 use SugarCraft\Top\Collect\NetInterface;
 use SugarCraft\Top\Collect\NetSnapshot;
@@ -39,6 +40,7 @@ use SugarCraft\Top\Collect\Sentinel;
  */
 final class Net implements AsyncSampling
 {
+    use Mutable;
     use ProbedAsyncSampling;
 
     /** Seconds an `ifconfig -a` answer is reused (IFF_RUNNING is near-static). */
@@ -67,7 +69,7 @@ final class Net implements AsyncSampling
     /** Pin an interface (btop `net_iface`); null returns to auto-pick. */
     public function withInterface(?string $iface): self
     {
-        return new self($this->probe, $this->state, $this->lastAt, $iface, $iface, $this->runningMap, $this->runningAt);
+        return $this->mutate(['selected' => $iface, 'pinned' => $iface]);
     }
 
     /** Toggle the totals offset for an interface (btop `z`). */
@@ -82,7 +84,7 @@ final class Net implements AsyncSampling
             $state[$iface][$dir . 'Offset'] = $s[$dir . 'Offset'] > 0 ? 0 : $s[$dir . 'Last'] + $s[$dir . 'Rollover'];
         }
 
-        return new self($this->probe, $state, $this->lastAt, $this->selected, $this->pinned, $this->runningMap, $this->runningAt);
+        return $this->mutate(['state' => $state]);
     }
 
     /**

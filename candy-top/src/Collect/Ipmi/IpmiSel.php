@@ -22,12 +22,20 @@ final class IpmiSel
 
     public function withLatest(string $latest): self
     {
-        return new self($this->entries, $this->percentUsed, $this->overflow, $this->lastAdd, $latest);
+        return $this->mutate(['latest' => $latest]);
     }
 
     /** What identifies "a new entry arrived" without reading the log. */
     public function key(): string
     {
         return $this->entries . '|' . $this->lastAdd;
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['entries'], $v['percentUsed'], $v['overflow'], $v['lastAdd'], $v['latest']);
     }
 }

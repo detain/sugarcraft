@@ -227,7 +227,7 @@ final class Config
             $preBase[$key] ??= $this->values[$key];
         }
 
-        return $this->mutate($validated)->withBase($preBase);
+        return $this->mutate($validated)->mutateBase($preBase);
     }
 
     /**
@@ -235,7 +235,7 @@ final class Config
      *
      * @param array<string, bool|int|string> $base
      */
-    private function withBase(array $base): self
+    private function mutateBase(array $base): self
     {
         return new self($this->values, $base);
     }

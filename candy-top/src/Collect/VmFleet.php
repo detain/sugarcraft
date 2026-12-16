@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Collect;
 
+use SugarCraft\Core\Concerns\Mutable;
+
 /**
  * The VM dashboard's collector: every running libvirt/KVM guest with its
  * cpu, memory, disk and network rates and PSI pressure — files only, no
@@ -43,6 +45,8 @@ namespace SugarCraft\Top\Collect;
  */
 final class VmFleet
 {
+    use Mutable;
+
     public const CGROUP_ROOT = Cgroup::DEFAULT_V2_ROOT;
 
     public const LIBVIRT_RUN = '/run/libvirt/qemu';
@@ -99,7 +103,7 @@ final class VmFleet
      */
     public function withMaxWindow(int $us): self
     {
-        return new self($this->paths, $this->clock, $this->enabled, $this->xml, $this->facts, $this->counters, $this->macMap, $this->hostMem, max(0, $us), $this->lastAt);
+        return $this->mutate(['maxWindow' => max(0, $us)]);
     }
 
     /**

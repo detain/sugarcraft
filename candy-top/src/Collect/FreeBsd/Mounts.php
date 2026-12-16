@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Collect\FreeBsd;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Top\Collect\AsyncSampling;
 use SugarCraft\Top\Collect\Mount;
 use SugarCraft\Top\Collect\MountSelection;
@@ -34,6 +35,7 @@ use SugarCraft\Top\Collect\SelectableMounts;
  */
 final class Mounts implements SelectableMounts, AsyncSampling
 {
+    use Mutable;
     use ProbedAsyncSampling;
 
     /** Never storage: btop's in-memory list + bind/union mounts + network shares. */
@@ -61,7 +63,7 @@ final class Mounts implements SelectableMounts, AsyncSampling
 
     public function withSelection(MountSelection $selection): self
     {
-        return new self($this->probe, $selection, $this->ignored);
+        return $this->mutate(['selection' => $selection]);
     }
 
     public function selection(): MountSelection

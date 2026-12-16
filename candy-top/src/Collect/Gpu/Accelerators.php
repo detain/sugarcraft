@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Top\Collect\Gpu;
 
 use React\Promise\PromiseInterface;
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Top\Collect\AcceleratorKind;
 use SugarCraft\Top\Collect\Gpu;
 use SugarCraft\Top\Collect\GpuDevice;
@@ -59,6 +60,7 @@ use function React\Promise\resolve;
  */
 final class Accelerators
 {
+    use Mutable;
     /**
      * Seconds a device must stay silent before its slot ages out —
      * {@see \SugarCraft\Top\Panel\Gpu\GpuHold::HOLD_SECONDS} mirrored (the
@@ -132,7 +134,7 @@ final class Accelerators
             $this->backends,
         );
 
-        return new self($this->paths, $this->clock, $this->nvidia->withProcesses($on), $backends, $this->scanner, $on, $this->vendors, $this->last, $this->sysfs, $this->lost);
+        return $this->mutate(['nvidia' => $this->nvidia->withProcesses($on), 'backends' => $backends, 'processes' => $on]);
     }
 
     public function processesEnabled(): bool
@@ -162,7 +164,7 @@ final class Accelerators
             }
         }
 
-        return new self($this->paths, $this->clock, $this->nvidia, $this->backends, $this->scanner, $this->processes, $vendors, $this->last, $this->sysfs, $this->lost);
+        return $this->mutate(['vendors' => $vendors]);
     }
 
     /**

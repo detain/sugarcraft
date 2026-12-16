@@ -51,6 +51,14 @@ final class GpuUsage
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['byPid'], $v['measured'], $v['fresh']);
+    }
+
     public static function none(): self
     {
         return new self([], false);
@@ -73,7 +81,7 @@ final class GpuUsage
             ];
         }
 
-        return new self($out, true, true);
+        return $this->mutate(['byPid' => $out, 'measured' => true, 'fresh' => true]);
     }
 
     /** The values dropped, the measured flag kept, no longer fresh. */

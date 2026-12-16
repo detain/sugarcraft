@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Collect;
 
+use SugarCraft\Core\Concerns\Mutable;
+
 /**
  * One process on one GPU (btop #1552).
  *
@@ -31,6 +33,8 @@ namespace SugarCraft\Top\Collect;
  */
 final class GpuProcess
 {
+    use Mutable;
+
     public function __construct(
         public readonly int $pid,
         public readonly int $gpuIndex,
@@ -46,15 +50,6 @@ final class GpuProcess
     /** The same process on the merged snapshot's device index. */
     public function withGpuIndex(int $gpuIndex): self
     {
-        return new self(
-            $this->pid,
-            $gpuIndex,
-            $this->gpuUuid,
-            $this->usedMemory,
-            $this->utilization,
-            $this->memUtilization,
-            $this->encoderUtilization,
-            $this->decoderUtilization,
-        );
+        return $this->mutate(['gpuIndex' => $gpuIndex]);
     }
 }

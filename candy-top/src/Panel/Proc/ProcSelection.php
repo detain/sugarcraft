@@ -32,6 +32,14 @@ final class ProcSelection
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['start'], $v['selected'], $v['lastSelected']);
+    }
+
     public static function new(int $start = 0, int $selected = 0, int $lastSelected = 0): self
     {
         return new self(max(0, $start), max(0, $selected), max(0, $lastSelected));
@@ -151,17 +159,17 @@ final class ProcSelection
 
     public function withSelected(int $selected): self
     {
-        return new self($this->start, max(0, $selected), $this->lastSelected);
+        return $this->mutate(['selected' => max(0, $selected)]);
     }
 
     public function withStart(int $start): self
     {
-        return new self(max(0, $start), $this->selected, $this->lastSelected);
+        return $this->mutate(['start' => max(0, $start)]);
     }
 
     public function withLastSelected(int $last): self
     {
-        return new self($this->start, $this->selected, max(0, $last));
+        return $this->mutate(['lastSelected' => max(0, $last)]);
     }
 
     /** 0-based index into the visible rows of the selected row, or null. */

@@ -22,6 +22,14 @@ final class FakeFreq implements Source
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['cores'], $v['step'], $v['perCore']);
+    }
+
     public static function new(int $cores = 8, bool $perCore = false): self
     {
         return new self(max(1, $cores), 0, $perCore);
@@ -29,7 +37,7 @@ final class FakeFreq implements Source
 
     public function withPerCore(bool $perCore): self
     {
-        return $perCore === $this->perCore ? $this : new self($this->cores, $this->step, $perCore);
+        return $perCore === $this->perCore ? $this : $this->mutate(['perCore' => $perCore]);
     }
 
     public function perCore(): bool

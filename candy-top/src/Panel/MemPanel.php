@@ -55,6 +55,14 @@ final class MemPanel implements Panel, ClickCapture
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['sources'], $v['disks'], $v['history'], $v['snapshot']);
+    }
+
     public static function new(Source $memory): self
     {
         return new self(NamedSources::of(['mem' => $memory]), null, History::new(), null);
@@ -79,7 +87,7 @@ final class MemPanel implements Panel, ClickCapture
     /** Install (or remove) the disks section. */
     public function withDisks(?DisksSection $disks): self
     {
-        return new self($this->sources, $disks, $this->history, $this->snapshot);
+        return $this->mutate(['disks' => $disks]);
     }
 
     public function box(): string
@@ -211,7 +219,7 @@ final class MemPanel implements Panel, ClickCapture
             $disks = $disks->withSample($disksSnap, $disksNext, $context, $snapshot);
         }
 
-        return new self($sources, $disks, $history, $snapshot);
+        return $this->mutate(['sources' => $sources, 'disks' => $disks, 'history' => $history, 'snapshot' => $snapshot]);
     }
 
     private function flip(string $option, PanelContext $context): PanelResult

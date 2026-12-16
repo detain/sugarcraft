@@ -21,17 +21,17 @@ final class IpmiPsu
 
     public function withIn(IpmiSensor $in): self
     {
-        return new self($this->index, $in, $this->out, $this->present);
+        return $this->mutate(['in' => $in]);
     }
 
     public function withOut(IpmiSensor $out): self
     {
-        return new self($this->index, $this->in, $out, $this->present);
+        return $this->mutate(['out' => $out]);
     }
 
     public function withPresent(bool $present): self
     {
-        return new self($this->index, $this->in, $this->out, $present);
+        return $this->mutate(['present' => $present]);
     }
 
     public function inWatts(): ?float
@@ -78,5 +78,13 @@ final class IpmiPsu
         }
 
         return $s;
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['index'], $v['in'], $v['out'], $v['present']);
     }
 }

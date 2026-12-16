@@ -38,6 +38,14 @@ final class ReniceMenu implements Overlay
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['pid'], $v['name'], $v['control'], $v['nice'], $v['edit']);
+    }
+
     public static function new(int $pid, string $name, ProcessControl $control): self
     {
         return new self($pid, $name, $control);
@@ -123,7 +131,7 @@ final class ReniceMenu implements Overlay
 
     private function with(int $nice, string $edit): self
     {
-        return new self($this->pid, $this->name, $this->control, $nice, $edit);
+        return $this->mutate(['nice' => $nice, 'edit' => $edit]);
     }
 
     public function paint(Surface $surface, OverlayContext $c): void

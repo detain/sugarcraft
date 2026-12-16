@@ -38,6 +38,14 @@ final class SignalMenu implements Overlay
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['pid'], $v['name'], $v['control'], $v['selected']);
+    }
+
     public static function new(int $pid, string $name, ProcessControl $control): self
     {
         return new self($pid, $name, $control);
@@ -188,7 +196,7 @@ final class SignalMenu implements Overlay
 
     private function with(int $selected): self
     {
-        return new self($this->pid, $this->name, $this->control, $selected);
+        return $this->mutate(['selected' => $selected]);
     }
 
     /** btop ChooseEntering: close, sending in a Cmd; failure reopens as the error box. */

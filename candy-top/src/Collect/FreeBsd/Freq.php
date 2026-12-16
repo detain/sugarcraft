@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Collect\FreeBsd;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Top\Collect\AsyncSampling;
 use SugarCraft\Top\Collect\Freq as LinuxFreq;
 use SugarCraft\Top\Collect\FreqMode;
@@ -36,6 +37,7 @@ use SugarCraft\Top\Collect\TunableFreq;
  */
 final class Freq implements TunableFreq, AsyncSampling
 {
+    use Mutable;
     use ProbedAsyncSampling;
 
     /**
@@ -56,7 +58,7 @@ final class Freq implements TunableFreq, AsyncSampling
 
     public function withPerCore(bool $perCore): self
     {
-        return $perCore === $this->perCore ? $this : new self($this->probe, $this->mode, $perCore, $this->static);
+        return $perCore === $this->perCore ? $this : $this->mutate(['perCore' => $perCore]);
     }
 
     /**

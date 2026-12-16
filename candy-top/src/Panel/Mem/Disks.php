@@ -61,6 +61,14 @@ final class Disks implements DisksSection
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['source'], $v['history'], $v['mounts'], $v['io'], $v['memory']);
+    }
+
     public static function new(Source $source): self
     {
         return new self($source, History::new(), [], [], null);
@@ -97,7 +105,7 @@ final class Disks implements DisksSection
     public function withSample(object $snapshot, Source $next, PanelContext $context, ?MemorySnapshot $memory = null): self
     {
         if (!$snapshot instanceof DisksSample) {
-            return new self($next, $this->history, $this->mounts, $this->io, $memory ?? $this->memory);
+            return $this->mutate(['source' => $next, 'memory' => $memory ?? $this->memory]);
         }
         // btop trims io deques to `width * 2` with Mem::width — the mem box.
         $cap = 2 * max(1, $context->box->width ?? $context->layout->width ?? intdiv(self::DEFAULT_HISTORY, 2));
@@ -123,7 +131,7 @@ final class Disks implements DisksSection
             }
         }
 
-        return new self($next, $history->only($keep), $snapshot->mounts, $io, $memory ?? $this->memory);
+        return $this->mutate(['source' => $next, 'history' => $history->only($keep), 'mounts' => $snapshot->mounts, 'io' => $io, 'memory' => $memory ?? $this->memory]);
     }
 
     public function paint(Region $box, PanelFrame $frame, Rect $area): void

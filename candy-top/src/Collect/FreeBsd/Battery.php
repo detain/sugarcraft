@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Collect\FreeBsd;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Top\Collect\AsyncSampling;
 use SugarCraft\Top\Collect\BatterySnapshot;
 use SugarCraft\Top\Collect\SelectableBattery;
@@ -35,6 +36,7 @@ use SugarCraft\Top\Collect\Sentinel;
  */
 final class Battery implements SelectableBattery, AsyncSampling
 {
+    use Mutable;
     use ProbedAsyncSampling;
 
     public const string NAME = 'acpi';
@@ -52,7 +54,7 @@ final class Battery implements SelectableBattery, AsyncSampling
 
     public function withSelected(?string $battery): self
     {
-        return new self($this->probe, $battery === null || $battery === 'Auto' ? null : $battery);
+        return $this->mutate(['selected' => $battery === null || $battery === 'Auto' ? null : $battery]);
     }
 
     public function selected(): ?string

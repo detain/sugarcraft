@@ -60,6 +60,14 @@ final class BorderBattery implements BatteryBadge
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['source'], $v['last']);
+    }
+
     public static function new(Source $source): self
     {
         return new self($source, null);
@@ -92,10 +100,10 @@ final class BorderBattery implements BatteryBadge
     public function withSample(object $snapshot, Source $next, PanelContext $context): self
     {
         if (!$snapshot instanceof BatterySnapshot) {
-            return new self($next, $this->last);
+            return $this->mutate(['source' => $next]);
         }
         if (!$snapshot->present()) {
-            return new self($next, null);
+            return $this->mutate(['source' => $next, 'last' => null]);
         }
         $last = $this->last;
         if ($last !== null && $last->status === $snapshot->status && ($snapshot->seconds < 0 || $snapshot->watts < 0)) {
@@ -108,7 +116,7 @@ final class BorderBattery implements BatteryBadge
             );
         }
 
-        return new self($next, $snapshot);
+        return $this->mutate(['source' => $next, 'last' => $snapshot]);
     }
 
     /** btop `show_battery and has_battery`. */

@@ -36,6 +36,14 @@ final class FakeGpu implements Source
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['gpus'], $v['npus'], $v['step'], $v['processes']);
+    }
+
     public static function new(int $gpus = 2, int $npus = 1): self
     {
         return new self(max(0, $gpus), max(0, $npus), 0);
@@ -44,7 +52,7 @@ final class FakeGpu implements Source
     /** Also report the demo's per-process rows (the live collector's withProcesses()). */
     public function withProcesses(bool $on = true): self
     {
-        return new self($this->gpus, $this->npus, $this->step, $on);
+        return $this->mutate(['processes' => $on]);
     }
 
     public function processesEnabled(): bool

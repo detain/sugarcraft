@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Top\Panel;
 
 use SugarCraft\Core\Cmd;
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseMsg;
@@ -65,6 +66,7 @@ use SugarCraft\Top\View\Region;
  */
 final class GpuPanel implements Panel, ClickCapture, OptionChoices, GpuRosterSource
 {
+    use Mutable;
     /** btop trims gpu_percent deques to `width * 2`; this before any layout. */
     private const DEFAULT_HISTORY = 512;
 
@@ -134,7 +136,7 @@ final class GpuPanel implements Panel, ClickCapture, OptionChoices, GpuRosterSou
     {
         $current = $this->gpus->devices() === [] && $this->npus->devices() === [] ? $roster : $this->roster;
 
-        return new self($this->source, $this->gpus, $this->npus, $this->history, $this->sampled, $roster, $current);
+        return $this->mutate(['seed' => $roster, 'roster' => $current]);
     }
 
     public function box(): string

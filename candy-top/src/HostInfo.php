@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top;
 
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Top\Collect\ContainerEngine;
 use SugarCraft\Top\Collect\Ipmi\Ipmi;
@@ -31,6 +32,7 @@ use SugarCraft\Top\Collect\VmFleet;
  */
 final class HostInfo
 {
+    use Mutable;
     private function __construct(
         public readonly string $cpuName,
         public readonly int $coreCount,
@@ -76,7 +78,7 @@ final class HostInfo
      */
     public function withVmHost(bool $vmHost): self
     {
-        return new self($this->cpuName, $this->coreCount, $this->user, $this->host, $this->hasSensors, $this->hasCpuHz, $this->containerEngine, $vmHost, $this->bmcHost);
+        return $this->mutate(['vmHost' => $vmHost]);
     }
 
     /**
@@ -86,7 +88,7 @@ final class HostInfo
      */
     public function withBmcHost(bool $bmcHost): self
     {
-        return new self($this->cpuName, $this->coreCount, $this->user, $this->host, $this->hasSensors, $this->hasCpuHz, $this->containerEngine, $this->vmHost, $bmcHost);
+        return $this->mutate(['bmcHost' => $bmcHost]);
     }
 
     /**

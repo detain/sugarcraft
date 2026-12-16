@@ -27,6 +27,14 @@ final class NamedSources implements AsyncSource
     ) {
     }
 
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $v = array_replace(get_object_vars($this), $changes);
+
+        return new self($v['sources']);
+    }
+
     /** @param array<string, ?Source> $sources null members are left out */
     public static function of(array $sources): self
     {
@@ -47,7 +55,7 @@ final class NamedSources implements AsyncSource
             $sources[$name] = $source;
         }
 
-        return new self($sources);
+        return $this->mutate(['sources' => $sources]);
     }
 
     /** Only the named members (sampling a subset, e.g. no gpu while show_gpu_info is Off). */
