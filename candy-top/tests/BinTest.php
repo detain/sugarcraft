@@ -168,9 +168,11 @@ final class BinTest extends TestCase
         // refusal (S-O04), the two tree-state prune notes (S-X02, one per exit
         // path) and the two after-load roster refusals (unknown theme, unknown
         // preset) and the S-X14 TERM=dumb notice. Raised 9 -> 16 on 2026-11-13 with S-O06, 16 -> 17 the same
-        // day with S-O07, 17 -> 18 with S-O04, 18 -> 20 with S-X02, 20 -> 21 with the S-X14 dumb-terminal notice.
-        $this->assertSame(21, substr_count($source, '$report('), 'no startup diagnostic bypasses $report');
+        // day with S-O07, 17 -> 18 with S-O04, 18 -> 20 with S-X02, 20 -> 21 with the S-X14 dumb-terminal notice,
+        // 21 -> 22 with the STEP-03 tree-state load warnings (one $report per warning naming the file).
+        $this->assertSame(22, substr_count($source, '$report('), 'no startup diagnostic bypasses $report');
         $this->assertStringContainsString('foreach ($loaded->warnings as $warning) {', $source);
+        $this->assertStringContainsString('foreach ($stateResult->warnings as $warning) {', $source, 'the tree-state file says so once per problem at startup');
 
         $at = strpos($source, '$file = ConfigFile::new($configPath);');
         $this->assertNotFalse($at, 'the config file is still built by ConfigFile::new');
