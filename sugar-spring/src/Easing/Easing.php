@@ -86,10 +86,10 @@ enum Easing implements EasingFunction
                 : -1.0 + (4.0 - 2.0 * $t) * $t,
 
             self::CubicIn => $t * $t * $t,
-            self::CubicOut => 1.0 - pow(1.0 - $t, 3.0),
+            self::CubicOut => 1.0 - self::cube(1.0 - $t),
             self::CubicInOut => $t < 0.5
                 ? 4.0 * $t * $t * $t
-                : 1.0 - pow(-2.0 * $t + 2.0, 3.0) / 2.0,
+                : 1.0 - self::cube(-2.0 * $t + 2.0) / 2.0,
 
             self::ElasticIn => $this->elasticIn($t),
             self::ElasticOut => $this->elasticOut($t),
@@ -106,14 +106,27 @@ enum Easing implements EasingFunction
             // different amplitude curve — documented variance, not a bug.
             // BackOut carries an exact-endpoint guard because sin(π) is
             // 1.2246e-16, not 0, in binary floating point.
-            self::BackIn => pow($t, 3.0) - $t * sin($t * M_PI),
-            self::BackOut => $t === 0.0 ? 0.0 : 1.0 - pow(1.0 - $t, 3.0) + (1.0 - $t) * sin((1.0 - $t) * M_PI),
+            self::BackIn => self::cube($t) - $t * sin($t * M_PI),
+            self::BackOut => $t === 0.0 ? 0.0 : 1.0 - self::cube(1.0 - $t) + (1.0 - $t) * sin((1.0 - $t) * M_PI),
             self::BackInOut => $t < 0.5
-                ? (pow(2.0 * $t, 3.0) - (2.0 * $t) * sin((2.0 * $t) * M_PI)) / 2.0
-                : (1.0 - pow(-2.0 * $t + 2.0, 3.0) + (1.0 - $t) * sin((-2.0 * $t + 2.0) * M_PI)) / 2.0 + 0.5,
+                ? (self::cube(2.0 * $t) - (2.0 * $t) * sin((2.0 * $t) * M_PI)) / 2.0
+                : (1.0 - self::cube(-2.0 * $t + 2.0) + (1.0 - $t) * sin((-2.0 * $t + 2.0) * M_PI)) / 2.0 + 0.5,
         };
 
         return $result;
+    }
+
+    /**
+     * x³ by repeated multiplication. The fixed-exponent power calls this
+     * replaces (pow(x, 3.0)) routed through the C libm exponentiation path —
+     * log/exp work far more expensive than two multiplies, and no more
+     * accurate here: the curve pins hold within float deltas either way.
+     * The pow(2.0, variable-exponent) sites in the Elastic helpers stay put:
+     * those exponents are not integers and have no multiplication form.
+     */
+    private static function cube(float $x): float
+    {
+        return $x * $x * $x;
     }
 
     /**
