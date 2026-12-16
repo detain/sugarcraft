@@ -907,6 +907,57 @@ final class FlexboxTest extends TestCase
         $this->assertSame('', FlexBox::column(FlexItem::new('a'))->render(0, 5));
     }
 
+    /**
+     * Finding-036 crash pin: the blank-fill paths used to push one array
+     * entry per requested row before the final slice, so a mis-typed huge
+     * height (PHP_INT_MAX >> 1) was a 17GB allocation and an OOM kill —
+     * uncatchable by the application. render() now refuses over the
+     * MAX_RENDER_HEIGHT sanity bound and names the offending value.
+     */
+    public function testHugeRenderHeightIsRefusedNamingTheValue(): void
+    {
+        $box = FlexBox::row(FlexItem::new('A'), FlexItem::new('B'));
+
+        try {
+            $box->render(80, PHP_INT_MAX >> 1);
+            $this->fail('expected an InvalidArgumentException naming the height');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString((string) (PHP_INT_MAX >> 1), $e->getMessage());
+        }
+    }
+
+    public function testRenderHeightSanityBoundIsTheExactCutoff(): void
+    {
+        $max = (new \ReflectionClass(FlexBox::class))->getConstant('MAX_RENDER_HEIGHT');
+        $box = FlexBox::column(FlexItem::new('x'));
+
+        $this->assertIsInt($max);
+        // One over the bound: refused.
+        try {
+            $box->render(10, $max + 1);
+            $this->fail('height MAX_RENDER_HEIGHT + 1 must be refused');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString((string) ($max + 1), $e->getMessage());
+        }
+        // At the bound the gate must not fire — and the guard order must not
+        // change either: a degenerate axis still renders '' before the gate.
+        $this->assertSame('', $box->render(10, -1));
+        $this->assertSame('', FlexBox::column()->render(10, $max + 1), 'an empty box renders empty, never throws');
+    }
+
+    public function testLegalLargeHeightStillRendersIdentically(): void
+    {
+        // The gate reins in absurd values only: a large legal height renders
+        // the full stretch rectangle exactly as before — every row present,
+        // every row full-width, content on top.
+        $box   = FlexBox::column(FlexItem::new('x'));
+        $lines = \explode("\n", $box->render(10, 5000));
+
+        $this->assertCount(5000, $lines);
+        $this->assertSame('x         ', $lines[0]);
+        $this->assertSame(\str_repeat(' ', 10), $lines[4999]);
+    }
+
     public function testRowNeverEmitsMoreLinesThanTotalHeight(): void
     {
         // Fit contract C3(b): a row used to size its line loop to the

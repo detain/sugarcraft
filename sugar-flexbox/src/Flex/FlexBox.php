@@ -22,6 +22,16 @@ final readonly class FlexBox
     use Mutable;
 
     /**
+     * Sanity bound on render height (finding-036): `render(80, PHP_INT_MAX >> 1)`
+     * used to materialize one array entry per requested row before the final
+     * slice — a 17GB allocation attempt and an OOM kill, not a failure an
+     * application can catch. Ten million rows is already hundreds of megabytes
+     * of string and far past any real terminal; anything larger is a mis-typed
+     * constant, so render() refuses it loudly and names the value.
+     */
+    private const MAX_RENDER_HEIGHT = 10_000_000;
+
+    /**
      * @param list<FlexItem> $items
      */
     private function __construct(
@@ -136,6 +146,8 @@ final readonly class FlexBox
      * @param int $totalWidth  Available width in cells
      * @param int $totalHeight Available height in cells
      * @return string
+     * @throws \InvalidArgumentException when totalHeight exceeds the
+     *         {@see self::MAX_RENDER_HEIGHT} sanity bound
      */
     public function render(int $totalWidth, int $totalHeight): string
     {
@@ -145,6 +157,20 @@ final readonly class FlexBox
         // dropped rows from the FRONT of the column budget instead.
         if ($this->items === [] || $totalWidth <= 0 || $totalHeight <= 0) {
             return '';
+        }
+
+        // Sanity gate (finding-036): the blank-fill paths materialize one
+        // array entry per requested row before the final slice, so an absurd
+        // height was an OOM kill (render(80, PHP_INT_MAX >> 1) → 17GB, exit
+        // 137) — a crash the application cannot catch. Refuse loudly instead,
+        // naming the value; every height at or under the bound renders
+        // exactly as before.
+        if ($totalHeight > self::MAX_RENDER_HEIGHT) {
+            throw new \InvalidArgumentException(
+                'Render height ' . $totalHeight . ' exceeds the '
+                    . self::MAX_RENDER_HEIGHT . '-row sanity bound; '
+                    . 'check for a mis-typed constant.',
+            );
         }
 
         // Exhaustive on Direction: a new case must be handled loudly here
