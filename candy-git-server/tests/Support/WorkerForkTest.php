@@ -224,6 +224,45 @@ final class WorkerForkTest extends TestCase
         $this->assertFalse($orphanSeen, 'worker ' . $workerPid . ' outlived its SIGKILLed pool host — the parent-death pipe is broken');
     }
 
+    /**
+     * GS-001: a worker cut by its own alarm ceiling used to vanish and
+     * leave the client staring at a bare FIN — the death was invisible on
+     * the wire and a client mid-request could read the truncation as a
+     * hang. The bye handler now writes a minimal 503 through the client
+     * socket it owns before exiting; this pins the ceiling arm with a
+     * 1-second pool bound and a forever handler.
+     */
+    public function testAlarmCeilingCutLeavesA503OnTheClientSocket(): void
+    {
+        $pool = new WorkerFork(maxWorkers: 64, ceilingSeconds: 1.0);
+        [$near, $far] = $this->pair();
+
+        $spawned = $pool->fork(static fn (): bool => true, $far); // never finishes on its own
+        $this->assertTrue($spawned);
+        \fclose($far);
+
+        $got = '';
+        \stream_set_blocking($near, false);
+        $until = \microtime(true) + 8.0;
+        while (\microtime(true) < $until && !\str_contains($got, "\r\n\r\n")) {
+            $chunk = \fread($near, 4096);
+            if ($chunk === false || ($chunk === '' && \feof($near))) {
+                break;
+            }
+            $got .= $chunk;
+            \usleep(10_000);
+        }
+
+        $this->assertStringStartsWith('HTTP/1.1 503 Service Unavailable', $got, 'the ceiling-cut worker must answer before dying');
+        \fclose($near);
+
+        $until = \microtime(true) + 5.0;
+        while (\microtime(true) < $until && $pool->live() > 0) {
+            \usleep(10_000);
+        }
+        $this->assertSame(0, $pool->live(), 'the alarmed-out worker must reap out of the pool');
+    }
+
     /** @return array{0: resource, 1: resource} */
     private function pair(): array
     {

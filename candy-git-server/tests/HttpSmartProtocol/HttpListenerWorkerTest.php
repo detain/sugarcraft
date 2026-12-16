@@ -109,12 +109,15 @@ final class HttpListenerWorkerTest extends TestCase
         $this->runLoopFor(0.4);
         $this->assertSame(1, $pool->live(), 'the silent seat is a live worker');
 
-        // Newcomer while the house is full: refused (its socket dies),
-        // established worker untouched.
+        // Newcomer while the house is full: refused WITH a 503 answer
+        // (GS-001 — a bare FIN read as a hang was the old sin), then its
+        // socket dies; the established worker is untouched.
         $second = @\stream_socket_client('tcp://' . $address, $errno, $errstr, 2.0);
         $this->assertIsResource($second);
         $this->runLoopFor(0.4);
-        $this->assertTrue($this->peerClosed($second), 'the newcomer must be closed by the capacity arm');
+        $refusal = $this->drainAfterLoop($second);
+        $this->assertStringStartsWith('HTTP/1.1 503 Service Unavailable', $refusal, 'the fork-refused newcomer must be answered, not silently dropped');
+        $this->assertTrue($this->peerClosed($second), 'the answered newcomer is then closed by the capacity arm');
         $this->assertSame(1, $pool->live(), 'refusing a newcomer never cuts an established worker');
 
         \fclose($first);
@@ -165,6 +168,32 @@ final class HttpListenerWorkerTest extends TestCase
         );
 
         return new Server(Config::load($this->tmpDir . '/config.yaml'));
+    }
+
+    /**
+     * Read everything the server already buffered on a closed seat without
+     * running the loop (the refusal landed during the preceding
+     * runLoopFor tick). Bounded, non-blocking, EOF-terminated.
+     *
+     * @param resource $client
+     */
+    private function drainAfterLoop($client): string
+    {
+        \stream_set_blocking($client, false);
+        $got = '';
+        $until = \microtime(true) + 2.0;
+        while (\microtime(true) < $until) {
+            $chunk = \fread($client, 4096);
+            if ($chunk === false || ($chunk === '' && \feof($client))) {
+                break;
+            }
+            if ($chunk !== '') {
+                $got .= $chunk;
+            }
+            \usleep(10_000);
+        }
+
+        return $got;
     }
 
     /** @param resource $client */

@@ -189,6 +189,10 @@ final class StatsServer
         }
 
         \stream_set_blocking($client, false);
+        // GS-001: per-operation socket timeout on the seat, mirroring
+        // HttpListener — a blocking call this handle is pulled into wakes
+        // at the idle bound instead of hanging past the sweep deadlines.
+        @\stream_set_timeout($client, (int) \max(1, \ceil($this->idleTimeoutSeconds)));
         $now = \microtime(true);
 
         $this->clients[(int) $client] = [

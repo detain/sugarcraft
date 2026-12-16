@@ -146,7 +146,15 @@ final class WorkerFork
         // handler; SIGTERM/SIGINT exit the worker for terminateAll() and
         // for terminal Ctrl-C storms that reached it directly.
         \pcntl_async_signals(true);
-        $bye = static function (int $signal): never {
+        $bye = static function (int $signal) use ($client): never {
+            // GS-001: a worker cut by its own bound (ceiling alarm, TERM
+            // ladder) used to vanish and leave the client staring at a bare
+            // EOF — death invisible to the wire. Answer with a minimal
+            // status line first. Best-effort ONE-SHOT write, deliberately
+            // not HttpWire::writeAll(): a worker being torn down by its
+            // own deadline must not re-enter a bounded-but-live write loop
+            // on a socket the client may have stopped reading.
+            self::farewell($client);
             exit(0);
         };
         \pcntl_signal(\SIGTERM, $bye);
@@ -186,7 +194,10 @@ final class WorkerFork
                     if ($probe === false || ($probe === '' && @\feof($deathPipe))) {
                         // Parent gone (EOF on the death pipe): exit and
                         // release the client socket, the port would have
-                        // been held otherwise.
+                        // been held otherwise. GS-001: farewell first —
+                        // the client gets a parseable 503 instead of a
+                        // truncated stream it cannot tell from a hang.
+                        self::farewell($client);
                         exit(0);
                     }
                     continue;
@@ -204,6 +215,28 @@ final class WorkerFork
     private static function connectionAlive($stream): bool
     {
         return \is_resource($stream) && !@\feof($stream);
+    }
+
+    /**
+     * The minimal HTTP answer a dying worker leaves on its client socket
+     * (GS-001): a status line the client can parse instead of a half-open
+     * stream that hangs or misreads a silent FIN. A ~150-byte head+body
+     * fits any kernel send buffer, so one non-blocking fwrite is either
+     * delivered whole or the peer is gone — both outcomes are honest.
+     *
+     * @param resource $client
+     */
+    private static function farewell($client): void
+    {
+        if (!\is_resource($client)) {
+            return;
+        }
+        $body = "worker ended before the request completed\n";
+        @\fwrite($client, "HTTP/1.1 503 Service Unavailable\r\n"
+            . "Content-Type: text/plain\r\n"
+            . 'Content-Length: ' . \strlen($body) . "\r\n"
+            . "Connection: close\r\n"
+            . "Server: CandyGitServer/1.0\r\n\r\n" . $body);
     }
 
     /**

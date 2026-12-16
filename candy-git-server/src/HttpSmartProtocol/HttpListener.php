@@ -229,6 +229,12 @@ final class HttpListener
         }
 
         \stream_set_blocking($client, false);
+        // GS-001: a per-operation socket timeout rides the connection into
+        // any worker forked for it (SO_RCVTIMEO/SO_SNDTIMEO live on the
+        // socket, not the process), so a blocking call this handle gets
+        // pulled into wakes at the idle bound instead of hanging the seat
+        // past every deadline the sweep and the alarm ceiling enforce.
+        @\stream_set_timeout($client, (int) \max(1, \ceil($this->idleTimeoutSeconds)));
         $now = \microtime(true);
 
         $this->clients[(int) $client] = [
@@ -274,7 +280,11 @@ final class HttpListener
             if (!$spawned) {
                 // Pool full / fork failed: refuse the newcomer exactly like
                 // the capacity arm above — established seats are never cut.
+                // GS-001: the refusal now ANSWERS (503) before closing, so
+                // the client learns "no seat" as a parseable status instead
+                // of reading a bare FIN as a hang.
                 if ($entry !== null) {
+                    $this->writeStatus($entry['stream'], 503, 'Service Unavailable');
                     @\fclose($entry['stream']);
                 }
 
@@ -797,6 +807,7 @@ final class HttpListener
         411 => 'Length Required',
         413 => 'Payload Too Large',
         422 => 'Unprocessable Entity',
+        503 => 'Service Unavailable',
         504 => 'Gateway Timeout',
         431 => 'Request Header Fields Too Large',
         500 => 'Internal Server Error',

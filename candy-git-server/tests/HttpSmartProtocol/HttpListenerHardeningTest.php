@@ -221,6 +221,96 @@ final class HttpListenerHardeningTest extends TestCase
         }
     }
 
+    /**
+     * GS-001 acceptance pin: an over-cap CHUNKED body is refused at the RAW
+     * slack ceiling, not buffered toward it forever. The decoded-cap arm
+     * (tiny-chunk padding past a 16-byte cap) is already pinned above,
+     * end to end through a live socket; the raw-slack arm at
+     * cap + CHUNKED_RAW_SLACK_BYTES had no coverage — deleting it kept the
+     * suite green. It is pinned here at the framing layer, where the arm
+     * lives: the raw check answers with BODY_TOO_LARGE before the chunk
+     * scan ever decodes a byte, so the refusal is a strlen verdict on the
+     * buffered body. The sentinel's socket fate (413 + seat freed) is the
+     * same BODY_TOO_LARGE arm of pumpClient the decoded-cap test drives
+     * end to end. A byte at the line still frames as padding-in-progress.
+     */
+    public function testChunkedRawPaddingPastCapPlusSlackIsRefusedNotBuffered(): void
+    {
+        $loop = new StreamSelectLoop();
+        $this->loop = $loop;
+        $listener = new HttpListener(
+            $this->makeServer(1048576, 'rawslack'),
+            '127.0.0.1',
+            0,
+            $loop
+        );
+
+        $method = (new \ReflectionClass($listener))->getMethod('expectedBodyBytes');
+        $method->setAccessible(true);
+        $tooLarge = (new \ReflectionClass($listener))->getConstant('BODY_TOO_LARGE');
+        $scan = ['pos' => 0, 'mode' => 'size', 'want' => 0, 'decoded' => 0, 'done' => false];
+
+        // cap + slack exactly: still padding-in-progress, never refused.
+        $edge = \str_repeat('x', 1048576 + 1048576);
+        $args = [['mode' => 'chunked'], $edge, &$scan];
+        self::assertSame(1, $method->invokeArgs($listener, $args), 'a raw body AT cap + slack is padding the scan is still waiting on');
+
+        // One byte past: the raw arm answers before a single chunk decodes.
+        $args = [['mode' => 'chunked'], $edge . 'x', &$scan];
+        self::assertSame($tooLarge, $method->invokeArgs($listener, $args), 'hostile framing padding past cap + slack must be refused, not buffered');
+    }
+
+    /**
+     * GS-001: the accept path arms a per-OPERATION socket timeout on the
+     * client handle (SO_RCVTIMEO rides the connection into any worker
+     * forked for it), so a blocking call the handle gets pulled into wakes
+     * at the idle bound instead of hanging to the 60 s stream default. The
+     * pin flips the seat blocking and reads an empty socket: with the arm
+     * in place the read returns within ~1 s (idle 1.0 → ceil → 1) with
+     * timed_out set; with the stream_set_timeout call deleted it stalls to
+     * the default_socket_timeout and the elapsed bound goes red.
+     */
+    public function testAcceptedSeatCarriesTheArmedPerOperationReadTimeout(): void
+    {
+        $loop = new StreamSelectLoop();
+        $this->loop = $loop;
+        $listener = new HttpListener(
+            $this->makeServer(null),
+            '127.0.0.1',
+            0,
+            $loop,
+            idleTimeoutSeconds: 1.0,
+            absoluteDeadlineSeconds: 60.0
+        );
+        $listener->start();
+        try {
+            $client = $this->connect($listener);
+            // Let the accept register the seat; 0.15 s is under the sweep
+            // period, so the seat is still alive for the probe below.
+            $loop->addTimer(0.15, static fn () => $loop->stop());
+            $loop->run();
+
+            $seats = $this->readSeats($listener);
+            self::assertCount(1, $seats, 'the accepted connection registered exactly one seat');
+            $seatStream = \array_values($seats)[0]['stream'];
+
+            \stream_set_blocking($seatStream, true);
+            $start = \microtime(true);
+            $data = \fread($seatStream, 16);
+            $elapsed = \microtime(true) - $start;
+            $meta = \stream_get_meta_data($seatStream);
+
+            // Measured: a timed-out blocking fread answers false (not '')
+            // with timed_out set, at the armed second.
+            self::assertFalse($data, 'a silent seat hands the blocking read nothing');
+            self::assertTrue($meta['timed_out'], 'the accept path must arm a per-operation read timeout');
+            self::assertLessThan(2.0, $elapsed, 'the armed idle bound, not the 60 s stream default, ended the read');
+            @\fclose($client);
+        } finally {
+            $listener->stop();
+        }
+    }
+
     public function testChunkScannerServesACompleteRequestExactlyOnce(): void
     {
         $loop = new StreamSelectLoop();
