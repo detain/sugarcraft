@@ -32,7 +32,7 @@
 <tr><td><code>init(): ?\Closure</code></td><td>Arm the mid-session seam&#039;s edge-driven wake-up AND gather the startup summary&#039;s expensive facts off the paint path.</td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
 <tr><td><code>static storedPermissionGrants(\SugarCraft\Code\Session\SessionStore|EnhancedSessionStore|null $store, ?string $sessionId): array</code></td><td>The grants $store remembers for $sessionId, as the grant map a Chat opened on that session starts from (<code>Cli\Bootstrap</code>&#039;s resume).</td></tr>
-<tr><td><code>flushTranscript(): void</code></td><td>Write any transcript change still waiting on its debounce tick, now.</td></tr>
+<tr><td><code>flushTranscript(): void</code></td><td>Write any transcript change still waiting on its debounce tick, now; with nothing pending it returns before building a store, so the tab close that calls it pays only for a real write. Also public for an embedder that drives <code>update()</code> without subscriptions(), and for tests asserting on the store.</td></tr>
 <tr><td><code>withSessionLocking(): self</code></td><td>Turn on the single-writer session lock and take it for the session this Chat has open.</td></tr>
 <tr><td><code>isReadOnlySession(): bool</code></td><td>True while another TUI owns the open session — see withSessionLocking().</td></tr>
 <tr><td><code>withInitialPrompt(?string $prompt): self</code></td><td>Submit $prompt as this session&#039;s first prompt once init() runs — the leftover command-line words. Null or blank clears it.</td></tr>
@@ -64,7 +64,7 @@
 <tr><td><code>withReadLedger(\SugarCraft\Code\Tools\ReadLedger $ledger): self</code></td><td>Name the session read ledger (roadmap 3.I-2) the tools this Chat runs record into — the \SugarCraft\Code\Tools\ReadLedger an embedder&#039;s registerTool() callbacks&#039; <code>Read</code>/<code>Edit</code>/<code>Write</code>/ <code>ApplyPatch</code> share. Each Chat-native call runs in its own forked child (forkToolCalls()), whose copy of the ledger dies with it; with the ledger named here the child carries what it recorded home on its result payload and collectToolResult() merges it, so a file read by one call is known to the next call&#039;s staleness check.</td></tr>
 <tr><td><code>readLedger(): ?\SugarCraft\Code\Tools\ReadLedger</code></td><td>The read ledger withReadLedger() named, or null when none was.</td></tr>
 <tr><td><code>view(): string|\SugarCraft\Core\View</code></td><td>Returns the full literal frame every call. This used to compute its own cell-level diff (via Buffer/DiffEncoder) and return only the changed bytes - but Program (see <code>bin/candy-code</code>, a plain <code>new Program(Bootstrap::chat(), ...)</code>) ALSO diffs whatever a Model&#039;s view() returns, line-by-line, against the previous call&#039;s return value (sugar-core&#039;s own Renderer::render(), which every other Model in this framework relies on for exactly this). Chat&#039;s pre-diffed cursor-jump escape bytes were never literal display text, so Program&#039;s Renderer was diffing one diff&#039;s raw bytes against the previous diff&#039;s raw bytes as if they were screen content - any time the two differed (i.e. almost always) that produced cursor placement that had no relationship to the actual frame, which is what made typed input / replies appear to land in the wrong row (e.g. the status bar) once a conversation grew past a single frame. Program&#039;s Renderer already does correct, safe diffing on real text; doing it a second time here was redundant at best.</td></tr>
-<tr><td><code>backgroundJobCount(): int</code></td><td>Background work this session can still see: sessions the supervisor reports active, plus the shells this session owns (or the untagged ones) that are running. Counted per paint, so a finished job drops off the status bar on the next frame.</td></tr>
+<tr><td><code>backgroundJobCount(): int</code></td><td>Background work this session can still see: sessions the supervisor reports active, plus the shells this session owns (or the untagged ones) that are running. Read per paint, but the shells are observed once per poll period (\SugarCraft\Code\Background\BackgroundJobCount).</td></tr>
 <tr><td><code>static mouseMode(): MouseMode</code></td><td>How the terminal is asked to report mouse events (§8 E1).</td></tr>
 <tr><td><code>static mouseClicksEnabled(): bool</code></td><td>Whether click/drag hit-testing is live. False when either <code>CANDY_CODE_DISABLE_MOUSE</code> (no tracking at all) or <code>CANDY_CODE_DISABLE_MOUSE_CLICKS</code> (clicks off, wheel kept) is set, or the <code>mouse</code> / <code>mouseClicks</code> setting is off.</td></tr>
 <tr><td><code>static zoneAt(int $col, int $row): ?Zone</code></td><td>The marked zone under a reported pointer cell, or null when there is none — the one hit-test entry point every future click handler goes through, so <code>CANDY_CODE_DISABLE_MOUSE_CLICKS</code> is enforced in exactly one place instead of at each call site.</td></tr>
@@ -175,7 +175,7 @@
 <tr><td><code>dirPicker(): ?\SugarCraft\Code\Tui\DirectoryPicker\DirectoryPicker</code></td><td>The <code>/new</code> folder picker, while it is up.</td></tr>
 <tr><td><code>historySearch(): ?\SugarCraft\Code\Tui\HistorySearch</code></td><td>The Ctrl+G history search, while it is up (plan_comparison TUI-2).</td></tr>
 <tr><td><code>pendingRelaunch(): ?string</code></td><td>The directory <code>/new</code> chose to restart candy-code in, once the program has quit; null for an ordinary exit.</td></tr>
-<tr><td><code>subscriptions(): ?\SugarCraft\Core\Subscriptions</code></td><td>Declare the recurring work this model needs the runtime to drive (section 5 E4).</td></tr>
+<tr><td><code>subscriptions(bool $parked = false): ?\SugarCraft\Core\Subscriptions</code></td><td>Declare the recurring work this model needs the runtime to drive (section 5 E4).</td></tr>
 <tr><td><code>backgroundStatuses(): array</code></td><td>Last status reported to the user for each background session, keyed by session id.</td></tr>
 <tr><td><code>rows(): int</code></td><td>Real terminal row count, from the last WindowSizeMsg this Chat received - falls back to TuiRenderer::terminalSize()&#039;s own detection only when no WindowSizeMsg has arrived yet (a Chat built directly, e.g. in a test, without going through a real Program).</td></tr>
 <tr><td><code>cols(): int</code></td><td></td></tr>
@@ -1009,7 +1009,7 @@
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Backend</code>: 31 public types, 1 of them with a row above</li>
-<li><code>SugarCraft\Code\Background</code>: 16 public types</li>
+<li><code>SugarCraft\Code\Background</code>: 17 public types</li>
 <li><code>SugarCraft\Code\Bundles</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Channels</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Chat</code>: 3 public types</li>
