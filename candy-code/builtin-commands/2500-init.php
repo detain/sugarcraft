@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -23,4 +24,5 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::InitializeProject,
     argumentHint: Lang::t('cmd.init.hint'),
 ))->withHandler('handleInitCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\InitHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\InitHostCommand::class)
+    ->withMidTurn(MidTurnPolicy::Queue);

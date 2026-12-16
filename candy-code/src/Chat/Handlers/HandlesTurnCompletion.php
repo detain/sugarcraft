@@ -538,7 +538,12 @@ trait HandlesTurnCompletion
                 return [$this, null];
             }
 
-            return $this->andContextRemeasure($this->applyModelCompaction($msg));
+            // A typed `/compact` that landed releases what was queued behind
+            // it ({@see releaseQueuedPrompts()} held the queue while the
+            // summary was out); the parked tier's landing starts its own turn.
+            $landed = $this->applyModelCompaction($msg);
+
+            return $this->andContextRemeasure($msg->parkedSubmission === null ? self::releaseQueuedPrompts($landed) : $landed);
         }
         if ($msg instanceof PromptSuggestionMsg) {
             // Accounted first, on the rule every provider-call arm follows:

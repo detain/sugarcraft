@@ -66,7 +66,14 @@ final class TurnControllerTest extends TestCase
         self::assertSame(TurnController::ROUTE_QUIT, $turns->midTurnRoute('/exit', true, $enter), '/exit quits even during a workflow');
         self::assertSame(TurnController::ROUTE_QUIT, $turns->midTurnRoute('/quit', false, $enter));
         self::assertSame(TurnController::ROUTE_WORKFLOW_CONTROL, $turns->midTurnRoute('/workflow pause', true, $enter));
-        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/compact', false, $enter));
+        self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/compact', false, $enter), '/compact waits for the turn (MidTurnPolicy::Queue)');
+        self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/model gpt-5', false, $enter));
+        self::assertSame(TurnController::ROUTE_RUN_COMMAND, $turns->midTurnRoute('/context', false, $enter), 'a view-only command answers now');
+        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/clear', false, $enter), 'destructive commands stay refused');
+        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/rewind', false, $enter));
+        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/no-such-command', false, $enter), 'an unknown command is refused, not queued');
+        self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/review-pr 12', false, $enter, customCommand: true), 'a command file is a prompt, queued');
+        self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/btw', false, $enter, customCommand: true), 'a btw.md claims the name and is a prompt');
         self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/exit now', false, $enter), 'only the bare spelling quits');
         self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('mcp auth list', false, $enter));
         self::assertSame(TurnController::ROUTE_STEER, $turns->midTurnRoute('mcp authentication fails, why?', false, $enter), 'prose is not the bare mcp spelling (audit 15b-11)');
@@ -114,8 +121,11 @@ final class TurnControllerTest extends TestCase
         [$queued] = self::type(new Chat(inFlight: true, inputBuf: 'later please'), KeyType::Tab);
         self::assertSame($turns->queuedNotice(1, 'later please'), self::last($queued)->content);
 
-        [$refused] = self::type(new Chat(inFlight: true, inputBuf: '/compact'), KeyType::Enter);
-        self::assertSame($turns->inFlightCommandNotice('/compact'), self::last($refused)->content);
+        [$refused] = self::type(new Chat(inFlight: true, inputBuf: '/clear'), KeyType::Enter);
+        self::assertSame($turns->inFlightCommandNotice('/clear'), self::last($refused)->content);
+
+        [$held] = self::type(new Chat(inFlight: true, inputBuf: '/compact'), KeyType::Enter);
+        self::assertSame($turns->commandQueuedNotice(1, '/compact'), self::last($held)->content);
 
         [$ran] = (new Chat(inFlight: true))->runCommand('/model');
         self::assertSame($turns->runCommandInFlightNotice('/model'), self::last($ran)->content);

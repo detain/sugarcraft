@@ -15,6 +15,8 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\CommandRegistry;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
+use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\App\PermissionRequestMsg;
@@ -44,7 +46,9 @@ use SugarCraft\Code\ToolCall;
  * The policy under test, in one place:
  *
  *   * ordinary prompts QUEUE (FIFO) and are dispatched when the turn ends;
- *   * `/`-prefixed drafts are REFUSED with a visible `Role::System` notice;
+ *   * `/`-prefixed drafts follow their command's mid-turn policy: view-only
+ *     ones run, `/compact`-like ones queue, the rest are REFUSED with a
+ *     visible `Role::System` notice;
  *   * bare `/exit`/`/quit` still quit;
  *   * the palette and the session picker OPEN and BROWSE, but their dispatch
  *     arms are refused (Exit excepted);
@@ -560,21 +564,23 @@ final class InFlightInputQueueTest extends TestCase
     }
 
     /**
-     * The rule that decides refused-vs-queued, swept over every command the
-     * registry advertises rather than over a list this test keeps its own copy of.
-     * A registry row added tomorrow is covered the day it lands.
+     * The three-way mid-turn policy (MidTurnPolicy), swept over every command
+     * the registry advertises rather than over a list this test keeps its own
+     * copy of. A registry row added tomorrow is covered the day it lands, and
+     * is refused until its spec says otherwise (the default is Refuse).
      *
-     * `/exit` and `/quit` are the documented exceptions: they end the process, so
-     * there is no state left for them to corrupt, and Ctrl+C already quits
-     * mid-turn. They are asserted to come back WITH a Cmd, which is the property a
-     * blanket refusal would break.
+     * `/exit` and `/quit` quit (they end the process, so there is no state
+     * left for them to corrupt). `/btw` (roadmap 5.14b) answers beside the
+     * turn with UI-only rows.
      *
-     * `/btw` (roadmap 5.14b) is the third, and the only one that runs: a side
-     * question writes UI-only rows and leaves the turn running. With no title
-     * model (this fixture has none) it answers with its echo and one reply,
-     * and never queues.
+     * - RUN: answers now, writes nothing the model reads (every new row is
+     *   UI-only), queues nothing, and the turn keeps running — this is what
+     *   proves a command classified Run really is view-only.
+     * - QUEUE: the box is consumed, the command is held for the next idle
+     *   boundary with one notice naming it, nothing is dispatched.
+     * - REFUSE: one notice naming it, the draft kept, nothing queued.
      */
-    public function testEverySlashCommandIsRefusedMidTurnExceptTheTwoThatQuit(): void
+    public function testEverySlashCommandFollowsItsMidTurnPolicy(): void
     {
         $names = [];
         foreach (CommandRegistry::all() as $spec) {
@@ -584,9 +590,11 @@ final class InFlightInputQueueTest extends TestCase
         }
         $this->assertGreaterThan(5, count($names), 'fixture: the registry must actually list commands');
 
+        $seen = [];
         foreach ($names as $name) {
             $chat = $this->inFlight();
             $before = count($chat->history);
+            $generation = $this->generationOf($chat);
             [$after, $cmd] = $this->withDraft($chat, '/' . $name)->update(new KeyMsg(KeyType::Enter, ''));
 
             if ($name === 'exit' || $name === 'quit') {
@@ -603,13 +611,115 @@ final class InFlightInputQueueTest extends TestCase
                 continue;
             }
 
-            $this->assertNull($cmd, "/{$name} must not dispatch mid-turn");
-            $this->assertSame([], $after->queuedPrompts(), "/{$name} must not be queued either");
-            $this->assertSame($before + 1, count($after->history), "/{$name} must answer with exactly one notice");
-            $this->assertSame(Role::System, $after->history[$before]->role, "/{$name}'s notice must not be a prefill");
-            $this->assertStringContainsString('/' . $name, $after->history[$before]->content, "/{$name}'s notice must name it");
+            $policy = TurnController::commandPolicy('/' . $name);
+            $seen[$policy->value][] = $name;
             $this->assertTrue($after->inFlight, "/{$name} must leave the running turn alone");
+            $this->assertSame($generation, $this->generationOf($after), "/{$name} must not start or strand a turn");
+
+            switch ($policy) {
+                case MidTurnPolicy::Run:
+                    $this->assertSame([], $after->queuedPrompts(), "/{$name} runs now, it is never queued");
+                    foreach (array_slice($after->history, $before) as $i => $row) {
+                        $this->assertTrue($row->uiOnly, "/{$name} (Run) wrote row {$i} the model would read: a Run command must be view-only");
+                    }
+                    for ($i = 0; $i < $before; $i++) {
+                        $this->assertSame($chat->history[$i]->content, $after->history[$i]->content, "/{$name} (Run) must not rewrite history[{$i}]");
+                    }
+                    break;
+
+                case MidTurnPolicy::Queue:
+                    $this->assertNull($cmd, "/{$name} must not dispatch mid-turn");
+                    $this->assertSame(['/' . $name], $after->queuedPrompts(), "/{$name} waits for the next idle boundary");
+                    $this->assertSame('', $after->inputBuf, "/{$name}'s draft is consumed, like a queued prompt");
+                    $this->assertSame($before + 1, count($after->history), "/{$name} answers with exactly one notice");
+                    $this->assertStringContainsString('/' . $name, $after->history[$before]->content, "/{$name}'s notice must name it");
+                    $this->assertStringContainsString('runs as soon as this turn finishes', $after->history[$before]->content);
+                    break;
+
+                case MidTurnPolicy::Refuse:
+                    $this->assertNull($cmd, "/{$name} must not dispatch mid-turn");
+                    $this->assertSame([], $after->queuedPrompts(), "/{$name} must not be queued either");
+                    $this->assertSame($before + 1, count($after->history), "/{$name} must answer with exactly one notice");
+                    $this->assertSame(Role::System, $after->history[$before]->role, "/{$name}'s notice must not be a prefill");
+                    $this->assertStringContainsString('/' . $name, $after->history[$before]->content, "/{$name}'s notice must name it");
+                    $this->assertSame('/' . $name, $after->inputBuf, "/{$name}'s draft is kept");
+                    break;
+            }
         }
+
+        // The destructive and session-switching commands are the reason the
+        // rule exists; they must stay refused whatever else is reclassified.
+        foreach (['clear', 'rewind', 'undo', 'redo', 'new'] as $name) {
+            $this->assertContains($name, $seen['refuse'] ?? [], "/{$name} must be refused mid-turn");
+        }
+        foreach (['compact', 'model'] as $name) {
+            $this->assertContains($name, $seen['queue'] ?? [], "/{$name} must queue mid-turn");
+        }
+        foreach (['help', 'context', 'keys'] as $name) {
+            $this->assertContains($name, $seen['run'] ?? [], "/{$name} must run mid-turn");
+        }
+    }
+
+    /**
+     * The owner's report: `/compact` typed while the agent works queues like
+     * a message and runs when the turn settles. A heuristic compaction (no
+     * summary model) is synchronous, so the prompt queued behind it goes out
+     * in the same settle.
+     */
+    public function testAQueuedCompactRunsAtTheSettleAndReleasesTheNextEntry(): void
+    {
+        $chat = $this->inFlight();
+        [$one] = $this->withDraft($chat, '/compact')->update(new KeyMsg(KeyType::Enter, ''));
+        [$two] = $this->withDraft($one, 'and then this')->update(new KeyMsg(KeyType::Enter, ''));
+        $this->assertSame(['/compact', 'and then this'], $two->queuedPrompts());
+        $this->assertSame(\SugarCraft\Code\Chat\QueuedPrompt::COMMAND, $two->queuedEntries()[0]->kind, 'the outbox labels it a queued command');
+
+        [$settled, $cmd] = $two->update(new AssistantMsg(Message::assistant('the first answer')));
+
+        $this->assertNotNull($cmd);
+        $this->assertSame([], $settled->queuedPrompts(), 'both went out');
+        $this->assertTrue($settled->inFlight, 'the prompt behind /compact started the next turn');
+        $this->assertSame('and then this', $this->lastOf($settled)->content);
+        $compacted = array_filter($settled->history, static fn (Message $m): bool => $m->content === '/compact');
+        $this->assertNotSame([], $compacted, '/compact ran, echoing its line as if typed then');
+    }
+
+    /**
+     * The trap the report names: a model-summarized `/compact` returns idle
+     * with its summary still out. The prompt queued AFTER it must wait for
+     * the summary to land rather than race ahead of it, and go out when the
+     * landing releases the queue.
+     */
+    public function testAPromptQueuedBehindAModelCompactWaitsForTheSummaryToLand(): void
+    {
+        $history = [];
+        for ($i = 1; $i <= 6; $i++) {
+            $history[] = Message::user("question {$i}");
+            $history[] = Message::assistant("answer {$i} " . str_repeat('detail ', 60));
+        }
+        [$chat] = (new Chat(
+            inputBuf: 'the first thing',
+            backend: new EchoBackend(),
+            summaryBackend: new EchoBackend(),
+            compactorConfig: \SugarCraft\Code\Context\CompactorConfig::new()->withRecentPreserveCount(2),
+            history: $history,
+        ))->update(new KeyMsg(KeyType::Enter, ''));
+        [$one] = $this->withDraft($chat, '/compact')->update(new KeyMsg(KeyType::Enter, ''));
+        [$two] = $this->withDraft($one, 'after the summary')->update(new KeyMsg(KeyType::Enter, ''));
+
+        [$settled] = $two->update(new AssistantMsg(Message::assistant('the first answer')));
+
+        $pending = (new \ReflectionProperty(Chat::class, 'pendingCompactionId'))->getValue($settled);
+        $this->assertIsString($pending, 'fixture: /compact went out on the model route');
+        $this->assertFalse($settled->inFlight);
+        $this->assertSame(['after the summary'], $settled->queuedPrompts(), 'held while the summary is out');
+
+        [$landed, $cmd] = $settled->update(new \SugarCraft\Code\App\HistoryCompactedMsg($pending, summaries: []));
+
+        $this->assertNotNull($cmd);
+        $this->assertSame([], $landed->queuedPrompts(), 'the landing released it');
+        $this->assertTrue($landed->inFlight);
+        $this->assertSame('after the summary', $this->lastOf($landed)->content);
     }
 
     /**

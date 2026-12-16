@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -20,4 +21,5 @@ return BuiltInCommand::new(CommandSpec::new(
     argumentHint: Lang::t('cmd.context.hint'),
     paletteAction: PaletteAction::ShowContext,
 ))->withHandler('handleContextCommand')->withAliases('tokens')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\ContextHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\ContextHostCommand::class)
+    ->withMidTurn(MidTurnPolicy::Run);

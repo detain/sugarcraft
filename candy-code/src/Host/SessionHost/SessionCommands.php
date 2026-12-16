@@ -115,8 +115,10 @@ trait SessionCommands
      * Refused while a turn holds the session — a command would rewrite the
      * history that turn is about to append to — except the built-ins the
      * keyboard itself admits mid-turn: `/workflow pause|status` inside the
-     * workflow run they control, and `/btw` answered beside the run
-     * (C-WEB-2.a). One decision table, two doors: this consults the same
+     * workflow run they control, `/btw` answered beside the run (C-WEB-2.a)
+     * and the view-only built-ins ({@see \SugarCraft\Code\Commands\Specs\MidTurnPolicy::Run}).
+     * A queue-policy command (`/compact`) is refused at this synchronous
+     * door; `session.send` queues it. One decision table, two doors: this consults the same
      * {@see TurnController::midTurnRoute()} {@see admitWhileBusy()} applies.
      * A name that is no built-in is refused too: unlike {@see submit()},
      * this never sends text to the model.
@@ -128,11 +130,12 @@ trait SessionCommands
 
         if ($this->isBusy()) {
             // `$options` is never consulted for a '/'-prefixed name before
-            // the table refuses it, so the default here cannot change the
+            // the table classifies it, so the default here cannot change the
             // verdict — the table is what it is for the keyboard's door.
             $route = $this->turns()->midTurnRoute($text, $this->isWorkflowControl($text), SubmitOptions::new());
             if ($route !== TurnController::ROUTE_WORKFLOW_CONTROL
                 && $route !== TurnController::ROUTE_SIDE_QUESTION
+                && $route !== TurnController::ROUTE_RUN_COMMAND
             ) {
                 return CommandResult::refused($this->turns()->hostCommandNotice($text));
             }

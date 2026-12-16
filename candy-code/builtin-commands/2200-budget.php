@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -18,4 +19,5 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::ShowBudget,
     argumentHint: Lang::t('cmd.budget.hint'),
 ))->withHandler('handleBudgetCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\BudgetHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\BudgetHostCommand::class)
+    ->withMidTurn(MidTurnPolicy::Queue);

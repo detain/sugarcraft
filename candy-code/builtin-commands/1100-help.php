@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Commands\Specs\CommandArguments;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
@@ -15,4 +16,5 @@ use SugarCraft\Code\Palette\PaletteAction;
 return BuiltInCommand::new(
     CommandSpec::new('help', Lang::t('cmd.help.description'), Lang::t('cmd.category.app'), paletteAction: PaletteAction::ShowHelp),
 )->withHandler('handleHelpCommand', CommandArguments::None)
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\HelpHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\HelpHostCommand::class)
+    ->withMidTurn(MidTurnPolicy::Run);

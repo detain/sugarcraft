@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Commands\Specs\CommandArguments;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
@@ -26,4 +27,5 @@ return BuiltInCommand::new(CommandSpec::new(
     argumentHint: Lang::t('cmd.fast.hint'),
     paletteAction: PaletteAction::ShowFast,
 ))->withHandler('handleFastCommand', CommandArguments::Parsed)
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\FastHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\FastHostCommand::class)
+    ->withMidTurn(MidTurnPolicy::Queue);

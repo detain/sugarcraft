@@ -52,6 +52,73 @@ trait HandlesPromptQueue
     }
 
     /**
+     * A line submitted while a turn runs. The classification is
+     * {@see \SugarCraft\Code\Host\TurnController::midTurnRoute()}'s, shared
+     * with a headless host: bare `/exit`/`/quit` quit (Ctrl+C already quits
+     * mid-turn), `/workflow pause|status` controls a running workflow, a
+     * built-in command runs, is queued or is refused by its
+     * {@see \SugarCraft\Code\Commands\Specs\MidTurnPolicy}, a command file is
+     * a prompt and is queued, a `!cmd` (roadmap 5.14g) waits its turn —
+     * steering it in would hand the agent the text `!git status` to
+     * interpret — and anything else is delivered as Enter delivers it.
+     * Roadmap 1.C-3 (decision D6): Enter mid-turn STEERS the running turn —
+     * the agent reads the message at its next step boundary, after the
+     * step's calls ran — and Tab queues it for after the turn
+     * ({@see queueOwnsTab()}). The `queueMode` setting (roadmap N-P4g) can
+     * make Enter queue, or steer with `interrupt`, which also skips the
+     * step's unstarted calls ({@see \SugarCraft\Code\Backend\QueueMode::onEnter()}).
+     *
+     * The settings view (roadmap N-P1) also opens from its pane and the F10
+     * menu row without reaching this method; a typed `/settings` runs here
+     * because its policy is Run.
+     *
+     * @return array{0:self,1:?\Closure}
+     */
+    private function midTurnSubmit(string $text, bool $fromPaste): array
+    {
+        $exit = $text === '/exit' || $text === '/quit';
+
+        return match ($this->turnController()->midTurnRoute(
+            $text,
+            // Only consulted past the `/exit` arm, so it is read lazily.
+            !$exit && $this->isWorkflowControlDuringWorkflowTurn($text),
+            \SugarCraft\Code\Host\SubmitOptions::new(),
+            !$exit && str_starts_with($text, '/') && $this->resolveCustomCommand($text) !== null,
+        )) {
+            \SugarCraft\Code\Host\TurnController::ROUTE_QUIT => [$this, Cmd::quit()],
+            \SugarCraft\Code\Host\TurnController::ROUTE_WORKFLOW_CONTROL => $this->handleWorkflowCommand($text),
+            \SugarCraft\Code\Host\TurnController::ROUTE_REFUSE_COMMAND => $this->refuseInFlightCommand($text),
+            // A view-only command answers now with UI-only rows and leaves
+            // the turn running; `/btw` (roadmap 5.14b) is the same shape.
+            \SugarCraft\Code\Host\TurnController::ROUTE_RUN_COMMAND => $this->runBesideTurn($text),
+            \SugarCraft\Code\Host\TurnController::ROUTE_SIDE_QUESTION => $this->handleBtwCommand($text),
+            \SugarCraft\Code\Host\TurnController::ROUTE_QUEUE_COMMAND => $this->enqueuePrompt($text, $fromPaste, QueuedPrompt::COMMAND),
+            \SugarCraft\Code\Host\TurnController::ROUTE_STEER => $this->steerPrompt($text, false, $fromPaste),
+            \SugarCraft\Code\Host\TurnController::ROUTE_INTERRUPT => $this->steerPrompt($text, true, $fromPaste),
+            default => $this->enqueuePrompt($text, $fromPaste),
+        };
+    }
+
+    /**
+     * Run the view-only command $text beside the running turn
+     * ({@see \SugarCraft\Code\Commands\Specs\MidTurnPolicy::Run}). The turn
+     * stays exactly as it was: {@see applyCommandResult()} releases the turn
+     * for any result that does not hold it, which is right at idle and would
+     * orphan the running turn here, so the flag is put back.
+     *
+     * @return array{0:self,1:?\Closure}
+     */
+    private function runBesideTurn(string $text): array
+    {
+        $ran = $this->dispatchCommand($text);
+        if ($ran === null) {
+            return $this->refuseInFlightCommand($text);
+        }
+
+        return [$ran[0]->inFlight ? $ran[0] : $ran[0]->mutate(['inFlight' => true]), $ran[1]];
+    }
+
+    /**
      * Hold a prompt the user sent while a turn was running, to be dispatched by
      * {@see releaseQueuedPrompts()} when that turn ends.
      *
@@ -84,8 +151,11 @@ trait HandlesPromptQueue
     private function enqueuePrompt(string $text, bool $fromPaste = false, string $kind = QueuedPrompt::FOLLOWUP): array
     {
         $entry = QueuedPrompt::new($text)->withKind($kind)->withFromPaste($fromPaste);
+        $waiting = count($this->queuedPrompts()) + 1;
 
-        return $this->withQueuedEntry($entry, $this->turnController()->queuedNotice(count($this->queuedPrompts()) + 1, $text));
+        return $this->withQueuedEntry($entry, $kind === QueuedPrompt::COMMAND
+            ? $this->turnController()->commandQueuedNotice($waiting, $text)
+            : $this->turnController()->queuedNotice($waiting, $text));
     }
 
     /**
@@ -183,7 +253,8 @@ trait HandlesPromptQueue
      * Whether a bare Tab QUEUES the draft for after the running turn
      * (roadmap 1.C-3, `chat.queue`) — the follow-up half of "Enter steers,
      * Tab queues" (Codex, nanobot). Only mid-turn, with a draft that would be
-     * sent (not a slash command, which is refused mid-turn), and only when
+     * sent or queued (not a slash command whose policy runs or refuses it
+     * mid-turn), and only when
      * neither completion owns Tab and no modal is up — the same reachability
      * contract as {@see slashMenuOwnsTab()}: the shell yields Tab on exactly
      * this predicate, so a yielded Tab always lands on a live arm.
@@ -194,7 +265,7 @@ trait HandlesPromptQueue
 
         return $this->inFlight
             && $draft !== ''
-            && !str_starts_with($draft, '/')
+            && (!str_starts_with($draft, '/') || $this->queuesMidTurn($draft))
             && $this->keyHelp === null
             && $this->flow->pendingPermission === null
             && $this->palette === null
@@ -205,6 +276,17 @@ trait HandlesPromptQueue
             && !$this->mentionOwnsTab();
     }
 
+    /** Whether the `/` draft $draft is a command the queue holds mid-turn. */
+    private function queuesMidTurn(string $draft): bool
+    {
+        return $this->turnController()->midTurnRoute(
+            $draft,
+            false,
+            \SugarCraft\Code\Host\SubmitOptions::new(),
+            $this->resolveCustomCommand($draft) !== null,
+        ) === \SugarCraft\Code\Host\TurnController::ROUTE_QUEUE_COMMAND;
+    }
+
     /**
      * Hold the draft as a follow-up for after the running turn (`chat.queue`).
      *
@@ -213,8 +295,13 @@ trait HandlesPromptQueue
     private function queueDraft(): array
     {
         $expanded = $this->expandPasteChips($this->inputBuf);
+        $text = trim($expanded);
 
-        return $this->enqueuePrompt(trim($expanded), $expanded !== $this->inputBuf);
+        return $this->enqueuePrompt(
+            $text,
+            $expanded !== $this->inputBuf,
+            str_starts_with($text, '/') ? QueuedPrompt::COMMAND : QueuedPrompt::FOLLOWUP,
+        );
     }
 
     /**
@@ -238,44 +325,29 @@ trait HandlesPromptQueue
     }
 
     /**
-     * Refuse, VISIBLY, a slash command submitted while a turn is running.
+     * Refuse, VISIBLY, a slash command submitted while a turn is running whose
+     * {@see \SugarCraft\Code\Commands\Specs\MidTurnPolicy} is Refuse — or a
+     * Run command whose handler declined the spelling.
      *
-     * WHY REFUSED AND NOT QUEUED, since an ordinary prompt is queued: a queued
-     * command would run minutes later against a transcript the user is no longer
-     * looking at, and the commands most likely to be typed in the dead time are
-     * exactly the destructive ones — `/clear` and `/rewind` would delete the
-     * reply the user had just started reading. "Not now" is the honest answer;
-     * "later, silently" is not.
+     * WHY REFUSED AND NOT QUEUED for these: a queued `/clear` or `/rewind`
+     * would run minutes later against a transcript the user is reading and
+     * delete the reply they had just started on. "Not now" is the honest
+     * answer; "later, silently" is not. The commands that are safe to run
+     * later (`/compact`, `/model`) carry the Queue policy instead, and the
+     * view-only ones run beside the turn.
      *
-     * WHICH DRAFTS THIS CLAIMS, stated as the mechanical rule it is: every draft
-     * whose first character is `/`, plus the leading-slash-less `mcp auth …`
-     * spelling {@see dispatchCommand()} also accepts. NOT a per-command
-     * classification, and that is deliberate — a list of unsafe names would be a
-     * second copy of {@see dispatchCommand()}'s arms to keep in step, and the
-     * classification is not close: measured over the arms there, every handler
-     * either rewrites `history`, writes `inFlight`, or swaps `backend` /
-     * `currentSessionId`, i.e. every one of them touches state the running turn
-     * is about to write. The rule therefore over-claims by exactly one class —
-     * `/notacommand`, which when idle is refused by {@see unknownSlashNotice()}
-     * (ISS-037) rather than sent as prose, and when in flight is refused here.
+     * Refuse is the DEFAULT policy, so an unclassified built-in, an unknown
+     * `/word` and the leading-slash-less `mcp auth …` spelling land here: a
+     * new command is refused mid-turn until its spec decides otherwise.
      *
-     * THE TWO EXCEPTIONS ARE HANDLED BY THE CALLER, not here: bare `/exit` and
-     * `/quit` still quit mid-turn ({@see submit()}), because they end the process
-     * and so have no state left to corrupt — and because Ctrl+C, which is checked
-     * above the whole key-policy block, already quits mid-turn, so refusing their
-     * typed spellings would be an inconsistency rather than a safeguard.
+     * Bare `/exit` and `/quit` are the caller's, not here: they still quit
+     * mid-turn ({@see midTurnSubmit()}), because they end the process and so
+     * have no state left to corrupt — and Ctrl+C already quits mid-turn.
      *
      * THE DRAFT IS KEPT. Nothing is lost: the line is still in the box, so Enter
      * once the turn settles runs it, and the notice says so.
      *
      * @return array{0:self,1:?\Closure}
-     *
-     * MOVED HERE FROM ABOVE {@see refuseEmptyCustomCommand()}, where it had
-     * been stranded as a second stacked doc-comment. PHP attaches only the
-     * LAST of a run of them, so this block documented nothing at all and this
-     * method read as undocumented; a reader who found the prose would have
-     * attributed it to the empty-template refusal, which is a different rule
-     * for a different reason. Three such pairs were in this file.
      */
     private function refuseInFlightCommand(string $text): array
     {
@@ -357,7 +429,11 @@ trait HandlesPromptQueue
         $cmds = $cmd === null ? [] : [$cmd];
         $draft = $chat->input;
 
-        while (!$chat->inFlight && $chat->queuedPrompts !== []) {
+        // A queued `/compact` on the model (or hook-gated) route returns idle
+        // with its summary still out (`pendingCompactionId`): the next entry
+        // waits for that landing, which releases the queue again, so entries
+        // go out in the order they were queued.
+        while (!$chat->inFlight && $chat->pendingCompactionId === null && $chat->queuedPrompts !== []) {
             $queue = $chat->queuedPrompts;
             $entry = QueuedPrompt::of(array_shift($queue));
 

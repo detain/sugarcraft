@@ -145,13 +145,35 @@ final class SessionHostTest extends TestCase
 
         $refused = $host->submit('/clear');
         self::assertSame(TurnTicket::REFUSED, $refused->admitted);
-        self::assertStringContainsString('commands do not run while a turn is in flight', (string) $refused->reason);
+        self::assertStringContainsString('does not run while a turn is in flight', (string) $refused->reason);
 
         $backend->settle(Message::assistant('one'));
 
         self::assertSame(['and also this'], self::texts([$backend->sent[\count($backend->sent) - 1]]), 'the queue head went out as the next turn');
         self::assertSame(['later'], $host->queued());
         self::assertTrue($host->isBusy());
+    }
+
+    /**
+     * The headless door follows the same MidTurnPolicy the keyboard does:
+     * `/compact` waits behind the turn, a view-only command answers now and
+     * leaves the turn running.
+     */
+    public function testMidTurnCommandsFollowTheirPolicyHeadless(): void
+    {
+        $backend = self::scripted();
+        $host = $this->host($backend);
+        $host->submit('first');
+
+        $compact = $host->submit('/compact');
+        self::assertSame(TurnTicket::QUEUED, $compact->admitted, '/compact is queued, not refused');
+        self::assertSame(['/compact'], $host->queued());
+
+        $context = $host->submit('/context');
+        self::assertNotSame(TurnTicket::REFUSED, $context->admitted, 'a view-only command runs beside the turn');
+        self::assertNotSame(TurnTicket::QUEUED, $context->admitted);
+        self::assertTrue($host->isBusy(), 'and the turn keeps the session');
+        self::assertSame(['/compact'], $host->queued());
     }
 
     /**

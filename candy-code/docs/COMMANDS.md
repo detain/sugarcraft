@@ -591,10 +591,21 @@ that restore would undo; its reply is shown, not sent to the model, and it is th
 one checkpoint command a read-only window runs. `/undo` and `/redo` take no
 argument, so `/undo it` is a prompt.
 
-While a turn is in flight, Enter on a command line does not run it: the
-command could rewrite the history the turn is about to append to, so it is
-refused with a notice and the draft is kept (prose, by contrast, is queued).
-Bare `/exit` and `/quit` still quit. One more pair gets through, and only while
+While a turn is in flight, Enter on a command line follows the command's
+mid-turn policy, declared in its `builtin-commands/` spec
+(`withMidTurn(MidTurnPolicy::…)`). **Run**: a view-only command (`/help`,
+`/keys`, `/context`, `/usage`, `/status`, `/notices`, `/rules`, `/doctor`,
+`/insights`, `/diff`, `/export`, `/copy`, `/theme`, `/pane`, `/layout`,
+`/settings`) answers now with rows the agent never reads, and the turn keeps
+running. **Queue**: `/compact`, `/model`, `/effort`, `/fast`, `/budget`,
+`/review`, `/init`, `/memory` and `/rename` — and every command file, which is
+a prompt — wait behind the turn and run when it settles, as if typed then; a
+model-summarized `/compact` holds the rest of the queue until its summary
+lands. **Refuse** (the default, so a new command is refused until its spec
+says otherwise): every other command — `/clear`, `/rewind`, `/undo`, `/redo`,
+`/new` and the like rewrite or switch the history the turn is about to append
+to — answers with a notice and keeps the draft. Bare `/exit` and `/quit` still
+quit. One more pair gets through, and only while
 the turn is a `/workflow run` or `/workflow resume`: `/workflow pause <id>` and
 `/workflow status <id>`, because pausing a live run is the reason to type at it
 and neither touches the history (pause writes the pause file, status reads
@@ -639,12 +650,11 @@ transcript, so a resumed session resumes it and `/clear` drops it.
 it to the conversation: the title model answers from a snapshot of the
 transcript (tool output included) with no tools, and both the question and the
 answer are shown but never sent to the agent, so its next turn reads neither.
-It is the one command that also runs while a turn is in flight — it only
-appends rows the agent does not read, and asking about the work while it
-happens is the point — and a read-only window runs it too. With no title model
+It runs while a turn is in flight too — it only appends rows the agent does
+not read, and asking about the work while it happens is the point — and a read-only window runs it too. With no title model
 configured, or with the spend cap reached, it says so and asks nothing. A
 `btw.md` custom command replaces it like any other built-in, and is then a
-prompt, refused mid-turn.
+prompt, queued mid-turn like every command file.
 
 `/handoff [focus]` carries the work into a new session that starts from a
 state summary of this one instead of from its transcript — the way on from a

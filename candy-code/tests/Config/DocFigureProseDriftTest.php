@@ -5391,7 +5391,7 @@ final class DocFigureProseDriftTest extends TestCase
         $pins = [
             ['TUTORIAL.md', '`gpt-4o` (', 'Providers/ProviderFactory.php', 'full', ["'model' => 'gpt-4o'"], 'the OpenAI default model'],
             ['TUTORIAL.md', 'still quits while a reply is', 'Host/TurnController.php', 'full', ["'/exit'", 'ROUTE_QUIT'], 'the mid-turn /exit check'],
-            ['TUTORIAL.md', 'still quits while a reply is', 'Chat.php', 'full', ['TurnController::ROUTE_QUIT => [$this, Cmd::quit()]'], 'the quit route in Chat'],
+            ['TUTORIAL.md', 'still quits while a reply is', 'Chat/Handlers/HandlesPromptQueue.php', 'full', ['TurnController::ROUTE_QUIT => [$this, Cmd::quit()]'], 'the quit route in Chat'],
             ['TUTORIAL.md', 'stores the key in the `providers` block', 'Config/ProviderKeyStore.php', 'full', ['mutateUserConfig', "['providers' => \$providers], []"], 'the login key write'],
             ['TUTORIAL.md', 'an exact-call grant have no `p`', 'Commands/KeyBindingRegistry.php', 'full', ['offered only where a rule reproduces the grant'], 'the condition on the p key'],
             ['TUTORIAL.md', 'Refuses this call, so it does not run', 'Chat.php', 'full', ["'n' => PermissionReply::Reject"], 'the n key'],

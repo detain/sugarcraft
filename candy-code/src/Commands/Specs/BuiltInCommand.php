@@ -30,6 +30,9 @@ use SugarCraft\Code\Host\Commands\HostCommand;
  *   that applies the result to the model — while a headless
  *   {@see \SugarCraft\Code\Host\SessionHost} runs the host command directly,
  *   and answers a null one with `CommandResult::clientOnly()`.
+ * - {@see $midTurn} says what the command does when typed while a turn runs
+ *   ({@see MidTurnPolicy}); {@see MidTurnPolicy::Refuse} unless the spec says
+ *   otherwise.
  */
 final class BuiltInCommand
 {
@@ -45,6 +48,7 @@ final class BuiltInCommand
         public readonly array $aliases,
         public readonly ?string $hostCommand,
         public readonly array $subcommands = [],
+        public readonly MidTurnPolicy $midTurn = MidTurnPolicy::Refuse,
     ) {
     }
 
@@ -58,6 +62,12 @@ final class BuiltInCommand
     public function withHandler(string $method, CommandArguments $arguments = CommandArguments::Text): self
     {
         return $this->mutate(['handler' => $method, 'arguments' => $arguments]);
+    }
+
+    /** What the command does when typed while a turn is running. */
+    public function withMidTurn(MidTurnPolicy $policy): self
+    {
+        return $this->mutate(['midTurn' => $policy]);
     }
 
     /** Extra spellings that reach the same handler without a row of their own. */
@@ -156,6 +166,7 @@ final class BuiltInCommand
             $state['aliases'],
             $state['hostCommand'],
             $state['subcommands'],
+            $state['midTurn'],
         );
     }
 }

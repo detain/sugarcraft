@@ -18,6 +18,8 @@ use SugarCraft\Code\CommandParser;
 use SugarCraft\Code\Commands\BangShell;
 use SugarCraft\Code\Commands\CommandShellPosture;
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Commands\Specs\BuiltInCommands;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Commands\ShellProvenance;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
 use SugarCraft\Code\Context\ContextCompactor;
@@ -119,6 +121,8 @@ final class TurnController
     public const ROUTE_QUIT = 'quit';
     public const ROUTE_WORKFLOW_CONTROL = 'workflow-control';
     public const ROUTE_REFUSE_COMMAND = 'refuse-command';
+    public const ROUTE_RUN_COMMAND = 'run-command';
+    public const ROUTE_QUEUE_COMMAND = 'queue-command';
     public const ROUTE_QUEUE = 'queue';
     public const ROUTE_STEER = 'steer';
     public const ROUTE_INTERRUPT = 'interrupt';
@@ -158,6 +162,12 @@ final class TurnController
     public function queuedNotice(int $waiting, string $text): string
     {
         return Lang::t('host.turn.queued', ['waiting' => $waiting, 'draft' => self::quoteDraft($text)]);
+    }
+
+    /** The notice a command queued behind the running turn gets ({@see MidTurnPolicy::Queue}). */
+    public function commandQueuedNotice(int $waiting, string $text): string
+    {
+        return Lang::t('host.turn.command_queued', ['waiting' => $waiting, 'draft' => self::quoteDraft($text)]);
     }
 
     /**
@@ -294,12 +304,15 @@ final class TurnController
      * - `/btw <question>` (roadmap 5.14b) runs: a side question writes only
      *   UI-only rows and leaves the turn running, so there is nothing for it
      *   to corrupt — and asking about the work while it happens is the point.
-     * - Every other `/`-prefixed draft, and the bare `mcp auth …` spelling, is
-     *   refused rather than queued: a queued command would run minutes later
-     *   against a transcript the user is no longer looking at, and the commands
-     *   most likely typed in the dead time are the destructive ones. The `/`
-     *   test is the whole classifier, not a per-command list — every built-in
-     *   handler touches state the running turn is about to write.
+     * - A command file or MCP prompt ($customCommand, the caller's lookup) is a
+     *   PROMPT, so it is queued behind the turn like one.
+     * - Every other `/`-prefixed draft, and the bare `mcp auth …` spelling,
+     *   follows its built-in's {@see MidTurnPolicy} ({@see commandPolicy()}):
+     *   view-only commands run now, `/compact`, `/model` and their kind are
+     *   queued for the next idle boundary, and the rest — the destructive and
+     *   session-switching ones, and anything unclassified or unknown — are
+     *   refused, because a queued `/clear` would fire minutes later on a
+     *   transcript the user is reading.
      * - A `!cmd` (roadmap 5.14g) is the user's own shell command, not a
      *   message for the running turn: steering it in would hand the agent the
      *   text `!git status` to interpret. It waits its turn.
@@ -308,7 +321,7 @@ final class TurnController
      *   it, or steered with `interrupt`, which also skips the running step's
      *   calls that have not started.
      */
-    public function midTurnRoute(string $text, bool $workflowControl, SubmitOptions $options): string
+    public function midTurnRoute(string $text, bool $workflowControl, SubmitOptions $options, bool $customCommand = false): string
     {
         if ($text === '/exit' || $text === '/quit') {
             return self::ROUTE_QUIT;
@@ -318,12 +331,20 @@ final class TurnController
             return self::ROUTE_WORKFLOW_CONTROL;
         }
 
+        if ($customCommand) {
+            return self::ROUTE_QUEUE_COMMAND;
+        }
+
         if (Commands\CommandText::tokens($text)[0] === '/btw') {
             return self::ROUTE_SIDE_QUESTION;
         }
 
         if (str_starts_with($text, '/') || self::isBareMcpAuthCommand($text)) {
-            return self::ROUTE_REFUSE_COMMAND;
+            return match (self::commandPolicy($text)) {
+                MidTurnPolicy::Run => self::ROUTE_RUN_COMMAND,
+                MidTurnPolicy::Queue => self::ROUTE_QUEUE_COMMAND,
+                MidTurnPolicy::Refuse => self::ROUTE_REFUSE_COMMAND,
+            };
         }
 
         if (BangShell::commandOf($text) !== null) {
@@ -335,6 +356,23 @@ final class TurnController
             QueueMode::Interrupt => self::ROUTE_INTERRUPT,
             QueueMode::Followup => self::ROUTE_QUEUE,
         };
+    }
+
+    /**
+     * The mid-turn policy of the built-in $text names, read off its spec the
+     * way {@see \SugarCraft\Code\Chat::dispatchCommand()} finds the handler:
+     * {@see MidTurnPolicy::Refuse} for a spelling no built-in accepts (an
+     * unknown `/word`, `/exit now`) and for the bare `mcp auth …` form.
+     */
+    public static function commandPolicy(string $text): MidTurnPolicy
+    {
+        $parsed = (new CommandParser())->parse($text);
+        if ($parsed === null || !str_starts_with($text, '/' . $parsed->name)) {
+            return MidTurnPolicy::Refuse;
+        }
+        $command = BuiltInCommands::forSpelling($parsed->name);
+
+        return $command !== null && $command->accepts($text, $parsed->name) ? $command->midTurn : MidTurnPolicy::Refuse;
     }
 
     /**

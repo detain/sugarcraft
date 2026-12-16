@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 
 // The phase-3 gesture pair: keyboard twins of the mouse dock operations. The
@@ -18,4 +19,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.pane.description'),
     Lang::t('cmd.category.layout'),
     argumentHint: Lang::t('cmd.pane.hint'),
-))->withHandler('handlePaneCommand');
+))->withHandler('handlePaneCommand')
+    ->withMidTurn(MidTurnPolicy::Run);

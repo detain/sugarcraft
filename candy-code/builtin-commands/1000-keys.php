@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Commands\Specs\CommandArguments;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
@@ -24,4 +25,5 @@ return BuiltInCommand::new(
         argumentHint: Lang::t('cmd.keys.hint'),
         paletteAction: PaletteAction::ShowKeys,
     ),
-)->withHandler('handleKeysCommand', CommandArguments::Parsed)->withSubcommands('reload');
+)->withHandler('handleKeysCommand', CommandArguments::Parsed)->withSubcommands('reload')
+    ->withMidTurn(MidTurnPolicy::Run);

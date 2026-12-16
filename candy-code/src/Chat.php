@@ -9389,54 +9389,10 @@ final class Chat implements Model
         // into a half-formed history" the blanket swallow in {@see update()} was
         // there to prevent.
         //
-        // The `/` test is the whole classifier — see
-        // {@see refuseInFlightCommand()} for why a per-command list was rejected.
-        // `/exit` and `/quit` are the two that still go through mid-turn: they end
-        // the process, so there is no state left for them to corrupt, and Ctrl+C
-        // (checked above the mid-turn block) already quits mid-turn anyway. The
-        // bare-name test mirrors {@see dispatchCommand()}'s own — `/exit now` is a
-        // prompt there and must stay one here.
-        //
-        // The settings view (roadmap N-P1) is the overlay this rule does NOT
-        // close off mid-turn, and not by an exemption here: it writes no history
-        // and sends nothing to the model, so its doors that matter mid-turn —
-        // `Ctrl+,` then Enter on the settings pane, and the F10 menu row — open
-        // it in the shell ({@see \SugarCraft\Code\App\App::openSettings()})
-        // without ever reaching this method. A TYPED `/settings` is refused here
-        // like every other slash command.
+        // What a mid-turn line becomes — steered, queued, run beside the turn
+        // or refused — is {@see midTurnSubmit()}'s.
         if ($this->inFlight) {
-            // The classification is {@see \SugarCraft\Code\Host\TurnController::midTurnRoute()}'s,
-            // shared with a headless host: bare `/exit`/`/quit` quit, `/workflow
-            // pause|status` controls a running workflow, every other command is
-            // refused, a `!cmd` (roadmap 5.14g) waits its turn — steering it in
-            // would hand the agent the text `!git status` to interpret — and
-            // anything else is delivered as Enter delivers it. Roadmap 1.C-3
-            // (decision D6): Enter mid-turn STEERS the running turn — the agent
-            // reads the message at its next step boundary — and Tab queues it
-            // for after the turn ({@see queueOwnsTab()}). The `queueMode`
-            // setting (roadmap N-P4g) can make Enter queue, or steer with
-            // `interrupt`, which also skips the step's unstarted calls
-            // ({@see QueueMode::onEnter()}).
-            return match ($this->turnController()->midTurnRoute(
-                $text,
-                // Only consulted past the `/exit` arm, so it is read lazily.
-                $text !== '/exit' && $text !== '/quit' && $this->isWorkflowControlDuringWorkflowTurn($text),
-                \SugarCraft\Code\Host\SubmitOptions::new(),
-            )) {
-                \SugarCraft\Code\Host\TurnController::ROUTE_QUIT => [$this, Cmd::quit()],
-                \SugarCraft\Code\Host\TurnController::ROUTE_WORKFLOW_CONTROL => $this->handleWorkflowCommand($text),
-                \SugarCraft\Code\Host\TurnController::ROUTE_REFUSE_COMMAND => $this->refuseInFlightCommand($text),
-                // Roadmap 5.14b: `/btw` asks the title model beside the running
-                // turn and writes only UI-only rows — unless a file-based
-                // `btw.md` claims the name, which is a prompt and refused here
-                // like every command typed mid-turn.
-                \SugarCraft\Code\Host\TurnController::ROUTE_SIDE_QUESTION => $this->resolveCustomCommand($text) === null
-                    ? $this->handleBtwCommand($text)
-                    : $this->refuseInFlightCommand($text),
-                \SugarCraft\Code\Host\TurnController::ROUTE_STEER => $this->steerPrompt($text, false, $fromPaste),
-                \SugarCraft\Code\Host\TurnController::ROUTE_INTERRUPT => $this->steerPrompt($text, true, $fromPaste),
-                default => $this->enqueuePrompt($text, $fromPaste),
-            };
+            return $this->midTurnSubmit($text, $fromPaste);
         }
 
         // A READ-ONLY SESSION (audit SES-3(b)) refuses here, ahead of the

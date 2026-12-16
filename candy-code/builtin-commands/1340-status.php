@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -18,4 +19,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::ShowStatus,
 ))->withHandler('handleStatusCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\StatusHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\StatusHostCommand::class)
+    ->withMidTurn(MidTurnPolicy::Run);

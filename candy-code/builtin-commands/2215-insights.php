@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 // Category 'App', not 'Session': the report reads the DATABASE's ledger and
@@ -20,4 +21,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     argumentHint: Lang::t('cmd.insights.hint'),
     paletteAction: PaletteAction::ShowInsights,
-))->withHandler('handleInsightsCommand')->withHostCommand(\SugarCraft\Code\Host\Commands\InsightsHostCommand::class);
+))->withHandler('handleInsightsCommand')->withHostCommand(\SugarCraft\Code\Host\Commands\InsightsHostCommand::class)
+    ->withMidTurn(MidTurnPolicy::Run);

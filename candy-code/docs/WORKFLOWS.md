@@ -1869,7 +1869,8 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
   continue it. Two edge cases. If the in-flight stage fails, the run reports
   **failed** and the pause still stands. If it was the last stage, the run
   completed and the pause file is withdrawn. While the run's turn holds the
-  prompt, other slash commands are refused, but `/workflow pause` and
+  prompt, other slash commands follow their usual mid-turn policy (view-only
+  ones run, `/compact`-like ones queue, the rest are refused), and `/workflow pause` and
   `/workflow status` are let through, so a live pause is simply typed. (`Esc
   Esc` cancels instead: the stage in flight has its agents stopped, no later
   stage runs, and the report says **cancelled**. A pause already requested

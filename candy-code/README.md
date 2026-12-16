@@ -577,10 +577,18 @@ to cancel:
 - **`Esc`** stops the running tool and then the turn after its current step,
   keeping the reply so far; **`Esc` `Esc`** (within `doubleEscSeconds`)
   cancels at once.
-- Slash commands are refused mid-turn (they could rewrite the history the turn
-  is appending to), except `/btw <question>`, which asks the cheap title model
-  a side question about the conversation and keeps both out of it, and bare
-  `/exit`. A `!command` waits in the queue and runs when the turn ends.
+- Slash commands typed mid-turn follow each command's mid-turn policy.
+  View-only ones (`/help`, `/keys`, `/context`, `/usage`, `/status`, `/diff`,
+  `/theme`, `/settings` and the like) answer at once and the turn keeps
+  running. `/compact`, `/model`, `/effort`, `/review`, `/init` and the like —
+  and your own command files — wait in the queue (`⧗ queued` above the input)
+  and run when the turn ends; a prompt queued behind a model-summarized
+  `/compact` waits for the summary to land. The destructive and
+  session-switching ones (`/clear`, `/rewind`, `/undo`, `/new`, …) are refused
+  with the draft kept, so they never fire minutes later on a transcript you are
+  reading. `/btw <question>` asks the cheap title model a side question about
+  the conversation and keeps both out of it, and bare `/exit` quits. A
+  `!command` waits in the queue and runs when the turn ends.
 
 With `"notify": "bell"` (or `"osc9"` for a desktop notification) the terminal
 is told when a turn ends and when a permission question is waiting.

@@ -125,7 +125,7 @@ final class BtwMidTurnTest extends TestCase
         $result = $host->runCommand('clear');
 
         self::assertTrue($result->isRefused());
-        self::assertStringContainsString('commands do not run while a turn is in flight', (string) $result->error);
+        self::assertStringContainsString('does not run while a turn is in flight', (string) $result->error);
         self::assertSame($before, $host->history(), 'the refused command wrote nothing');
         self::assertTrue($host->isBusy(), 'the refusal leaves the turn holding the session');
     }

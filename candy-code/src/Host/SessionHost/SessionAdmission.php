@@ -110,7 +110,12 @@ trait SessionAdmission
     {
         $turns = $this->turns();
 
-        $route = $turns->midTurnRoute($text, $this->isWorkflowControl($text), $options);
+        $route = $turns->midTurnRoute(
+            $text,
+            $this->isWorkflowControl($text),
+            $options,
+            str_starts_with($text, '/') && $turns->resolveCustomCommand($text, $this->customCommands) !== null,
+        );
         switch ($route) {
             case TurnController::ROUTE_WORKFLOW_CONTROL:
                 // `/workflow pause|status` inside the run they control (audit
@@ -120,7 +125,16 @@ trait SessionAdmission
             case TurnController::ROUTE_SIDE_QUESTION:
                 // `/btw` (roadmap 5.14b): answered beside the running turn,
                 // never queued behind it and never in the model's history.
+            case TurnController::ROUTE_RUN_COMMAND:
+                // A view-only built-in (MidTurnPolicy::Run) the same way.
                 return $this->command($text) ?? TurnTicket::refused($turns->hostCommandNotice($text));
+
+            case TurnController::ROUTE_QUEUE_COMMAND:
+                // `/compact`, `/model`, a command file (a prompt): held like a
+                // follow-up and run by the settle's release, at idle.
+                $this->queue[] = $text;
+
+                return TurnTicket::queued(\count($this->queue));
 
             case TurnController::ROUTE_QUIT:
             case TurnController::ROUTE_REFUSE_COMMAND:

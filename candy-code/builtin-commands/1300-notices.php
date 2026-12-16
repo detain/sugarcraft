@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -19,4 +20,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::ShowNotices,
 ))->withHandler('handleNoticesCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\NoticesHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\NoticesHostCommand::class)
+    ->withMidTurn(MidTurnPolicy::Run);
