@@ -509,10 +509,20 @@ function onKey(event: KeyboardEvent): void {
   min-height: 0;
   overflow-y: auto;
 }
+/* The heading takes its own line and the buttons share the next one: the sidebar
+   is narrower than heading + three buttons, and a squeezed "+ New" label broke
+   onto two lines, rendering that button taller than its neighbours. */
 .top {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
   align-items: center;
+}
+.top h2 {
+  flex-basis: 100%;
+}
+.top button {
+  white-space: nowrap;
 }
 /* CW-EU-01: the file input is a programmatic trigger for the OS picker —
    the Import button carries the label and focus, the input carries neither. */
