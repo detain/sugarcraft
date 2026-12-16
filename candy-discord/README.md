@@ -246,8 +246,12 @@ A channel bundle's approval contract carries the three universal verdicts
 TUI-only today: the wire from a bundle has no remember member, and its
 note field carries actor attribution, not a user-authored reason.
 
-Unknown slash commands are refused. Slash replies are ephemeral by default
-(`slash.ephemeral`).
+Unknown slash words are not refused. The text fallback recognizes only the
+roster above, so a `/word` it does not know falls through to the model as
+ordinary conversation text, while an unknown slash interaction draws just the
+generic acknowledgment. The one refused grammar is a bare `/approve <askId>`
+without its verdict word — the usage line answers instead (owner ruling D-3).
+Slash replies are ephemeral by default (`slash.ephemeral`).
 
 Worked pairing-and-approval exchange (a DM, text spellings):
 
