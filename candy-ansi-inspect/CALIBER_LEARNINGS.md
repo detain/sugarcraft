@@ -18,9 +18,19 @@ uses prelude inputs without an intermediate byte.) More deviations live in
 the shared parser rather than in this handler — the rewriting itself is
 byte-identical to `master`, each case is pinned by name in `ByteFidelityTest`, and
 `README.md` lists every deviation with its tests (de-numeralised so the list can
-grow without this sentence drifting). `Parser::MAX_PARAMS` is 32 (past it the separator is
-dropped and digits keep accumulating, so `…;32;33m` reports `3233` one byte
-shorter); `MAX_PARAM_VALUE` is 65535, so `ESC[99999m` arrives as `ESC[65535m`;
+grow without this sentence drifting). `Parser::MAX_PARAMS` is 32 and
+`MAX_PARAM_VALUE` is 65535 *inside the parser* — past the slot cap the separator is
+dropped and digits keep accumulating into the last slot, and a value saturates at
+65535 — but the window-tail rebuild (finding 016) makes both caps invisible in a
+dispatched CSI: the wire bytes arrive verbatim, so `…;32;33m` and `ESC[99999m` come
+back exactly as sent, and the merged/saturated fields survive only where the report
+still rebuilds through the parser fields — the DCS-prelude template. Never "fix" the
+handler to surface the caps in CSI output; the verbatim replay IS the fidelity
+contract (`testParameterCapIsInvisibleInTheVerbatimCsiReplay`, README deviation
+items 3/4). [Corrected 2026-12-16, candy-ansi-inspect-STEP-12: the earlier text
+claimed CSI output showed `3233` "one byte shorter" and `ESC[99999m` arriving as
+`ESC[65535m` — true of the pre-rebuild handler, contradicted by the shipped
+replay contract.]
 `MAX_STRING_BUFFER` is 64 KiB and `put()` refuses the rest, so an oversized OSC is
 cut at exactly that length with its terminator intact; `OscString` maps C0
 (`0x00`–`0x06`, `0x08`–`0x17`, `0x19`, `0x1C`–`0x1F`) to `None`, so those bytes
