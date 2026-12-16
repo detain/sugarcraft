@@ -142,7 +142,7 @@ final class InputReader
      *                            When false the channel is BYTE-FAITHFUL by
      *                            design: even ESC and BEL pass verbatim. There
      *                            is deliberately NO always-strip ESC/BEL floor
-     *                            on the opt-out path (the sugar-core-132
+     *                            on the opt-out path (the sugar-core-STEP-30
      *                            decision) — the flag is set by the program
      *                            author, never by the paste, and silently
      *                            rewriting opted-in raw bytes would betray the
@@ -712,7 +712,7 @@ final class InputReader
      * sweep as well-formed text and would forge click/frame markup once
      * echoed into a marked frame. Opt out via ProgramOptions::$sanitizePaste;
      * the opt-out is BYTE-FAITHFUL by design — deliberately NO always-strip
-     * ESC/BEL floor is applied to opted-out raw bytes (the sugar-core-132
+     * ESC/BEL floor is applied to opted-out raw bytes (the sugar-core-STEP-30
      * decision; see the constructor docblock for the full rationale).
      */
     private function pastePayload(string $raw): string

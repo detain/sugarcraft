@@ -1405,7 +1405,7 @@ final class InputReaderTest extends TestCase
 
     public function testBracketedPasteOptOutCarriesNoEscapeFloorEvenBareControls(): void
     {
-        // The sugar-core-132 decision pinned as behavior: under opt-out there
+        // The sugar-core-STEP-30 decision pinned as behavior: under opt-out there
         // is NO always-strip ESC/BEL floor — bare BEL, CSI SGR, 8-bit C1, DEC
         // private-mode and OSC 1337 all pass verbatim, exactly as the
         // escalated constructor docblock promises. Re-sanitizing (or adding a
@@ -1467,7 +1467,7 @@ final class InputReaderTest extends TestCase
             'U+E000',
             'BYTE-FAITHFUL',
             'NO always-strip ESC/BEL floor',
-            'sugar-core-132',
+            'sugar-core-STEP-30',
         ] as $needle) {
             $this->assertStringContainsString($needle, $ctorDoc,
                 "constructor sanitizePaste docblock must name {$needle}");
@@ -1478,7 +1478,7 @@ final class InputReaderTest extends TestCase
         $this->assertIsInt($ppStart, 'pastePayload docblock must exist');
         $this->assertIsInt($ppEnd, 'pastePayload signature must follow its docblock');
         $ppDoc = substr($src, $ppStart, $ppEnd - $ppStart);
-        foreach (['BYTE-FAITHFUL', 'always-strip', 'sugar-core-132'] as $needle) {
+        foreach (['BYTE-FAITHFUL', 'always-strip', 'sugar-core-STEP-30'] as $needle) {
             $this->assertStringContainsString($needle, $ppDoc,
                 "pastePayload docblock must carry the floor decision ({$needle})");
         }
