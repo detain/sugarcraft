@@ -377,6 +377,59 @@ final class TableRendererTest extends TestCase
         self::assertSame('', $renderer->render($t));
     }
 
+    /**
+     * Finding 007: an idle frame short-circuits on the table's frame key
+     * BEFORE buildLines/bufferFromOutput. The structural arm asserts the idle
+     * answer comes with the stored Buffer's IDENTITY intact — the old path
+     * reached '' only after rebuilding the whole grid and diffing it. Every
+     * content-bearing change (new rows, header restyle, cursor move, window
+     * shift) must still emit, including the no-version-bump fields: they ride
+     * the key itself.
+     */
+    public function testIdleFramesShortCircuitBeforeTheBufferRebuild(): void
+    {
+        $t = (new Table())
+            ->addColumn(Column::make('Name', 10))
+            ->addColumn(Column::make('City', 10))
+            ->addRow(['Alice', 'NYC'])
+            ->addRow(['Bob', 'LA']);
+
+        $renderer = new TableRenderer();
+        $this->assertStringContainsString('Alice', $renderer->render($t), 'the first frame paints');
+        $this->assertSame('', $renderer->render($t), 'idle frame short-circuits');
+        $this->assertSame('', $renderer->render($t), 'and stays short-circuited');
+
+        $stored = new \ReflectionProperty(TableRenderer::class, 'previousFrame');
+        $before = $stored->getValue($renderer);
+        $this->assertInstanceOf(\SugarCraft\CellBuffer\Buffer::class, $before);
+        $this->assertSame('', $renderer->render($t));
+        $this->assertSame($before, $stored->getValue($renderer), 'idle hit returns before bufferFromOutput mints a new Buffer');
+
+        $grown = $t->addRow(['Zoe', 'ATL']);
+        $this->assertStringContainsString('Zoe', $renderer->render($grown), 'a new row rides a frame, never the idle path');
+
+        $styled = $grown->withHeaderStyle('1');
+        $this->assertNotSame('', $renderer->render($styled), 'a header restyle must not idle-silence');
+
+        $moved = $styled->setCursor(2)->withCursorMarker('* ');
+        $this->assertNotSame('', $renderer->render($moved), 'a cursor move with a visible marker must not idle-silence');
+
+        $windowed = $moved->withVisibleRange(1);
+        $this->assertNotSame('', $renderer->render($windowed), 'a window shift must not idle-silence');
+
+        $renderer->reset();
+        $this->assertStringContainsString('Zoe', $renderer->render($windowed), 'reset repaints full despite an unchanged key');
+
+        $this->assertSame($windowed->frameKey(), $windowed->frameKey(), 'the key is stable');
+        $this->assertNotSame($t->frameKey(), $t->addRow(['X', 'Y'])->frameKey(), 'an unsettled child gets its own key');
+        $this->assertNotSame($t->frameKey(), $t->withHeaderStyle('1')->frameKey(), 'header style rides the key');
+        $this->assertNotSame($t->frameKey(), $t->withCursorStyle('38;2;255;0;0')->frameKey(), 'cursor style rides the key');
+        $this->assertNotSame($t->frameKey(), $t->withVisibleRange(1)->frameKey(), 'the window rides the key');
+        $twinA = Table::new()->addColumn(Column::new('L', 4))->addRow(['aa']);
+        $twinB = Table::new()->addColumn(Column::new('L', 4))->addRow(['aa']);
+        $this->assertNotSame($twinA->frameKey(), $twinB->frameKey(), 'independently built tables never share a key');
+    }
+
     // ---- style attribution correctness (byte-vs-cluster + accumulation) --
 
     /** @return \SugarCraft\CellBuffer\Buffer */

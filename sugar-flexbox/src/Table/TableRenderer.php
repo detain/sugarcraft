@@ -46,6 +46,16 @@ final class TableRenderer
     private ?int $prevHeight = null;
 
     /**
+     * Frame key accepted by the last painted frame (finding 007). An idle
+     * redraw re-parses every line into a fresh Buffer and re-diffs the whole
+     * grid for a guaranteed-empty op list; the key lets that work be skipped
+     * BEFORE buildLines runs. Cleared whenever the stored frame is cleared.
+     *
+     * @var string|null
+     */
+    private ?string $lastFrameKey = null;
+
+    /**
      * Render the table, emitting a full frame or a delta depending on
      * whether dimensions have changed since the last frame.
      *
@@ -58,6 +68,16 @@ final class TableRenderer
      */
     public function render(Table $table): string
     {
+        // Idle short-circuit (finding 007): a table lineage whose frame key
+        // matches the last painted frame cannot change a byte — return before
+        // buildLines, the Buffer rebuild and the whole-grid diff. Guarded by
+        // previousFrame so the first frame after construction/reset always
+        // paints, whatever key aliasing a fresh lineage might share.
+        $key = $table->frameKey();
+        if ($this->previousFrame !== null && $key === $this->lastFrameKey) {
+            return '';
+        }
+
         $lines = $table->buildLines();
 
         // Output box from the column ARITHMETIC, never from a Width::string
@@ -88,8 +108,13 @@ final class TableRenderer
         // render as empty and forget any previous frame.
         if ($width <= 0 || $height <= 0) {
             $this->previousFrame = null;
+            $this->lastFrameKey = null;
             return '';
         }
+
+        // Every path from here paints a frame (full or delta), so the key is
+        // the accepted identity of what previousFrame now holds.
+        $this->lastFrameKey = $key;
 
         // First frame — and any frame that only grew: emit full output.
         // The string is imploded only on this path; delta frames never pay
@@ -145,6 +170,7 @@ final class TableRenderer
         $this->previousFrame = null;
         $this->prevWidth = null;
         $this->prevHeight = null;
+        $this->lastFrameKey = null;
     }
 
     /**

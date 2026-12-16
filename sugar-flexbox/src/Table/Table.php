@@ -120,6 +120,15 @@ final class Table
     private int $rowsVersion = 0;
     private int $layoutVersion = 0;
 
+    /**
+     * Random instance-family token (lazily minted by frameKey). Clones —
+     * every with*() mutation — share it; independently built tables do not.
+     * Version counters alone cannot separate two tables built from scratch
+     * with equal shapes but different column styles, and a frame key must
+     * not alias those (finding 007).
+     */
+    private string $lineage = '';
+
     public static function new(): self
     {
         return new self();
@@ -1105,5 +1114,49 @@ final class Table
     {
         if ($style === '') return $s;
         return Ansi::CSI . $style . 'm' . $s . Ansi::reset();
+    }
+
+    /**
+     * Identity of the frame this table would paint next, as an opaque key.
+     *
+     * Exists so TableRenderer can short-circuit idle redraws (finding 007):
+     * two renders of the same table lineage whose keys match are guaranteed
+     * to produce byte-identical frames, so the expensive rebuild-and-diff
+     * path is skipped entirely. The view is settled first (ensureView) —
+     * rowsVersion only bumps when a dirty rebuild actually changes the row
+     * list, and keying BEFORE that settle would hand an addRow clone its
+     * parent's key and silence the new row. Style/cursor/window fields carry
+     * raw values, not counters: withHeaderStyle-class setters mutate with no
+     * version bump, so a key built from versions alone would wrongly idle a
+     * restyled frame.
+     *
+     * The key is scoped to one table lineage by a lazily minted random
+     * token: independently built tables never share a key (two fresh
+     * tables with equal counters but different column styles would, on
+     * counters alone, idle-silence a restyle), and clones within one
+     * lineage are separated by the version counters and raw fields above.
+     */
+    public function frameKey(): string
+    {
+        $this->ensureView();
+        if ($this->lineage === '') {
+            $this->lineage = \bin2hex(\random_bytes(8));
+        }
+
+        return \implode(chr(0), [
+            $this->lineage,
+            (string) $this->rowsVersion,
+            (string) $this->layoutVersion,
+            (string) $this->visibleFrom,
+            $this->visibleTo === null ? '-' : (string) $this->visibleTo,
+            (string) $this->cursorRow,
+            $this->cursorStyle,
+            $this->cursorMarker,
+            $this->headerStyle,
+            $this->emptyText ?? '-',
+            $this->separator,
+            $this->rulerFill,
+            $this->rulerJointChar,
+        ]);
     }
 }
