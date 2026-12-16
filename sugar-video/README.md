@@ -104,6 +104,25 @@ Requires:
   given an explicit `--encoder=php` (the pure-PHP encoder it names).
 - A terminal with at least 256-color support for ANSI modes
 
+### Format capability boundary
+
+Which decoder answers which source, per `DecoderFactory::new()`. The split is
+made at creation time, so the child-process shape is predictable from the
+source alone:
+
+| Source | Decoder | Needs |
+|---|---|---|
+| local `.gif` file | `GifDecoder` — pure-PHP container walk, GD frame decode | `ext-gd`, no ffmpeg |
+| local file with GIF magic but a non-`.gif` name, when ffmpeg is absent | `GifDecoder` (the byte-sniff fallback) | `ext-gd`, no ffmpeg |
+| local **animated** `.webp` file | `AnimatedWebpDecoder` — pure-PHP container walk, GD frame decode | `ext-gd` built with WebP, no ffmpeg |
+| local still `.webp` file | `FfmpegDecoder` | ffmpeg |
+| any `http(s)` URL, every format (including `.gif` and `.webp`) | `FfmpegDecoder` — the pure-PHP readers carry no network transport | ffmpeg |
+| other containers — `mp4`/`mov`/`avi`/`webm` and friends | `FfmpegDecoder`; no pure-PHP decoder exists for them | ffmpeg |
+
+When ffmpeg is unavailable and the source is neither of the GIF shapes above,
+the factory refuses loudly with the `decoder.ffmpeg_missing` message rather
+than handing a non-GIF file to the GIF reader.
+
 ## Usage
 
 ```sh
@@ -574,7 +593,7 @@ again at any point.
 ## Architecture
 
 ```
-video file (mp4/gif/avi/webm)
+video file (mp4/mov/gif/avi/webm/webp)
         │
         ▼
 ┌───────────────────┐     ┌─────────────────┐
@@ -582,12 +601,12 @@ video file (mp4/gif/avi/webm)
 │   (ffprobe JSON)  │────▶│ ::new()         │
 └───────────────────┘     └────────┬─────────┘
                                  │
-                    ┌────────────┴────────────┐
-                    │                        │
-               GifDecoder             FfmpegDecoder
-               (pure PHP / GD)         (ffmpeg pipe)
-                    │                        │
-                    └────────────┬───────────┘
+              ┌──────────────────┼──────────────────┐
+              │                  │                  │
+         GifDecoder     AnimatedWebpDecoder     FfmpegDecoder
+       (pure PHP/GD)    (pure PHP/GD)           (ffmpeg pipe)
+              │                  │                  │
+              └──────────────────┼──────────────────┘
                                 ▼
                     ┌──────────────────────┐
                     │   RgbFrame (rgb24)    │
