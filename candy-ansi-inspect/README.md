@@ -89,11 +89,12 @@ including its own flags.
 
 `--json` renders the same report as a parseable JSON array — one object per
 segment with `type` (`text` or `sequence`), raw `content` bytes, the human
-`description`, and the segment's `byteOffset` in the source stream. JSON is
-never live-streamed: a partial array is not parseable,
-so `--json` on a pipe collects the segments and prints the array when the
-source ends; the flag works before or after the file operand, and `--` ends
-flag parsing — the exec report stays line-mode.
+`description`, and the segment's `byteOffset` in the source stream. The array
+is written incrementally — each segment is encoded and emitted the moment it
+dispatches, so peak memory stays one segment's, not the whole capture's —
+but a partial array is not parseable JSON, so a reader still waits for the
+source to end before parsing it; the flag works before or after the file
+operand, and `--` ends flag parsing — the exec report stays line-mode.
 
 `--show-offsets` prefixes every line-mode report with the segment's byte
 position as `@<hex>` — the position column sequin prints. It is what lets you
@@ -261,21 +262,20 @@ zero. Run them from this library's root (after `composer install`):
 ## Known limitations
 
 Two memory behaviors are disclosed here as of 2026-12-16. Neither changes
-what the tool reports; both bound how much of the input it holds while
-doing so.
+what the tool reports; both concern how much of the input it holds while
+doing so — one is now bounded by streaming, the other is not yet.
 
-- **`--json` retains the whole input; there is no input ceiling.** The JSON
-  arm collects every segment of a source in memory and encodes one array
-  when the source ends — a partial array is not parseable, so there is no
-  live form to stream to (see `--json` under CLI). Peak memory therefore
-  grows with the size of the input: a multi-megabyte capture that line mode
-  reports inside a bounded chunk window can drive `--json` deep into the
-  gigabytes and have the process OOM-killed. For large captures, use line
-  mode with `--show-offsets` — that is the arm built for the
-  multi-megabyte-capture workflow — or split the capture before inspecting
-  it. The code fix (streaming the JSON per source, or a loud enforced
-  ceiling) is tracked in the remediation plan as candy-ansi-inspect-STEP-02;
-  until it lands, whole-input retention is the `--json` contract.
+- **`--json` memory is bounded; the document is still one array, parseable
+  only at end of source.** The JSON arm encodes and writes each segment the
+  moment it dispatches (candy-ansi-inspect-STEP-02): a 5.3 MB capture peaks
+  at ~81 MB of RSS — the floor line mode already held — where the old
+  collect-then-encode arm measured ~191 bytes of RAM per source byte
+  (1,015,476 KB on that input) and OOM-killed the multi-megabyte workflow.
+  The emitted bytes are unchanged in every shape: the flat segments array
+  for one source or stdin, the grouped `{"file": …, "segments": […]}`
+  array for a bulk run, both pinned by `PerfGuardTest`. Because a partial
+  array is not parseable, `--json` is still not a live report — for a live
+  feed use line mode with `--show-offsets`.
 - **Unterminated sequences are retained 1:1, and a completed flooded CSI
   echoes 1:1.** Every byte fed while a sequence is still open accumulates
   in the handler's byte window, and the window is cleared only when a

@@ -6,6 +6,7 @@ declare(strict_types=1);
 use SugarCraft\AnsiInspect\Exec\ExecRunner;
 use SugarCraft\AnsiInspect\Inspector;
 use SugarCraft\AnsiInspect\Lang;
+use SugarCraft\AnsiInspect\Segment;
 use SugarCraft\AnsiInspect\StreamingInspector;
 use SugarCraft\AnsiInspect\Support\Version;
 
@@ -197,16 +198,24 @@ if ($targets !== []) {
     // across the two source kinds: one `describe()` line per segment,
     // newline-joined. A BULK run repeats the loop per named file, in argument
     // order, each report opened by a `==> path <==` header (P4-9e).
-    // Under `--json` there is no live form: a partial JSON array is not
-    // parseable, so segments are collected and one array is emitted at EOF
-    // (a sequin-style NDJSON mode is an open question, parked with finding
-    // 022's OG list — not decided here). A multi-file `--json` run groups:
-    // one array of {"file": …, "segments": […]} objects in argument order,
-    // while a single file or stdin keeps the flat legacy array byte-exact.
+    // Under `--json` the report is ONE valid JSON document, written
+    // incrementally (finding 002 / STEP-02): each segment is encoded and
+    // fwrite'd the moment it dispatches, so peak memory is one segment's,
+    // not the whole capture's. The old arm collected every segment and
+    // encoded at EOF — measured ~191 B of RAM per source byte (5.3 MB in →
+    // 1,015,476 KB RSS, OOM-killing the documented multi-MB workflow). The
+    // emitted bytes are identical to that collect-then-encode output in
+    // every shape: the flat array for one source or stdin, and for a
+    // multi-file run one array of {"file": …, "segments": […]} objects in
+    // argument order. A partial array is still not parseable JSON, so a
+    // reader waits for the source to end — the streaming is a memory
+    // property, not a live-report mode (line mode is that).
     stream_set_write_buffer(STDOUT, 0);
     $bulk = count($targets) > 1;
-    /** @var list<array{0: string, 1: list<\SugarCraft\AnsiInspect\Segment>}> $groups */
-    $groups = [];
+    if ($asJson && $bulk) {
+        fwrite(STDOUT, "[\n    ");
+    }
+    $groupsWritten = 0;
     foreach ($targets as $named) {
         if ($fromStdin) {
             $source = STDIN;
@@ -231,8 +240,29 @@ if ($targets !== []) {
         $streaming = new StreamingInspector();
         $gotBytes = false;
         $printed = false;
-        /** @var list<\SugarCraft\AnsiInspect\Segment> $segments */
-        $segments = [];
+        // Streaming JSON state for this source: the segments array bracket
+        // opens lazily, so an empty source still emits `[]` and a non-empty
+        // one the pretty-printed bodies — byte-identical to the old whole-
+        // array encode. In bulk mode the group object opens up front: the
+        // file name is known before any segment dispatches.
+        $jsonFirst = true;
+        if ($asJson && $bulk) {
+            fwrite(STDOUT, ($groupsWritten++ > 0 ? ",\n    " : '')
+                . "{\n        \"file\": "
+                . json_encode($named, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)
+                . ",\n        \"segments\": ");
+        }
+        /** Emit one segment's JSON body bytes into the open document. */
+        $emitJsonSegment = static function (Segment $segment) use (&$jsonFirst, $bulk): void {
+            $body = substr(Inspector::encodeSegmentsJson([$segment]), 6, -2);
+            if ($bulk) {
+                $body = str_replace("\n", "\n        ", $body);
+                fwrite(STDOUT, ($jsonFirst ? "[\n            " : ",\n            ") . $body);
+            } else {
+                fwrite(STDOUT, ($jsonFirst ? "[\n    " : ",\n    ") . $body);
+            }
+            $jsonFirst = false;
+        };
         while (!feof($source)) {
             $chunk = fread($source, 8192);
             if ($chunk === false) {
@@ -247,7 +277,7 @@ if ($targets !== []) {
             $gotBytes = true;
             foreach ($streaming->feed($chunk) as $segment) {
                 if ($asJson) {
-                    $segments[] = $segment;
+                    $emitJsonSegment($segment);
                 } else {
                     $printed = true;
                     fwrite(STDOUT, Inspector::formatSegment($segment, $showOffsets) . "\n");
@@ -259,14 +289,17 @@ if ($targets !== []) {
         }
         foreach ($streaming->finish() as $segment) {
             if ($asJson) {
-                $segments[] = $segment;
+                $emitJsonSegment($segment);
             } else {
                 $printed = true;
                 fwrite(STDOUT, Inspector::formatSegment($segment, $showOffsets) . "\n");
             }
         }
         if ($asJson) {
-            $groups[] = [$named, $segments];
+            if ($bulk) {
+                fwrite(STDOUT, $jsonFirst ? '[]' : "\n        ]");
+                fwrite(STDOUT, "\n    }");
+            }
         } elseif ($gotBytes && !$printed) {
             // Non-empty stream that dispatched nothing (a lone invalid byte —
             // README deviation 10): the old slurp echoed the one empty
@@ -275,19 +308,10 @@ if ($targets !== []) {
         }
     }
     if ($asJson) {
-        if (count($groups) > 1) {
-            // The per-file projection reuses the canonical encoder through a
-            // decode — the segment shape stays single-sourced in Inspector.
-            $payload = [];
-            foreach ($groups as [$named, $segments]) {
-                $payload[] = [
-                    'file' => $named,
-                    'segments' => json_decode(Inspector::encodeSegmentsJson($segments), true, 512, JSON_THROW_ON_ERROR),
-                ];
-            }
-            echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR), PHP_EOL;
+        if ($bulk) {
+            fwrite(STDOUT, "\n]" . PHP_EOL);
         } else {
-            echo Inspector::encodeSegmentsJson($groups[0][1]), PHP_EOL;
+            fwrite(STDOUT, ($jsonFirst ? '[]' : "\n]") . PHP_EOL);
         }
         exit(0);
     }
