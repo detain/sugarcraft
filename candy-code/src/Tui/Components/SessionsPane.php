@@ -39,17 +39,15 @@ use SugarCraft\Style\Style;
  * wheel clamps against for the Tools and Agents panes.
  *
  * WIDTHS follow the PaneFrame chrome the other dockable panes use: the
- * frame costs two rows and four columns (border two, padding two), and
- * every body row is measured on its finished bytes and cut to the inner
- * width, so no row ever over-pays its slot.
+ * frame costs two rows and four columns (border two, padding two), painted
+ * OUTSIDE the requested width, and every body row is measured on its
+ * finished bytes and cut to that requested width, so no row ever over-pays
+ * its slot.
  */
 final class SessionsPane
 {
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
-
-    /** Cells the border (2) plus the horizontal padding (2) cost per row. */
-    private const CHROME_COLS = 4;
 
     /** Row key of the pinned new-session row. */
     public const KEY_NEW = 'new';
@@ -91,7 +89,9 @@ final class SessionsPane
     public static function layout(WindowList $list, Theme $theme, int $width, int $rows): array
     {
         $budget = max(1, $rows - self::CHROME_ROWS);
-        $inner = max(1, $width - self::CHROME_COLS);
+        // Style::width() is the CONTENT width — the border and padding paint
+        // outside it — so the whole request is text budget.
+        $inner = max(1, $width);
         $windowBudget = max(0, $budget - 1);
 
         // One flat list: session row first, its agent rows nested right

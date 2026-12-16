@@ -12,6 +12,7 @@ use SugarCraft\Code\Context\ContextCategories;
 use SugarCraft\Code\Context\ContextCategory;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Theme;
+use SugarCraft\Code\Tui\Components\AgentSplitColumn;
 use SugarCraft\Code\Tui\Components\PaneFrame;
 use SugarCraft\Code\Tui\Components\ContextPane;
 use SugarCraft\Code\Tui\Components\ContextPaneModel;
@@ -65,7 +66,7 @@ final class ContextPaneTest extends TestCase
         self::assertStringContainsString('█', Ansi::strip($body[0]));
     }
 
-    public function testNothingExceedsTheBoxOverAWideTerminalSweep(): void
+    public function testEveryRowIsExactlyTheBoxWidthOverAWideTerminalSweep(): void
     {
         foreach ([true, false] as $expanded) {
             foreach ([20, 33, 48, 64, 80] as $width) {
@@ -76,11 +77,13 @@ final class ContextPaneTest extends TestCase
                         $width,
                         self::TALL_ROWS
                     );
+                    // The box is $width of content plus the chrome outside
+                    // it — exactly, so it stacks flush with its siblings.
                     foreach (explode("\n", $frame) as $line) {
-                        self::assertLessThanOrEqual(
-                            $width,
+                        self::assertSame(
+                            $width + AgentSplitColumn::PANE_CHROME,
                             Width::of(Ansi::strip($line)),
-                            "row overflow at width $width, expanded=" . var_export($expanded, true) . ", model $label"
+                            "row is not the box width at width $width, expanded=" . var_export($expanded, true) . ", model $label"
                         );
                     }
                 }

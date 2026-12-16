@@ -40,9 +40,6 @@ final class ToolsPane
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
 
-    /** Cells the border (2) plus the horizontal padding (2) cost per row. */
-    private const CHROME_COLS = 4;
-
     /** The {@see App::paneScroll()} id this pane scrolls under. */
     public const SCROLL_ID = 'pane:tools';
 
@@ -73,7 +70,9 @@ final class ToolsPane
     {
         $theme = $a->theme();
         $budget = max(1, $rows - self::CHROME_ROWS);
-        $inner = max(1, $width - self::CHROME_COLS);
+        // Style::width() is the CONTENT width — the border and padding paint
+        // outside it — so the whole request is text budget.
+        $inner = max(1, $width);
         $offset = $a->paneScroll(self::SCROLL_ID);
         // One entry past the window is fetched so the wheel knows there is
         // more below; the walk stays bounded by what is on screen.

@@ -50,9 +50,6 @@ final class ContextPane
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
 
-    /** Cells the border (2) plus the horizontal padding (2) cost per row. */
-    private const CHROME_COLS = 4;
-
     /** Click-key prefix marking a row's category (zone vocabulary for P-CTX.e). */
     public const ROW_KEY_PREFIX = 'cat:';
 
@@ -122,7 +119,9 @@ final class ContextPane
      */
     public static function layoutModel(ContextPaneModel $model, Theme $theme, int $width, int $rows): array
     {
-        $inner = max(1, $width - self::CHROME_COLS);
+        // Style::width() is the CONTENT width — the border and padding paint
+        // outside it — so the whole request is text budget.
+        $inner = max(1, $width);
         $budget = max(1, $rows - self::CHROME_ROWS);
 
         [$lines, $keys] = $model->expanded
@@ -135,9 +134,10 @@ final class ContextPane
         $st = Style::new()
             ->border(Border::rounded()->withTitle(' ' . Lang::t('tui.context.title') . ' '))
             ->padding(0, 1)
-            // width() is sugar-style's CONTENT width — border and padding
-            // are added outside it, so the box as a whole lands on $width.
-            ->width(max(1, $inner))
+            // Same contract as every sibling pane: the box paints
+            // $width + AgentSplitColumn::PANE_CHROME, so a stacked side
+            // column stays one uniform width with no gutter beside Context.
+            ->width($inner)
             ->borderForeground($theme->border);
 
         return [PaneFrame::render($st, implode("\n", $lines), $theme->border), $keys];

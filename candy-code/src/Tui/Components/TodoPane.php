@@ -38,9 +38,6 @@ final class TodoPane
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
 
-    /** Cells the border (2) plus the horizontal padding (2) cost per row. */
-    private const CHROME_COLS = 4;
-
     /** Lang key of the text shown while the session has no list. */
     public const EMPTY_TEXT = 'tui.todo.empty';
 
@@ -48,7 +45,9 @@ final class TodoPane
     {
         $theme = $a->theme();
         $budget = max(1, $rows - self::CHROME_ROWS);
-        $labelWidth = max(1, $width - self::CHROME_COLS);
+        // Style::width() is the CONTENT width — the border and padding paint
+        // outside it — so the whole request is text budget.
+        $labelWidth = max(1, $width);
         $todos = self::todos($a);
 
         $title = ' ' . ScreenReaderMode::paneIcon(Pane::Todo) . ' ' . Lang::t('tui.pane.title.todo') . ' ';

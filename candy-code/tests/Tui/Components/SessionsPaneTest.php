@@ -28,9 +28,9 @@ use SugarCraft\Style\Style;
  * Every measurement is in PAINTED CELLS: SGR is markup. The frame's own
  * border and padding sit OUTSIDE the `Style::width()` the pane is given —
  * the measurement {@see \SugarCraft\Code\Tui\Components\AgentSplitColumn::PANE_CHROME}
- * records for the other docked boxes — so a whole row may reach `$width + 4`
- * cells, and a body line that failed its inner budget would push the
- * finished box past exactly that ceiling, which the sweep here catches.
+ * records for the other docked boxes — so every row is exactly `$width + 4`
+ * cells, and a body line that failed its budget would push the finished
+ * box past it, which the sweep here catches.
  */
 final class SessionsPaneTest extends TestCase
 {
@@ -119,7 +119,7 @@ final class SessionsPaneTest extends TestCase
             for ($rows = 4; $rows <= 14; $rows += 2) {
                 $block = SessionsPane::renderModel($list, $theme, $width, $rows);
                 foreach (explode("\n", $block) as $line) {
-                    self::assertLessThanOrEqual(
+                    self::assertSame(
                         $width + 4,
                         Width::string($line),
                         'frame row over-pays its box at width ' . $width . ' rows ' . $rows

@@ -35,9 +35,6 @@ final class SkillsPane
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
 
-    /** Cells the border (2) plus the horizontal padding (2) cost per row. */
-    private const CHROME_COLS = 4;
-
     public static function render(App $a, int $width, int $rows): string
     {
         // Every branch is capped at the rows the pane actually has: the
@@ -45,7 +42,9 @@ final class SkillsPane
         // costs a styled string per skill per frame for rows nobody sees.
         $theme = $a->theme();
         $budget = max(1, $rows - self::CHROME_ROWS);
-        $labelWidth = max(1, $width - self::CHROME_COLS);
+        // Style::width() is the CONTENT width — the border and padding paint
+        // outside it — so the whole request is text budget.
+        $labelWidth = max(1, $width);
 
         if ($a->skillPickerOptions !== []) {
             $lines = [];

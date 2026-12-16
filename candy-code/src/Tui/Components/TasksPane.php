@@ -29,14 +29,13 @@ final class TasksPane
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
 
-    /** Cells the border (2) plus the horizontal padding (2) cost per row. */
-    private const CHROME_COLS = 4;
-
     public static function render(App $a, int $width, int $rows): string
     {
         $theme = $a->theme();
         $budget = max(1, $rows - self::CHROME_ROWS);
-        $labelWidth = max(1, $width - self::CHROME_COLS);
+        // Style::width() is the CONTENT width — the border and padding paint
+        // outside it — so the whole request is text budget.
+        $labelWidth = max(1, $width);
 
         $lines = self::lines($a);
         $title = ' ' . ScreenReaderMode::paneIcon(Pane::Tasks) . ' ' . Lang::t('tui.pane.title.tasks') . ' ';

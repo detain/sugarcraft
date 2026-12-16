@@ -36,9 +36,6 @@ final class AgentsPane
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
 
-    /** Cells the border (2) plus the horizontal padding (2) cost per row. */
-    private const CHROME_COLS = 4;
-
     /** The {@see App::paneScroll()} id this pane scrolls under. */
     public const SCROLL_ID = 'pane:agents';
 
@@ -76,7 +73,9 @@ final class AgentsPane
             // width: measure the finished ANSI line, cut only when it
             // overflows, so the dot/name/status survive a 34-column side.
             $budget = max(1, $rows - self::CHROME_ROWS);
-            $inner = max(1, $width - self::CHROME_COLS);
+            // Style::width() is the CONTENT width — the border and padding paint
+            // outside it — so the whole request is text budget.
+            $inner = max(1, $width);
             $offset = min($a->paneScroll(self::SCROLL_ID), max(0, count($entries) - 1));
             $lines = [];
             if ($offset > 0) {
