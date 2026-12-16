@@ -35,7 +35,8 @@ use SugarCraft\AnsiParser\Parser\State;
  * arrives as an Execute echo — the abandoned prelude is still over-reported by
  * {@see recoverCancelledResidue()} whenever a later dispatch can observe it,
  * which also covers the undocumented fourth member of that family, the
- * anywhere-ESC cancel; a C1 control cancel reports the same prelude
+ * anywhere-ESC cancel, whose ESC arrives not as an echo but as the next
+ * sequence's introducer; a C1 control cancel reports the same prelude
  * immediately, ahead of its own segment), CAN/SUB arriving inside a string
  * payload state —
  * OSC, DCS after its final byte, SOS, PM, APC — where the sequence now reaches
@@ -802,13 +803,24 @@ final class AnsiHandler implements Handler
         } elseif ($data === '') {
             $this->recoverCancelledResidue($introducer, $introducer, $c1);
         } else {
-            $full = "{$introducer}{$data}\x1b\\\\";
-            $fullC1 = "{$c1}{$data}\x1b\\\\";
+            // sugar-ansi-parser dispatches the string on the ESC of `ESC \` —
+            // the backslash arrives one byte later as text — so the live
+            // window ENDS at the ESC at dispatch time, and a candidate ending
+            // in a backslash can never match mid-stream. The old `\\\\` spelling
+            // was TWO literal backslashes, so even `substr(..., 0, -1)` left one
+            // and the abandoned prelude vanished with the window clear. Spell
+            // the ST tails ends-at-ESC for the 7-bit form (one backslash, the
+            // DCS template's proof at :747) and carry the C1 0x9C twin, for
+            // both the 7-bit introducer and its 8-bit family.
+            $full = "{$introducer}{$data}\x1b\\";
+            $fullC1 = "{$c1}{$data}\x1b\\";
             $this->recoverCancelledResidue(
                 $full,
                 substr($full, 0, -1),
                 $fullC1,
                 substr($fullC1, 0, -1),
+                "{$introducer}{$data}\x9c",
+                "{$c1}{$data}\x9c",
             );
         }
         $this->flushPendingSs3();

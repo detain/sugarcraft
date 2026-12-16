@@ -1255,4 +1255,23 @@ final class ByteFidelityTest extends TestCase
         $stTemplate = Inspector::parse("\x1bP<=q\x1b\\")[0]->raw();
         $this->assertSame("\x1bP<\x1b\\", $stTemplate, 'documented re-emission: = lost, ST appended');
     }
+
+    public function testMidStreamSosAbandonmentKeepsTheCancelledPreludeItUsedToSwallow(): void
+    {
+        // Finding candy-ansi-inspect-001: the SOS/PM/APC residue candidates
+        // spelled TWO literal backslashes, so the ends-at-ESC window (the
+        // parser dispatches on the ESC of `ESC \`, the backslash arrives one
+        // byte later) never matched and a prelude cancelled ahead of a
+        // mid-stream SOS vanished with the window clear. The register's
+        // PHP-raw probe: `ESC [ 1` must survive as a cancelled residue
+        // segment ahead of the SOS that revealed it.
+        $input = "\x1b[1" . "\x1bXabc" . "\x1b\\";
+        $segments = Inspector::parse($input);
+
+        $this->assertCount(2, $segments, bin2hex($input));
+        $this->assertSame("\x1b[1", $segments[0]->raw());
+        $this->assertStringEndsWith(' — cancelled', $segments[0]->describe());
+        $this->assertSame("\x1bXabc\x1b\\", $segments[1]->raw());
+        $this->assertSame($input, self::reemit($segments), 'byte-for-byte');
+    }
 }

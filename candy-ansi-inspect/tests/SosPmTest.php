@@ -177,4 +177,42 @@ final class SosPmTest extends TestCase
         $this->assertInstanceOf(TextSegment::class, $segs[0]);
         $this->assertSame("\xc2\x98", $segs[0]->raw());
     }
+
+    // --- mid-stream abandonment: the cancelled prelude must survive --------
+
+    public function testMidStreamSosKeepsThePreludeTheOpeningEscCancelled(): void
+    {
+        // Finding candy-ansi-inspect-001 (7-bit leg): the ESC that opens this
+        // SOS cancels the CSI ahead of it with no callback, and the residue
+        // seam anchors the window on the ends-at-ESC ST candidate — the
+        // backslash of `ESC \` is not fed yet when the dispatch fires.
+        $segs = Inspector::parse("\x1b[31" . "\x1bXabc" . "\x1b\\");
+        $this->assertCount(2, $segs);
+        $this->assertSame("\x1b[31", $segs[0]->raw());
+        $this->assertStringEndsWith(' — cancelled', $segs[0]->describe());
+        $this->assertStringContainsString('SOS string (3 bytes)', $segs[1]->describe());
+    }
+
+    public function testMidStreamSosWithC1TerminatorKeepsTheCancelledPrelude(): void
+    {
+        // The 0x9C-ST twin: the string dispatches ON the 0x9C byte, so the
+        // window ends there and the 0x9C candidate must anchor the tail. The
+        // SOS itself replays in its 7-bit template spelling (README
+        // deviations 1 and 9) — only the residue is pinned here.
+        $segs = Inspector::parse("\x1b[31" . "\x1bXabc" . "\x9c");
+        $this->assertCount(2, $segs);
+        $this->assertSame("\x1b[31", $segs[0]->raw());
+        $this->assertStringEndsWith(' — cancelled', $segs[0]->describe());
+    }
+
+    public function testMidStreamApcUnderTheC1IntroducerKeepsTheCancelledPrelude(): void
+    {
+        // The 8-bit introducer family: 0x9F opens the APC string and the
+        // ends-at-ESC 7-bit ST closes it, so the C1-introducer candidate
+        // (payload + ESC, no backslash) must anchor the window tail.
+        $segs = Inspector::parse("\x1b[31\x9fpriv\x1b\\");
+        $this->assertCount(2, $segs);
+        $this->assertSame("\x1b[31", $segs[0]->raw());
+        $this->assertStringEndsWith(' — cancelled', $segs[0]->describe());
+    }
 }
