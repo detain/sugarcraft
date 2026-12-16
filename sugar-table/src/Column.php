@@ -221,7 +221,8 @@ final class Column
 
     /**
      * Apply the format template to one display string (identity when none is
-     * set).     *
+     * set).
+     *
      * @internal Part of the Table render pipeline.
      */
     public function formatText(string $text): string
@@ -384,12 +385,6 @@ final class Column
     }
 
     /**
-     * Wrap at character boundaries.
-     * Last chunk may be shorter than width — no padding applied.
-     *
-     * @return list<string>
-     */
-    /**
      * Split text into clusters for character-level wrapping and width fitting.
      *
      * Single implementation shared by Column's character wrap and Table's
@@ -421,6 +416,12 @@ final class Column
         return \preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
     }
 
+    /**
+     * Wrap at character boundaries.
+     * Last chunk may be shorter than width — no padding applied.
+     *
+     * @return list<string>
+     */
     private function wrapCharacter(string $text, int $width): array
     {
         if ($width <= 0) {

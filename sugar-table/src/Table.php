@@ -361,7 +361,8 @@ final class Table implements Model
      *
      * @return list<Row>
      */
-    private static function normalizeRows(array $rows, string $method): array    {
+    private static function normalizeRows(array $rows, string $method): array
+    {
         $out = [];
         foreach ($rows as $i => $row) {
             if ($row instanceof Row) {
