@@ -622,13 +622,14 @@ non-tty STDIN (pipe, redirect) the callback may simply never fire even
 though the attach succeeded. If you want a size-polling fallback, gate it
 on `stream_isatty(STDIN)` — not on the return value.
 
-The width memo is a shared object, not a per-instance property, so a resize
-invalidates the whole clone family at once: attach before or after your
-fluent pipeline settles, the live clone still sees every geometry change.
-One binding does remain instance-flavoured: the handler forwards to the
-attach-time instance's registered callback, so call `withOnResize()` before
-`attachSigwinch()` — a callback swapped in on a later clone is not
-re-registered by the old handler.
+The width memo and the resize callback are both shared objects, not
+per-instance properties, so a resize invalidates the whole clone family at
+once and no callback identity is frozen at attach: attach before or after
+your fluent pipeline settles, the live clone still sees every geometry
+change, and `withOnResize()` works in any order relative to
+`attachSigwinch()` — a callback set (or cleared with `withOnResize(null)`)
+on a clone made after the attach retargets (detaches) the installed handler
+on the very next signal, without re-attaching the signal disposition.
 
 Signals are process-global. In a long-lived host (PHP-FPM worker, ReactPHP
 daemon, test suite) detach them at session teardown with

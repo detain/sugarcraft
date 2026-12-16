@@ -194,10 +194,12 @@ final class QuickPickSigwinchTest extends TestCase
             $this->markTestSkipped('descriptor 0 is not a terminal; TIOCSWINSZ cannot succeed here.');
         }
 
-        $forwarded = null;
+        $forwarded  = null;
+        $firstFired = 0;
         $h = QuickPick::new(['a'])->withOnResize(
-            static function (int $cols, int $rows) use (&$forwarded): void {
+            static function (int $cols, int $rows) use (&$forwarded, &$firstFired): void {
                 $forwarded = ['cols' => $cols, 'rows' => $rows];
+                $firstFired++;
             },
         );
 
@@ -209,6 +211,119 @@ final class QuickPickSigwinchTest extends TestCase
         $this->assertIsArray($forwarded, 'the installed handler must reach the callback');
         $this->assertGreaterThan(0, $forwarded['cols'], 'handler must forward a real width');
         $this->assertGreaterThan(0, $forwarded['rows'], 'handler must forward a real height');
+        $this->assertSame(1, $firstFired, 'one simulated signal must fire the callback exactly once');
+
+        // qp-S05/-013 on the real arm: the SAME installed disposition must
+        // forward to a callback retargeted after the attach, and to nothing
+        // once the family detaches. The seam tests below pin the same
+        // lifecycle on hosts where this one can only skip. Counts are
+        // snapshot-delta rather than absolute: a genuine terminal may raise
+        // its own SIGWINCH mid-test, and a stray resize must never turn a
+        // correct implementation red (it could only ever add firings, which
+        // the "no new firings" legs below tolerate for the OLD callback and
+        // make impossible for a correctly detached one).
+        $secondFired = 0;
+        $live = $h->withOnResize(
+            static function (int $cols, int $rows) use (&$secondFired): void {
+                $secondFired++;
+            },
+        );
+
+        $oldBefore = $firstFired;
+        \posix_kill(\posix_getpid(), SIGWINCH);
+        SignalForwarder::dispatch();
+
+        $this->assertSame($oldBefore, $firstFired, 'the retargeted handler must retire the attach-time callback');
+        $this->assertGreaterThan(0, $secondFired, 'a post-attach withOnResize() must retarget the live handler');
+
+        $live->withOnResize(null);
+
+        $newBefore = $secondFired;
+        \posix_kill(\posix_getpid(), SIGWINCH);
+        SignalForwarder::dispatch();
+
+        $this->assertSame($newBefore, $secondFired, 'withOnResize(null) must detach the live handler');
+    }
+
+    /**
+     * qp-S05/-013: the retarget half of the lifecycle, pinned on the seam so
+     * it runs on piped-stdin CI. A clone made AFTER attachSigwinch()
+     * retargets the installed handler: the next simulated signal fires the
+     * NEW callback exactly once and the attach-time callback never again.
+     */
+    public function testWithOnResizeAfterAttachRetargetsTheInstalledHandler(): void
+    {
+        $oldFired = 0;
+        $newFired = [];
+        $model = QuickPick::new(['a'])->withOnResize(
+            static function (int $cols, int $rows) use (&$oldFired): void {
+                $oldFired++;
+            },
+        );
+
+        $delivered = null;
+        $this->assertTrue($model->attachSigwinch(
+            static function (int $fd, callable $probe, \Closure $handler) use (&$delivered): bool {
+                $delivered = $handler;
+                return true;
+            },
+        ));
+        self::assertNotNull($delivered, 'the installer must receive the composed handler');
+
+        $model->withOnResize(
+            static function (int $cols, int $rows) use (&$newFired): void {
+                $newFired[] = [$cols, $rows];
+            },
+        );
+
+        $delivered(120, 50);
+
+        $this->assertSame(0, $oldFired, 'the attach-time callback must not fire once the slot is retargeted');
+        $this->assertSame([[120, 50]], $newFired, 'the new callback must fire exactly once per simulated signal');
+    }
+
+    /**
+     * qp-S05/-013: the detach half of the lifecycle. withOnResize(null) on a
+     * later clone silences the installed handler (forwarding stops while the
+     * memo invalidation keeps running), and a fresh attach on the detached
+     * family refuses to install — no callback, no handler, nothing leaked
+     * into the next attach cycle.
+     */
+    public function testWithOnResizeNullDetachesTheInstalledHandler(): void
+    {
+        $fired = 0;
+        $model = QuickPick::new(['a'])->withOnResize(
+            static function (int $cols, int $rows) use (&$fired): void {
+                $fired++;
+            },
+        );
+
+        $delivered = null;
+        $this->assertTrue($model->attachSigwinch(
+            static function (int $fd, callable $probe, \Closure $handler) use (&$delivered): bool {
+                $delivered = $handler;
+                return true;
+            },
+        ));
+
+        $detached = $model->withOnResize(null);
+        $this->assertNull($model->onResize(), 'the detach must reach the attach-time instance through the slot');
+
+        self::assertNotNull($delivered);
+        $delivered(100, 40);
+        $this->assertSame(0, $fired, 'withOnResize(null) must detach the forwarding half mid-attach');
+
+        $memo = new ReflectionProperty(QuickPick::class, 'widthMemo');
+        $memo->setAccessible(true);
+        $model->show()->view(str_repeat(str_repeat(' ', 40) . "\n", 5));
+        $this->assertNotNull($memo->getValue($model)->width, 'render must populate the memo');
+        $delivered(100, 40);
+        $this->assertNull(
+            $memo->getValue($model)->width,
+            'the detached handler must still invalidate the shared memo — only the callback half detaches',
+        );
+
+        $this->assertFalse($detached->attachSigwinch(), 'a detached family must refuse to re-attach');
     }
 
     public function testTheHandlerInvalidatesTheWidthMemoAcrossTheCloneFamily(): void
@@ -217,6 +332,17 @@ final class QuickPickSigwinchTest extends TestCase
         // (the tty test above skips on piped stdin). The seam below invokes the
         // exact closure attachSigwinch() registers, so the resize semantics are
         // asserted on any host.
+        //
+        // qp-S05/-058 resolution, dated 2026-12-16: the default
+        // attachSigwinchToFd(STDIN_DESCRIPTOR) wiring remains a MANUAL
+        // VERIFICATION DUTY — it needs a real terminal on descriptor 0, which
+        // no piped CI runner can offer. The gate is stream_isatty, so the
+        // tty-arm test above (and the retarget/detach legs qp-S05 added to
+        // it) runs on a human terminal and skips, never fails, everywhere
+        // else; the seam tests pin the same lifecycle on every host. A
+        // PTY-child test was considered and declined: sugar-quickpick carries
+        // no HangWatchdog bootstrap, and a child-spawn arm that can only ever
+        // skip on CI buys nothing over the documented manual duty.
         $attached = QuickPick::new(['alpha'])->show()->withOnResize(static function (int $cols, int $rows): void {
         });
 

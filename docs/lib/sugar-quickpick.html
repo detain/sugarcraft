@@ -451,7 +451,7 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
 <tr><td><code>withHelpBar(?HelpBar $helpBar): self</code></td><td>Attach a help bar below the filter list.</td></tr>
 <tr><td><code>withStatusBar(?StatusBar $statusBar): self</code></td><td>Attach a status bar at the bottom of the overlay.</td></tr>
 <tr><td><code>withOnResize(?\Closure $callback): self</code></td><td>Register a callback to invoke after SIGWINCH resize events. The callback receives (cols: int, rows: int). Pass null to detach a previously registered callback (attachSigwinch() then returns false).</td></tr>
-<tr><td><code>attachSigwinch(?callable $installer = null): bool</code></td><td>Attach a SIGWINCH handler via SignalForwarder that queries the live TTY dimensions and forwards (cols, rows) to the stored $onResize callback.</td></tr>
+<tr><td><code>attachSigwinch(?callable $installer = null): bool</code></td><td>Attach a SIGWINCH handler via SignalForwarder that queries the live TTY dimensions and forwards (cols, rows) to the callback currently in the family&#039;s shared resize slot.</td></tr>
 <tr><td><code>invalidateAutoWidth(): void</code></td><td>Drop the memoized auto width so the next view() re-measures.</td></tr>
 <tr><td><code>withTtySizeProvider(?\Closure $provider): self</code></td><td>Install a geometry provider for ttySize() (see the property for the semantics). Clone-returning like every other builder; the provider is shared state for the clone family only in the sense that every fluent clone carries the same closure handle.</td></tr>
 <tr><td><code>show(): self</code></td><td></td></tr>
@@ -479,7 +479,7 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
 <tr><td><code>style(): ?Style</code></td><td></td></tr>
 <tr><td><code>helpBar(): ?HelpBar</code></td><td></td></tr>
 <tr><td><code>statusBar(): ?StatusBar</code></td><td></td></tr>
-<tr><td><code>onResize(): ?\Closure</code></td><td></td></tr>
+<tr><td><code>onResize(): ?\Closure</code></td><td>The callback the family&#039;s shared resize slot currently holds — on a live clone this is whatever withOnResize() last set, not what was set when attachSigwinch() ran.</td></tr>
 <tr><td><code>view(string $backgroundView): string</code></td><td>Render the QuickPick overlay and composite it over $backgroundView.</td></tr>
 </tbody>
 </table>
@@ -545,6 +545,8 @@ $stored = $history->entries(); // stored values — re-seed into QuickPick::new(
 <tr><td><code>static paint(string $text, array $matchedSet, string $style): string</code></td><td>Re-emit $text with $style ... Ansi::reset() wrapped around the matched display codepoints.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-quickpick-support-resizeslot"><code>ResizeSlot</code> <small>final class</small></h4>
+<p>Shared resize-callback slot for one QuickPick clone family.</p>
 <h4 id="api-sugarcraft-quickpick-support-untrustedtext"><code>UntrustedText</code> <small>final class</small></h4>
 <p>Trust boundary for every string this component can echo to a terminal.</p>
 <table class="api-table">

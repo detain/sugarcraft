@@ -10,6 +10,7 @@ use SugarCraft\Fuzzy\FuzzyMatcher;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Mouse\Sentinel;
 use SugarCraft\QuickPick\Support\AnsiWalk;
+use SugarCraft\QuickPick\Support\ResizeSlot;
 use SugarCraft\QuickPick\Support\UntrustedText;
 use SugarCraft\QuickPick\Support\WidthMemo;
 use SugarCraft\Style\Border;
@@ -250,12 +251,13 @@ final class QuickPick
     private ?StatusBar $statusBar = null;
 
     /**
-     * Callback invoked after a SIGWINCH-resize event.
-     * Receives (cols: int, rows: int) of the new terminal size.
-     *
-     * @var \Closure(int, int): void|null
+     * The resize callback's home, shared by handle across every clone of this
+     * family (see {@see ResizeSlot}) exactly like {@see WidthMemo}. The
+     * installed SIGWINCH handler reads the slot on every signal, so
+     * withOnResize() retargets a live attach and withOnResize(null) detaches
+     * it — the callback is no longer frozen to the attach-time instance (-013).
      */
-    private ?\Closure $onResize = null;
+    private ResizeSlot $resizeSlot;
 
     /**
      * All three seeds are factory-reachable through {@see new()} as well
@@ -272,6 +274,7 @@ final class QuickPick
         ?\Closure $filterFn = null,
     ) {
         $this->widthMemo     = new WidthMemo();
+        $this->resizeSlot    = new ResizeSlot();
         $this->rankedHits    = new \WeakMap();
         $this->itemFactory   = new ItemFactory();
         $this->allItems      = $this->coerceItems($items);
@@ -594,17 +597,26 @@ final class QuickPick
      * Register a callback to invoke after SIGWINCH resize events.
      * The callback receives (cols: int, rows: int). Pass null to detach a
      * previously registered callback (attachSigwinch() then returns false).
+     *
+     * The callback lives in the family's shared {@see ResizeSlot}, which a
+     * wither updating by handle is the exact discipline {@see WidthMemo}
+     * already established here (S-10): the slot is family state, not
+     * per-instance state. So a clone made AFTER attachSigwinch() can
+     * retarget the live handler — the next signal fires the NEW callback —
+     * and withOnResize(null) detaches it without disturbing the installed
+     * signal disposition (-013).
      */
     public function withOnResize(?\Closure $callback): self
     {
         $clone = clone $this;
-        $clone->onResize = $callback;
+        $clone->resizeSlot->callback = $callback;
         return $clone;
     }
 
     /**
      * Attach a SIGWINCH handler via SignalForwarder that queries the live
-     * TTY dimensions and forwards (cols, rows) to the stored $onResize callback.
+     * TTY dimensions and forwards (cols, rows) to the callback currently in
+     * the family's shared resize slot.
      *
      * Requires ext-pcntl. Returns true if the handler was installed; false if
      * pcntl/SIGWINCH is unavailable or no $onResize callback is registered.
@@ -644,15 +656,17 @@ final class QuickPick
      */
     public function attachSigwinch(?callable $installer = null): bool
     {
-        if ($this->onResize === null) {
+        if ($this->resizeSlot->callback === null) {
             return false;
         }
 
         // Capture $this in a local variable so the static closure can dereference
         // the attach-time instance for its geometry read (ttySize() is pure I/O:
-        // it queries the terminal, not model state). The width invalidation
-        // deliberately does NOT go through $model — it routes through the shared
-        // WidthMemo handle, so every clone in the family sees the resize.
+        // it queries the terminal, not model state). The width invalidation and
+        // the callback dispatch deliberately do NOT go through $model — they
+        // route through the shared WidthMemo and ResizeSlot handles, so every
+        // clone in the family sees the resize and no clone's identity is
+        // frozen into the installed handler (-013).
         $model = $this;
         $probe = static fn(): array => $model->ttySize();
 
@@ -691,21 +705,27 @@ final class QuickPick
 
     /**
      * The composed callback attachSigwinch() registers: invalidate the shared
-     * width memo, then forward (cols, rows) to the attach-time instance's
-     * $onResize. Exposed as a seam so the resize semantics are testable
-     * without a terminal — SignalForwarder only fires on a real TIOCSWINSZ.
+     * width memo, then forward (cols, rows) to whatever callback the family's
+     * shared resize slot holds AT SIGNAL TIME. Exposed as a seam so the resize
+     * semantics are testable without a terminal — SignalForwarder only fires
+     * on a real TIOCSWINSZ.
+     *
+     * Both halves route through shared-by-handle carriers (WidthMemo,
+     * ResizeSlot), so the handler holds no instance identity at all: a clone
+     * made after the attach retargets it through withOnResize() and
+     * withOnResize(null) detaches it mid-attach (-013).
      */
     private function sigwinchHandler(): \Closure
     {
-        $model = $this;
-        $memo  = $this->widthMemo;
-        return static function (int $cols, int $rows) use ($model, $memo): void {
+        $memo = $this->widthMemo;
+        $slot = $this->resizeSlot;
+        return static function (int $cols, int $rows) use ($memo, $slot): void {
             // mm3: an auto-width frame sized against the OLD geometry is stale
             // the moment the terminal changes shape. The memo is shared by
             // handle, so one invalidation reaches the live clone no matter
             // when attachSigwinch() ran relative to the fluent pipeline.
             $memo->invalidate();
-            $cb = $model->onResize;
+            $cb = $slot->callback;
             if ($cb !== null) {
                 $cb($cols, $rows);
             }
@@ -1126,11 +1146,15 @@ final class QuickPick
     }
 
     /**
+     * The callback the family's shared resize slot currently holds — on a
+     * live clone this is whatever withOnResize() last set, not what was set
+     * when attachSigwinch() ran.
+     *
      * @return \Closure(int, int): void|null
      */
     public function onResize(): ?\Closure
     {
-        return $this->onResize;
+        return $this->resizeSlot->callback;
     }
 
     // -------------------------------------------------------------------------
