@@ -90,6 +90,83 @@ final class LangParityTest extends TestCase
         }
     }
 
+    /**
+     * Non-brace chrome pinned per key. WHY: the placeholder arm above
+     * only sees `{tokens}` — a translator who kept `{path}` intact but
+     * dropped the `[--help | -h]` alternation, the
+     * `cmd | candy-ansi-inspect` pipe form, the `[operand]...` ellipsis
+     * shape, or the program-name prefix of the error strings sailed
+     * through it. The roster is keyed by the English catalogue's own
+     * keys and re-derived from disk, so a renamed or amputated key fails
+     * the fossil guard instead of silently unpinning its chrome — the
+     * dynamic key-set design stays, with no numeral baked in.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function chromePatterns(): array
+    {
+        return [
+            'cli.usage' => [
+                '/candy-ansi-inspect/',            // program name
+                '/\[--help \| -h\]/',              // help-flag alternation
+                '/cmd \| candy-ansi-inspect/',     // stdin pipe form
+                '/\[[^\]]+\]\.\.\./',              // [operand]... shape
+                '/-- cmd \[args\.\.\.\]/',         // wrapper invocation form
+                '/--json\b/',
+                '/--show-offsets\b/',
+                '/--version\b/',
+                '/-h, --help\b/',
+            ],
+            'cli.not_a_file' => [
+                '/^candy-ansi-inspect/',           // program-name prefix
+            ],
+            'cli.pty_unavailable' => [
+                '/^candy-ansi-inspect/',
+            ],
+            'cli.wrapper_note' => [
+                '/php:\/\//',                      // wrapper scheme literals
+                '/data:\/\//',
+                '/^\s*\(.*\)$/s',                  // parenthesised note shape
+            ],
+        ];
+    }
+
+    public function testStructuralChromeSurvivesTranslation(): void
+    {
+        $english = self::load('en');
+        $patterns = self::chromePatterns();
+
+        foreach (array_keys($patterns) as $key) {
+            self::assertArrayHasKey($key, $english, "chrome roster pins unknown key {$key}");
+        }
+
+        foreach (glob(dirname(__DIR__) . '/lang/*.php') ?: [] as $path) {
+            $code = basename($path, '.php');
+            $catalogue = self::load($code);
+
+            // The bulk header is format chrome, not prose: the GNU tail
+            // `==> path <==` convention must stay byte-identical in every
+            // catalogue, brace and bracket alike.
+            self::assertArrayHasKey('cli.bulk_header', $catalogue, "catalogue {$code}.php lost cli.bulk_header");
+            self::assertSame(
+                (string) $english['cli.bulk_header'],
+                (string) $catalogue['cli.bulk_header'],
+                "catalogue {$code}.php[cli.bulk_header] is not byte-identical chrome",
+            );
+
+            foreach ($patterns as $key => $regexes) {
+                self::assertArrayHasKey($key, $catalogue, "catalogue {$code}.php lost {$key}");
+                foreach ($regexes as $regex) {
+                    self::assertMatchesRegularExpression(
+                        $regex,
+                        (string) $catalogue[$key],
+                        "catalogue {$code}.php[{$key}] lost structural chrome {$regex}",
+                    );
+                }
+            }
+        }
+    }
+
     public function testTranslationsAreNotSilentEnglishCopies(): void
     {
         // Guard the transport, not the taste: at least the non-English
