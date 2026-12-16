@@ -14,12 +14,16 @@ use SugarCraft\Vcr\Hook\HookRegistry;
  * flushed through coalescing doors (finding 113): every
  * {@see FLUSH_EVENT_THRESHOLD} events, once {@see FLUSH_BYTE_THRESHOLD}
  * bytes have accumulated, or immediately after any event whose inter-event
- * gap exceeded {@see FLUSH_IDLE_GAP_SECONDS}. A live interactive session is
- * idle-bound, so the practically relevant crash window is one event; a
- * process killed mid-burst may lose up to the last unflushed door window
- * (fewer than the thresholds of events / bytes) — the bounded cost the
- * per-keystroke-fflush ruling accepted. The header line and everything
- * before {@see close()} are always flushed.
+ * gap exceeded {@see FLUSH_IDLE_GAP_SECONDS}. The gap door needs the NEXT
+ * event to notice the pause, so a session that goes quiet after its last
+ * line would bank it against a door that never opens:
+ * {@see flushIfIdle()} pays the same drain at the same threshold from the
+ * other side, and the record CLI calls it from the pump's idle tick. A
+ * live interactive session is idle-bound, so the practically relevant
+ * crash window is one event; a process killed mid-burst may lose up to
+ * the last unflushed door window (fewer than the thresholds of events /
+ * bytes) — the bounded cost the per-keystroke-fflush ruling accepted. The
+ * header line and everything before {@see close()} are always flushed.
  *
  * Output-fidelity contract: recording never throws because a
  * PTY chunk sliced a multibyte sequence — {@see recordOutput()} defers the
@@ -462,6 +466,32 @@ final class Recorder implements RecorderInterface
             }
         }
         $this->fh = null;
+    }
+
+    /**
+     * Drain lines banked by the coalescing doors once the stream has been
+     * idle past {@see FLUSH_IDLE_GAP_SECONDS} (cv-015). The writeEvent gap
+     * door only opens when the NEXT event arrives, so a writer that pauses
+     * after its last line leaves that line in the userspace buffer with no
+     * door left to open it — a crash there is exactly the frame loss the
+     * register's data-loss claim was about. The record CLI calls this from
+     * the pump's idle tick (stream_select returning 0 IS the pause being
+     * observed); hosts without a pump loop can call it from their own
+     * heartbeat. No-ops when the recorder is closed, nothing is banked, or
+     * the last event is younger than the idle door — a busy stream must
+     * never pay a flush per tick, which is the whole point of the doors.
+     */
+    public function flushIfIdle(): void
+    {
+        if ($this->closed || $this->eventsSinceFlush === 0 || !$this->hasPriorEvent) {
+            return;
+        }
+        // prevRealT is already startTime-relative, so the age of the last
+        // event is "now - startTime - prevRealT" — the same measure the
+        // gap door applies to the inter-event gap.
+        if (\microtime(true) - $this->startTime - $this->prevRealT > self::FLUSH_IDLE_GAP_SECONDS) {
+            $this->drain();
+        }
     }
 
     /**

@@ -267,7 +267,13 @@ final class RecordCommand implements DocumentedCommand
                 // driven from the pump's idle ticks and the wait loop below.
                 $pumpOpts = (new PumpOptions())
                     ->withRecorder($tap)
-                    ->withOnIdle(static function () use (&$cappedAt, $escalate): void {
+                    ->withOnIdle(static function () use (&$cappedAt, $escalate, $recorder): void {
+                        // cv-015: nothing moved on any fd this tick, so the
+                        // writer-paused condition the idle flush door treats
+                        // as its safe drain point has arrived with no next
+                        // event to notice it. flushIfIdle() pays the fflush
+                        // only when lines are banked past the door.
+                        $recorder->flushIfIdle();
                         if ($cappedAt !== null) {
                             $escalate();
                         }
