@@ -3322,6 +3322,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => 'Questa scheda è ancora in esecuzione — premi di nuovo per annullarla e chiuderla',
+    'tabs.close_others_done' => 'Chiuse {count} altre schede',
+    'tabs.close_others_kept' => 'Chiuse {closed} altre schede; {kept} ancora al lavoro restano aperte',
+    'tabs.close_others_none' => 'Nessun\'altra scheda da chiudere',
     'tabs.name_new' => 'Chat',
     'tabs.quit_arm' => 'Una scheda in background sta ancora trasmettendo — premendo di nuovo si esce e la si elimina',
     // --- end tabs ---
@@ -3986,6 +3989,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => 'Chiudi la scheda corrente del tab deck',
     'cmd.close-tab.label' => 'Chiudi scheda',
+    'cmd.close-other-tabs.description' => 'Chiudi tutte le schede tranne questa (quelle ancora al lavoro restano aperte)',
+    'cmd.close-other-tabs.label' => 'Chiudi le altre schede',
+    'cmd.dismiss-finished-agents.description' => 'Togli tutti gli agenti terminati dalla barra delle finestre e dalla barra degli agenti',
+    'cmd.dismiss-finished-agents.label' => 'Nascondi gli agenti terminati',
     'tui.dirpicker.title' => 'Nuova sessione — scegli la directory',
     'tui.dirpicker.hidden_on' => 'nascoste visibili',
     'tui.dirpicker.hints.browse' => 'Esc annulla · ↑↓ sposta · Enter/→ apri · ←/⌫ su · s avvia qui · . nascoste · / digita un percorso',
@@ -4506,6 +4513,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name} è ancora al lavoro — clicca di nuovo × per annullarlo',
+    'tui.app.dismissed_finished' => 'Nascosti {count} agenti terminati',
+    'tui.app.dismissed_none' => 'Nessun agente terminato da nascondere',
     'tui.window.unnamed' => 'finestra',
     'tui.window.summary' => '{sessions} finestre · {attention} richiedono attenzione',
     'tui.window.summary.none' => 'nessuna finestra aperta',

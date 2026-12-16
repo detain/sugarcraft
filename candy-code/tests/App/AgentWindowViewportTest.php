@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\PermissionRequestMsg;
@@ -13,13 +14,16 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\AskOrigin;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer as LiveRenderer;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
+use SugarCraft\Code\Tui\AgentStrip;
 use SugarCraft\Code\Tui\Window\WindowAttention;
+use SugarCraft\Code\Tui\Window\WindowStrip;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\MouseAction;
@@ -203,6 +207,186 @@ final class AgentWindowViewportTest extends TestCase
         $run1 = $this->click($onTab1, self::AGENT_ROW . 'run-1');
         $this->assertSame('run-1', $run1->agentViewTarget, 'now the background run is the foreground view');
         $this->assertSame($onTab1->chat?->history, $run1->chat?->history, 'and it belongs to this tab\'s chat');
+    }
+
+    /**
+     * The strip is documented to list LIVE runs, but it painted a chip for
+     * every run the registry ever saw, so sixty finished runs buried the two
+     * still working and the badge counted all sixty-two. A finished run now
+     * lingers for AgentStrip::LINGER_SECONDS (so it can still be opened),
+     * then leaves; the badge counts the live ones only.
+     */
+    public function testTheStripShowsLiveRunsAndTheBadgeCountsOnlyThem(): void
+    {
+        $now = 1000.0;
+        $live = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+        for ($i = 1; $i <= 60; $i++) {
+            $this->liveRun($live, 'old-' . $i, finished: true);
+        }
+        $now += AgentStrip::LINGER_SECONDS + 1;
+        $live->advance();
+        $this->liveRun($live, 'run-a');
+        $this->liveRun($live, 'run-b');
+        $this->liveRun($live, 'just-done', finished: true);
+
+        $entry = $this->onlyTab($this->registryApp($live));
+
+        $this->assertSame(['run-a', 'run-b', 'just-done'], array_map(static fn ($chip): string => $chip->ref->key, $entry->children), 'long-finished runs are off the strip; a just-finished one lingers');
+        $this->assertSame(2, $entry->badge, 'the badge counts the live runs');
+    }
+
+    /** A finished chip's `×` takes it off the strip at once instead of a no-op. */
+    public function testAFinishedChipsCloseMarkDismissesIt(): void
+    {
+        $live = AgentLiveRegistry::new();
+        $this->liveRun($live, 'run-a');
+        $this->liveRun($live, 'done-1', finished: true);
+        $app = $this->registryApp($live);
+
+        $after = $this->chromeClick($app, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'done-1');
+
+        $this->assertSame(['run-a'], array_map(static fn ($chip): string => $chip->ref->key, $this->onlyTab($after)->children));
+        $this->assertNull($after->agentCancelArmed, 'dismissing a finished run cancels nothing');
+    }
+
+    /**
+     * A running chip's `×` must not stop an agent on one stray click: the
+     * first press only arms and says so, the second within the arm window
+     * sends the same cancel `Ctrl+X` `c` does.
+     */
+    public function testARunningChipsCloseMarkCancelsOnlyOnTheSecondPress(): void
+    {
+        $live = AgentLiveRegistry::new();
+        $this->liveRun($live, 'run-a');
+        $app = $this->registryApp($live);
+
+        $armed = $this->chromeClick($app, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertSame('run-a', $armed->pendingChipCancel['id'] ?? null);
+        $this->assertNull($armed->agentCancelArmed, 'one press cancels nothing');
+        $this->assertStringContainsString('×', (string) $armed->status);
+        $this->assertCount(1, $this->onlyTab($armed)->children, 'and the chip stays');
+
+        $cancelled = $this->chromeClick($armed, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertNull($cancelled->pendingChipCancel);
+        $this->assertSame(['run-a'], $cancelled->agentCancelArmed['ids'] ?? null, 'the second press sent the run its cancel');
+
+        $other = $this->chromeClick($armed, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-b');
+        $this->assertNull($other->agentCancelArmed, 'a press on another chip does not ride the first one\'s arm');
+    }
+
+    /** The `‹+N›` fold marker opens the agent dashboard. */
+    public function testTheChipFoldMarkerOpensTheAgentsPane(): void
+    {
+        $after = $this->chromeClick($this->registryApp(AgentLiveRegistry::new()), WindowStrip::ZONE_AGENT_OVERFLOW);
+
+        $this->assertSame(\SugarCraft\Code\Tui\Pane::Agents, $after->pane);
+    }
+
+    /**
+     * The palette's "Dismiss finished agents" clears every finished chip on
+     * every tab at once and leaves the live ones; the status says how many.
+     */
+    public function testDismissFinishedAgentsClearsEveryFinishedChip(): void
+    {
+        $live = AgentLiveRegistry::new();
+        $this->liveRun($live, 'run-a');
+        $this->liveRun($live, 'done-1', finished: true);
+        $this->liveRun($live, 'done-2', finished: true);
+        $app = $this->registryApp($live);
+
+        [$after] = $app->update(new \SugarCraft\Code\App\DismissFinishedAgentsMsg());
+
+        $this->assertSame(['run-a'], array_map(static fn ($chip): string => $chip->ref->key, $this->onlyTab($after)->children));
+        $this->assertStringContainsString('2', (string) $after->status);
+        [$again] = $after->update(new \SugarCraft\Code\App\DismissFinishedAgentsMsg());
+        $this->assertNotSame($after->status, $again->status, 'a second pass finds nothing and says so');
+    }
+
+    /**
+     * The palette rows ride Chat's palette arms to their App messages:
+     * "Dismiss finished agents" even outside a tab deck, "Close other tabs"
+     * only inside one (outside, the honest no-deck line answers).
+     */
+    public function testThePaletteRowsSendTheirShellMessages(): void
+    {
+        $chat = new Chat();
+        $close = new \ReflectionMethod(Chat::class, 'shellPaletteAction');
+
+        [, $cmd] = $close->invoke($chat, \SugarCraft\Code\Palette\PaletteAction::DismissFinishedAgents);
+        $this->assertInstanceOf(\SugarCraft\Code\App\DismissFinishedAgentsMsg::class, $cmd === null ? null : $cmd());
+
+        [$refused, $none] = $close->invoke($chat, \SugarCraft\Code\Palette\PaletteAction::CloseOtherTabs);
+        $this->assertNull($none, 'no deck, no tabs to close');
+        $this->assertGreaterThan(count($chat->history), count($refused->history));
+
+        $hosted = (new \ReflectionMethod($chat, 'mutate'))->invoke($chat, ['tabHosted' => true]);
+        [, $cmd] = $close->invoke($hosted, \SugarCraft\Code\Palette\PaletteAction::CloseOtherTabs);
+        $this->assertInstanceOf(\SugarCraft\Code\App\Tabs\CloseOtherTabsMsg::class, $cmd === null ? null : $cmd());
+        [, $cmd] = $close->invoke($hosted, \SugarCraft\Code\Palette\PaletteAction::CloseTab);
+        $this->assertInstanceOf(\SugarCraft\Code\App\Tabs\CloseTabMsg::class, $cmd === null ? null : $cmd());
+    }
+
+    /**
+     * "Close other tabs" closes every idle tab but the foreground one and
+     * keeps a tab whose turn is running — closing it would cancel the turn.
+     */
+    public function testCloseOtherTabsKeepsTheForegroundAndTheBusyTabs(): void
+    {
+        $app = $this->deckApp();
+        [$app] = $app->update(new OpenTabMsg(sessionId: 'viewport-tab3-session'));
+        $this->assertSame(3, $app->deck?->count());
+        $active = $app->deck?->activeKey();
+
+        [$after] = $app->update(new \SugarCraft\Code\App\Tabs\CloseOtherTabsMsg());
+
+        // Every makeChat tab is mid-turn, so both other tabs stay and the
+        // status says how many were kept.
+        $this->assertSame(3, $after->deck?->count(), 'busy tabs are kept');
+        $this->assertSame($active, $after->deck?->activeKey());
+        $this->assertStringContainsString('2', (string) $after->status);
+
+        $idle = $this->registryApp(AgentLiveRegistry::new());
+        $active = $idle->deck?->activeKey();
+        [$closed] = $idle->update(new \SugarCraft\Code\App\Tabs\CloseOtherTabsMsg());
+        $this->assertSame([$active], $closed->deck?->keys(), 'an idle background tab is closed');
+    }
+
+    private function liveRun(AgentLiveRegistry $live, string $id, bool $finished = false): void
+    {
+        $live->apply(new SubAgentActivity(SubAgentActivity::OP_STARTED, $id, 'explore', 'a task', 1, '', parentCallId: 'call_x', parentSessionId: self::TAB2_SESSION));
+        if ($finished) {
+            $live->apply(new SubAgentActivity(SubAgentActivity::OP_FINISHED, $id, 'explore', '', 2, 'done', parentCallId: 'call_x', parentSessionId: self::TAB2_SESSION));
+        }
+    }
+
+    /** A two-tab deck whose FOREGROUND tab's runs live in $live. */
+    private function registryApp(AgentLiveRegistry $live): App
+    {
+        [$app] = App::new($this->provider, 'm')
+            ->withChat((new Chat())->withCurrentSessionId($this->session)->withSize(self::COLS, self::ROWS))
+            ->withTabFactory(fn (?string $sessionId): Chat => (new Chat(workspace: WorkspaceContext::new()->withService(AgentLiveRegistry::class, $live)))
+                ->withCurrentSessionId($sessionId ?? self::TAB2_SESSION)->withSize(self::COLS, self::ROWS))
+            ->update(new WindowSizeMsg(self::COLS, self::ROWS));
+        [$app] = $app->update(new OpenTabMsg(sessionId: self::TAB2_SESSION));
+
+        return $app;
+    }
+
+    private function onlyTab(App $app): \SugarCraft\Code\Tui\Window\WindowEntry
+    {
+        foreach ($app->windowList()?->entries() ?? [] as $entry) {
+            if ($entry->ref->key === $app->deck?->activeKey()) {
+                return $entry;
+            }
+        }
+        $this->fail('no foreground tab in the window list');
+    }
+
+    private function chromeClick(App $app, string $zoneId): App
+    {
+        return (new \ReflectionMethod(App::class, 'dispatchChromeClick'))->invoke($app, $zoneId)[0];
     }
 
     private function restoreEnv(string|false $value, string $name): void

@@ -3318,6 +3318,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => '이 탭이 아직 작업 중입니다 — 다시 누르면 취소하고 닫습니다',
+    'tabs.close_others_done' => '다른 탭 {count}개를 닫았습니다',
+    'tabs.close_others_kept' => '다른 탭 {closed}개를 닫았습니다. 작업 중인 {kept}개는 유지했습니다',
+    'tabs.close_others_none' => '닫을 다른 탭이 없습니다',
     'tabs.name_new' => '채팅',
     'tabs.quit_arm' => '백그라운드 탭이 아직 스트리밍 중입니다 — 다시 누르면 종료하고 폐기합니다',
     // --- end tabs ---
@@ -3982,6 +3985,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => '탭 데크의 현재 탭 닫기',
     'cmd.close-tab.label' => '탭 닫기',
+    'cmd.close-other-tabs.description' => '이 탭을 제외한 모든 탭 닫기 (작업 중인 탭은 유지)',
+    'cmd.close-other-tabs.label' => '다른 탭 닫기',
+    'cmd.dismiss-finished-agents.description' => '완료된 에이전트를 창 스트립과 에이전트 스트립에서 모두 지우기',
+    'cmd.dismiss-finished-agents.label' => '완료된 에이전트 지우기',
     'tui.dirpicker.title' => '새 세션 — 디렉터리 선택',
     'tui.dirpicker.hidden_on' => '숨김 표시됨',
     'tui.dirpicker.hints.browse' => 'Esc 취소 · ↑↓ 이동 · Enter/→ 열기 · ←/⌫ 상위 · s 여기서 시작 · . 숨김 · / 경로 입력',
@@ -4502,6 +4509,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name}이(가) 아직 작업 중입니다 — ×를 한 번 더 클릭하면 취소합니다',
+    'tui.app.dismissed_finished' => '완료된 에이전트 {count}개를 지웠습니다',
+    'tui.app.dismissed_none' => '지울 완료된 에이전트가 없습니다',
     'tui.window.unnamed' => '창',
     'tui.window.summary' => '{sessions}개 창 · {attention}개 주의 필요',
     'tui.window.summary.none' => '열린 창 없음',

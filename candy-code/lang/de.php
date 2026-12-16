@@ -3321,6 +3321,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => 'Dieser Tab arbeitet noch — erneut drücken zum Abbrechen und Schließen',
+    'tabs.close_others_done' => '{count} andere Tab(s) geschlossen',
+    'tabs.close_others_kept' => '{closed} andere Tab(s) geschlossen; {kept} arbeiten noch und bleiben offen',
+    'tabs.close_others_none' => 'Keine anderen Tabs zu schließen',
     'tabs.name_new' => 'Chat',
     'tabs.quit_arm' => 'Ein Hintergrund-Tab streamt noch — erneut drücken beendet und verwirft ihn',
     // --- end tabs ---
@@ -3985,6 +3988,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => 'Aktuellen Tab im Tab-Deck schließen',
     'cmd.close-tab.label' => 'Tab schließen',
+    'cmd.close-other-tabs.description' => 'Alle Tabs außer diesem schließen (arbeitende Tabs bleiben offen)',
+    'cmd.close-other-tabs.label' => 'Andere Tabs schließen',
+    'cmd.dismiss-finished-agents.description' => 'Alle fertigen Agenten aus der Fensterleiste und der Agentenleiste entfernen',
+    'cmd.dismiss-finished-agents.label' => 'Fertige Agenten ausblenden',
     'tui.dirpicker.title' => 'Neue Sitzung — Verzeichnis wählen',
     'tui.dirpicker.hidden_on' => 'ausgeblendet angezeigt',
     'tui.dirpicker.hints.browse' => 'Esc abbrechen · ↑↓ bewegen · Enter/→ öffnen · ←/⌫ hoch · s hier starten · . ausgeblendet · / Pfad eingeben',
@@ -4505,6 +4512,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name} arbeitet noch — × erneut klicken, um abzubrechen',
+    'tui.app.dismissed_finished' => '{count} fertige(n) Agenten ausgeblendet',
+    'tui.app.dismissed_none' => 'Keine fertigen Agenten auszublenden',
     'tui.window.unnamed' => 'Fenster',
     'tui.window.summary' => '{sessions} Fenster · {attention} brauchen Aufmerksamkeit',
     'tui.window.summary.none' => 'keine Fenster offen',

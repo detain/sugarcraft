@@ -306,7 +306,13 @@ where it came from and hands you that agent's own half-typed message, and
 switching tabs and back restores it with the same run on screen. The session
 side pane and the strip list the live runs of **every** tab — not just the
 one in front — as `└ ⠋ @explore` rows and chips, ⏳ when a run is waiting on
-you; a row or chip click switches to its tab first, then opens the view.
+you; a row or chip click switches to its tab first, then opens the view. A
+tab's badge counts its live runs. A finished run's chip stays 30 seconds so it
+can still be opened, then leaves; its `×` dismisses it at once, and the
+palette's **Dismiss finished agents** clears every finished chip. On a running
+chip the `×` asks first: a second click within 3 s cancels the run, as
+`Ctrl+X` `c` does. When the chips do not fit, the oldest fold into a `‹+N›`
+marker that opens the Agents pane.
 
 **Stopping.** A cancel or pause reaches a run at its next tool or step, so a
 long `Bash` call finishes first. The second cancel within 3 s is a hard stop:

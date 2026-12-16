@@ -244,6 +244,63 @@ final class WindowStripTest extends TestCase
     }
 
     /**
+     * Many chips on one tab used to cost every label at once (the strip fell
+     * to icon, then terse density). Now the oldest chips fold into one
+     * `‹+N›` marker first: the newest named chips stay, the marker counts
+     * exactly the folded ones, and a click on it is the `win:agents` zone.
+     */
+    public function testExcessChipsFoldIntoACountBeforeTheStripLosesItsNames(): void
+    {
+        $list = $this->chipped(12);
+
+        $row = $this->cells(WindowStrip::render($list, Theme::dark(), 100, false));
+        self::assertStringContainsString('only-tab', $row, 'the tab keeps its name');
+        self::assertStringContainsString('@agent-12', $row, 'the newest chip stays');
+        self::assertStringNotContainsString('@agent-1 ', $row, 'the oldest chip folded');
+        self::assertMatchesRegularExpression('~\x{2039}\+\d+\x{203a}~u', $row);
+        self::assertLessThanOrEqual(100, Width::string($row));
+
+        $ids = array_map(static fn (array $zone): string => $zone[3], WindowStrip::zones($list, 100));
+        self::assertContains(WindowStrip::ZONE_AGENT_OVERFLOW, $ids);
+    }
+
+    public function testTheChipCountAddsUpAcrossTheSweep(): void
+    {
+        $list = $this->chipped(12);
+        $theme = Theme::dark();
+
+        for ($cols = 20; $cols <= 400; $cols += 10) {
+            $plain = WindowStrip::render($list, $theme, $cols, false);
+            $row = $this->cells($plain);
+            self::assertLessThanOrEqual($cols, Width::string($row), 'row over-pays its width at ' . $cols);
+            self::assertSame($row, $this->cells(WindowStrip::render($list, $theme, $cols, true)), 'marked twin drifts at ' . $cols);
+
+            $chips = 0;
+            foreach (WindowStrip::zones($list, $cols) as [, , , $id]) {
+                $chips += str_starts_with($id, WindowStrip::ZONE_AGENT_PREFIX) ? 1 : 0;
+            }
+            if (preg_match('~\x{2039}\+(\d+)\x{203a}~u', $row, $m)) {
+                self::assertSame(12, $chips + (int) $m[1], 'painted chips plus the fold must be every run at ' . $cols);
+            } elseif ($chips > 0) {
+                self::assertSame(12, $chips, 'no fold, so every chip is painted at ' . $cols);
+            }
+        }
+        self::assertStringNotContainsString("\x{2039}+", $this->cells(WindowStrip::render($list, $theme, 400, false)), 'a wide strip folds nothing');
+    }
+
+    private function chipped(int $chips): WindowList
+    {
+        $children = [];
+        for ($i = 1; $i <= $chips; $i++) {
+            $children[] = WindowEntry::agent(WindowRef::agent('run-' . $i, 'agent-' . $i, 's1'));
+        }
+
+        return WindowList::empty()
+            ->add(WindowEntry::session(WindowRef::session('s1', 'only-tab'), WindowAttention::Working, $chips, $children))
+            ->focus('s1');
+    }
+
+    /**
      * @return WindowList with $n sessions, the first focused and carrying two agent chips
      */
     private function crowded(int $n): WindowList

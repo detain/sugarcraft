@@ -3318,6 +3318,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => 'このタブはまだ処理中です — もう一度押すとキャンセルして閉じます',
+    'tabs.close_others_done' => '他のタブを {count} 個閉じました',
+    'tabs.close_others_kept' => '他のタブを {closed} 個閉じました。処理中の {kept} 個は残しました',
+    'tabs.close_others_none' => '閉じる他のタブはありません',
     'tabs.name_new' => 'チャット',
     'tabs.quit_arm' => 'バックグラウンドタブがまだストリーミング中です — もう一度押すと終了して破棄されます',
     // --- end tabs ---
@@ -3982,6 +3985,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => 'タブデッキの現在のタブを閉じる',
     'cmd.close-tab.label' => 'タブを閉じる',
+    'cmd.close-other-tabs.description' => 'このタブ以外をすべて閉じる（処理中のタブは残す）',
+    'cmd.close-other-tabs.label' => '他のタブを閉じる',
+    'cmd.dismiss-finished-agents.description' => '終了したエージェントをウィンドウストリップとエージェントストリップからすべて消す',
+    'cmd.dismiss-finished-agents.label' => '終了したエージェントを消す',
     'tui.dirpicker.title' => '新規セッション — ディレクトリを選択',
     'tui.dirpicker.hidden_on' => '非表示表示中',
     'tui.dirpicker.hints.browse' => 'Esc キャンセル · ↑↓ 移動 · Enter/→ 開く · ←/⌫ 上へ · s ここから開始 · . 非表示 · / パス入力',
@@ -4502,6 +4509,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name} はまだ処理中です — もう一度 × をクリックすると中止します',
+    'tui.app.dismissed_finished' => '終了したエージェントを {count} 個消しました',
+    'tui.app.dismissed_none' => '消す終了済みエージェントはありません',
     'tui.window.unnamed' => 'ウィンドウ',
     'tui.window.summary' => '{sessions} ウィンドウ · {attention} 要確認',
     'tui.window.summary.none' => '開いているウィンドウなし',

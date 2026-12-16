@@ -10390,7 +10390,7 @@ final class Chat implements Model
                 PaletteAction::NewSession => $this->tabHosted
                     ? $opened->mutate(['palette' => null])->handlePaletteNewSession()
                     : $opened->refuseInFlightAction($label),
-                PaletteAction::CloseTab => $opened->mutate(['palette' => null])->closeDeckTab(),
+                PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents => $opened->mutate(['palette' => null])->shellPaletteAction($action),
                 default => $opened->refuseInFlightAction($label),
             };
         }
@@ -17988,7 +17988,7 @@ final class Chat implements Model
             PaletteAction::NewSession => $this->tabHosted
                 ? $this->mutate(['palette' => null])->handlePaletteNewSession()
                 : $this->refuseInFlightAction($label),
-            PaletteAction::CloseTab => $this->mutate(['palette' => null])->closeDeckTab(),
+            PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents => $this->mutate(['palette' => null])->shellPaletteAction(PaletteAction::byLabel($label)),
             default => $this->refuseInFlightAction($label),
         };
     }
@@ -18302,7 +18302,7 @@ final class Chat implements Model
             // P-TABS.f: palette-only row (slashVisible:false), so
             // dispatchPaletteCommand never sees it — this arm IS its root
             // dispatch.
-            PaletteAction::CloseTab => $closed->closeDeckTab(),
+            PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents => $closed->shellPaletteAction($action),
             PaletteAction::NewSessionPicker => $closed->handleNewCommand('/new'),
             PaletteAction::OpenDocs => $closed->handlePaletteOpenDocs(),
             // The gesture phase's palette twins: the same handlers the slash

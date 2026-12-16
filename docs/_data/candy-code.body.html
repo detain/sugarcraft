@@ -99,12 +99,13 @@ You said:
 
     <h3 id="commands" style="margin-top: 40px;">Commands</h3>
     <p style="margin-top: 8px;">Slash commands are typed in the TUI or offered from the palette (Ctrl+P). The same names reach the agent as custom commands from <code>.candy-code/commands</code>, which the trust gate governs. The complete reference, with the frontmatter for custom commands, is in <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>.</p>
-<p style="margin-top: 12px;">76 slash commands, one row per spec file under <code>builtin-commands/</code>. The same rows sit in the marker block of <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>. Five are palette-only (Ctrl+P, not in the <code>/</code> popup): <code>/new-picker</code>, <code>/docs</code>, <code>/pane-dock-left</code>, <code>/pane-dock-right</code> and <code>/generate-form</code>. Arguments in the Takes column are the row's own argument hint.</p>
+<p style="margin-top: 12px;">78 slash commands, one row per spec file under <code>builtin-commands/</code>. The same rows sit in the marker block of <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>. Seven are palette-only (Ctrl+P, not in the <code>/</code> popup): <code>/new-picker</code>, <code>/close-other-tabs</code>, <code>/docs</code>, <code>/dismiss-finished-agents</code>, <code>/pane-dock-left</code>, <code>/pane-dock-right</code> and <code>/generate-form</code>. Arguments in the Takes column are the row's own argument hint.</p>
 <div class="table-wrap"><table class="api-table">
 <tr><th>Command</th><th>Takes</th><th>What it does</th></tr>
 <tr><td><code>/new</code></td><td><code>[dir]</code></td><td>Start a fresh session, here or in a directory you pick</td></tr>
 <tr><td><code>/new-picker</code></td><td>—</td><td>Start a fresh session in a directory picked from a folder browser</td></tr>
 <tr><td><code>/close-tab</code></td><td>—</td><td>Close the tab deck’s current tab</td></tr>
+<tr><td><code>/close-other-tabs</code></td><td>—</td><td>Close every tab but this one (tabs still working are kept)</td></tr>
 <tr><td><code>/sessions</code></td><td><code>[&lt;query&gt;]</code></td><td>List, search and manage sessions</td></tr>
 <tr><td><code>/session-pin</code></td><td>—</td><td>Pin the current session to the front of the list, or unpin it</td></tr>
 <tr><td><code>/session-delete</code></td><td>—</td><td>Open the session list to delete a session</td></tr>
@@ -118,6 +119,7 @@ You said:
 <tr><td><code>/theme</code></td><td>—</td><td>Switch the color theme</td></tr>
 <tr><td><code>/settings</code></td><td><code>[search|reload]</code></td><td>Show every setting, its value, where it came from and when it applies</td></tr>
 <tr><td><code>/agents</code></td><td><code>[list|&lt;name&gt;|use &lt;preset|default&gt;|new &lt;focus&gt;|proposed|accept &lt;name&gt;]</code></td><td>List the agent roster, inspect one by name, open a running one&#039;s Agent View, or draft a preset and promote it with accept</td></tr>
+<tr><td><code>/dismiss-finished-agents</code></td><td>—</td><td>Clear every finished agent from the window strip and the agent strip</td></tr>
 <tr><td><code>/mcp</code></td><td><code>&lt;list|add|remove|login|reconnect|enable|disable&gt; [server]</code></td><td>Manage MCP server auth (list/add/remove; login prints the CLI command) and session enable/disable</td></tr>
 <tr><td><code>/keys</code></td><td><code>[reload]</code></td><td>Show the keyboard shortcut reference (or press ?)</td></tr>
 <tr><td><code>/help</code></td><td>—</td><td>List every slash command</td></tr>

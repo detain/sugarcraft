@@ -3322,6 +3322,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => 'Cet onglet est encore en cours — appuyez à nouveau pour l\'annuler et le fermer',
+    'tabs.close_others_done' => '{count} autre(s) onglet(s) fermé(s)',
+    'tabs.close_others_kept' => '{closed} autre(s) onglet(s) fermé(s) ; {kept} encore actif(s) conservé(s)',
+    'tabs.close_others_none' => 'Aucun autre onglet à fermer',
     'tabs.name_new' => 'Chat',
     'tabs.quit_arm' => 'Un onglet en arrière-plan diffuse encore — appuyer à nouveau quitte et l\'abandonne',
     // --- end tabs ---
@@ -3986,6 +3989,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => 'Fermer l\'onglet courant du deck d\'onglets',
     'cmd.close-tab.label' => 'Fermer l\'onglet',
+    'cmd.close-other-tabs.description' => 'Fermer tous les onglets sauf celui-ci (les onglets encore actifs sont conservés)',
+    'cmd.close-other-tabs.label' => 'Fermer les autres onglets',
+    'cmd.dismiss-finished-agents.description' => 'Retirer tous les agents terminés de la barre des fenêtres et de la barre des agents',
+    'cmd.dismiss-finished-agents.label' => 'Masquer les agents terminés',
     'tui.dirpicker.title' => 'Nouvelle session — choisir son répertoire',
     'tui.dirpicker.hidden_on' => 'masqués affichés',
     'tui.dirpicker.hints.browse' => 'Échap annuler · ↑↓ déplacer · Entrée/→ ouvrir · ←/⌫ remonter · s démarrer ici · . masqués · / saisir un chemin',
@@ -4506,6 +4513,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name} travaille encore — cliquez à nouveau sur × pour l’annuler',
+    'tui.app.dismissed_finished' => '{count} agent(s) terminé(s) masqué(s)',
+    'tui.app.dismissed_none' => 'Aucun agent terminé à masquer',
     'tui.window.unnamed' => 'fenêtre',
     'tui.window.summary' => '{sessions} fenêtres · {attention} nécessitent une attention',
     'tui.window.summary.none' => 'aucune fenêtre ouverte',

@@ -3321,6 +3321,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => 'Эта вкладка ещё работает — нажмите ещё раз, чтобы отменить и закрыть',
+    'tabs.close_others_done' => 'Закрыто других вкладок: {count}',
+    'tabs.close_others_kept' => 'Закрыто других вкладок: {closed}; оставлено работающих: {kept}',
+    'tabs.close_others_none' => 'Других вкладок нет',
     'tabs.name_new' => 'Чат',
     'tabs.quit_arm' => 'Фоновая вкладка ещё передаёт данные — повторное нажатие завершит работу и закроет её',
     // --- end tabs ---
@@ -3985,6 +3988,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => 'Закрыть текущую вкладку',
     'cmd.close-tab.label' => 'Закрыть вкладку',
+    'cmd.close-other-tabs.description' => 'Закрыть все вкладки, кроме этой (работающие вкладки остаются)',
+    'cmd.close-other-tabs.label' => 'Закрыть другие вкладки',
+    'cmd.dismiss-finished-agents.description' => 'Убрать всех завершённых агентов из полосы окон и полосы агентов',
+    'cmd.dismiss-finished-agents.label' => 'Убрать завершённых агентов',
     'tui.dirpicker.title' => 'Новая сессия — выберите каталог',
     'tui.dirpicker.hidden_on' => 'скрытые показаны',
     'tui.dirpicker.hints.browse' => 'Esc отмена · ↑↓ перемещение · Enter/→ открыть · ←/⌫ вверх · s запустить здесь · . скрытые · / ввести путь',
@@ -4505,6 +4512,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name} ещё работает — нажмите × ещё раз, чтобы отменить',
+    'tui.app.dismissed_finished' => 'Убрано завершённых агентов: {count}',
+    'tui.app.dismissed_none' => 'Нет завершённых агентов',
     'tui.window.unnamed' => 'окно',
     'tui.window.summary' => '{sessions} окон · {attention} требуют внимания',
     'tui.window.summary.none' => 'нет открытых окон',

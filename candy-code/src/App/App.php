@@ -643,6 +643,14 @@ final class App implements Model
          */
         public readonly ?array $pendingTabClose = null,
         /**
+         * The agent chip whose `×` is armed to cancel its RUNNING run, as
+         * `[id => string, at => float]`, or null. The second press within
+         * {@see TAB_CLOSE_ARM_SECONDS} cancels; see {@see closeChipFromWindow()}.
+         *
+         * @var array{id: string, at: float}|null
+         */
+        public readonly ?array $pendingChipCancel = null,
+        /**
          * P-TABS.e: whether the one "quit while a background tab is still
          * streaming" notice has been spent this session (ask ONCE, per the
          * plan — the second press quits unconditionally). Rides every
@@ -972,6 +980,90 @@ final class App implements Model
         [$app, $cmd] = $this->switchTab($tab);
 
         return [$app->openAgentView($runId, name: $name), $cmd];
+    }
+
+    /**
+     * A chip's `×`: a finished run's chip is dismissed at once; a run still
+     * working is cancelled only by a SECOND press within
+     * {@see TAB_CLOSE_ARM_SECONDS} — the chip is a two-cell target on a busy
+     * row, and a stray click must not stop an agent. The cancel is the one
+     * `Ctrl+X` `c` sends ({@see deliverAgentControl()}), on the run's own
+     * tab, switched to first when it is a background one.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function closeChipFromWindow(string $runId): array
+    {
+        $tab = null;
+        foreach ($this->windowList()?->entries() ?? [] as $entry) {
+            if ($entry->child($runId) !== null) {
+                $tab = $entry->ref->key;
+                break;
+            }
+        }
+        $foreground = $tab === null || $tab === ($this->deck?->activeKey() ?? '');
+        $model = $foreground ? $this->chat : $this->deck?->model($tab);
+        $state = $model instanceof Chat ? $model->agentLive()->get($runId) : null;
+
+        if ($state === null || $state->isFinished()) {
+            // A background tab's chip is off the foreground strip, whose
+            // focus a dismissal re-seats: there it is the id alone.
+            $app = $foreground
+                ? $this->dismissFromAgentStrip($runId)
+                : $this->mutate(['agentStripDismissed' => [...$this->agentStripDismissed, $runId => true]]);
+
+            return [$app->mutate(['pendingChipCancel' => null]), null];
+        }
+
+        $armed = $this->pendingChipCancel;
+        if (!is_array($armed) || $armed['id'] !== $runId || microtime(true) - $armed['at'] > self::TAB_CLOSE_ARM_SECONDS) {
+            return [$this->mutate(['pendingChipCancel' => ['id' => $runId, 'at' => microtime(true)]])
+                ->withStatus(Lang::t('tui.window.chip_cancel_arm', [
+                    'name' => \SugarCraft\Core\Util\Sanitize::untrustedForMarkedFrames($state->name),
+                ])), null];
+        }
+
+        $app = $this->mutate(['pendingChipCancel' => null]);
+        $cmd = null;
+        if (!$foreground && $tab !== null) {
+            [$app, $cmd] = $app->switchTab($tab);
+        }
+        [$app, $cancel] = $app->deliverAgentControl(new \SugarCraft\Code\App\AgentControlMsg(\SugarCraft\Code\App\AgentControlMsg::CANCEL, [$runId]));
+
+        return [$app, $cmd === null ? $cancel : CoreCmd::batch($cmd, $cancel)];
+    }
+
+    /**
+     * The palette's "Dismiss finished agents": every finished run's chip and
+     * strip item, on every tab, leaves at once instead of lingering — the
+     * bulk form of a finished chip's `×`. Live runs are untouched.
+     */
+    public function dismissFinishedAgents(): self
+    {
+        $deck = $this->deck;
+        $models = [$this->chat];
+        foreach ($deck?->keys() ?? [] as $key) {
+            if ($key !== $deck->activeKey()) {
+                $models[] = $deck->model($key);
+            }
+        }
+        $dismissed = $this->agentStripDismissed;
+        $count = 0;
+        foreach ($models as $model) {
+            foreach ($model instanceof Chat ? $model->agentLive()->all() : [] as $state) {
+                if ($state->isFinished() && !isset($dismissed[$state->id])) {
+                    $dismissed[$state->id] = true;
+                    $count++;
+                }
+            }
+        }
+
+        $focus = $this->agentStripFocus;
+
+        return $this->mutate(['agentStripDismissed' => $dismissed, 'agentStripFocus' => $focus !== null && isset($dismissed[$focus]) ? null : $focus])
+            ->withStatus($count === 0
+                ? Lang::t('tui.app.dismissed_none')
+                : Lang::t('tui.app.dismissed_finished', ['count' => $count]));
     }
 
     /**
@@ -3556,6 +3648,8 @@ final class App implements Model
             $msg instanceof TabScopedMsg => $this->handleTabScoped($msg),
             $msg instanceof OpenTabMsg => $this->handleOpenTab($msg),
             $msg instanceof CloseTabMsg => $this->handleCloseTab($msg),
+            $msg instanceof \SugarCraft\Code\App\Tabs\CloseOtherTabsMsg => $this->handleCloseOtherTabs(),
+            $msg instanceof \SugarCraft\Code\App\DismissFinishedAgentsMsg => [$this->dismissFinishedAgents(), null],
             $msg instanceof CycleTabMsg => $this->handleCycleTab($msg),
             $msg instanceof \SugarCraft\Core\Msg\QuitMsg => $this->handleQuit($msg),
             $msg instanceof KeyMsg => $this->handleKey($msg),
@@ -4482,12 +4576,14 @@ final class App implements Model
         // for the same reason a classifier sorts longest-prefix first. Since
         // P-AGENT.b the agent chips answer: a click lands on that run's
         // Agent View, switching to its tab first when it is a background
-        // one. The chip's `×` stays a deliberate no-op — closing a run is
-        // the view's own cancel chords, not the strip's.
+        // one. A chip's `×` dismisses a finished run and, pressed twice,
+        // cancels a running one ({@see closeChipFromWindow()}); the `‹+N›`
+        // marker the folded chips collapse into opens the agent dashboard.
         foreach ([
             WindowStrip::ZONE_SESSION_CLOSE_PREFIX,
             WindowStrip::ZONE_SESSION_PREFIX,
             WindowStrip::ZONE_NEW,
+            WindowStrip::ZONE_AGENT_OVERFLOW,
             WindowStrip::ZONE_AGENT_PREFIX,
             WindowStrip::ZONE_AGENT_CLOSE_PREFIX,
         ] as $zone) {
@@ -4513,8 +4609,16 @@ final class App implements Model
                 return $this->handleOpenTab(new OpenTabMsg());
             }
 
+            if ($zone === WindowStrip::ZONE_AGENT_OVERFLOW) {
+                return [$this->withPane(Pane::Agents), null];
+            }
+
             if ($zone === WindowStrip::ZONE_AGENT_PREFIX) {
                 return $this->openRunFromWindow($rest);
+            }
+
+            if ($zone === WindowStrip::ZONE_AGENT_CLOSE_PREFIX && $rest !== '') {
+                return $this->closeChipFromWindow($rest);
             }
 
             return [$this, null];
@@ -6558,7 +6662,7 @@ final class App implements Model
      * prompt is waiting on the user carries Waiting (⏳) through the ask's
      * {@see \SugarCraft\Code\Permissions\AskOrigin}, which is the one state
      * a chip must show even on a background tab; running carries Working,
-     * everything else Idle.
+     * everything else Idle. The tab's badge counts its LIVE runs.
      */
     public function windowList(): ?WindowList
     {
@@ -6578,10 +6682,16 @@ final class App implements Model
             $tab = $tabRows[$key] ?? null;
             $agents = [];
             $model = $key === $active && $this->chat !== null ? $this->chat : $deck->model($key);
+            $live = 0;
             if ($model instanceof Chat) {
                 $session = $deck->sessionOf($key);
                 $waitingOn = $model->pendingPermission()?->pendingAsk?->origin?->agentId;
-                foreach ($model->agentLive()->forSession($session) as $state) {
+                // Live runs only, as the strip has always been documented: a
+                // finished run lingers for AgentStrip::LINGER_SECONDS so it can
+                // still be clicked, unless its chip `×` dismissed it sooner —
+                // the same law the in-transcript agent strip applies.
+                foreach (\SugarCraft\Code\Tui\AgentStrip::itemsFor($model->agentLive(), $this->agentStripDismissed, $session) as $state) {
+                    $live += $state->isFinished() ? 0 : 1;
                     $agents[] = WindowEntry::agent(
                         WindowRef::agent($state->id, $state->name, $key),
                         $state->id === $waitingOn
@@ -6594,7 +6704,7 @@ final class App implements Model
             $list = $list->add(WindowEntry::session(
                 WindowRef::session($key, $tab === null ? $key : $tab->sessionName),
                 WindowAttention::tryFrom($tab === null ? SessionDeck::ATTENTION_IDLE : $tab->attention) ?? WindowAttention::Idle,
-                count($agents),
+                $live,
                 $agents,
             ));
         }
@@ -6904,6 +7014,53 @@ final class App implements Model
         }
 
         return $this->withDeckEffects($this->withChat($target)->mutate(['deck' => $deck])->autoEnablePanes(), $sizeCmd);
+    }
+
+    /**
+     * The palette's "Close other tabs": close every tab but the foreground
+     * one through {@see handleCloseTab()}, so each close is the one a click
+     * on its `×` makes. A tab whose turn is still running is kept — closing
+     * it would cancel the turn, which needs that tab's own two-press close —
+     * and the status row says how many were kept.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function handleCloseOtherTabs(): array
+    {
+        $deck = $this->deck;
+        $active = $deck?->activeKey();
+        if ($deck === null || $active === null) {
+            return [$this->withStatus(Lang::t('tabs.close_others_none')), null];
+        }
+
+        $app = $this;
+        $cmds = [];
+        $closed = 0;
+        $kept = 0;
+        foreach ($deck->keys() as $key) {
+            if ($key === $active) {
+                continue;
+            }
+            $model = $app->deck?->model($key);
+            // A running tab keeps its own two-press close; the bulk close
+            // never stops work on the user's behalf.
+            if ($model instanceof Chat && ($model->inFlight || $model->isStreaming())) {
+                $kept++;
+
+                continue;
+            }
+            [$app, $cmd] = $app->handleCloseTab(new CloseTabMsg($key));
+            $cmds[] = $cmd;
+            $closed++;
+        }
+
+        $status = match (true) {
+            $closed === 0 && $kept === 0 => Lang::t('tabs.close_others_none'),
+            $kept === 0 => Lang::t('tabs.close_others_done', ['count' => $closed]),
+            default => Lang::t('tabs.close_others_kept', ['closed' => $closed, 'kept' => $kept]),
+        };
+
+        return [$app->withStatus($status), CoreCmd::batch(...$cmds)];
     }
 
     /**

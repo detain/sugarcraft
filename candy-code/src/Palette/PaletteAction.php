@@ -28,6 +28,10 @@ enum PaletteAction: string
     // builtin-commands/0105-close-tab.php and the dispatch lives in the two
     // Chat palette matchers (it never rides a slash command).
     case CloseTab = 'close_tab';
+    // Palette-only shell rows (builtin-commands/0106 and 0805), dispatched
+    // beside CloseTab through Chat::closeDeckTab() to an App message.
+    case CloseOtherTabs = 'close_other_tabs';
+    case DismissFinishedAgents = 'dismiss_finished_agents';
     case SwitchSession = 'switch_session';
     case SwitchModel = 'switch_model';
     case ShareSession = 'share_session';

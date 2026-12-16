@@ -123,7 +123,7 @@ final class MenuBarTest extends TestCase
 
         $this->assertIsArray($items);
         $this->assertSame(
-            ['New session', 'New session…', 'Close tab', 'Switch session', 'Rename session…', 'Pin or unpin session', 'Delete session…', '', 'Branch & fork', 'History', 'Share & export'],
+            ['New session', 'New session…', 'Close tab', 'Close other tabs', 'Switch session', 'Rename session…', 'Pin or unpin session', 'Delete session…', '', 'Branch & fork', 'History', 'Share & export'],
             $items,
         );
     }

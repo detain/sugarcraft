@@ -3401,6 +3401,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => 'This tab is still working — press again to cancel it and close',
+    'tabs.close_others_done' => 'Closed {count} other tab(s)',
+    'tabs.close_others_kept' => 'Closed {closed} other tab(s); kept {kept} still working',
+    'tabs.close_others_none' => 'No other tabs to close',
     'tabs.name_new' => 'Chat',
     'tabs.quit_arm' => 'A background tab is still streaming — pressing again quits and drops it',
     // --- end tabs ---
@@ -4065,6 +4068,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => 'Close the tab deck’s current tab',
     'cmd.close-tab.label' => 'Close tab',
+    'cmd.close-other-tabs.description' => 'Close every tab but this one (tabs still working are kept)',
+    'cmd.close-other-tabs.label' => 'Close other tabs',
+    'cmd.dismiss-finished-agents.description' => 'Clear every finished agent from the window strip and the agent strip',
+    'cmd.dismiss-finished-agents.label' => 'Dismiss finished agents',
     'tui.dirpicker.title' => 'New session — choose its directory',
     'tui.dirpicker.hidden_on' => 'hidden shown',
     'tui.dirpicker.hints.browse' => 'Esc cancel · ↑↓ move · Enter/→ open · ←/⌫ up · s start here · . hidden · / type a path',
@@ -4583,6 +4590,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name} is still working — click × again to cancel it',
+    'tui.app.dismissed_finished' => 'Dismissed {count} finished agent(s)',
+    'tui.app.dismissed_none' => 'No finished agents to dismiss',
     'tui.window.unnamed' => 'window',
     'tui.window.summary' => '{sessions} windows · {attention} need attention',
     'tui.window.summary.none' => 'no windows open',

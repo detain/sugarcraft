@@ -27,7 +27,9 @@ use SugarCraft\Style\Style;
  * DENSITY. Three shapes, chosen by what fits $cols, the MenuBar rule
  * brought to this row: full paints `● name 3 ×`, icon drops each tab's name
  * (`● 3 ×`, chips shrink to `▸ ×`), terse keeps only the glyphs (`●`, no
- * close marks, no chips). The whole row is never wider than $cols: entries
+ * close marks, no chips). Before terse, the focused tab's chips collapse on
+ * their own: the newest that fit stay and the rest fold into a `‹+N›`
+ * marker. The whole row is never wider than $cols: entries
  * that cannot fit collapse into a trailing `‹N›` count — and when even that
  * would not fit, the row degrades to `[+]` alone rather than over-painting.
  * `[+]` is never among the dropped: the row always keeps its new-session
@@ -40,7 +42,7 @@ use SugarCraft\Style\Style;
  * every later cell. {@see zones()} answers the spans from the same
  * arithmetic, so a zone can never cover a cell the renderer did not paint:
  * `win:new`, `win:s:<key>`, `winx:s:<key>`, `win:a:<runId>`,
- * `winx:a:<runId>`. A key outside the zone-id charset paints without its
+ * `winx:a:<runId>`, `win:agents` (the chip overflow marker). A key outside the zone-id charset paints without its
  * zone rather than throwing mid-frame.
  *
  * NO_COLOR. Each state's glyph ({@see WindowAttention::glyph()}) is what
@@ -62,6 +64,9 @@ final class WindowStrip
 
     /** Click-zone prefix of an agent chip's close mark: `winx:a:<runId>`. */
     public const ZONE_AGENT_CLOSE_PREFIX = 'winx:a:';
+
+    /** Click zone of the `‹+N›` marker standing in for the chips that did not fit. */
+    public const ZONE_AGENT_OVERFLOW = 'win:agents';
 
     public const DENSITY_FULL = 0;
     public const DENSITY_ICON = 1;
@@ -123,11 +128,32 @@ final class WindowStrip
         $entries = $list->entries();
         $focusedKey = $list->focusedKey();
 
+        // The focused tab's chips collapse before a density step costs every
+        // label: at each density the newest chips that fit stay and the older
+        // ones fold into one `‹+N›` marker (a click opens the agent
+        // dashboard). Full density folds only while one named chip still
+        // fits; past that, icon chips show more runs than a lone marker.
+        $chips = 0;
+        foreach ($entries as $entry) {
+            if ($entry->ref->key === $focusedKey) {
+                $chips = count($entry->children);
+            }
+        }
         $row = null;
         foreach ([self::DENSITY_FULL, self::DENSITY_ICON, self::DENSITY_TERSE] as $density) {
             $row = self::build($entries, $focusedKey, $density, $theme);
             if ($row->width() <= $cols) {
+                return $row;
+            }
+            if ($density === self::DENSITY_TERSE) {
                 break;
+            }
+            $floor = $density === self::DENSITY_FULL ? 1 : 0;
+            for ($keep = $chips - 1; $keep >= $floor; $keep--) {
+                $collapsed = self::build($entries, $focusedKey, $density, $theme, $keep);
+                if ($collapsed->width() <= $cols) {
+                    return $collapsed;
+                }
             }
         }
 
@@ -136,8 +162,11 @@ final class WindowStrip
 
     /**
      * @param list<WindowEntry> $entries
+     * @param ?int              $keepChips how many of the focused tab's NEWEST chips to
+     *                                     paint, the older ones folded into one `‹+N›`
+     *                                     marker; null paints them all
      */
-    private static function build(array $entries, ?string $focusedKey, int $density, Theme $theme): ZoneRow
+    private static function build(array $entries, ?string $focusedKey, int $density, Theme $theme, ?int $keepChips = null): ZoneRow
     {
         $muted = static fn (string $plain): string => Style::new()->foreground($theme->shellMuted)->render($plain);
 
@@ -145,7 +174,14 @@ final class WindowStrip
         foreach ($entries as $entry) {
             $pieces = self::tabPieces($entry, $density, $theme, $entry->ref->key === $focusedKey);
             if ($density !== self::DENSITY_TERSE && $entry->ref->key === $focusedKey) {
-                foreach ($entry->children as $chip) {
+                $chips = $entry->children;
+                $folded = $keepChips === null ? 0 : max(0, count($chips) - $keepChips);
+                if ($folded > 0) {
+                    $pieces[] = ZonePiece::of(self::SEP);
+                    $pieces[] = ZonePiece::of(Lang::t('tui.window.chip_overflow', ['count' => $folded]), self::ZONE_AGENT_OVERFLOW, $muted);
+                    $chips = \array_slice($chips, $folded);
+                }
+                foreach ($chips as $chip) {
                     $pieces[] = ZonePiece::of(self::SEP);
                     array_push($pieces, ...self::chipPieces($chip, $density, $theme));
                 }

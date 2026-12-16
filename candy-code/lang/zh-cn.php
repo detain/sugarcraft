@@ -3315,6 +3315,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => '此标签页仍在运行 — 再按一次以取消并关闭',
+    'tabs.close_others_done' => '已关闭 {count} 个其他标签',
+    'tabs.close_others_kept' => '已关闭 {closed} 个其他标签；保留 {kept} 个仍在工作的标签',
+    'tabs.close_others_none' => '没有其他标签可关闭',
     'tabs.name_new' => '聊天',
     'tabs.quit_arm' => '后台标签页仍在流式输出 — 再按一次将退出并丢弃',
     // --- end tabs ---
@@ -3979,6 +3982,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => '关闭标签栏当前标签',
     'cmd.close-tab.label' => '关闭标签',
+    'cmd.close-other-tabs.description' => '关闭除当前标签外的所有标签（仍在工作的标签保留）',
+    'cmd.close-other-tabs.label' => '关闭其他标签',
+    'cmd.dismiss-finished-agents.description' => '把所有已完成的代理从窗口栏和代理栏中清除',
+    'cmd.dismiss-finished-agents.label' => '清除已完成的代理',
     'tui.dirpicker.title' => '新建会话——选择目录',
     'tui.dirpicker.hidden_on' => '隐藏 显示',
     'tui.dirpicker.hints.browse' => 'Esc 取消 · ↑↓ 移动 · Enter/→ 打开 · ←/⌫ 上级 · s 在此启动 · . 隐藏 · / 输入路径',
@@ -4499,6 +4506,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name} 仍在工作 — 再次点击 × 以取消',
+    'tui.app.dismissed_finished' => '已清除 {count} 个已完成的代理',
+    'tui.app.dismissed_none' => '没有已完成的代理可清除',
     'tui.window.unnamed' => '窗口',
     'tui.window.summary' => '{sessions} 个窗口 · {attention} 个需要关注',
     'tui.window.summary.none' => '无打开的窗口',

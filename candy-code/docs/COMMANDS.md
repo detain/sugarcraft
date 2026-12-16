@@ -358,6 +358,7 @@ edit it by hand.
 | `/new` | ✓ | | `[dir]` | Start a fresh session, here or in a directory you pick |
 | `/new-picker` | | | — | Start a fresh session in a directory picked from a folder browser |
 | `/close-tab` | ✓ | | — | Close the tab deck’s current tab |
+| `/close-other-tabs` | | | — | Close every tab but this one (tabs still working are kept) |
 | `/sessions` | ✓ | | `[<query>]` | List, search and manage sessions |
 | `/session-pin` | ✓ | | — | Pin the current session to the front of the list, or unpin it |
 | `/session-delete` | ✓ | | — | Open the session list to delete a session |
@@ -371,6 +372,7 @@ edit it by hand.
 | `/theme` | ✓ | | — | Switch the color theme |
 | `/settings` | ✓ | ✓ | `[search\|reload]` | Show every setting, its value, where it came from and when it applies |
 | `/agents` | ✓ | | `[list\|<name>\|use <preset\|default>\|new <focus>\|proposed\|accept <name>]` | List the agent roster, inspect one by name, open a running one's Agent View, or draft a preset and promote it with accept |
+| `/dismiss-finished-agents` | | | — | Clear every finished agent from the window strip and the agent strip |
 | `/mcp` | ✓ | | `<list\|add\|remove\|login\|reconnect\|enable\|disable> [server]` | Manage MCP server auth (list/add/remove; login prints the CLI command) and session enable/disable |
 | `/keys` | ✓ | | `[reload]` | Show the keyboard shortcut reference (or press ?) |
 | `/help` | ✓ | ✓ | — | List every slash command |
@@ -433,10 +435,11 @@ edit it by hand.
 | `/rendermode` | ✓ | | `<mode>` | Show or switch the media render mode (images repaint from the new word, the player starts from it) |
 <!-- commands:table:end -->
 
-**S** is blank on `new-picker`, `docs`, `pane-dock-left`, `pane-dock-right`
-and `generate-form` alone: they are
+**S** is blank on `new-picker`, `close-other-tabs`, `docs`,
+`dismiss-finished-agents`, `pane-dock-left`, `pane-dock-right` and
+`generate-form` alone: they are
 palette-only (`slashVisible: false`), reachable from Ctrl+P and from no "/"
-popup. All five
+popup. All seven
 share the typed-name asymmetry —
 a typed pseudo-name meets the unknown-command refusal, never a model turn; the
 dock pair's palette arms instead drive the COMPLETE command text

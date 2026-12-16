@@ -707,7 +707,7 @@ candy-code/tests/Config/Settings/SettingsWriterTest.php	0.719	57
 candy-code/tests/Server/WebhookTurnDropTest.php	0.719	2
 candy-code/tests/Providers/RuntimeUsageFoldTest.php	0.719	6
 candy-code/tests/MCP/McpAuthStoreLoginTest.php	0.717	11
-candy-code/tests/App/AgentWindowViewportTest.php	0.716	5
+candy-code/tests/App/AgentWindowViewportTest.php	0.716	12
 candy-code/tests/Commands/ShareLocalExportTest.php	0.707	8
 candy-code/tests/Backend/StepPressureCheckTest.php	0.705	5
 candy-code/tests/Providers/ProviderTuningSettingsTest.php	0.702	11
@@ -1224,7 +1224,7 @@ candy-code/tests/Server/Http/ErrorMessageLanguageLawTest.php	0.059	5
 candy-code/tests/Media/Voice/TranscribeCmdTest.php	0.059	8
 candy-code/tests/Backend/SessionStateForkCarryTest.php	0.059	4
 candy-code/tests/Host/UltrathinkTurnTest.php	0.058	18
-candy-code/tests/Tui/Window/WindowStripTest.php	0.058	12
+candy-code/tests/Tui/Window/WindowStripTest.php	0.058	14
 candy-code/tests/Tui/ComponentTest.php	0.058	21
 candy-code/tests/Cli/BootstrapContextWindowTest.php	0.058	5
 candy-code/tests/Config/ComparisonTruthDriftTest.php	0.058	5
@@ -1256,7 +1256,7 @@ candy-code/tests/RepoMap/RepoMapRendererBudgetTest.php	0.051	9
 candy-code/tests/Agents/AgentPresetHomeRootTest.php	0.051	16
 candy-code/tests/Tui/Settings/SettingsTabStripBytesTest.php	0.050	5
 candy-code/tests/Permissions/ReadOnlyAwkTest.php	0.050	41
-candy-code/tests/Tui/Transcript/ActivityRunsTest.php	0.050	11
+candy-code/tests/Tui/Transcript/ActivityRunsTest.php	0.050	12
 candy-code/tests/Chat/IdleAutoCompactionTest.php	0.049	20
 candy-code/tests/Hooks/RuntimePostToolUseBlockTest.php	0.049	7
 candy-code/tests/App/VideoPlayerWiringTest.php	0.049	12

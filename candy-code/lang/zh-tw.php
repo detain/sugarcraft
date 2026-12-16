@@ -3315,6 +3315,9 @@ TXT,
     // --- end agents ---
     // --- tabs (P-TABS.e) ---
     'tabs.close_arm' => '此分頁仍在運作 — 再按一次以取消並關閉',
+    'tabs.close_others_done' => '已關閉 {count} 個其他分頁',
+    'tabs.close_others_kept' => '已關閉 {closed} 個其他分頁；保留 {kept} 個仍在工作的分頁',
+    'tabs.close_others_none' => '沒有其他分頁可關閉',
     'tabs.name_new' => '對話',
     'tabs.quit_arm' => '背景分頁仍在串流 — 再按一次將退出並捨棄',
     // --- end tabs ---
@@ -3979,6 +3982,10 @@ TXT,
     // P-TABS.f: the Close tab palette row (no slash spelling).
     'cmd.close-tab.description' => '關閉分頁列的目前分頁',
     'cmd.close-tab.label' => '關閉分頁',
+    'cmd.close-other-tabs.description' => '關閉除目前分頁外的所有分頁（仍在工作的分頁保留）',
+    'cmd.close-other-tabs.label' => '關閉其他分頁',
+    'cmd.dismiss-finished-agents.description' => '把所有已完成的代理從視窗列和代理列中清除',
+    'cmd.dismiss-finished-agents.label' => '清除已完成的代理',
     'tui.dirpicker.title' => '新工作階段 — 選擇其目錄',
     'tui.dirpicker.hidden_on' => '隱藏 顯示',
     'tui.dirpicker.hints.browse' => 'Esc 取消 · ↑↓ 移動 · Enter/→ 開啟 · ←/⌫ 上層 · s 在此啟動 · . 隱藏 · / 輸入路徑',
@@ -4499,6 +4506,10 @@ TXT,
     // under src/Tui/ or src/Palette/, and every such literal must exist
     // here. The kit quotes exactly these four.
     'tui.window.overflow' => '‹{count}›',
+    'tui.window.chip_overflow' => '‹+{count}›',
+    'tui.window.chip_cancel_arm' => '{name} 仍在工作 — 再次點擊 × 以取消',
+    'tui.app.dismissed_finished' => '已清除 {count} 個已完成的代理',
+    'tui.app.dismissed_none' => '沒有已完成的代理可清除',
     'tui.window.unnamed' => '視窗',
     'tui.window.summary' => '{sessions} 個視窗 · {attention} 個需要關注',
     'tui.window.summary.none' => '無開啟的視窗',

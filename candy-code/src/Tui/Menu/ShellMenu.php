@@ -118,7 +118,7 @@ final class ShellMenu
      */
     private const PLACEMENT = [
         'session' => [
-            'new', 'new-picker', 'close-tab', 'sessions', 'rename', 'session-pin', 'session-delete',
+            'new', 'new-picker', 'close-tab', 'close-other-tabs', 'sessions', 'rename', 'session-pin', 'session-delete',
             self::SEP,
             ['branch' => ['branch', 'fork', 'handoff']],
             // §7(1) closeout placement (family of the W14/W15/W21 carries): the
@@ -128,7 +128,7 @@ final class ShellMenu
             ['share' => ['share', 'export', 'copy']],
         ],
         'agent' => [
-            'model', 'effort', 'fast', 'agents', 'btw',
+            'model', 'effort', 'fast', 'agents', 'dismiss-finished-agents', 'btw',
             self::SEP,
             ['automate' => ['goal', 'grind', 'loop', 'bg', 'shells', 'tasks', 'schedules',
                 // C-AGT-6.a carry (W21 loop, family of the /pr cure
