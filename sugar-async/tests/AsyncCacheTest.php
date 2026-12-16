@@ -337,7 +337,7 @@ final class AsyncCacheTest extends TestCase
 
     public function testCancellingTheFetchPromiseIsASilentNoOpAndTheLoadIsAdoptedAnyway(): void
     {
-        // PIN AS CURRENT BEHAVIOUR (finding-038): fetch()'s wrapper Deferred
+        // PIN AS CURRENT BEHAVIOR (finding-038): fetch()'s wrapper Deferred
         // is constructed without a canceller, so cancel() on the returned
         // flight does nothing — the load continues, the flight still
         // settles, and the value is adopted as though nobody cancelled.

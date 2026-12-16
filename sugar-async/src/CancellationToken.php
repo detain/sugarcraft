@@ -151,7 +151,7 @@ final class CancellationToken
         }
         // Callbacks fire ONLY as part of a cancellation, so firing IMPLIES
         // cancelled — clearing the list while leaving isCancelled()
-        // false would desynchronise every observer on the direct
+        // false would desynchronize every observer on the direct
         // (@internal-misuse) call path and turn late onCancel() registrations
         // into ghosts that would never run. The legitimate flow enters
         // through notifyCancellation(), which has already raised the flag, so

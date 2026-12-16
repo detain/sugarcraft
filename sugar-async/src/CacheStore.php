@@ -85,7 +85,7 @@ final class CacheStore
         }
     }
 
-    /** Remove the least recently stored value. The caller ensures one exists. */
+    /** Remove the least-recently-stored value. The caller ensures one exists. */
     public function evictOldest(): void
     {
         while (!isset($this->order[$this->head])) {

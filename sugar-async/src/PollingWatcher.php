@@ -12,7 +12,7 @@ use React\EventLoop\TimerInterface;
  * A stat-polling file watcher with a BOUNDED exponential backoff that
  * resets on change — the ASYNC-FW primitive of the CONCURRENCY-PLAN.
  *
- * The plan authorises "stat or inotify with backoff" as an OR; sugar-async
+ * The plan authorizes "stat or inotify with backoff" as an OR; sugar-async
  * carries no FFI (sugar-core owns that layer) and no inotify binding exists
  * in this repo today, so the polling leg ships and the inotify leg is the
  * documented seam in {@see Watcher}. The polling schedule REUSES this

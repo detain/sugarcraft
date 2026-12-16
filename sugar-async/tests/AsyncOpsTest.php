@@ -731,7 +731,7 @@ final class AsyncOpsTest extends TestCase
      * Honest scope, replacing a retired "covers the timer-callback catch"
      * claim that never touched the catch: this drives the whole retry cycle
      * through a mock loop that fires timers synchronously — non-standard loop
-     * behaviour the production StreamSelectLoop never shows — and pins the
+     * behavior the production StreamSelectLoop never shows — and pins the
      * exponential schedule the cycle asks for. The catch itself is driven for
      * real by testNonPromiseOperationResultRejectsInsteadOfPoisoningTheLoop.
      */

@@ -10,13 +10,15 @@ use React\Promise\PromiseInterface;
 use function React\Promise\resolve;
 
 /**
- * Loop-free async cache-aside primitive (needs no event loop: arms no
- * timers): TTL freshness,
- * concurrent-loader dedupe, optional serve-stale-on-error.
+ * Loop-free async cache-aside primitive: TTL freshness, concurrent-loader
+ * dedupe and optional serve-stale-on-error, all without an event loop — it
+ * arms no timers.
  *
- * Extracted from the candy-sql AdminQueryCache pattern. What generalizes is
- * the entry machinery; the SQL-string keying, pending-drain queue, and
- * connection/ServerContext memo slots stay app-side. AdminQueryCache needed a
+ * Generalized from the candy-sql AdminQueryCache pattern — one-way
+ * inspiration: candy-sql keeps its own hand-rolled cache and does not consume
+ * this class. What generalizes is the entry machinery; the SQL-string
+ * keying, pending-drain queue, and connection/ServerContext memo slots stay
+ * app-side. AdminQueryCache needed a
  * pending set + external drain only because its render path could not hang
  * that policy on a promise combinator — here the synchronous render path is
  * peek()/isFresh() (never blocking, stale served while a refresh runs) and
@@ -29,9 +31,10 @@ use function React\Promise\resolve;
  * invalidation is the newer truth.
  *
  * No timers are armed here — freshness is judged against a monotonic clock at
- * read time, so this class holds the event loop for exactly as long as the loader's
- * own promise does. To bound a hung loader, wrap the loader's promise with
- * {@see AsyncOps::withDeadline()} — bounded I/O ceiling semantics: pass
+ * read time, so this class holds the event loop for exactly as long as the
+ * loader's own promise does. To bound a hung loader, wrap the loader's
+ * promise with {@see AsyncOps::withDeadline()} — bounded I/O ceiling
+ * semantics: pass
  * the remaining budget, never a blanket per-request wall-clock killer.
  *
  * Space-bound rule: with maxEntries set, an adopt past the cap evicts the
@@ -42,6 +45,12 @@ use function React\Promise\resolve;
  * Options are immutable in house style: withTtl()/withServeStaleOnError()
  * return NEW handles viewing the SAME store — configure-by-clone never forks
  * the cache and never strands an in-flight load.
+ *
+ * Hand-carried withers (dated exemption, S-X06 ruling 2026-11-13, stamped
+ * 2026-12-16): withTtl(), withServeStaleOnError() and withMaxEntries()
+ * construct `new self(...)` directly — four constructor inputs, well under
+ * the seven-input mutate() threshold, and each wither is handle-over-same-store
+ * by design.
  */
 final class AsyncCache
 {
@@ -288,7 +297,7 @@ final class AsyncCache
     }
 
     /**
-     * Cap enforcement at adoption time. The least recently stored entry is the
+     * Cap enforcement at adoption time. The least-recently-stored entry is the
      * lowest live slot of the adoption order in {@see CacheStore}, so an
      * eviction never scans the value map. array_key_first() over that map was
      * not O(1): PHP keeps unset buckets as tombstones at its head until the

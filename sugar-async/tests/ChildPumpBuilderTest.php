@@ -436,7 +436,7 @@ final class ChildPumpBuilderTest extends TestCase
         $this->assertSame(DrainResult::EXPIRED, $r->reason);
     }
 
-    public function testStaticDrainKeepsItsBehaviourOverTheBuilder(): void
+    public function testStaticDrainKeepsItsBehaviorOverTheBuilder(): void
     {
         $this->requirePosixPipes();
         // The compatibility entry must still be the builder under the hood.
