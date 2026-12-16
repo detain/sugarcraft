@@ -469,6 +469,18 @@ a separate CONV/CLI proposal (recorded with this section, not promised by it).
 | 0 | Success — includes `--help`, `--version`, and `--render` |
 | 1 | Every refusal: bad input, missing/invalid config, TLS or relay failure |
 
+**The TUI is carved out of this table.** The codes above describe the one-shot
+CLI paths. `candy-mail tui` exits 1 only when the compose form cannot open at
+all — a non-tty STDIN or STDOUT is refused before the program starts. Once the
+form is running, a clean session end returns 0 *regardless of whether any send
+was attempted and regardless of whether it succeeded*: send results surface in
+the form's status line, and the blocking dial runs in a bounded child process
+(`mail-send-child` via `Support\OffLoopSender`) whose exit status is consumed
+by the parent's event loop, never by the shell. A wrapper that must branch on
+delivery cannot trust the TUI's exit code — that is what the one-shot path is
+for. Making a failed send exit non-zero is an open product decision, recorded
+here as a candidate only; the semantics above are what ships.
+
 (The build script `tools/build-phar.php` runs on a different scale — it exits
 2 on a failed preflight; it is a build tool, not the shipped CLI.)
 Differentiated refusal codes per failure class remain a separate open
