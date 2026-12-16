@@ -133,8 +133,54 @@ final class RestGuardsTest extends TestCase
         self::assertSame(30.0, Rest::retryAfterSeconds('3600'));
         self::assertSame(2.5, Rest::retryAfterSeconds('2.5'));
         self::assertSame(1.0, Rest::retryAfterSeconds(''));
-        self::assertSame(1.0, Rest::retryAfterSeconds('Wed, 21 Oct 2026 07:28:00 GMT'));
         self::assertSame(0.0, Rest::retryAfterSeconds('-4'));
+        self::assertSame(1.0, Rest::retryAfterSeconds('not a date'));
+    }
+
+    public function testAnHttpDateRetryAfterWaitsUntilThatInstant(): void
+    {
+        $now = \strtotime('Wed, 21 Oct 2026 07:28:00 GMT');
+        self::assertSame(10.0, Rest::retryAfterSeconds('Wed, 21 Oct 2026 07:28:10 GMT', $now));
+        self::assertSame(0.0, Rest::retryAfterSeconds('Wed, 21 Oct 2026 07:00:00 GMT', $now), 'a date already past means no wait');
+        self::assertSame(30.0, Rest::retryAfterSeconds('Wed, 21 Oct 2026 09:00:00 GMT', $now), 'still capped');
+    }
+
+    public function testAServiceUnavailableIsRetriedHonouringRetryAfterAndThenLands(): void
+    {
+        $rest = $this->rest(insecure: true);
+        $url = 'http://127.0.0.1:' . $this->api->port;
+        $rest->sendActivity($url, 'c', ['type' => 'message', 'text' => 'warm'])->then(null, static function (): void {
+        });
+        self::runFor($this->loop, 800);
+        $this->api->failActivityPosts(503, 1, '0');
+
+        $sent = null;
+        $rest->sendActivity($url, 'c', ['type' => 'message', 'text' => 'retried'])->then(static function (array $r) use (&$sent): void {
+            $sent = $r;
+        });
+        self::runFor($this->loop, 500);
+
+        self::assertIsArray($sent, 'a 503 turns the request away before it acted, so the retry lands');
+        self::assertSame(3, $this->activityPosts(), 'warm-up, the refused attempt, and the retry');
+    }
+
+    public function testAServerErrorOnAPostIsNeverReplayed(): void
+    {
+        $rest = $this->rest(insecure: true);
+        $url = 'http://127.0.0.1:' . $this->api->port;
+        $rest->sendActivity($url, 'c', ['type' => 'message', 'text' => 'warm'])->then(null, static function (): void {
+        });
+        self::runFor($this->loop, 800);
+        $this->api->failActivityPosts(500, 10, null);
+
+        $error = null;
+        $rest->sendActivity($url, 'c', ['type' => 'message', 'text' => 'maybe applied'])->then(null, static function (\Throwable $e) use (&$error): void {
+            $error = $e;
+        });
+        self::runFor($this->loop, 500);
+
+        self::assertInstanceOf(RestException::class, $error);
+        self::assertSame(2, $this->activityPosts(), 'warm-up plus exactly one attempt: a POST that may have applied is not sent again');
     }
 
     public function testTheBearerRidesTheAllowlistedMediaHostAndNothingElse(): void

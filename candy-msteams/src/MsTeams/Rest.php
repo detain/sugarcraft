@@ -6,6 +6,7 @@ namespace CandyCode\Bundles\MsTeams\MsTeams;
 
 use CandyCode\Bundles\MsTeams\Support\Endpoint;
 use CandyCode\Bundles\MsTeams\Support\Log;
+use CandyCode\Bundles\MsTeams\Support\RetryPolicy;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use Psr\Http\Message\ResponseInterface;
 use React\EventLoop\LoopInterface;
@@ -86,6 +87,9 @@ final class Rest
      * (candy-msteams-007).
      */
     private bool $drainDeferred = false;
+
+    /** Set once a drain has cancelled the in-flight legs: nothing may arm a retry after that. */
+    private bool $disposing = false;
 
     public function __construct(
         private readonly TokenBroker $tokens,
@@ -168,6 +172,7 @@ final class Rest
             }
             $this->drainDeferred = false;
             $this->log->warn('msteams_drain_cancelled', ['open' => $this->inFlight, 'deferred' => true]);
+            $this->disposing = true;
             $this->clearRetryTimers();
             foreach ($this->flights as $flight) {
                 $flight->cancel();
@@ -191,6 +196,7 @@ final class Rest
             return;
         }
         $this->log->warn('msteams_drain_cancelled', ['open' => $this->inFlight]);
+        $this->disposing = true;
         $this->clearRetryTimers();
         foreach ($this->flights as $flight) {
             $flight->cancel();
@@ -349,14 +355,24 @@ final class Rest
      * clamped to [0, RETRY_AFTER_CAP_SECONDS]; absent or unparseable means
      * the one-second default.
      */
-    public static function retryAfterSeconds(string $header): float
+    public static function retryAfterSeconds(string $header, ?int $now = null): float
     {
         $header = \trim($header);
-        if ($header === '' || !\is_numeric($header)) {
+        if ($header === '') {
+            return 1.0;
+        }
+        if (\is_numeric($header)) {
+            return \max(0.0, \min(self::RETRY_AFTER_CAP_SECONDS, (float) $header));
+        }
+
+        // RFC 7231 also allows an HTTP-date: wait until that instant, which may
+        // already have passed (then no wait at all).
+        $at = \strtotime($header);
+        if ($at === false) {
             return 1.0;
         }
 
-        return \max(0.0, \min(self::RETRY_AFTER_CAP_SECONDS, (float) $header));
+        return \max(0.0, \min(self::RETRY_AFTER_CAP_SECONDS, (float) ($at - ($now ?? \time()))));
     }
 
     /** @param list<string> $domains */
@@ -424,15 +440,26 @@ final class Rest
                         // surface THIS one — no silent retry loop.
                         $this->tokens->invalidate();
                     }
-                    if ($status === 429) {
+                    if ($status === 429 || $status === 503) {
+                        // Both are the server turning the request away before it acted,
+                        // so the replay is safe for any method; Retry-After sets the wait.
                         $retryAfter = self::retryAfterSeconds($response->getHeaderLine('Retry-After'));
-                        $this->log->warn('msteams_429', ['path' => $target['path'], 'retryAfter' => $retryAfter, 'retriesLeft' => $retriesLeft]);
+                        $this->log->warn($status === 429 ? 'msteams_429' : 'msteams_503', ['path' => $target['path'], 'retryAfter' => $retryAfter, 'retriesLeft' => $retriesLeft]);
                         if ($retriesLeft > 0) {
                             return $this->pause($retryAfter)->then(
                                 fn (): PromiseInterface => $this->request($method, $target, $body, $retriesLeft - 1),
                             );
                         }
-                        throw new RestException("msteams 429 rate limited on {$method} {$target['path']}", 429, $target['path']);
+                        $reason = $status === 429 ? 'rate limited' : 'unavailable';
+                        throw new RestException("msteams {$status} {$reason} on {$method} {$target['path']}", $status, $target['path']);
+                    }
+                    if ($status >= 500 && RetryPolicy::replaySafe($method, $status) && $retriesLeft > 0) {
+                        $delay = RetryPolicy::backoffSeconds(self::MAX_POST_RETRIES - $retriesLeft);
+                        $this->log->warn('msteams_retry', ['path' => $target['path'], 'status' => $status, 'delay' => $delay, 'retriesLeft' => $retriesLeft]);
+
+                        return $this->pause($delay)->then(
+                            fn (): PromiseInterface => $this->request($method, $target, $body, $retriesLeft - 1),
+                        );
                     }
                     if ($status >= 400) {
                         $this->log->warn('msteams_rest_error', [
@@ -449,9 +476,21 @@ final class Rest
 
                     return \is_array($decoded) ? $decoded : [];
                 },
-                function (\Throwable $e) use ($method, $target): never {
+                function (\Throwable $e) use ($method, $target, $body, $retriesLeft): PromiseInterface {
                     if ($e instanceof RestException) {
                         throw $e;
+                    }
+                    // No response arrived, so the server may or may not have acted:
+                    // only an idempotent method is replayed here.
+                    // A cancelled flight is a drain, not a dropped connection: a retry
+                    // scheduled now would outlive the drain, so it is never armed.
+                    if (!$this->disposing && $retriesLeft > 0 && RetryPolicy::replaySafe($method, null)) {
+                        $delay = RetryPolicy::backoffSeconds(self::MAX_POST_RETRIES - $retriesLeft);
+                        $this->log->warn('msteams_retry', ['path' => $target['path'], 'error' => $e->getMessage(), 'delay' => $delay, 'retriesLeft' => $retriesLeft]);
+
+                        return $this->pause($delay)->then(
+                            fn (): PromiseInterface => $this->request($method, $target, $body, $retriesLeft - 1),
+                        );
                     }
                     $this->log->warn('msteams_rest_failed', ['path' => $target['path'], 'error' => $e->getMessage()]);
                     throw new RestException("msteams {$method} {$target['path']} failed: {$e->getMessage()}", 0, $target['path'], $e);
