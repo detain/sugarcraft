@@ -32,13 +32,16 @@ in `docs/MATCHUPS.md`.
 13. [Streaming replies](#streaming-replies)
 14. [Proactive notify](#proactive-notify)
 15. [Local testing with a tunnel](#local-testing-with-a-tunnel)
-16. [Settings reference](#settings-reference)
-17. [Troubleshooting](#troubleshooting)
+16. [Language](#language)
+17. [Settings reference](#settings-reference)
+18. [Troubleshooting](#troubleshooting)
 
 ## Requirements
 
 - PHP 8.3+ and a candy-code build that ships the `channels.msteams` settings
-  reader. The bundle refuses to start (with a log line) on an older host.
+  reader. The bundle refuses to start (with a log line) on an older host — the
+  host logs the refusal at load, since the contract check lives in candy-code's
+  `BundleChannelLoader`, not in this bundle's boot path.
 - An Azure subscription where you can create a Bot resource and an app
   registration (verify in your tenant: the portal flow changes over time).
 - A public HTTPS address that reaches your serve's `/channels/msteams/…`
