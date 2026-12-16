@@ -18,7 +18,8 @@ use SugarCraft\Core\Util\Sanitize;
  * `setItems` mutate `$this` and return `$this` for fluent chaining; `pop`
  * mutates in place too but returns the removed `?NavigationItem`, never
  * `$this`.
- * This is a deliberate exception to the repo-wide immutable `with*()`
+ * Dated exemption (sugar-navstack-028, 2026-12-16): this is a deliberate
+ * exception to the repo-wide immutable `with*()`
  * convention: `filtered()` correctly returns a new instance, but the
  * push/pop/set family mutate in place. Callers must not assume
  * copy-on-write for the push/pop/set family (see {@see Shell} for the
