@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Chat;
 
 /**
- * The `#` quick-add classifier (C-CTX-3.b): which drafts carry a note for
+ * The `#` quick-add classifier: which drafts carry a note for
  * the personal instruction file, and how the confirm row quotes one.
  *
  * Kept apart from {@see \SugarCraft\Code\Chat} because it is pure text
