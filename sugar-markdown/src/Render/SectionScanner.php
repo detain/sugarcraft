@@ -194,7 +194,7 @@ final class SectionScanner
 
         if ($this->fenceChar !== null) {
             $this->sectionLines[] = $open;
-        $this->sectionBytes  += strlen($open);
+            $this->sectionBytes += strlen($open);
             if (preg_match('/^ {0,3}' . preg_quote($this->fenceChar, '/') . '{' . $this->fenceLen . ',}[ \t]*$/', $line) === 1) {
                 $this->fenceChar  = null;
                 $this->fenceLen   = 0;
@@ -205,7 +205,7 @@ final class SectionScanner
         }
         if ($this->rawEnd !== null) {
             $this->sectionLines[] = $open;
-        $this->sectionBytes  += strlen($open);
+            $this->sectionBytes += strlen($open);
             if (stripos($line, $this->rawEnd) !== false) {
                 $this->rawEnd = null;
             }
@@ -214,7 +214,7 @@ final class SectionScanner
         }
         if (trim($line) === '') {
             $this->sectionLines[] = $open;
-        $this->sectionBytes  += strlen($open);
+            $this->sectionBytes += strlen($open);
             $this->sawBlank = true;
             return null;
         }
@@ -255,7 +255,7 @@ final class SectionScanner
             $this->rawEnd = stripos($line, $end, strpos($line, '<') + 1) === false ? $end : null;
         }
         $this->sectionLines[] = $open;
-        $this->sectionBytes  += strlen($open);
+        $this->sectionBytes += strlen($open);
         $this->lastNonBlank = $line;
         $this->sawBlank     = false;
         return null;

@@ -10,8 +10,8 @@ use SugarCraft\Markdown\Lang;
  * Stack of block contexts that tracks accumulated indent and margins
  * for computing available width at any nesting depth.
  *
-     * Available width = wordWrap - indentTotal - marginCount * 2, where both
-     * totals are running sums maintained incrementally by push()/pop().
+ * Available width = wordWrap - indentTotal - marginCount * 2, where both
+ * totals are running sums maintained incrementally by push()/pop().
  */
 final class BlockStack
 {
