@@ -76,15 +76,15 @@ final class DiffEncoderTest extends TestCase
         $this->assertSame("\x1b[1;1H" . "AAAA", $bytes);
     }
 
-    public function testEncodeRepeatRunOpZeroCount(): void
+    public function testEncodeRepeatRunOpZeroCountRefusedAtConstruction(): void
     {
-        $ops = [
-            new SetCellOp([Cell::new('X')]),
-            new RepeatRunOp('X', 0),
-        ];
-        $bytes = $this->encoder->encode($ops);
+        // CB-020: the encoder's `count <= 0 → ''` silent-drop branch is
+        // unreachable-by-construction — the op cannot be built. Pin the
+        // refusal here (where the branch lived) and in DiffOpTest.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('RepeatRunOp count must be >= 1: 0');
 
-        $this->assertSame("\x1b[1;1H" . "X", $bytes);
+        new RepeatRunOp('X', 0);
     }
 
     public function testEncodeRepeatRunFallbackWhenRuneMismatch(): void

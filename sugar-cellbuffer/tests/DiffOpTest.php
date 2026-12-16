@@ -108,4 +108,94 @@ final class DiffOpTest extends TestCase
 
         $this->assertNull($op->hyperlink);
     }
+
+    // ── MM02 / sugar-cellbuffer-020: ctor guards enforce docblocked shapes ──
+
+    public function testRepeatRunOpZeroCountRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('RepeatRunOp count must be >= 1: 0');
+
+        new RepeatRunOp('X', 0);
+    }
+
+    public function testRepeatRunOpNegativeCountRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('RepeatRunOp count must be >= 1: -3');
+
+        new RepeatRunOp('X', -3);
+    }
+
+    public function testRepeatRunOpCountOneAcceptedEdge(): void
+    {
+        $op = new RepeatRunOp('X', 1);
+
+        $this->assertSame(1, $op->count);
+    }
+
+    public function testRepeatRunOpZeroWidthStillAccepted(): void
+    {
+        // width=0 is documented as "treated as 1" downstream, not illegal:
+        // the guard covers count only, so the edge must keep constructing.
+        $op = new RepeatRunOp('X', 2, 0);
+
+        $this->assertSame(0, $op->width);
+    }
+
+    public function testEraseRunOpZeroCountRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('EraseRunOp count must be >= 1: 0');
+
+        new EraseRunOp(0);
+    }
+
+    public function testEraseRunOpNegativeCountRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('EraseRunOp count must be >= 1: -7');
+
+        new EraseRunOp(-7);
+    }
+
+    public function testEraseRunOpCountOneAcceptedEdge(): void
+    {
+        $op = new EraseRunOp(1);
+
+        $this->assertSame(1, $op->count);
+    }
+
+    public function testSetCellOpEmptyListRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('SetCellOp cells must be a non-empty list of Cell instances');
+
+        new SetCellOp([]);
+    }
+
+    public function testSetCellOpNonListKeysRefused(): void
+    {
+        // A gapped or string-keyed array violates the @param list<Cell>.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('SetCellOp cells must be a list (sequential integer keys from 0)');
+
+        new SetCellOp([1 => Cell::new('A')]);
+    }
+
+    public function testSetCellOpNonCellElementRefused(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('SetCellOp cells must contain only Cell instances, got string at index 1');
+
+        /** @psalm-suppress InvalidArgument — deliberately the wrong element type */
+        new SetCellOp([Cell::new('A'), 'not a cell']);
+    }
+
+    public function testSetCellOpSingleCellAcceptedEdge(): void
+    {
+        $op = new SetCellOp([Cell::new('A')]);
+
+        $this->assertSame(1, $op->count());
+    }
 }

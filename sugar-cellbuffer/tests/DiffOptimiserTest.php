@@ -230,22 +230,15 @@ final class DiffOptimiserTest extends TestCase
         $this->assertNotEmpty($setCells);
     }
 
-    public function testOptimiseEmptySetCellOpMergesIntoPrevious(): void
+    public function testEmptySetCellOpRefusedAtConstruction(): void
     {
-        // An empty SetCellOp between two same-style cells merges them
-        $ops = [
-            new SetCellOp([Cell::new('A')]),
-            new SetCellOp([]), // empty - no-op but merges with adjacent
-            new SetCellOp([Cell::new('B')]),
-        ];
-        $result = $this->optimiser->optimise($ops);
+        // CB-020: an empty SetCellOp is unrepresentable, so the optimiser's
+        // `$op->cells !== []` defensive checks are unreachable-by-
+        // construction. Pin the refusal here (where the empty-op merge was
+        // exercised) and in DiffOpTest.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('SetCellOp cells must be a non-empty list of Cell instances');
 
-        // Empty op merges with neighbors of same style into one SetCellOp
-        $setCells = array_filter($result, fn($op) => $op instanceof SetCellOp);
-        $this->assertCount(1, $setCells);
-        $cells = array_values($setCells)[0]->cells;
-        $this->assertCount(2, $cells);
-        $this->assertSame('A', $cells[0]->rune());
-        $this->assertSame('B', $cells[1]->rune());
+        new SetCellOp([]);
     }
 }

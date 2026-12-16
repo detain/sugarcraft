@@ -376,6 +376,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <tr><td><code>link(): ?Hyperlink</code></td><td>OSC 8 hyperlink anchor, or null.</td></tr>
 <tr><td><code>width(): int</code></td><td>Display width in terminal cells.</td></tr>
 <tr><td><code>equals(Cell $other): bool</code></td><td>Structural equality: two cells are equal iff their rendered representation (rune, style, link, width) is identical.</td></tr>
+<tr><td><code>static valuesEqual(?self $a, ?self $b): bool</code></td><td>Null-safe value equality: two optional cells are the same render state iff both are null, or both are non-null and value-equal.</td></tr>
 <tr><td><code>__serialize(): array</code></td><td>Serialization hook for caching/IPC use cases.</td></tr>
 <tr><td><code>__unserialize(array $data): void</code></td><td>Unserialization hook for caching/IPC use cases.</td></tr>
 <tr><td><code>jsonSerialize(): array</code></td><td>JSON serialization support.</td></tr>
@@ -480,6 +481,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <tr><td><code>static valuesEqual(?self $a, ?self $b): bool</code></td><td>Null-safe value equality: two optional styles are the same render state iff both are null, or both are non-null and value-equal.</td></tr>
 <tr><td><code>toAnsi(): string</code></td><td>One-shot full SGR emission for this style (CB-31): the exact bytes the diff encoder writes whenever its pen transitions onto it — the canonical emitter (Support\SgrEmitter, relocated in CB-30) is the single home, so this is the parse→emit identity surface for callers outside a Buffer stream. Note the leading reset term: emission is assertive (\x1b[0;…m), self-contained on any terminal state.</td></tr>
 <tr><td><code>static fromSgr(string $params, ?self $carry = null): ?self</code></td><td>Parse one SGR parameter run (the digits between &quot;\x1b[&quot; and &#039;m&#039;) into a Style, carried on top of $carry.</td></tr>
+<tr><td><code>static applyingSgr(?Style $base, string $params): Style</code></td><td>Fold one SGR parameter run onto a base pen — THE fleet decoder seam.</td></tr>
 <tr><td><code>__serialize(): array</code></td><td>Serialization hook for caching/IPC use cases.</td></tr>
 <tr><td><code>__unserialize(array $data): void</code></td><td>Unserialization hook for caching/IPC use cases.</td></tr>
 <tr><td><code>jsonSerialize(): array</code></td><td>JSON serialization support.</td></tr>
