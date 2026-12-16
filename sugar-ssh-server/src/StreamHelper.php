@@ -25,6 +25,16 @@ final class StreamHelper
      * Best-effort like the `@chmod` it replaces; a mismatch leaves the
      * mode untouched and the caller's data intact.
      *
+     * Truth-note, ruled documented-as-lawful 2026-12-16 (finding
+     * sugar-ssh-server-057): this fstat-inode identity check NARROWS the
+     * check-act window at the RateLimit sidecar and Logger sinks, it does
+     * not eliminate it — lstat() and chmod() here are separate syscalls
+     * too, so a same-uid actor racing the name can still land a chmod on
+     * a file this uid already owns. That is the residual's whole blast
+     * radius, and why accept-as-is is the recorded resolution: the threat
+     * model is uid-equality, and an actor inside it needs none of these
+     * windows to touch this uid's files.
+     *
      * @param resource $stream handle returned by the fopen that created $path
      * @param string   $path   the name the handle was opened under
      * @param int      $mode   octal mode, e.g. 0600

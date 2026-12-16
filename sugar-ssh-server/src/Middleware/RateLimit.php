@@ -459,6 +459,18 @@ final class RateLimit implements Middleware
         // would make fopen CREATE — and the chmod below — act on the link's
         // target. The lock is pure machinery, so this degrades through the
         // existing state-error path (the policy decides the outcome).
+        // Residual window, ruled documented-as-lawful 2026-12-16 (finding
+        // sugar-ssh-server-057): is_link() and fopen() are separate
+        // syscalls, so a same-uid actor can still swap the name for a link
+        // between them. uid-equality is the threat boundary — an actor who
+        // can plant files at this path can already read and write anything
+        // this uid owns, and the sidecar grants nothing beyond flock on an
+        // inode. Blast radius is narrowed twice more: the chmod below lands
+        // only while the name still resolves to the opened inode
+        // (StreamHelper::chmodOpenedFile's fstat identity check), and an
+        // O_NOFOLLOW open was rejected because PHP's fopen has no such
+        // mode — the syscall detour would be a behavior change spent on a
+        // defense-in-depth finding. Comment and code agree: no fix lands.
         if (\is_link($path)) {
             return false;
         }

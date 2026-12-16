@@ -182,6 +182,19 @@ final class Logger implements Middleware
         // and later chmod — the TARGET, which can be any file this uid can
         // reach. lstat first and refuse loudly; the check rides the same
         // cannot-open target error the caller already presents.
+        // Residual window, ruled documented-as-lawful 2026-12-16 (finding
+        // sugar-ssh-server-057): is_link() and fopen() are separate
+        // syscalls, so a same-uid actor can still swap the name for a link
+        // between them. uid-equality is the threat boundary — an actor who
+        // can plant files at this path can already read and write anything
+        // this uid owns, so the window buys an attacker nothing it does not
+        // already have. Blast radius is narrowed twice more: the append
+        // needs the target to stay openable by this uid, and the chmod
+        // below lands only while the name still resolves to the opened
+        // inode (StreamHelper::chmodOpenedFile's fstat identity check). An
+        // O_NOFOLLOW open was rejected because PHP's fopen has no such
+        // mode — the syscall detour would be a behavior change spent on a
+        // defense-in-depth finding. Comment and code agree: no fix lands.
         if (\is_link($path)) {
             throw new \RuntimeException(Lang::t('logger.cannot_open_target', ['target' => $path]));
         }
