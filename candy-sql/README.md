@@ -42,6 +42,7 @@ composer require sugarcraft/candy-sql
 - [Resilience](#resilience)
 - [Status-Snapshot History (default-on in the launcher)](#status-snapshot-history-default-on-in-the-launcher)
 - [Accessor deprecation (2026-10-24)](#accessor-deprecation-2026-10-24)
+- [Deprecations and 2.0.0 removals](#deprecations-and-200-removals)
 - [Internationalization](#internationalization)
 - [Accessibility](#accessibility)
 - [Known limitations](#known-limitations)
@@ -978,6 +979,47 @@ outright (no forwarder is possible on an interface, and the repo-wide consumer
 census found no implementations outside the lib — the three providers above are
 its only implementors). `tests/AccessorDeprecationTest.php` pins every row, the
 src census, and the table's agreement with it.
+
+## Deprecations and 2.0.0 removals
+
+Upgrade policy: every deprecated forwarder keeps its behavior stable until
+2.0.0 — each is a one-line delegator whose replacement is the bare twin or the
+named successor below, and callers may keep using it unchanged until the
+horizon. Every deprecation in `src/` carries a machine-readable `REMOVED-IN`
+tag in its docblock; the tag is what the guard and this table enumerate.
+
+The 22 `get`-prefixed BC forwarders are listed in the dated
+[Accessor deprecation](#accessor-deprecation-2026-10-24) section above. The
+table below covers the remaining live markers — the classes, aliases and
+non-`get` members carrying the same removal horizon. `Use instead` names the
+successor from the marker's own docblock; `—` means the docblock offers no
+drop-in replacement (the verdict explains why). The Marker file column names
+the file carrying the docblock (no line numbers — `CitationProvenanceGuardTest`
+bans rottable `file:line` cites in this README); the guard pins membership,
+not placement.
+
+| Symbol | Marker file | Use instead | Removed in |
+| --- | --- | --- | --- |
+| `SugarCraft\Sql\Database` (class) | `src/Database.php` | `SqliteDatabase` (or `ConnectionFactory`) | 2.0.0 |
+| `SugarCraft\Sql\Database::open()` | `src/Database.php` | `SqliteDatabase::open()` | 2.0.0 |
+| `SugarCraft\Sql\Database::csvExporter()` | `src/Database.php` | — | 2.0.0 |
+| `SugarCraft\Sql\Database::sqlExporter()` | `src/Database.php` | — | 2.0.0 |
+| `SugarCraft\Sql\Database::importCsv()` | `src/Database.php` | `CsvExporter` via `csvExporter()` | 2.0.0 |
+| `SugarCraft\Sql\Database::exportCsv()` | `src/Database.php` | `CsvExporter` via `csvExporter()` | 2.0.0 |
+| `SugarCraft\Sql\Database::exportSql()` | `src/Database.php` | `SqlExporter` via `sqlExporter()` | 2.0.0 |
+| `SugarCraft\Sql\Admin\Alerts\AlertManager::checkConnectionUsage()` | `src/Admin/Alerts/AlertManager.php` | — | 2.0.0 |
+| `SugarCraft\Sql\Admin\Alerts\AlertManager::checkAndDispatch()` | `src/Admin/Alerts/AlertManager.php` | — | 2.0.0 |
+| `SugarCraft\Sql\Admin\Connections\ProcesslistResult::isBackground()` | `src/Admin/Connections/ProcesslistResult.php` | the `$isBackground` property | 2.0.0 |
+| `SugarCraft\Sql\Db\Version` (alias) | `src/Db/Version.php` | `SugarCraft\Sql\Db\ServerVersion` | 2.0.0 |
+
+The two `Database` exporter accessors and the two `AlertManager` rows are
+honest `—` entries: `csvExporter()`/`sqlExporter()` name themselves (no
+delegate-side twin exists on `SqliteDatabase`), and the `AlertManager` pair is
+an unwired convenience surface (adminpages-012) whose docblocks explain the
+verdict rather than name a successor. `tests/Support/DeprecationDocDriftTest.php`
+enumerates the live markers under `src/` and asserts this table plus the
+accessor table cover exactly that set — both directions, fail-closed, no
+frozen count anywhere.
 
 ## Internationalization
 
