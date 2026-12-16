@@ -81,7 +81,7 @@ and sugar-toast:
 
 6. **Keys in candy-git** — the roster lives in `lang/en.php`; do not
    hand-copy it here. It is guarded by `LangCoverageTest` (every referenced
-   key exists) and `LocaleParityTest` (all 16 locales carry the full key
+   key exists) and `LocaleParityTest` (all 17 locales carry the full key
    set), so the file with the bytes is the only authority. A hand list of
    29 keys rotted against a 137-key era and was deleted 2026-11-15
    (candy-git-086; current roster 204).
