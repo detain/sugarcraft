@@ -146,7 +146,7 @@ The demo renders an integer it owns, so it needs none — but the line where you
 | Build a multi-page wizard         | `sugarcraft/sugar-forms` — `Group`       |
 | Plot a sparkline                  | `sugarcraft/sugar-charts` — `Sparkline`  |
 | Style the frame (bold, faint, color) | `sugarcraft/sugar-style` — `Style`, `Theme` |
-| Translate your UI strings         | Already wired: the demo frame reads `Lang::t('frame.count', ['n' => $n])` / `Lang::t('frame.hint')` from `lang/<code>.php` (16 locales, `bin/start` calls `T::setLocale(T::detect())`). Add keys to `lang/en.php` and mirror them in every locale file — `LocaleParityTest` fails on drift; codes in [LOCALES.md](https://github.com/detain/sugarcraft/blob/master/LOCALES.md) |
+| Translate your UI strings         | Already wired: the demo frame reads `Lang::t('frame.count', ['n' => $n])` / `Lang::t('frame.hint')` from `lang/<code>.php` (16 locales, `bin/start` calls `T::setLocale(T::detect())`). Add keys to `lang/en.php` and mirror them in every locale file — `LocaleParityTest` fails on drift; codes in [LOCALES.md](https://github.com/detain/sugarcraft/blob/master/LOCALES.md). The set is regional-variant discretionary by choice (LOCALES.md law): `pt-br.php` ships as a genuinely divergent Brazilian revision, and `zh-tw.php` is deliberately absent — Traditional-Chinese readers fall back to `en` until a divergent translation lands (dated decision, 2026-12-16) |
 | Make it `ssh`-accessible          | `sugarcraft/sugar-ssh-server`            |
 
 One pattern the demo already models for you: its frame `Style` is built once into a static, and the memoize-at-the-boundary shape is what any constant decoration wants.
