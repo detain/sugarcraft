@@ -281,6 +281,49 @@ EMPTY row — data loss. The shipped rule is strict substitution: eaten
 content always leaves a 1-cell `?` marker, so the geometry holds and the
 row is never blank without cause.
 
+### Resize wiring
+
+The lib never queries the terminal itself — geometry is host-fed by design.
+The responsive contract is one step per resize: re-read the size, re-clone
+the viewport, render:
+
+```php
+use SugarCraft\Core\Util\Tty;
+
+$tty  = new Tty();                   // facade over the platform TTY backends
+$size = $tty->size();                // @return array{cols: int, rows: int}
+$model = $model->withViewport($size['cols'], $size['rows']);
+echo $model->view();                 // the frame after a dimension change is a full repaint
+```
+
+Inside a sugar-core `Program` there is no poll to write: the runtime emits
+`SugarCraft\Core\Msg\WindowSizeMsg` (public readonly `$cols`/`$rows`) once at
+startup and again on every resize (SIGWINCH on POSIX), so the host re-clones
+from the message in `update()`:
+
+```php
+if ($msg instanceof WindowSizeMsg) {
+    $this->model = $this->model->withViewport($msg->cols, $msg->rows);
+}
+```
+
+Three properties of the shipped doors make this wiring coherent without extra
+bookkeeping:
+
+- `withViewport(int $width, int $height): self` returns a new instance and
+  validates both axes at the door (`MAX_DIMENSION` per axis, `MAX_TOTAL_CELLS`
+  for the product), so a resize into an absurd size throws
+  `InvalidArgumentException` instead of corrupting a frame — clamp odd values
+  host-side before cloning them in.
+- `view()` detects the dimension change itself and drops the row memo, so the
+  next frame is always a full repaint. You do **not** need
+  `resetPreviousFrame()` for a plain resize — it stays necessary only for the
+  fork-switch and out-of-band-write cases documented under Delta rendering.
+- The cursor is an **item index**, not a row position, and the scroll window
+  is recomputed from it at every render (the scroll-end clamp above), so a
+  resize never drops the selection: a narrower or taller viewport re-anchors
+  the window around the same item.
+
 ## Filtering
 
 Attach a filter function to narrow the visible items. The model tracks filter state via the `FilterState` enum; `filterState()` is `null` on a fresh model and only becomes an explicit state after the first `withFilterFn()` / `withoutFilter()` call (semantically a never-filtered list is unfiltered, it just carries no recorded state yet):
