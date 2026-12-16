@@ -540,9 +540,9 @@ Playback starts paused — `Space` is the first key you will press.
 | `m` | Cycle to next rendering mode — the cycle walks only the modes this terminal can actually receive (graphics rungs gated by `RendererFactory::supports()`; text rungs always cycle) |
 | `q` / `Esc` / `Ctrl-C` | Quit |
 
-### Behaviour (no keyboard shortcut)
+### Behavior (no keyboard shortcut)
 
-| Setting | Behaviour |
+| Setting | Behavior |
 |---|---|
 | `resize` | Terminal resize (SIGWINCH) re-scales video automatically — under `Reel::play()` the `Program` host installs the handler; embedding hosts forward `WindowSizeMsg` themselves (see Host contract) |
 | `loop` | Loop is set at open time via `Reel::new()->withLoop(true)->play()` (no keyboard shortcut) |
