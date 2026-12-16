@@ -168,6 +168,13 @@ dropped so the surviving crumb still receives cells. Above zero,
 `withMaxWidth()` is a hard cap: it is never breached, and no crumb renders
 as an empty unclickable zone.
 
+Keep the cap at least the truncator width plus 2 cells (default `"… "` → 4):
+below that the degenerate corner documented in the two-vocabulary paragraph
+below takes over — at any cap no wider than the marker itself (2 cells with
+the default truncator) the bar drops the marker and renders a bare `'D…'`
+cut, `elisionSpan()` answers `null` because no marker was painted to bind,
+and the hidden crumbs go unannounced.
+
 Two ellipsis vocabularies share the renderer on purpose: the configurable
 `withTruncator()` marker ANNOUNCES left-elision (whole crumbs dropped, and it
 rides outside the clickable zones), while the lone `…` that
