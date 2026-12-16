@@ -67,6 +67,9 @@ final class Gateway
     private ?string $sessionId = null;
     private ?int $seq = null;
     private ?\React\EventLoop\TimerInterface $heartbeatTimer = null;
+    /** Backoff handles are live session state: start() resets both fire guards, so a handle that survives a stop() would double-connect into the restart (candy-discord-002). */
+    private ?\React\EventLoop\TimerInterface $reconnectTimer = null;
+    private ?\React\EventLoop\TimerInterface $invalidSessionTimer = null;
     private int $epoch = 0;
     private bool $stopping = false;
     private bool $gaveUp = false;
@@ -111,6 +114,7 @@ final class Gateway
 
     public function start(): void
     {
+        $this->cancelPendingTimers();
         $this->stopping = false;
         $this->gaveUp = false;
         $this->connect($this->gatewayUrl ?? self::DEFAULT_URL);
@@ -138,7 +142,25 @@ final class Gateway
         $this->socket = null;
         $this->sessionId = null;
         $this->stopHeartbeat();
+        $this->cancelPendingTimers();
         $socket?->close(1000);
+    }
+
+    /**
+     * Cancel every armed backoff timer (dispose law — the loop must come
+     * back empty). The fire guards only test stopping||gaveUp and start()
+     * resets both, so cancellation — not the guard — is what keeps a
+     * stop→start inside the ≤30 s window from minting a second connect.
+     */
+    private function cancelPendingTimers(): void
+    {
+        foreach ([$this->reconnectTimer, $this->invalidSessionTimer] as $timer) {
+            if ($timer !== null) {
+                $this->loop->cancelTimer($timer);
+            }
+        }
+        $this->reconnectTimer = null;
+        $this->invalidSessionTimer = null;
     }
 
     /** Content-free malformed-frame trace, rate-limited to one row per window. */
@@ -277,7 +299,13 @@ final class Gateway
                 }
                 $this->attempts++;
                 $delay = \min(1.0 + $this->attempts * 1.0, 20.0);
-                $this->loop->addTimer($delay, function (): void {
+                // One pending timer per slot: a second op 9 on the same socket
+                // must replace the armed handle, not orphan it.
+                if ($this->invalidSessionTimer !== null) {
+                    $this->loop->cancelTimer($this->invalidSessionTimer);
+                }
+                $this->invalidSessionTimer = $this->loop->addTimer($delay, function (): void {
+                    $this->invalidSessionTimer = null;
                     if ($this->stopping || $this->gaveUp) {
                         return;
                     }
@@ -445,7 +473,11 @@ final class Gateway
         $this->attempts++;
         $delay = \min(0.5 * (2 ** \min(8, $this->attempts - 1)), 30.0);
         $this->log->info('discord_reconnect', ['attempt' => $this->attempts, 'delayMs' => (int) ($delay * 1000), 'why' => $why]);
-        $this->loop->addTimer($delay, function (): void {
+        if ($this->reconnectTimer !== null) {
+            $this->loop->cancelTimer($this->reconnectTimer);
+        }
+        $this->reconnectTimer = $this->loop->addTimer($delay, function (): void {
+            $this->reconnectTimer = null;
             if ($this->stopping || $this->gaveUp) {
                 return;
             }
