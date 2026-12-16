@@ -125,8 +125,8 @@ unexpected argument).
     TTF/OTF/WOFF/WOFF2 signature), directory as input, or oversized input beyond
     the 32 MiB read cap.
   - **Output and mid-render refusals:** missing `ext-gd` for PNG, PNG output
-    refused to a terminal, or a render the engine refuses mid-flight (PNG
-    pixel ceiling, font read failure).
+    refused to a terminal, or a render the engine refuses mid-flight — the
+    pixel ceiling (either format) or a font read failure.
 
 ### Path confinement
 
@@ -440,7 +440,9 @@ Matching the upstream surface: the five window styles (`macos`,
   parse time.
 - **Numeric ceilings** — the CLI refuses `--padding` above 512 and
   `--border-radius` above 64; engine constructors clamp to 0..4096 /
-  0..256, and PNG output above 40,000,000 pixels is refused, not allocated.
+  0..256, and SVG or PNG output above 40,000,000 pixels
+  (`SvgRenderer::MAX_SVG_PIXELS` / `PngRenderer::MAX_PNG_PIXELS`) is refused,
+  not allocated.
   Language detection bails out above 1 MB of content (`LanguageDetector::detect()`
   answers `"text"`): a multi-megabyte paste loses the shebang/signature tiers
   and renders unhighlighted, though file input with a known extension is
