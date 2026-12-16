@@ -359,6 +359,14 @@ backfilling, carry the real instant on each line — or feed the batch through
 same ignore door, clamps and locking as an interactive push.
 
 Day files are keyed by the calendar date in PHP's **effective timezone**.
+The key is derived at append time, never stored: each line lands in the file
+named with the machine's local calendar date of *its own timestamp*, resolved
+by the effective timezone of whichever process writes it, and no later read
+re-keys an existing line — the same law the cron note above names. So a
+machine-zone change between writing and reading (a DST-rule edit, a
+container-versus-laptop clock zone, a synced data directory) moves history
+between day buckets silently, which is what the reader split below then
+resolves three ways.
 Since PHP 8.3 the `TZ` environment variable no longer steers that zone, so a
 cron or wrapper that sets only `TZ` files under whatever `date.timezone`
 resolves to (usually UTC) — set `date.timezone` in `php.ini` to choose the

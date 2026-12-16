@@ -548,7 +548,13 @@ final class Store implements HeartbeatReader
     }
 
     /**
-     * Append a heartbeat to today's JSONL file.
+     * Append a heartbeat to the day file named by its own timestamp.
+     *
+     * The key is derived at append time, never stored: the machine's local
+     * calendar date of the heartbeat's unix seconds, via date('Y-m-d') in
+     * this process's effective timezone. No later read re-keys an existing
+     * line; the README's "Data layout" section carries the operator law and
+     * the PHP 8.3 `TZ`-env caveat.
      *
      * @param Heartbeat $hb
      * @param CancellationToken|null $token  Optional cancellation token to abort the write
