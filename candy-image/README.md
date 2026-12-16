@@ -195,7 +195,7 @@ tiers — see Options above.
 | Code | Meaning |
 |------|---------|
 | 0    | success (including `--help` / `--version` / `--dump-detect`) |
-| 1    | usage error — unknown flag, bad value (including a size leg past the 100,000-cell ceiling, or a box reaching the 25,000,000-cell product ceiling), refused format (`chafa`/`ansi`), no image path given at all (usage is printed), a second file argument; separately, the bin exits 1 printing `cannot find composer autoload.php` when no autoloader resolves |
+| 1    | usage error — unknown flag, bad value (including a size leg past the 100,000-cell ceiling, or a box reaching the 5,000,000-cell product ceiling), refused format (`chafa`/`ansi`), no image path given at all (usage is printed), a second file argument; separately, the bin exits 1 printing `cannot find composer autoload.php` when no autoloader resolves |
 | 2    | input/decode error — an image path that is absent, unreadable, or undecodable (a missing file lands here, not on the usage path), undecodable image, empty animation, render failure |
 
 ## Architecture
