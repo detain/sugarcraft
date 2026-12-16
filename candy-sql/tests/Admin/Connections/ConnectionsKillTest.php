@@ -124,4 +124,27 @@ final class ConnectionsKillTest extends TestCase
         $this->assertStringContainsString('No connection selected', $result->view());
         $this->assertSame([], $this->db->execLog());
     }
+
+    /**
+     * candy-sql-STEP-11 (SQA-TUI-001): USER/HOST in the kill-confirmation line are
+     * client-declared PROCESSLIST bytes — they must reach the operator neutralized.
+     * The injected ESC/BEL/DC2 bytes may not survive into the painted frame; the
+     * single-line CellValue sweep (middle-dot markers) must appear instead.
+     */
+    public function testKillConfirmationNeutralizesControlBytesInUserAndHost(): void
+    {
+        $this->db->setQueryResult([[
+            'Id' => '42', 'User' => "\x1b[31mapp\x12", 'Host' => "web\x07.example", 'db' => 'shop',
+            'Command' => 'Query', 'Time' => '5', 'State' => 'executing', 'Info' => 'SELECT 1',
+        ]]);
+        $page = ConnectionsPage::new($this->context);
+
+        [$armed] = $page->update($this->key('K'));
+        $view = $armed->view();
+
+        $this->assertStringContainsString('(·[31mapp·@web·.example)', $view, 'confirm line renders the sanitized names');
+        $this->assertStringNotContainsString("\x1b[31mapp", $view, 'raw ESC payload may not leak into the frame');
+        $this->assertStringNotContainsString("\x12", $view, 'DC2 may not leak');
+        $this->assertStringNotContainsString("\x07", $view, 'BEL may not leak');
+    }
 }
