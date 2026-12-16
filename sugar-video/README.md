@@ -272,6 +272,19 @@ Three rules, checked at the boundary — each one throws
 2. A name must not be empty, and a name must not contain a colon.
 3. An entry that is not a well-formed field line is rejected as malformed.
 
+Beyond the syntax rules, three sanity ceilings guard the emitted set
+(SV-L82): at most **128** header fields, at most **64 KiB** (65,536
+bytes) for a single value, and at most **256 KiB** (262,144 bytes) in
+aggregate. A validated header set lands verbatim in the child's argv —
+`ffmpeg`'s `-headers` blob is one argument, and `mpv` repeats one
+argument per field — and Linux bounds a single argv entry at
+`MAX_ARG_STRLEN` (128 KiB). Without the ceilings, oversized input would
+fail as a `proc_open` E2BIG, reported as a missing binary;
+`HttpHeaders::parse()` refuses by name at parse instead, throwing
+`InvalidArgumentException`. The caps are deliberately generous — no
+honest caller sends 128 fields or a 64 KiB value — so they only replace
+a confusing failure, never bite a legitimate use.
+
 A `User-Agent` value is passed to `ffmpeg -user_agent`; every other header
 rides in a single `-headers` block. Both flags are emitted only for network
 sources — for a local file they are dropped and a reason is logged.
