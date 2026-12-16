@@ -42,7 +42,7 @@ my-app/
 ├── lang/                 # ar.php cs.php de.php en.php es.php fr.php it.php ja.php ko.php nl.php pl.php pt-br.php pt.php ru.php tr.php zh-cn.php — 16 locales mirroring the same two keys; en.php is the source
 ├── examples/             # async-and-subscriptions.php (tick subscriptions + both promise doors, CI-runnable) and headless.php (no-terminal scripted reference)
 ├── tests/
-│   ├── AsyncSubscriptionExampleTest.php   # lints and runs the async example, pins its output and exit
+│   ├── AsyncSubscriptionExampleTest.php   # lints and runs each example, pins announce tokens and exit
 │   ├── BinStartExecutionTest.php          # runs the real bin under script(1) — readiness, quit keys, external SIGINT
 │   ├── BinStartExitTailTest.php           # pins the bin's stopSignal() exit tail (128+N)
 │   ├── CounterTest.php                    # pinned behavior matrix — the test-shape reference
