@@ -132,16 +132,6 @@ final class BucketByTime
     }
 
     /**
-     * @param list<array{ts: int, value: int|float}> $timestampedValues
-     */
-    private static function assertPoints(array $timestampedValues): void
-    {
-        foreach ($timestampedValues as $pt) {
-            Finite::assert($pt['value']);
-        }
-    }
-
-    /**
      * Row-shape door (sugar-charts-028): see Resample::normalized for the
      * contract — shape validated once here, [ts,value] tuples canonicalized,
      * malformed rows throw a domain error naming the position.

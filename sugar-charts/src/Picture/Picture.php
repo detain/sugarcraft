@@ -232,16 +232,6 @@ final class Picture
     }
 
     /**
-     * The kitty graphics protocol caps any single APC frame at 4 KiB —
-     * a longer frame is truncated by the terminal, corrupting the image.
-     * This is the doctrine sugar-image enforces as
-     * {@see \SugarCraft\Image\KittyOptions::MAX_FRAME_BYTES} (read-only
-     * reference — charts carries no dependency on sugar-image, so the
-     * cap is mirrored here; CH-2, docs-reviews-1104).
-     */
-    private const MAX_FRAME_BYTES = 4096;
-
-    /**
      * Base64 payload bytes per chunk: the frame cap minus the WORST-CASE
      * envelope, floored for margin. Envelope bytes are the APC opener
      * {@see APC_OPEN} (3) + transport header (13 for the opening

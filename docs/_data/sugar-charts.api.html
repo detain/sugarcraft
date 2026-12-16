@@ -1074,6 +1074,7 @@
 <tr><td><code>static new(array $dataPoints = [], ChartType $type = ChartType::Bar): self</code></td><td>Create a new chart with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this chart.</td></tr>
 <tr><td><code>render(): string</code></td><td>Renders the chart as a string - PURE (finding sugar-dashboard-192, D-98): every call emits the full frame and the instance never carries frame history, so repeated renders of one chart are byte-identical. Streaming hosts that want delta emission thread a ChartRenderContext through renderDeltaFrame() themselves (DualSampleGraph::frame() is the model: per-call state object, not hidden instance mutation).</td></tr>
+<tr><td><code>renderDeltaFrame(string $output, ?int $chartWidth = null, ?int $chartHeight = null, ?ChartRenderContext $context = null): array</code></td><td>Emit one frame against a caller-threaded diff context.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this chart.</td></tr>
 <tr><td><code>withDataPoints(array $dataPoints): self</code></td><td>Set the data points.</td></tr>
 <tr><td><code>withType(ChartType $type): self</code></td><td>Set the chart type.</td></tr>

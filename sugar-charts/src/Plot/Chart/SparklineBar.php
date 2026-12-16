@@ -36,20 +36,6 @@ final class SparklineBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /** @var list<float> */
     private array $data;
 
-    /**
-     * Block characters for bar levels (8 levels).
-     */
-    private const BAR_BLOCKS = [
-        '▁', // 0 - lowest (1/8)
-        '▂', // 1 - (2/8)
-        '▃', // 2 - (3/8)
-        '▄', // 3 - (4/8)
-        '▅', // 4 - (5/8)
-        '▆', // 5 - (6/8)
-        '▇', // 6 - (7/8)
-        '█', // 7 - highest (8/8)
-    ];
-
     public function __construct(
         array $data = [],
         private readonly ?int $widthConstraint = null,

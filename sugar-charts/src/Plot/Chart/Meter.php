@@ -32,15 +32,6 @@ final class Meter implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $sizerHeight = null;
 
     /**
-     * Meter scale characters.
-     */
-    private const SCALE_CHARS = [
-        0 => '۝', // High mark
-        1 => '｜', // Major tick
-        2 => '·', // Minor tick
-    ];
-
-    /**
      * Needle characters (pointing left, centered on position).
      */
     private const NEEDLE = '❮';

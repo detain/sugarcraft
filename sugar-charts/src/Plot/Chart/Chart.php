@@ -132,6 +132,13 @@ final class Chart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /**
      * Emit one frame against a caller-threaded diff context.
      *
+     * Public (sugar-charts-STEP-09): {@see render()}'s docblock advertises
+     * that streaming hosts thread a ChartRenderContext through this method,
+     * and a private one carries no such contract for them — the D-98 delta
+     * path is caller-facing, not an internal detail. The chart-area
+     * dimensions default to this instance's own private getters, so a host
+     * threads only the frame and the context.
+     *
      * Diff-state rows cover the FULL emitted frame, not just the chart
      * area: renderBarChart appends the x-axis row (showGrid) and the labels
      * row (showLabels); renderLineChart only the labels row (its border grid
@@ -157,12 +164,15 @@ final class Chart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      *
      * @return array{0:string,1:ChartRenderContext} [frame bytes, next context]
      */
-    private function renderDeltaFrame(
+    public function renderDeltaFrame(
         string $output,
-        int $chartWidth,
-        int $chartHeight,
-        ?ChartRenderContext $context,
+        ?int $chartWidth = null,
+        ?int $chartHeight = null,
+        ?ChartRenderContext $context = null,
     ): array {
+        $chartWidth ??= $this->getChartWidth();
+        $chartHeight ??= $this->getChartHeight();
+
         $diffHeight = $chartHeight
             + ($this->type === ChartType::Bar && $this->showGrid ? 1 : 0)
             + ($this->showLabels ? 1 : 0);
