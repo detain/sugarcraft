@@ -501,6 +501,10 @@ of the body; trailing blank lines in `meta` are kept as written, so trim it
 yourself if you need it exact. CRLF documents work. A byte-order mark is not stripped: strip it first if your
 input may carry one.
 
+This strict grammar is deliberately not the fleet's only one (dated 2026-12, sugar-markdown-062): it is the correct rule for callers of
+`Frontmatter::split`, while candy-mdview's glow-parity reader (`candy-mdview/src/FrontMatter.php`) is correct inside that pager — it also
+accepts a `...` closing fence and refuses a block with no body after its closer, so the same file can strip differently across the two doors.
+
 ```php
 use SugarCraft\Markdown\Frontmatter;
 
