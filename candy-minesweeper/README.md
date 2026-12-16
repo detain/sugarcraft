@@ -32,11 +32,18 @@ PHP 8.3+ with **ext-mbstring** and **ext-intl**. Both are load-bearing: the cell
 
 ## Run it
 
-**Global install** — the player's path; one command, then play from anywhere on `PATH`:
+**From a checkout** — the contributor path; per-lib vendor inside the monorepo directory:
 
 ```bash
-composer global require sugarcraft/candy-minesweeper
-candy-minesweeper                                # default 10×10, 12 mines
+composer install
+./bin/candy-minesweeper                          # default 10×10, 12 mines
+```
+
+**As a dependency** — the player's path; a project-local install puts the game in your project's `vendor/bin`:
+
+```bash
+composer require sugarcraft/candy-minesweeper
+./vendor/bin/candy-minesweeper                   # default 10×10, 12 mines
 ```
 
 **Standalone phar** — zero Composer; one self-contained file:
@@ -46,22 +53,15 @@ wget https://github.com/detain/sugarcraft/releases/download/candy-minesweeper/la
 php candy-minesweeper.phar
 ```
 
-**From a checkout** — the contributor path; per-lib vendor inside the monorepo directory:
+Every form accepts the same options (spelled with the checkout path — substitute `./vendor/bin/candy-minesweeper`, `php candy-minesweeper.phar`, or your own copy):
 
 ```bash
-composer install
-./bin/candy-minesweeper                          # default 10×10, 12 mines
-```
-
-Every block accepts the same options:
-
-```bash
-candy-minesweeper 16 10                          # 16 wide by 10 tall — positional order is COLUMNS then ROWS
-candy-minesweeper [width] [height] [mines]       # custom board (validated — the rules are just below)
-candy-minesweeper --easy | --standard | --medium | --expert
-candy-minesweeper --pick                         # open the board picker first (also `-p`)
-candy-minesweeper --version                      # print the version and exit (also `-v`)
-candy-minesweeper --help                         # usage (also `-h`)
+./bin/candy-minesweeper 16 10                    # 16 wide by 10 tall — positional order is COLUMNS then ROWS
+./bin/candy-minesweeper [width] [height] [mines] # custom board (validated — the rules are just below)
+./bin/candy-minesweeper --easy | --standard | --medium | --expert
+./bin/candy-minesweeper --pick                   # open the board picker first (also `-p`)
+./bin/candy-minesweeper --version                # print the version and exit (also `-v`)
+./bin/candy-minesweeper --help                   # usage (also `-h`)
 ```
 
 Library use and worked wiring ship as a runnable example: `php examples/play.php`.
