@@ -159,13 +159,17 @@ documented in the [settings reference](#settings-reference).
   answered until an approver approves it (see [Pairing](#pairing)).
 - `allowlist`: only the users in `access.allowFrom` and the pairing store's
   approved roster are served. An empty list serves nobody.
+- `open`: every DM sender is served — no pairing gate and no allowlist
+  check. This is the fail-wide setting: take it together with the approvals
+  posture (see [Approvers and approvals](#approvers-and-approvals)).
 
 `access.dmScope` decides how DM sessions are keyed: `per-peer` (default), `main`,
 `per-channel-peer`, or `per-account-channel-peer`.
 
 **Guild messages** follow `guilds.groupPolicy` (default `allowlist`) and the
 per-guild rows under `guilds.rows`. A guild with a row whose `policy` is
-`disabled` is refused. Guilds without a row are not served under `allowlist`.
+`disabled` is refused. Guilds without a row are not served under `allowlist`;
+under `open` they are.
 `access.allowBots` (default `mentions`) and `access.ignoreOtherMentions`
 (default true) control messages from other bots and messages that mention
 someone else. `access.respondWithoutMention` (default false) lets the bot answer
@@ -298,13 +302,13 @@ when a key is absent.
 | `transport.apiBaseUrl` / `transport.gatewayUrl` | Discord's | Endpoint overrides; https/wss, or loopback http/ws with the flag below. |
 | `transport.insecureLoopbackProxy` | `false` | Allows the loopback override above. |
 | `intents.messageContent` | `true` | Requests the Message Content intent. |
-| `access.dmPolicy` | `pairing` | `pairing`, `allowlist`, or `disabled`. |
+| `access.dmPolicy` | `pairing` | `pairing`, `allowlist`, `open` (every DM served, no gate — fail-wide; see [Approvers and approvals](#approvers-and-approvals)), or `disabled`. |
 | `access.dmScope` | `per-peer` | DM session keying (see above). |
 | `access.allowFrom` | `[]` | Discord user ids (strings) allowed under `allowlist`. |
 | `access.allowBots` | `mentions` | How other bots' messages are treated. |
 | `access.ignoreOtherMentions` | `true` | Ignore messages that mention someone else. |
 | `access.respondWithoutMention` | `false` | Answer plain guild messages without a mention. |
-| `guilds.groupPolicy` | `allowlist` | Default for guilds without a row. |
+| `guilds.groupPolicy` | `allowlist` | Default for guilds without a row: `allowlist` or `open`. |
 | `guilds.rows` | `{}` | Per-guild rows keyed by guild id; `policy: "disabled"` refuses. |
 | `threads.enabled` / `threads.idleHours` | `false` / `24` | Threaded sessions and idle timeout. |
 | `queue.debounceMs` / `queue.maxPending` | `500` / `20` | Queue timing and depth. |
