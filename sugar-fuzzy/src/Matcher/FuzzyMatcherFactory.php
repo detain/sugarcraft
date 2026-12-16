@@ -15,6 +15,12 @@ use SugarCraft\Fuzzy\ScoringProfile;
  */
 final class FuzzyMatcherFactory
 {
+    /** Wire spelling for the Smith-Waterman local-alignment matcher. */
+    public const string TYPE_SMITH_WATERMAN = 'smith-waterman';
+
+    /** Wire spelling for the Sahilm linear subsequence matcher. */
+    public const string TYPE_SAHILM = 'sahilm';
+
     /**
      * Create a matcher by name.
      *
@@ -40,7 +46,7 @@ final class FuzzyMatcherFactory
      * requireFullQuery: true to bring 'smith-waterman' closest to the Sahilm
      * whole-query contract. See {@see SmithWatermanMatcher::forFiltering()}.
      *
-     * @param string                           $type                'smith-waterman' or 'sahilm'
+     * @param string                           $type                {@see self::TYPE_SMITH_WATERMAN} or {@see self::TYPE_SAHILM} (the wire spellings are accepted verbatim)
      * @param ScoringProfile|SahilmScoring|null $scoring             Optional weights for that matcher
      * @param bool                             $requireFullQuery    'smith-waterman' only: reject partial alignments
      * @param int|null                         $maxQueryLength      'smith-waterman' only: DoS cap (null = default 128)
@@ -59,9 +65,11 @@ final class FuzzyMatcherFactory
         bool $caseSensitive = false,
     ): FuzzyMatcher {
         return match ($type) {
-            'smith-waterman' => self::smithWaterman($scoring, $requireFullQuery, $maxQueryLength, $maxCandidateLength, $caseSensitive),
-            'sahilm' => self::sahilm($scoring, $requireFullQuery, $maxQueryLength, $maxCandidateLength, $caseSensitive),
-            default => throw new \InvalidArgumentException("Unknown matcher: $type"),
+            self::TYPE_SMITH_WATERMAN => self::smithWaterman($scoring, $requireFullQuery, $maxQueryLength, $maxCandidateLength, $caseSensitive),
+            self::TYPE_SAHILM => self::sahilm($scoring, $requireFullQuery, $maxQueryLength, $maxCandidateLength, $caseSensitive),
+            default => throw new \InvalidArgumentException(
+                'Unknown matcher: ' . $type . "; valid types are '" . self::TYPE_SMITH_WATERMAN . "' and '" . self::TYPE_SAHILM . "'",
+            ),
         };
     }
 
