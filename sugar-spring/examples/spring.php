@@ -44,8 +44,10 @@ foreach ($regimes as $label => $zeta) {
     $tracks[$label] = $series;
 }
 
-// Bars are scaled so the under-damped overshoot (~113) still fits in a
-// fixed 16-cell column; a leading ▏ keeps the zero row visible.
+// Bars are scaled against a 130 ceiling into a fixed 16-cell column. The
+// measured under-damped overshoot peaks at ~137, so the bar saturates (clamps
+// to full width) for a few frames around the peak; a leading ▏ keeps the zero
+// row visible.
 $barWidth = 16;
 $scale    = $barWidth / 130.0;
 $bar = static function (float $pos) use ($barWidth, $scale): string {

@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * Particle demo — port of harmonica's `particle` example. Spawns N
  * projectiles from the origin, each with a randomised initial velocity
- * vector + small random initial position offset, runs the simulation
+ * vector, runs the simulation
  * for K frames under Y-up gravity, then ASCII-plots every particle's
  * final position into a single grid.
  *
