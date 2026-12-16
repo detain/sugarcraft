@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Gallery;
 
+use InvalidArgumentException;
+
 /**
  * One size vocabulary for a poster card: width, poster rows and the two
  * gutters, clamped ONCE at ingress with the same floors the loose-int seams
@@ -72,21 +74,52 @@ final readonly class CardSize
 
     public function withWidth(int $width): self
     {
-        return self::new($width, $this->height, $this->hSpacing, $this->vSpacing);
+        return $this->carrying(['width' => $width]);
     }
 
     public function withHeight(int $height): self
     {
-        return self::new($this->width, $height, $this->hSpacing, $this->vSpacing);
+        return $this->carrying(['height' => $height]);
     }
 
     public function withHSpacing(int $hSpacing): self
     {
-        return self::new($this->width, $this->height, $hSpacing, $this->vSpacing);
+        return $this->carrying(['hSpacing' => $hSpacing]);
     }
 
     public function withVSpacing(int $vSpacing): self
     {
-        return self::new($this->width, $this->height, $this->hSpacing, $vSpacing);
+        return $this->carrying(['vSpacing' => $vSpacing]);
+    }
+
+    /**
+     * The ONE carrier path every with*-mutator flows through: snapshot the
+     * whole current state, apply named overrides, rebuild through
+     * {@see self::new()} so the clamps stay the single ingress they always
+     * were — byte-identical answers to the hand-spelled bodies they replace.
+     * A `readonly class` forbids writing to a clone, so state re-enters only
+     * through the constructor; routing it through one choke point means a
+     * field can never be silently dropped the way four hand-rolled positional
+     * reconstructions could (the snapshot rides {@see get_object_vars()}, so a
+     * field added to the constructor flows through automatically and a typo in
+     * an override name fails loud). Mirrors PosterCard::carrying().
+     *
+     * @param array<string, int> $overrides constructor parameter name => new value
+     *
+     * @throws InvalidArgumentException when an override names no constructor field
+     */
+    private function carrying(array $overrides): self
+    {
+        foreach (array_keys($overrides) as $name) {
+            if (!property_exists($this, (string) $name)) {
+                throw new InvalidArgumentException(sprintf(
+                    'CardSize::carrying(): "%s" is not a constructor field of %s.',
+                    (string) $name,
+                    self::class,
+                ));
+            }
+        }
+
+        return self::new(...array_merge(get_object_vars($this), $overrides));
     }
 }

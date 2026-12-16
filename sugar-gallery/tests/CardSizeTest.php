@@ -40,6 +40,18 @@ final class CardSizeTest extends TestCase
         self::assertSame(3, $s->withHSpacing(3)->hSpacing());
         self::assertSame(0, $s->withVSpacing(-1)->vSpacing());
         self::assertSame(10, $s->width());
+
+        // Carry-completeness: each mutator moves only its own field, the
+        // other three survive the snapshot through the STEP-18 carrier choke.
+        $v = CardSize::new(11, 7, 3, 2);
+        $w = $v->withWidth(20);
+        self::assertSame([20, 7, 3, 2], [$w->width(), $w->height(), $w->hSpacing(), $w->vSpacing()]);
+        $h = $v->withHeight(9);
+        self::assertSame([11, 9, 3, 2], [$h->width(), $h->height(), $h->hSpacing(), $h->vSpacing()]);
+        $g = $v->withHSpacing(0);
+        self::assertSame([11, 7, 0, 2], [$g->width(), $g->height(), $g->hSpacing(), $g->vSpacing()]);
+        $p = $v->withVSpacing(6);
+        self::assertSame([11, 7, 3, 6], [$p->width(), $p->height(), $p->hSpacing(), $p->vSpacing()]);
     }
 
     public function testFromPassesThroughOrRequiresHeight(): void
