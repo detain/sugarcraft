@@ -6,14 +6,15 @@ namespace SugarCraft\AnsiParser\Tests\Support;
 
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
+use ReflectionMethod;
 use SugarCraft\AnsiParser\Parser\CsiHandler;
 use SugarCraft\AnsiParser\Support\RecordingCsiHandler;
 
 /**
  * Pins the shipped recording double (finding sugar-ansi-parser-006): the
  * DebugHandler log vocabulary, the configured-grid answers, the filter
- * helper, and the maxRows cap whose drops are signalable through the
- * public $dropped counter.
+ * helper, and the maxRows ring whose batched drops are signalable through
+ * the public $dropped counter (finding sugar-ansi-parser-017).
  */
 final class RecordingCsiHandlerTest extends TestCase
 {
@@ -75,14 +76,70 @@ final class RecordingCsiHandlerTest extends TestCase
             $rec->cuu($count);
         }
 
-        $this->assertSame([3, 4, 5], array_column($rec->log, 'detail'));
-        // maxRows=3 trims as it goes: 5 rows arrived, 3 remain, 2 dropped.
+        // Batched ring: below the transient ceiling (3 + min(4096, 3) = 6)
+        // nothing has been trimmed yet — the old per-append shift would
+        // already answer [3, 4, 5] with dropped=2 here.
+        $this->assertSame([1, 2, 3, 4, 5], array_column($rec->log, 'detail'));
+        $this->assertSame(5, count($rec->log));
+        $this->assertSame(0, $rec->dropped);
+
+        foreach ([6, 7] as $count) {
+            $rec->cuu($count);
+        }
+
+        // The 7th append crosses the ceiling; ONE splice takes the whole
+        // surplus (7 - 3 = 4 rows) so the ring rests at its target again.
+        $this->assertSame([5, 6, 7], array_column($rec->log, 'detail'));
         $this->assertSame(3, count($rec->log));
-        $this->assertSame(2, $rec->dropped);
+        $this->assertSame(4, $rec->dropped);
 
         $rec->resetLog();
         $this->assertSame([], $rec->log);
         $this->assertSame(0, $rec->dropped);
+    }
+
+    public function testEvictionIsBatchedAtTheTransientCeiling(): void
+    {
+        $cap = 3;
+        $grace = min(RecordingCsiHandler::EVICT_GRACE_ROWS, $cap);
+        $rec = new RecordingCsiHandler(maxRows: $cap);
+
+        // Fill exactly to the ceiling cap + grace: still zero drops, the
+        // transient residency is documented shape, not drift.
+        for ($i = 1; $i <= $cap + $grace; $i++) {
+            $rec->cuu($i);
+        }
+        $this->assertSame($cap + $grace, count($rec->log));
+        $this->assertSame(0, $rec->dropped);
+
+        // One row past the ceiling evicts the whole surplus in a single
+        // splice: >= grace rows at once, never the one-per-append shift.
+        $rec->cuu($cap + $grace + 1);
+        $this->assertSame($cap, count($rec->log));
+        $this->assertGreaterThanOrEqual($grace, $rec->dropped);
+        // Every evicted row is counted exactly: appended = remaining + dropped.
+        $this->assertSame(7, count($rec->log) + $rec->dropped);
+    }
+
+    public function testDefaultIsTheBoundedRingAndNullOptsOut(): void
+    {
+        // STEP-19 posture flip: the shipped default is the bounded ring
+        // (same rationale as DebugHandler's MAX_LOG_ROWS recommendation), and
+        // unbounded is an explicit maxRows: null opt-in.
+        $maxRows = (new ReflectionMethod(RecordingCsiHandler::class, '__construct'))->getParameters()[2];
+        $this->assertSame(RecordingCsiHandler::MAX_ROWS, $maxRows->getDefaultValue());
+
+        $bounded = new RecordingCsiHandler();
+        $bounded->cuu(1);
+        $this->assertCount(1, $bounded->log);
+        $this->assertSame(0, $bounded->dropped);
+
+        $unbounded = new RecordingCsiHandler(maxRows: null);
+        for ($i = 1; $i <= 7; $i++) {
+            $unbounded->cuu($i);
+        }
+        $this->assertCount(7, $unbounded->log);
+        $this->assertSame(0, $unbounded->dropped);
     }
 
     public function testRosterCoversEveryInterfaceMethod(): void

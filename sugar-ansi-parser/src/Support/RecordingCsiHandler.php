@@ -25,26 +25,52 @@ use SugarCraft\AnsiParser\Parser\CsiHandler;
  * that never learned a new interface method simply returned its default
  * while tests stayed green.
  *
- * The log is bounded when `$maxRows` is given: the OLDEST rows are dropped
- * (the most recent N events are what an overrun diagnostic wants) and every
- * drop increments the public `$dropped` counter — cap drops are signalable,
- * the same law `stringOverflowed()` serves on the parser.
+ * Bounded by default: the log keeps the MOST RECENT rows as a ring, dropping
+ * the oldest in batches (the recent tail is what an overrun diagnostic wants)
+ * and counting every evicted row in the public `$dropped` counter — cap drops
+ * are signalable, the same law `stringOverflowed()` serves on the parser.
+ * Eviction is batched on purpose, mirroring
+ * {@see \SugarCraft\AnsiParser\Parser\DebugHandler::push()}: between drops the
+ * log may transiently hold up to `maxRows + min(EVICT_GRACE_ROWS, maxRows)`
+ * rows, because trimming exactly one row per append would reindex the whole
+ * list on every append — quadratic under a hostile feed (finding
+ * sugar-ansi-parser-017). The residency ceiling is that sum, not `maxRows`
+ * alone. Pass `maxRows: null` to opt back into the explicit unbounded shape
+ * for a finite fixture.
  *
  * Lib-original — charmbracelet ships no recording handler; upstream tests
  * hand-roll per-case function fields.
  */
 final class RecordingCsiHandler implements CsiHandler
 {
+    /** Retention ceiling vterm's ring docs; the recommended `maxRows:` value. */
+    public const MAX_ROWS = 100_000;
+
+    /**
+     * Headroom evicted in one splice (vterm's batch size, the same shape as
+     * {@see \SugarCraft\AnsiParser\Parser\DebugHandler::EVICT_GRACE_ROWS}).
+     * A configured smaller cap scales the grace down to the cap itself, so
+     * the ring transient never exceeds 2x its retention target.
+     */
+    public const EVICT_GRACE_ROWS = 4096;
+
     /** @var list<array{type: string, detail: mixed}> */
     public array $log = [];
 
-    /** Rows discarded by the `$maxRows` cap since the last {@see resetLog()}. */
+    /** Rows discarded by the `$maxRows` cap since the last {@see resetLog()}; 0 while unbounded. */
     public int $dropped = 0;
 
+    /**
+     * @param int|null $maxRows null opts back into the explicit unbounded
+     *                          shape (finite fixtures only); any positive
+     *                          value installs the batched ring, and the
+     *                          default is {@see self::MAX_ROWS} — bounded
+     *                          posture (sugar-ansi-parser-STEP-19)
+     */
     public function __construct(
         private readonly int $rows = 25,
         private readonly int $cols = 80,
-        private readonly ?int $maxRows = null,
+        private readonly ?int $maxRows = self::MAX_ROWS,
     ) {
     }
 
@@ -218,12 +244,24 @@ final class RecordingCsiHandler implements CsiHandler
         return $this->cols;
     }
 
+    /**
+     * Append one row, evicting the oldest batch when the ring runs past its
+     * transient ceiling (DebugHandler's batched shape; finding 017).
+     *
+     * @param mixed $detail
+     */
     private function record(string $type, mixed $detail = null): void
     {
-        if ($this->maxRows !== null && count($this->log) >= $this->maxRows) {
-            array_shift($this->log);
-            $this->dropped++;
-        }
         $this->log[] = ['type' => $type, 'detail' => $detail];
+        $cap = $this->maxRows;
+        if ($cap === null) {
+            return;
+        }
+        $ceiling = $cap + min(self::EVICT_GRACE_ROWS, $cap);
+        if (\count($this->log) > $ceiling) {
+            $surplus = \count($this->log) - $cap;
+            array_splice($this->log, 0, $surplus);
+            $this->dropped += $surplus;
+        }
     }
 }

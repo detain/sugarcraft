@@ -625,7 +625,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly int $rows = 25, private readonly int $cols = 80, private readonly ?int $maxRows = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly int $rows = 25, private readonly int $cols = 80, private readonly ?int $maxRows = self::MAX_ROWS)</code></td><td></td></tr>
 <tr><td><code>filter(string $type): array</code></td><td>Snapshot-style rows: <code>filter(&#039;cuu&#039;)</code> returns the matching subset, the same helper vocabulary as \SugarCraft\AnsiParser\Parser\DebugHandler::filter().</td></tr>
 <tr><td><code>resetLog(): void</code></td><td>Empties the log and the drop counter (not the grid geometry).</td></tr>
 <tr><td><code>printable(string $rune): void</code></td><td></td></tr>
