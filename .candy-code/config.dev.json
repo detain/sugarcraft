@@ -3,7 +3,7 @@
     "dev-sglang": {
       "type": "sglang",
       "baseUrl": "https://skynet2.interserver.net/v1",
-      "model": "Qwen/Qwen3.8-Flash-Next",
+      "model": "nvidia/Qwen3.8-Flash-Next-NVFP4",
       "apiKey": null,
       "reasoningEffort": "xhigh",
       "templateKwargs": {"preserve_thinking": false}
