@@ -454,7 +454,9 @@ final class App implements Model
      * after SIGTERM) that starved every 20 fps paint behind it when the
      * spawn stalled on the runner. Discovery now belongs to start(),
      * where a bounded child ({@see queryBootTime()}) can cost the frame
-     * path nothing; the closure only ever reads the memo.
+     * path nothing. The closure still resolves the Linux /proc answer
+     * once and memoises it (STEP-19); primeBootTime owns discovery
+     * everywhere /proc cannot answer.
      */
     public static function primeBootTime(): void
     {
@@ -487,10 +489,14 @@ final class App implements Model
      * none (kern.boottime is BSD-only, GetTickCount64 would need FFI) and
      * keeps the documented 0 rather than a fabricated number.
      *
-     * 5A: the closure NEVER discovers — it only reads the memo {@see
-     * primeBootTime()} filled at start(). A host that never primed (or a
-     * probe that never answered) floors to 0, the same documented
-     * no-answer answer; a clock tick must not be able to block the loop.
+     * 5A/STEP-19: the closure never runs the bounded child, and never
+     * re-reads a file it has already resolved. The first successful
+     * /proc/uptime read memoises the boot instant in the same static
+     * {@see primeBootTime()} owns; every later tick answers from the
+     * cache (wall minus boot) without touching the file again. A host
+     * that never primed (or a probe that never answered) floors to 0,
+     * the same documented no-answer answer; a clock tick must not be
+     * able to block the loop.
      */
     public static function systemClock(): \Closure
     {
@@ -501,9 +507,20 @@ final class App implements Model
                 return new ClockTickMsg($wall, max(0.0, $wall - $override));
             }
             if (self::$bootProbeOverride === null) {
-                $raw = @file_get_contents('/proc/uptime');
-                if ($raw !== false) {
-                    return new ClockTickMsg($wall, (float) strtok($raw, ' '));
+                $boot = self::$resolvedBootTime;
+                if ($boot === null || $boot < 0.0) {
+                    $raw = @file_get_contents('/proc/uptime');
+                    if ($raw !== false) {
+                        // STEP-19 (candy-top-021): resolve once, answer
+                        // from the memo forever after. The old per-tick
+                        // read re-asked the kernel for a number whose
+                        // advance the wall clock already tracks.
+                        $boot = $wall - (float) strtok($raw, ' ');
+                        self::$resolvedBootTime = $boot;
+                    }
+                }
+                if ($boot !== null && $boot >= 0.0) {
+                    return new ClockTickMsg($wall, max(0.0, $wall - $boot));
                 }
             }
             $boot = self::$resolvedBootTime;

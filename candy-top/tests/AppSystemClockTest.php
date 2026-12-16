@@ -12,7 +12,8 @@ use SugarCraft\Top\Msg\ClockTickMsg;
  * Finding 149 (S-X18): the clock answered 0 for uptime on every host
  * without /proc/uptime, so %u/%U showed a permanent zero off Linux. The
  * boot-time seam drives the fallback arm the Linux host can never reach
- * on its own; the /proc fast path stays untouched and is pinned directly.
+ * on its own; the /proc fast path stays pinned directly, and STEP-19
+ * (candy-top-021) adds the first-read-memoises rule beneath it.
  */
 final class AppSystemClockTest extends TestCase
 {
@@ -128,6 +129,43 @@ final class AppSystemClockTest extends TestCase
         $expected = (float) strtok((string) file_get_contents('/proc/uptime'), ' ');
         $tick = (App::systemClock())();
         self::assertEqualsWithDelta($expected, $tick->uptime, 2.0, 'priming must not move the Linux answer');
+    }
+
+    public function testTheFirstProcReadMemoisesTheBootInstantAndLaterTicksSkipTheFile(): void
+    {
+        if (!is_file('/proc/uptime')) {
+            self::markTestSkipped('the /proc fast path is Linux-specific');
+        }
+        $memo = new \ReflectionProperty(App::class, 'resolvedBootTime');
+        $memo->setValue(null, null);
+        $expected = (float) strtok((string) file_get_contents('/proc/uptime'), ' ');
+        $tick = (App::systemClock())();
+        self::assertEqualsWithDelta($expected, $tick->uptime, 2.0, 'the first tick resolves the real /proc answer');
+        $boot = $memo->getValue();
+        self::assertIsFloat($boot, 'the first successful read stores the boot instant');
+        self::assertGreaterThanOrEqual(0.0, $boot);
+        // Park the memo far in the past: the next tick must answer from
+        // the cache. A per-tick re-read would answer the real uptime and
+        // fail this leg — the pin discriminates on any host age.
+        $real = (float) strtok((string) file_get_contents('/proc/uptime'), ' ');
+        $memo->setValue(null, microtime(true) - ($real + 100000.0));
+        $second = (App::systemClock())();
+        self::assertEqualsWithDelta($real + 100000.0, $second->uptime, 2.0, 'a resolved memo is never re-asked');
+    }
+
+    public function testTheNoAnswerSentinelLetsALaterTickRetryTheFile(): void
+    {
+        if (!is_file('/proc/uptime')) {
+            self::markTestSkipped('the /proc fast path is Linux-specific');
+        }
+        $memo = new \ReflectionProperty(App::class, 'resolvedBootTime');
+        $memo->setValue(null, -1.0);
+        $expected = (float) strtok((string) file_get_contents('/proc/uptime'), ' ');
+        $tick = (App::systemClock())();
+        self::assertEqualsWithDelta($expected, $tick->uptime, 2.0, 'the sentinel is a retry, not a life sentence');
+        $boot = $memo->getValue();
+        self::assertIsFloat($boot, 'the retry replaces the sentinel in the memo');
+        self::assertGreaterThanOrEqual(0.0, $boot);
     }
 
     protected function setUp(): void
