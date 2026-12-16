@@ -36,6 +36,7 @@
         "ext-openssl": "Required for STARTTLS and implicit-TLS SMTP connections"
     },
     "require-dev": {
+        "sugarcraft/sugar-testing": "dev-master",
         "phpunit/phpunit": "^10.5",
         "phpstan/phpstan": "^2.2",
         "phpstan/phpstan-phpunit": "^2.0"
