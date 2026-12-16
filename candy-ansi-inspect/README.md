@@ -117,8 +117,18 @@ scripters:
 | `--help` or `-h` (an explicit request)               | usage    | stdout | **0**                   |
 | `--version` (archive stamp, or `dev-master` in source) | version line | stdout | **0**               |
 | Exec mode (`-- cmd [args…]`)                         | report   | stdout | the child's exit status |
+| `--` with no command after it                        | usage    | stderr | **1**                   |
+| Exec mode, no pseudo-terminal could be opened        | refusal  | stderr | **1**                   |
 | No source named: no operand *and* stdin is a terminal | usage   | stderr | **1**                   |
 | Operand is not a readable regular file               | refusal  | stderr | **1**                   |
+
+The two exec-mode refusals share **1** with a child that itself exits **1**,
+so the status alone cannot tell them apart — the stderr line is the
+discriminator: usage text names the bare `--`, and a refusal beginning
+`candy-ansi-inspect: cannot start a pseudo-terminal:` names the PTY leg (the
+command never ran, so there is no child status to carry). Minting a distinct
+status for the PTY refusal is an open owner call; the shipped shape is the
+collision above.
 
 "`-h`/`--help` prints on stdout" is checked before any path is considered, so
 the flag can never be swallowed by the file gate. Only a terminal stdin counts
