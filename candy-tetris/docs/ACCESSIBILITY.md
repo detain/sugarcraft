@@ -55,6 +55,10 @@ in the README). Chord tokens (`ctrl+…`) actuate only under the modifier.
 | `begin`      | `space`, `enter`   |
 | `help`       | `h`                |
 
+`space` appears twice above because each screen dispatches in one context:
+during play it hard-drops, on the intro card it begins — one press never does
+both, and the tests pin that separation.
+
 The in-game teaching surfaces all derive from this one map: the live `h`
 key card (which freezes the world while it reads), the versus strip, the
 intro card's key line, the one-row budgeted pointer, and `--help`. A remap
