@@ -163,6 +163,11 @@ final class Gateway
         if ($this->stopping || $this->gaveUp) {
             return;
         }
+        // The ACK latch is per-socket state: a connection that died with a
+        // beat in flight must not leave it set, or the next session's first
+        // heartbeat tick reads the stale latch as a zombie and the gateway
+        // closes-and-redials forever (candy-discord-001).
+        $this->awaitingAck = false;
         $epoch = ++$this->epoch;
         $connector = new WebSocketConnector($this->loop);
         $connector($url)->then(

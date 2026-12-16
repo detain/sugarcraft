@@ -90,6 +90,46 @@ final class GatewayLadderTest extends TestCase
         self::assertGreaterThanOrEqual(2, $this->fake->beatCount);
     }
 
+    public function testAHeartbeatInFlightAcrossADropDoesNotPoisonTheAckLatch(): void
+    {
+        // candy-discord-001: an unACKed beat set $awaitingAck and only an ACK
+        // cleared it, so a connection that died with a beat in flight left the
+        // latch poisoned — every later tick read the stale flag as a zombie and
+        // the gateway close-and-redialed forever. The latch is per-socket now:
+        // connect() clears it.
+        $lines = [];
+        $this->fake->hbMs = 120;
+        $this->fake->ackHeartbeats = false;
+        $this->connect(true, new Log(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        }));
+        // One beat goes out with no ACK: the latch is set on this socket.
+        $this->settled(1500, fn(): bool => $this->fake->beatCount >= 1);
+        self::assertGreaterThanOrEqual(1, $this->fake->beatCount);
+
+        // Kill the connection with that beat in flight, then let the ladder
+        // reconnect; ACKs come back on so the fresh session's beat is answered.
+        $this->fake->dropConnection();
+        $this->fake->ackHeartbeats = true;
+        $this->settled(2500, fn(): bool => $this->fake->connectionCount >= 2);
+        self::assertGreaterThanOrEqual(2, $this->fake->connectionCount);
+        $beatsBeforeReconnect = $this->fake->beatCount;
+
+        // The post-reconnect ticks must EMIT fresh heartbeats (a poisoned
+        // latch would zombie-reset instead of beating) and the ACK must clear
+        // the latch again, so the session keeps beating without a reset.
+        $this->settled(1500, fn(): bool => $this->fake->beatCount >= $beatsBeforeReconnect + 2);
+        self::assertGreaterThanOrEqual(
+            $beatsBeforeReconnect + 2,
+            $this->fake->beatCount,
+            'the reconnect must resume beating, not latch on the beat that was in flight at the drop',
+        );
+        foreach ($lines as $line) {
+            self::assertStringNotContainsString('discord_zombie_reset', $line, 'a beat in flight across a drop is not a zombie');
+        }
+        self::assertTrue($this->gateway->connected());
+    }
+
     public function testTheLegacyMsHelloSpellingStillSetsTheInterval(): void
     {
         // Fallback arm: an edge that mimics the old draft spelling must not
