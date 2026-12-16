@@ -284,7 +284,9 @@ final class DepthScore
         $lines = [];
         $lines[] = '# Upstream library and app depth scores';
         $lines[] = '';
-        $lines[] = "Run date: $runDate. Tree: `$tree`. Slugs: $total ($libs libraries, $apps apps); `candy-code` is excluded because its docs are graded in `candy-code/docs/` and the public `docs/lib/candy-code.html` page. A slug with no `docs/_data/<slug>.body.html` (such as `candy-discord`) is not graded.";
+        // The header names docs-STEP-02's derived universe (the MATCHUPS catalog less candy-code);
+        // the scorer line and the committed docs/DEPTH-SCORES.md must carry identical bytes.
+        $lines[] = "Run date: $runDate. Tree: `$tree`. Slugs: $total ($libs libraries, $apps apps — the 70-package catalog of `docs/MATCHUPS.md` less `candy-code`); `candy-code` is excluded because its docs are graded in `candy-code/docs/` and the public `docs/lib/candy-code.html` page. A slug with no `docs/_data/<slug>.body.html` (such as `candy-discord`) is not graded.";
         $lines[] = '';
         $lines[] = 'Score is the 0 to 100 depth heuristic: 40 for the 12 standard sections present, 20 for top-10 class-name coverage, 15 for code blocks, 10 for h2 and h3 count, 10 for body size (capped at 12000 bytes), and 5 for examples and VHS references. Grades: A at 85 or more, B at 70, C at 55, D at 40, F below 40.';
         $lines[] = '';
