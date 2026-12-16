@@ -94,6 +94,14 @@ final class RateLimit implements Middleware
     private $stderr;
 
     /**
+     * Latch for the `_unknown`-bucket announce (audit 065): one nudge
+     * per process, not per connect, so a long-running gated server logs
+     * the shared-bucket reality once instead of on every address-less
+     * session. Mirrors the bridge's own announce-once discipline.
+     */
+    private bool $unknownBucketNoticeSent = false;
+
+    /**
      * @param string        $statePath      File the bucket map lives in
      * @param int           $burst          Max simultaneous per-IP tokens
      * @param float         $ratePerSec     Per-IP refill rate
@@ -181,6 +189,10 @@ final class RateLimit implements Middleware
      * mean what its name says. The same naming rule applies to a blank
      * username when `$userBurst` is set.
      *
+     * The first address-less take in a process also writes a one-shot,
+     * path-free announce to `$stderr` (audit 065), so a deployment that
+     * never meant to run unaddressed finds out once, not per connect.
+     *
      * @return list<array{0:string,1:int,2:float}>
      */
     private function bucketsFor(Session $session): array
@@ -196,6 +208,16 @@ final class RateLimit implements Middleware
 
     private function take(Session $session): bool
     {
+        if ($session->clientHost === '' && !$this->unknownBucketNoticeSent) {
+            $this->unknownBucketNoticeSent = true;
+            // Path-free by law (audit 065): under ForceCommand this stream
+            // is the SSH extended-data channel, so the notice carries the
+            // shared-bucket fact and the operator remedy and nothing else —
+            // no state path, no client data. Plain English rather than
+            // Lang::t: this step's file lock excludes lang/*, and the
+            // sibling lang-fanout step owns catalogue keys.
+            fwrite($this->stderr, "Rate limit: sessions with no client address share one 'ip:_unknown' bucket; enable the per-username bucket or throttle at the fronting layer.\n");
+        }
         $specs = $this->bucketsFor($session);
         return $this->underLock(function (array &$data) use ($specs): bool {
             $now      = \microtime(true);

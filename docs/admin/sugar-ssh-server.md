@@ -395,6 +395,14 @@ bridge's rule (gate refused => charge) does not describe.
 - **Ordering law:** register `RateLimit` **before** any
   authentication middleware, or unauthenticated traffic reaches the
   credential checks unthrottled.
+- **Address-less sessions share one bucket:** a session with no
+  `clientHost` is not exempt — it contends in a single `ip:_unknown`
+  bucket with every other such session, and behind a bastion, load
+  balancer or `ProxyJump` the same collision shows up with a real
+  address in the key. The first address-less take writes a one-shot,
+  path-free announce to `$stderr`; a deployment that sees it should
+  enable the opt-in per-username bucket (`$userBurst`) or throttle at
+  the fronting layer.
 - **Failure posture — fail-open by default:** if the lock cannot be
   taken or the state file cannot be read or decoded, the middleware
   **allows** the request and announces the degradation. This keeps an

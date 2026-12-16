@@ -669,4 +669,54 @@ final class RateLimitTest extends TestCase
         );
         fclose($err);
     }
+
+    /**
+     * Audit 065: the first take of a session with no client address
+     * announces the shared-bucket reality once per limiter instance.
+     * Address-less connects after it, and every addressed connect,
+     * stay silent — a gated server that sees a lot of unaddressed
+     * traffic logs one nudge, not one per connect.
+     */
+    public function testAddresslessSessionsAnnounceTheSharedBucketOnce(): void
+    {
+        $err = fopen('php://memory', 'w+');
+        $this->assertNotFalse($err);
+        $limiter = new RateLimit($this->statePath, 5, 0.5, $err);
+
+        $limiter->handle(Context::background(), $this->session(''), function (): void {});
+        $limiter->handle(Context::background(), $this->session(''), function (): void {});
+        $limiter->handle(Context::background(), $this->session('203.0.113.7'), function (): void {});
+
+        rewind($err);
+        $log = (string) stream_get_contents($err);
+        fclose($err);
+
+        $this->assertSame(
+            1,
+            substr_count($log, "share one 'ip:_unknown' bucket"),
+            'exactly one announce across three takes, two of them address-less',
+        );
+        $this->assertStringNotContainsString(
+            $this->statePath,
+            $log,
+            'the notice is path-free: under ForceCommand this stream reaches the connecting client',
+        );
+    }
+
+    /**
+     * Mutation pin for the latch: a limiter that never sees an
+     * address-less session must not announce at all.
+     */
+    public function testAddressedSessionsNeverAnnounceTheSharedBucket(): void
+    {
+        $err = fopen('php://memory', 'w+');
+        $this->assertNotFalse($err);
+        $limiter = new RateLimit($this->statePath, 5, 0.5, $err);
+
+        $limiter->handle(Context::background(), $this->session('198.51.100.4'), function (): void {});
+
+        rewind($err);
+        $this->assertSame('', (string) stream_get_contents($err));
+        fclose($err);
+    }
 }
