@@ -41,6 +41,28 @@ final class TableTest extends TestCase
         $this->assertSame(4, $t->totalRows());
     }
 
+    public function testAddRowAcceptsPlainArray(): void
+    {
+        // sugar-table-010: the array grammar withRows()/addRows() coerce must
+        // work on the single-append door too — pin reddens if addRow() reverts
+        // to a Row-only signature.
+        $t     = $this->makeTable();
+        $grown = $t->addRow(['id' => '4', 'name' => 'Dave', 'city' => 'HOU']);
+        $this->assertSame(4, $grown->totalRows());
+        $this->assertSame(3, $t->totalRows());
+        $rows = $grown->rows();
+        $this->assertInstanceOf(Row::class, $rows[3]);
+        $this->assertSame('Dave', $rows[3]->data->get('name'));
+    }
+
+    public function testAddRowRejectsScalar(): void
+    {
+        // Coercion edge: only Row or array are accepted at the boundary; a
+        // scalar is rejected loudly, matching normalizeRows() discipline.
+        $this->expectException(\TypeError::class);
+        $this->makeTable()->addRow('not-a-row');
+    }
+
     public function testSortByAscending(): void
     {
         $t = $this->makeTable()->sortBy('name', ascending: true);

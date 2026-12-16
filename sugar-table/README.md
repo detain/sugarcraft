@@ -16,9 +16,9 @@ sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: p
 
 - **Column definitions**: key (the caller owns uniqueness — nothing in the table enforces it), title, width (fixed or flexible), optional style
 - **Row data**: each `Row` carries a key-value map (`RowData`). `withRows()` /
-  `addRows()` take `Row` objects or plain key-map arrays, coerced to rows at
-  the entry point; anything else throws `InvalidArgumentException` naming the
-  index. A value renders as text when it is scalar or `__toString`-able
+  `addRows()` / `addRow()` take `Row` objects or plain key-map arrays, coerced
+  to rows at the entry point; a list element of any other type throws
+  `InvalidArgumentException` naming the index. A value renders as text when it is scalar or `__toString`-able
   (booleans print as `1` or nothing); arrays, resources and other non-scalars
   render as an empty string. A key the row omits shows the missing-data
   placeholder (see Missing Data Indicator)
@@ -1361,7 +1361,7 @@ in this README is still documented — this table is the completeness floor.
 | `withExpandedRows(array $indices): self` | Set which rows are expanded on the current page. |
 | `toggleExpanded(int $rowIndex): self` | Toggle the expanded state of a row on the current page. |
 | `isExpanded(int $rowIndex): bool` | Check if a row on the current page is currently expanded. |
-| `addRow(Row $row): self` | Append ONE row (audit ST-65, finding 081): each call is an immutable |
+| `addRow(Row\|array $row): self` | Append ONE row (audit ST-65, finding 081): each call is an immutable |
 | `addRows(array $rows): self` | Append rows in ONE bulk copy (the counterpart to the single-add |
 | `selectNext(): self` | — |
 | `selectPrevious(): self` | — |

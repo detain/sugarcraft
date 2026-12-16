@@ -181,7 +181,7 @@
 <tr><td><code>withExpandedRows(array $indices): self</code></td><td>Set which rows are expanded on the current page.</td></tr>
 <tr><td><code>toggleExpanded(int $rowIndex): self</code></td><td>Toggle the expanded state of a row on the current page.</td></tr>
 <tr><td><code>isExpanded(int $rowIndex): bool</code></td><td>Check if a row on the current page is currently expanded.</td></tr>
-<tr><td><code>addRow(Row $row): self</code></td><td>Append ONE row: each call is an immutable copy of the row set, so building N rows by looping this method is O(N²) copies — load bulk with withRows() or addRows().</td></tr>
+<tr><td><code>addRow(Row|array $row): self</code></td><td>Append ONE row: each call is an immutable copy of the row set, so building N rows by looping this method is O(N²) copies — load bulk with withRows() or addRows().</td></tr>
 <tr><td><code>addRows(array $rows): self</code></td><td>Append rows in ONE bulk copy (the counterpart to the single-add quadratic above; see withRows() for the replace-all form).</td></tr>
 <tr><td><code>selectNext(): self</code></td><td></td></tr>
 <tr><td><code>selectPrevious(): self</code></td><td></td></tr>

@@ -1276,9 +1276,19 @@ final class Table implements Model
      * Append ONE row: each call is an immutable
      * copy of the row set, so building N rows by looping this method is
      * O(N²) copies — load bulk with withRows() or addRows().
+     *
+     * A plain data array is coerced through the same entry-point grammar as
+     * withRows()/addRows() (sugar-table-010: two of three row-entry doors
+     * were tolerant, and `addRow(['id' => '1'])` threw where its bulk
+     * siblings accepted the identical shape).
+     *
+     * @param Row|array<array-key, mixed> $row
      */
-    public function addRow(Row $row): self
+    public function addRow(Row|array $row): self
     {
+        if (\is_array($row)) {
+            $row = Row::new(RowData::from($row));
+        }
         $clone = clone $this;
         $clone->rows[] = $row;
         $clone->invalidateRenderCaches();
