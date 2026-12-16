@@ -205,12 +205,14 @@ final class CsiHandlerImpl implements CsiHandler
                     return;
                 }
                 // Per-cell combining ceiling (audit sugar-vterm-025): the
-                // renderer appends marks into the cell's display string, so
-                // the held-mark count is that string's codepoints minus the
-                // one base beneath them. Overflow is silently dropped, the
-                // shared Cell::MAX_COMBINING_PER_CELL bound the emulator's
+                // renderer appends marks into the cell's display string, and
+                // the held-mark count rides on the cell's combiningCount int
+                // (audit sugar-vterm-038) — one increment per attach instead
+                // of re-walking the host string on every arriving mark.
+                // Overflow is silently dropped, the shared
+                // Cell::MAX_COMBINING_PER_CELL bound the emulator's
                 // Cell::withCombining enforces on its own storage.
-                if (Cell::codepointCount($prev->char) - 1 >= Cell::MAX_COMBINING_PER_CELL) {
+                if ($prev->combiningCount >= Cell::MAX_COMBINING_PER_CELL) {
                     return;
                 }
                 $updated = new Cell(
@@ -226,6 +228,9 @@ final class CsiHandlerImpl implements CsiHandler
                     // (the mark itself is appended to `char` above; the
                     // emulator appends in place and likewise keeps the link).
                     hyperlink: $prev->hyperlink,
+                    // The renderer's marks live in `char`, so the count is
+                    // carried explicitly: the host's held marks plus this one.
+                    combiningCount: $prev->combiningCount + 1,
                 );
                 $this->grid->put($row, $host, $updated);
             }

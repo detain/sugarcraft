@@ -11,6 +11,8 @@ use SugarCraft\Vterm\Cursor\Cursor;
 use SugarCraft\Vterm\Handler\ScreenHandler;
 use SugarCraft\Vterm\Sgr\Sgr;
 use SugarCraft\Vterm\Buffer\Buffer;
+use SugarCraft\Vterm\Parser\CsiHandlerImpl;
+use SugarCraft\Vterm\Theme;
 
 /**
  * Tests for Unicode combining character composition — combining marks
@@ -210,5 +212,80 @@ final class CombiningTest extends TestCase
         $this->assertSame('A', $cell->grapheme);
         $this->assertSame("\xcc\x81", $cell->combining);
         $this->assertTrue($cell->foreground()?->equals(Color::indexed16(1)) ?? false);
+    }
+
+    // ─── incremental held-mark count (audit sugar-vterm-038/041) ─────────────
+
+    public function testCombiningCountIncrementsPerAttach(): void
+    {
+        // The ceiling reads the carried int, so it must track the stored
+        // marks exactly — one increment per attach, never a re-walk drift.
+        $c = (new Cell(grapheme: 'A'))->withCombining("\xcc\x80");
+        $this->assertSame(1, $c->combiningCount);
+        $c = $c->withCombining("\xcc\x81");
+        $this->assertSame(2, $c->combiningCount);
+        $this->assertSame(2, Cell::codepointCount($c->combining), 'carried count agrees with the stored string');
+    }
+
+    public function testCombiningCountCountsWholeBursts(): void
+    {
+        // A multi-mark burst in one attach is counted once (the burst walk),
+        // not once per re-walk of the growing held string.
+        $burst = "\xcc\x80\xcc\x81\xcc\x82";
+        $c = (new Cell(grapheme: 'A'))->withCombining($burst);
+        $this->assertSame(3, $c->combiningCount);
+    }
+
+    public function testCombiningCountSurvivesUnrelatedMutation(): void
+    {
+        // withFg() must not re-walk or reset the count — it rides along.
+        $c = (new Cell(grapheme: 'A'))->withCombining("\xcc\x80")->withFg(4);
+        $this->assertSame(1, $c->combiningCount);
+        $this->assertSame(4, $c->fg);
+    }
+
+    public function testDirectConstructionCountsSuppliedCombining(): void
+    {
+        // A cell built with a combining payload but no explicit count gets
+        // the one-time constructor walk, so its ceiling still binds.
+        $c = new Cell(grapheme: 'A', combining: str_repeat("\xcc\x80", Cell::MAX_COMBINING_PER_CELL));
+        $this->assertSame(Cell::MAX_COMBINING_PER_CELL, $c->combiningCount);
+        $this->assertSame($c, $c->withCombining("\xcc\x81"), 'at the ceiling the attach is a no-op');
+    }
+
+    public function testCeilingBindsOnCarriedCountNotStringLength(): void
+    {
+        // Feed marks one at a time: the count must cap at exactly
+        // MAX_COMBINING_PER_CELL and the retained string stay the same length.
+        $c = new Cell(grapheme: 'e');
+        for ($i = 0; $i < Cell::MAX_COMBINING_PER_CELL + 5; $i++) {
+            $c = $c->withCombining("\xcc\x80");
+        }
+        $this->assertSame(Cell::MAX_COMBINING_PER_CELL, $c->combiningCount);
+        $this->assertSame(Cell::MAX_COMBINING_PER_CELL, Cell::codepointCount($c->combining));
+    }
+
+    public function testRendererMarkAttachCarriesCountWithoutStringWalk(): void
+    {
+        // The renderer path stores marks in `char` and now reads/writes the
+        // carried int: 32 marks land, the 33rd is dropped at the ceiling, and
+        // the display string is byte-identical to the pre-STEP-38 walk.
+        $grave = "\xcc\x80";
+        $grid = new Buffer(20, 2);
+        // FQCN: this file's `Cursor` import is the emulator's Cursor\Cursor,
+        // while CsiHandlerImpl takes the renderer's SugarCraft\Vterm\Cursor.
+        $csi = new CsiHandlerImpl($grid, new \SugarCraft\Vterm\Cursor(), new Theme());
+        $csi->printable('e');
+        for ($i = 0; $i < Cell::MAX_COMBINING_PER_CELL + 1; $i++) {
+            $csi->printable($grave);
+        }
+
+        $host = $grid->cell(0, 0);
+        $this->assertSame(
+            'e' . str_repeat($grave, Cell::MAX_COMBINING_PER_CELL),
+            $host->char,
+            'renderer display string caps at the shared ceiling',
+        );
+        $this->assertSame(Cell::MAX_COMBINING_PER_CELL, $host->combiningCount, 'count tracks the marks in char');
     }
 }

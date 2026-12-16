@@ -60,6 +60,16 @@ final readonly class Cell
     public string $grapheme;
 
     /**
+     * Held zero-width mark count — the codepoints of {@see $combining} on the
+     * emulator path, the marks appended into {@see $char} on the renderer
+     * path. Both engines' per-cell ceiling checks read THIS int instead of
+     * re-walking the stored string on every arriving mark (audit
+     * sugar-vterm-038/041); the walk happens once, on the new burst, or when
+     * a directly constructed cell supplies no count.
+     */
+    public int $combiningCount;
+
+    /**
      * @param int                $fg          Resolved foreground palette slot (renderer pen).
      * @param int                $bg          Resolved background palette slot (renderer pen).
      * @param int                $attrs       Attribute bitfield — see the ATTR_* constants.
@@ -71,6 +81,7 @@ final readonly class Cell
      * @param Hyperlink|null     $hyperlink   Active OSC 8 hyperlink.
      * @param string             $combining    Trailing zero-width marks for the base grapheme — the set is whatever sugar-core `Width::string` scores 0 (combining diacritics, variation selectors, joiners), not a fixed U+0300–U+036F range; capped at {@see self::MAX_COMBINING_PER_CELL} marks via {@see withCombining()}.
      * @param string|null        $grapheme     Emulator-named constructor of {@see $char}.
+     * @param int|null           $combiningCount Held-mark count for {@see $combining}; null counts the string once (audit sugar-vterm-038 carries the int on the hot path so no per-mark re-walk is needed).
      */
     public function __construct(
         string $char = ' ',
@@ -85,10 +96,14 @@ final readonly class Cell
         public ?Hyperlink $hyperlink = null,
         public string $combining = '',
         ?string $grapheme = null,
+        ?int $combiningCount = null,
     ) {
         $resolved = $grapheme ?? $char;
         $this->char = $resolved;
         $this->grapheme = $resolved;
+        // Null means "not carried": count the stored marks once here so a
+        // directly constructed cell still knows its held-mark count.
+        $this->combiningCount = $combiningCount ?? self::codepointCount($combining);
     }
 
     /**
@@ -133,7 +148,7 @@ final readonly class Cell
     }
 
     /**
-     * @param array{char?:string, fg?:int, bg?:int, attrs?:int, sgr?:Sgr|null, fgTruecolor?:int|null, bgTruecolor?:int|null, rendition?:Rendition, continuation?:bool, hyperlink?:Hyperlink|null, combining?:string} $changes
+     * @param array{char?:string, fg?:int, bg?:int, attrs?:int, sgr?:Sgr|null, fgTruecolor?:int|null, bgTruecolor?:int|null, rendition?:Rendition, continuation?:bool, hyperlink?:Hyperlink|null, combining?:string, combiningCount?:int|null} $changes
      */
     private function mutate(array $changes): self
     {
@@ -149,6 +164,12 @@ final readonly class Cell
             continuation: $changes['continuation'] ?? $this->continuation,
             hyperlink: array_key_exists('hyperlink', $changes) ? $changes['hyperlink'] : $this->hyperlink,
             combining: $changes['combining'] ?? $this->combining,
+            // The held-mark count rides along untouched for unrelated
+            // mutations; a combining change either carries its own count or
+            // falls back to the constructor's one-time walk.
+            combiningCount: array_key_exists('combining', $changes)
+                ? ($changes['combiningCount'] ?? null)
+                : $this->combiningCount,
         );
     }
 
@@ -195,17 +216,22 @@ final readonly class Cell
      */
     public function withCombining(string $combining): self
     {
-        $budget = self::MAX_COMBINING_PER_CELL - self::codepointCount($this->combining);
+        $budget = self::MAX_COMBINING_PER_CELL - $this->combiningCount;
         if ($budget <= 0) {
             return $this;
         }
 
         $marks = self::codepoints($combining);
-        if (\count($marks) > $budget) {
+        $held = \count($marks);
+        if ($held > $budget) {
             $combining = implode('', \array_slice($marks, 0, $budget));
+            $held = $budget;
         }
 
-        return $this->mutate(['combining' => $this->combining . $combining]);
+        return $this->mutate([
+            'combining' => $this->combining . $combining,
+            'combiningCount' => $this->combiningCount + $held,
+        ]);
     }
 
     /**
