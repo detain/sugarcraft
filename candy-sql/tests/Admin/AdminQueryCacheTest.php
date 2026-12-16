@@ -303,7 +303,8 @@ final class AdminQueryCacheTest extends TestCase
     public function testEmptyRowsStillStoreThroughTheRowListDoor(): void
     {
         // The guard fires on non-empty non-lists only: an empty result is a
-        // legitimate drain success (and markError owns the failure story).
+        // legitimate drain success (the failure story lives in QueryLogger
+        // at the drain sites, not in the cache).
         $cache = new AdminQueryCache();
         $cache->store('SELECT none', []);
 

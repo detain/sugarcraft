@@ -16,8 +16,9 @@ use SugarCraft\Sql\Tests\Admin\FakeDatabase;
 
 /**
  * Pins for SQL-C12 (client-012/026/027): the never-reject law on the admin
- * drain arm, errored legs MARKED instead of cached empty, and the ExceptionMsg
- * fold that finally gives command-handler faults a visible tell.
+ * drain arm, errored legs left as a true miss instead of a cached empty grid
+ * (the named cause lives in QueryLogger), and the ExceptionMsg fold that
+ * finally gives command-handler faults a visible tell.
  */
 final class AsyncFoldHygieneTest extends TestCase
 {
@@ -77,11 +78,6 @@ final class AsyncFoldHygieneTest extends TestCase
             AdminQueryCache::instance()->lookup(self::PROCESSLIST),
             'the errored leg must NOT be readable as a cached empty result',
         );
-        $this->assertStringContainsString(
-            '1054',
-            AdminQueryCache::instance()->errorFor(self::PROCESSLIST) ?? '',
-            'the named driver cause survives the drain',
-        );
     }
 
     public function testASyncThrowingConnectionMarksTheLegAndStillResolves(): void
@@ -104,31 +100,9 @@ final class AsyncFoldHygieneTest extends TestCase
         $outcome = $this->drain(App::start(new FakeDatabase(), Flavor::MySQL));
 
         $this->assertInstanceOf(AdminDrainCompletedMsg::class, $outcome);
-        $this->assertSame('write EPIPE', AdminQueryCache::instance()->errorFor(self::PROCESSLIST));
-    }
-
-    public function testASuccessClearsTheErrorMark(): void
-    {
-        $this->seedConnection(new class implements AsyncConnection {
-            public function query(string $sql, ?\SugarCraft\Async\CancellationToken $cancellation = null): PromiseInterface
-            {
-                return \React\Promise\reject(new \RuntimeException('first attempt died'));
-            }
-
-            public function close(): void
-            {
-            }
-        });
-        AdminQueryCache::instance()->lookup(self::PROCESSLIST);
-        $this->drain(App::start(new FakeDatabase(), Flavor::MySQL));
-        $this->assertNotNull(AdminQueryCache::instance()->errorFor(self::PROCESSLIST));
-
-        // Same key factory is latched, so drive store() directly for the retry:
-        AdminQueryCache::instance()->store(self::PROCESSLIST, [['Id' => '1']]);
-
         $this->assertNull(
-            AdminQueryCache::instance()->errorFor(self::PROCESSLIST),
-            'a later success must clear the stale error mark',
+            AdminQueryCache::instance()->lookup(self::PROCESSLIST),
+            'the marked leg stays a true miss, never a cached empty success',
         );
     }
 

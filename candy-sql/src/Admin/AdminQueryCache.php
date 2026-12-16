@@ -99,18 +99,6 @@ final class AdminQueryCache
     private ?array $serverSnapshot = null;
     private ?float $serverSnapshotAt = null;
 
-    /**
-     * client-012: the last known failure per query. An errored drain leg used
-     * to `store($sql, [])` — the page then rendered that empty list as an
-     * authoritative "No data" grid (the processlist's permanent blank while
-     * the header said Connected/Running). Errored legs are now MARKED here and
-     * their value slots left untouched, so a page sees loading/last-known
-     * truth plus this named cause instead of a fabricated empty success.
-     *
-     * @var array<string, string>
-     */
-    private array $errors = [];
-
     private ?AsyncConnection $connection = null;
     private string $connectionKey = '';
 
@@ -198,13 +186,13 @@ final class AdminQueryCache
         $this->sweepResidency();
         $this->results[$sql] = $rows;
         $this->storedAt[$sql] = microtime(true);
-        unset($this->pending[$sql], $this->errors[$sql]);
+        unset($this->pending[$sql]);
     }
 
     /**
      * admindata-017: retire row-lists whose payload is more than
      * RETENTION_TTL_FACTOR windows old. The whole per-key footprint goes —
-     * value, stamp, pending flag, last error — so the key returns to a true
+     * value, stamp and pending flag — so the key returns to a true
      * miss and any page that comes back for it re-fetches over the live
      * session instead of inheriting an archaeology layer.
      */
@@ -213,7 +201,7 @@ final class AdminQueryCache
         $now = microtime(true);
         foreach ($this->storedAt as $sql => $at) {
             if ($at < $now - $this->windowFor($sql) * self::RETENTION_TTL_FACTOR) {
-                unset($this->results[$sql], $this->storedAt[$sql], $this->pending[$sql], $this->errors[$sql]);
+                unset($this->results[$sql], $this->storedAt[$sql], $this->pending[$sql]);
             }
         }
     }
@@ -224,24 +212,16 @@ final class AdminQueryCache
      * The drain's failure arm used to `store($sql, [])`; a page reading that
      * back through {@see self::lookup()} saw an authoritative empty list and
      * rendered a permanent "No data" grid while the header still said
-     * "Connected". Recording the failure separately leaves the value slot a
-     * true cache miss (null → the page keeps its loading/last-known shape), so
-     * the defect's tell is a named cause instead of a fabricated empty success.
+     * "Connected". Discarding the value slot leaves it a true cache miss
+     * (null → the page keeps its loading/last-known shape) instead of a
+     * fabricated empty success. The named cause lives beside each call in the
+     * drain's QueryLogger::log('error', …) line — the per-query error map
+     * nobody reads is gone (STEP-06, Arm A: its accessor had zero
+     * production readers, so the whole surface is removed).
      */
-    public function markError(string $sql, string $message): void
+    public function markError(string $sql): void
     {
-        $this->errors[$sql] = $message;
         unset($this->results[$sql], $this->storedAt[$sql], $this->pending[$sql]);
-    }
-
-    /**
-     * The last known failure for $sql, or null when none. Cleared by a
-     * subsequent success ({@see self::store()}) or a
-     * {@see self::invalidateConnection()}/{@see self::forget()}.
-     */
-    public function errorFor(string $sql): ?string
-    {
-        return $this->errors[$sql] ?? null;
     }
 
     /**
@@ -266,7 +246,6 @@ final class AdminQueryCache
     {
         $this->results = [];
         $this->storedAt = [];
-        $this->errors = [];
         $this->statusSnapshot = null;
         $this->statusSnapshotAt = null;
         $this->serverSnapshot = null;

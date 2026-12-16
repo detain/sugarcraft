@@ -236,13 +236,13 @@
 <tr><td><code>static reset(): void</code></td><td>Reset all state — intended for tests.</td></tr>
 <tr><td><code>lookup(string $sql): ?array</code></td><td>Return cached rows for a query, or null when no usable value exists yet.</td></tr>
 <tr><td><code>store(string $sql, array $rows): void</code></td><td>Cache the rows a drain leg fetched for $sql.</td></tr>
-<tr><td><code>markError(string $sql, string $message): void</code></td><td>Mark a query leg as errored WITHOUT caching an empty result (client-012).</td></tr>
-<tr><td><code>errorFor(string $sql): ?string</code></td><td>The last known failure for $sql, or null when none. Cleared by a subsequent success (self::store()) or a self::invalidateConnection()/self::forget().</td></tr>
+<tr><td><code>markError(string $sql): void</code></td><td>Mark a query leg as errored WITHOUT caching an empty result (client-012).</td></tr>
 <tr><td><code>takePending(): array</code></td><td>Remove and return the set of queries awaiting a fetch.</td></tr>
 <tr><td><code>hasPending(): bool</code></td><td></td></tr>
 <tr><td><code>forget(): void</code></td><td>Drop all cached results (e.g. on an explicit refresh).</td></tr>
 <tr><td><code>storedAt(string $key): ?float</code></td><td>When the payload under a row-list SQL key last arrived, or null if never stored. The flattened snapshots have their own stamps — self::statusSnapshotAt()/self::serverSnapshotAt().</td></tr>
 <tr><td><code>connection(string $key, \Closure $factory): AsyncConnection</code></td><td>Lazily build and reuse the async connection for the given target so we don&#039;t open a fresh TCP/auth connection on every tick. The key encodes the flavor + DSN; a change rebuilds the connection.</td></tr>
+<tr><td><code>transportKey(): string</code></td><td>The key the held transport memo was dialed under, or &#039;&#039; when no connection is held. The TLS door (App::asyncTransportRefusedByTls()) uses this to sweep a family whose transport cannot honour the current demand; the &#039;&#039; shape doubles as the sweep&#039;s latch — after self::invalidateConnection() there is nothing left to retire. Not an identity check: sslMode is not part of the key, so key equality never proves a TLS posture (that is the door&#039;s job).</td></tr>
 <tr><td><code>serverContext(DatabaseInterface $db, \Closure $factory): ServerContextInterface</code></td><td>Single-slot memo for the synchronous-side ServerContext, keyed by the identity of the database handle it wraps.</td></tr>
 <tr><td><code>invalidateConnection(): void</code></td><td>Drop the cached async connection so the next connection() call rebuilds it via its factory.</td></tr>
 <tr><td><code>statusVariables(): ?array</code></td><td>The flattened SHOW GLOBAL STATUS map from the last async fetch, or null when nothing usable is cached.</td></tr>

@@ -3279,7 +3279,7 @@ final class App implements Model
             try {
                 $leg = $connection->query($sql);
             } catch (\Throwable $e) {
-                $cache->markError($sql, $e->getMessage());
+                $cache->markError($sql);
                 QueryLogger::log('error', $sql, 0, $e->getMessage());
                 continue;
             }
@@ -3292,7 +3292,7 @@ final class App implements Model
                     // client-012 (:1328): MARK the leg errored instead of
                     // caching an empty list — a stored [] rendered as an
                     // authoritative "No data" grid on the flagship surfaces.
-                    $cache->markError($sql, $e->getMessage());
+                    $cache->markError($sql);
                     QueryLogger::log('error', $sql, 0, $e->getMessage());
                 },
             );
