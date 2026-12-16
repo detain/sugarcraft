@@ -646,4 +646,115 @@ final class RecorderTest extends TestCase
         $r->close();
         $this->assertCount(2, $r->hookErrors(), 'close must not erase the evidence');
     }
+
+    // ----- cv-S12 (finding 015): the idle door from the OTHER side --------
+    // The writeEvent gap door needs the next event to notice the pause, so
+    // a session quiet after its last line banks it against a door that
+    // never opens. flushIfIdle() is the pump-idle-tick drain the record
+    // CLI wires; these pins bound the crash window at the door threshold
+    // instead of "until the next keystroke or close()".
+
+    public function testFlushIfIdleDrainsBankedLinesWithoutANewEvent(): void
+    {
+        $fh = FlushMeter::openFresh();
+        $r = new Recorder($fh, $this->stubHeader());
+        $r->recordInputBytes('a');
+        $this->assertSame(1, FlushMeter::flushCount(), 'sub-door event stays banked');
+        \usleep(150_000); // past FLUSH_IDLE_GAP_SECONDS
+        $r->flushIfIdle();
+        $this->assertSame(2, FlushMeter::flushCount(), 'idle drain must fire with NO second event arriving');
+        $r->flushIfIdle();
+        $this->assertSame(2, FlushMeter::flushCount(), 'nothing banked after a drain: no extra syscall');
+        $r->close();
+        $this->assertSame(3, FlushMeter::flushCount(), 'close adds the final drain');
+        $this->assertCount(2, FlushMeter::lines());
+    }
+
+    public function testFlushIfIdleRespectsTheDoorBeforeItOpens(): void
+    {
+        $fh = FlushMeter::openFresh();
+        $r = new Recorder($fh, $this->stubHeader());
+        $r->recordInputBytes('a');
+        $r->flushIfIdle(); // no idle elapsed: below the 0.1 s door
+        $this->assertSame(1, FlushMeter::flushCount(), 'a busy stream must not pay a flush per tick');
+        $r->close();
+    }
+
+    public function testFlushIfIdleIsNoOpOnAFreshRecorder(): void
+    {
+        $fh = FlushMeter::openFresh();
+        $r = new Recorder($fh, $this->stubHeader());
+        \usleep(150_000);
+        $r->flushIfIdle(); // header drained at open; nothing banked
+        $this->assertSame(1, FlushMeter::flushCount(), 'no banked lines means no drain');
+        $r->close();
+    }
+
+    public function testKillBeforeCloseLosesNothingOnceTheIdleDrainRan(): void
+    {
+        if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill') || !\defined('SIGKILL')) {
+            $this->markTestSkipped('pcntl/posix required for the kill-before-close oracle');
+        }
+        $path = tempnam(sys_get_temp_dir(), 'candy-vcr-s12-');
+        $this->assertNotFalse($path);
+        $pid = \pcntl_fork();
+        $this->assertNotSame(-1, $pid, 'fork must succeed once pcntl is present');
+        if ($pid === 0) {
+            // The dying "session": a real cassette, three sub-door lines,
+            // the pause the pump would tick through, the wired drain — then
+            // SIGKILL, uncatchable, no close(), no shutdown handlers. Plain
+            // PHP file streams are write-through on this host (measured:
+            // stream_set_write_buffer returns -1 and fwrite reaches the
+            // kernel without the fflush the doors gate), so this pin proves
+            // the register's crash-window data-loss claim FALSE for the
+            // shipped path; under a genuinely buffered stream flushIfIdle()
+            // is the only drain before the kill, and the FlushMeter pins
+            // above are what reddens if its body is reverted.
+            $r = Recorder::open($path, $this->stubHeader());
+            $r->recordInputBytes('k1');
+            $r->recordOutput('frame-1');
+            $r->recordResize(100, 40);
+            \usleep(150_000);
+            $r->flushIfIdle();
+            \posix_kill(\posix_getpid(), SIGKILL);
+            exit(0); // unreachable under SIGKILL
+        }
+        $status = 0;
+        \pcntl_waitpid($pid, $status);
+        try {
+            $this->assertTrue(\pcntl_wifsignaled($status), 'the child must have died by signal, not by close()');
+            $raw = file_get_contents($path);
+            $this->assertIsString($raw);
+            $lines = array_values(array_filter(explode("\n", $raw), static fn (string $l): bool => trim($l) !== ''));
+            $this->assertCount(4, $lines, 'header + all three banked lines must be on disk after a kill past the idle door');
+            $decodedLines = [];
+            foreach ($lines as $line) {
+                $decoded = json_decode($line, true);
+                $this->assertIsArray($decoded, 'every drained line must be complete JSON — no torn tail');
+                $decodedLines[] = $decoded;
+            }
+            $kinds = array_map(static fn (array $d): string => $d['k'] ?? 'header', $decodedLines);
+            $this->assertSame(['header', 'input', 'output', 'resize'], $kinds);
+        } finally {
+            @unlink($path);
+        }
+    }
+
+    public function testRecordCommandWiresTheIdleDrainIntoThePumpTick(): void
+    {
+        $src = file_get_contents(__DIR__ . '/../src/Cli/RecordCommand.php');
+        $this->assertIsString($src);
+        $start = strpos($src, '->withOnIdle(');
+        $this->assertNotFalse($start, 'the POSIX record loop must arm an idle callback');
+        $end = strpos($src, '});', $start);
+        $this->assertNotFalse($end, 'the idle callback must close within the pump-options chain');
+        // Match the CALL, not a bare mention: the closure's own comment
+        // says flushIfIdle(), so an unanchored needle would stay green with
+        // the wired line deleted (caught by mutation on this very pin).
+        $this->assertMatchesRegularExpression(
+            '/\$recorder->flushIfIdle\(\)/',
+            substr($src, $start, $end - $start),
+            'the pump idle tick must drain banked lines (cv-015): the escalate-only closure left the post-last-event crash window open',
+        );
+    }
 }
