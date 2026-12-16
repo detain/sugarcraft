@@ -50,8 +50,8 @@ final class SequenceSegment extends Segment
      * captured bytes must not be able to forge segment lines or mutate the
      * viewing terminal — a raw CR/LF would rewrite the report's own line
      * framing, a raw 0x9B would re-arm a CSI parser on an 8-bit-capable
-     * terminal, and every BEL-normalised OSC raw would ring on render
-     * (finding 002). `raw()` stays untouched for library consumers who need
+     * terminal, and every BEL-normalised OSC raw would ring on render.
+     * `raw()` stays untouched for library consumers who need
      * the verbatim bytes; the tokenization is a display-layer contract, and
      * README's fidelity list discloses the raw-column spelling it imposes.
      */

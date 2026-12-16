@@ -78,7 +78,7 @@ final class AnsiHandler implements Handler
      * flight once the stream ends. A dispatch consumes the whole window;
      * an Execute echo consumes only the text it just flushed plus its own
      * byte, so a C0 that leaves the parser in its control-sequence state
-     * does not blindside the sequence already in flight (finding 009).
+     * does not blindside the sequence already in flight.
      */
     private string $inFlightBytes = '';
 
@@ -108,7 +108,7 @@ final class AnsiHandler implements Handler
 
     /**
      * True between a bare `ESC[M` dispatch and the arrival of its three raw
-     * payload bytes (X10 mouse event, finding 006 / AIP-07). The parser is
+     * payload bytes (X10 mouse event). The parser is
      * right that those bytes are ordinary characters — ECMA-48 has no CSI
      * continuation — but a mode-unaware inspector has to pick a reading, and
      * the mouse report is the one captures actually contain. Any dispatch,
@@ -119,12 +119,12 @@ final class AnsiHandler implements Handler
 
     private string $x10Payload = '';
 
-    /** Introducer bytes of the live X10 arm, verbatim from the feed window (AIP-15). */
+    /** Introducer bytes of the live X10 arm, verbatim from the feed window. */
     private string $x10ArmRaw = "\x1b[M";
 
     /**
      * Total input bytes fed since the last {@see reset()} — the stream clock
-     * every byte offset below is measured against (finding 019).
+     * every byte offset below is measured against.
      */
     private int $streamPos = 0;
 
@@ -149,10 +149,10 @@ final class AnsiHandler implements Handler
      */
     private int $windowEmitted = 0;
 
-    /** Stream position of an armed SS3's `ESC O` prelude (finding 019). */
+    /** Stream position of an armed SS3's `ESC O` prelude. */
     private ?int $ss3ArmOffset = null;
 
-    /** Stream position of an armed X10 report's introducer (finding 019). */
+    /** Stream position of an armed X10 report's introducer. */
     private ?int $x10ArmOffset = null;
 
     /**
@@ -333,7 +333,7 @@ final class AnsiHandler implements Handler
             // sits ahead of it belongs to a sequence this ESC cancelled, and
             // anything behind it is a byte the parser swallowed without
             // executing (0x7F stays Action::None in Escape). Report all three
-            // pieces in stream order so no byte vanishes (finding 010).
+            // pieces in stream order so no byte vanishes.
             $escPos = strrpos($tailBytes, "\x1b");
             if ($escPos !== false) {
                 $cancelled = $escPos > 0 ? substr($tailBytes, 0, $escPos) : '';
@@ -380,7 +380,7 @@ final class AnsiHandler implements Handler
     {
         $this->awaitingStringTerminator = false;
 
-        // X10 payload bytes (AIP-07): swallowed whole while the arm is open,
+        // X10 payload bytes: swallowed whole while the arm is open,
         // emitted as one mouse report when the third byte lands. A rune that
         // overflows (multi-byte) keeps its tail as fresh text — the mouse
         // report itself never absorbs more than its three bytes.
@@ -431,7 +431,7 @@ final class AnsiHandler implements Handler
         $this->abortX10Arm();
 
         // The flushed pending text and the echoed byte are the only bytes an
-        // Execute legitimately consumes from the window (finding 009). A C0
+        // Execute legitimately consumes from the window. A C0
         // byte that is not CAN/SUB leaves the parser in its control-sequence
         // state (Transitions: CsiParam stays on 0x00-0x17/0x19/0x1C-0x1F), so
         // whatever else the window holds is still the live sequence's prelude
@@ -572,7 +572,7 @@ final class AnsiHandler implements Handler
             $paramsStr = $prefixStr . $paramsStr;
         }
 
-        // Verbatim rebuild (finding 016): the window tail from its introducer
+        // Verbatim rebuild: the window tail from its introducer
         // IS the sequence the sender wrote — markers arriving after the first,
         // extra intermediates, dropped DEL bytes and the 8-bit spelling all
         // survive in the window even though sugar-ansi-parser's single slots
@@ -588,7 +588,7 @@ final class AnsiHandler implements Handler
         $describeInput = $verbatim ? substr($windowHit[0], $windowHit[1], -1) : $paramsStr . $intermediateStr;
         $this->abortX10Arm();
         if ($finalChar === 'M' && $prefixStr === '' && $intermediateStr === '' && $paramsStr === '') {
-            // X10 mouse introducer (finding 006 / AIP-07): do not emit "delete
+            // X10 mouse introducer: do not emit "delete
             // lines 1" — arm for the three raw payload bytes that trail the
             // dispatch and complete the report inside printChar().
             $this->recoverCancelledResidue($rawBytes);
@@ -606,7 +606,7 @@ final class AnsiHandler implements Handler
         $this->flushPendingSs3();
         $this->flushText();
         // One `describeCsi` input: params (marker-prefixed) plus any
-        // intermediate byte — the SGR guard (finding 007) must see the
+        // intermediate byte — the SGR guard must see the
         // intermediate to refuse `ESC[!5m`-style shapes.
         $label = Inspector::describeCsi($describeInput, $finalChar);
 
@@ -675,8 +675,8 @@ final class AnsiHandler implements Handler
 
         $intermediateStr = $intermediate !== 0 ? chr($intermediate) : '';
         // `ESC <intermediate> O` is not an SS3 (ECMA-48 §15.3): buffering it
-        // as one lost the `O` and asserted an SS3 shape never sent (finding
-        // 018). It falls through to a plain 2-byte-ESC segment reporting the
+        // as one lost the `O` and asserted an SS3 shape never sent.
+        // It falls through to a plain 2-byte-ESC segment reporting the
         // window's verbatim bytes with its real name.
         $windowHit = $this->windowTail(["\x1b"]);
         $verbatim = $windowHit !== null && str_ends_with($windowHit[0], chr($final));
@@ -701,7 +701,7 @@ final class AnsiHandler implements Handler
         // is a second candidate because sugar-ansi-parser dispatches the OSC on
         // the ESC of `ESC \` and delivers the backslash next. The 0x9D twins
         // anchor an OSC opened by the 8-bit introducer: a cross-type jump
-        // abandons the previous string payload (finding 017) and the residue
+        // abandons the previous string payload and the residue
         // seam must still recognise THIS sequence's own bytes.
         $this->recoverCancelledResidue(
             "\x1b]{$data}\x07",
@@ -737,7 +737,7 @@ final class AnsiHandler implements Handler
         $paramsStr = $this->joinParams($params);
 
         $fullPayload = $intermediateStr . $prefixStr . $paramsStr . $data;
-        // Verbatim for a BEL-terminated body (finding 016's DCS leg): the
+        // Verbatim for a BEL-terminated body (the DCS leg): the
         // window tail from the introducer carries the sender's real prelude
         // and terminator. An ST-terminated DCS dispatches on the ESC of
         // `ESC \` — the backslash has not been fed yet — so that spelling
@@ -790,7 +790,7 @@ final class AnsiHandler implements Handler
         };
         // 8-bit twins of the introducers: candidates for the residue seam so a
         // string opened by 0x98/0x9E/0x9F still anchors its own window tail
-        // (finding 017's cross-type jump — the abandoned payload must surface
+        // (the cross-type jump — the abandoned payload must surface
         // as a cancelled segment instead of vanishing with the window clear).
         $c1 = match ($kind) {
             'sos' => "\x98",
@@ -876,7 +876,7 @@ final class AnsiHandler implements Handler
      * Over-report, never under-report (the house philosophy of README
      * deviation 7): the prelude surfaces as a `truncated … — cancelled`
      * segment ordered ahead of the dispatch that revealed it. Since the
-     * window-tail rebuild (finding 016) a CSI/DCS dispatch's own bytes ARE
+     * window-tail rebuild a CSI/DCS dispatch's own bytes ARE
      * the window tail, so the anchor holds even when the parser slots
      * collapsed markers, intermediates or DEL bytes out of the callback
      * fields; the remaining no-anchor shapes are the string families'
@@ -959,8 +959,8 @@ final class AnsiHandler implements Handler
 
     /**
      * Close an open X10 arm whose payload never completed: the introducer and
-     * whatever payload bytes did arrive are reported as truncated (finding
-     * 006's conservation floor — the bytes must surface, even when the sender
+     * whatever payload bytes did arrive are reported as truncated (the
+     * conservation floor — the bytes must surface, even when the sender
      * broke the protocol).
      */
     private function abortX10Arm(): void

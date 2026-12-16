@@ -33,8 +33,8 @@ abstract class Segment
     /**
      * Absolute byte offset where this segment starts in the parsed input, or
      * null for a segment that was hand-constructed and therefore carries no
-     * stream position (finding 019 — the location sequin prints beside every
-     * decoded entry).
+     * stream position (the location sequin prints beside every decoded
+     * entry).
      */
     abstract public function byteOffset(): ?int;
 }

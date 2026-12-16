@@ -44,7 +44,7 @@ final class Inspector
     /** Render parsed segments as a sequin-style report (one per line).
      *
      * With `$showOffsets` each line is prefixed by the segment's byte offset
-     * in the input stream as `@<hex>` (finding 019) — the position column
+     * in the input stream as `@<hex>` — the position column
      * sequin prints, so a line from a multi-megabyte capture can be located
      * by offset even when its normalised `raw()` bytes no longer grep-match
      * the input.
@@ -87,12 +87,12 @@ final class Inspector
 
     /**
      * JSON projection of an already-parsed segment list — the shared body of
-     * reportAsJson() and the bin's `--json` streaming arm (finding 005: a
-     * pipe under --json collects segments and encodes the same array shape).
+     * reportAsJson() and the bin's `--json` streaming arm — a pipe under
+     * --json collects segments and encodes the same array shape.
      *
      * `byteOffset` is the absolute input-stream position where the segment
      * starts (null for hand-constructed segments) — an offset, not a raw
-     * length, so it stays truthful for the normalised shapes too (finding 019).
+     * length, so it stays truthful for the normalised shapes too.
      *
      * @param iterable<Segment> $segments
      */
@@ -116,7 +116,7 @@ final class Inspector
 
     public static function describeCsi(string $params, string $final): string
     {
-        // Bounded memo (step AIP-39): a stream dense with one sequence —
+        // Bounded memo: a stream dense with one sequence —
         // `ESC[1m` over and over, the shape real styled logs take — rebuilds
         // the SAME label per dispatch, and the regex ladder below dominates
         // the per-segment cost. describeCsi is a pure function of
@@ -151,7 +151,7 @@ final class Inspector
             return ($on ? 'enable ' : 'disable ') . implode(', ', $names);
         }
 
-        // Mouse EVENT reports (finding 006): the SGR (1006) and urxvt (1015)
+        // Mouse EVENT reports: the SGR (1006) and urxvt (1015)
         // encodings ride the same `M`/`m` finals the line-editing fall-through
         // below otherwise reads as "delete lines". The bare `ESC[M` X10 form
         // has no marker here at all — AnsiHandler arms for its three raw
@@ -161,7 +161,7 @@ final class Inspector
             && (str_starts_with($params, '<') || str_starts_with($params, '>'))
         ) {
             // modifyOtherKeys (xterm) also rides `>` … m: name it before the
-            // mouse shapes claim it (finding 007's vocabulary).
+            // mouse shapes claim it.
             if ($final === 'm' && preg_match('/^>4[;:](\d+)$/', $params, $mok) === 1) {
                 return 'set modifyOtherKeys ' . $mok[1] . ' (xterm)';
             }
@@ -172,7 +172,7 @@ final class Inspector
             );
         }
 
-        // Device attributes (finding 020): DA1 `CSI c`, DA2 `CSI > c`, DA3
+        // Device attributes: DA1 `CSI c`, DA2 `CSI > c`, DA3
         // `CSI = c` — previously all three fell to the generic `CSI … c`.
         if ($final === 'c') {
             if ($params === '') {
@@ -233,15 +233,15 @@ final class Inspector
             return 'set kitty keyboard flags ' . substr($params, 1);
         }
         // `CSI N u` pops N kitty layers; ECMA-48's SCR is the PARAMETERLESS
-        // `CSI u`, which keeps the restore-cursor label above (finding 015:
-        // the digit form was silently answering "restore cursor").
+        // `CSI u`, which keeps the restore-cursor label above — the digit
+        // form was silently answering "restore cursor".
         if ($final === 'u' && preg_match('/^\d+$/', $params) === 1) {
             return 'pop kitty keyboard layers ' . $params;
         }
         // XTVERSION request: `CSI > 0 q` — both the glued spelling and the
-        // space spelling (finding 020: the space spelling falls through the
+        // space spelling: the space spelling falls through the
         // DECSCUSR-shaped arm because the intermediate sits between the
-        // `0` and the `q`, exactly like DECSCUSR's own `N SP q`).
+        // `0` and the `q`, exactly like DECSCUSR's own `N SP q`.
         if (preg_match('/^>0 ?$/D', $params) === 1 && $final === 'q') {
             return 'request terminal version (XTVERSION)';
         }
@@ -261,8 +261,8 @@ final class Inspector
 
         return match ($final) {
             // SGR is the PLAIN parameter space: no private marker, no
-            // sub-parameter colon, and every group digit-or-empty (finding
-            // 007). `ESC[?7m` / `ESC[>4;2m` / `ESC[:5m` are NOT SGR and must
+            // sub-parameter colon, and every group digit-or-empty.
+            // `ESC[?7m` / `ESC[>4;2m` / `ESC[:5m` are NOT SGR and must
             // not borrow its labels.
             'm' => self::describeMarkerFreeSgr($params),
             'A' => 'cursor up '    . ($params === '' ? '1' : $params),
@@ -321,7 +321,7 @@ final class Inspector
             }
             // 38;5;n (256-color fg) and 38;2;r;g;b (truecolor fg) — and 58,
             // the underline-colour twin of both, with the same sub-parameter
-            // grammar in both spellings (finding 008; 59 defaults it and is
+            // grammar in both spellings (59 defaults it and is
             // named in sgrName).
             if ($code === 38 || $code === 48 || $code === 58) {
                 $kind = match ($code) { 38 => 'foreground', 48 => 'background', default => 'underline colour' };
@@ -478,7 +478,7 @@ final class Inspector
                          => 'background bright ' . self::ansiName($code - 100),
             // An unmapped code must not read back as "SGR SGR 99" — the
             // caller already prefixes 'SGR ', so the fallback names the
-            // number without repeating the acronym (finding 044).
+            // number without repeating the acronym.
             default      => "code $code",
         };
     }
@@ -489,7 +489,7 @@ final class Inspector
     }
 
     /**
-     * SGR routing guard (finding 007): `describeSgr` may only be reached by a
+     * SGR routing guard: `describeSgr` may only be reached by a
      * plain parameter space — no private marker (`?`, `<`, `>`, `=`), no
      * leading colon, every semicolon group digit-or-empty. Anything else
      * gets an honest generic that echoes the marker instead of inventing an
@@ -516,7 +516,7 @@ final class Inspector
     }
 
     /**
-     * SGR (1006) mouse event decode (finding 006). Wire semantics:
+     * SGR (1006) mouse event decode. Wire semantics:
      * `CSI < code ; x ; y M/m`, where code = button (0-2 left/mid/right,
      * 3/4 wheel-up/down, 5 none) + 4 shift + 8 meta + 16 ctrl + 32 motion,
      * and the final byte is the press/release edge. urxvt (1015) reports a
@@ -559,7 +559,7 @@ final class Inspector
     }
 
     /**
-     * X10 mouse event (finding 006): the three raw bytes that trail `ESC[M`,
+     * X10 mouse event: the three raw bytes that trail `ESC[M`,
      * each offset by 32. Low bits 0-2 select button (3 = release), bit 4
      * shift, bit 8 meta, bit 16 ctrl, bit 5 drag, the 64 band wheels;
      * coordinates are byte-minus-31 (1-based).
@@ -659,14 +659,14 @@ final class Inspector
                 '1'       => 'set icon name to "' . $safe . '"',
                 '4'       => 'palette ' . $safe,
                 '7'       => 'cwd ' . $safe,
-                // OSC 8 carries `params ; URI` — split them (finding 020) so a
+                // OSC 8 carries `params ; URI` — split them so a
                 // capture shows where the link actually goes, not one blob.
                 '8'       => self::describeOscHyperlink($m[2]),
                 '9'       => str_starts_with($m[2], '4;')
                                 ? 'progress ' . self::sanitizeLabelBytes(substr($m[2], 2))
                                 : 'iTerm2 ' . $safe,
                 // `?` payload is a QUERY, not a set — printing "set … colour ?"
-                // inverted the direction of the conversation (finding 020).
+                // inverted the direction of the conversation.
                 '10'      => $m[2] === '?' ? 'query foreground colour' : 'set foreground colour ' . $safe,
                 '11'      => $m[2] === '?' ? 'query background colour' : 'set background colour ' . $safe,
                 '12'      => $m[2] === '?' ? 'query cursor colour' : 'set cursor colour ' . $safe,
@@ -795,7 +795,7 @@ final class Inspector
                 . (isset($params[0])
                     ? self::sanitizeLabelBytes((string) $params[0])
                     // A reply with no operand must not invent one; the shared
-                    // codec's wording for that state (finding 040).
+                    // codec's wording for that state.
                     : '(no parameter)')
                 . '$r' . self::sanitizeLabelBytes($data),
             Dcs::KIND_TMUX => 'tmux passthrough (' . strlen($data) . ' bytes)',
@@ -835,7 +835,7 @@ final class Inspector
 
     /**
      * Names a two- or three-byte ESC sequence. The intermediate byte (the
-     * 0x20–0x2F the EscapeIntermediate state collects, finding 014) changes
+     * 0x20–0x2F the EscapeIntermediate state collects) changes
      * the final byte's meaning entirely — `ESC 8` is DECRC while `ESC # 8`
      * is DECALN — so the bare-ESC arms are gated on its absence and an
      * unexpected intermediate never borrows a bare label.

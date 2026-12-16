@@ -11,7 +11,7 @@ use SugarCraft\AnsiInspect\StreamingInspector;
 use SugarCraft\AnsiInspect\Support\Version;
 
 // Autoload guard (house shape ported from candy-kv's bin). Three filesystem
-// roots for source installs, and — per finding 042 — a NAMED refusal instead
+// roots for source installs, and a NAMED refusal instead
 // of a silent fall-through: without vendor/ every later class reference dies
 // as an "Class not found" fatal *after* the locale machinery, which blames
 // the wrong layer.
@@ -53,7 +53,7 @@ use SugarCraft\AnsiInspect\Support\Version;
         $candidates = [$archive . '/vendor/autoload.php'];
     }
     foreach ($candidates as $path) {
-        // TOCTOU note (finding 042): is_file-then-require races by design;
+        // TOCTOU note: is_file-then-require races by design;
         // no @ suppression — if the path dies between check and load, the
         // require warning is the honest forensic, not a swallowed failure.
         if (is_file($path)) {
@@ -75,8 +75,7 @@ use SugarCraft\AnsiInspect\Support\Version;
 
 // Source-gate refusal composition: the generic `cannot read: {path}` line,
 // plus the wrapper parenthetical ONLY when the named path actually carries
-// a scheme-like `://` — the hint is noise for a typo'd or directory path
-// (finding 031).
+// a scheme-like `://` — the hint is noise for a typo'd or directory path.
 $refusal = static function (string $rawPath): string {
     $message = (string) Lang::t('cli.not_a_file', ['path' => Inspector::sanitizeLabelBytes($rawPath)]);
     if (str_contains($rawPath, '://')) {
@@ -87,13 +86,13 @@ $refusal = static function (string $rawPath): string {
 
 // Flags are scanned before any source is opened: `--help`/`-h` is a request
 // for usage, not a path; `--json` reports a JSON array
-// instead of one line per segment (finding 005); `--show-offsets` prefixes
-// each report line with the segment's byte offset in the source stream
-// (finding 019); `--` enters exec mode (finding 003). Operands: non-flag
+// instead of one line per segment; `--show-offsets` prefixes
+// each report line with the segment's byte offset in the source stream;
+// `--` enters exec mode. Operands: non-flag
 // words name the files, and
-// PRESENCE — not truthiness — is the gate (finding 012: empty() treats the
+// PRESENCE — not truthiness — is the gate: empty() treats the
 // string "0" as empty, so `candy-ansi-inspect 0` demoted a file literally
-// named `0` to a stdin read). More than one operand is a BULK run (P4-9e):
+// named `0` to a stdin read. More than one operand is a BULK run:
 // each named file reports in argument order under a header.
 $asJson = false;
 $showOffsets = false;
@@ -172,7 +171,7 @@ if ($execCmd !== null) {
 // and exit 0 over empty content. A present-but-empty operand —
 // `candy-ansi-inspect ""` — names the source as the empty string, which is
 // never a file: refuse it rather than quietly demoting to a stdin the caller
-// never asked to read (finding 012 polarity, per operand).
+// never asked to read.
 foreach ($operands as $named) {
     if ($named === '' || !is_file($named) || !is_readable($named)) {
         fwrite(STDERR, $refusal($named) . "\n");
@@ -189,7 +188,7 @@ if ($targets === [] && !stream_isatty(STDIN)) {
     $fromStdin = true;
 }
 if ($targets !== []) {
-    // File and pipe share ONE streaming loop (step AIP-39: the old file arm
+    // File and pipe share ONE streaming loop — the old file arm
     // slurped the whole input and built every segment before printing a line,
     // so a multi-megabyte capture peaked at ~60x its size in memory; chunking
     // caps the peak at one chunk's segments). A slow producer (`tail -f log |
@@ -197,9 +196,9 @@ if ($targets !== []) {
     // dispatches, not only after the writer closes. Output is byte-identical
     // across the two source kinds: one `describe()` line per segment,
     // newline-joined. A BULK run repeats the loop per named file, in argument
-    // order, each report opened by a `==> path <==` header (P4-9e).
+    // order, each report opened by a `==> path <==` header.
     // Under `--json` the report is ONE valid JSON document, written
-    // incrementally (finding 002 / STEP-02): each segment is encoded and
+    // incrementally: each segment is encoded and
     // fwrite'd the moment it dispatches, so peak memory is one segment's,
     // not the whole capture's. The old arm collected every segment and
     // encoded at EOF — measured ~191 B of RAM per source byte (5.3 MB in →

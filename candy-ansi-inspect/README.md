@@ -134,7 +134,7 @@ collision above.
 "`-h`/`--help` prints on stdout" is checked before any path is considered, so
 the flag can never be swallowed by the file gate. Only a terminal stdin counts
 as "no source" — a pipe is always a source, empty or not. Naming several files
-is a BULK run (P4-9e): each file reports in argument order inside one
+is a BULK run: each file reports in argument order inside one
 invocation, and with more than one file each report opens under a header line
 
 ```text
@@ -279,7 +279,7 @@ doing so — one is now bounded by streaming, the other is not yet.
 
 - **`--json` memory is bounded; the document is still one array, parseable
   only at end of source.** The JSON arm encodes and writes each segment the
-  moment it dispatches (candy-ansi-inspect-STEP-02): a 5.3 MB capture peaks
+  moment it dispatches: a 5.3 MB capture peaks
   at ~81 MB of RSS — the floor line mode already held — where the old
   collect-then-encode arm measured ~191 bytes of RAM per source byte
   (1,015,476 KB on that input) and OOM-killed the multi-megabyte workflow.
@@ -378,8 +378,8 @@ A sequin user reading this README should know exactly what differs:
   tool into a network-facing daemon — port binding and ACLs on a machine
   that is about to *render untrusted byte streams* — and sequin's own
   listener ships no authentication. That is a security-review-sized feature
-  the fleet has no precedent for, so it stays out of scope (recorded 2026-11
-  with finding 023's deferral; revisit only behind an explicit owner ruling).
+  the fleet has no precedent for, so it stays out of scope (recorded 2026-11;
+  revisit only behind an explicit owner ruling).
 
 ## Localization
 
@@ -434,14 +434,14 @@ named test rather than hidden — anything *else* that loses a byte is a bug:
    intermediate byte comes back ahead of the parameters, so `ESC P 1 $ r ST`
    arrives as `ESC P $ 1 ST`. The parameters themselves keep their own
    separators. A BEL-terminated DCS dispatches only after its body has fully
-   arrived, so that spelling replays the window verbatim instead (finding
-   016's cured leg — pinned both ways).
+   arrived, so that spelling replays the window verbatim instead (pinned
+   both ways).
    (`testDcsParametersKeepTheirOwnSeparators`,
    `testDcsPreludeRebuildHoistsTheIntermediateAheadOfTheParameters`,
    `testBelTerminatedDcsReplaysVerbatimWhileItsStSpellingKeepsTheTemplate`)
 3. A sequence is capped at 32 parameters *inside the parser*: past the cap the
    separator is dropped and digits keep accumulating into the last slot. The
-   window-tail rebuild (finding 016) makes this invisible in a dispatched CSI —
+   window-tail rebuild makes this invisible in a dispatched CSI —
    the wire bytes arrive verbatim — but a DCS prelude still rebuilds through the
    parser fields, so the merged value survives there.
    (`testParameterCapIsInvisibleInTheVerbatimCsiReplay`)
@@ -486,7 +486,7 @@ named test rather than hidden — anything *else* that loses a byte is a bug:
    normalised terminator: the dispatch callback hands the handler only the
    payload, and string segments rebuild from that template. A CSI opened by
    `0x9B` — and a DCS by `0x90` whose body ends on BEL — is the exception since
-   the window-tail rebuild (finding 016): the verbatim C1 bytes arrive, and an
+   the window-tail rebuild: the verbatim C1 bytes arrive, and an
    unterminated tail always did.
    (`testEightBitCsiIntroducerReplaysItsVerbatimByte`,
    `testEightBitSosAndPmCarryTheirPayloadThroughTheSevenBitReplay`)

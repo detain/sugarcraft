@@ -17,7 +17,7 @@ use SugarCraft\AnsiInspect\StreamingInspector;
  * → `slave()->spawn()` → master `read()` with a finite timeout →
  * {@see \SugarCraft\Pty\Contract\Child::wait()}). The runner
  * never reimplements a PTY primitive — it reads the master the way the CLI
- * reads stdin (AIP-04) and feeds the very same {@see StreamingInspector}, so
+ * reads stdin and feeds the very same {@see StreamingInspector}, so
  * `-- cmd` output and piped output share one byte-fidelity implementation.
  *
  * Exit-code contract: the child's status is the tool's status once the
@@ -45,7 +45,7 @@ final class ExecRunner
      *        seam returning [pty-session, child]; defaults to a real sugar-pty pair
      * @param resource                        $errorStream refusal sink (STDERR by default)
      * @param bool                            $showOffsets prefix each report line with
-     *        the segment's byte offset in the child's output stream (finding 019)
+     *        the segment's byte offset in the child's output stream
      */
     public static function run(array $cmd, callable $emitLine, ?callable $sessionFactory = null, $errorStream = STDERR, bool $showOffsets = false): int
     {
