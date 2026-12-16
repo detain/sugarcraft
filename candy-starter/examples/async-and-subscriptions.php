@@ -59,7 +59,9 @@ final class FetchDoneMsg implements Msg
 /**
  * A demo Model wired through BOTH live-source doors. Not exported from
  * src/ on purpose: the package contract App\Counter teaches stays the
- * minimal shape, and this is the "extending it" walkthrough, script-local.
+ * minimal shape, and this is the "extending it" walkthrough. Its state
+ * rides the same immutable legs Counter demonstrates — every transition
+ * hands back a NEW instance; no handler writes to the old one.
  */
 final class AsyncDemo implements Model
 {
@@ -84,21 +86,22 @@ final class AsyncDemo implements Model
 
     private readonly Subscriptions $subscriptions;
 
-    /** @var list<string> status lines the final view() reports. */
-    private array $log = [];
-
-    private int $tickCount = 0;
-
-    private string $outcome = 'armed: nothing settled yet';
-
-    private bool $quitArmed = false;
-
-    public function __construct()
-    {
-        // The stable source, built ONCE: one clock id, one producer, held
-        // for the Program's life. Building a fresh Subscriptions per
-        // update() would churn the signature and re-arm every reconcile.
-        $this->subscriptions = (new Subscriptions())
+    /**
+     * @param list<string> $log status lines the final view() reports
+     */
+    public function __construct(
+        private readonly array $log = [],
+        private readonly int $tickCount = 0,
+        private readonly string $outcome = 'armed: nothing settled yet',
+        private readonly bool $quitArmed = false,
+        ?Subscriptions $subscriptions = null,
+    ) {
+        // The stable source, built ONCE and then CARRIED: one clock id,
+        // one producer, held for the Program's life. Building a fresh
+        // collection per update() would churn the signature and re-arm
+        // every reconcile, so withState() threads the held instance
+        // through every copy instead of rebuilding it.
+        $this->subscriptions = $subscriptions ?? (new Subscriptions())
             ->withTick('clock', self::TICK_SECONDS, static fn (): Msg => new ClockTickMsg());
     }
 
@@ -115,9 +118,9 @@ final class AsyncDemo implements Model
                 || $msg->type === KeyType::Escape
                 || ($msg->type === KeyType::Char && $msg->rune === 'c' && $msg->ctrl === true);
             if ($isQuit) {
-                return [$this, Cmd::quit()];
+                return [$this->carried(), Cmd::quit()];
             }
-            return [$this, null];
+            return [$this->carried(), null];
         }
 
         if ($msg instanceof ClockTickMsg) {
@@ -127,21 +130,19 @@ final class AsyncDemo implements Model
         if ($msg instanceof FetchDoneMsg) {
             // A promise that resolved WITH a Msg lands here, dispatched
             // exactly like a key or a tick — the resolved value IS a Msg.
-            $this->outcome = 'resolved: ' . $msg->label;
-            $this->log[] = $this->outcome;
-            return [$this, Cmd::quit()];
+            $outcome = 'resolved: ' . $msg->label;
+            return [$this->withState([...$this->log, $outcome], $this->tickCount, $outcome, $this->quitArmed), Cmd::quit()];
         }
 
         if ($msg instanceof ExceptionMsg) {
             // The failure door: anything armed via Cmd::promise() that
             // rejects reports HERE and nowhere else. A real app surfaces
             // or logs the error; the demo prints it and keeps running.
-            $this->outcome = 'rejected: ' . $msg->exception->getMessage();
-            $this->log[] = $this->outcome;
-            return [$this, null];
+            $outcome = 'rejected: ' . $msg->exception->getMessage();
+            return [$this->withState([...$this->log, $outcome], $this->tickCount, $outcome, $this->quitArmed), null];
         }
 
-        return [$this, null];
+        return [$this->carried(), null];
     }
 
     public function view(): string
@@ -168,46 +169,73 @@ final class AsyncDemo implements Model
      * The scripted part of the demo: arm the failure door a few ticks in,
      * the success door a few ticks later, and stop at the hard bound if
      * the loop is somehow still turning when the script has been told.
+     * The tick counter rides the copy: the fresh instance carries the
+     * incremented count, the previous one stays exactly as it was.
      */
     private function onTick(): array
     {
-        ++$this->tickCount;
+        $tick = $this->tickCount + 1;
 
-        if ($this->tickCount === self::REJECT_ARM_TICK) {
-            $this->log[] = 'tick ' . $this->tickCount . ': arming the rejecting fetch';
+        if ($tick === self::REJECT_ARM_TICK) {
             // The synchronously rejected promise: the rejection reaches
             // update() as ExceptionMsg on the next loop turn.
-            return [$this, Cmd::promise(static function (): PromiseInterface {
-                $deferred = new Deferred();
-                $deferred->reject(new RuntimeException('the demo fetch failed on purpose'));
-                return $deferred->promise();
-            })];
+            return [
+                $this->withState([...$this->log, 'tick ' . $tick . ': arming the rejecting fetch'], $tick, $this->outcome, $this->quitArmed),
+                Cmd::promise(static function (): PromiseInterface {
+                    $deferred = new Deferred();
+                    $deferred->reject(new RuntimeException('the demo fetch failed on purpose'));
+                    return $deferred->promise();
+                }),
+            ];
         }
 
-        if ($this->tickCount === self::RESOLVE_ARM_TICK) {
-            $this->log[] = 'tick ' . $this->tickCount . ': arming the resolving fetch';
+        if ($tick === self::RESOLVE_ARM_TICK) {
             // The timer-backed resolve: a loop timer is the honest toy
             // stand-in for network I/O — it settles without hanging the
             // loop, and the promise carries a Msg, not raw data.
-            return [$this, Cmd::promise(static function (): PromiseInterface {
-                $deferred = new Deferred();
-                Loop::addTimer(
-                    AsyncDemo::FETCH_DELAY_SECONDS,
-                    function () use ($deferred): void {
-                        $deferred->resolve(new FetchDoneMsg('the timer answered with a Msg'));
-                    },
-                );
-                return $deferred->promise();
-            })];
+            return [
+                $this->withState([...$this->log, 'tick ' . $tick . ': arming the resolving fetch'], $tick, $this->outcome, $this->quitArmed),
+                Cmd::promise(static function (): PromiseInterface {
+                    $deferred = new Deferred();
+                    Loop::addTimer(
+                        AsyncDemo::FETCH_DELAY_SECONDS,
+                        function () use ($deferred): void {
+                            $deferred->resolve(new FetchDoneMsg('the timer answered with a Msg'));
+                        },
+                    );
+                    return $deferred->promise();
+                }),
+            ];
         }
 
-        if ($this->tickCount >= self::QUIT_TICK && !$this->quitArmed) {
-            $this->quitArmed = true;
-            $this->log[] = 'tick ' . $this->tickCount . ': hard bound reached — quitting';
-            return [$this, Cmd::quit()];
+        if ($tick >= self::QUIT_TICK && !$this->quitArmed) {
+            return [
+                $this->withState([...$this->log, 'tick ' . $tick . ': hard bound reached — quitting'], $tick, $this->outcome, true),
+                Cmd::quit(),
+            ];
         }
 
-        return [$this, null];
+        return [$this->withState($this->log, $tick, $this->outcome, $this->quitArmed), null];
+    }
+
+    /**
+     * A fresh copy carrying the current values: the immutable stand-in
+     * for a transition that changes nothing observable. Handing back the
+     * old instance would alias the previous snapshot into the feed; the
+     * law this example teaches is that every hand-back is a new one.
+     */
+    private function carried(): self
+    {
+        return $this->withState($this->log, $this->tickCount, $this->outcome, $this->quitArmed);
+    }
+
+    /**
+     * The sole instantiation seam for transitions: state lives in values,
+     * and the held Subscriptions source rides along untouched.
+     */
+    private function withState(array $log, int $tickCount, string $outcome, bool $quitArmed): self
+    {
+        return new self($log, $tickCount, $outcome, $quitArmed, $this->subscriptions);
     }
 }
 

@@ -120,6 +120,41 @@ final class AsyncSubscriptionExampleTest extends TestCase
         );
     }
 
+    public function testTheDemoCarriesItsStateOnImmutableLegs(): void
+    {
+        // The model law the walkthrough exists to teach (candy-starter-STEP-01):
+        // state rides constructor-promoted readonly values and EVERY update()
+        // leg hands back a new instance. Aliasing the old one — or writing to
+        // it — is the shape these legs redden on.
+        $source = (string) file_get_contents(self::EXAMPLE);
+
+        $this->assertSame(
+            0,
+            substr_count($source, '[$this,'),
+            'no transition may hand back the same instance — every leg returns a new AsyncDemo',
+        );
+        foreach ([
+            '$this->log =',
+            '$this->log[]',
+            '$this->tickCount =',
+            '$this->tickCount++',
+            '++$this->tickCount',
+            '$this->outcome =',
+            '$this->quitArmed =',
+        ] as $write) {
+            $this->assertStringNotContainsString(
+                $write,
+                $source,
+                'AsyncDemo state is readonly: ' . $write . ' is a mutation-in-place the immutable legs must not carry',
+            );
+        }
+        $this->assertStringNotContainsString(
+            'script-local',
+            $source,
+            'the retired disclosure must not return — the demo now honors the model law, not an exemption from it',
+        );
+    }
+
     public function testBothPromiseDoorsAreWiredIntoTheScript(): void
     {
         // Structural arms the run above depends on: two Cmd::promise sites
