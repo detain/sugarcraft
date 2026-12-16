@@ -265,10 +265,9 @@ mouse-zone sentinel id would otherwise reach paint.
 SGR borders are invisible *and* inaudible: an Orca-style reader never sees the
 accent paint, so the ring's state must reach the user as text. Announce
 `current()` by name whenever it changes — the demo's footer (`● focused: …`)
-is that contract in miniature. For a "region k of n" position, prefer
-`enabledIndex() + 1` over `enabledCount()` (`FocusRing::enabledIndex()` /
-`FocusRing::enabledCount()`) to the
-raw `index()`/`count()` pair: it reflects what Tab can actually reach.
+is that contract in miniature. For a "region k of n" position, pair
+`enabledIndex() + 1` with `enabledCount()` instead of the raw
+`index()`/`count()` pair: it reflects what Tab can actually reach.
 `enabledIndex()` is `null` when focus is parked on a disabled region or the
 ring is empty — announce the region name alone in that case, never position
 `0`. Seen this way the modal recipe above is not a dialog hack but the
