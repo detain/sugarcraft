@@ -4,8 +4,10 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 import { useLayoutStore } from '../../../stores/layout'
+import { useSessionStore } from '../../../stores/session'
 import { useSettingsStore } from '../../../stores/settings'
 import { ask, summary, Wire } from '../../grid/__tests__/harness'
+import SessionView from '../../../views/SessionView.vue'
 import ApprovalsButton from '../ApprovalsButton.vue'
 import ApprovalsDrawer from '../ApprovalsDrawer.vue'
 import { useAttention } from '../attention'
@@ -143,6 +145,97 @@ describe('approvals drawer', () => {
     await flushPromises()
     expect(wrapper.find('[role="alert"]').text()).toBe('this sign-in may not approve')
     expect(wrapper.find('[data-testid="ask-once"]').attributes('disabled')).toBeUndefined()
+  })
+
+  // candy-code-web-014/015: a failed answer must NOT remount its card. The
+  // card's own failed() is the restore path (ISS-110); the drawer's old
+  // attempts bump changed the card `:key`, and the remount wiped the
+  // card-local note draft and save-arming state. Pin the surviving instance.
+  it('a failed answer keeps its typed note and its card', async () => {
+    const { wire, wrapper } = await setUp()
+    wire.serverEvent('permission.asked', ask('k1', 'a'))
+    useLayoutStore().toggleApprovals(true)
+    await flushPromises()
+
+    const note = wrapper.find('[data-ask-id="k1"] [data-testid="ask-note"]')
+    await note.setValue('only after the tests pass')
+    await wrapper.find('[data-ask-id="k1"] [data-testid="ask-reject"]').trigger('click')
+    expect(wire.sent('permission.respond').pop()?.params).toMatchObject({ askId: 'k1', reply: 'reject', note: 'only after the tests pass' })
+    const element = note.element
+    wire.socket.fail(-32000, 'transport close', 'the socket went away')
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').text()).toBe('the socket went away')
+    // The same DOM node survived: no remount, so the draft is the same text
+    // the user typed and the buttons are back without a fresh card.
+    const after = wrapper.find('[data-ask-id="k1"] [data-testid="ask-note"]')
+    expect(after.element).toBe(element)
+    expect((after.element as HTMLInputElement).value).toBe('only after the tests pass')
+    expect(wrapper.find('[data-ask-id="k1"] [data-testid="ask-once"]').attributes('disabled')).toBeUndefined()
+    // The MA-34 two-click save flow is intact on the surviving card: one
+    // press arms the inline confirmation.
+    await wrapper.find('[data-ask-id="k1"] [data-testid="ask-always-save"]').trigger('click')
+    expect(wrapper.find('[data-testid="ask-save-confirm"]').exists()).toBe(true)
+  })
+
+  // candy-code-web-046 (asymmetry closure): SessionView's answer catch calls
+  // only failed() and its draft survives. The same transport hiccup through
+  // the drawer must yield the OBSERVABLE-EQUAL result — same error line, same
+  // kept note, same re-armed buttons.
+  it('the same hiccup through SessionView and the drawer is observable-equal', async () => {
+    // SessionView leg: mount first (SessionView's retain() starts the
+    // subscribe), answer it, then land an ask.
+    const first = await setUp()
+    const session = useSessionStore('s1')
+    const view = mount(SessionView, { props: { id: 's1' }, global: { plugins: [] } })
+    first.wire.answer('session.subscribe', {
+      reset: true,
+      throughSeq: 0,
+      pendingAsks: [],
+      snapshot: { sessionId: 's1', status: 'idle', lastSeq: 0, pendingAsks: [], queue: [], messages: [] },
+    })
+    await flushPromises()
+    first.wire.event('s1', 'permission.requested', ask('k1', 's1'))
+    await flushPromises()
+    expect(session.state.asks.map((entry) => entry.askId)).toContain('k1')
+
+    await view.find('[data-ask-id="k1"] [data-testid="ask-note"]').setValue('only after the tests pass')
+    await view.find('[data-ask-id="k1"] [data-testid="ask-reject"]').trigger('click')
+    first.wire.socket.fail(-32000, 'transport close', 'the socket went away')
+    await flushPromises()
+
+    const viewOutcome = {
+      error: view.find('[data-testid="session-error"]').text(),
+      note: (view.find('[data-ask-id="k1"] [data-testid="ask-note"]').element as HTMLInputElement).value,
+      reArmed: view.find('[data-ask-id="k1"] [data-testid="ask-once"]').attributes('disabled') === undefined,
+    }
+    view.unmount()
+    first.wrapper.unmount()
+
+    // Drawer leg on a fresh client: the identical drive.
+    setActivePinia(createPinia())
+    const { wire, wrapper } = await setUp()
+    wire.serverEvent('permission.asked', ask('k1', 'a'))
+    useLayoutStore().toggleApprovals(true)
+    await flushPromises()
+
+    await wrapper.find('[data-ask-id="k1"] [data-testid="ask-note"]').setValue('only after the tests pass')
+    await wrapper.find('[data-ask-id="k1"] [data-testid="ask-reject"]').trigger('click')
+    wire.socket.fail(-32000, 'transport close', 'the socket went away')
+    await flushPromises()
+
+    const drawerOutcome = {
+      error: wrapper.find('[role="alert"]').text(),
+      note: (wrapper.find('[data-ask-id="k1"] [data-testid="ask-note"]').element as HTMLInputElement).value,
+      reArmed: wrapper.find('[data-ask-id="k1"] [data-testid="ask-once"]').attributes('disabled') === undefined,
+    }
+    // Observable-equal: the surfaces differ, the failure behavior does not.
+    expect(drawerOutcome).toEqual(viewOutcome)
+    expect(viewOutcome).toEqual({
+      error: 'the socket went away',
+      note: 'only after the tests pass',
+      reArmed: true,
+    })
   })
 
   it('opens a question’s session, and Escape closes the drawer', async () => {

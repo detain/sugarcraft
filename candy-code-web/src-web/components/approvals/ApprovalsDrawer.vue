@@ -29,8 +29,6 @@ const panel = ref<HTMLElement | null>(null)
 const error = ref<string | null>(null)
 // The server's persistence verdict for the last answer attempted here.
 const notice = ref<string | null>(null)
-// A failed answer remounts its card so its buttons come back.
-const attempts = ref<Record<string, number>>({})
 
 const canAnswer = computed(() => connection.scopes.includes('approve'))
 const notificationsAvailable = typeof Notification !== 'undefined'
@@ -42,7 +40,9 @@ async function answer(ask: SessionAsk, reply: Reply, cascade: boolean, note: str
     notice.value = await approvals.respond(ask, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}) })
   } catch (failure) {
     error.value = describe(failure)
-    attempts.value = { ...attempts.value, [ask.askId]: (attempts.value[ask.askId] ?? 0) + 1 }
+    // ISS-110: the question is still open — the card's own failed() re-arms
+    // its buttons in place, so the typed note survives (SessionView's catch
+    // does exactly this; remounting the card here only wiped the draft).
     failed()
   }
 }
@@ -114,7 +114,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </h3>
       <PermissionCard
         v-for="ask in group.asks"
-        :key="`${ask.askId}:${attempts[ask.askId] ?? 0}`"
+        :key="ask.askId"
         :ask="ask"
         :can-answer="canAnswer"
         @answer="(reply, cascade, note, failed, save) => answer(ask, reply, cascade, note, failed, save)"
