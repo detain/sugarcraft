@@ -245,7 +245,7 @@ vendor/bin/phpunit</code></pre>
     </ol>
 
     <h3 style="margin-top: 40px;">Versioning and changelog</h3>
-    <p>There is no release yet. Packagist serves <code>dev-master</code> and the committed <code>composer.lock</code> is the only reproducibility lever. Release tags follow the <code>candy-starter/v*</code> pattern once the first one is cut. The sibling SugarCraft packages are dev-only until their own first tags, so the starter tracks them on <code>dev-master</code> on purpose.</p>
+    <p>There is no release yet. Packagist serves <code>dev-master</code>, and the template ships no committed lock — the shipped <code>.gitignore</code> excludes it — so reproducibility comes from the <code>composer.lock</code> you commit after Forking item 4, not from anything in the template itself. Release tags follow the <code>candy-starter/v*</code> pattern once the first one is cut. The sibling SugarCraft packages are dev-only until their own first tags, so the starter tracks them on <code>dev-master</code> on purpose.</p>
 
     <h3 style="margin-top: 40px;">Upstream mapping</h3>
     <p>The starter mirrors the template structure of <a href="https://github.com/charmbracelet/bubbletea-app-template">charmbracelet/bubbletea-app-template</a>. The PHP names differ where the idiom differs.</p>
