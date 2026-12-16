@@ -707,10 +707,13 @@ UPDATE_GOLDENS=1 vendor/bin/phpunit
 
 ## Demos
 
+The GIFs below are auto-looping animations with no pause control; the same
+demos print text output when run from `examples/`.
+
 ### Projectile motion
 
-![Projectile tracing a gravity arc and bouncing off the
-floor](.vhs/projectile.gif)
+![Projectile tracing the rising half of a gravity
+arc](.vhs/projectile.gif)
 
 ### Spring physics
 
@@ -719,7 +722,7 @@ value](.vhs/spring.gif)
 
 ### Particle field
 
-![Projectile-driven particle field falling under terminal
+![Projectile-driven particle field rising and slowing under
 gravity](.vhs/particle.gif)
 
 ## Removed aliases (2.0.0)
