@@ -49,6 +49,14 @@ final class Menus
      * btop's `warning`-style box (the options menu's msgBox shape) for a
      * config problem btop itself only logs: a config.conf that could not be
      * written mid-session, or a value a `ctrl+r` reload rejected.
+     *
+     * STEP-19 law record (candy-top-019): this is the only Width::wrap seat
+     * reachable from the App update arms, and every caller is a one-shot
+     * config-warning event — the write-refusal arm, its WindowSizeMsg
+     * surfacing (finding 139's queue, cleared before the box opens), and
+     * the reload refusal in reloaded() — never a per-frame path. A future
+     * caller wrapping at paint cadence would break the law this box
+     * exists under.
      */
     public static function warning(string $reason): Overlay
     {
