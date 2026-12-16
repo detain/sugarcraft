@@ -947,9 +947,9 @@ function doc_toc_for(string $content): array
  * pages are derived from the same single source the pages themselves come
  * from - the MATCHUPS row order intersected with the docs/_data slug set -
  * instead of hand-kept link runs that silently rot when a lib is added.
+ *
+ * @return array{0: list<string>, 1: list<string>}
  */
-
-/** @return array{0: list<string>, 1: list<string>} */
 function catalog_lists(?array $set = null): array
 {
     static $lists = [[], []];
@@ -1374,29 +1374,6 @@ function normalize_port_label(string $meta): string
 // ---------------------------------------------------------------------------
 
 /**
- * Rewrite every library/app COUNT token on one catalogue page from the computed
- * $nLib/$nApp so the page can never drift from the authoritative MATCHUPS
- * split. The generator is the single owner of these numbers.
- *
- * Every replacement matches the count POSITION (surrounding literal text), not
- * the current value, so this is idempotent — a second pass produces byte-for-byte
- * the same output, which is what makes --check a reliable drift guard. Both the
- * numeral forms (meta description, og:description, JSON-LD, the .stat spans, the
- * "(N packages)" totals) and the spelled-out forms (hero prose, the two section
- * <h2> headings) are driven from the same counts.
- *
- * RT-14 (016): "a regex whose shape a page does not carry is a no-op" is also
- * how a SILENT LOSS hid — once a hand-retyped sentence stopped a count token
- * matching, the token simply stopped being owned while --check kept passing.
- * The caller declares which shapes each page MUST carry ($required); every
- * application now reports its replacement count, and a required shape that
- * matched nothing comes back in &$zeroHits (the caller reddens it in --check,
- * advises it in generate).
- *
- * @param list<string> $required
- * @param-out list<string> $zeroHits
- */
-/**
  * docs-002 (docs-STEP-02): the index.html nav region (between the nav markers)
  * after the same count + catalogue-list derivations the shapes loop applies.
  * Cached for the whole run; '' when the page carries no markers, so fixture
@@ -1442,6 +1419,33 @@ function replicate_nav_region(string $html, string $region): string
     );
 }
 
+/**
+ * Rewrite every library/app COUNT token on one catalogue page from the computed
+ * $nLib/$nApp so the page can never drift from the authoritative MATCHUPS
+ * split. The generator is the single owner of these numbers.
+ *
+ * Every replacement matches the count POSITION (surrounding literal text), not
+ * the current value, so this is idempotent — a second pass produces byte-for-byte
+ * the same output, which is what makes --check a reliable drift guard. Both the
+ * numeral forms (meta description, og:description, JSON-LD, the .stat spans, the
+ * "(N packages)" totals) and the spelled-out forms (hero prose, the two section
+ * <h2> headings) are driven from the same counts.
+ *
+ * RT-14 (016): "a regex whose shape a page does not carry is a no-op" is also
+ * how a SILENT LOSS hid — once a hand-retyped sentence stopped a count token
+ * matching, the token simply stopped being owned while --check kept passing.
+ * The caller declares which shapes each page MUST carry ($required); every
+ * application now reports its replacement count, and a required shape that
+ * matched nothing comes back in &$zeroHits (the caller reddens it in --check,
+ * advises it in generate).
+ *
+ * (REDS11 closeout 2026-12-16: this block had been stranded above
+ * index_nav_region() by a docs-002 insertion — PHP attaches only the last
+ * doc-comment of a run, so it documented nothing until moved back here.)
+ *
+ * @param list<string> $required
+ * @param-out list<string> $zeroHits
+ */
 function patch_index_counts(string $html, int $nLib, int $nApp, array $required = [], ?array &$zeroHits = null): string
 {
     $nTotal = $nLib + $nApp;
