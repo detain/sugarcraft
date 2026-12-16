@@ -91,6 +91,16 @@ jobs:
             exit 1
           fi
 
+      # The strings mirror is the third generated artifact gated here. Its
+      # upstream edge (lang catalogues -> web-strings.en.json) is held fresh
+      # by candy-code's WebStringsDriftTest in ci.yml; this step holds the
+      # downstream edge (bundle -> src-web/lib/strings.en.generated.ts).
+      # --check compares in memory and exits 1 on drift, so no git diff is
+      # needed: the mirror is a build input compiled into dist/, which is
+      # why a stale one must go red before the Build step, not after it.
+      - name: Web strings mirror matches the bundle
+        run: npm run gen:strings -- --check
+
       - name: Lint
         run: npm run lint
 

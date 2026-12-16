@@ -490,9 +490,11 @@ The chain is one direction:
 2. the sibling regenerates `candy-code/docs/protocol/web-strings.en.json`
    (`gen-web-strings.php`);
 3. here, `npm run gen:strings` rewrites the mirror from that JSON, and the
-   mirror is committed with the change. The protocol mirror (below) has a CI
-   drift leg; this one does not yet, so the regeneration is part of the
-   commit ritual, not something CI will forgive you for skipping.
+   mirror is committed with the change. Both mirrors have a CI drift leg:
+   the protocol mirror is regenerated and diffed, and this one is checked by
+   `npm run gen:strings -- --check` (the "Web strings mirror matches the
+   bundle" step in `.github/workflows/web.yml`), so a skipped regeneration
+   goes red in CI rather than shipping a stale offline fallback.
 
 Then call sites use `t('web.<area>.<name>')`. Two laws bite: keys must carry
 the `web.` prefix (`setWebStrings()` in `src-web/lib/i18n.ts` refuses any
