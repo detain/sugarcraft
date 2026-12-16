@@ -17,6 +17,7 @@ use PHPUnit\Framework\TestCase;
 final class BinPlayPathTest extends TestCase
 {
     private const BIN = __DIR__ . '/../bin/candy-flappy';
+    private const EXAMPLE = __DIR__ . '/../examples/play.php';
 
     public function testTheSettledNewBestGetsAPlainAck(): void
     {
@@ -82,5 +83,30 @@ final class BinPlayPathTest extends TestCase
         $src = (string) file_get_contents(self::BIN);
 
         self::assertStringContainsString('stream_isatty(STDOUT)', $src);
+    }
+
+    public function testTheExampleThreadsTheUsersKeyTableLikeTheBin(): void
+    {
+        // candy-flappy-STEP-15 (finding -017): the example used to boot
+        // Game::start() with no bindings, so a rebound keys.json silently
+        // changed the bin but not the example — the same file, two answers.
+        // Pin the example legs of that parity seam: the warn-and-fallback
+        // load (RuntimeException, per the STEP-06/07 loader ruling) and the
+        // bindings riding into Game::start().
+        $src = (string) file_get_contents(self::EXAMPLE);
+
+        self::assertStringContainsString('Keymap::load($keySlot, Keymap::table())', $src);
+        self::assertStringContainsString('catch (\RuntimeException $e)', $src);
+        self::assertStringContainsString("Lang::t('bin.keys_ignored'", $src);
+        self::assertStringContainsString('Game::start(bindings: $bindings)', $src);
+        // Order law (shared with the bin): the load must precede the first
+        // Game, or the shipped table would win the race. The needle is the
+        // call form, not `Game::start(` — the comment above the load names
+        // the fail-closed throw and would match first.
+        self::assertLessThan(
+            (int) strpos($src, 'Game::start(bindings:'),
+            (int) strpos($src, 'Keymap::load('),
+            'the key table must load before the first Game exists',
+        );
     }
 }

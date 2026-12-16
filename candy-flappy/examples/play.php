@@ -43,6 +43,8 @@ use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Flappy\Game;
+use SugarCraft\Flappy\Lang;
+use SugarCraft\Flappy\Support\Keymap;
 use SugarCraft\Flappy\Support\Version;
 
 // flappy-56: diagnostic flags answer before anything else runs (bin law).
@@ -86,11 +88,34 @@ if (!stream_isatty(STDOUT) && !$forceRung('CLICOLOR_FORCE') && !$forceRung('FORC
     exit(1);
 }
 
+// candy-flappy-STEP-15 (finding -017): the user's key table, mirroring
+// bin/candy-flappy — keys.json sits beside the scores in the config
+// directory, and a malformed file costs the session its overrides, not
+// the game: warn on stderr, play the shipped table (the loader's refusals
+// are RuntimeExceptions). When no config base resolves there is nothing to
+// read here; Game::start() raises its own fail-closed error at that point.
+$configBase = (static function (): string {
+    $xdg = getenv('XDG_CONFIG_HOME');
+    if ($xdg !== false && $xdg !== '') {
+        return $xdg;
+    }
+    $home = getenv('HOME') ?: ($_SERVER['HOME'] ?? '');
+
+    return $home === '' ? '' : $home . '/.config';
+})();
+$keySlot = $configBase !== '' ? $configBase . '/.candy-flappy/keys.json' : null;
+try {
+    $bindings = Keymap::load($keySlot, Keymap::table());
+} catch (\RuntimeException $e) {
+    fwrite(STDERR, Lang::t('bin.keys_ignored', ['problem' => $e->getMessage()]) . "\n");
+    $bindings = Keymap::table();
+}
+
 // flappy-13: mirrors bin/candy-flappy — one profile, probed once, gating
 // the alt-screen contract and the color posture together.
 $profile = ColorProfile::detect(null, STDOUT);
 $program = new Program(
-    Game::start(),
+    Game::start(bindings: $bindings),
     new ProgramOptions(
         useAltScreen: $profile !== ColorProfile::NoTty,
         hideCursor: $profile !== ColorProfile::NoTty,

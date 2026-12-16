@@ -151,9 +151,10 @@ first dispatcher (quit, then restart, then flap) — bind each key once.
 | Unknown action id | Deliberately permissive: an id the game never dispatches loads fine and stays inert. |
 
 `Support/Keymap.php` owns the contract (`Keymap::load`, `Keymap::table`,
-`Keymap::actuates`), mirrored from candy-tetris. The example runner
-(`examples/play.php`) does not read the file — only the bin threads the
-bindings into `Game::start(bindings:)`.
+`Keymap::actuates`), mirrored from candy-tetris. Both entry points read the
+file: since candy-flappy-STEP-15 the example runner (`examples/play.php`)
+threads the same warn-and-fallback load into `Game::start(bindings:)` the
+bin does.
 
 ## Terminal requirements
 
