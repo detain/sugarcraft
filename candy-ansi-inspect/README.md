@@ -229,6 +229,25 @@ a
 ESC[31  truncated CSI (unterminated)
 ```
 
+## Examples
+
+Four runnable tours live in `examples/`; each prints its report and exits
+zero. Run them from this library's root (after `composer install`):
+
+- `bash examples/inspect.sh` — a CLI tour through the sequence families:
+  SGR colors, DEC private modes, an OSC 52 clipboard write, an OSC 8
+  hyperlink, a DCS XTVERSION reply and an APC CandyZone marker, labeled by
+  the binary itself (it prefers `bin/candy-ansi-inspect` and falls back to
+  `candy-ansi-inspect` on the `PATH`).
+- `php examples/inspect-string.php` — the library tour: `Inspector::parse()`
+  walking each segment with its byte offset, then `Inspector::report()` as
+  one finished string.
+- `php examples/json-report.php` — `Inspector::reportAsJson()` round-tripped
+  through `json_decode()`, the machine-readable view behind `--json`.
+- `php examples/streaming-chunks.php` — `StreamingInspector::feed()` fed
+  chunks that split escape sequences mid-byte, and the `finish()` tail flush
+  that reports the dangling sequence.
+
 ## What it decodes
 
 - **SGR** — foreground / background / underline colour (16, 256, 24-bit
