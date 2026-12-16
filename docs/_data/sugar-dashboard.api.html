@@ -5249,7 +5249,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private int $widthConstraint = 40, private int $height = 1, private bool $showDataPoints = false, private bool $fill = false, private bool $dimEdge = false)</code></td><td></td></tr>
+<tr><td><code>__construct(private int $widthConstraint = 40, private int $height = 1, private bool $fill = false, private bool $dimEdge = false, private ?Color $maxColor = null, private ?Color $minColor = null)</code></td><td></td></tr>
 <tr><td><code>static new(int $width = 40): self</code></td><td>Create a new sparkline with default styling.</td></tr>
 <tr><td><code>push(float $value): self</code></td><td>Push a value onto the sparkline buffer.</td></tr>
 <tr><td><code>pushAll(array $values): self</code></td><td>Push multiple values onto the sparkline buffer.</td></tr>
@@ -5257,10 +5257,11 @@
 <tr><td><code>render(): string</code></td><td>Render the sparkline as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this sparkline.</td></tr>
 <tr><td><code>withWidth(int $width): self</code></td><td>Set the width constraint.</td></tr>
-<tr><td><code>withHeight(int $height): self</code></td><td>Set the height.</td></tr>
-<tr><td><code>withDataPoints(bool $show): self</code></td><td>Show or hide data point markers.</td></tr>
+<tr><td><code>withHeight(int $height): self</code></td><td>Set the height: render() paints this many rows.</td></tr>
 <tr><td><code>withFill(bool $fill): self</code></td><td>Enable or disable area fill.</td></tr>
 <tr><td><code>withDimEdge(bool $dim): self</code></td><td>Enable or disable dim-edge padding.</td></tr>
+<tr><td><code>withMaxColor(?Color $color): self</code></td><td>Set the color of the maximum-value column (SGR-emitting; null clears).</td></tr>
+<tr><td><code>withMinColor(?Color $color): self</code></td><td>Set the color of the minimum-value column (SGR-emitting; null clears).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-plot-chart-sparklinearea"><code>SparklineArea</code> <small>final class</small></h4>

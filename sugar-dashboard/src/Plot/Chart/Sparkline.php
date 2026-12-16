@@ -9,6 +9,9 @@ namespace SugarCraft\Dashboard\Plot\Chart;
  * mirroring the current canonical implementation, behavior-identical.
  */
 
+use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Color;
+use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Dashboard\Plot\RingBuffer;
 
 /**
@@ -28,6 +31,30 @@ use SugarCraft\Dashboard\Plot\RingBuffer;
  *   SparklineBar   first arg = DATA (list<float>); bar blocks, width via withWidth()
  *   SparklineArea  first arg = DATA (list<float>); line + fill
  *   SparkArea      first arg = VALUES (list<float>); minimal area, no width arg
+ *
+ * STEP-64 adjudication (findings sugar-dashboard-144/145, dated 2026-12-16):
+ * this Dashboard copy DIVERGES from the canonical sugar-charts Sparkline,
+ * which still carries the dead knobs below. Rulings made at the seat:
+ *   - $sizerHeight / withHeight()/setSize() height: LIVE. render() now paints
+ *     rows() lines (top row first, "\n"-joined); at the default height 1 the
+ *     single-row bytes are the same block-gradient string as before.
+ *   - $showDataPoints / withDataPoints(): REMOVED. The 8-block inline shape
+ *     has no data-point marker concept (the class doc already warns there is
+ *     no withData() either); nothing in the monorepo called the Dashboard
+ *     copy's withDataPoints().
+ *   - $fill / withFill(): LIVE. With height > 1 the rows under the boundary
+ *     row fill with full blocks (area fill, the SparklineArea showFill
+ *     in-group shape); at height 1 there is no "below", so on/off is
+ *     byte-identical there by construction.
+ *   - withMaxColor()/withMinColor(): NEW, emitting SGR or dying — the knobs
+ *     only exist because they color the max/min columns through the S63
+ *     per-run emitter (finding sugar-dashboard-280 shape), and the stripped
+ *     bytes stay identical to the colorless render.
+ *   - innerSize(): now the render-width truth — the width leg equals every
+ *     stripped render row and the height leg equals the render row count.
+ * The old render() also indexed the BLOCK_CHARS string by BYTES, so each
+ * "cell" was one stray UTF-8 lead/continuation byte; the table is an array
+ * now (the SparklineBar::BAR_BLOCKS shape) and cells are real runes.
  */
 final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
@@ -36,9 +63,11 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Unicode block characters for 8-step vertical scaling.
-     * ▁▂▃▄▅▆▇█ → indices 0..7 (lowest to highest)
+     * ▁▂▃▄▅▆▇█ → indices 0..7 (lowest to highest).
+     * An ARRAY, not a string: byte-indexing a UTF-8 string yields stray
+     * bytes, not runes (STEP-64, the SparklineBar::BAR_BLOCKS shape).
      */
-    private const BLOCK_CHARS = '▁▂▃▄▅▆▇█';
+    private const BLOCK_CHARS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
 
     /**
      * Dim block character for left padding when buffer has fewer samples than width.
@@ -50,9 +79,10 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function __construct(
         private int $widthConstraint = 40,
         private int $height = 1,
-        private bool $showDataPoints = false,
         private bool $fill = false,
         private bool $dimEdge = false,
+        private ?Color $maxColor = null,
+        private ?Color $minColor = null,
     ) {
         // RingBuffer refuses size < 1 (finding sugar-dashboard-188);
         // width 0 keeps a latest-value slot here but still renders empty.
@@ -67,7 +97,6 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         return new self(
             widthConstraint: $width,
             height: 1,
-            showDataPoints: false,
             fill: false,
             dimEdge: false,
         );
@@ -114,6 +143,14 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Render the sparkline as a string.
+     *
+     * rows() lines top to bottom (STEP-64: withHeight/setSize paint n rows).
+     * Each column's block level (0..7) becomes a fill fraction (level+1)/8;
+     * the topmost covered row ("boundary") carries the partial block rune,
+     * rows under it are full blocks when fill is on and blank when off.
+     * At the default height 1 this collapses to the historical one-row
+     * gradient string. Max/min colors emit SGR per same-color run (the S63
+     * finding-280 hoist), so the stripped bytes are color-invariant.
      */
     public function render(): string
     {
@@ -124,77 +161,101 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         }
 
         $values = $this->buffer->toArray();
-
-        if ($this->dimEdge) {
-            return $this->renderWithDimEdge($values, $displayWidth);
-        }
-
-        return $this->renderToBlocks($values, $displayWidth);
-    }
-
-    /**
-     * Render with dim-edge padding.
-     *
-     * Left-pads with dim characters to keep right edge anchored on most recent data.
-     * Example:░░░▁▂▃▄▅▆▇█ (right edge shows latest data)
-     *
-     * @param list<float|null> $values
-     */
-    private function renderWithDimEdge(array $values, int $width): string
-    {
-        $result = '';
         $count = count($values);
+        $rows = $this->rows();
 
-        // Count non-null values for right-alignment
-        $nonNullCount = 0;
+        $maxValue = null;
+        $minValue = null;
         foreach ($values as $v) {
-            if ($v !== null) {
-                $nonNullCount++;
+            if ($v === null) {
+                continue;
+            }
+            if ($maxValue === null || $v > $maxValue) {
+                $maxValue = $v;
+            }
+            if ($minValue === null || $v < $minValue) {
+                $minValue = $v;
             }
         }
 
-        // Calculate padding needed
-        $padding = max(0, $width - $nonNullCount);
+        // Dim-edge: left-pad so the newest sample lands on the right edge.
+        $padding = $this->dimEdge ? max(0, $displayWidth - $count) : 0;
 
-        // Render dim padding
-        for ($i = 0; $i < $padding; $i++) {
-            $result .= self::DIM_CHAR;
-        }
-
-        // Render actual values
-        for ($i = 0; $i < $nonNullCount && strlen($result) < $width; $i++) {
-            $value = $values[$i] ?? 0;
-            $idx = $this->valueToIndex($value);
-            $result .= self::BLOCK_CHARS[$idx];
-        }
-
-        return $result;
-    }
-
-    /**
-     * Render values to 8-block character string.
-     *
-     * Scales 0-100 to index 0-7 using the formula:
-     *   idx = int(v / 100 * 7)  // ▁▂▃▄▅▆▇█ → 0..7
-     *
-     * @param list<float|null> $values
-     */
-    private function renderToBlocks(array $values, int $width): string
-    {
-        $result = '';
-        $count = count($values);
-
-        for ($i = 0; $i < $width; $i++) {
-            if ($i < $count) {
-                $value = $values[$i] ?? 0;
-                $idx = $this->valueToIndex($value);
-                $result .= self::BLOCK_CHARS[$idx];
-            } else {
-                $result .= ' ';
+        /** @var list<array{level: ?int, dim: bool, sgr: string}> $columns */
+        $columns = [];
+        $maxClaimed = false;
+        $minClaimed = false;
+        for ($i = 0; $i < $displayWidth; $i++) {
+            if ($this->dimEdge && $i < $padding) {
+                $columns[] = ['level' => null, 'dim' => true, 'sgr' => ''];
+                continue;
             }
+            $source = $this->dimEdge ? $i - $padding : $i;
+            if ($source >= $count) {
+                $columns[] = ['level' => null, 'dim' => false, 'sgr' => ''];
+                continue;
+            }
+            $value = (float) ($values[$source] ?? 0);
+            $sgr = '';
+            if (!$maxClaimed && $maxValue !== null && $value === $maxValue && $this->maxColor !== null) {
+                $sgr = 'max';
+                $maxClaimed = true;
+            } elseif (!$minClaimed && $minValue !== null && $value === $minValue && $this->minColor !== null) {
+                $sgr = 'min';
+                $minClaimed = true;
+            }
+            $columns[] = ['level' => $this->valueToIndex($value), 'dim' => false, 'sgr' => $sgr];
         }
 
-        return $result;
+        $profile = ColorMode::profile();
+        $maxStr = $this->maxColor !== null ? $this->maxColor->toFg($profile) : '';
+        $minStr = $this->minColor !== null ? $this->minColor->toFg($profile) : '';
+
+        $lines = [];
+        for ($r = 0; $r < $rows; $r++) {
+            $line = '';
+            $open = '';
+            foreach ($columns as $col) {
+                $char = ' ';
+                $sgr = '';
+                if ($col['dim']) {
+                    // The dim rail sits on the baseline row only.
+                    if ($r === $rows - 1) {
+                        $char = self::DIM_CHAR;
+                    }
+                } elseif ($col['level'] !== null) {
+                    $cellFill = (($col['level'] + 1) / 8) * $rows - ($rows - 1 - $r);
+                    if ($cellFill > 0 && $cellFill <= 1) {
+                        // Boundary row: the topmost partially-or-exactly
+                        // covered row. cellFill == 1 is a full block.
+                        $char = $cellFill >= 1
+                            ? self::BLOCK_CHARS[7]
+                            : self::BLOCK_CHARS[max(0, min(7, ((int) floor($cellFill * 8)) - 1))];
+                        $sgr = $this->sgrFor($col['sgr'], $maxStr, $minStr);
+                    } elseif ($cellFill > 1 && $this->fill) {
+                        $char = self::BLOCK_CHARS[7];
+                        $sgr = $this->sgrFor($col['sgr'], $maxStr, $minStr);
+                    }
+                }
+
+                if ($sgr !== $open) {
+                    if ($open !== '') {
+                        $line .= Ansi::reset();
+                    }
+                    $line .= $sgr;
+                    $open = $sgr;
+                }
+                $line .= $char;
+            }
+
+            if ($open !== '') {
+                $line .= Ansi::reset();
+            }
+
+            $lines[] = $line;
+        }
+
+        return implode("\n", $lines);
     }
 
     /**
@@ -218,7 +279,33 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
+     * The painted row count: the mutable sizer/withHeight allocation when
+     * set, else the constructor height (STEP-64: $sizerHeight is live).
+     */
+    private function rows(): int
+    {
+        return max(1, $this->sizerHeight ?? $this->height);
+    }
+
+    /**
+     * Map a column's claimed marker slot to its pre-resolved SGR string
+     * (the SparklineBar::sgrFor per-run-hoist shape, finding 280).
+     */
+    private function sgrFor(string $slot, string $max, string $min): string
+    {
+        return match ($slot) {
+            'max' => $max,
+            'min' => $min,
+            default => '',
+        };
+    }
+
+    /**
      * Calculate the natural dimensions of this sparkline.
+     *
+     * The render-width truth (STEP-64): with a non-empty buffer the width
+     * leg equals the escape-stripped length of every render row and the
+     * height leg equals the render row count.
      *
      * @return array{0:int,1:int} [width, height]
      */
@@ -227,10 +314,10 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $width = $this->getWidth();
 
         if ($width <= 0 || $this->buffer->isEmpty()) {
-            return [0, $this->height];
+            return [0, $this->rows()];
         }
 
-        return [$width, $this->height];
+        return [$width, $this->rows()];
     }
 
     // ─── Withers ──────────────────────────────────────────────────
@@ -246,7 +333,7 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Set the height.
+     * Set the height: render() paints this many rows.
      */
     public function withHeight(int $height): self
     {
@@ -256,17 +343,11 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Show or hide data point markers.
-     */
-    public function withDataPoints(bool $show): self
-    {
-        $clone = clone $this;
-        $clone->showDataPoints = $show;
-        return $clone;
-    }
-
-    /**
      * Enable or disable area fill.
+     *
+     * When enabled and the height is more than one row, the rows under the
+     * boundary row paint as full blocks (area fill). At height 1 there is
+     * no row under the boundary, so the render is byte-identical either way.
      */
     public function withFill(bool $fill): self
     {
@@ -285,6 +366,26 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         $clone = clone $this;
         $clone->dimEdge = $dim;
+        return $clone;
+    }
+
+    /**
+     * Set the color of the maximum-value column (SGR-emitting; null clears).
+     */
+    public function withMaxColor(?Color $color): self
+    {
+        $clone = clone $this;
+        $clone->maxColor = $color;
+        return $clone;
+    }
+
+    /**
+     * Set the color of the minimum-value column (SGR-emitting; null clears).
+     */
+    public function withMinColor(?Color $color): self
+    {
+        $clone = clone $this;
+        $clone->minColor = $color;
         return $clone;
     }
 
