@@ -28,7 +28,7 @@ authoritative page, never from a copy. Chords are written `Modifier+Key`
 | **candy-ssh-launcher** | [README §Keybindings](../candy-ssh-launcher/README.md#keybindings). |
 | **candy-scriptui** | [README §Keyboard map](../candy-scriptui/README.md#keyboard-map-interactive-commands) — plus its editing-keys sub-table. |
 | **candy-code-web** | [README](../candy-code-web/README.md) — browser chords live in the *Keyboard* bullet; `?` opens the in-app overlay listing the live chords, and palette / help / tab-chord are rebindable (`src-web/lib/keymap.ts`). |
-| **candy-starter** | [README](../candy-starter/README.md) — scaffold demo: the counter exits on `q`, `Esc` or `Ctrl+C`; your own keys start there. |
+| **candy-starter** | [README](../candy-starter/README.md) — template demo: the counter exits on `q`, `Esc` or `Ctrl+C`; your own keys start there. |
 
 Apps deliberately not listed: `candy-ansi-inspect`, `candy-codeshot`,
 `candy-mail` and `candy-kv` are one-shot CLIs, `candy-discord`,
