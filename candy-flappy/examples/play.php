@@ -20,11 +20,22 @@ declare(strict_types=1);
  * the minimal flag legs and the stdout preflight below mirror the bin.
  */
 $candidates = [__DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'];
+$autoloaded = false;
 foreach ($candidates as $path) {
     if (is_file($path)) {
         require $path;
+        $autoloaded = true;
         break;
     }
+}
+if (!$autoloaded) {
+    // finding -016: mirror the bin's autoload refusal (bin/candy-flappy:68-69).
+    // Without it a fresh clone with no vendor/ died on a raw
+    // "Class SugarCraft\Flappy\Game not found" fatal further down — and this
+    // header teaches `php examples/play.php` as the from-checkout entry, so
+    // the audience is precisely the misconfigured one.
+    fwrite(STDERR, "candy-flappy: cannot find composer autoload.php — run composer install\n");
+    exit(1);
 }
 
 use SugarCraft\Core\MouseMode;
