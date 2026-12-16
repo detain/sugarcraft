@@ -91,6 +91,40 @@ final class ConvHygieneTest extends TestCase
         self::assertStringContainsString('garbageStream', $contract, 'why the canonical trait cannot host Game is stated');
     }
 
+    /**
+     * candy-tetris-037/-041/-009/-001 (STEP-37): the README's own standard is
+     * "piece" (24+ uses); the one prose seat that said "tetromino" was fixed
+     * to match. Pin the vocabulary so a re-introduction goes red here, not in
+     * the next review round. Class names/citations stay exempt — the guard
+     * reads the README only.
+     */
+    public function testTheReadmeSaysPieceNotTetromino(): void
+    {
+        $readme = (string) file_get_contents(__DIR__ . '/../README.md');
+        self::assertNotSame('', $readme, 'the README census found an empty file');
+
+        self::assertStringNotContainsString(
+            'tetromino',
+            strtolower($readme),
+            'prose says "piece"; "tetromino" is retired from the README (candy-tetris-041)',
+        );
+        self::assertStringContainsString(
+            'per-piece background style',
+            $readme,
+            'the fixed seat keeps its meaning after the sweep (candy-tetris-037)',
+        );
+        self::assertStringContainsString(
+            'ghost-piece',
+            $readme,
+            'the compound term the same sentence carries is untouched',
+        );
+        self::assertGreaterThanOrEqual(
+            24,
+            preg_match_all('/piece/i', $readme),
+            'the document\'s own standard is "piece" — if this floor ever breaks, the sweep lost its anchor (candy-tetris-009)',
+        );
+    }
+
     public function testTheFriendAccessTheContractNamesStillExists(): void
     {
         $vs = (string) file_get_contents(__DIR__ . '/../src/VsGame.php');
