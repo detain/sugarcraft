@@ -274,12 +274,13 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
 
     /**
      * Returns a clone of this transport carrying `$handler` as its
-     * channel handler (audit sugar-ssh-server-010).
+     * channel handler.
      *
-     * This is the handler seam's immutable polarity — the Server.php
-     * doctrine (`use()`, `withMiddleware()`, `withTransport()`: clone,
-     * assign on the clone, return it; the receiver is never touched)
-     * applied to the one transport setter that had outlived it beside
+     * This is the handler seam's immutable polarity (audit
+     * sugar-ssh-server-010) — the Server.php doctrine (`use()`,
+     * `withMiddleware()`, `withTransport()`: clone, assign on the
+     * clone, return it; the receiver is never touched) applied to the
+     * one transport setter that had outlived it beside
      * {@see withSizeProvider()}.
      *
      * The hazard it removes: the in-place setter writes through the
@@ -337,7 +338,7 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
      * next runChild() over the same instance — consistent with the
      * one-command-per-connection ForceCommand shape this transport
      * ships for. An embedder driving several commands over one
-     * transport installs an explicit handler via setChannelHandler()
+     * transport installs an explicit handler via withChannelHandler()
      * (audit sugar-ssh-server-051).
      */
     private function channelHandler(Session $session): ChannelHandler
