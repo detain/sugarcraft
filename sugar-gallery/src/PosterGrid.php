@@ -437,11 +437,20 @@ final class PosterGrid
 
         $cols = $this->columns();
         $overscan = max(0, $overscanRows);
-        $firstRow = max(0, $this->scrollRow - $overscan);
-        $lastRow = $this->scrollRow + $this->visibleRows() - 1 + $overscan;
+        $lastRow = $this->totalRows() - 1;
+
+        // sugar-gallery-001: clamp the row to the real grid BEFORE multiplying,
+        // mirroring forward()'s saturation law. At a withReset(PHP_INT_MAX)
+        // sentinel total the last legitimate row's (row + 1) * $cols product
+        // overflowed int into float, and the min() above returned the float —
+        // leaking a non-int index into every downstream int-pair guard. On the
+        // bottom row the product is always >= total - 1, so saturating straight
+        // to total - 1 is byte-identical to the old min() for normal totals.
+        $firstRow = min(max(0, $this->scrollRow - $overscan), $lastRow);
+        $visibleLast = min($this->scrollRow + $this->visibleRows() - 1 + $overscan, $lastRow);
 
         $start = min($firstRow * $cols, $this->total - 1);
-        $end = min(($lastRow + 1) * $cols - 1, $this->total - 1);
+        $end = $visibleLast >= $lastRow ? $this->total - 1 : min(($visibleLast + 1) * $cols - 1, $this->total - 1);
 
         return [$start, $end];
     }

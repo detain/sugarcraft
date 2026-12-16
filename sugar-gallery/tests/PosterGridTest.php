@@ -9,6 +9,7 @@ use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Gallery\PosterCard;
 use SugarCraft\Gallery\PosterGrid;
+use SugarCraft\Gallery\SparseWindow;
 use SugarCraft\Style\Layout;
 use SugarCraft\Mouse\Zones\Manager as ZoneManager;
 
@@ -120,6 +121,27 @@ final class PosterGridTest extends TestCase
         $g = $this->grid(50);
         self::assertSame(12, $g->moveTo(0)->pageDown()->cursorIndex(), '4 cols * 3 rows steps a full page');
         self::assertSame(49, $g->moveTo(44)->pageDown()->cursorIndex(), 'the last partial page lands exactly on the last index');
+    }
+
+    public function testVisibleRangeStaysIntAtSentinelSizedTotals(): void
+    {
+        // sugar-gallery-001: the documented withReset(PHP_INT_MAX) pattern made
+        // visibleRange() leak a float $end — ($lastRow + 1) * $cols overflowed
+        // int at the ceiling — and that float tripped the int-pair guards in
+        // both withoutItemsOutside() and SparseWindow::fromPair() on every
+        // pagesToFetch cycle.
+        $g = $this->grid(0)->withReset(PHP_INT_MAX)->moveTo(PHP_INT_MAX - 1);
+
+        $range = $g->visibleRange();
+
+        self::assertIsInt($range[0], 'the window start stays an int at the ceiling total');
+        self::assertIsInt($range[1], 'the window end stays an int at the ceiling total');
+        self::assertSame(PHP_INT_MAX - 1, $range[1], 'the end saturates on the last index');
+
+        $window = SparseWindow::fromPair($range);
+        self::assertNotNull($window, 'the pair feeds the window seam without a type error');
+
+        self::assertSame($g, $g->withoutItemsOutside($range), 'and the int-pair gate in withoutItemsOutside()');
     }
 
     public function testEmptyGrid(): void
