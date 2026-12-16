@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'BubbleTea 미들웨어는 HostSshdTransport 환경에서만 작동합니다 — InProcessTransport는 관리자 stdio와 sugar-pty 마스터 간에 바이트를 전송하므로, Program을 인라인으로 마운트하면 전송과 충돌합니다. Server::withTransport(new HostSshdTransport())를 전달해 관리자의 stdio에 Program을 마운트하거나, 래퍼 스크립트를 쓰는 Spawn 미들웨어로 이전하세요(BubbleTea 클래스 문서 참조).',
     'transport.bad_stdin'             => 'InProcessTransport runChild()에는 유효한 stdin 리소스가 필요합니다',
     'transport.bad_stdout'            => 'InProcessTransport runChild()에는 유효한 stdout 리소스가 필요합니다',
+    'transport.nonblocking_stdout' => 'InProcessTransport runChild()에는 차단된 stdout 리소스가 필요합니다. 차단되지 않은 스트림은 pump 출력을 조용히 잘라냅니다',
     'spawn.no_transport'              => 'Spawn 미들웨어에는 InProcessTransport가 필요합니다 — Server::withTransport(new InProcessTransport())를 설정하거나 HostSshd 환경에서 BubbleTea를 사용하세요',
     'spawn.bad_factory_return'        => 'Spawn 팩토리는 cmd 키와 선택적 env 키가 있는 배열을 반환해야 합니다; 가져온 값 {got}',
     'spawn.bad_cmd'                   => 'Spawn 팩토리의 cmd는 비어 있지 않은 argv 문자열 목록이어야 합니다',

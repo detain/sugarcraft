@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'BubbleTea 中间件只能在 HostSshdTransport 下工作 — InProcessTransport 在 supervisor 的 stdio 与 sugar-pty 主端之间泵送字节，因此内联挂载 Program 会与泵送冲突。请传入 Server::withTransport(new HostSshdTransport()) 将 Program 挂载到 supervisor 的 stdio，或改用带包装脚本的 Spawn 中间件（参见 BubbleTea 类文档）。',
     'transport.bad_stdin'             => 'InProcessTransport runChild() 需要有效的 stdin 资源',
     'transport.bad_stdout'            => 'InProcessTransport runChild() 需要有效的 stdout 资源',
+    'transport.nonblocking_stdout' => 'InProcessTransport runChild() 需要阻塞的 stdout 资源；非阻塞流会静默截断 pump 输出',
     'spawn.no_transport'              => 'Spawn 中间件需要 InProcessTransport — 请设置 Server::withTransport(new InProcessTransport())，或在 HostSshd 下使用 BubbleTea',
     'spawn.bad_factory_return'        => 'Spawn 工厂必须返回带有 cmd + 可选 env 键的数组；得到 {got}',
     'spawn.bad_cmd'                   => 'Spawn 工厂 cmd 必须是非空的 argv 字符串列表',

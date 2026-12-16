@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'Мост BubbleTea работает только под HostSshdTransport — InProcessTransport перекачивает байты между stdio супервизора и мастером sugar-pty, поэтому монтирование Program напрямую конфликтует с перекачкой. Либо передайте Server::withTransport(new HostSshdTransport()), чтобы смонтировать Program на stdio супервизора, либо перейдите на мост Spawn со скриптом-обёрткой (см. документацию класса BubbleTea).',
     'transport.bad_stdin'             => 'InProcessTransport runChild() требует корректного ресурса stdin',
     'transport.bad_stdout'            => 'InProcessTransport runChild() требует корректного ресурса stdout',
+    'transport.nonblocking_stdout' => 'InProcessTransport runChild() требует блокирующего ресурса stdout; неблокирующий поток молча обрезает вывод pump',
     'spawn.no_transport'              => 'Мост Spawn требует InProcessTransport — задайте Server::withTransport(new InProcessTransport()) или используйте BubbleTea под HostSshd',
     'spawn.bad_factory_return'        => 'Фабрика Spawn должна вернуть массив с ключами cmd + необязательным env; получено {got}',
     'spawn.bad_cmd'                   => 'cmd фабрики Spawn должен быть непустым списком строк argv',

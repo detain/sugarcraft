@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'Il middleware BubbleTea funziona solo sotto HostSshdTransport — InProcessTransport pompa byte tra lo stdio del supervisore e un master sugar-pty, quindi montare un Program in linea collide con la pompa. Passate Server::withTransport(new HostSshdTransport()) per montare il Program sullo stdio del supervisore, oppure migrate al middleware Spawn con uno script wrapper (vedere il doc della classe BubbleTea).',
     'transport.bad_stdin'             => 'InProcessTransport runChild() richiede una risorsa stdin valida',
     'transport.bad_stdout'            => 'InProcessTransport runChild() richiede una risorsa stdout valida',
+    'transport.nonblocking_stdout' => 'InProcessTransport runChild() richiede una risorsa stdout bloccante; un flusso non bloccante tronca silenziosamente gli output del pump',
     'spawn.no_transport'              => 'Il middleware Spawn richiede un InProcessTransport — impostare Server::withTransport(new InProcessTransport()) o usare BubbleTea sotto HostSshd',
     'spawn.bad_factory_return'        => 'La factory Spawn deve restituire un array con le chiavi cmd + env opzionale; ottenuto {got}',
     'spawn.bad_cmd'                   => 'Il cmd della factory Spawn deve essere un elenco non vuoto di stringhe argv',

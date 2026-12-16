@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'BubbleTea ミドルウェアは HostSshdTransport の下でのみ動作します — InProcessTransport はスーパーバイザの stdio と sugar-pty マスターの間でバイトを中継するため、Program をインラインでマウントすると中継と衝突します。Server::withTransport(new HostSshdTransport()) を渡して Program をスーパーバイザの stdio にマウントするか、ラッパースクリプト付きの Spawn ミドルウェアに移行してください（BubbleTea クラスのドキュメントを参照）。',
     'transport.bad_stdin'             => 'InProcessTransport の runChild() には有効な stdin リソースが必要です',
     'transport.bad_stdout'            => 'InProcessTransport の runChild() には有効な stdout リソースが必要です',
+    'transport.nonblocking_stdout' => 'InProcessTransport の runChild() にはブロッキングの stdout リソースが必要です。非ブロッキングのストリームは pump の出力を黙って切り詰めます',
     'spawn.no_transport'              => 'Spawn ミドルウェアには InProcessTransport が必要です — Server::withTransport(new InProcessTransport()) を設定するか、HostSshd の下で BubbleTea を使用してください',
     'spawn.bad_factory_return'        => 'Spawn ファクトリは cmd キーと任意の env キーを含む配列を返す必要があります。取得値 {got}',
     'spawn.bad_cmd'                   => 'Spawn ファクトリ cmd は空でない argv 文字列のリストでなければなりません',

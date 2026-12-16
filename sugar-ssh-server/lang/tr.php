@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'BubbleTea ara yazılımı yalnızca HostSshdTransport altında çalışır — InProcessTransport, denetleyici stdio ile bir sugar-pty ana sunucusu arasında bayt pompalar, bu nedenle bir Program\'ı satır içi bağlamak pompayla çarpışır. Ya Program\'ı denetleyici stdio\'suna bağlamak için Server::withTransport(new HostSshdTransport()) geçin ya da bir sarmalayıcı betikle Spawn ara yazılımına geçin (BubbleTea sınıf belgesine bakın).',
     'transport.bad_stdin'             => 'InProcessTransport runChild() geçerli bir stdin kaynağı gerektirir',
     'transport.bad_stdout'            => 'InProcessTransport runChild() geçerli bir stdout kaynağı gerektirir',
+    'transport.nonblocking_stdout' => 'InProcessTransport runChild() engelleyen bir stdout kaynağı gerektirir; engellemeyen akış pump çıktısını sessizce keser',
     'spawn.no_transport'              => 'Spawn ara yazılımı bir InProcessTransport gerektirir — Server::withTransport(new InProcessTransport()) ayarlayın veya HostSshd altında BubbleTea kullanın',
     'spawn.bad_factory_return'        => 'Spawn fabrikası cmd + isteğe bağlı env anahtarlarıyla bir dizi döndürmelidir; alınan {got}',
     'spawn.bad_cmd'                   => 'Spawn fabrikasının cmd\'si boş olmayan bir argv dizeleri listesi olmalıdır',

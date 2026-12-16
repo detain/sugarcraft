@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'De BubbleTea-middleware werkt alleen onder HostSshdTransport — InProcessTransport pompt bytes tussen de supervisor-stdio en een sugar-pty-master, dus een Program inline monteren botst met de pomp. Geef ofwel Server::withTransport(new HostSshdTransport()) om het Program op de supervisor-stdio te monteren, of migreer naar Spawn-middleware met een wrapper-script (zie de BubbleTea-klasse-doc).',
     'transport.bad_stdin'             => 'InProcessTransport runChild() vereist een geldige stdin-bron',
     'transport.bad_stdout'            => 'InProcessTransport runChild() vereist een geldige stdout-bron',
+    'transport.nonblocking_stdout' => 'InProcessTransport runChild() vereist een blokkerende stdout-bron; een niet-blokkerende stroom verkort de pump-uitvoer stilzwijgend',
     'spawn.no_transport'              => 'Spawn-middleware vereist een InProcessTransport — stel Server::withTransport(new InProcessTransport()) in of gebruik BubbleTea onder HostSshd',
     'spawn.bad_factory_return'        => 'De Spawn-factory moet een array met cmd + optionele env-sleutels teruggeven; gekregen {got}',
     'spawn.bad_cmd'                   => 'De cmd van de Spawn-factory moet een niet-lege lijst van argv-tekenreeksen zijn',

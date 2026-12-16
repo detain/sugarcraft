@@ -350,4 +350,89 @@ final class InProcessTransportRunChildTest extends TestCase
             'not-a-resource',
         );
     }
+
+    /**
+     * STEP-18 entry door: the documented blocking-STDOUT contract (the
+     * runChild() docblock and the README's "The byte pump needs a blocking
+     * STDOUT" section) gains an enforcement arm. The pump treats a short
+     * fwrite as success, so a non-blocking $stdout silently truncates any
+     * chunk larger than the pipe buffer — the transport now refuses such a
+     * stream loudly at entry, before any PTY is allocated or child spawned.
+     * The probe reads the write-mode flag maintained by
+     * stream_set_blocking() through stream_get_meta_data()['blocked'].
+     *
+     * Base-red capture (2026-12-16): against master before the door landed,
+     * this same non-blocking stream was ACCEPTED — the test failed with
+     * "non-blocking stdout must be refused at entry".
+     */
+    public function testRunChildRejectsNonBlockingStdout(): void
+    {
+        $this->requirePtySyscalls();
+
+        $session = new Session(
+            user: 't', clientHost: '127.0.0.1', clientPort: 0, serverHost: '127.0.0.1',
+            serverPort: 22, term: 'xterm', cols: 80, rows: 24, tty: null,
+            command: null, lang: 'C',
+        );
+
+        $pair = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+        $this->assertIsArray($pair, 'stream_socket_pair failed');
+        [$readEnd, $writeEnd] = $pair;
+        try {
+            $this->assertTrue(\stream_set_blocking($writeEnd, false));
+
+            // The refusal must name the truncation risk, not just echo the
+            // bad-resource wording — a caller needs to know WHY.
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessageMatches('/blocking/i');
+
+            (new InProcessTransport())->runChild(
+                $session,
+                ['/bin/true'],
+                null,
+                $readEnd,
+                $writeEnd,
+            );
+            $this->fail('non-blocking stdout must be refused at entry');
+        } finally {
+            \fclose($readEnd);
+            \fclose($writeEnd);
+        }
+    }
+
+    /**
+     * Opposite polarity of the STEP-18 door: the blocking $stdout a
+     * ForceCommand child inherits from sshd — the shape the whole contract
+     * is written for — still passes the entry probe untouched. Driven
+     * through the fixture so the stream is a real inherited pipe rather
+     * than a test-fabricated one; a regression that over-refuses (e.g.
+     * probing the wrong flag) exits the fixture 2 with the refusal on
+     * stderr instead of forwarding the child's exit code 0.
+     */
+    public function testBlockingStdoutStillPassesTheEntryDoorThroughTheFixture(): void
+    {
+        $this->requirePtySyscalls();
+        $this->skipIfCiPtyFlake();
+
+        [$proc, $stdin, $stdout, $stderr] = $this->spawnFixture(['/bin/true']);
+        \fclose($stdin);
+
+        $deadline = \microtime(true) + 5.0;
+        $status = \proc_get_status($proc);
+        while ($status['running'] && \microtime(true) < $deadline) {
+            \stream_set_blocking($stdout, false);
+            @\fread($stdout, 4096);
+            \usleep(20_000);
+            $status = \proc_get_status($proc);
+        }
+
+        $stderrBytes = \stream_get_contents($stderr) ?: '';
+        \fclose($stdout);
+        \fclose($stderr);
+        $code = \proc_close($proc);
+
+        $this->assertFalse($status['running'], "supervisor must exit; stderr={$stderrBytes}");
+        $this->assertSame(0, $code, "blocking stdout must pass the entry door; stderr={$stderrBytes}");
+        $this->assertStringNotContainsString('blocking stdout', $stderrBytes);
+    }
 }

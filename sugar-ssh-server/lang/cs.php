@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'Middleware BubbleTea funguje pouze pod HostSshdTransport — InProcessTransport pumpuje bajty mezi stdio supervizora a master sugar-pty, takže nasazení Program napřímo koliduje s pumpou. Buď předejte Server::withTransport(new HostSshdTransport()) pro nasazení Program na stdio supervizora, nebo přejděte na middleware Spawn se skriptem wrapper (viz dokumentace třídy BubbleTea).',
     'transport.bad_stdin'             => 'InProcessTransport runChild() vyžaduje platný zdroj stdin',
     'transport.bad_stdout'            => 'InProcessTransport runChild() vyžaduje platný zdroj stdout',
+    'transport.nonblocking_stdout' => 'InProcessTransport runChild() vyžaduje blokující zdroj stdout; neblokující tok tichě zkracuje výstup pump',
     'spawn.no_transport'              => 'Middleware Spawn vyžaduje InProcessTransport — nastavte Server::withTransport(new InProcessTransport()) nebo použijte BubbleTea pod HostSshd',
     'spawn.bad_factory_return'        => 'Factory Spawn musí vrátit pole s klíči cmd + volitelným env; získáno {got}',
     'spawn.bad_cmd'                   => 'cmd factory Spawn musí být neprázdný seznam argv řetězců',

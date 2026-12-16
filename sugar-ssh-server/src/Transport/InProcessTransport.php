@@ -465,6 +465,18 @@ final class InProcessTransport implements Transport, ChildSpawner, KeepaliveArmi
         if (!\is_resource($stdout)) {
             throw new \InvalidArgumentException(Lang::t('transport.bad_stdout'));
         }
+        // STEP-18 door (audit 2026-12): the blocking-STDOUT contract
+        // documented above is now enforced, not just stated. The pump
+        // treats a short fwrite as success (sugar-pty's
+        // PosixPump::pumpMasterToStdout), so a caller that flipped its
+        // own stdio non-blocking loses every chunk larger than the pipe
+        // buffer in silence. stream_get_meta_data()['blocked'] is the
+        // flag stream_set_blocking() maintains; a stream that never
+        // opted out reads blocking and passes untouched — the inherited
+        // sshd pipe shape the contract is written for.
+        if (\stream_get_meta_data($stdout)['blocked'] === false) {
+            throw new \InvalidArgumentException(Lang::t('transport.nonblocking_stdout'));
+        }
 
         // Defense-in-depth: strip the plaintext SSH_PASSWORD from the
         // ambient process environment (and any explicit env map) before

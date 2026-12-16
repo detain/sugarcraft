@@ -18,6 +18,7 @@ return [
     'bubbletea.requires_host_sshd'    => 'لا يعمل وسيط BubbleTea إلا تحت HostSshdTransport — ينقل InProcessTransport البايتات بين stdio المشرف وmaster خاص بـ sugar-pty، لذا يتعارض تركيب Program مباشرة مع هذا النقل. مرر إما Server::withTransport(new HostSshdTransport()) لتركيب Program على stdio المشرف، أو انتقل إلى وسيط Spawn مع نص غلاف (انظر وثائق فئة BubbleTea).',
     'transport.bad_stdin'             => 'يتطلب runChild() في InProcessTransport موردًا صالحًا لـ stdin',
     'transport.bad_stdout'            => 'يتطلب runChild() في InProcessTransport موردًا صالحًا لـ stdout',
+    'transport.nonblocking_stdout' => 'يتطلب runChild() في InProcessTransport موردًا لـ stdout حاجزًا؛ فالتدفق غير الحاجز يقتطع مخرجات pump بصمت',
     'spawn.no_transport'              => 'يتطلب وسيط Spawn وجود InProcessTransport — عيّن Server::withTransport(new InProcessTransport()) أو استخدم BubbleTea تحت HostSshd',
     'spawn.bad_factory_return'        => 'يجب أن تُعيد مصانِع Spawn مصفوفة بالمفتاحين cmd و env الاختياري؛ المُحصل {got}',
     'spawn.bad_cmd'                   => 'يجب أن يكون cmd في مصانع Spawn قائمة غير فارغة من سلاسل argv',
