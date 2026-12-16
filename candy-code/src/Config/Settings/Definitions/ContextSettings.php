@@ -297,6 +297,11 @@ final class ContextSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.notices.transcriptLimit.help'))
                 ->withReaderSymbol(Bootstrap::class . '::launchNoticeLimit')
                 ->withReadBy('`Bootstrap::warnPermissionConfigInTranscript()` → `launchNoticeLimit()`, at launch'),
+            // Bounded history: the request carries at most this many user turns
+            // (OpenClaw's limitHistoryTurns; batch eviction keeps the cut stable).
+            // The stored transcript is never trimmed.
+            $cap(CompactorConfig::SETTING_HISTORY_MAX_USER_TURNS, $defaults->historyMaxUserTurns, Lang::t('settings.history.maxUserTurns.label'), Lang::t('settings.history.maxUserTurns.help'))
+                ->withDefaultText('0 (no limit)'),
             SettingDefinition::new('contextWindow', SettingType::Json)
                 ->withCategory(SettingCategory::Context)
                 ->withRiskClass(RiskClass::Tuning)

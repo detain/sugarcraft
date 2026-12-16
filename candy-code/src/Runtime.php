@@ -5016,6 +5016,12 @@ final class Runtime
                 ->messages;
         }
 
+        // history.maxUserTurns: a turn-level cap on what is SENT, applied to
+        // the projection only. It runs after the projector so the ledger's
+        // rows and refs are numbered over the whole transcript, as before.
+        $config = $app->compactorConfig ?? \SugarCraft\Code\Context\CompactorConfig::new();
+        $messages = $config->historyLimiter()->project($messages);
+
         return \SugarCraft\Code\Messages\HistorySanitizer::sanitize($messages);
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Context;
 
+use SugarCraft\Code\Context\Pruning\HistoryTurnLimiter;
 use SugarCraft\Code\Context\Pruning\NudgePolicy;
 use SugarCraft\Code\Tools\BuiltIn\Compress;
 
@@ -111,6 +112,12 @@ final readonly class CompactorConfig
     public const SETTING_NUDGE_ITERATIONS = 'contextPruning.iterationNudgeThreshold';
     public const SETTING_COMPRESS = 'contextPruning.compress';
 
+    /**
+     * How many user turns the request carries ({@see HistoryTurnLimiter}); 0
+     * sends the whole history. The stored transcript is never trimmed.
+     */
+    public const SETTING_HISTORY_MAX_USER_TURNS = 'history.maxUserTurns';
+
     /** `contextPruning.compress` values: `manual` = only on a `/compress` turn; `auto` = every `auto`-mode turn. */
     public const COMPRESS_MODES = ['manual', 'auto'];
 
@@ -188,6 +195,7 @@ final readonly class CompactorConfig
         self::SETTING_NUDGE_FREQUENCY,
         self::SETTING_NUDGE_ITERATIONS,
         self::SETTING_COMPRESS,
+        self::SETTING_HISTORY_MAX_USER_TURNS,
     ];
 
     /**
@@ -337,7 +345,11 @@ final readonly class CompactorConfig
         public int $refillLimit = IdleCompactionPolicy::REFILL_LIMIT,
         public bool $idleAuto = false,
         public string $idleAutoMode = self::IDLE_AUTO_OFF,
+        public int $historyMaxUserTurns = 0,
     ) {
+        if ($historyMaxUserTurns < 0) {
+            throw new \InvalidArgumentException(sprintf('historyMaxUserTurns must be 0 (no cap) or more; got %d.', $historyMaxUserTurns));
+        }
         foreach (self::ABSOLUTE_FIELDS as $field) {
             self::assertAbsolute($field, $this->{$field});
         }
@@ -525,6 +537,12 @@ final readonly class CompactorConfig
             $changes['compressMode'] = strtolower(trim($compress));
         }
 
+        // 0 is a value here, not an absent key: it means "no cap".
+        $history = self::intSetting($config, self::SETTING_HISTORY_MAX_USER_TURNS, 0);
+        if ($history !== null) {
+            $changes['historyMaxUserTurns'] = $history;
+        }
+
         $overrides = self::modelCapsSetting($config[self::SETTING_MODEL_TOKEN_CAPS] ?? null);
         if ($overrides !== []) {
             $changes['modelTokenOverrides'] = $overrides;
@@ -670,6 +688,18 @@ final readonly class CompactorConfig
     public function withToolOutputMaxChars(int $toolOutputMaxChars): self
     {
         return $this->mutate(['toolOutputMaxChars' => $toolOutputMaxChars]);
+    }
+
+    /** Send at most $maxUserTurns user turns per request; `0` sends the whole history. */
+    public function withHistoryMaxUserTurns(int $maxUserTurns): self
+    {
+        return $this->mutate(['historyMaxUserTurns' => $maxUserTurns]);
+    }
+
+    /** The per-request turn cap this config describes, as the projection that applies it. */
+    public function historyLimiter(): HistoryTurnLimiter
+    {
+        return HistoryTurnLimiter::new($this->historyMaxUserTurns);
     }
 
     /** Offer `/compact` after $seconds idle past the window; `0` never offers. */
