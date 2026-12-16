@@ -3028,7 +3028,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(string $path): self</code></td><td></td></tr>
-<tr><td><code>static defaultPath(?array $env = null): ?string</code></td><td>The XDG state path, or null when neither XDG_STATE_HOME nor HOME is usable. A relative XDG_STATE_HOME is invalid per the base-directory spec and ignored.</td></tr>
+<tr><td><code>static defaultPath(?array $env = null): ?string</code></td><td>The state path from the shared UserDirs ladder: <code>$XDG_STATE_HOME/candy-top/tree-state.json</code> when the variable is absolute (a relative value is invalid per the base-directory spec and ignored), else <code>$HOME/.local/state/...</code>, else the Windows tail <code>$APPDATA/...</code> / <code>$USERPROFILE/.local/state/...</code>, else null. The old two-arm POSIX-gated chain returned null on a native cmd/PowerShell host, so the tree state silently never landed (candy-top-005); the ladder&#039;s absolute-path rule replaces that gate.</td></tr>
 <tr><td><code>path(): string</code></td><td></td></tr>
 <tr><td><code>load(int $now): TreeStateLoadResult</code></td><td>The stored state as of <code>$now</code>, plus one warning per problem found in the file. A missing file is a silent empty — there is nothing to warn about; an unreadable, oversized or corrupt file loads empty with a warning naming the path. Corrupt covers both undecodable bytes and a well-formed document that is not our state envelope (foreign version, mangled shape): from the user&#039;s side they are the same lost-startup-state surprise. Per-entry junk inside an otherwise valid envelope is still dropped silently by TreeState::fromArray — a salvageable file is a good file. Startup never fails over it.</td></tr>
 <tr><td><code>write(TreeState $state, int $now): int</code></td><td>Atomically store <code>$state</code>, stamping entries touched this session with <code>$now</code>. A payload too large for the read-side MAX_BYTES gate is never left to land and be silently discarded by the next start: the least recently used head is pruned first (the binary-search leg of TreeState::withinBytes()), and the number of dropped entries is returned so the caller can report the reason.</td></tr>
@@ -3059,6 +3059,14 @@
 </tbody>
 </table>
 <h3>SugarCraft\Top\Support</h3>
+<h4 id="api-sugarcraft-top-support-userdirs"><code>UserDirs</code> <small>final class</small></h4>
+<p>The one environment ladder behind every per-user path in candy-top.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static resolve(?array $env, string $xdgVar, string $homeSubdir, string ...$segments): ?string</code></td><td>First usable root of the ladder, with $segments appended: 1. <code>$xdgVar</code>, when absolute — per the XDG base-directory spec a relative value is invalid and ignored; 2. <code>$HOME/$homeSubdir</code>; 3. <code>$APPDATA</code> — the platform&#039;s config-home equivalent (like Go&#039;s os.UserConfigDir), joined directly; 4. <code>$USERPROFILE/$homeSubdir</code> — the home equivalent, mirroring the <code>$HOME/$homeSubdir</code> shape; 5. null.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-top-support-version"><code>Version</code> <small>final class</small></h4>
 <p>The dotted <code>major.minor.patch</code> version strings this tool reports on <code>--version</code> and installs through <code>self-update</code>, parsed and compared without a Composer runtime.</p>
 <table class="api-table">
@@ -3150,7 +3158,7 @@
 <tr><td><code>static new(?string $customDir = null, ?array $env = null): self</code></td><td>Discover from the standard locations.</td></tr>
 <tr><td><code>static fromDirs(string ...$dirs): self</code></td><td>Discover from explicit directories, highest priority first. Missing or unreadable directories are skipped, as btop clears an unusable theme dir.</td></tr>
 <tr><td><code>static bundledDir(): string</code></td><td>The upstream themes shipped with candy-top.</td></tr>
-<tr><td><code>static userDir(array $env): ?string</code></td><td>Per-user theme directory, btop&#039;s <code>conf_dir / &quot;themes&quot;</code> with candy-top&#039;s config root.</td></tr>
+<tr><td><code>static userDir(array $env): ?string</code></td><td>Per-user theme directory, btop&#039;s <code>conf_dir / &quot;themes&quot;</code> with candy-top&#039;s config root — the shared UserDirs config ladder, so a relative XDG_CONFIG_HOME is now refused the way ConfigFile always refused it, and a native Windows host finds its themes under APPDATA instead of degrading to the bundled set only (candy-top-002).</td></tr>
 <tr><td><code>entries(): array</code></td><td></td></tr>
 <tr><td><code>names(): array</code></td><td></td></tr>
 <tr><td><code>find(string $theme): ?ThemeEntry</code></td><td>Entry for <code>$theme</code>: an exact path match first, else the first entry matching by name, filename, stem, or legacy absolute path; null when none.</td></tr>

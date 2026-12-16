@@ -145,6 +145,36 @@ final class ThemeRegistryTest extends TestCase
         self::assertNull(ThemeRegistry::userDir([]));
     }
 
+    /**
+     * candy-top-002: the theme chain used to be a private two-arm slash-only
+     * ladder — it accepted a relative XDG_CONFIG_HOME ConfigFile has always
+     * refused, and had no Windows tail at all, so a native cmd/PowerShell
+     * host saw only the bundled themes. Both arms now ride the shared
+     * UserDirs ladder; a revert of the fold reddens these pins.
+     */
+    public function testUserDirSharesTheConfigLadderPolarities(): void
+    {
+        self::assertSame(
+            '/h/.config/candy-top/themes',
+            ThemeRegistry::userDir(['XDG_CONFIG_HOME' => 'relative/cfg', 'HOME' => '/h']),
+            'a relative XDG_CONFIG_HOME is invalid per the XDG spec, as ConfigFile has always held',
+        );
+        self::assertSame(
+            'C:\\Users\\u\\AppData\\Roaming/candy-top/themes',
+            ThemeRegistry::userDir(['APPDATA' => 'C:\\Users\\u\\AppData\\Roaming\\']),
+            'APPDATA-only resolves to the Windows config home',
+        );
+        self::assertSame(
+            'C:\\Users\\u/.config/candy-top/themes',
+            ThemeRegistry::userDir(['USERPROFILE' => 'C:\\Users\\u']),
+        );
+        self::assertSame(
+            '/h/.config/candy-top/themes',
+            ThemeRegistry::userDir(['HOME' => '/h', 'APPDATA' => 'C:\\Users\\u\\AppData\\Roaming']),
+            'Git-Bash HOME stays ahead of the Windows vars',
+        );
+    }
+
     public function testNewDiscoversBundledThemesAndCustomDirFirst(): void
     {
         $r = ThemeRegistry::new($this->tmp . '/user', []);

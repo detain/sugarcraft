@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Top\Theme;
 
+use SugarCraft\Top\Support\UserDirs;
+
 /**
  * The ordered theme list: builtin Default and TTY first, then every
  * readable `*.theme` file from the search directories, sorted by filename.
@@ -96,18 +98,16 @@ final class ThemeRegistry
 
     /**
      * Per-user theme directory, btop's `conf_dir / "themes"` with candy-top's
-     * config root.
+     * config root — the shared {@see UserDirs} config ladder, so a relative
+     * XDG_CONFIG_HOME is now refused the way ConfigFile always refused it,
+     * and a native Windows host finds its themes under APPDATA instead of
+     * degrading to the bundled set only (candy-top-002).
      *
      * @param array<string, string> $env
      */
     public static function userDir(array $env): ?string
     {
-        $xdg = $env['XDG_CONFIG_HOME'] ?? '';
-        if ($xdg !== '') {
-            return rtrim($xdg, '/') . '/candy-top/themes';
-        }
-        $home = $env['HOME'] ?? '';
-        return $home === '' ? null : rtrim($home, '/') . '/.config/candy-top/themes';
+        return UserDirs::resolve($env, 'XDG_CONFIG_HOME', '.config', 'candy-top', 'themes');
     }
 
     /** @return list<ThemeEntry> */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Top\Config;
 
 use SugarCraft\Top\Lang;
+use SugarCraft\Top\Support\UserDirs;
 
 /**
  * The on-disk config.conf: path resolution, load and atomic save.
@@ -86,36 +87,7 @@ final class ConfigFile
      */
     public static function defaultPath(?array $env = null): ?string
     {
-        $get = static function (string $name) use ($env): string {
-            if ($env !== null) {
-                return (string) ($env[$name] ?? '');
-            }
-            $value = getenv($name);
-
-            return $value === false ? '' : $value;
-        };
-
-        $xdg = $get('XDG_CONFIG_HOME');
-        if ($xdg !== '' && str_starts_with($xdg, '/')) {
-            return rtrim($xdg, '/') . '/' . self::DIR_NAME . '/' . self::FILE_NAME;
-        }
-        $home = $get('HOME');
-        if ($home !== '') {
-            return rtrim($home, '/') . '/.config/' . self::DIR_NAME . '/' . self::FILE_NAME;
-        }
-        // Windows-shaped roots mix both separators freely ('C:\Users\x');
-        // PHP and the Win32 file APIs accept '/' in every position, so only
-        // a trailing native separator is trimmed before joining.
-        $appData = $get('APPDATA');
-        if ($appData !== '') {
-            return rtrim($appData, '/\\') . '/' . self::DIR_NAME . '/' . self::FILE_NAME;
-        }
-        $userProfile = $get('USERPROFILE');
-        if ($userProfile !== '') {
-            return rtrim($userProfile, '/\\') . '/.config/' . self::DIR_NAME . '/' . self::FILE_NAME;
-        }
-
-        return null;
+        return UserDirs::resolve($env, 'XDG_CONFIG_HOME', '.config', self::DIR_NAME, self::FILE_NAME);
     }
 
     /** Absolute path of the config file. */

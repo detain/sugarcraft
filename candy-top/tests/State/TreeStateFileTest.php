@@ -41,6 +41,32 @@ final class TreeStateFileTest extends TestCase
         $this->assertNull(TreeStateFile::defaultPath([]));
     }
 
+    /**
+     * candy-top-005: the old two-arm POSIX gate returned null on a native
+     * cmd/PowerShell host, so the tree state silently never landed. The
+     * shared UserDirs ladder replaces that gate with an absolute-path rule,
+     * and the Windows tail must now resolve here exactly as it does in
+     * ConfigFile — a revert of the fold reddens this pin.
+     */
+    public function testDefaultPathLandsOnTheWindowsTail(): void
+    {
+        $this->assertSame(
+            'C:\\Users\\u\\AppData\\Roaming/candy-top/tree-state.json',
+            TreeStateFile::defaultPath(['APPDATA' => 'C:\\Users\\u\\AppData\\Roaming\\']),
+            'APPDATA-only resolves instead of refusing',
+        );
+        $this->assertSame(
+            'C:\\Users\\u/.local/state/candy-top/tree-state.json',
+            TreeStateFile::defaultPath(['USERPROFILE' => 'C:\\Users\\u']),
+            'USERPROFILE mirrors the HOME/.local/state shape',
+        );
+        $this->assertSame(
+            '/h/.local/state/candy-top/tree-state.json',
+            TreeStateFile::defaultPath(['HOME' => '/h', 'APPDATA' => 'C:\\Users\\u\\AppData\\Roaming']),
+            'Git-Bash HOME stays ahead of the Windows vars',
+        );
+    }
+
     public function testMissingFileLoadsEmpty(): void
     {
         $result = TreeStateFile::new($this->dir . '/none.json')->load(self::NOW);
