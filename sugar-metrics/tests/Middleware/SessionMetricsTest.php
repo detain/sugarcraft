@@ -250,6 +250,12 @@ final class SessionMetricsTest extends TestCase
 
     public function testTimerFailureIsSwallowedAndSessionContinues(): void
     {
+        // sugar-metrics-002: the throwing double used to be dead wiring — the
+        // test registered a no-op-histogram backend, so the try/catch around
+        // $stop() (SessionMetrics.php:139-145) was never exercised. Registry::
+        // time()'s stop closure emits through histogram(), so this double —
+        // counter functional, histogram() throws — is the shape that actually
+        // fires inside the finally arm.
         $throwing = new class implements \SugarCraft\Metrics\Backend {
             public bool $counterCalled = false;
             public function counter(string $name, float $value, array $tags = []): void
@@ -271,14 +277,30 @@ final class SessionMetricsTest extends TestCase
             public function clear(): void {}
         };
 
-        $throwingBackend = new class implements \SugarCraft\Metrics\Backend {
+        $r = new Registry($throwing);
+        $mw = new SessionMetrics($r);
+        $ran = false;
+        $mw->handle(Context::background(), $this->session(), function () use (&$ran): void {
+            $ran = true;
+        });
+        // The timer-stop throw must be swallowed: next() ran and nothing escaped.
+        $this->assertTrue($ran);
+        $this->assertTrue($throwing->counterCalled);
+    }
+
+    public function testTimerStopFailureDoesNotSuppressTheOriginalException(): void
+    {
+        $throwing = new class implements \SugarCraft\Metrics\Backend {
             public bool $counterCalled = false;
             public function counter(string $name, float $value, array $tags = []): void
             {
                 $this->counterCalled = true;
             }
             public function gauge(string $name, float $value, array $tags = []): void {}
-            public function histogram(string $name, float $value, array $tags = []): void {}
+            public function histogram(string $name, float $value, array $tags = []): void
+            {
+                throw new \RuntimeException('histogram fails');
+            }
             public function summary(string $name, float $value, array $tags = []): void {}
             public function upDownCounter(string $name, float $amount, array $tags = []): void {}
             public function asyncCounter(string $name, float $value, array $tags = []): void {}
@@ -289,15 +311,24 @@ final class SessionMetricsTest extends TestCase
             public function clear(): void {}
         };
 
-        $r = new Registry($throwingBackend);
+        // Second arm: next() throws AND the timer stop throws in the finally.
+        // Without the try/catch around $stop(), PHP's finally-throw would
+        // replace the session failure and the caller would see 'histogram
+        // fails' instead of 'boom'. Capture-flag per the sugar-metrics-020
+        // sweep: fail() inside this try is itself a RuntimeException.
+        $r = new Registry($throwing);
         $mw = new SessionMetrics($r);
-        $ran = false;
-        $mw->handle(Context::background(), $this->session(), function () use (&$ran): void {
-            $ran = true;
-        });
-        // Both counter and timer (histogram) failures must be swallowed.
-        $this->assertTrue($ran);
-        $this->assertTrue($throwingBackend->counterCalled);
+        $propagated = null;
+        try {
+            $mw->handle(Context::background(), $this->session(), function (): void {
+                throw new \RuntimeException('boom');
+            });
+        } catch (\RuntimeException $e) {
+            $propagated = $e;
+        }
+        self::assertNotNull($propagated, 'the session throwable must propagate to the caller');
+        $this->assertSame('boom', $propagated->getMessage());
+        $this->assertTrue($throwing->counterCalled);
     }
 
     public function testErrorCounterFailureIsSwallowed(): void
