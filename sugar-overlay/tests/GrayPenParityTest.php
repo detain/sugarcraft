@@ -26,6 +26,7 @@ declare(strict_types=1);
 namespace SugarCraft\Overlay\Tests;
 
 use PHPUnit\Framework\TestCase;
+use ReflectionException;
 use ReflectionMethod;
 use SugarCraft\CellBuffer\Style;
 use SugarCraft\Overlay\SgrWalker;
@@ -89,7 +90,20 @@ final class GrayPenParityTest extends TestCase
     private function styleHex(int $idx, bool $bright): int
     {
         static $method = null;
-        $method ??= new ReflectionMethod(Style::class, 'ansiColorToHex');
+        if (null === $method) {
+            try {
+                $method = new ReflectionMethod(Style::class, 'ansiColorToHex');
+            } catch (ReflectionException $e) {
+                // sugar-overlay-033: the oracle deliberately sits behind
+                // sugar-cellbuffer's private API (see header). A rename or
+                // visibility change on the reflected method must surface as
+                // this contract message, not a raw ReflectionException.
+                $this->fail(sprintf(
+                    'Gray-pen parity contract broken: sugar-cellbuffer Style::ansiColorToHex() is no longer reachable by reflection (%s). This suite pins SgrWalker/Veil against the cellbuffer table across the whole 16-color range; if the oracle moved or changed visibility, update styleHex() and the disclosed cross-package coupling in this header together.',
+                    $e->getMessage()
+                ));
+            }
+        }
 
         return $method->invoke(null, $idx, $bright);
     }
