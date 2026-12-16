@@ -14,7 +14,20 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
+// candy-code-web-001: the push-navigate handler trusts only the controlling
+// service worker posting from this origin. Specs speak as that sender unless
+// a pin is about a hostile one; happy-dom has no real SW, so the controller
+// is stubbed onto navigator below and the trusted event names it as source.
+const pushController = { id: 'fake-sw-controller' } as unknown as ServiceWorker
+
+function trustedNavigateMessage(data: unknown): MessageEvent {
+  return new MessageEvent('message', { data, source: pushController, origin: location.origin })
+}
+
 async function mountApp(options: { code?: string | null; fetch: (url: string, init?: RequestInit) => Promise<Response> }) {
+  // The push-navigate guard reads the controlling service worker; happy-dom
+  // has none, so the fake controller above is what trustedNavigateMessage names.
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: pushController } })
   vi.stubGlobal('fetch', vi.fn(options.fetch))
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -92,15 +105,16 @@ describe('App', () => {
   it('routes a navigate message from the push worker to the session it names (CW-6)', async () => {
     const { wrapper, router } = await mountApp({ fetch: async () => json(200, { ticket: 'tk', expiresInSeconds: 30 }) })
     expect(wrapper.exists()).toBe(true)
-    window.dispatchEvent(new MessageEvent('message', { data: { type: 'navigate', href: '#/s/s-42_x' } }))
+    window.dispatchEvent(trustedNavigateMessage({ type: 'navigate', href: '#/s/s-42_x' }))
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('session')
     expect(router.currentRoute.value.params.id).toBe('s-42_x')
   })
 
   it('refuses a forged or off-shape navigate message (CW-6)', async () => {
-    // A message is data, not authority: the anchored session-route shape is
-    // the only thing allowed to drive a navigation.
+    // A message is data, not authority: even arriving through the trusted
+    // sender arm, only the anchored session-route shape is allowed to drive a
+    // navigation.
     const { router } = await mountApp({ fetch: async () => json(200, { ticket: 'tk', expiresInSeconds: 30 }) })
     const before = router.currentRoute.value.fullPath
     for (const data of [
@@ -111,8 +125,26 @@ describe('App', () => {
       { type: 'other', href: '#/s/abc' },
       'not an object at all',
     ]) {
-      window.dispatchEvent(new MessageEvent('message', { data }))
+      window.dispatchEvent(trustedNavigateMessage(data))
     }
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(before)
+  })
+
+  it('ignores a well-shaped navigate message from any other sender or origin (candy-code-web-001)', async () => {
+    // The sandboxed CanvasCard frame (model-generated HTML, opaque origin) can
+    // post straight into this listener, and so can any same-page script. The
+    // payload shape is belt-and-braces only: identity and origin are the arms
+    // that earn a navigation, and each leg below fails one of them.
+    const { router } = await mountApp({ fetch: async () => json(200, { ticket: 'tk', expiresInSeconds: 30 }) })
+    const before = router.currentRoute.value.fullPath
+    const shaped = { type: 'navigate', href: '#/s/stealth-42' }
+    // Opaque-origin frame: wrong source AND wrong origin.
+    window.dispatchEvent(new MessageEvent('message', { data: shaped, source: window, origin: 'null' }))
+    // Same-origin window post: right origin, wrong source.
+    window.dispatchEvent(new MessageEvent('message', { data: shaped, source: window, origin: location.origin }))
+    // Controller source from a foreign origin: the arms are a conjunction.
+    window.dispatchEvent(new MessageEvent('message', { data: shaped, source: pushController, origin: 'https://evil.example' }))
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe(before)
   })
