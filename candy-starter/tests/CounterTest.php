@@ -418,7 +418,7 @@ final class CounterTest extends TestCase
         // alt+q triggers quit because the model only excludes ctrl, not alt
         [$next, $cmd] = (new Counter(5))->update(new KeyMsg(KeyType::Char, 'q', alt: true));
         $this->assertSame(5, $next->n, 'alt+q must not mutate count');
-        $this->assertNotNull($cmd, 'alt+q must dispatch quit');
+        $this->assertInstanceOf(QuitMsg::class, $cmd(), 'alt+q must dispatch quit');
     }
 
     public function testShiftQDoesNotQuit(): void
@@ -486,7 +486,7 @@ final class CounterTest extends TestCase
         // shouldQuit() matches Escape regardless of modifiers, so Alt+Escape quits
         [$next, $cmd] = (new Counter(5))->update(new KeyMsg(KeyType::Escape, '', alt: true));
         $this->assertSame(5, $next->n, 'alt+escape should not change count');
-        $this->assertNotNull($cmd, 'alt+escape still triggers quit via escape');
+        $this->assertInstanceOf(QuitMsg::class, $cmd(), 'alt+escape still triggers quit via escape');
     }
 
     public function testShiftEscapeStillQuits(): void
@@ -494,7 +494,7 @@ final class CounterTest extends TestCase
         // same Escape arm, other modifier — Shift+Escape quits too
         [$next, $cmd] = (new Counter(5))->update(new KeyMsg(KeyType::Escape, '', shift: true));
         $this->assertSame(5, $next->n);
-        $this->assertNotNull($cmd, 'escape alone still triggers quit');
+        $this->assertInstanceOf(QuitMsg::class, $cmd(), 'escape alone still triggers quit');
     }
 
     public function testUpDownAlternation(): void
@@ -516,8 +516,8 @@ final class CounterTest extends TestCase
         [$next1, $cmd1] = $counter->update(new KeyMsg(KeyType::Char, 'q'));
         [$next2, $cmd2] = $next1->update(new KeyMsg(KeyType::Escape, ''));
         // Both return Cmd::quit() but instance should be preserved
-        $this->assertNotNull($cmd1);
-        $this->assertNotNull($cmd2);
+        $this->assertInstanceOf(QuitMsg::class, $cmd1(), 'first quit must dispatch a QuitMsg');
+        $this->assertInstanceOf(QuitMsg::class, $cmd2(), 'second quit must dispatch a QuitMsg');
         $this->assertSame(5, $next1->n);
         $this->assertSame(5, $next2->n);
     }
