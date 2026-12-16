@@ -379,6 +379,8 @@ API table below is the full contract.
 | `count(): int` / `isEmpty(): bool` | Region count (`Countable`) and the empty check. |
 | `jsonSerialize(): array` | `['regions' => …, 'bindings' => …]` snapshot for `json_encode()`; `restore()` reads it back. |
 
+Note the deliberate asymmetry between the two `of()` factories: `FocusRing::of()` de-duplicates first-wins and never throws, because a repeated id in a traversal list carries no second meaning, whereas `FocusKeymap::of()` throws on a repeated name, because region names are the map's unique registration namespace and a clash there is a producer bug the host should hear about.
+
 ## License
 
 MIT © Joe Huss
