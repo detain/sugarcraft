@@ -311,6 +311,20 @@ final class AdminQueryCache
     }
 
     /**
+     * The key the held transport memo was dialed under, or '' when no
+     * connection is held. The TLS door (App::asyncTransportRefusedByTls())
+     * uses this to sweep a family whose transport cannot honour the current
+     * demand; the '' shape doubles as the sweep's latch — after
+     * {@see self::invalidateConnection()} there is nothing left to retire.
+     * Not an identity check: sslMode is not part of the key, so key equality
+     * never proves a TLS posture (that is the door's job).
+     */
+    public function transportKey(): string
+    {
+        return $this->connection === null ? '' : $this->connectionKey;
+    }
+
+    /**
      * Single-slot memo for the synchronous-side ServerContext, keyed by the
      * identity of the database handle it wraps.
      *

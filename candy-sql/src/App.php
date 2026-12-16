@@ -2495,14 +2495,62 @@ final class App implements Model
      * the DSN's libpq sslmode into PgAsync's `tls` parameter, which refuses
      * plaintext when a required mode cannot be negotiated (class docblock
      * there records the verify-ca parity caveat).
+     *
+     * candy-sql-STEP-01: refusing also RETIRES. The memo a previous
+     * opportunistic session dialed can outlive a config flip to a verified
+     * mode (identity-equal relaunch keeps the cache key), so on every refusal
+     * the door sweeps any still-standing MySQL-family transport memo through
+     * the existing eviction seam — see {@see self::retirePlaintextTransportMemo()}.
+     * Both halves of the demand are expressed by the single predicate every
+     * dialing consumer already consults; no second door is forked.
      */
     private function asyncTransportRefusedByTls(): bool
     {
-        return match ($this->connection->flavor) {
+        $refused = match ($this->connection->flavor) {
             Flavor::MySQL, Flavor::MariaDB, Flavor::Percona
                 => MysqlDatabase::requiresVerifiedTls($this->connection->sslMode),
             default => false,
         };
+
+        if ($refused) {
+            self::retirePlaintextTransportMemo();
+        }
+
+        return $refused;
+    }
+
+    /**
+     * Close a plaintext async transport memo that outlived the demand.
+     *
+     * AdminQueryCache's memo is process-global and keyed by flavor + DSN +
+     * user + credential hash ({@see self::adminConnKey()}) — sslMode is not
+     * part of the key, so a flip from an opportunistic mode to require /
+     * verify_ca / verify_identity can leave a live plaintext React session
+     * behind. The fresh App's dial never reaches it (every async site goes
+     * through the TLS door first), but "never reached" is not the contract:
+     * the dropped-but-open client holds an fd and loop watchers on a server
+     * whose owner now demands verification. Retire it through the same
+     * seam the reconnect path uses — invalidateConnection() CLOSE()s the
+     * wrapper and purges the session-derived rows with it (admindata-004/007
+     * record why both must go together).
+     *
+     * The transportKey() presence gate is load-bearing: invalidateConnection()
+     * purges the result slots even when no connection is held, and the door
+     * is consulted per keystroke/per tick; a no-memo sweep would discard the
+     * sync-fetched snapshots A03's adoption path legitimately stores under
+     * this same verified config. An empty key also latches the sweep — after
+     * the first retirement the memo is gone and every later consult no-ops.
+     * PostgreSQL memos are never swept: they carry TLS themselves and their
+     * keys ('pgsql|' prefix) are disjoint, so a MySQL demand cannot inherit
+     * them as plaintext.
+     */
+    private static function retirePlaintextTransportMemo(): void
+    {
+        $cache = AdminQueryCache::instance();
+        $key = $cache->transportKey();
+        if ($key !== '' && !str_starts_with($key, 'pgsql|')) {
+            $cache->invalidateConnection();
+        }
     }
 
     /**
