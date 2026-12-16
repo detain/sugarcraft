@@ -577,4 +577,135 @@ final class AsyncOpsTest extends TestCase
             'the semaphore window of 3 bounds the legs started before the probe runs',
         );
     }
+
+    // ------------------------------------------- STEP-01 findAsync cancel
+
+    /**
+     * A root with more child directories than one slice scans
+     * (FIND_DIRS_PER_TICK): the walk cannot finish in its first tick, so
+     * the second slice is a real "later tick" the cancellation can stop.
+     *
+     * @return string the tree root
+     */
+    private function wideFindTree(): string
+    {
+        $root = $this->tmpDir . '/wide';
+        mkdir($root, 0755, true);
+        for ($i = 1; $i <= AsyncOps::FIND_DIRS_PER_TICK + 1; $i++) {
+            mkdir($root . '/d' . $i, 0755, true);
+            file_put_contents($root . '/d' . $i . '/deep_hit_' . $i . '.txt', 'x');
+        }
+
+        return $root;
+    }
+
+    /** @return list<string> the hit basenames of a findAsync resolution */
+    private function hitNames(array $r): array
+    {
+        return array_map(static fn (array $h): string => $h['name'], $r['hits']);
+    }
+
+    /**
+     * STEP-01 (closes 001): a walk cancelled mid-flight resolves early with
+     * what it had collected plus `cancelled: true`, and the queue does NOT
+     * drain further — the directories still behind the slice boundary are
+     * never scanned. Slice 1 spends its 64-dir budget on the root plus the
+     * first 63 children in scandir's LEXICOGRAPHIC order (d1, d10..d19,
+     * d2, d20..d29, ... d65, d7, d8, d9), so the two queue entries behind
+     * the boundary are d8 and d9. Mutation: remove the alive check at the
+     * slice top of findAsync and the second slice runs, deep_hit_8/.txt
+     * surfaces and the cancelled key never arrives → this reddens.
+     */
+    public function testFindAsyncMidWalkCancelResolvesEarlyAndStopsDraining(): void
+    {
+        $root = $this->wideFindTree();
+        $accept = static fn (string $name): bool => true;
+
+        $slices = 0;
+        $alive = static function () use (&$slices): bool {
+            // First slice runs; the re-arm is refused — the query died
+            // between the ticks.
+            return $slices++ === 0;
+        };
+
+        $resolved = null;
+        $this->ops->findAsync($root, 8, 100_000, 1000, $accept, $alive)
+            ->then(static function (array $r) use (&$resolved): void {
+                $resolved = $r;
+                Loop::stop();
+            });
+        Loop::run();
+
+        self::assertIsArray($resolved, 'the cancelled walk settles its promise');
+        self::assertTrue($resolved['cancelled'] ?? false, 'the resolution says cancelled');
+        self::assertFalse($resolved['truncated'], 'cancellation is not a budget trip');
+        self::assertContains('deep_hit_1.txt', $this->hitNames($resolved), 'hits collected before the cancel are kept');
+        self::assertNotContains(
+            'deep_hit_8.txt',
+            $this->hitNames($resolved),
+            'the queue behind the slice boundary was never drained (d8 sorts last-but-one)',
+        );
+        self::assertNotContains('deep_hit_9.txt', $this->hitNames($resolved), 'and neither was its successor');
+        // 65 child rows from the root scan + 63 files from the children the
+        // first slice reached; a completed walk answers 130.
+        self::assertCount(128, $resolved['hits'], 'exactly one slice of work landed before the stop');
+        self::assertSame(2, $slices, 'the probe was consulted at exactly two slice tops; the walk stopped re-arming');
+    }
+
+    /**
+     * STEP-01: a walk born cancelled does zero filesystem work — the probe
+     * is consulted at the first slice top, before any scandir.
+     */
+    public function testFindAsyncCancelledAtBirthNeverScans(): void
+    {
+        $root = $this->wideFindTree();
+        $acceptCalls = 0;
+        $accept = static function (string $name) use (&$acceptCalls): bool {
+            $acceptCalls++;
+
+            return true;
+        };
+
+        $resolved = null;
+        $this->ops->findAsync($root, 8, 100_000, 1000, $accept, static fn (): bool => false)
+            ->then(static function (array $r) use (&$resolved): void {
+                $resolved = $r;
+                Loop::stop();
+            });
+        Loop::run();
+
+        self::assertIsArray($resolved);
+        self::assertTrue($resolved['cancelled'] ?? false);
+        self::assertSame([], $resolved['hits'], 'nothing was scanned, so nothing was found');
+        self::assertSame(0, $acceptCalls, 'the accept predicate never ran');
+    }
+
+    /**
+     * STEP-01 BC arm: with no probe the pre-STEP-01 contract stands — the
+     * walk drains every tick it needs and its resolution carries no
+     * cancelled key at all.
+     */
+    public function testFindAsyncWithoutProbeStillDrainsToCompletion(): void
+    {
+        $root = $this->wideFindTree();
+        $accept = static fn (string $name): bool => true;
+
+        $resolved = null;
+        $this->ops->findAsync($root, 8, 100_000, 1000, $accept)
+            ->then(static function (array $r) use (&$resolved): void {
+                $resolved = $r;
+                Loop::stop();
+            });
+        Loop::run();
+
+        self::assertIsArray($resolved);
+        self::assertArrayNotHasKey('cancelled', $resolved, 'an uncancellable walk answers the pre-STEP-01 shape');
+        self::assertFalse($resolved['truncated']);
+        self::assertContains(
+            'deep_hit_8.txt',
+            $this->hitNames($resolved),
+            'the directory behind the slice boundary (d8, last-but-one in scandir order) was still reached',
+        );
+        self::assertCount(130, $resolved['hits'], 'the whole queue drained across the ticks');
+    }
 }

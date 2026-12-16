@@ -228,4 +228,91 @@ final class ManagerSearchRecursiveTest extends TestCase
         $this->assertSame($this->tmpDir . '/x1/x2/x3/x4/x5/x6/x7/x8', $done->activePane()->cwd);
         $this->assertSame('target8.txt', $done->activePane()->currentEntry()?->name);
     }
+
+    // ------------------------------------------------ STEP-01 cancellation
+
+    /**
+     * Run one armed Cmd through the loop and report what its promise
+     * settled with (null = cancelled walk, Program skips the dispatch).
+     */
+    private function settle(\Closure $cmd): ?Msg
+    {
+        $async = $cmd();
+        $this->assertInstanceOf(AsyncCmd::class, $async);
+        $settled = 'unsettled';
+        $async->promise->then(static function (mixed $msg) use (&$settled): void {
+            $settled = $msg;
+        });
+        Loop::run();
+        $this->assertNotSame('unsettled', $settled, 'the walk settles its promise when the loop drains');
+        return $settled;
+    }
+
+    /**
+     * STEP-01 (closes 001): retyping supersedes the in-flight walk at the
+     * generation level — the first walk's own slice refuses to continue and
+     * its promise settles with NO message, so the loop never burns scandir
+     * ticks for a dead query (the CF-17 identity guard used to discard the
+     * answer only after the whole walk had run). Mutation: drop the
+     * generation bump in scheduleFind and the superseded walk settles with
+     * a SearchDoneMsg → this reddens.
+     */
+    public function testRetypedQueryCancelsTheSupersededWalk(): void
+    {
+        $m = $this->manager();
+        [$armed, $cmd1] = $this->armRecursive($m, 'target8');
+        $this->assertNotNull($cmd1, 'the toggle arms the walk');
+        // The user keeps typing: the retype bumps the generation, so walk 1
+        // is already superseded when its first slice top consults the probe.
+        [$typing, $cmd2] = $armed->update(new KeyMsg(KeyType::Char, 'z'));
+        $this->assertNotNull($cmd2, 'the retype re-arms the walk for the live query');
+
+        $this->assertNull($this->settle($cmd1), 'the superseded walk answers with no Msg');
+        $this->assertInstanceOf(SearchDoneMsg::class, $this->settle($cmd2), 'the live walk still answers');
+    }
+
+    /**
+     * STEP-01: Esc closes the mode AND cancels the walk — exitSearch bumps
+     * the generation, so the armed walk refuses at its first slice top.
+     * Mutation: remove the bump from exitSearch and the walk settles with
+     * a SearchDoneMsg → this reddens.
+     */
+    public function testEscapeCancelsTheInFlightWalk(): void
+    {
+        $m = $this->manager();
+        [$armed, $cmd] = $this->armRecursive($m, 'target8');
+        [$gone] = $armed->update(new KeyMsg(KeyType::Escape, ''));
+        $this->assertNull($gone->searchQuery);
+        $this->assertNull($this->settle($cmd), 'closing the mode drops the walk dead');
+    }
+
+    /**
+     * STEP-01: the ^r-off leg cancels too — dropping the recursive wish
+     * invalidates the walk it owned. Mutation: remove the bump from the
+     * toggle-off leg and this settles with a SearchDoneMsg → red.
+     */
+    public function testTogglingRecursionOffCancelsTheWalk(): void
+    {
+        $m = $this->manager();
+        [$armed, $cmd] = $this->armRecursive($m, 'target8');
+        [$off, $cmd2] = $armed->update(new KeyMsg(KeyType::Char, 'r', ctrl: true));
+        $this->assertFalse($off->searchRecursive);
+        $this->assertNull($cmd2, 'the off leg never schedules');
+        $this->assertNull($this->settle($cmd), 'the wish dying cancels its walk');
+    }
+
+    /**
+     * STEP-01 positive control: an UNcancelled walk still answers through
+     * the same settle() plumbing — the pins above could pass vacuously if
+     * cancellation were wired so wide that nothing ever resolved a Msg.
+     */
+    public function testUnsupersededWalkStillAnswers(): void
+    {
+        $m = $this->manager();
+        [$armed, $cmd] = $this->armRecursive($m, 'target8');
+        $settled = $this->settle($cmd);
+        $this->assertInstanceOf(SearchDoneMsg::class, $settled);
+        $final = $armed->update($settled)[0];
+        $this->assertContains('target8.txt', $this->resultNames($final));
+    }
 }

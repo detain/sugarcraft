@@ -108,14 +108,25 @@ final class AsyncOps
      * recorded as opaque files — a search walk that follows them can
      * loop forever through bind-mounts.
      *
+     * Cancellation (STEP-01, closes 001): the walk is re-arming itself every
+     * tick, so the stop channel is consulted at each slice top — the one
+     * point where the loop, not the filesystem, is in control. A false
+     * answer resolves the deferred with the hits collected so far plus
+     * `cancelled: true` and the queue never re-arms again; the budget caps
+     * above only ever flip `truncated`, they cannot answer "nobody is
+     * waiting for this answer anymore".
+     *
      * @param string $root Directory to walk (absolute)
      * @param int $maxDepth Levels below root still descended
      * @param int $maxSeen Total entry names examined before giving up
      * @param int $maxHits Kept (accepted) entries before giving up
      * @param \Closure(string): bool $accept Name predicate — only names it accepts are kept, so a huge directory costs nothing beyond the stat-free name check
-     * @return PromiseInterface<array{hits: list<array{dir: string, name: string, isDir: bool}>, truncated: bool}>
+     * @param (\Closure(): bool)|null $alive Per-slice liveness probe; false at any
+     *        slice top cancels the walk. null = uncancellable (the pre-STEP-01
+     *        contract, kept as the default).
+     * @return PromiseInterface<array{hits: list<array{dir: string, name: string, isDir: bool}>, truncated: bool, cancelled?: bool}>
      */
-    public function findAsync(string $root, int $maxDepth, int $maxSeen, int $maxHits, \Closure $accept): PromiseInterface
+    public function findAsync(string $root, int $maxDepth, int $maxSeen, int $maxHits, \Closure $accept, ?\Closure $alive = null): PromiseInterface
     {
         $deferred = new Deferred();
 
@@ -124,7 +135,22 @@ final class AsyncOps
         $seen  = 0;
         $truncated = false;
 
-        $slice = static function () use (&$queue, &$hits, &$seen, &$truncated, $deferred, $maxDepth, $maxSeen, $maxHits, $accept): void {
+        // &$slice is captured by reference for the tail re-arm: PHP closures
+        // bind only what their use() list names, and the variable holds the
+        // closure only AFTER the assignment below — by the time the first
+        // slice runs, the reference sees the finished closure. (The original
+        // re-arm line named $slice without capturing it: any walk that
+        // actually crossed a slice boundary queued null into futureTick —
+        // latent until STEP-01's mid-walk pins forced a real re-arm.)
+        $slice = static function () use (&$queue, &$hits, &$seen, &$truncated, $deferred, $maxDepth, $maxSeen, $maxHits, $accept, $alive, &$slice): void {
+            if ($alive !== null && !$alive()) {
+                // The query this walk answers is dead (retyped, or the mode
+                // closed): hand back what was found, say so, and stop
+                // re-arming — no orphaned iteration keeps burning scandir
+                // ticks for a question nobody will read the answer to.
+                $deferred->resolve(['hits' => $hits, 'truncated' => $truncated, 'cancelled' => true]);
+                return;
+            }
             $budget = self::FIND_DIRS_PER_TICK;
             while ($queue !== [] && $budget-- > 0) {
                 [$dir, $depth] = array_shift($queue);

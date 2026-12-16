@@ -228,13 +228,35 @@ final class Manager implements Model
          * tri-state lister law diverge from the widget's ViewportPan view).
          */
         public readonly ?FilePicker $pickerB = null,
+        /** STEP-01 (closes 001): the shared search-cancel channel; see {@see self::$searchCancel}. */
+        ?\ArrayObject $searchCancel = null,
     ) {
         // The lister arrives exactly as the seam decided it (start() and
         // ManagerBuilder::build() are the memoized production paths);
         // re-wrapping HERE would double-stack caches and break the
         // identity-through-mutate pins.
         $this->lister = $lister ?? FsLister::lister();
+        // Same round-trip law as $lister: mutate() passes the LIVE box back
+        // in, so every clone shares ONE counter — a generation bumped on
+        // any instance is visible to walks armed on any of its ancestors.
+        $this->searchCancel = $searchCancel ?? new \ArrayObject([0]);
     }
+
+    /**
+     * STEP-01 (closes 001): the search-cancel channel — a one-slot
+     * generation counter in a box shared across every clone of this model.
+     * {@see self::scheduleFind()} bumps it at each arm and captures the
+     * value its walk answers; {@see self::exitSearch()} and the ^r-off leg
+     * bump it at each cancel. The walk's alive probe compares the live
+     * slot against its captured generation at each slice top, so a
+     * superseded or Esc'd query stops the self-re-arming slice instead of
+     * burning scandir ticks for an answer the CF-17 identity guard would
+     * only discard. A plain readonly field could not work: the immutable
+     * rebuild would hand every clone a fresh counter and the signal path
+     * would vanish — hence the ArrayObject, round-tripped through the
+     * constructor exactly like {@see $lister}.
+     */
+    private readonly \ArrayObject $searchCancel;
 
     /**
      * @param (\Closure(string): (list<Entry>|null|false))|null $lister
@@ -3099,7 +3121,23 @@ final class Manager implements Model
     /** Exit search mode */
     public function exitSearch(): self
     {
+        // STEP-01 (closes 001): closing the mode cancels the walk — bump
+        // the generation so the next slice top of any in-flight recursive
+        // find drops dead instead of burning scandir ticks on a question
+        // that no frame will render the answer to.
+        $this->bumpSearchGeneration();
         return $this->withSearch(null, [], 0);
+    }
+
+    /**
+     * STEP-01: invalidate every in-flight recursive walk. The shared
+     * {@see $searchCancel} slot is the signal; walks armed at an older
+     * generation see the mismatch at their next slice top and resolve
+     * cancelled.
+     */
+    private function bumpSearchGeneration(): void
+    {
+        $this->searchCancel[0] = (int) $this->searchCancel[0] + 1;
     }
 
     /** Navigate search results with up/down */
@@ -3248,6 +3286,9 @@ final class Manager implements Model
         // still refreshes; the flag resets with the mode.
         if ($msg->type === KeyType::Char && $msg->rune === 'r' && $msg->ctrl && !$msg->alt) {
             if ($this->searchRecursive) {
+                // STEP-01: the walk dies with the wish — bump before the
+                // rebuild so the in-flight slice sees itself superseded.
+                $this->bumpSearchGeneration();
                 return [$this->mutate(['searchRecursive' => false])
                     ->search($this->searchQuery ?? '')
                     ->withStatus(Lang::t('status.search_recursive_off')), null];
@@ -3328,9 +3369,34 @@ final class Manager implements Model
             return false;
         };
         $asyncOps = new AsyncOps();
-        return Cmd::promise(static function () use ($asyncOps, $root, $query, $hitsCap, $accept): \React\Promise\PromiseInterface {
-            return $asyncOps->findAsync($root, self::FIND_DEPTH, self::FIND_MAX_SEEN, $hitsCap, $accept)
-                ->then(static function (array $r) use ($query): SearchDoneMsg {
+        // STEP-01 (closes 001): every arm supersedes the previous walk —
+        // bump the shared generation NOW (at schedule time, inside
+        // update(), not when the Cmd later runs) and capture the value
+        // THIS walk answers. The alive probe below is the walk's stop
+        // channel: any later arm, the ^r-off leg or exitSearch() flips
+        // the slot and the walk's next slice top drops dead. The CF-17
+        // identity guard in mergeSearchHits stays as the second belt —
+        // layers complementary, not redundant.
+        $this->bumpSearchGeneration();
+        $generation = (int) $this->searchCancel[0];
+        $cancelBox = $this->searchCancel;
+        return Cmd::promise(static function () use ($asyncOps, $root, $query, $hitsCap, $accept, $cancelBox, $generation): \React\Promise\PromiseInterface {
+            return $asyncOps->findAsync(
+                $root,
+                self::FIND_DEPTH,
+                self::FIND_MAX_SEEN,
+                $hitsCap,
+                $accept,
+                static fn (): bool => (int) $cancelBox[0] === $generation,
+            )
+                ->then(static function (array $r) use ($query): ?SearchDoneMsg {
+                    // A cancelled walk answers a question nobody is
+                    // asking any more: settle the promise with no Msg at
+                    // all (Program skips null dispatches) rather than
+                    // shipping hits the identity guard would only drop.
+                    if (($r['cancelled'] ?? false) === true) {
+                        return null;
+                    }
                     return new SearchDoneMsg($query, $r['hits'], $r['truncated']);
                 });
         });
