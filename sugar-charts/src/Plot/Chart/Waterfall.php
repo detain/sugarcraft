@@ -6,6 +6,7 @@ namespace SugarCraft\Charts\Plot\Chart;
 
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\Width;
 
 /**
  * A waterfall chart component for visualizing cumulative changes.
@@ -177,6 +178,16 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Render the waterfall chart as a string.
+     *
+     * SC-HH01: the layout is row-first — one outer pass over the output
+     * rows, inner over the items — so the frame is exact by construction:
+     * every physical line is $useWidth cells and there are exactly
+     * $useHeight of them. Bar segments are padded with Width::padRight
+     * (cell-aware, unlike the str_pad this replaces, which counted bytes
+     * against multibyte block glyphs and leaked "\n" inside a single
+     * "line"). The gridline label column rides the same $labelWidth as
+     * the header, so gridlines, header and data rows share one right
+     * border column.
      */
     public function render(): string
     {
@@ -189,92 +200,112 @@ final class Waterfall implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         [$tl, $tr, $bl, $br, $h, $v] = $this->getStyleChars();
 
-        $result = '';
+        $labelWidth = 8;
+        $barAreaWidth = $useWidth - 2 - $labelWidth - 1;
+        $gridLines = $this->showGrid ? min($useHeight - 5, 5) : 0;
+        $dataRows = $useHeight - 3 - $gridLines;
+
+        $rows = [];
 
         // Title
         $title = 'Waterfall Chart';
         $titlePadding = intval(($useWidth - 2 - strlen($title)) / 2);
-        $result .= $tl . str_repeat(' ', $titlePadding) . $title . str_repeat(' ', $useWidth - 2 - $titlePadding - strlen($title)) . $tr . "\n";
-
-        // Grid
-        $chartHeight = $useHeight - 4;
-        $chartWidth = $useWidth - 2;
+        $rows[] = $tl . str_repeat(' ', $titlePadding) . $title
+            . str_repeat(' ', $useWidth - 2 - $titlePadding - strlen($title)) . $tr;
 
         // Header row with labels
-        $labelWidth = 8;
-        $barAreaWidth = $chartWidth - $labelWidth - 1;
+        $rows[] = $v . Width::padRight('Label', $labelWidth)
+            . $v . str_repeat('─', $barAreaWidth) . $v;
 
-        $result .= $v . str_pad('Label', $labelWidth);
-        $result .= $v . str_repeat('─', $barAreaWidth) . $v . "\n";
+        // Grid lines — label column derived from the same $labelWidth so the
+        // right border lands in the header's column.
+        $minValue = $this->minValue ?? 0.0;
+        $maxValue = $this->maxValue ?? 0.0;
+        for ($i = 0; $i < $gridLines; $i++) {
+            $labelY = $maxValue - (($maxValue - $minValue) * $i / max(1, $gridLines - 1));
+            $labelStr = sprintf('%5.1f', $labelY);
+            $rows[] = $v . Width::padRight(Width::truncate($labelStr, $labelWidth), $labelWidth)
+                . $v . str_repeat('·', $barAreaWidth) . $v;
+        }
 
-        // Grid lines
-        if ($this->showGrid) {
-            $gridLines = min($chartHeight - 1, 5);
-            for ($i = 0; $i < $gridLines; $i++) {
-                $labelY = $this->maxValue - (($this->maxValue - $this->minValue) * $i / max(1, $gridLines - 1));
-                $labelStr = sprintf('%5.1f', $labelY);
-                $line = str_repeat('·', $barAreaWidth);
-                $result .= $v . $labelStr . $v . $line . $v . "\n";
+        // One vertical slot per item: [lo, hi] value extent, fill glyph and
+        // truncated label, plus the running total that ends the item (the
+        // connector anchor between it and the next bar).
+        $barCount = count($this->items);
+        $slotWidth = max(1, intdiv($barAreaWidth, max(1, $barCount)));
+        $barWidth = max(1, $slotWidth - 1);
+        $span = max(0.01, $maxValue - $minValue);
+
+        /** @var list<array{lo: float, hi: float, char: string, label: string}> $bars */
+        $bars = [];
+        /** @var list<int> $connectorRows boundary index => data row, -1 when no connector */
+        $connectorRows = [];
+        $runningTotal = 0.0;
+        foreach ($this->items as $index => $item) {
+            $isAbsolute = $item->type === WaterfallBarType::Total || $item->type === WaterfallBarType::Subtotal;
+            $start = $isAbsolute ? 0.0 : $runningTotal;
+            $runningTotal = $isAbsolute ? $item->value : $runningTotal + $item->value;
+
+            $lo = min($start, $runningTotal);
+            $hi = max($start, $runningTotal);
+            if ($hi - $lo < 0.001) {
+                // A zero-delta bar still claims one row, so it cannot vanish.
+                $hi = $lo + 0.001;
+            }
+
+            $bars[] = [
+                'lo' => $lo,
+                'hi' => $hi,
+                'char' => $item->type === WaterfallBarType::Negative ? '▓' : '█',
+                'label' => mb_substr($item->label, 0, $labelWidth - 1),
+            ];
+
+            $connectorRows[$index] = -1;
+            if ($this->showConnectors && !$isAbsolute && $index < $barCount - 1) {
+                $connectorRows[$index] = max(0, min(
+                    $dataRows - 1,
+                    (int) floor(($maxValue - $runningTotal) * $dataRows / $span),
+                ));
             }
         }
 
-        // Data bars
-        $runningTotal = 0.0;
-        $barCount = count($this->items);
-        $barWidth = max(3, intval($barAreaWidth / max(1, $barCount)) - 1);
+        // Data rows: outer loop over rows, inner over items — one bordered
+        // line per row, bar segments concatenated and cell-padded to the
+        // shared bar area.
+        /** @var list<bool> $labelDrawn */
+        $labelDrawn = array_fill(0, $barCount, false);
+        for ($row = 0; $row < $dataRows; $row++) {
+            $upper = $maxValue - $span * $row / $dataRows;
+            $lower = $maxValue - $span * ($row + 1) / $dataRows;
 
-        foreach ($this->items as $index => $item) {
-            $isLast = $index === $barCount - 1;
-
-            if ($item->type === WaterfallBarType::Total || $item->type === WaterfallBarType::Subtotal) {
-                $runningTotal = $item->value;
-            } else {
-                $runningTotal += $item->value;
-            }
-
-            $barColor = $item->color ?? match ($item->type) {
-                WaterfallBarType::Positive => $this->positiveColor ?? Color::hex('#A6E3A1'),
-                WaterfallBarType::Negative => $this->negativeColor ?? Color::hex('#F38BA8'),
-                WaterfallBarType::Total => $this->totalColor ?? Color::hex('#89B4FA'),
-                WaterfallBarType::Subtotal => $this->subtotalColor ?? Color::hex('#CBA6F7'),
-            };
-
-            $label = mb_substr($item->label, 0, $labelWidth - 1);
-            $barStr = '';
-
-            if ($item->type === WaterfallBarType::Total || $item->type === WaterfallBarType::Subtotal) {
-                // Full height bar for totals
-                $barStr = str_repeat('█', $barWidth);
-            } else {
-                // Partial bar based on value
-                $normalizedValue = $item->value / max(0.01, $this->maxValue - $this->minValue);
-                $filledHeight = intval($chartHeight * abs($normalizedValue));
-                $filledHeight = max(1, min($chartHeight - 1, $filledHeight));
-
-                for ($row = 0; $row < $chartHeight - 1; $row++) {
-                    $rowFromBottom = $row;
-                    $barChar = ($item->type === WaterfallBarType::Negative && $rowFromBottom < $filledHeight) ? '▓' : '█';
-                    $barStr .= str_repeat($barChar, $barWidth);
-                    if ($row < $chartHeight - 2) {
-                        $barStr .= "\n";
-                    }
+            $lineLabel = '';
+            $segment = '';
+            foreach ($bars as $index => $bar) {
+                $visible = $bar['lo'] < $upper && $bar['hi'] > $lower;
+                // The label rides the bar's first visible row whose label
+                // slot is still free; a label consumed by an occupied slot
+                // stays pending so it cannot silently vanish (as the middle
+                // bar's did when it started on the same row as its neighbor).
+                if ($visible && !$labelDrawn[$index] && $lineLabel === '') {
+                    $lineLabel = $bar['label'];
+                    $labelDrawn[$index] = true;
+                }
+                $segment .= $visible
+                    ? str_repeat($bar['char'], $barWidth)
+                    : str_repeat(' ', $barWidth);
+                if ($index < $barCount - 1) {
+                    $segment .= $connectorRows[$index] === $row ? '─' : ' ';
                 }
             }
 
-            $shortLabel = str_pad($label, $labelWidth);
-            $result .= $v . $shortLabel . $v . str_pad($barStr, $barAreaWidth) . $v . "\n";
-
-            // Connector line
-            if ($this->showConnectors && !$isLast && $item->type !== WaterfallBarType::Total && $item->type !== WaterfallBarType::Subtotal) {
-                $connectorLine = str_repeat('─', $barAreaWidth);
-                $result .= $v . str_repeat(' ', $labelWidth) . $v . $connectorLine . $v . "\n";
-            }
+            $rows[] = $v . Width::padRight($lineLabel, $labelWidth) . $v
+                . Width::padRight(Width::truncate($segment, $barAreaWidth), $barAreaWidth) . $v;
         }
 
         // Bottom border
-        $result .= $bl . str_repeat($h, $useWidth - 2) . $br;
+        $rows[] = $bl . str_repeat($h, $useWidth - 2) . $br;
 
-        return $result;
+        return implode("\n", $rows);
     }
 
     /**
