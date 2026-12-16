@@ -17,6 +17,13 @@ namespace SugarCraft\Flexbox\Flex;
  * every other case the item's measured width) plus the same horizontal
  * text placement. Content beyond the declared height is clamped, never
  * distributed.
+ *
+ * WARNING: {@see self::Center} places an item's text INSIDE its own
+ * cell — it is not a center-against-the-container primitive. For
+ * uniform-width items it renders byte-identical to {@see self::Start},
+ * and a mis-set value never errors: a centering intent the layout
+ * cannot express fails silently. Center a whole item with spacers or
+ * padding instead.
  */
 enum Align {
     case Start;

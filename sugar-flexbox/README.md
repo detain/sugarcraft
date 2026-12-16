@@ -184,7 +184,10 @@ recipe is `withBasis()`, not `withRatio(0)`.
    container width, every other case the item's own measured width — so column-mode
    alignment discriminates only lines of DIFFERENT lengths within one item: a uniform-width item renders byte-identical under
    `start`/`center`/`end` (centring a whole item against the container is padding's
-   layer, not alignment's). Content beyond the declared height is
+   layer, not alignment's). **Warning:** `center` is therefore indistinguishable from
+   `start` for uniform-width items, and a mis-set alignment fails silently — the enum
+   door is type-safe but intent-blind, and nothing errors when the layout cannot
+   express the centering you meant. Content beyond the declared height is
    clamped, never distributed; `render(w, h)` output always fits the requested box.
 
 #### Justify and wrap
@@ -247,7 +250,9 @@ Two differences from the wrap in sugar-dashboard's `FlexLayout` (the behavior it
 
 To build a sidebar plus a fill panel: give the sidebar `withBasis(20)` and the panel
 `withRatio(1)`. There is no center-a-dialog primitive in this lib — pad with fixed-ratio
-spacers (`withRatio(1)` on each side, content `withRatio(n)`) instead.
+spacers (`withRatio(1)` on each side, content `withRatio(n)`) instead. Setting
+`withAlign(Align::Center)` is NOT such a primitive: for uniform-width items it renders
+byte-identical to `Align::Start` and a mis-set value fails silently (see item 4 above).
 
 The alignment cases come from the shared `Align` enum: `FlexBox::withAlign()` takes it,
 and `Column::withAlign()` takes it too (`Start`/`Center`/`End` place the cells;

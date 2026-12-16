@@ -56,6 +56,14 @@ final readonly class FlexBox
         return $this->mutate(['direction' => $d]);
     }
 
+    /**
+     * Set item alignment. Warning: `Align::Center` places text inside
+     * each item's own cell — for uniform-width items it is
+     * indistinguishable from `Align::Start` in the rendered bytes, and
+     * a mis-set value fails silently (the enum door is type-safe but
+     * intent-blind). Center a whole item against the container with
+     * spacers or padding instead.
+     */
     public function withAlign(Align $a): self
     {
         return $this->mutate(['align' => $a]);
