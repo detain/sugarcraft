@@ -1400,6 +1400,80 @@ final class CliTest extends TestCase
     }
 
     /**
+     * candy-image-007 (STEP-13): with a non-tty output stream the auto ladder
+     * resolves to the text tier WITHOUT probing — a redirected run gets
+     * symbols bytes, never a sixel/kitty envelope. The cold memo is the
+     * mutation-sensitive half: delete the gate and auto() probes, fills the
+     * memo, and this arm reddens on the null check even when the protocol
+     * choice happens to land on symbols anyway.
+     */
+    public function testAutoResolvesToTextTierWithoutProbingOnNonTtyStdout(): void
+    {
+        if (!extension_loaded('gd')) {
+            $this->markTestSkipped('ext-gd is required to mint the fixture.');
+        }
+
+        $png = $this->uniqueTempPath('.png');
+        $im = \imagecreatetruecolor(16, 16);
+        \imagefilledrectangle($im, 0, 0, 15, 15, \imagecolorallocate($im, 20, 90, 160));
+        \imagepng($im, $png);
+        \imagedestroy($im);
+
+        $memo = new \ReflectionProperty(Mosaic::class, 'autoMemo');
+        $memo->setAccessible(true);
+
+        Mosaic::resetAutoMemo();
+        try {
+            [$exit, $out, $err] = self::drive(['--format=auto', '--size=40x10', $png]);
+
+            $this->assertSame(Cli::EXIT_OK, $exit, 'a non-tty auto render must succeed: ' . $err);
+            $this->assertNotSame('', $out, 'the text tier must still paint the image');
+            $this->assertStringNotContainsString("\x1bP", $out, 'sixel DCS bytes must never reach a redirected stream');
+            $this->assertStringNotContainsString("\x1b_G", $out, 'Kitty APC bytes must never reach a redirected stream');
+            $this->assertNull($memo->getValue(), 'the non-tty leg must not run the auto() probe at all');
+        } finally {
+            Mosaic::resetAutoMemo();
+        }
+    }
+
+    /**
+     * STEP-13 acceptance shape: `php bin/candy-image photo.png > out` — the
+     * real bin with a piped stdout (a pipe is not a tty), envelope-free bytes
+     * and rc 0. Modeled on the candy-image-011 subprocess arm.
+     */
+    public function testRedirectedBinRunEmitsNoEnvelope(): void
+    {
+        if (!extension_loaded('gd')) {
+            $this->markTestSkipped('ext-gd is required to mint the fixture.');
+        }
+
+        $png = $this->uniqueTempPath('.png');
+        $im = \imagecreatetruecolor(16, 16);
+        \imagefilledrectangle($im, 0, 0, 15, 15, \imagecolorallocate($im, 200, 30, 90));
+        \imagepng($im, $png);
+        \imagedestroy($im);
+
+        $proc = proc_open(
+            [\PHP_BINARY, __DIR__ . '/../bin/candy-image', '--size=40x10', $png],
+            ['1' => ['pipe', 'w'], '2' => ['pipe', 'w']],
+            $pipes,
+            \dirname(__DIR__),
+        );
+        self::assertIsResource($proc);
+
+        $bytes = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $stderr = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $rc = proc_close($proc);
+
+        $this->assertSame(Cli::EXIT_OK, $rc, 'the piped run must exit 0 — stderr was: ' . $stderr);
+        $this->assertNotSame('', $bytes, 'the redirected run must still paint');
+        $this->assertStringNotContainsString("\x1bP", $bytes, 'no sixel envelope in redirected bytes');
+        $this->assertStringNotContainsString("\x1b_G", $bytes, 'no Kitty envelope in redirected bytes');
+    }
+
+    /**
      * P4-3e (disclosed widening): unknown single-dash spellings stopped
      * being file names. The retired loop only looked at '--' tokens, so a
      * bare '-x' silently became the image path; the sugar-cli spec refuses

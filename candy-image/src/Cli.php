@@ -729,7 +729,22 @@ final class Cli
             }
 
             try {
-                $mosaic = Mosaic::fromModeString($format) ?? Mosaic::auto();
+                // The auto ladder's Kitty/sixel confirmation legs are live
+                // tty exchanges (APC query, DA1 reply): with a redirected
+                // output stream no terminal can answer them, yet the probe
+                // still ran and the protocol choice came out as luck — a
+                // sixel/kitty envelope could land in a file or pipe
+                // (candy-image-007). With a non-tty $stdout, auto now
+                // resolves to the text tier WITHOUT probing at all: the
+                // README's "gets symbols text, not Kitty bytes" promise,
+                // enforced instead of emergent. The is_resource() leg
+                // mirrors the codepage arming gate below — a closed handle
+                // is not a tty either. Explicit --format values are
+                // untouched: forcing kitty bytes into a file stays the
+                // documented escape hatch.
+                $mosaic = $format === 'auto' && !(\is_resource($stdout) && \stream_isatty($stdout))
+                    ? Mosaic::symbols()
+                    : (Mosaic::fromModeString($format) ?? Mosaic::auto());
                 if ($symbols !== null) {
                     $mosaic = $mosaic->withSymbolSelectors($symbols);
                 }

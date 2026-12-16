@@ -163,7 +163,9 @@ are the only apps that carry it, to verify their own self-updates.
 
 `--format=auto` confirms Kitty with an APC query, so it needs a tty on stdin and
 stdout. Redirected output (`candy-image --format=auto photo.png > frame.txt`)
-gets symbols text, not Kitty bytes, even inside a Kitty terminal. Use
+gets symbols text, not Kitty bytes, even inside a Kitty terminal — the ladder
+enforces this: with a non-tty stdout, auto resolves to the text tier without
+probing, so a redirected run never receives a graphics envelope. Use
 `--format=kitty` to write the Kitty bytes without a probe. See sugar-image's
 README (Kitty is confirmed, not assumed) for the 300 ms reply window and the
 remote-session cost.
