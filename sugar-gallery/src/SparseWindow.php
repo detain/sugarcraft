@@ -128,7 +128,24 @@ final readonly class SparseWindow
             return $this;
         }
 
-        return self::new(max(0, $this->start - $margin), $this->end + $margin);
+        // sugar-gallery-007: saturate BOTH edges before the arithmetic,
+        // mirroring forward()/visibleRange()'s clamp-before-add law. A
+        // near-ceiling window widened past PHP_INT_MAX overflowed int into
+        // float, and the int-typed door in new() TypeErrored instead of
+        // answering a clamped window; the negative-margin growth of the
+        // start edge carries the same overflow at the ceiling.
+        $start = $this->start;
+        $end = $this->end;
+
+        if ($margin >= 0) {
+            $end = $end > PHP_INT_MAX - $margin ? PHP_INT_MAX : $end + $margin;
+            $start = $start < $margin ? 0 : $start - $margin;
+        } else {
+            $start = $start > PHP_INT_MAX + $margin ? PHP_INT_MAX : $start - $margin;
+            $end = $end + $margin;
+        }
+
+        return self::new($start, $end);
     }
 
     /** The legacy raw-pair spelling, for the grid's array seams. */

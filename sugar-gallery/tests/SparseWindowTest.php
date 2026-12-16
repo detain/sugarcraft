@@ -150,4 +150,23 @@ final class SparseWindowTest extends TestCase
         self::assertSame([2, 8], $window->toPair(), 'widen must not mutate its receiver');
         self::assertNotSame($window, $wider);
     }
+
+    public function testWidenSaturatesAtTheCeilingInsteadOfLeakingFloats(): void
+    {
+        // sugar-gallery-007: the finding's repro. A near-ceiling window
+        // widened past PHP_INT_MAX used to compute a float end and blow the
+        // int-typed door in new() with a TypeError.
+        $ceiling = SparseWindow::new(0, PHP_INT_MAX - 1)->widen(2);
+
+        self::assertSame([0, PHP_INT_MAX], $ceiling->toPair(), 'the end saturates, the start clamps at 0');
+
+        $sentinelMargin = SparseWindow::new(5, 9)->widen(PHP_INT_MAX);
+        self::assertSame([0, PHP_INT_MAX], $sentinelMargin->toPair(), 'a sentinel margin still lands in int bounds');
+
+        $shrink = SparseWindow::new(0, 5)->widen(PHP_INT_MIN);
+        self::assertTrue($shrink->isEmpty(), 'shrinking past everything leaves the empty shape, not a float');
+
+        $normal = SparseWindow::new(2, 9)->widen(3);
+        self::assertSame([0, 12], $normal->toPair(), 'ordinary margins keep the old arithmetic');
+    }
 }

@@ -153,6 +153,24 @@ final class PagedPosterGridTest extends TestCase
         self::assertSame([0], $paged->pagesToFetch(-5), 'a negative overscan clamps to zero');
     }
 
+    public function testPagesToFetchSaturatesAtSentinelOverscan(): void
+    {
+        // sugar-gallery-007 (same family as the widen() ceiling fix): the
+        // whole-page margin multiplied PHP_INT_MAX past the int ceiling and
+        // the int-typed widen() door TypeErrored before the page-count clamp
+        // could bound the request by the pages that actually exist.
+        $paged = PagedPosterGrid::new(self::narrowGrid(10), 4);
+
+        self::assertSame([0, 1, 2], $paged->pagesToFetch(PHP_INT_MAX), 'a sentinel overscan asks for every page, never a float');
+
+        $twoFetched = $paged
+            ->withLoadedPage(0, [self::card('a')])
+            ->withLoadedPage(1, [self::card('b')]);
+        self::assertSame([2], $twoFetched->pagesToFetch(PHP_INT_MAX), 'the saturating request still honors what was fetched');
+
+        self::assertSame([0, 1], $paged->pagesToFetch(1), 'ordinary overscan keeps the old arithmetic');
+    }
+
     public function testPageCountTruncationKeepsOverscanFromInventingPages(): void
     {
         // 10 items / size 4 = pages 0..2; the overscan widened end (4) must

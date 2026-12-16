@@ -121,7 +121,15 @@ final readonly class PagedPosterGrid
      */
     public function pagesToFetch(int $overscanPages = 0): array
     {
-        $window = $this->window()->widen(max(0, $overscanPages) * $this->pageSize);
+        // sugar-gallery-007: saturate the whole-page margin BEFORE the
+        // multiplication, mirroring the clamp-before-add law the window and
+        // grid seams already carry. A sentinel overscan count against a
+        // multi-cell page turned the product into float, and the int-typed
+        // widen() door TypeErrored before the page-count clamp below could
+        // bound the request by the pages that actually exist.
+        $overscan = max(0, $overscanPages);
+        $margin = $overscan > intdiv(PHP_INT_MAX, $this->pageSize) ? PHP_INT_MAX : $overscan * $this->pageSize;
+        $window = $this->window()->widen($margin);
         if ($window->isEmpty()) {
             return [];
         }
