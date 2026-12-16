@@ -2299,16 +2299,16 @@ final class Chat implements Model
     }
 
     /**
-     * Write any transcript change still waiting on its debounce tick, now.
-     *
-     * Public for the host and for tests: the TUI never needs to call it — the
-     * writer flushes on its own tick, on session switches and forks, and at
-     * shutdown — but an embedder that drives `update()` without running
-     * {@see subscriptions()}, or a test asserting on the store, does.
+     * Write any transcript change still waiting on its debounce tick, now; with
+     * nothing pending it returns before building a store, so the tab close that
+     * calls it pays only for a real write. Also public for an embedder that drives
+     * `update()` without {@see subscriptions()}, and for tests asserting on the store.
      */
     public function flushTranscript(): void
     {
-        $this->transcripts()->flush();
+        if ($this->transcriptWriter->hasPending()) {
+            $this->transcripts()->flush();
+        }
     }
 
     /**
