@@ -1403,6 +1403,87 @@ final class InputReaderTest extends TestCase
         $this->assertSame($payload, $paste->content);
     }
 
+    public function testBracketedPasteOptOutCarriesNoEscapeFloorEvenBareControls(): void
+    {
+        // The sugar-core-132 decision pinned as behavior: under opt-out there
+        // is NO always-strip ESC/BEL floor — bare BEL, CSI SGR, 8-bit C1, DEC
+        // private-mode and OSC 1337 all pass verbatim, exactly as the
+        // escalated constructor docblock promises. Re-sanitizing (or adding a
+        // sneaky ESC/BEL strip) on the raw channel reddens the assertSame.
+        $payload = "a\x07b\x1b[31mc\x9b[3md\x1b[?1049he\x1b]1337;RemoteHost=u@h\x07f";
+        $msgs    = (new InputReader(sanitizePaste: false))->parse("\x1b[200~" . $payload . "\x1b[201~");
+        $paste   = $msgs[2];
+        $this->assertInstanceOf(PasteMsg::class, $paste);
+        $this->assertSame($payload, $paste->content);
+    }
+
+    public function testBracketedPasteDefaultStripsBareBelCsiC1AndDel(): void
+    {
+        // Default-on mirror of the same posture: the identical hostile
+        // payload loses ESC, BEL, CSI/8-bit-C1 sequences and DEL to the
+        // sweep, while the printable text survives whole. Flipping the
+        // default, or swapping in a lighter sweep that keeps ESC/BEL,
+        // reddens this pin.
+        $payload = "a\x07b\x1b[31mc\x9b[3md\x1b[?1049he\x1b]1337;RemoteHost=u@h\x07f\x7fg";
+        $msgs    = (new InputReader())->parse("\x1b[200~" . $payload . "\x1b[201~");
+        $paste   = $msgs[2];
+        $this->assertInstanceOf(PasteMsg::class, $paste);
+        $this->assertStringNotContainsString("\x1b", $paste->content);
+        $this->assertStringNotContainsString("\x07", $paste->content);
+        $this->assertStringNotContainsString("\x9b", $paste->content);
+        $this->assertStringNotContainsString("\x7f", $paste->content);
+        // The CSI/OSC/DEC sequences are consumed whole; the lone 8-bit C1
+        // introducer is INERT past the sweep — no ESC/CSI pair remains to
+        // parse, and a bare C1 byte emits nothing on its own. What reaches
+        // the model is the printable text plus the stripped-segment splices.
+        $this->assertSame('abc3mdefg', $paste->content);
+    }
+
+    public function testPasteSanitizeDocblockNamesFullForgerySurfaceAndFloorDecision(): void
+    {
+        // sugar-core-STEP-30 acceptance: whichever posture lands, a pin
+        // proves it. The posture taken is escalate-the-doc + decide-AGAINST
+        // the always-strip ESC/BEL floor (documented). This guard scans the
+        // source so the escalated forgery-surface naming and the dated
+        // floor-decision sentence cannot silently regress; deleting either
+        // paragraph reddens the matching needle.
+        $src = file_get_contents(__DIR__ . '/../src/InputReader.php');
+        $this->assertIsString($src);
+
+        $ctorStart = strpos($src, '@param bool $sanitizePaste');
+        $ctorEnd   = is_int($ctorStart) ? strpos($src, 'public function __construct', $ctorStart) : false;
+        $this->assertIsInt($ctorStart, 'constructor sanitizePaste docblock must exist');
+        $this->assertIsInt($ctorEnd, 'constructor signature must follow its docblock');
+        $ctorDoc = substr($src, $ctorStart, $ctorEnd - $ctorStart);
+        foreach ([
+            'OSC-52',
+            '1337',
+            'kitty',
+            'SGR',
+            'DEC',
+            'BEL',
+            'C1',
+            'DEL',
+            'U+E000',
+            'BYTE-FAITHFUL',
+            'NO always-strip ESC/BEL floor',
+            'sugar-core-132',
+        ] as $needle) {
+            $this->assertStringContainsString($needle, $ctorDoc,
+                "constructor sanitizePaste docblock must name {$needle}");
+        }
+
+        $ppStart = strpos($src, '* Paste content is attacker-influenced');
+        $ppEnd   = is_int($ppStart) ? strpos($src, 'private function pastePayload', $ppStart) : false;
+        $this->assertIsInt($ppStart, 'pastePayload docblock must exist');
+        $this->assertIsInt($ppEnd, 'pastePayload signature must follow its docblock');
+        $ppDoc = substr($src, $ppStart, $ppEnd - $ppStart);
+        foreach (['BYTE-FAITHFUL', 'always-strip', 'sugar-core-132'] as $needle) {
+            $this->assertStringContainsString($needle, $ppDoc,
+                "pastePayload docblock must carry the floor decision ({$needle})");
+        }
+    }
+
     public function testBracketedPasteSplitAcrossReads(): void
     {
         $r = new InputReader();

@@ -123,15 +123,34 @@ final class InputReader
      * @param bool $sanitizePaste When true (default), bracketed-paste payloads
      *                            are run through
      *                            {@see Sanitize::untrustedForMarkedFrames()}
-     *                            before being surfaced as a {@see PasteMsg}, so
-     *                            an embedded OSC-52 / control sequence can't
-     *                            reach the model or the terminal raw — and
-     *                            neither can a pasted sugar-mouse zone sentinel
-     *                            (U+E000/U+E001), which survives a plain ANSI
-     *                            sweep as well-formed text and would otherwise
-     *                            forge click/frame markup once the paste is
-     *                            echoed into a zone-marked frame. Wired
-     *                            from {@see ProgramOptions::$sanitizePaste}.
+     *                            before being surfaced as a {@see PasteMsg},
+     *                            so the FULL escape forgery surface a hostile
+     *                            clipboard can carry is neutralized before it
+     *                            reaches the model or the terminal: OSC-52
+     *                            clipboard writes, OSC 1337 / kitty graphics
+     *                            escapes, CSI SGR + cursor-motion + erase,
+     *                            DEC private-mode switches (alt screen, mouse
+     *                            tracking, re-armed bracketed paste), the
+     *                            audible BEL, 8-bit C1 introducers and DEL —
+     *                            and neither can a pasted sugar-mouse zone
+     *                            sentinel (U+E000/U+E001), which survives a
+     *                            plain ANSI sweep as well-formed text, forge
+     *                            click/frame markup once the paste is echoed
+     *                            into a zone-marked frame. Wired from
+     *                            {@see ProgramOptions::$sanitizePaste}.
+     *
+     *                            When false the channel is BYTE-FAITHFUL by
+     *                            design: even ESC and BEL pass verbatim. There
+     *                            is deliberately NO always-strip ESC/BEL floor
+     *                            on the opt-out path (the sugar-core-132
+     *                            decision) — the flag is set by the program
+     *                            author, never by the paste, and silently
+     *                            rewriting opted-in raw bytes would betray the
+     *                            byte-faithful raw contract the sugar-core-029
+     *                            policy exists to serve. Callers wanting a
+     *                            lighter sweep on an opted-out paste compose
+     *                            {@see Sanitize::untrusted()} or
+     *                            {@see Sanitize::controlChars()} themselves.
      */
     public function __construct(private readonly bool $sanitizePaste = true)
     {
@@ -691,7 +710,10 @@ final class InputReader
      * neutralize embedded escapes/control bytes AND the sugar-mouse zone
      * sentinels (U+E000/U+E001) by default — sentinels survive a plain ANSI
      * sweep as well-formed text and would forge click/frame markup once
-     * echoed into a marked frame. Opt out via ProgramOptions::$sanitizePaste.
+     * echoed into a marked frame. Opt out via ProgramOptions::$sanitizePaste;
+     * the opt-out is BYTE-FAITHFUL by design — deliberately NO always-strip
+     * ESC/BEL floor is applied to opted-out raw bytes (the sugar-core-132
+     * decision; see the constructor docblock for the full rationale).
      */
     private function pastePayload(string $raw): string
     {
