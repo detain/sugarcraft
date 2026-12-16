@@ -198,12 +198,12 @@ final class App implements Model
     public const IDLE_COMPACT_SUBSCRIPTION = 'idle-compact';
 
     /**
-     * How long a busy tab's close stays armed for its confirming press
-     * (P-TABS.e). Three seconds: long enough to read the status row and
-     * press again, short enough that an abandoned arm silently expires
-     * rather than silently closing a streaming tab minutes later.
+     * How long a running agent chip's `×` stays armed for its confirming
+     * press. Three seconds: long enough to read the status row and press
+     * again, short enough that an abandoned arm silently expires. A busy
+     * TAB's close arm has no clock at all; see {@see $pendingTabClose}.
      */
-    private const TAB_CLOSE_ARM_SECONDS = 3.0;
+    private const CHIP_CANCEL_ARM_SECONDS = 3.0;
 
     /**
      * Subscription ids a PARKED tab's Chat must never declare (P-TABS.e).
@@ -633,19 +633,19 @@ final class App implements Model
          */
         public readonly ?SessionDeck $deck = null,
         /**
-         * P-TABS.e: the busy tab whose close is armed, as
-         * `[key => string, at => float]`, or null when nothing is armed.
-         * {@see TAB_CLOSE_ARM_SECONDS} bounds how long the arm lives; the
-         * confirming press closes, switching tabs or arming a different
-         * target clears it early, and anything else lets it expire.
-         *
-         * @var array{key: string, at: float}|null
+         * P-TABS.e: the key of the busy tab whose close is armed, or null
+         * when nothing is armed. The arm carries no clock: a wall-time
+         * window was measured when update() ran, so one slow frame between
+         * the two presses expired it and the confirming press only re-armed.
+         * It lives until the confirming press closes the tab, a tab switch
+         * or a close naming another tab replaces it, or the armed tab goes
+         * idle ({@see withIdleTabCloseDisarmed()}).
          */
-        public readonly ?array $pendingTabClose = null,
+        public readonly ?string $pendingTabClose = null,
         /**
          * The agent chip whose `×` is armed to cancel its RUNNING run, as
          * `[id => string, at => float]`, or null. The second press within
-         * {@see TAB_CLOSE_ARM_SECONDS} cancels; see {@see closeChipFromWindow()}.
+         * {@see CHIP_CANCEL_ARM_SECONDS} cancels; see {@see closeChipFromWindow()}.
          *
          * @var array{id: string, at: float}|null
          */
@@ -985,7 +985,7 @@ final class App implements Model
     /**
      * A chip's `×`: a finished run's chip is dismissed at once; a run still
      * working is cancelled only by a SECOND press within
-     * {@see TAB_CLOSE_ARM_SECONDS} — the chip is a two-cell target on a busy
+     * {@see CHIP_CANCEL_ARM_SECONDS} — the chip is a two-cell target on a busy
      * row, and a stray click must not stop an agent. The cancel is the one
      * `Ctrl+X` `c` sends ({@see deliverAgentControl()}), on the run's own
      * tab, switched to first when it is a background one.
@@ -1016,7 +1016,7 @@ final class App implements Model
         }
 
         $armed = $this->pendingChipCancel;
-        if (!is_array($armed) || $armed['id'] !== $runId || microtime(true) - $armed['at'] > self::TAB_CLOSE_ARM_SECONDS) {
+        if (!is_array($armed) || $armed['id'] !== $runId || microtime(true) - $armed['at'] > self::CHIP_CANCEL_ARM_SECONDS) {
             return [$this->mutate(['pendingChipCancel' => ['id' => $runId, 'at' => microtime(true)]])
                 ->withStatus(Lang::t('tui.window.chip_cancel_arm', [
                     'name' => \SugarCraft\Core\Util\Sanitize::untrustedForMarkedFrames($state->name),
@@ -3658,7 +3658,30 @@ final class App implements Model
             default => $this->delegateToChat($msg),
         };
 
-        return $result;
+        return [$result[0]->withIdleTabCloseDisarmed(), $result[1]];
+    }
+
+    /**
+     * Drop a busy-tab close arm whose tab is no longer busy (or gone). The
+     * arm has no clock ({@see $pendingTabClose}), so this is what keeps it
+     * from outliving the work it warned about: an idle tab closes in one
+     * press anyway, and a turn that starts on it later must be warned about
+     * afresh rather than inherit a confirmation given for the last one.
+     */
+    private function withIdleTabCloseDisarmed(): self
+    {
+        $key = $this->pendingTabClose;
+        if ($key === null) {
+            return $this;
+        }
+
+        $deck = $this->deck;
+        $model = $deck === null || !$deck->has($key) ? null
+            : ($key === $deck->activeKey() ? $this->chat : $deck->model($key));
+
+        return $model instanceof Chat && ($model->inFlight || $model->isStreaming())
+            ? $this
+            : $this->mutate(['pendingTabClose' => null]);
     }
 
     /**
@@ -7064,15 +7087,17 @@ final class App implements Model
     }
 
     /**
-     * Close a tab. Closing a BUSY tab needs a second press within
-     * {@see TAB_CLOSE_ARM_SECONDS} naming the same tab — the first press
-     * only arms and says so in the status row, because silently killing a
-     * streaming turn is the kind of loss a user must see coming. The
-     * confirming press cancels the turn (Chat's own Escape arm), flushes the
-     * transcript, and drops the tab; closing the FOREGROUND first moves
-     * away (a switch parks it exactly like Ctrl+Tab would), then the same
-     * parked path removes it. The deck never closes its last tab — that
-     * refusal is {@see SessionDeck::close()}'s, enforced here too.
+     * Close a tab. Closing a BUSY tab needs a second press naming the same
+     * tab — the first press only arms and says so in the status row,
+     * because silently killing a streaming turn is the kind of loss a user
+     * must see coming. The second press is honored however long the frames
+     * between the two took ({@see $pendingTabClose} says why there is no
+     * window). The confirming press cancels the turn (Chat's own Escape
+     * arm), flushes any transcript change still pending, and drops the tab;
+     * closing the FOREGROUND first moves away (a switch parks it exactly
+     * like Ctrl+Tab would), then the same parked path removes it. The deck
+     * never closes its last tab — that refusal is
+     * {@see SessionDeck::close()}'s, enforced here too.
      *
      * @return array{0: self, 1: ?\Closure}
      */
@@ -7092,16 +7117,13 @@ final class App implements Model
         $model = $isForeground ? $this->chat : $deck->model($key);
         $busy = $model instanceof Chat && ($model->inFlight || $model->isStreaming());
 
-        if ($busy) {
-            $armed = $this->pendingTabClose;
-            if (!is_array($armed) || $armed['key'] !== $key || (microtime(true) - $armed['at']) > self::TAB_CLOSE_ARM_SECONDS) {
-                return $this->withDeckEffects(
-                    $this
-                        ->mutate(['pendingTabClose' => ['key' => $key, 'at' => microtime(true)]])
-                        ->withStatus(Lang::t('tabs.close_arm')),
-                    null,
-                );
-            }
+        if ($busy && $this->pendingTabClose !== $key) {
+            return $this->withDeckEffects(
+                $this
+                    ->mutate(['pendingTabClose' => $key])
+                    ->withStatus(Lang::t('tabs.close_arm')),
+                null,
+            );
         }
 
         if ($isForeground) {

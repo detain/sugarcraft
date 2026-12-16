@@ -19,7 +19,7 @@ use SugarCraft\Core\Msg\WindowSizeMsg;
 
 /**
  * P-TABS.e close/quit law: closing a BUSY tab is a two-press gesture naming
- * the same tab within the arm window (first press only arms and says so),
+ * the same tab (first press only arms and says so; no clock expires the arm),
  * the deck never closes its last tab, closing the foreground moves away
  * first, and quitting with a busy background tab asks exactly once.
  */
@@ -58,8 +58,7 @@ final class TabCloseAndQuitTest extends TestCase
         [$armed, $armCmd] = $opened->update(new CloseTabMsg('tab-1'));
         self::assertNull($armCmd);
         self::assertSame(2, $armed->deck?->count(), 'the first press must not remove the tab');
-        self::assertIsArray($armed->pendingTabClose);
-        self::assertSame('tab-1', $armed->pendingTabClose['key']);
+        self::assertSame('tab-1', $armed->pendingTabClose);
         self::assertSame(Lang::t('tabs.close_arm'), $armed->status);
 
         [$closed] = $armed->update(new CloseTabMsg('tab-1'));
@@ -68,18 +67,11 @@ final class TabCloseAndQuitTest extends TestCase
         self::assertNull($closed->pendingTabClose);
     }
 
-    public function testTheArmExpiresAndADifferentTargetResetsIt(): void
+    public function testADifferentTargetSpendsNothingOfTheArm(): void
     {
         $app = $this->closingApp(foregroundBusy: true);
         [$opened] = $app->update(new OpenTabMsg());
         [$armed] = $opened->update(new CloseTabMsg('tab-1'));
-
-        // A stale arm (timestamp past the window) only re-arms; the window's
-        // length is the constant the arm was timed against.
-        $stale = $this->reArm($armed, ['key' => 'tab-1', 'at' => microtime(true) - 10.0]);
-        [$rearmed] = $stale->update(new CloseTabMsg('tab-1'));
-        self::assertSame(2, $rearmed->deck?->count());
-        self::assertSame('tab-1', $rearmed->pendingTabClose['key']);
 
         // Pressing to close ANOTHER tab does not spend tab-1's arm.
         [$otherArm] = $armed->update(new CloseTabMsg('tab-2'));
@@ -90,16 +82,49 @@ final class TabCloseAndQuitTest extends TestCase
     }
 
     /**
-     * Rewrite the close arm through App's own protected mutate (the
-     * Mutable splat, one changes array), so the expiry branch can be timed without sleeping.
-     *
-     * @param array{key:string,at:float} $arm
+     * P1-6: on a long session one frame took over 3 s, so a wall-time
+     * window measured in update() had expired by the time the confirming
+     * press was handled, and that press only re-armed. The arm now holds
+     * no clock, so a frame's length cannot expire it and the test needs no
+     * sleep: it pins the clock-free shape, then runs real frames and loop
+     * messages between the presses, which must not disarm a working tab.
      */
-    private function reArm(App $app, array $arm): App
+    public function testTheSecondPressIsHonoredAfterAFrameSlowerThanThreeSeconds(): void
     {
-        $method = new \ReflectionMethod($app, 'mutate');
+        $app = $this->closingApp(foregroundBusy: true);
+        [$opened] = $app->update(new OpenTabMsg());
+        [$armed] = $opened->update(new CloseTabMsg('tab-1'));
+        self::assertSame('tab-1', $armed->pendingTabClose, 'the arm is the target alone: no clock to expire it');
 
-        return $method->invokeArgs($app, [['pendingTabClose' => $arm]]);
+        $slow = $armed;
+        $slow->view();
+        foreach ([new WindowSizeMsg(100, 30), new WindowSizeMsg(101, 30)] as $tick) {
+            [$slow] = $slow->update($tick);
+            $slow->view();
+        }
+        self::assertSame('tab-1', $slow->pendingTabClose, 'the busy tab stays armed across frames and ticks');
+
+        [$closed] = $slow->update(new CloseTabMsg('tab-1'));
+        self::assertSame(1, $closed->deck?->count(), 'the confirming press closes, however late it lands');
+        self::assertFalse($closed->deck?->has('tab-1'));
+        self::assertNull($closed->pendingTabClose);
+    }
+
+    public function testTheArmLapsesOnceTheArmedTabGoesIdle(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$armed] = $app->update(new OpenTabMsg());
+        [$armed] = $armed->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        [$armed] = $armed->update(new CloseTabMsg());
+        self::assertSame('tab-1', $armed->pendingTabClose);
+
+        // Cancel the foreground turn the way a user does (Chat's Escape arm).
+        $idle = $armed;
+        for ($guard = 0; $guard < 4 && ($idle->chat?->inFlight ?? false); $guard++) {
+            [$idle] = $idle->update(new KeyMsg(KeyType::Escape));
+        }
+        self::assertFalse($idle->chat?->inFlight ?? true, 'fixture: the turn was cancelled');
+        self::assertNull($idle->pendingTabClose, 'an arm must not carry over to the next turn on that tab');
     }
 
     public function testClosingAnIdleTabTakesOnePress(): void
@@ -134,8 +159,7 @@ final class TabCloseAndQuitTest extends TestCase
         self::assertSame('tab-1', $back->deck?->activeKey());
 
         [$armed] = $back->update(new CloseTabMsg());
-        self::assertIsArray($armed->pendingTabClose);
-        self::assertSame('tab-1', $armed->pendingTabClose['key']);
+        self::assertSame('tab-1', $armed->pendingTabClose);
 
         [$closed] = $armed->update(new CloseTabMsg());
         self::assertSame(1, $closed->deck?->count());
