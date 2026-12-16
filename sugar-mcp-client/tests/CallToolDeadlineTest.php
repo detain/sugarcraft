@@ -137,6 +137,31 @@ final class CallToolDeadlineTest extends TestCase
         self::assertStringContainsString('and a negative are refused at the door', $readme);
     }
 
+    /**
+     * Posture pin (finding sugar-mcp-client-015, reviewed 2026-12-16, kept
+     * WONT-FIX by design): callTool() carries NO wall-clock default while the
+     * HTTP/SSE arms default to DEFAULT_TOOL_TIMEOUT_SECONDS. The divergence is
+     * deliberate — a tool call is somebody's real work, bounded by child
+     * liveness, and the bound is opt-in per call. Introducing an implicit
+     * default timeout at the door (or quietly dropping the dated README
+     * sentence that settles the question) turns this red.
+     */
+    public function testCallToolCarriesNoImplicitDefaultTimeout(): void
+    {
+        $parameters = (new \ReflectionMethod(StdioMcpServer::class, 'callTool'))->getParameters();
+
+        self::assertSame('timeoutSeconds', $parameters[3]->getName(), 'the opt-in bound must stay the fourth parameter');
+        self::assertTrue($parameters[3]->isDefaultValueAvailable());
+        self::assertNull(
+            $parameters[3]->getDefaultValue(),
+            'callTool() gained an implicit default timeout — the no-wall-clock-kill posture is deliberate (README, 2026-12-16)',
+        );
+
+        $readme = (string) file_get_contents(__DIR__ . '/../README.md');
+        self::assertStringContainsString('WONT-FIX (design posture)', $readme, 'the dated posture verdict must stay published');
+        self::assertStringContainsString('reviewed 2026-12-16', $readme);
+    }
+
     public function testTheDeadlineAndTheWaitBeatCompose(): void
     {
         $beats = 0;

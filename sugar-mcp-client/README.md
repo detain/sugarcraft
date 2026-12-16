@@ -264,6 +264,12 @@ checkout the launch stood in.
   skipped by id. A `null` or non-finite value leaves the call unbounded; zero
   and a negative are refused at the door — "never" is spelled `null`, never
   by folding.
+- The stdio default diverging from the HTTP/SSE arms (which start at
+  `DEFAULT_TOOL_TIMEOUT_SECONDS` = 120 s) is a settled design posture:
+  reviewed 2026-12-16 and kept **WONT-FIX (design posture)**. `callTool()`
+  gains no implicit wall-clock default on stdio — the bound is opt-in per
+  call through `timeoutSeconds:` (in candy-code, a server's `"toolTimeout"`
+  feeds exactly that knob), never a wall-clock kill of in-flight work.
 - `callTool(..., onWait: $beat)` calls `$beat` at least once a second
   for as long as the call waits, so an embedder whose own watchdog measures
   silence can keep a long unbounded call visibly alive. Throttle it yourself;
