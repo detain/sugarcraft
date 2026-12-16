@@ -399,6 +399,13 @@ final class Game implements Model
      * `start()` and the r-arm's fresh board keep an explicit constructor on
      * purpose: they RESET state, they do not carry it.
      *
+     * Dated exemption (finding -032, 2026-12-16): the AGENTS >=7-field law
+     * names `Concerns\Mutable` OR "a class-local mutate() where an input is a
+     * closure or a lazily-filled memo" (MutateDriftGuardTest ruling 1) — this
+     * carrier's `rand` PRNG closure is re-attached by hand on every wither,
+     * which the generic `get_object_vars` splat cannot express without
+     * re-rolling the dice. The hand-rolled arms above ARE the exemption.
+     *
      * @param array<string, mixed> $changes
      */
     private function mutate(array $changes): self

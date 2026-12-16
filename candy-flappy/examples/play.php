@@ -6,11 +6,11 @@ declare(strict_types=1);
  * Run candy-flappy straight from a checkout:
  *   php examples/play.php
  *
- * Prefer ./bin/candy-flappy for real play: it additionally answers
- * --version/--help, refuses unknown flags, migrates the pre-rename
- * high-score directory, refuses a non-TTY stdout before launch, and exits
- * 128+signo when a signal ends the run — this example always exits 0 once
- * the loop returns, settling on every path like the bin does.
+ * Prefer ./bin/candy-flappy for real play: it additionally migrates the
+ * pre-rename high-score directory and exits 128+signo when a signal ends
+ * the run — this example always exits 0 once the loop returns, settling on
+ * every path like the bin does. The --version/--help/refusal legs below
+ * mirror the bin since flappy-56.
  *
  * Input: needs an interactive terminal on stdout. With stdout piped it exits 1
  * before launch; --version and --help answer and exit 0 without a terminal.

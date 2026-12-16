@@ -96,8 +96,10 @@ how other invocations behave (the game itself takes no arguments):
 | unknown argument        | echo sanitised args + usage on stderr, exit 2   |
 | killed by a signal      | exit `128 + signo` (the conventional shell code) |
 
-`php examples/play.php` is the bare-`Program` path: it boots the same game but
-deliberately ignores all flags (no `--version`/`--help`/refusal handling).
+`php examples/play.php` is the bare-`Program` path: it boots the same game and,
+since flappy-56, answers `--version`/`--help` and refuses unknown flags like the
+bin does; what stays bin-only is the `128 + signo` signal exit and the
+pre-rename score migration — the example always exits 0 once its loop returns.
 
 ## Keys
 
@@ -121,6 +123,37 @@ until your first flap, so launching never drops you into the floor. Quitting
 or restarting (`q` or `r`) mid-flight with a qualifying score settles it onto
 the leaderboard before the board resets — you do not have to die to keep your
 best.
+
+### Key bindings
+
+The table above is the shipped default, not a compile-time constant: the
+binary reads overrides from `.candy-flappy/keys.json` beside the scores file
+(`$XDG_CONFIG_HOME` if set, else `$HOME/.config`). The file is a JSON object
+mapping an action id — `flap`, `quit` or `restart` — to a non-empty list of
+key tokens:
+
+```json
+{ "flap": ["space", "j"], "restart": ["backspace"] }
+```
+
+A token is a single character (`"j"`), a key name (`"space"`, `"enter"`,
+`"up"`, `"escape"`, …), or a `ctrl+` chord (`"ctrl+c"`), case-folded when the
+file loads. An override REPLACES that action's whole list; ids you do not
+name keep their shipped binding. A token bound to two actions actuates the
+first dispatcher (quit, then restart, then flap) — bind each key once.
+
+| Edge | What happens |
+|------|--------------|
+| No file | Byte-identical defaults; the game reads nothing at boot. |
+| Malformed file | One stderr warning naming the problem, and the session boots on the shipped table — a bad file costs the session its overrides, not the game. One bad entry discards the whole file rather than applying half a map. |
+| Non-regular file at the path | A directory, symlink or socket occupying `keys.json` is refused the same way — `lstat` judges the slot, never follows it. |
+| Unknown key name | Refused at load (`"spce"` for `"space"` goes deaf with no on-screen trace, so it is a load-time error instead). |
+| Unknown action id | Deliberately permissive: an id the game never dispatches loads fine and stays inert. |
+
+`Support/Keymap.php` owns the contract (`Keymap::load`, `Keymap::table`,
+`Keymap::actuates`), mirrored from candy-tetris. The example runner
+(`examples/play.php`) does not read the file — only the bin threads the
+bindings into `Game::start(bindings:)`.
 
 ## Terminal requirements
 
@@ -159,11 +192,14 @@ from the constants in `src/Renderer.php` by `tools/contrast.php` — re-run
 that script after a palette edit. Against the dark `#1a1b26` field the
 amber bird reads 13.72:1, the green pipes 11.21:1 and the crash pink
 5.89:1, while the `·` parallax dots sit at 1.37:1 — decorative scenery,
-never information. The status hint that carries the keyboard
-instructions sits at 3.71:1, below the 4.5:1 WCAG small-text line —
-low-vision players may struggle to read it. On white the primaries
-invert to 1.25:1, 1.52:1 and 2.90:1: no light-background palette is
-provided, so use a dark terminal theme.
+never information. The `#7d6e98` HINT ink carries both the status hint with
+the keyboard instructions and the persistent best-score segment on the live
+status row, and sits at 3.71:1 — below the 4.5:1 WCAG small-text line, so
+low-vision players may struggle to read either. On white the primaries
+invert to 1.25:1, 1.52:1 and 2.90:1 while the accent inks hold up (HINT
+4.61:1, DOT 12.44:1): the accents survive a light background, the playfield
+colors do not, and no light-background palette is provided — so use a dark
+terminal theme.
 
 Cell widths are computed by sugar-core's `Width::of`, which counts the
 Ambiguous-East-Asian-Width glyphs the board chrome is made of — the `▓`
@@ -198,6 +234,7 @@ that is the loop standing down, not a control.
 | `Game.php` (Model)  | Pure-state world: bird + pipes + score + crashed flag. Injects PRNG closure for deterministic gap placements in tests. |
 | `Renderer.php`      | Pure view — single playfield walk, ANSI-styled glyphs, rounded border.         |
 | `PipeGenerator.php` | Generates pipes with variable gap height — gap shrinks as score increases, raising difficulty. Gap starts at 6 cells, shrinks by 1 every 5 points, floors at 3. |
+| `Support/Keymap.php`  | The shipped key table (`Keymap::table`) plus the `keys.json` loader and dispatcher (`Keymap::load`, `Keymap::actuates`): strict about shape and vocabulary — a malformed file or a typo'd key name is a loud refusal the bin folds into a stderr warning and boots the defaults on — permissive about unknown action ids. |
 | `Support/Version.php` | App-side consumer façade: carries the `TAG_PREFIX`/`CURRENT` identity, hands the running phar's path to the vendored `sugar-releases` `PharVersion` — the family's single stamp grammar since P3-8c — and so answers `--version` in the bin and the example; `tools/build-phar.php` gates every stamp through the same reader. |
 | `Lang.php`          | i18n wrapper over the sugar-core base — every user-visible board and CLI string rides `Lang::t` through the 17-locale `lang/` catalog (exact → base → `en` → raw); the pre-catalogue autoload bail is the sole fixed-English line. |
 
@@ -216,10 +253,11 @@ The pipe gap height adapts to the player's score:
 
 Gap shrinks by 1 every 5 points, bottoming out at 3 cells to keep the game playable. This is implemented by `PipeGenerator::gapHeightForScore()` and applied automatically when `Game` spawns new pipes via `PipeGenerator::pipe()`. The gap's center row is drawn from the injected PRNG inside `[3 + intdiv(h,2), HEIGHT - 3 - intdiv(h,2)]` (endpoints included), so a gap never touches the floor or ceiling rows.
 
-Tuning is compiled in, deliberately: physics constants, tick rate, gap bands
-and key bindings are NOT configurable. The leaderboard and the difficulty
-curve are one coherent game; knobs would let a session claim scores the
-defaults could not produce.
+Tuning is compiled in, deliberately: physics constants, tick rate and gap
+bands are NOT configurable (key bindings are the shipped exception — see
+Key bindings above). The leaderboard and the difficulty curve are one
+coherent game; knobs would let a session claim scores the defaults could not
+produce.
 
 Scroll speed and pipe-spawn cadence are frozen by that ruling — classic
 Flappy parity: pipes always slide exactly one cell per tick and always join
@@ -287,7 +325,14 @@ On any finish — crash, `q` quit, or `r` restart — a score that earns a slot
 on the board is written to `scores.json` under the config dir. The board
 holds `Game::MAX_HIGH_SCORES` (10) entries: with a slot still open the run is
 simply added; once all ten are full it has to beat the lowest entry to get
-in. The 🏆 shout belongs only to a run that beats the current best. The write
+in. What the board shows is only the best: the 🏆 shout belongs to a run that
+beats the current best, and no surface renders ranks 2-10 — the stored board
+is future-facing (built, unreachable as of 2026-12-16, finding -026). The
+whole-decade peek is a product follow-on, not shipped: `Game::MAX_HIGH_SCORES`
+(:94), the persist-and-trim band (:480-489) and the public `Game::highScores()`
+accessor (:366-368) already hold everything a `--scores` flag or an
+end-screen board would consume, so the feature needs only a renderer and a
+flag leg. The write
 runs off the synchronous `update()` path via a `Cmd`, and a failed write never
 breaks the game: an in-loop save gives up silently, an end-of-run save prints
 one warning line to stderr.
