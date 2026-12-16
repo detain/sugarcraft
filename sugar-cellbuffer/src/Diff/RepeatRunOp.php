@@ -21,7 +21,8 @@ final class RepeatRunOp extends DiffOp
     public function __construct(
         public readonly string $rune,
         public readonly int $count,
-        /** Display width of $rune in cells (1 or 2; 0 treated as 1). */
+        /** Declared span width to repeat at (0 treated as 1; any width>=2
+         *  masks its partner columns on replay, same span law as SetCellOp). */
         public readonly int $width = 1,
     ) {}
 }

@@ -642,14 +642,14 @@ final class Buffer implements \JsonSerializable
     /**
      * Return a new Buffer with $cell placed at ($col, $row).
      *
-     * Wide-cell pairing is enforced here: placing a width-2 cell writes the
-     * width-0 continuation into the next column (a lead straddling the last
-     * column DEGRADES to a blank — the same placement-time degrade
-     * applyDiff() performs); replacing a wide lead, or writing
-     * onto a continuation, sweeps the partner so no orphaned half-pair can
-     * survive the mutation. {@see fromGrid()} stays the bulk wrap for
-     * callers that build grids themselves — it validates type and layout
-     * but not wide-pair alignment (see its docblock).
+     * Wide-cell pairing is enforced here: placing a lead of declared width
+     * W writes the width-0 continuations across the columns it covers (a
+     * lead straddling the frame edge DEGRADES to a blank — the same
+     * placement-time degrade applyDiff() performs); replacing a wide lead,
+     * or writing onto a continuation, sweeps the partners so no orphaned
+     * half-span can survive the mutation. {@see fromGrid()} stays the bulk
+     * wrap for callers that build grids themselves — it validates type and
+     * layout but not wide-pair alignment (see its docblock).
      *
      * @throws \OutOfRangeException when coordinates are outside the grid
      */
@@ -717,8 +717,9 @@ final class Buffer implements \JsonSerializable
      * Efficiently fill a rectangular $region with a single $cell.
      *
      * Wide-cell pairing is enforced per written cell exactly as in
-     * {@see withCellAt()} — a width-2 lead's continuation partner may land
-     * one column OUTSIDE the fill region at its right edge (same shape as
+     * {@see withCellAt()} — a wide lead's continuation partners may land
+     * up to width-1 columns OUTSIDE the fill region at its right edge
+     * (same shape as
      * withRegion()), and a lead whose partner falls outside the region
      * still gets it written in bounds; a region-terminating sweep leaves a
      * single lead cell at the end of a filled wide run, as elsewhere.
@@ -1096,11 +1097,12 @@ final class Buffer implements \JsonSerializable
                         continue;
                     }
                     $width = $cell->width() > 0 ? $cell->width() : 1;
-                    if ($width === 2 && $cursorCol + 1 >= $this->width) {
-                        // Straddle at the last column: degrade to a blank,
-                        // mirroring placeWithPair() — a lone 2-column lead
-                        // overruns the row past the frame. The cursor still
-                        // advances by the declared width, as the wire does.
+                    if ($width >= 2 && $cursorCol + $width > $this->width) {
+                        // Straddle past the last column: degrade to a blank,
+                        // mirroring placeWithPair() — a lone multi-column
+                        // lead overruns the row past the frame. The cursor
+                        // still advances by the declared width, as the wire
+                        // does.
                         $grid[$cursorRow * $this->width + $cursorCol] = Cell::new();
                         $cursorCol += $width;
                         continue;
@@ -1156,10 +1158,11 @@ final class Buffer implements \JsonSerializable
                             break;
                         }
                         $grid[$cursorRow * $this->width + $c] = new Cell($rune, $pendingStyle, null, $width);
-                        if ($width === 2) {
-                            $nextCol = $c + 1;
-                            if ($nextCol < $this->width) {
-                                $grid[$cursorRow * $this->width + $nextCol] = Cell::continuation();
+                        if ($width >= 2) {
+                            // Mask every column the repeated lead covers
+                            // (same span law as SetCellOp's replay loop).
+                            for ($pairCol = $c + 1; $pairCol < $c + $width && $pairCol < $this->width; $pairCol++) {
+                                $grid[$cursorRow * $this->width + $pairCol] = Cell::continuation();
                             }
                         }
                     }

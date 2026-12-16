@@ -13,11 +13,12 @@ use SugarCraft\Core\Util\Width;
  * inline {@see Style}, an optional OSC 8 {@see Hyperlink}, and a
  * display-cell width (1 for normal, 2 for wide chars like CJK/emoji).
  *
- * When width is 2 the next adjacent cell in the buffer MUST be an
- * empty "continuation" cell (rune '', width 0). Buffer's mutating API
- * ({@see Buffer::withCellAt()}, fill(), withRegion()) creates and sweeps
- * that partner automatically; grids supplied through Buffer::fromGrid()
- * remain the caller's responsibility.
+ * When width is 2 or more the following width-1 columns in the buffer
+ * MUST each be an empty "continuation" cell (rune '', width 0).
+ * Buffer's mutating API ({@see Buffer::withCellAt()}, fill(),
+ * withRegion()) creates and sweeps those partners automatically;
+ * grids supplied through Buffer::fromGrid() remain the caller's
+ * responsibility.
  *
  * CONTROL-BYTE CONTRACT (security-relevant): a Cell rune is stored and
  * emitted VERBATIM — {@see Buffer::toAnsi()} and the diff encoder write
