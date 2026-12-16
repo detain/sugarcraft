@@ -110,7 +110,7 @@ deliberately ignores all flags (no `--version`/`--help`/refusal handling).
 
 Other `Ctrl`-combinations do nothing; `Ctrl+C` is the only chord the game
 reads. Legacy byte-degradation excepted: on terminals without kitty-protocol
-reporting the control codes arrive as plain bytes indistinguishable from the
+reporting, the control codes arrive as plain bytes indistinguishable from the
 keys they collide with — `Ctrl+M`/`Ctrl+J` arrive as Enter and flap, `Ctrl+I`
 arrives as Tab, which the game does not bind, and `Ctrl+[` is byte-identical
 to `Esc`, so it quits by byte identity. Under kitty-protocol reporting all of
@@ -159,17 +159,19 @@ from the constants in `src/Renderer.php` by `tools/contrast.php` — re-run
 that script after a palette edit. Against the dark `#1a1b26` field the
 amber bird reads 13.72:1, the green pipes 11.21:1 and the crash pink
 5.89:1, while the `·` parallax dots sit at 1.37:1 — decorative scenery,
-never information. On white the primaries invert to 1.25:1, 1.52:1 and
-2.90:1: no light-background palette is provided, so use a dark terminal
-theme. Cell widths are computed by sugar-core's `Width::of`, which counts
-the Ambiguous-East-Asian-Width glyphs the board chrome is made of — the
-`▓` pipes, the `·` dots, the box-drawing border — as one cell. A terminal
+never information. The status hint that carries the keyboard
+instructions sits at 3.71:1, below the 4.5:1 WCAG small-text line —
+low-vision players may struggle to read it. On white the primaries
+invert to 1.25:1, 1.52:1 and 2.90:1: no light-background palette is
+provided, so use a dark terminal theme.
+
+Cell widths are computed by sugar-core's `Width::of`, which counts the
+Ambiguous-East-Asian-Width glyphs the board chrome is made of — the `▓`
+pipes, the `·` dots, the box-drawing border — as one cell. A terminal
 emulator configured for ambiguous-width = 2 renders those same rows wider
 than the cells counted (a wall row alone crosses ~124 columns on a 62-cell
 frame) and the border desyncs: that is an unsupported posture, and the
-structural cure — one fleet-wide width policy — sits elsewhere. The status hint that carries the keyboard instructions sits at
-3.71:1, below the 4.5:1 WCAG small-text line — low-vision players may
-struggle to read it.
+structural cure — one fleet-wide width policy — sits elsewhere.
 
 Play happens on the alternate screen (`ProgramOptions(useAltScreen: true)`,
 DECSET 1049), so your normal scrollback is restored untouched on exit.
@@ -214,6 +216,17 @@ The pipe gap height adapts to the player's score:
 
 Gap shrinks by 1 every 5 points, bottoming out at 3 cells to keep the game playable. This is implemented by `PipeGenerator::gapHeightForScore()` and applied automatically when `Game` spawns new pipes via `PipeGenerator::pipe()`. The gap's center row is drawn from the injected PRNG inside `[3 + intdiv(h,2), HEIGHT - 3 - intdiv(h,2)]` (endpoints included), so a gap never touches the floor or ceiling rows.
 
+Tuning is compiled in, deliberately: physics constants, tick rate, gap bands
+and key bindings are NOT configurable. The leaderboard and the difficulty
+curve are one coherent game; knobs would let a session claim scores the
+defaults could not produce.
+
+Scroll speed and pipe-spawn cadence are frozen by that ruling — classic
+Flappy parity: pipes always slide exactly one cell per tick and always join
+every `PIPE_EVERY` ticks. The single progressive-difficulty lever is the
+shrinking gap; the score-scaled speed and spacing multipliers that research
+§5.3 proposed stay deferred (see the shipped/frozen stamp in that section).
+
 ## Bird physics & tuning
 
 The bird's vertical motion is a SugarSpring `Projectile` in the Y-down convention (positive velocity = falling). Three constants on `Bird` tune the feel for an 18-row playfield at 30 ticks/sec:
@@ -249,7 +262,7 @@ composer install
 vendor/bin/phpunit
 ```
 
-## Snapshot tests
+### Snapshot tests
 
 Game frame output is pinned via `sugar-testing`'s `assertGoldenAnsi` golden-file
 snapshots (`tests/fixtures/*.golden`). Comparison is byte-exact and never
@@ -267,17 +280,6 @@ vendor/bin/phpunit --filter GoldenRenderTest                    # must pass with
 
 Each tick, the score rises by one for every pipe that has just slid past
 the bird's column — so surviving is scored, not flapping.
-
-Tuning is compiled in, deliberately: physics constants, tick rate, gap bands
-and key bindings are NOT configurable. The leaderboard and the difficulty
-curve are one coherent game; knobs would let a session claim scores the
-defaults could not produce.
-
-Scroll speed and pipe-spawn cadence are frozen by that ruling — classic
-Flappy parity: pipes always slide exactly one cell per tick and always join
-every `PIPE_EVERY` ticks. The single progressive-difficulty lever is the
-shrinking gap; the score-scaled speed and spacing multipliers research §5.3
-proposed stay deferred (see its shipped/frozen stamp).
 
 ## High scores, config, and environment
 
@@ -297,9 +299,9 @@ corrupt, unreadable, or oversized (over `Game::MAX_SCORE_FILE_BYTES`) save is
 set aside as `scores.json.corrupt-<timestamp>` and play starts with an empty
 board, so a bad file can never brick launch. On read, entries that are not
 whole positive scores below `Game::SCORE_CEILING` are dropped. The write path
-enforces the same ceiling, so a score that was ever banked can never be
-dropped by the next load — the rule bounds the board's declared score space
-(reaching 100 000 means ~16.7 hours of flawless play), it is not a claim that
+enforces the same ceiling, so no banked score can ever be dropped by the
+next load — the rule bounds the board's declared score space
+(reaching 100 000 means ~16.7 hours of flawless play); it is not a claim that
 such a run is impossible.
 
 - Save file: `~/.config/.candy-flappy/scores.json` (0600, atomic; a corrupt
