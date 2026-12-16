@@ -8,7 +8,7 @@ description: Runs the SugarCraft ship-as-you-go PR cadence for a cohesive change
 
 - **NEVER push to `master` directly.** Always work on a branch and merge via `gh pr merge`.
 - **NEVER `--amend` a commit that is already on a merged PR.** Create a NEW commit on a NEW branch instead.
-- **NEVER skip pre-commit hooks** (`--no-verify`). Caliber sync runs there — bypassing it desyncs agent configs.
+- **NEVER skip pre-commit hooks** (`--no-verify`).
 - **NEVER bundle unrelated work.** One PR = one cohesive change-set of 2–4 related items (e.g. "sugar-widgets: i18n + snapshot tests + locale fr"). Multi-lib audit work = one PR per lib/phase, sequenced by dependency order.
 - **Tests gate the ship.** Run `composer test` for every touched lib before staging. If anything is red, STOP and fix — do not ship.
 - **Commit author MUST be `Joe Huss <detain@interserver.net>`.** Verify with `git config user.email` before the first commit of a session; do NOT change `git config` globally — pass `--author` to `git commit` if the global is wrong.
@@ -50,26 +50,7 @@ Verify: every suite ends with `OK (...)`. If ANY suite fails or shows warnings (
 
 Verify: `git status` reflects the doc updates.
 
-### Step 4 — Check Caliber pre-commit hook
-
-From the repo root:
-
-```sh
-grep -q "caliber" .git/hooks/pre-commit 2>/dev/null && echo "hook-active" || echo "no-hook"
-```
-
-- If `hook-active`: do nothing — the hook will run `caliber refresh` on commit. Tell the user: "Caliber will sync agent configs automatically via the pre-commit hook."
-- If `no-hook`: tell the user "Caliber: Syncing agent configs with your latest changes..." then run:
-
-  ```sh
-  caliber refresh && git add CLAUDE.md .claude/ .cursor/ .cursorrules .github/instructions/ AGENTS.md CALIBER_LEARNINGS.md .agents/ .opencode/ 2>/dev/null
-  ```
-
-- If `caliber` is not found: read `.agents/skills/setup-caliber/SKILL.md` and follow it before proceeding.
-
-Verify: hook present OR caliber sync completed without error.
-
-### Step 5 — Create the branch
+### Step 4 — Create the branch
 
 Branch name format: `ai/<slug>-<short>` for AI-driven work, `feat/<slug>-<short>` for human work. `<short>` is kebab-case, ≤4 words.
 
@@ -79,9 +60,9 @@ git checkout -b ai/<slug>-<short>
 
 If already on a feature branch from a prior step, skip creation — confirm with `git branch --show-current`.
 
-### Step 6 — Stage with explicit paths, never `git add -A`
+### Step 5 — Stage with explicit paths, never `git add -A`
 
-Stage only the files Step 1 enumerated, plus Caliber-managed files from Step 4 if `no-hook`:
+Stage only the files Step 1 enumerated:
 
 ```sh
 git add <path1> <path2> ...
@@ -89,7 +70,7 @@ git add <path1> <path2> ...
 
 Never run `git add -A` or `git add .` — pulls in `.env`, vendor dirs, `.phpunit.cache/`, scratch files. Re-run `git status` and confirm only intended files are staged. Verify: `git diff --cached --stat` matches the change-set scope.
 
-### Step 7 — Commit with the canonical author + message format
+### Step 6 — Commit with the canonical author + message format
 
 Title format: `<lib>: <summary>` or `<lib>: <feature> (audit #N)` — e.g. `sugar-widgets: add i18n locale fr + snapshot tests (audit #12)`.
 
@@ -109,9 +90,9 @@ EOF
 )"
 ```
 
-If the pre-commit hook (Caliber) modifies files, the commit fails. Fix: re-stage the updated files and create a NEW commit (never `--amend` to bypass the hook). Verify: `git log -1 --pretty=fuller` shows author `Joe Huss <detain@interserver.net>`.
+If a pre-commit hook modifies files, the commit fails. Fix: re-stage the updated files and create a NEW commit (never `--amend` to bypass the hook). Verify: `git log -1 --pretty=fuller` shows author `Joe Huss <detain@interserver.net>`.
 
-### Step 8 — Push the branch
+### Step 7 — Push the branch
 
 ```sh
 git push -u origin ai/<slug>-<short>
@@ -119,7 +100,7 @@ git push -u origin ai/<slug>-<short>
 
 Verify: push succeeds, prints the GitHub URL.
 
-### Step 9 — Create the PR with `gh`
+### Step 8 — Create the PR with `gh`
 
 **Unset `GITHUB_TOKEN` in the same command** to prevent overriding `gh auth`:
 
@@ -140,7 +121,7 @@ EOF
 
 Capture the PR number from stdout (URL ends in `/pull/<N>`). Verify: `gh pr view <N>` shows the PR with the expected title + body.
 
-### Step 10 — Merge with `--merge --delete-branch`
+### Step 9 — Merge with `--merge --delete-branch`
 
 ```sh
 gh pr merge <N> --merge --delete-branch
@@ -148,7 +129,7 @@ gh pr merge <N> --merge --delete-branch
 
 `--merge` (not `--squash` or `--rebase`) preserves the commit on `master`. `--delete-branch` removes the remote feature branch. If CI is still running, `gh pr merge` will queue if branch protection requires checks — wait for the queue to drain or use `--auto` if branch protection allows auto-merge. NEVER force-merge a red PR. Verify: `gh pr view <N>` shows `MERGED`.
 
-### Step 11 — Return to master and fast-forward
+### Step 10 — Return to master and fast-forward
 
 ```sh
 git checkout master && git pull --ff-only
@@ -167,14 +148,13 @@ Actions taken:
 
 1. `git status` shows `sugar-widgets/src/Lang.php`, `sugar-widgets/lang/fr.php`, a new sugar-widgets test file, and `MATCHUPS.md`. → 4 files, 1 lib, coherent bundle ✓
 2. `cd sugar-widgets && composer install --quiet && composer test` → `OK (47 tests, 112 assertions)` ✓
-3. `grep -q "caliber" .git/hooks/pre-commit` → `hook-active` ✓
-4. `git checkout -b ai/sugar-widgets-i18n-fr`
-5. `git add sugar-widgets/src/Lang.php sugar-widgets/lang/fr.php sugar-widgets/tests/ MATCHUPS.md`
-6. `git commit --author="Joe Huss <detain@interserver.net>" -m "sugar-widgets: add fr locale + Lang tests (audit #18) ..."`
-7. `git push -u origin ai/sugar-widgets-i18n-fr` → branch live
-8. `unset GITHUB_TOKEN && gh pr create --title "..." --body "..."` → PR #421
-9. `gh pr merge 421 --merge --delete-branch` → MERGED
-10. `git checkout master && git pull --ff-only && git branch -d ai/sugar-widgets-i18n-fr`
+3. `git checkout -b ai/sugar-widgets-i18n-fr`
+4. `git add sugar-widgets/src/Lang.php sugar-widgets/lang/fr.php sugar-widgets/tests/ MATCHUPS.md`
+5. `git commit --author="Joe Huss <detain@interserver.net>" -m "sugar-widgets: add fr locale + Lang tests (audit #18) ..."`
+6. `git push -u origin ai/sugar-widgets-i18n-fr` → branch live
+7. `unset GITHUB_TOKEN && gh pr create --title "..." --body "..."` → PR #421
+8. `gh pr merge 421 --merge --delete-branch` → MERGED
+9. `git checkout master && git pull --ff-only && git branch -d ai/sugar-widgets-i18n-fr`
 
 Result: PR #421 merged, master at new HEAD, ready for next change-set.
 
@@ -187,13 +167,13 @@ Actions taken:
 1. `git status` shows changes under `sugar-core/src/` + tests. Touches foundation → reverse-dep test required.
 2. `composer test` in `sugar-core`, `sugar-widgets`, `sugar-charts`, `sugar-markdown` → all green ✓
 3. Branch `ai/sugar-core-width-emoji`, commit `sugar-core: fix Width on multi-codepoint emoji`, body lists all 4 suites in `## Test plan`.
-4. Steps 8–11 proceed normally. Result: PR #422 merged.
+4. Steps 7–10 proceed normally. Result: PR #422 merged.
 
 ## Common Issues
 
 - **`error: GH_TOKEN/GITHUB_TOKEN does not have required scopes`** during `gh pr create`: a project-scoped `GITHUB_TOKEN` is overriding your user `gh auth`. Fix: `unset GITHUB_TOKEN && gh pr create ...` in the same shell line.
 - **`fatal: Author identity unknown`** or commits showing the wrong author: `git config user.email` is unset or set to a non-`detain@interserver.net` address. Fix: pass `--author="Joe Huss <detain@interserver.net>"` explicitly to `git commit`. Do NOT mutate global `git config`.
-- **Pre-commit hook fails with Caliber errors**: the hook modified tracked agent-config files. Fix: `git status` to see what changed, `git add` those files, then create a NEW commit (do NOT `--amend`).
+- **Pre-commit hook fails because it modified files**: Fix: `git status` to see what changed, `git add` those files, then create a NEW commit (do NOT `--amend`).
 - **`gh pr merge` errors with `Pull request is not mergeable`**: CI red or merge conflict with `master`. Fix: investigate CI output via `gh pr checks <N>`; if conflict, `git checkout <branch> && git pull origin master && resolve && push`. Never `--force` push to resolve.
 - **`composer validate` errors on `"sugarcraft/*": "@dev"`**: only happens with `--strict`. Drop `--strict` — path-repo siblings are expected to fail strict validation before 1.0.
 - **`git pull --ff-only` fails with `Not possible to fast-forward`**: someone else merged to master while you were shipping. Fix: `git fetch origin && git reset --hard origin/master` (you already merged your PR; local master is just stale).

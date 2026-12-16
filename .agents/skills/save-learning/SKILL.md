@@ -22,14 +22,10 @@ will be applied in all future sessions on this project.
    - `**[preference]**` — personal/team preferences
    - `**[context]**` — project-specific context
 3. Show the refined learning to the user and ask for confirmation
-4. If confirmed, run:
-   ```bash
-   caliber learn add "<refined learning>"
-   ```
-   For personal preferences (not project-level), add `--personal`:
-   ```bash
-   caliber learn add --personal "<refined learning>"
-   ```
+4. If confirmed, append the bullet to the root `CALIBER_LEARNINGS.md`
+   (or to `<slug>/CALIBER_LEARNINGS.md` when the learning is specific to
+   one lib). Personal preferences that are not project rules go in your
+   own agent memory instead, not in the repo.
 5. Stage the learnings file for the next commit:
    ```bash
    git add CALIBER_LEARNINGS.md
@@ -42,7 +38,7 @@ User: "when developing features, push to next branch not master, remember it"
 -> "I'll save this as a project learning:
     **[convention]** Push feature commits to the \`next\` branch, not \`master\`
     Save for future sessions?"
--> If yes: run `caliber learn add "**[convention]** Push feature commits to the next branch, not master"`
+-> If yes: append `- **[convention]** Push feature commits to the next branch, not master` to `CALIBER_LEARNINGS.md`
 -> Run `git add CALIBER_LEARNINGS.md`
 
 User: "always use bun instead of npm"

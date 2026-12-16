@@ -42,12 +42,6 @@ Work through a `docs/plans/AUDIT_*.md` file top-down, marking each item in place
    If phpunit fails on a `sugarcraft/*` dep that looks correct, the local `vendor/`/`composer.lock` is stale (gitignored, CI unaffected) — run `composer update` then re-run before trusting the failure. If a transitive `@dev` dep won't resolve, copy the full `repositories` block from `sugar-charts/composer.json`. 
    *Verify:* PHPUnit reports `OK` with a non-zero count; capture count + suite name for the PR body.
 
-6. **Sync Caliber if no hook.**
-   ```sh
-   grep -q "caliber" .git/hooks/pre-commit 2>/dev/null && echo "hook-active" || echo "no-hook"
-   ```
-   `hook-active` → commit normally. `no-hook` → `caliber refresh && git add CLAUDE.md .claude/ AGENTS.md CALIBER_LEARNINGS.md .agents/ .opencode/ 2>/dev/null` first. Never `--no-verify`.
-
 7. **Ship one PR for this lib (ship-as-you-go).**
    ```sh
    git checkout -b ai/<slug>-audit-<short>
@@ -116,5 +110,5 @@ Wrong (moved into a new section — DON'T):
 - **PR title rejected / linter wants `<lib>:` prefix:** title MUST start with the slug + colon, e.g. `sugar-widgets: clamp negative cursor (audit #7)`. Fix with `gh pr edit <n> --title "..."`.
 - **Reviewer says the PR mixes two libs:** you bundled across libs. Split into one `ai/<slug>-audit-<short>` branch/PR each, sequenced sugar-core → sugar-style → sugar-spring → leaf.
 - **You moved audit items into a 'Completed' section:** revert (`git checkout -- docs/plans/AUDIT_*.md`) and re-apply only inline `✅`/`⏭️` markers on the original lines.
-- **Pre-commit hook fails:** fix the underlying issue and create a NEW commit — never `--no-verify`, never `--amend` a commit whose hook failed. If Caliber is missing, run `/setup-caliber`.
+- **Pre-commit hook fails:** fix the underlying issue and create a NEW commit — never `--no-verify`, never `--amend` a commit whose hook failed.
 - **A finding would rename a public method (`getX()` → `x()`):** do NOT ship it. Add to "Flagged for user decision" in the PR body; breaking changes need explicit approval.
