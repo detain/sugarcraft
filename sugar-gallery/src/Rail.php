@@ -6,6 +6,7 @@ namespace SugarCraft\Gallery;
 
 use InvalidArgumentException;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Mouse\Zones\Manager as ZoneManager;
 use SugarCraft\Style\Layout;
 
 /**
@@ -47,6 +48,10 @@ final readonly class Rail
      *         shape law (int keys, PosterCard values), or when $geometry is a
      *         partial, non-int or negative tuple — admission-time, naming
      *         this entry point (sugar-gallery-003, sugar-gallery-036).
+     *
+     * The list's shape law runs ONCE at this boundary; carries that keep the
+     * list ride the trusted clone in {@see carrying()} (sugar-gallery-024),
+     * so a keystroke never re-walks N cards.
      */
     public function __construct(
         public string $title,
@@ -58,11 +63,25 @@ final readonly class Rail
         PosterGrid::assertCardList('Rail::__construct', $cards);
         self::assertGeometry($geometry);
 
-        $last = $this->cards === [] ? 0 : count($this->cards) - 1;
+        [$this->cursor, $this->scroll] = self::clampedWindow($cursor, $scroll, $this->cards);
+    }
+
+    /**
+     * The ONE window-clamp law (sugar-gallery-024): cursor lands inside
+     * [0, count-1], scroll at or below the cursor — shared by the constructor
+     * and every carrying() rebuild so they can never disagree (windowedScroll()
+     * is the same single-source precedent for the render-time window).
+     *
+     * @param list<PosterCard> $cards
+     *
+     * @return array{int, int}
+     */
+    private static function clampedWindow(int $cursor, int $scroll, array $cards): array
+    {
+        $last = $cards === [] ? 0 : count($cards) - 1;
         $cursor = max(0, min($last, $cursor));
 
-        $this->cursor = $cursor;
-        $this->scroll = max(0, min($cursor, $scroll));
+        return [$cursor, max(0, min($cursor, $scroll))];
     }
 
     /**
@@ -124,14 +143,22 @@ final readonly class Rail
     }
 
     /**
-     * The one carrier law (mirrors PosterCard::carrying()): every with-family
-     * and move-family mutator rebuilds through a full
-     * state snapshot plus named overrides, so a field added to the
-     * constructor can never be silently dropped by a hand-rolled positional
-     * reconstruction again. The snapshot rides get_object_vars($this) — the
-     * field list has ONE source of truth, the properties themselves
-     * (sugar-gallery-021); the old hand-spelled copy of it could drift the
-     * moment a sixth field landed.
+     * The one carrier law (mirrors PosterCard::carrying() and, for the
+     * rebuild, PosterGrid::synced()'s clone path): every with-family and
+     * move-family mutator goes through a full state snapshot plus named
+     * overrides, so a field added to the constructor can never be silently
+     * dropped by a hand-rolled positional reconstruction again. The snapshot
+     * rides get_object_vars($this) — the field list has ONE source of truth,
+     * the properties themselves (sugar-gallery-021); the old hand-spelled
+     * copy of it could drift the moment a sixth field landed.
+     *
+     * Cost law (sugar-gallery-024): the O(N) card-list admission stays at the
+     * boundaries — the constructor and withCards()/withCard() ingress — and a
+     * carry that keeps the list rides the trusted clone instead of `new self`
+     * re-walking every card on every keystroke. Identical-state carries return
+     * the receiver unchanged, the same identity law PosterGrid::synced()
+     * follows. Geometry overrides still pass the admission gate — it is a
+     * scalar tuple check, not a list walk.
      *
      * @param array<string, mixed> $overrides
      */
@@ -147,7 +174,71 @@ final readonly class Rail
             }
         }
 
-        return new self(...array_merge(get_object_vars($this), $overrides));
+        $state = array_merge(get_object_vars($this), $overrides);
+
+        if (array_key_exists('geometry', $overrides) && $overrides['geometry'] !== $this->geometry) {
+            self::assertGeometry($state['geometry']);
+        }
+
+        $cardsReplaced = array_key_exists('cards', $overrides);
+        if (!$cardsReplaced
+            && $state['title'] === $this->title
+            && $state['cursor'] === $this->cursor
+            && $state['scroll'] === $this->scroll
+            && $state['geometry'] === $this->geometry
+        ) {
+            return $this;
+        }
+
+        [$state['cursor'], $state['scroll']] = self::clampedWindow(
+            (int) $state['cursor'],
+            (int) $state['scroll'],
+            $state['cards'],
+        );
+
+        $queue = &self::carryStateRef();
+        $queue = $state;
+
+        try {
+            return clone $this;
+        } finally {
+            $queue = null;
+        }
+    }
+
+    /**
+     * A `readonly class` forbids mutable static properties, so the snapshot
+     * {@see carrying()} hands to {@see __clone()} lives in a by-reference
+     * method-static — the same form PosterCard::fitCacheRef() gives the
+     * process-wide fitted-body memo (sugar-gallery-024).
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function &carryStateRef(): ?array
+    {
+        static $state = null;
+
+        return $state;
+    }
+
+    /**
+     * Consumes the carry queue (sugar-gallery-024). A queue-less clone — an
+     * external `clone $rail` — stays a byte-identical copy, exactly as before:
+     * readonly props are re-initialisable inside __clone, which is what lets
+     * the trusted carry path bypass the constructor's admission re-walk.
+     */
+    protected function __clone(): void
+    {
+        $state = self::carryStateRef();
+        if ($state === null) {
+            return;
+        }
+
+        $this->title = $state['title'];
+        $this->cards = $state['cards'];
+        $this->cursor = $state['cursor'];
+        $this->scroll = $state['scroll'];
+        $this->geometry = $state['geometry'];
     }
 
     /**
@@ -167,6 +258,9 @@ final readonly class Rail
      * A card whose id is not in the list is a silent no-op: the RECEIVER
      * comes back unchanged — the same identity law synced() and
      * withoutItemsOutside() follow; RailTest pins the silent no-op.
+     * No admission re-walk (sugar-gallery-024): the receiver's list was
+     * admitted at its ingress, and replacing an int-keyed slot with a
+     * PosterCard-typed value keeps that shape by induction.
      */
     public function withCard(PosterCard $card): self
     {
@@ -340,8 +434,13 @@ final readonly class Rail
      * output through AnsiGuard::stripSentinels() before composing it
      * (sugar-gallery-033: a forged C1 zone sentinel in un-trusted poster art
      * would otherwise ride the join into the owner's marker scan).
+     *
+     * Passing $zones marks one `rail:<absolute index>` zone per visible row,
+     * mirroring the grid's per-cell marking shape (sugar-gallery-053); the
+     * empty-rail frame has no rows, so no zones are marked. The ids are
+     * absolute card indices, stable across scroll frames.
      */
-    public function render(int $railWidth, bool $focused, int|CardSize $cardWidth, ?int $posterHeight = null, ?int $spacing = null): string
+    public function render(int $railWidth, bool $focused, int|CardSize $cardWidth, ?int $posterHeight = null, ?int $spacing = null, ?ZoneManager $zones = null): string
     {
         $size = CardSize::from($cardWidth, $posterHeight, $spacing);
         $cardWidth = $size->width();
@@ -394,6 +493,8 @@ final readonly class Rail
             // not a literal (lang/ is wired into sugar-core's T registry by
             // src/Lang.php). The two-space indent
             // stays structural, outside the translated value.
+            // No zones are marked on this branch — an empty rail has no rows
+            // to hit (sugar-gallery-053).
             return $head . "\n" . self::fitHead('  ' . Lang::t('rail.empty'), $railWidth);
         }
 
@@ -410,7 +511,11 @@ final readonly class Rail
         $blocks = [];
         foreach ($visible as $offset => $card) {
             $absolute = $scroll + $offset;
-            $blocks[] = $card->render($focused && $absolute === $this->cursor, $cardWidth, $posterHeight);
+            $block = $card->render($focused && $absolute === $this->cursor, $cardWidth, $posterHeight);
+            // Zone parity with the grid's per-cell marking (sugar-gallery-053):
+            // id is the ABSOLUTE card index, so a hit maps straight back into
+            // $this->cards and the same row keeps its id across scroll frames.
+            $blocks[] = $zones !== null ? $zones->mark('rail:' . $absolute, $block) : $block;
         }
 
         $joined = Layout::joinHorizontalWithSpacing(0.0, $spacing, ...$blocks);

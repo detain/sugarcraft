@@ -11,6 +11,8 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Gallery\CardSize;
 use SugarCraft\Gallery\PosterCard;
 use SugarCraft\Gallery\Rail;
+use SugarCraft\Mouse\Zones\Manager as ZoneManager;
+use SugarCraft\Mouse\Zones\Zone;
 
 final class RailTest extends TestCase
 {
@@ -397,18 +399,21 @@ final class RailTest extends TestCase
         self::assertSame('Card 1', $unchanged->cards[1]->title);
     }
 
-    public function testTheConstructorIsHandSpelledExactlyTwiceInTheSource(): void
+    public function testTheConstructorIsHandSpelledExactlyOnceInTheSource(): void
     {
-        // M9 mirror of PosterCardCarriersTest: new() mirrors the constructor
-        // and carrying() is the one internal rebuild. A third CODE-site
-        // `new self(` is a re-introduced hand-rolled carrier.
+        // M9 mirror of PosterCardCarriersTest: new() mirrors the constructor.
+        // sugar-gallery-STEP-12 (sugar-gallery-024): carrying() no longer
+        // rebuilds via a hand-spelled `new self(` — the sole internal rebuild
+        // is the trusted clone path, so a hand-spelled reconstruction can
+        // never return. A second CODE-site `new self(` would mean the
+        // per-keystroke admission re-walk came back.
         $source = file_get_contents((new \ReflectionClass(Rail::class))->getFileName());
         self::assertIsString($source);
         $code = implode("\n", array_filter(
             explode("\n", $source),
             static fn (string $line): bool => !preg_match('/^\s*(\*|\/\/)/', $line),
         ));
-        self::assertSame(2, substr_count($code, 'new self('), 'Rail gained a hand-rolled carrier reconstruction');
+        self::assertSame(1, substr_count($code, 'new self('), 'Rail gained a hand-rolled carrier reconstruction');
     }
 
     public function testCarryingRebuildsEveryFieldAndRefusesUnknownOnes(): void
@@ -626,5 +631,104 @@ final class RailTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('needs $railWidth/$cardWidth arguments or stored geometry');
         Rail::new('R')->fitsViewport();
+    }
+
+    public function testMovePathNeverReWalksTheCardList(): void
+    {
+        // sugar-gallery-024: the shared card-map shape law is an ingress rule.
+        // The ONLY two CODE-sites calling assertCardList are the constructor
+        // boundary and withCards() — a third would mean a carry re-walked N
+        // cards again on every keystroke.
+        $source = file_get_contents((new \ReflectionClass(Rail::class))->getFileName());
+        self::assertIsString($source);
+        $code = implode("\n", array_filter(
+            explode("\n", $source),
+            static fn (string $line): bool => !preg_match('/^\s*(\*|\/\/)/', $line),
+        ));
+        self::assertSame(2, substr_count($code, 'assertCardList('), 'a carry path re-adopted the O(N) admission walk');
+
+        // Behavior: 2000-card rail answers a real move with the right window,
+        // and the no-op move returns the RECEIVER — identity is the proof the
+        // carry short-circuited (synced()'s law, sugar-gallery-024).
+        $rail = new Rail('Bench', $this->cards(2000), 10, 5);
+        $moved = $rail->moveCursor(1, 50);
+        self::assertSame(11, $moved->cursorIndex());
+        self::assertNotSame($rail, $moved, 'a real change still mints a fresh rail');
+
+        $same = $moved->moveCursor(0, 50);
+        self::assertSame($moved, $same, 'cursor and scroll unchanged — same object, zero rebuild');
+    }
+
+    public function testCarryKeepsGeometryAdmissionAndTheClampLaw(): void
+    {
+        // sugar-gallery-024: the cheap scalar geometry admission still gates
+        // every override that swaps the tuple — trust removed the LIST re-walk,
+        // not the state checks.
+        $rail = new Rail('R', $this->cards(10), 3, 1);
+        $carrying = new \ReflectionMethod(Rail::class, 'carrying');
+
+        try {
+            $carrying->invoke($rail, ['geometry' => ['railWidth' => 10]]);
+            self::fail('a partial geometry tuple must not ride the trusted clone');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString("geometry is missing the 'cardWidth' key", $e->getMessage());
+        }
+
+        // Clamps ride the carry: withCursor past the end lands on the last
+        // card, and the scroll-stays-at-most-cursor law pulls a stale deep
+        // scroll UP when the cursor moves down past it (constructor law,
+        // single-sourced in clampedWindow()).
+        $clamped = $rail->withCursor(999);
+        self::assertSame(9, $clamped->cursorIndex());
+        self::assertSame(1, $clamped->scrollIndex(), 'a legal scroll below the new cursor is kept as-is');
+
+        $down = $rail->withCursor(0);
+        self::assertSame(0, $down->cursorIndex());
+        self::assertSame(0, $down->scrollIndex(), 'scroll is pulled up to the cursor — never left stranded below it');
+
+        // A carry to the ALREADY-current cursor is identity, not a rebuild.
+        self::assertSame($rail, $rail->withCursor(3));
+    }
+
+    public function testRenderMarksOneZonePerVisibleRowWithStableIds(): void
+    {
+        // sugar-gallery-053: rail parity with the grid's click zones. Ids are
+        // ABSOLUTE card indices — one zone per visible row, and the same row
+        // keeps its id across scroll frames.
+        $zones = ZoneManager::newGlobal();
+        $rail = new Rail('R', $this->cards(10), 6, 3); // window [3..6] at perRow 4
+
+        $zones->scan($rail->render(50, true, 10, 2, null, $zones));
+
+        self::assertCount(4, array_filter(
+            $zones->all(),
+            static fn (Zone $zone): bool => str_starts_with($zone->id, 'rail:'),
+        ), 'exactly one rail: zone per visible row');
+        self::assertNotNull($zones->get('rail:3'), 'the window floor is hit-testable');
+        self::assertNotNull($zones->get('rail:6'), 'the cursor row is hit-testable');
+        self::assertNull($zones->get('rail:2'), 'a row scrolled off above the window carries no zone');
+
+        $moved = $rail->moveCursor(2, 4); // cursor 8 → window [5..8]
+        self::assertSame(8, $moved->cursorIndex());
+        $zones->scan($moved->render(50, true, 10, 2, null, $zones));
+
+        self::assertNotNull($zones->get('rail:5'), 'row 5 keeps its id across the scroll frame');
+        self::assertNotNull($zones->get('rail:8'), 'the freshly exposed tail row is marked by absolute index');
+    }
+
+    public function testEmptyRailFrameMarksNoZones(): void
+    {
+        // sugar-gallery-053 (the empty branch): an empty rail has no rows, so
+        // offering a manager marks nothing — the frame carries no sentinels
+        // and scan() returns the bytes the unmarked host would paint, byte
+        // for byte.
+        $rail = new Rail('R', []);
+        $plain = $rail->render(40, true, 10, 2);
+
+        $zones = ZoneManager::newGlobal();
+        $scanned = $zones->scan($rail->render(40, true, 10, 2, null, $zones));
+
+        self::assertSame($plain, $scanned);
+        self::assertSame([], $zones->all(), 'the empty-rail frame mints no hit zones');
     }
 }
