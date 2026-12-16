@@ -292,6 +292,116 @@ final class ToastStyledRenderTest extends TestCase
         $this->fail('First row must render');
     }
 
+    // ─── Title row + per-alert icon override (finding 017) ───────────────
+
+    public function testSetTitlePaintsBoldHeaderRowAndMessageRidesBelow(): void
+    {
+        $out = Toast::new(50)
+            ->withPosition(Position::TopLeft)
+            ->push((new Alert(ToastType::Info, 'plain body'))->withTitle('Deploy'))
+            ->View($this->bg(), 80, 12);
+
+        // The title renders inside the box and the message keeps its own row.
+        $this->assertStringContainsString('Deploy', $out);
+        $this->assertStringContainsString('plain body', $out);
+
+        // The bold row sits ABOVE the message row.
+        $titleRow = $bodyRow = -1;
+        foreach (\explode("\n", $out) as $i => $line) {
+            if ($titleRow < 0 && \str_contains($line, 'Deploy')) {
+                $titleRow = $i;
+            }
+            if ($bodyRow < 0 && \str_contains($line, 'plain body')) {
+                $bodyRow = $i;
+            }
+        }
+        $this->assertGreaterThan(-1, $titleRow, 'title row must render');
+        $this->assertGreaterThan($titleRow, $bodyRow, 'message rides a row below the title');
+
+        // The title carries the bold SGR on the wire (the grid repack emits
+        // the packed 0;1 form) and the message row does not.
+        $this->assertStringContainsString("\x1b[0;1mDeploy", $out);
+        $this->assertStringNotContainsString("\x1b[0;1mplain", $out);
+    }
+
+    public function testUnsetTitleRendersByteIdenticalToPlainAlert(): void
+    {
+        // The BC law: null title = today's bytes. No title field set, an
+        // explicit withTitle(null), and the bare untitled Alert must all
+        // render the same frame.
+        $plain = Toast::new(50)
+            ->withPosition(Position::TopLeft)
+            ->push(new Alert(ToastType::Info, 'Styled message'))
+            ->View($this->bg(), 80, 12);
+
+        $explicitNull = Toast::new(50)
+            ->withPosition(Position::TopLeft)
+            ->push((new Alert(ToastType::Info, 'Styled message'))->withTitle(null))
+            ->View($this->bg(), 80, 12);
+
+        $this->assertSame($plain, $explicitNull);
+    }
+
+    public function testIconOverrideWinsOverTheTypeGlyph(): void
+    {
+        // Info's Unicode glyph is 'ℹ'; the override must paint in its place
+        // and the inherited glyph must vanish from the frame.
+        $out = Toast::new(50)
+            ->withPosition(Position::TopLeft)
+            ->push((new Alert(ToastType::Info, 'msg'))->withIcon('◆'))
+            ->View($this->bg(), 80, 12);
+
+        $this->assertStringContainsString('◆', $out);
+        $this->assertStringNotContainsString('ℹ', $out);
+    }
+
+    public function testNullIconOverrideKeepsTheTypeGlyph(): void
+    {
+        $out = Toast::new(50)
+            ->withPosition(Position::TopLeft)
+            ->push((new Alert(ToastType::Info, 'msg'))->withIcon(null))
+            ->View($this->bg(), 80, 12);
+
+        $this->assertStringContainsString('ℹ', $out);
+    }
+
+    public function testIconOverrideRidesTheSeverityColourRun(): void
+    {
+        // The override replaces the GLYPH, not the severity channel: Info's
+        // colour (SGR 34 → truecolor 38;2;0;0;238, as
+        // testStyledAlertKeepsIconSeverityColour establishes) must still be
+        // painted — the icon cell keeps its own colour.
+        $out = Toast::new(50)
+            ->withPosition(Position::TopLeft)
+            ->push((new Alert(ToastType::Info, 'msg'))->withIcon('◆'))
+            ->View($this->bg(), 80, 12);
+
+        $this->assertStringContainsString('◆', $out);
+        $this->assertStringContainsString('38;2;0;0;238', $out);
+    }
+
+    public function testTitledHeaderFeedsTheAccessibleWordChannel(): void
+    {
+        // withAccessibleText() puts the severity word on the header row; the
+        // title row IS the header, so word + title must ride the same line.
+        $out = Toast::new(50)
+            ->withPosition(Position::TopLeft)
+            ->withAccessibleText()
+            ->push((new Alert(ToastType::Warning, 'body text'))->withTitle('Heads up'))
+            ->View($this->bg(), 80, 12);
+
+        $stripped = (string) \preg_replace('/\x1b\[[0-9;?]*[ -\/]*[@-~]/', '', $out);
+        $headerLine = '';
+        foreach (\explode("\n", $stripped) as $line) {
+            if (\str_contains($line, 'Heads')) {
+                $headerLine = $line;
+                break;
+            }
+        }
+        $this->assertMatchesRegularExpression('/⚠.*Warning.*Heads/', $headerLine);
+        $this->assertStringContainsString('body text', $stripped);
+    }
+
     /** The text between the first and second box wall of a content row. */
     private function innerCells(string $row): ?string
     {

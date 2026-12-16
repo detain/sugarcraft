@@ -555,6 +555,28 @@ decodes them through sugar-core's canonical table), not as `31`/`33`-style
 slot numbers — so a user's 16-colour theme remaps will restyle the rest of the
 frame but will **not** restyle toasts.
 
+## Titles & Icons
+
+An alert may carry a `title`: when set, the renderer paints a dedicated bold
+row inside the box header (icon first, then the title) and the message wraps
+as plain body lines below it, so title and message truncate independently.
+`withTitle(null)` (the default) keeps the box byte-identical to the untitled
+path — hosts no longer need to fold the title into the message blob.
+`withIcon()` swaps the type/definition glyph for one alert only; the override
+rides the same severity colour run and the accessible-word channel, and
+`withIcon(null)` inherits again.
+
+```php
+$alert = Alert::new(ToastType::Info, 'Build finished in 42 s')
+    ->withTitle('CI')
+    ->withIcon('⚙');
+```
+
+Interim width law: fit-content sizing still budgets the symbol set's default
+icon cells, so a WIDE icon override can be dropped by the narrow-box
+degrade path until per-alert icon width threads through `resolveWidth`
+(finding 035's follow-on).
+
 ## Accessibility
 
 The frame speaks in glyphs and colour; sugar-toast hands hosts the knobs that
@@ -694,6 +716,10 @@ already over the new cap survive until the next push evicts them.
 | `Alert` | `withBackgroundColor(?Color)` | Override box background (`null` = no fill, plain render) |
 | `Alert` | `withForegroundColor(?Color)` | Override text colour (`null` = terminal default, not the type colour) |
 | `Alert` | `withBorderColor(?Color)` | Override border colour (`null` = terminal default, not the type colour) |
+| `Alert` | `withTitle(?string)` | Dedicated bold title row inside the box header (`null` clears → untitled render is byte-identical) — see Titles & Icons |
+| `Alert` | `withIcon(?string)` | Per-alert glyph override at header paint (`null` = inherit the type/definition icon) — see Titles & Icons |
+| `Alert` | `->title: ?string` | Title row text (`null` = no title row; public readonly) |
+| `Alert` | `->icon: ?string` | Per-alert icon override (`null` = inherit; public readonly) |
 | `->withTypeRegistry(?AlertTypeRegistry)` | Register custom alert types; string types resolve registry-first, then built-ins |
 | `AlertTypeRegistry` | `new(): self` | Empty immutable registry |
 | `AlertTypeRegistry` | `with(AlertTypeDefinition): self` | A registry with the definition added (same key replaces) |

@@ -330,4 +330,85 @@ final class AlertTest extends TestCase
         $render = static fn (Alert $a): string => Toast::new()->push($a)->view('', 40, 6);
         $this->assertSame($render($unset), $render($explicit));
     }
+
+    // ─── withTitle / withIcon (finding 017) ─────────────────────────────
+
+    public function testWithTitleSetsTheField(): void
+    {
+        $alert = (new Alert(ToastType::Info, 'msg'))->withTitle('Deploy');
+        $this->assertSame('Deploy', $alert->title);
+    }
+
+    public function testWithTitleReturnsNewInstanceAndLeavesOriginalUnchanged(): void
+    {
+        $original = new Alert(ToastType::Info, 'msg');
+        $titled = $original->withTitle('Deploy');
+
+        $this->assertNotSame($original, $titled);
+        $this->assertNull($original->title, 'the original keeps its untitled state');
+        $this->assertSame('Deploy', $titled->title);
+        $this->assertSame('msg', $titled->message, 'withTitle() must not clobber the message');
+    }
+
+    public function testWithIconReturnsNewInstanceAndLeavesOriginalUnchanged(): void
+    {
+        $original = new Alert(ToastType::Info, 'msg');
+        $overridden = $original->withIcon('🚀');
+
+        $this->assertNotSame($original, $overridden);
+        $this->assertNull($original->icon, 'the original keeps its inherited glyph');
+        $this->assertSame('🚀', $overridden->icon);
+        $this->assertSame(ToastType::Info, $overridden->type, 'the base severity rides through');
+    }
+
+    public function testExplicitNullTitleAndIconAreSettingsNotAbsences(): void
+    {
+        // The mutate() key-presence law: withTitle(null)/withIcon(null) must
+        // CLEAR a set field (fall back to the current value would be the bug).
+        $alert = (new Alert(ToastType::Info, 'msg'))->withTitle('Deploy')->withIcon('🚀');
+        $this->assertNotNull($alert->title);
+        $this->assertNotNull($alert->icon);
+
+        $cleared = $alert->withTitle(null)->withIcon(null);
+        $this->assertNull($cleared->title);
+        $this->assertNull($cleared->icon);
+    }
+
+    public function testTitleAndIconRideThroughOtherWithers(): void
+    {
+        // Regression guard for the mutate() transcription: a later
+        // withProgress()/withActions() call must carry title/icon forward.
+        $alert = (new Alert(ToastType::Info, 'msg'))
+            ->withTitle('Deploy')
+            ->withIcon('🚀')
+            ->withProgress(0.5)
+            ->withActions([new Action('OK', static function () {})]);
+
+        $this->assertSame('Deploy', $alert->title);
+        $this->assertSame('🚀', $alert->icon);
+        $this->assertSame(0.5, $alert->progress);
+        $this->assertCount(1, $alert->actions);
+    }
+
+    public function testFactoryCarriesTitleAndIconLikeTheConstructor(): void
+    {
+        // The ctor-tail params must survive the ::new() → mutate() route.
+        $viaFactory = Alert::new(ToastType::Warning, 'm', title: 'Head', icon: '⚡');
+        $viaCtor = new Alert(ToastType::Warning, 'm', title: 'Head', icon: '⚡');
+
+        $this->assertSame($viaCtor->title, $viaFactory->title);
+        $this->assertSame($viaCtor->icon, $viaFactory->icon);
+    }
+
+    public function testNullTitleAndIconRenderByteIdenticallyToThePreTitlePath(): void
+    {
+        // The BC law: unset and explicit-null title/icon are ONE render state
+        // (no $XSet sentinel — the null IS the meaning, per the cited
+        // expiresAt/persistent exemption).
+        $unset = Alert::new(ToastType::Info, 'probe');
+        $explicitNull = $unset->withTitle(null)->withIcon(null);
+        $render = static fn (Alert $a): string => Toast::new()->push($a)->view('', 40, 6);
+
+        $this->assertSame($render($unset), $render($explicitNull));
+    }
 }

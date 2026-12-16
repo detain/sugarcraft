@@ -1739,14 +1739,24 @@ final class Toast
         // too, because under strict_types Width::string(null) would fatal
         // before any `?? ''` in the same statement could rescue it.
         $message = $this->boundMessage($alert->message);
+        $title   = $this->boundMessage($alert->title);
         $actions = $this->visibleActions($alert);
         $hiddenActions = \count($alert->actions) - \count($actions);
 
-        $width = $this->resolveWidth(Width::string($message ?? ''), $capWidth);
+        // The title takes part in the fit-content budget next to the message
+        // (each truncates independently); max(x, 0) keeps the untitled path
+        // byte-identical, and the wide-ICON budget is finding 035's thread.
+        $width = $this->resolveWidth(
+            \max(Width::string($message ?? ''), $title === null ? 0 : Width::string($title)),
+            $capWidth
+        );
         $def   = $alert->definition;
-        $icon  = $def === null
+        // Per-alert icon override wins over the type/definition glyph; null
+        // inherits (the null IS the meaning — no sentinel, per the cited
+        // $expiresAt/$persistent law).
+        $icon  = $alert->icon ?? ($def === null
             ? $alert->type->icon($this->symbols)
-            : ($this->symbols === SymbolSet::Ascii ? ($def->asciiPrefix ?? $alert->type->asciiPrefix()) : $def->prefix);
+            : ($this->symbols === SymbolSet::Ascii ? ($def->asciiPrefix ?? $alert->type->asciiPrefix()) : $def->prefix));
         $color = $def?->color !== null
             ? \sprintf('38;2;%d;%d;%d', $def->color->r, $def->color->g, $def->color->b)
             : $alert->type->color();
@@ -1782,9 +1792,12 @@ final class Toast
 
         $middleLines = [];
 
-        // Header line: coloured icon + first slice of the message, padded
-        // to the inner cell width (Width::* are ANSI- and multibyte-aware).
-        // Null message renders as empty string — never "null".
+        // Header line: coloured icon + first slice of the title (when set,
+        // bold) or of the message, padded to the inner cell width (Width::*
+        // are ANSI- and multibyte-aware). Null message renders as empty
+        // string — never "null". With a title set the message rides plain
+        // body lines below; with null the wrap is the pre-title path
+        // verbatim, so untitled frames stay byte-identical.
         $iconCells = Width::string($prefix);
         if ($inner < $iconCells + 1) {
             // A box narrower than icon + one content cell must ELLIPSIZE,
@@ -1812,13 +1825,34 @@ final class Toast
                 }
             }
         }
-        $headerWrap = $this->wordWrap($message ?? '', \max(1, $inner - $iconCells));
-        $firstWord  = \array_shift($headerWrap) ?? '';
-        $headerBody = $prefix . $firstWord;
-        $middleLines[] = $v . Width::padRight(Width::truncateAnsi($headerBody, $inner), $inner) . $v;
+        if ($title === null) {
+            $headerWrap = $this->wordWrap($message ?? '', \max(1, $inner - $iconCells));
+            $firstWord  = \array_shift($headerWrap) ?? '';
+            $headerBody = $prefix . $firstWord;
+            $middleLines[] = $v . Width::padRight(Width::truncateAnsi($headerBody, $inner), $inner) . $v;
+            $bodyWrap   = $headerWrap;
+        } else {
+            // Dedicated bold title row: the icon (plus the accessible
+            // severity word when that channel is on) rides the TITLE, and
+            // the message wraps as plain body lines below it — each text
+            // truncates independently, which is the semantics hosts lost to
+            // the fold-title-into-the-message-blob workaround. The trailing
+            // reset closes the bold even when truncateAnsi cut inside it.
+            $headerBody = $prefix . Ansi::CSI . Ansi::BOLD . 'm' . $title . Ansi::reset();
+            $middleLines[] = $v . Width::padRight(
+                Width::truncateAnsi($headerBody, $inner) . Ansi::reset(),
+                $inner
+            ) . $v;
+            // A titled alert with no message is a title-only box: wordWrap
+            // would emit a blank spacer row, and a host that set a title and
+            // left the message null asked for the title, not for whitespace.
+            $bodyWrap = ($message === null || $message === '')
+                ? []
+                : $this->wordWrap($message, \max(1, $inner));
+        }
 
         // Remaining wrapped message lines, indented one cell.
-        foreach ($headerWrap as $wl) {
+        foreach ($bodyWrap as $wl) {
             // One-cell indent — dropped on the same degrade path as the
             // icon: at inner<=2 the indent would itself truncate a chunk's
             // last character (delete, not ellipsize).

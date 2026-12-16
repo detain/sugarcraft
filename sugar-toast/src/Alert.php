@@ -58,6 +58,21 @@ final class Alert
      *        now + $ttl), so an alert built ahead of time does not spend its
      *        lifetime before it is shown. Must be finite and > 0. null = no
      *        relative lifetime. An explicit $expiresAt wins over it.
+     * @param string|null $title  Dedicated bold row painted inside the box
+     *        header when set; the message then rides plain body lines below,
+     *        each text truncating independently (hosts no longer fold the
+     *        title into the message blob). null = NO title row — the meaning
+     *        lives in the null itself, so no sentinel pairs it (the cited
+     *        $expiresAt/$persistent law) — and the box renders byte-identically
+     *        to the untitled path.
+     * @param string|null $icon  Per-alert glyph override painted in place of
+     *        the type/definition prefix at header time. null = INHERIT the
+     *        type's icon (or the custom definition's prefix) — again the null
+     *        is the meaning, no sentinel. Interim width law: fit-content
+     *        sizing still budgets the symbol set's default icon cells, so a
+     *        WIDE override can be dropped by the narrow-box degrade path
+     *        until per-alert icon width threads through resolveWidth
+     *        (finding 035's follow-on).
      * @throws \InvalidArgumentException when $progress is non-finite, when
      *         $expiresAt is non-finite or below the epoch floor, when $ttl
      *         is not finite and > 0, or when $actions is not a list of
@@ -76,6 +91,8 @@ final class Alert
         public readonly ?string $id = null,
         public readonly ?AlertTypeDefinition $definition = null,
         public readonly ?float $ttl = null,
+        public readonly ?string $title = null,
+        public readonly ?string $icon = null,
     ) {
         if ($ttl !== null && (!\is_finite($ttl) || $ttl <= 0.0)) {
             throw new \InvalidArgumentException('Alert $ttl ' . self::TTL_RULE . $ttl);
@@ -137,6 +154,8 @@ final class Alert
         ?string $id = null,
         ?AlertTypeDefinition $definition = null,
         ?float $ttl = null,
+        ?string $title = null,
+        ?string $icon = null,
     ): self {
         return (new self($type, $message))->mutate([
             'expiresAt' => $expiresAt,
@@ -149,6 +168,8 @@ final class Alert
             'id' => $id,
             'definition' => $definition,
             'ttl' => $ttl,
+            'title' => $title,
+            'icon' => $icon,
         ]);
     }
 
@@ -185,6 +206,8 @@ final class Alert
             id: $pick('id', $this->id),
             definition: $pick('definition', $this->definition),
             ttl: $pick('ttl', $this->ttl),
+            title: $pick('title', $this->title),
+            icon: $pick('icon', $this->icon),
         );
     }
 
@@ -325,5 +348,32 @@ final class Alert
     public function withBorderColor(?Color $color): self
     {
         return $this->mutate(['borderColor' => $color]);
+    }
+
+    /**
+     * Set the dedicated title row (null clears it → the box renders
+     * byte-identically to the untitled path). When set, the renderer paints a
+     * bold title line inside the box header and the message rides plain body
+     * lines below it, so title and message truncate independently — the
+     * host-side string surgery (icon + title folded into the message blob,
+     * as sugar-dashboard's adapter documented) is what this door retires.
+     */
+    public function withTitle(?string $title): self
+    {
+        return $this->mutate(['title' => $title]);
+    }
+
+    /**
+     * Override the type glyph for THIS alert (null = inherit the type's icon
+     * or the custom definition's prefix). The override rides the same SGR
+     * colour run and the same accessible-word/width-degrade laws as the
+     * inherited glyph. Interim width law: fit-content sizing budgets the
+     * symbol set's DEFAULT icon cells, so a wide override can still be
+     * dropped by the narrow-box degrade path until per-alert icon width
+     * threads through resolveWidth (finding 035's follow-on).
+     */
+    public function withIcon(?string $icon): self
+    {
+        return $this->mutate(['icon' => $icon]);
     }
 }
