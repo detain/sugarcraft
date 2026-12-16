@@ -150,11 +150,17 @@ final class FocusScrollAndCellsTest extends TestCase
 
     public function testCellRunesPassThePaintBoundary(): void
     {
-        $buffer = Buffer::new(2, 1)->withCellAt(0, 0, Cell::new("\x1b[2J"));
+        // sugar-cellbuffer's rune-vs-width contract (STEP-104) refuses a
+        // width-1 cell whose rune measures zero columns, so a bare escape
+        // sequence can no longer be a Cell. Control bytes riding a measuring
+        // base still construct verbatim (the Cell does not sanitize), which
+        // is the hostile shape this paint boundary must strip.
+        $buffer = Buffer::new(2, 1)->withCellAt(0, 0, Cell::new("\x1b[2JA"));
 
         $rows = self::rowsOf(SugarPanels::new()->render(Node::leaf($buffer)->withBorder(false), 2, 1));
 
-        $this->assertStringNotContainsString("\x1b[2J", $rows[0]);
+        $this->assertStringNotContainsString("\x1b", $rows[0]);
+        $this->assertStringContainsString('A', $rows[0]);
     }
 
     public function testTheRendererLeafHelperAcceptsCells(): void
