@@ -54,4 +54,5 @@ echo "=== Transports ===\n";
 echo "  SmtpTransport    — host, port, user, pass; TLS required by default\n";
 echo "                     (withImplicitTls/withRequireTls(false)/withCaFile)\n";
 echo "  ResendTransport  — Resend API (RESEND_API_KEY env var)\n";
+echo "  MailgunTransport — Mailgun API (CANDY_MAIL_MAILGUN_API_KEY/_DOMAIN, us/eu region)\n";
 echo "  Mailer(\$tx)      — send(\$email): void, throws on failure\n";
