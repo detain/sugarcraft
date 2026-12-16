@@ -89,6 +89,13 @@ ToastType::Info
 ToastType::Success
 ```
 
+One deliberate divergence from upstream (dated 2026-12-16): bubbleup's four
+built-ins are Info, Warning, Error, **Debug** — this type set ships
+**Success** in place of Debug, because an alert queue has no log-level filter
+to route a Debug case into while "operation completed" is a message hosts
+surface. The upstream spelling is one registry entry away: an
+`AlertTypeDefinition` keyed `debug`.
+
 Each type also provides a localised label via `ToastType::label()` (e.g.
 `ToastType::Success->label()` → `"Success"` in English).
 

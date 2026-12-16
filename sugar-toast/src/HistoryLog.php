@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace SugarCraft\Toast;
 
 /**
- * Immutable log of dismissed alerts.
+ * Immutable log of departed alerts.
  *
- * Records the alerts that dismiss() moves out of the queue so callers can
- * inspect what was shown and then cleared. Kept bounded via the $limit
- * argument of {@see push()} (driven by Toast::withHistoryLimit()).
+ * Not dismissal alone: the log records every alert that leaves the queue
+ * through a filing door — the survivors dismiss() moves out, the victim a
+ * DropOldest eviction shifts off the cap, the arrival a DropNewest refusal
+ * discards (never displayed, so this row is its only trace), and each
+ * expired alert pruned on the next write — so callers can inspect what was
+ * shown (or refused) and then cleared. The explicit bulk-discard doors stay
+ * unfiled: clear() records nothing, pruneExpired() discards silently. Kept
+ * bounded via the $limit argument of {@see push()} (driven by
+ * Toast::withHistoryLimit()).
  */
 final class HistoryLog implements \Countable
 {

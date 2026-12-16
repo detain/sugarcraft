@@ -56,10 +56,15 @@ enum Position
      * @param int $alertHeight  Number of lines this alert takes
      * @param int $viewportHeight  Total viewport height. Callers from
      *                              Toast::layout() pass the COMPOSED frame
-     *                              height — max(background lines, viewport,
-     *                              stack) — not the raw viewport, so
-     *                              hit-testing with different arguments than
-     *                              view() rendered changes the rows returned.
+     *                              height — max(background lines, viewport) —
+     *                              not the raw viewport, so hit-testing with
+     *                              different arguments than view() rendered
+     *                              changes the rows returned. Single-over-tall
+     *                              note: one box taller than that canvas is
+     *                              never folded (the fold pass needs a stack),
+     *                              so the composed height it is placed against
+     *                              grows to max(canvas, stack) and its offset
+     *                              lands at row 0 rather than vanishing.
      * @param int $stackedHeightBefore  Cumulative height of the alerts placed
      *                                  BEFORE this one: top families stack
      *                                  downward from it, while bottom and

@@ -7,6 +7,14 @@ namespace SugarCraft\Toast;
 /**
  * Alert severity / type.
  *
+ * Type-set divergence from upstream (dated 2026-12-16): bubbleup's four
+ * built-ins are Info, Warning, Error, Debug — its debug channel is a
+ * developer-facing verbosity level, not a user-facing severity. This port
+ * ships SUCCESS in place of DEBUG: a terminal alert queue has no log-level
+ * filter to route a Debug case into, while "operation completed" is one of
+ * the messages hosts actually surface. Hosts wanting the upstream spelling
+ * register it as a custom type (AlertTypeDefinition, key `debug`).
+ *
  * @see https://github.com/DaltonSW/bubbleup
  */
 enum ToastType: string

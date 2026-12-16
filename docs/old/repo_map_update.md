@@ -535,6 +535,7 @@ The ecosystem is functionally mature — many packages already surpass their Go 
 6. **sugar-datepicker > EthanEFung/bubble-datepicker** — Immutable + fluent, date range selection, 16-locale i18n, pure ANSI renderer, event store architecture.
 
 7. **sugar-toast > daltonsw/bubbleup** — Queue-based multi-alert (upstream single-alert), 9 positions (upstream 6), progress bar, action buttons, history log, UTF-8 multibyte fixes.
+    - Type-set divergence (dated 2026-12-16): upstream's four built-ins are Info, Warning, Error, **Debug**; sugar-toast ships **Success** in place of Debug — an alert queue has no log-level filter to route a Debug case into, while "operation completed" is a message hosts surface. The upstream spelling is available as a custom `AlertTypeDefinition` keyed `debug`; the SSOT note lives in `sugar-toast/src/ToastType.php` and the README's Alert Types section.
 
 8. **candy-kv > charmbracelet/skate** — Import/export system (Go has none), 17-locale i18n (Go has none), schema migration, glob-to-SQL, multi-database via suffix syntax.
 

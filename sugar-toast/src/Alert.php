@@ -10,8 +10,12 @@ use SugarCraft\Core\Util\Color;
  * A single alert entry in the queue.
  *
  * @see https://github.com/DaltonSW/bubbleup — upstream antecedent: its
- *      AlertDefinition struct maps onto Alert + ToastType here (severity,
- *      message, lifetime, style overrides, actions).
+ *      per-alert `alert` struct (message, deathTime, prefix, foreColor,
+ *      style, … — docs/old/repo_map/daltonsw_bubbleup.md:36) maps onto
+ *      Alert + ToastType here (severity, message, lifetime, style
+ *      overrides, actions). The type-registration AlertDefinition struct
+ *      is mirrored beside it by {@see AlertTypeDefinition}, not by this
+ *      class.
  */
 final class Alert
 {
@@ -179,9 +183,10 @@ final class Alert
      *
      * One transcription site for the constructor signature (root AGENTS.md
      * "Immutable + fluent: every with*() returns a new instance via private
-     * mutate()"): an 11th ctor param becomes a one-line edit instead of a
-     * hunt through nine hand-transcribed positional constructor chains where
-     * a transposed ?float/?Color pair would compile silently. Explicit
+     * mutate()"): a 15th ctor param becomes a one-line edit instead of a
+     * hunt through the hand-transcribed positional constructor chains (the
+     * class carries fourteen fields today) where a transposed ?float/?Color
+     * pair would compile silently. Explicit
      * nulls are SETTINGS, not absences, so keys are tested with
      * array_key_exists — 'expiresAt' => null must reach the field instead of
      * falling back to the current value.
