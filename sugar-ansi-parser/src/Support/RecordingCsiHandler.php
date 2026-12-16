@@ -12,12 +12,12 @@ use SugarCraft\AnsiParser\Parser\CsiHandler;
  * published-shape precedent is sugar-testing, which ships `ProgramSimulator`
  * and friends under its own `src/` for exactly this reason.
  *
- * Every public call logs a row in the DebugHandler vocabulary
- * (`['type' => method, 'detail' => payload]`), so a consumer that already
- * speaks {@see \SugarCraft\AnsiParser\Parser\DebugHandler}'s log learns ONE
- * shape, not two. Query methods (`gridRows`/`gridCols`) are recorded too:
- * this is a spy, and "which geometry did the adapter fall back to" is part
- * of the observable truth.
+ * Every public call logs a row under the shared row-vocabulary contract
+ * owned by {@see \SugarCraft\AnsiParser\Parser\DebugHandler}:
+ * `['type' => method, 'detail' => payload]`, so a consumer that already
+ * speaks that log learns ONE shape, not two. Query methods
+ * (`gridRows`/`gridCols`) are recorded too: this is a spy, and "which
+ * geometry did the adapter fall back to" is part of the observable truth.
  *
  * Being `final implements CsiHandler` is the acceptance story: interface
  * growth breaks this class AT COMPILE TIME, which is precisely how the
@@ -72,6 +72,26 @@ final class RecordingCsiHandler implements CsiHandler
         private readonly int $cols = 80,
         private readonly ?int $maxRows = self::MAX_ROWS,
     ) {
+    }
+
+    /**
+     * Read-only door on the log (finding 033): the array crosses by value,
+     * so mutating the returned list never mutates the sink. The public
+     * `$log` prop stays for back-compat. Row shape and filter predicate
+     * follow the shared contract owned by
+     * {@see \SugarCraft\AnsiParser\Parser\DebugHandler::log()}.
+     *
+     * @return list<array{type: string, detail: mixed}>
+     */
+    public function log(): array
+    {
+        return $this->log;
+    }
+
+    /** Read-only door on the eviction counter; see {@see self::$dropped}. */
+    public function dropped(): int
+    {
+        return $this->dropped;
     }
 
     /**

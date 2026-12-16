@@ -7,6 +7,7 @@ namespace SugarCraft\AnsiParser\Tests;
 use SugarCraft\AnsiParser\Parser\DebugHandler;
 use SugarCraft\AnsiParser\Parser\Handler;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
 
 final class DebugHandlerTest extends TestCase
 {
@@ -148,14 +149,57 @@ final class DebugHandlerTest extends TestCase
         $this->assertInstanceOf(Handler::class, $this->handler);
     }
 
-    public function testDefaultShapeStaysUnbounded(): void
+    public function testDefaultShapeIsTheBoundedRing(): void
     {
+        // Finding 007: MAX_LOG_ROWS is no longer a dead recommendation — it
+        // is the constructor default, read straight off the signature.
+        $default = (new ReflectionMethod(DebugHandler::class, '__construct'))
+            ->getParameters()[0]->getDefaultValue();
+        $this->assertSame(DebugHandler::MAX_LOG_ROWS, $default);
+
         for ($i = 0; $i < 5_000; $i++) {
             $this->handler->printChar('r');
         }
-
         $this->assertCount(5_000, $this->handler->log);
         $this->assertSame(0, $this->handler->dropped);
+
+        // Past the transient ceiling (cap + 4_096 grace) the default ring
+        // evicts in ONE batch: the 104_097th row splices 4_097 away.
+        for ($i = 5_000; $i < 104_097; $i++) {
+            $this->handler->printChar('r');
+        }
+        $this->assertCount(DebugHandler::MAX_LOG_ROWS, $this->handler->log());
+        $this->assertSame(4_097, $this->handler->dropped());
+    }
+
+    public function testExplicitNullOptsIntoTheUnboundedShape(): void
+    {
+        $handler = new DebugHandler(maxLogRows: null);
+        for ($i = 0; $i < 5_000; $i++) {
+            $handler->printChar('r');
+        }
+
+        $this->assertCount(5_000, $handler->log);
+        $this->assertSame(0, $handler->dropped);
+    }
+
+    public function testBareAccessorsMirrorThePublicPropsAndCopyByValue(): void
+    {
+        $this->handler->printChar('A');
+        $this->handler->printChar('B');
+
+        $log = $this->handler->log();
+        $this->assertSame($this->handler->log, $log);
+        $log[0]['detail'] = 'forged';
+        $this->assertSame('A', $this->handler->log[0]['detail']);
+        $this->assertSame(0, $this->handler->dropped());
+
+        $bounded = new DebugHandler(maxLogRows: 1);
+        $bounded->printChar('a');
+        $bounded->printChar('b');
+        $bounded->printChar('c'); // past ceiling 2: splice to cap, 2 dropped
+        $this->assertSame($bounded->dropped, $bounded->dropped());
+        $this->assertSame(2, $bounded->dropped());
     }
 
     public function testMaxLogRowsRingCeilingAndBatchEviction(): void

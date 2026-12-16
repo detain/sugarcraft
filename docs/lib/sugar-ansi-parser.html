@@ -487,7 +487,9 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly ?int $maxLogRows = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly ?int $maxLogRows = self::MAX_LOG_ROWS)</code></td><td></td></tr>
+<tr><td><code>log(): array</code></td><td>Read-only door on the log (finding 033): the array crosses by value, so mutating the returned list never mutates the sink. The public <code>$log</code> prop stays for back-compat.</td></tr>
+<tr><td><code>dropped(): int</code></td><td>Read-only door on the eviction counter; see self::$dropped.</td></tr>
 <tr><td><code>printChar(string $rune): void</code></td><td></td></tr>
 <tr><td><code>execute(int $byte): void</code></td><td></td></tr>
 <tr><td><code>csiDispatch(int $final, array $params, int $prefix, int $intermediate): void</code></td><td></td></tr>
@@ -626,6 +628,8 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(private readonly int $rows = 25, private readonly int $cols = 80, private readonly ?int $maxRows = self::MAX_ROWS)</code></td><td></td></tr>
+<tr><td><code>log(): array</code></td><td>Read-only door on the log (finding 033): the array crosses by value, so mutating the returned list never mutates the sink. The public <code>$log</code> prop stays for back-compat. Row shape and filter predicate follow the shared contract owned by \SugarCraft\AnsiParser\Parser\DebugHandler::log().</td></tr>
+<tr><td><code>dropped(): int</code></td><td>Read-only door on the eviction counter; see self::$dropped.</td></tr>
 <tr><td><code>filter(string $type): array</code></td><td>Snapshot-style rows: <code>filter(&#039;cuu&#039;)</code> returns the matching subset, the same helper vocabulary as \SugarCraft\AnsiParser\Parser\DebugHandler::filter().</td></tr>
 <tr><td><code>resetLog(): void</code></td><td>Empties the log and the drop counter (not the grid geometry).</td></tr>
 <tr><td><code>printable(string $rune): void</code></td><td></td></tr>

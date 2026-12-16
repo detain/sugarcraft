@@ -59,6 +59,9 @@ use SugarCraft\AnsiParser\Parser\Parser;
 use SugarCraft\AnsiParser\Parser\DebugHandler;
 
 $handler = new DebugHandler();
+// Bounded-first: the ctor default installs the MAX_LOG_ROWS keep-newest
+// ring. For the unbounded fixture shape, opt in explicitly with
+// new DebugHandler(maxLogRows: null).
 $parser  = new Parser($handler);
 
 // parseComplete() feeds then flushes end-of-stream: an in-flight OSC/DCS/
@@ -283,14 +286,15 @@ product:
   output) — the machine just lands in Ground and the next sequence starts
   clean. The flush recovers *string* states only: an in-flight CSI/ESC
   sequence and a half-read DCS prelude end undispatched either way.
-- **`DebugHandler` mirrors, bounded or not:** its default shape is an
-  unbounded public `$log` — one row per dispatched action (test-fixture
-  ergonomics on finite input). For a long-lived mirror pass
-  `maxLogRows:`: a keep-newest ring that drops the oldest in batches (vterm's
-  numbers: `MAX_LOG_ROWS` 100_000 with `EVICT_GRACE_ROWS` 4_096 headroom, a
-  configured smaller cap scales the grace to itself), counts every eviction
-  in a public `$dropped` (cap drops are signalable, like
-  `stringOverflowed()`), and clears both with `resetLog()`.
+- **`DebugHandler` mirrors are bounded-first:** the ctor default installs the
+  keep-newest ring at `MAX_LOG_ROWS` 100_000 with `EVICT_GRACE_ROWS` 4_096
+  headroom (vterm's numbers; a configured smaller cap scales the grace to
+  itself), so a mirror fed by an untrusted stream drops the oldest rows in
+  batches and counts every eviction in a public `$dropped` (cap drops are
+  signalable, like `stringOverflowed()`); `resetLog()` clears both. For the
+  old test-fixture shape — one row per dispatched action, forever — pass the
+  explicit opt-in `maxLogRows: null`. `log()` and `dropped()` are the
+  read-only accessor doors over the public props.
 
 Test breadth is hand-built edge pins (`ParserOverflowTest`,
 `Utf8PolicyTest`, `DcsTruncationTest` and friends) plus seeded equivalence

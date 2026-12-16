@@ -9,12 +9,13 @@ namespace SugarCraft\AnsiParser\Parser;
  * `['type' => ..., 'detail' => ...]` rows. Used in tests to assert the
  * exact sequence of actions produced by feeding a byte stream.
  *
- * Unbounded by default: one row per dispatched action, forever — the right
- * ergonomics for a test fixture on a finite input. For a long-lived mirror
- * fed by an untrusted stream, pass `maxLogRows:`: the log then keeps the
- * MOST RECENT rows as a ring, dropping the oldest in batches and counting
- * every evicted row in the public {@see self::$dropped} (cap drops are
- * signalable, same law as {@see \SugarCraft\AnsiParser\Parser\Parser::stringOverflowed()}).
+ * Bounded by default: the ctor installs the {@see self::MAX_LOG_ROWS} ring,
+ * so a mirror fed by an untrusted stream keeps the MOST RECENT rows, dropping
+ * the oldest in batches and counting every evicted row in the public
+ * {@see self::$dropped} (cap drops are signalable, same law as
+ * {@see \SugarCraft\AnsiParser\Parser\Parser::stringOverflowed()}). For a
+ * test fixture that wants one row per dispatched action, forever, pass the
+ * explicit opt-in `maxLogRows: null`.
  * Eviction is batched on purpose: between drops the log may transiently
  * hold up to `maxLogRows + min(EVICT_GRACE_ROWS, maxLogRows)` rows, because
  * trimming exactly one row per append would reindex the whole list on every
@@ -22,16 +23,17 @@ namespace SugarCraft\AnsiParser\Parser;
  * sum, not `maxLogRows` alone. {@see self::resetLog()} is the
  * snapshot-and-clear verb.
  *
- * The 100_000/4_096 numbers are the sugar-vterm ring's shape (finding 030,
- * gate G5 — this class is the fold target); sugar-pty's MAX_EVENTS=1024 is
- * the house floor for smaller mirrors, e.g. `new DebugHandler(maxLogRows: 1024)`.
+ * The default ring is the sugar-vterm ring's shape (finding 030, gate G5 —
+ * this class is the fold target): MAX_LOG_ROWS 100_000 with EVICT_GRACE_ROWS
+ * 4_096 headroom. sugar-pty's MAX_EVENTS=1024 is the house floor for smaller
+ * mirrors, e.g. `new DebugHandler(maxLogRows: 1024)`.
  *
  * Lib-original (finding 004) — charmbracelet ships no DebugHandler; this is
  * the full-shape showcase for the 7-method {@see Handler} interface.
  */
 final class DebugHandler implements Handler
 {
-    /** Retention ceiling vterm's ring docs; a recommended `maxLogRows:` value. */
+    /** Default retention ceiling installed by the bounded-first ctor (vterm's ring shape). */
     public const MAX_LOG_ROWS = 100_000;
 
     /**
@@ -44,12 +46,36 @@ final class DebugHandler implements Handler
     /** @var list<array{type: string, detail: mixed}> */
     public array $log = [];
 
-    /** Rows evicted by the `maxLogRows` ring since the last {@see self::resetLog()}; 0 while unbounded. */
+    /** Rows evicted by the `maxLogRows` ring since the last {@see self::resetLog()}; 0 while the `maxLogRows: null` opt-in holds. */
     public int $dropped = 0;
 
-    /** @param int|null $maxLogRows null (default) keeps today's unbounded shape; a positive value installs the ring */
-    public function __construct(private readonly ?int $maxLogRows = null)
+    /** @param int|null $maxLogRows positive installs the keep-newest ring; null is the explicit opt-in to the unbounded fixture shape; the default installs the bounded {@see self::MAX_LOG_ROWS} ring */
+    public function __construct(private readonly ?int $maxLogRows = self::MAX_LOG_ROWS)
     {
+    }
+
+    /**
+     * Read-only door on the log (finding 033): the array crosses by value,
+     * so mutating the returned list never mutates the sink. The public
+     * `$log` prop stays for back-compat.
+     *
+     * Row-vocabulary contract (shared with
+     * {@see \SugarCraft\AnsiParser\Support\RecordingCsiHandler}, which cites
+     * this class as the contract owner): every row is exactly
+     * `['type' => string, 'detail' => mixed]`, and {@see self::filter()}
+     * matches `$row['type'] === $type` on both sinks.
+     *
+     * @return list<array{type: string, detail: mixed}>
+     */
+    public function log(): array
+    {
+        return $this->log;
+    }
+
+    /** Read-only door on the eviction counter; see {@see self::$dropped}. */
+    public function dropped(): int
+    {
+        return $this->dropped;
     }
 
     public function printChar(string $rune): void

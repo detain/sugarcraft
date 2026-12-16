@@ -142,6 +142,31 @@ final class RecordingCsiHandlerTest extends TestCase
         $this->assertSame(0, $unbounded->dropped);
     }
 
+    public function testBareAccessorsMirrorThePublicPropsAndCopyByValue(): void
+    {
+        // (finding 033) the accessors are read-only doors: the array
+        // crosses by value, so forging a returned row never forges the
+        // sink, and dropped() agrees with the public counter it shadows.
+        $rec = new RecordingCsiHandler(maxRows: 2);
+        foreach ([1, 2, 3, 4, 5] as $count) {
+            $rec->cuu($count);
+        }
+
+        // Batched ring (STEP-19 shape): the 5th append crosses the
+        // transient ceiling 2 + min(4096, 2) = 4; ONE splice takes the
+        // surplus, leaving [4, 5] with 3 rows counted as dropped.
+        $log = $rec->log();
+        $this->assertSame($rec->log, $log);
+        $log[0]['detail'] = 'forged';
+        $this->assertSame(4, $rec->log[0]['detail']);
+        $this->assertSame($rec->dropped, $rec->dropped());
+        $this->assertSame(3, $rec->dropped());
+
+        $rec->resetLog();
+        $this->assertSame([], $rec->log());
+        $this->assertSame(0, $rec->dropped());
+    }
+
     public function testRosterCoversEveryInterfaceMethod(): void
     {
         // The compile-time guarantee (final class implements CsiHandler)
