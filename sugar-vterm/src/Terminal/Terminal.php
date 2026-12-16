@@ -679,8 +679,14 @@ final class Terminal
     /**
      * Replace the active tab stops with explicit column indices.
      *
-     * Pass column numbers (0-based). Out-of-range or duplicate entries
-     * are normalised. To clear all tab stops pass an empty array.
+     * Pass column numbers (0-based). Negative entries are dropped and
+     * duplicates collapse into the keyed table; entries at or past the
+     * CURRENT grid width are dropped at set time, mirroring the
+     * constructor's {@see \SugarCraft\Vterm\Handler\TabHandler::defaults()}
+     * law that no stop lives outside the grid.
+     * {@see \SugarCraft\Vterm\Handler\ScreenHandler::resizeBuffers()}
+     * re-trims on a SHRINK, so a stop never revives after a later
+     * widening. To clear all tab stops pass an empty array.
      *
      * @param list<int> $cols
      */
@@ -688,9 +694,10 @@ final class Terminal
     {
         $clone = clone $this;
         $stops = [];
+        $width = $this->handler->buffer->cols;
         foreach ($cols as $c) {
             $i = (int) $c;
-            if ($i >= 0) {
+            if ($i >= 0 && $i < $width) {
                 $stops[$i] = true;
             }
         }

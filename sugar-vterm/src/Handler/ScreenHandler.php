@@ -1946,6 +1946,16 @@ final class ScreenHandler implements SubparamsAwareHandler
         $wasFullScreenRegion = $this->scrollRegionTop === 0
             && $this->scrollRegionBottom === $oldRows - 1;
         $this->buffer = $this->buffer->resize($cols, $rows);
+        // Tab stops follow the constructor's TabHandler::defaults($cols)
+        // law — no stop lives outside the grid. A SHRINK re-trims stops
+        // that fell past the new width so a dropped stop can never revive
+        // after a later widening (pairs with the set-time trim in
+        // Terminal\Terminal::withTabStops()).
+        foreach ($this->tabStops as $stopCol => $_) {
+            if ($stopCol >= $cols) {
+                unset($this->tabStops[$stopCol]);
+            }
+        }
         // The saved alt-state buffer must follow the active one, or
         // leaving DEC 1049/1047 later would restore a stale-size grid into
         // an already-resized terminal (real terminals resize both screens).

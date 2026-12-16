@@ -9,10 +9,13 @@ use SugarCraft\Vterm\Terminal\Terminal;
 
 /**
  * vterm-32: behavioural + coercion pins for the emulator façade's
- * `withTabStops(array $cols)` (src/Terminal/Terminal.php:519) — the public
+ * `withTabStops(array $cols)` (src/Terminal/Terminal.php) — the public
  * guard/coercion is: int cast, negatives dropped, duplicates collapse into
- * the keyed table, values at/past the width are stored but unreachable
- * (forward()/backward() scan strictly inside the grid), and an empty array
+ * the keyed table, and entries at/past the CURRENT width are dropped at set
+ * time (SV-52: the constructor's `defaults($cols)` law — no stop lives
+ * outside the grid — is enforced, not merely made unreachable by the
+ * forward()/backward() scan bounds). resizeBuffers() re-trims on a SHRINK,
+ * so a dropped stop never revives after a later widening. An empty array
  * clears every stop. HT/CHT/CBT/HTS/TBC all honour the installed table;
  * the façade method is immutable (the live terminal keeps its stops).
  */
@@ -103,15 +106,42 @@ final class TabStopsTest extends TestCase
         }
     }
 
-    public function testOutOfRangeHighValueIsStoredButUnreachable(): void
+    public function testOutOfRangeHighValueIsDroppedAtSetTime(): void
     {
-        // The coercion keeps $i >= 0 (no upper gate); forward() scans only
-        // strictly inside the grid, so a stop at/beyond the width never
-        // captures the cursor — the documented "normalised" outcome.
+        // SV-52: the coercion gates on the CURRENT width ($i < cols), so a
+        // stop at/beyond the width never enters the table — the
+        // constructor's defaults($cols) law is enforced at set time, not
+        // merely made unreachable by forward()'s strict bounds.
         $t = $this->terminal()->withTabStops([100]);
         $t->feed('a');
         $t->feed("\t");
-        $this->assertSame(39, $this->col($t), 'unreachable stop: HT falls through to the right edge');
+        $this->assertSame(39, $this->col($t), 'dropped stop: HT falls through to the right edge');
+    }
+
+    public function testStopBeyondWidthDoesNotReviveAfterWidening(): void
+    {
+        // The named pin: a stop parked at column 60 while 40-wide is
+        // refused at set time and must NOT become real after resize(80).
+        $t = $this->terminal()->withTabStops([60]);
+        $t->resize(80, self::ROWS);
+        $t->feed('a'); // col 1
+        $t->feed("\t");
+        $this->assertSame(79, $this->col($t), 'no phantom stop at 60 after the widening: HT clamps to the new right edge');
+    }
+
+    public function testShrinkRetrimsStopsAndTheyDoNotReviveOnRelayout(): void
+    {
+        // resizeBuffers() re-trims: a stop that fell past the width on a
+        // SHRINK is dropped there and permanently, even when the grid
+        // later grows back over its column.
+        $t = $this->terminal()->withTabStops([10, 30]);
+        $t->resize(20, self::ROWS); // 30 >= 20 → dropped
+        $t->resize(40, self::ROWS); // back to 40-wide; 30 stays gone
+        $t->feed('a'); // col 1
+        $t->feed("\t");
+        $this->assertSame(10, $this->col($t), 'stop 10 survived both resizes');
+        $t->feed("\t");
+        $this->assertSame(39, $this->col($t), 'stop 30 was re-trimmed on the shrink and never revived');
     }
 
     public function testLowCustomStopIsAccepted(): void
