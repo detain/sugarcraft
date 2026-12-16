@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Le middleware Spawn exige un InProcessTransport — définissez Server::withTransport(new InProcessTransport()) ou utilisez BubbleTea sous HostSshd',
     'spawn.bad_factory_return'        => 'La fabrique Spawn doit retourner un tableau avec les clés cmd + env facultatif ; obtenu {got}',
     'spawn.bad_cmd'                   => 'Le cmd de la fabrique Spawn doit être une liste non vide de chaînes argv',
+    'spawn.bad_env'                   => 'Le env de la fabrique Spawn doit être un tableau de valeurs de type chaîne',
     'transport.async_timeout'         => 'L\'opération asynchrone a expiré après {timeout} secondes',
     'keepalive.invalid_interval'      => 'L\'intervalle keepalive doit être d\'au moins 1 seconde',
     'ratelimit.exceeded'              => 'Limite de requêtes dépassée. Réessayez plus tard.',

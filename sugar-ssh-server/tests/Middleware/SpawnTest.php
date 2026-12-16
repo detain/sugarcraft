@@ -138,6 +138,71 @@ final class SpawnTest extends TestCase
         }
     }
 
+    public function testThrowsOnNonArrayEnv(): void
+    {
+        // Audit 030: the old ternary folded every present-but-non-array
+        // env (a 'TERM=x' string, an explicit null) into `null`, which
+        // runChild reads as "no scrub" — the child inherits the full
+        // server environment, the opposite of a fail-loud refusal. The
+        // factory contract promises array<string,string>; a broken shape
+        // now dies here under its own named message, mirroring the cmd
+        // arm above.
+        foreach (['TERM=x', 42, 3.14, true, null] as $poison) {
+            $spawn = new Spawn(fn () => ['cmd' => ['/bin/ls'], 'env' => $poison]);
+            $spawn->setTransport($this->nullSpawner());
+
+            try {
+                $spawn->handle(Context::background(), $this->fakeSession(), fn () => null);
+                $this->fail('a non-array env must die at validation, got type ' . \gettype($poison));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('env must be an array', $e->getMessage());
+            }
+        }
+    }
+
+    public function testThrowsOnNonStringEnvValue(): void
+    {
+        // Audit 031: env values are string-checked the way argv elements
+        // are — a nested array or object surface-coerces or dies at
+        // proc_open luck, so refuse it under the same named key.
+        foreach ([42, 3.14, null, [], true] as $poison) {
+            $spawn = new Spawn(fn () => ['cmd' => ['/bin/ls'], 'env' => ['TERM' => $poison]]);
+            $spawn->setTransport($this->nullSpawner());
+
+            try {
+                $spawn->handle(Context::background(), $this->fakeSession(), fn () => null);
+                $this->fail('a non-string env value must die at validation, got type ' . \gettype($poison));
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('env must be an array', $e->getMessage());
+            }
+        }
+    }
+
+    public function testEnvArrayOfStringsReachesSpawnerUnchanged(): void
+    {
+        // Accept polarity, stated next to the refusals it mirrors: a
+        // well-shaped env passes validation untouched. (The absent-env
+        // → null default is pinned by testFactoryWithNoEnvDefaultsToNull.)
+        $observedEnv = 'unset';
+
+        $spawner = new class($observedEnv) implements ChildSpawner {
+            public function __construct(private mixed &$env) {}
+            public function runChild(Session $s, array $cmd, ?array $env = null): int
+            {
+                $this->env = $env;
+                return 0;
+            }
+
+            public function signalChild(int $signal): void {}
+        };
+
+        $spawn = new Spawn(fn () => ['cmd' => ['/bin/true'], 'env' => ['PATH' => '/bin', 'LANG' => 'C.UTF-8']]);
+        $spawn->setTransport($spawner);
+        $spawn->handle(Context::background(), $this->fakeSession(), fn() => null);
+
+        $this->assertSame(['PATH' => '/bin', 'LANG' => 'C.UTF-8'], $observedEnv);
+    }
+
     public function testDoesNotInvokeNext(): void
     {
         $nextCalled = false;

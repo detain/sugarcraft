@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Spawn-Middleware erfordert einen InProcessTransport — setzen Sie Server::withTransport(new InProcessTransport()) oder verwenden Sie BubbleTea unter HostSshd',
     'spawn.bad_factory_return'        => 'Die Spawn-Fabrik muss ein Array mit dem Schlüssel cmd plus optionalem env zurückgeben; erhalten {got}',
     'spawn.bad_cmd'                   => 'Der cmd-Wert der Spawn-Fabrik muss eine nicht leere Liste von argv-Zeichenketten sein',
+    'spawn.bad_env'                   => 'Der env-Wert der Spawn-Fabrik muss ein Array von Zeichenketten sein',
     'transport.async_timeout'         => 'Asynchroner Vorgang nach {timeout} Sekunden abgelaufen',
     'keepalive.invalid_interval'      => 'Das Keepalive-Intervall muss mindestens 1 Sekunde betragen',
     'ratelimit.exceeded'              => 'Ratenlimit überschritten. Versuchen Sie es später erneut.',

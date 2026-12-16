@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Spawn ara yazılımı bir InProcessTransport gerektirir — Server::withTransport(new InProcessTransport()) ayarlayın veya HostSshd altında BubbleTea kullanın',
     'spawn.bad_factory_return'        => 'Spawn fabrikası cmd + isteğe bağlı env anahtarlarıyla bir dizi döndürmelidir; alınan {got}',
     'spawn.bad_cmd'                   => 'Spawn fabrikasının cmd\'si boş olmayan bir argv dizeleri listesi olmalıdır',
+    'spawn.bad_env'                   => 'Spawn fabrikasının env değeri dize değerlerinden bir dizi olmalıdır',
     'transport.async_timeout'         => 'Zaman uyumsuz işlem {timeout} saniye sonra zaman aşımına uğradı',
     'keepalive.invalid_interval'      => 'Keepalive aralığı en az 1 saniye olmalıdır',
     'ratelimit.exceeded'              => 'İstek sınırı aşıldı. Daha sonra tekrar deneyin.',

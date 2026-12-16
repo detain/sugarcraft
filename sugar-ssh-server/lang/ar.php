@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'يتطلب وسيط Spawn وجود InProcessTransport — عيّن Server::withTransport(new InProcessTransport()) أو استخدم BubbleTea تحت HostSshd',
     'spawn.bad_factory_return'        => 'يجب أن تُعيد مصانِع Spawn مصفوفة بالمفتاحين cmd و env الاختياري؛ المُحصل {got}',
     'spawn.bad_cmd'                   => 'يجب أن يكون cmd في مصانع Spawn قائمة غير فارغة من سلاسل argv',
+    'spawn.bad_env'                   => 'يجب أن يكون env في مصنع Spawn مصفوفة من القيم النصية',
     'transport.async_timeout'         => 'انتهت مهلة العملية غير المتزامنة بعد {timeout} ثانية',
     'keepalive.invalid_interval'      => 'يجب أن تكون فترة keepalive ثانية واحدة على الأقل',
     'ratelimit.exceeded'              => 'تم تجاوز حد الطلبات. حاول مرة أخرى لاحقًا.',

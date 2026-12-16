@@ -110,7 +110,25 @@ final class Spawn implements Middleware, TransportAware
 
         /** @var list<string> $cmd */
         $cmd = $cfg['cmd'];
-        $env = isset($cfg['env']) && \is_array($cfg['env']) ? $cfg['env'] : null;
+        // Audit 030/031: the env arm mirrors the cmd-shape law above. The
+        // factory contract promises array<string,string>, so a present-but-
+        // broken env dies here under its own named message. The old ternary
+        // folded every non-array (a 'TERM=x' string, a null) into `null`,
+        // which runChild reads as "no scrub" — full parent-env inheritance,
+        // the exact opposite of what a malformed config should earn.
+        if (\array_key_exists('env', $cfg)) {
+            if (!\is_array($cfg['env'])) {
+                throw new \InvalidArgumentException(Lang::t('spawn.bad_env'));
+            }
+            foreach ($cfg['env'] as $value) {
+                if (!\is_string($value)) {
+                    throw new \InvalidArgumentException(Lang::t('spawn.bad_env'));
+                }
+            }
+            $env = $cfg['env'];
+        } else {
+            $env = null;
+        }
 
         // Bind the pump to this context when the spawner can take it.
         // ChildSpawner is narrower than the class behind it (its file

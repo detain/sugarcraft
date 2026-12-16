@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Spawn 中间件需要 InProcessTransport — 请设置 Server::withTransport(new InProcessTransport())，或在 HostSshd 下使用 BubbleTea',
     'spawn.bad_factory_return'        => 'Spawn 工厂必须返回带有 cmd + 可选 env 键的数组；得到 {got}',
     'spawn.bad_cmd'                   => 'Spawn 工厂 cmd 必须是非空的 argv 字符串列表',
+    'spawn.bad_env'                   => 'Spawn 工厂 env 必须是字符串值的数组',
     'transport.async_timeout'         => '异步操作在 {timeout} 秒后超时',
     'keepalive.invalid_interval'      => 'keepalive 间隔必须至少为 1 秒',
     'ratelimit.exceeded'              => '请求频率超限，请稍后重试。',

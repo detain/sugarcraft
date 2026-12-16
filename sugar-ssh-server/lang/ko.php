@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Spawn 미들웨어에는 InProcessTransport가 필요합니다 — Server::withTransport(new InProcessTransport())를 설정하거나 HostSshd 환경에서 BubbleTea를 사용하세요',
     'spawn.bad_factory_return'        => 'Spawn 팩토리는 cmd 키와 선택적 env 키가 있는 배열을 반환해야 합니다; 가져온 값 {got}',
     'spawn.bad_cmd'                   => 'Spawn 팩토리의 cmd는 비어 있지 않은 argv 문자열 목록이어야 합니다',
+    'spawn.bad_env'                   => 'Spawn 팩토리의 env는 문자열 값 배열이어야 합니다',
     'transport.async_timeout'         => '비동기 작업이 {timeout}초 후 시간 초과되었습니다',
     'keepalive.invalid_interval'      => 'keepalive 간격은 최소 1초 이상이어야 합니다',
     'ratelimit.exceeded'              => '요청 제한을 초과했습니다. 나중에 다시 시도하세요.',

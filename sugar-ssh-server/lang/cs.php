@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Middleware Spawn vyžaduje InProcessTransport — nastavte Server::withTransport(new InProcessTransport()) nebo použijte BubbleTea pod HostSshd',
     'spawn.bad_factory_return'        => 'Factory Spawn musí vrátit pole s klíči cmd + volitelným env; získáno {got}',
     'spawn.bad_cmd'                   => 'cmd factory Spawn musí být neprázdný seznam argv řetězců',
+    'spawn.bad_env'                   => 'env factory Spawn musí být pole řetězcových hodnot',
     'transport.async_timeout'         => 'Asynchronní operace po {timeout} sekundách vypršela',
     'keepalive.invalid_interval'      => 'Interval keepalive musí být alespoň 1 sekunda',
     'ratelimit.exceeded'              => 'Překročen limit požadavků. Zkuste to znovu později.',

@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Oprogramowanie pośredniczące Spawn wymaga InProcessTransport — ustaw Server::withTransport(new InProcessTransport()) lub użyj BubbleTea pod HostSshd',
     'spawn.bad_factory_return'        => 'Fabryka Spawn musi zwrócić tablicę z kluczami cmd + opcjonalnym env; otrzymano {got}',
     'spawn.bad_cmd'                   => 'cmd fabryki Spawn musi być niepustą listą ciągów argv',
+    'spawn.bad_env'                   => 'env fabryki Spawn musi być tablicą wartości tekstowych',
     'transport.async_timeout'         => 'Operacja asynchronowa przekroczyła limit czasu po {timeout} sekundach',
     'keepalive.invalid_interval'      => 'Interwał keepalive musi wynosić co najmniej 1 sekundę',
     'ratelimit.exceeded'              => 'Przekroczono limit żądań. Spróbuj ponownie później.',

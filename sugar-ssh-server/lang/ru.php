@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Мост Spawn требует InProcessTransport — задайте Server::withTransport(new InProcessTransport()) или используйте BubbleTea под HostSshd',
     'spawn.bad_factory_return'        => 'Фабрика Spawn должна вернуть массив с ключами cmd + необязательным env; получено {got}',
     'spawn.bad_cmd'                   => 'cmd фабрики Spawn должен быть непустым списком строк argv',
+    'spawn.bad_env'                   => 'env фабрики Spawn должен быть массивом строковых значений',
     'transport.async_timeout'         => 'Асинхронная операция завершилась по таймауту после {timeout} секунд',
     'keepalive.invalid_interval'      => 'Интервал keepalive должен быть не менее 1 секунды',
     'ratelimit.exceeded'              => 'Превышен лимит запросов. Повторите попытку позже.',

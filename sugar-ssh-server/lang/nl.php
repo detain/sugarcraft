@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Spawn-middleware vereist een InProcessTransport — stel Server::withTransport(new InProcessTransport()) in of gebruik BubbleTea onder HostSshd',
     'spawn.bad_factory_return'        => 'De Spawn-factory moet een array met cmd + optionele env-sleutels teruggeven; gekregen {got}',
     'spawn.bad_cmd'                   => 'De cmd van de Spawn-factory moet een niet-lege lijst van argv-tekenreeksen zijn',
+    'spawn.bad_env'                   => 'De env van de Spawn-factory moet een array van tekenreeksen zijn',
     'transport.async_timeout'         => 'Asynchrone bewerking time-out na {timeout} seconden',
     'keepalive.invalid_interval'      => 'Het keepalive-interval moet minimaal 1 seconde zijn',
     'ratelimit.exceeded'              => 'Snelheidslimiet overschreden. Probeer het later opnieuw.',

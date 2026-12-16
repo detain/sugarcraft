@@ -21,6 +21,7 @@ return [
     'spawn.no_transport'              => 'Spawn ミドルウェアには InProcessTransport が必要です — Server::withTransport(new InProcessTransport()) を設定するか、HostSshd の下で BubbleTea を使用してください',
     'spawn.bad_factory_return'        => 'Spawn ファクトリは cmd キーと任意の env キーを含む配列を返す必要があります。取得値 {got}',
     'spawn.bad_cmd'                   => 'Spawn ファクトリ cmd は空でない argv 文字列のリストでなければなりません',
+    'spawn.bad_env'                   => 'Spawn ファクトリの env は文字列値の配列でなければなりません',
     'transport.async_timeout'         => '非同期操作は {timeout} 秒でタイムアウトしました',
     'keepalive.invalid_interval'      => 'keepalive 間隔は 1 秒以上でなければなりません',
     'ratelimit.exceeded'              => 'レート制限を超過しました。しばらくしてから再試行してください。',
