@@ -710,7 +710,7 @@ final class DiscordAccount implements PlatformFace
             $this->router->answerByAskId($parsed['askId'], $parsed['verdict'], ['userId' => $userId, 'name' => $userName], $parsed['nonce'], $key, 'button');
             // ACK the button so Discord stops the spinner; the message is
             // retired by the permission.resolved event, not here.
-            $this->rest->respondInteraction($id, $token, 6, [])->then(null, fn (\Throwable $e) => $this->log->debug('button_ack_failed', ['error' => $e->getMessage()]));
+            $this->rest->respondInteraction($id, $token, Buttons::RESPONSE_TYPE_UPDATE_MESSAGE, [])->then(null, fn (\Throwable $e) => $this->log->debug('button_ack_failed', ['error' => $e->getMessage()]));
 
             return;
         }

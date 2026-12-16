@@ -42,8 +42,15 @@ final class Buttons
     public const INTERACTION_TYPE_BUTTON = 3;
     public const INTERACTION_TYPE_SLASH = 2;
 
+    // Interaction callback types (candy-discord-STEP-20): this roster is
+    // the single source for the wire ints. Discord defines 4 =
+    // CHANNEL_MESSAGE_WITH_SOURCE, 5 = DEFERRED_UPDATE_MESSAGE, 6 =
+    // UPDATE_MESSAGE, 7 = DEFERRED_CHANNEL_MESSAGE_WITH_SOURCE. The old
+    // UPDATE_MESSAGE = 7 was mislabeled (that is the deferred form) and
+    // dead; the live answer-leg call passed a bare 6.
     public const RESPONSE_TYPE_MESSAGE = 4;
-    public const RESPONSE_TYPE_UPDATE_MESSAGE = 7;
+    public const RESPONSE_TYPE_UPDATE_MESSAGE = 6;
+    public const RESPONSE_TYPE_DEFERRED_MESSAGE = 7;
 
     public const FLAG_EPHEMERAL = 64;
     public const FLAG_COMPONENTS_V2 = 32768;
