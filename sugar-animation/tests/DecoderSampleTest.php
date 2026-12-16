@@ -70,6 +70,30 @@ final class DecoderSampleTest extends TestCase
         $this->assertIsArray($frames);
         $this->assertCount(0, $frames,
             'GIF with no Image Descriptor has no decodable frames');
+
+        // STEP-23 structural pin (sugar-animation-068): the single
+        // imagecolorsforindex() call inside sample() must sit BEHIND the
+        // lazy $packedMap memo guard, so per-frame palette resolves stay
+        // bounded by the ≤256-entry color table, never by the pixel count.
+        $src = file_get_contents(
+            (new \ReflectionMethod(Decoder::class, 'sample'))->getFileName(),
+        );
+        $start = strpos($src, 'private static function sample');
+        $this->assertNotFalse($start, 'Decoder::sample() still exists as a private static');
+        $end = strpos($src, 'private static function', $start + 1);
+        $body = substr($src, $start, (int) $end - $start);
+
+        $this->assertSame(1, substr_count($body, 'imagecolorsforindex($img'),
+            'sample() keeps exactly one palette-resolve site');
+        $guardAt = strpos($body, 'isset($packedMap[$index])');
+        $initAt = strpos($body, '$packedMap = []');
+        $resolveAt = strpos($body, 'imagecolorsforindex($img');
+        $this->assertNotFalse($guardAt,
+            'sample() resolves indices through the lazy $packedMap memo (house idiom)');
+        $this->assertLessThan($resolveAt, $guardAt,
+            'the resolve call sits inside the memo guard — repeats hit the map, not GD');
+        $this->assertLessThan($guardAt, $initAt,
+            'the memo is initialised once per frame before the sampling loops');
     }
 
     /**
@@ -103,14 +127,30 @@ final class DecoderSampleTest extends TestCase
         $this->assertIsArray($frames);
         // No valid image data → 0 frames, no warnings.
         $this->assertCount(0, $frames);
+
+        // STEP-23 behavioral pin (sugar-animation-068): the memoized
+        // sample() must average byte-identically to the per-pixel oracle.
+        // 8x4 palette image, 31 base pixels + 1 accent → cell mean rounds
+        // to (16, 21, 30): round((31*10+200)/32)=16, round((31*20+50)/32)=21,
+        // round((31*30+25)/32)=30 — computed by hand, independent of GD.
+        $img = imagecreate(8, 4);
+        $base = imagecolorallocate($img, 10, 20, 30);
+        $accent = imagecolorallocate($img, 200, 50, 25);
+        imagefill($img, 0, 0, $base);
+        imagesetpixel($img, 3, 1, $accent);
+
+        $sample = new \ReflectionMethod(Decoder::class, 'sample');
+        $frame = $sample->invoke(null, $img, 1, 1, 4, 0, false, -1);
+
+        $this->assertInstanceOf(Frame::class, $frame);
+        $this->assertSame([16, 21, 30], $frame->cells[0][0],
+            'lazy $packedMap sampling preserves the exact area-average output');
     }
 
-    // NOTE: sample() private method (called from renderSingleFrame) is
-    // exercised indirectly through decode() with valid GIFs. The
-    // renderSingleFrame → sample path is taken when frameInfos is empty,
-    // which requires a GIF with no Image Descriptors — but such GIFs
-    // fail imagecreatefromstring() so sample() is never reached.
-    // Remaining untested code is in private methods that require
-    // specific GIF structures impossible to construct by hand.
-    // Key public-API paths are all covered by other tests.
+    // NOTE: sample() is now exercised directly via reflection (STEP-23):
+    // the structural memo-guard pin and the bounded-synthetic average pin
+    // in the tests above. The renderSingleFrame → sample fallback path
+    // still requires a GIF with no Image Descriptors, which fails
+    // imagecreatefromstring() — those first-response legs stay covered
+    // by the graceful-empty-array assertions.
 }

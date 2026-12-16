@@ -1120,6 +1120,12 @@ final class Decoder
             $transparentColor = imagecolortransparent($img);
         }
 
+        // Lazy palette index -> packed RGB memo (house idiom, as in the
+        // compose path): each index is resolved through the color table at
+        // most once per frame, so imagecolorsforindex() calls stay bounded
+        // by the ≤256-entry GIF color table instead of the pixel count.
+        $packedMap = [];
+
         $rows = [];
         for ($cy = 0; $cy < $cellsH; $cy++) {
             $row = [];
@@ -1145,10 +1151,14 @@ final class Decoder
                         if ($transparent && $index === $transparentColor) {
                             continue; // Skip transparent pixel in average.
                         }
-                        $rgb = imagecolorsforindex($img, $index);
-                        $sumR += $rgb['red'];
-                        $sumG += $rgb['green'];
-                        $sumB += $rgb['blue'];
+                        if (!isset($packedMap[$index])) {
+                            $rgb = imagecolorsforindex($img, $index);
+                            $packedMap[$index] = ($rgb['red'] << 16) | ($rgb['green'] << 8) | $rgb['blue'];
+                        }
+                        $packed = $packedMap[$index];
+                        $sumR += ($packed >> 16) & 0xFF;
+                        $sumG += ($packed >> 8) & 0xFF;
+                        $sumB += $packed & 0xFF;
                         $count++;
                     }
                 }
