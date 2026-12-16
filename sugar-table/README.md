@@ -14,7 +14,7 @@ sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: p
 
 ## Features
 
-- **Column definitions**: key (the caller owns uniqueness — nothing in the table enforces it), title, width (fixed or flexible), optional style
+- **Column definitions**: key (uniqueness is enforced at construction — a duplicate key in `fromColumns()`/`withColumns()` raises `InvalidArgumentException` naming it), title, width (fixed or flexible), optional style
 - **Row data**: each `Row` carries a key-value map (`RowData`). `withRows()` /
   `addRows()` / `addRow()` take `Row` objects or plain key-map arrays, coerced
   to rows at the entry point; a list element of any other type throws

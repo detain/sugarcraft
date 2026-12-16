@@ -341,9 +341,35 @@ final class Table implements Model
             }
         }
 
+        self::assertUniqueColumnKeys($columns, 'fromColumns');
+
         $t = new self();
         $t->columns = \array_values($columns);
         return $t;
+    }
+
+    /**
+     * ST-02 (finding sugar-table-011): duplicate column keys used to be
+     * silently accepted, which made the second column unreachable —
+     * column(), sortBy(), filter(), withHiddenKeys() and withFrozenKeys()
+     * all resolve a key to the leftmost match, and both cells read the same
+     * RowData key. Uniqueness is enforced at both construction doors now,
+     * naming the offending key, in line with every other boundary in this
+     * library (ST-09/13/26).
+     *
+     * @param array<array-key, Column> $columns
+     */
+    private static function assertUniqueColumnKeys(array $columns, string $method): void
+    {
+        $seen = [];
+        foreach ($columns as $col) {
+            if (\in_array($col->key, $seen, true)) {
+                throw new \InvalidArgumentException(
+                    $method . "(): duplicate column key '{$col->key}'"
+                );
+            }
+            $seen[] = $col->key;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -593,6 +619,10 @@ final class Table implements Model
      */
     public function withColumns(array $columns): self
     {
+        // ST-02: same uniqueness law as the fromColumns door — a duplicate
+        // key makes the later column unreachable by every key-addressed API.
+        self::assertUniqueColumnKeys($columns, 'withColumns');
+
         $count = \count($columns);
 
         // ST-13: the index sets are column-count contracts, not re-pin hints.

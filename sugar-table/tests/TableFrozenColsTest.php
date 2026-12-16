@@ -684,12 +684,45 @@ final class TableFrozenColsTest extends TestCase
         $t->withFrozenKeys(['nope']);
     }
 
-    public function testDuplicateKeysCollapseToLeftmostIndex(): void
+    /**
+     * ST-02 (finding sugar-table-011): duplicate column keys used to be
+     * silently accepted, making the second column unreachable by every
+     * key-addressed API (it collapsed to the leftmost index). Both
+     * construction doors now throw naming the duplicate key.
+     */
+    public function testFromColumnsRejectsDuplicateKeysNamingTheKey(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("fromColumns(): duplicate column key 'k'");
+        Table::fromColumns([
+            Column::new('k', 'First', 6),
+            Column::new('k', 'Second', 6),
+        ]);
+    }
+
+    public function testWithColumnsRejectsDuplicateKeysNamingTheKey(): void
+    {
+        $t = Table::fromColumns([Column::new('a', 'A', 6)]);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("withColumns(): duplicate column key 'k'");
+        $t->withColumns([
+            Column::new('k', 'First', 6),
+            Column::new('k', 'Second', 6),
+        ]);
+    }
+
+    /**
+     * The key-LIST dedupe the retired duplicate-column collapse pin used to
+     * carry: a repeated key in withHiddenKeys() still resolves once to the
+     * leftmost (and only) column with that key.
+     */
+    public function testRepeatedKeyInHiddenKeyListDedupesToSingleColumn(): void
     {
         $dupes = Table::fromColumns([
             Column::new('k', 'First', 6),
-            Column::new('k', 'Second', 6),
-        ])->withRows([Row::new(RowData::from(['k' => 'x']))]);
+            Column::new('j', 'Second', 6),
+        ])->withRows([Row::new(RowData::from(['k' => 'x', 'j' => 'y']))]);
 
         $this->assertSame($dupes->withHiddenCols([0])->view(), $dupes->withHiddenKeys(['k', 'k'])->view());
     }
