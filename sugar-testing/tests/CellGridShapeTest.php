@@ -183,7 +183,7 @@ final class CellGridShapeTest extends TestCase
         // though it disagrees, position 0 is still compared.
         Assertions::assertCellGrid([[Cell::new('A')->rune(), null]], $this->blanks(2, 1)
             ->withCellAt(0, 0, Cell::new('A'))
-            ->withCellAt(1, 0, Cell::new('Anything')));
+            ->withCellAt(1, 0, Cell::new('Z')));
 
         $this->expectException(AssertionFailedError::class);
         Assertions::assertCellGrid([[null, 'Q']], $this->blanks(2, 1)
