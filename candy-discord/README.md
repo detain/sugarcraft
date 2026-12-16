@@ -382,6 +382,7 @@ Every row is one structured line in the channel log.
 | `channels.discord.serve_giveup` | 60 hellos in a row were refused, so the bundle stopped redialling. | Fix the serve side, then restart `candy-code serve`: the channel dials again only at boot. |
 | `channels.discord.serve_connected` | The serve leg is up and bindings were adopted. | — (success row) |
 | `discord_intents_degraded` | The gateway closed 4013/4014 or text was withheld; this process is mention-only now — one-way. | Enable the portal intent and restart. |
+| `discord_auth_fatal` | The gateway closed 4004 (invalid or revoked token) or 4010 (shard not allowed) and gave up permanently: no redial is scheduled, and `Gateway::stopped()` flips true. | Rotate the token in the portal, put the new one in `channels.json`, then restart `candy-code serve` — the gateway dials only at boot. |
 
 Other gateway/rest rows are named for their step (`discord_reconnect`,
 `discord_slash_deploy_failed`, `discord_rest_error`, …); pairing codes never
@@ -414,3 +415,10 @@ appear in any of them — they are redaction secrets.
   in your server.
 - **`DISCORD_BOT_TOKEN` is ignored**: the store already has a token for the
   default account, and the store wins. Remove the store token to use the env.
+- **The bot goes silent and the channel log has `discord_auth_fatal`**: the
+  gateway closed 4004 (or 4010) and gave up permanently — no redial is
+  scheduled and `Gateway::stopped()` is true for the rest of the process. The
+  usual cause is a token revoked or reset in the Discord portal while the
+  serve was running. Rotate: put the new token in `channels.json` and restart
+  `candy-code serve`; the gateway dials only at boot (see
+  [Lifetime: what a restart costs](#lifetime-what-a-restart-costs)).
