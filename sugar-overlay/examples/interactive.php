@@ -15,7 +15,7 @@ declare(strict_types=1);
  *
  * Run: php examples/interactive.php
  * (after `composer install` in sugar-overlay/ — vendor/ is gitignored,
- * so a cold clone's require above fatals until dependencies exist)
+ * so a cold clone's require that follows fatals until dependencies exist)
  */
 
 require __DIR__ . '/../vendor/autoload.php';
