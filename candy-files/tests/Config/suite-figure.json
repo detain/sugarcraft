@@ -1,0 +1,8 @@
+{
+    "tests": 630,
+    "assertions": 10461,
+    "measured_at": "2026-12-16T04:24:12Z",
+    "php": "8.3.37",
+    "command": "env -u LINES -u COLUMNS vendor/bin/phpunit --colors=never",
+    "regenerate": "run the suite in this directory and land the measured pair in this file and README.md in the same commit; tests/SuiteFigureDriftTest.php reddens on a half-update"
+}

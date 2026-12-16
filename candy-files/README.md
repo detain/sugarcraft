@@ -441,10 +441,13 @@ reads through `FsLister`.
 
 ## Test plan
 
-- 618 tests / 10308 assertions — this pair is hand-typed: candy-files runs its
-  suite lib-local and its totals are not part of the repository-wide pinned
-  count, so re-derive them by running `vendor/bin/phpunit` in this directory
-  whenever tests change.
+- 630 tests / 10461 assertions — this pair is guarded, not typed by hand:
+  candy-files runs its suite lib-local, and `tests/SuiteFigureDriftTest.php`
+  pins the two numerals above against the committed totals in
+  `tests/Config/suite-figure.json`. Whenever tests change, re-run
+  `vendor/bin/phpunit` in this directory and land the measured pair in both
+  files in the same commit — a half-update reddens the guard, which is the
+  whole point.
 - Pure-state coverage: `Entry` (size formatting, parent sentinel, escape-sequence sweep incl. OSC/CSI/generic-ESC), `Sort` (every order × dirs-first × cycle), `Pane` (open / relist-with-selection-preservation / navigate / move / select / sort / hidden toggle / parent-path / join)
 - Lister contract (CF-22): `null` answers "cannot read" and is never collapsed to "empty" — a refused `navigate`/`goUp` keeps the last honest listing, `relist` preserves cursor + selection through the outage, the pane header carries the localized `(unreadable)` marker, `r` names the refusal instead of lying `refreshed`, the launcher refuses a missing or unreadable argv directory (`Support\LaunchDir`), and `FsLister` splits an empty dir (`[]`) from a 0000 one (`null`)
 - `Manager` integration: Tab swap, key dispatch per pane, confirm gate (`d` arms, `y` or the prompt's taught localized affirmative confirms, anything else cancels; modified chords never confirm), refresh status, Escape clears selection, resize capture (`WindowSizeMsg` → derived widths **and rows**, other non-key Msgs dropped)
