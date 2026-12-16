@@ -34,8 +34,9 @@ use SugarCraft\Animation\ArtLibrary;
  * affected, but a future feature drawing mt_rand would share the seeded
  * stream.
  *
- * The library is memoised process-wide (parsing ~430 files is file I/O that
- * must happen exactly once) and explicit slugs are memoised per
+ * The library is memoised process-wide (parsing the bundled corpus under
+ * logo/ — enumerated by logo/logos.jsonl — is file I/O that must happen
+ * exactly once) and explicit slugs are memoised per
  * (depth, choice) because a tty_mode/truecolor flip re-picks at a new depth
  * on every toggle and the parse itself walks a multi-frame .ansi file. Any
  * failure — missing logo dir, unparsable corpus, unknown slug — resolves to
