@@ -441,10 +441,10 @@ pass through to `$next`.
 
 ```php
 use SugarCraft\SshServer\Middleware\Subsystem;
-use SugarCraft\SshServer\Middleware\Subsystem\SftpStub;
+use SugarCraft\SshServer\Middleware\Subsystem\Sftp;
 
 $subsystem = new Subsystem();
-$subsystem->register('sftp', new SftpStub());
+$subsystem->register('sftp', new Sftp());
 
 Server::new()
     ->use($subsystem)  // handles subsystem sftp; others fall through to Spawn

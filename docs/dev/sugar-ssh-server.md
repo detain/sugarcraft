@@ -480,6 +480,5 @@ it can safely sit before `Spawn` in the stack.
 |-------|------|
 | `Subsystem` | Middleware — parses `$session->command`, dispatches to registered handler |
 | `SubsystemHandler` | Interface — implement `handle(Context, Session): void` |
-| `SftpStub` | Example stub impl — not a real SFTP server |
 
 | Cassette / state file format (RateLimit buckets) | Additive only — new optional fields are backwards-compatible |

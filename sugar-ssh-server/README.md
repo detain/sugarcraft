@@ -1155,7 +1155,6 @@ are terminal by design.
 | `Subsystem` | Middleware — parses `subsystem <name>`, dispatches to registered handler |
 | `SubsystemHandler` | Interface — implement `handle(Context, Session): void` for a named subsystem |
 | `Sftp` | Real SFTP protocol v3 subsystem handler — file operations over the session's stdin/stdout |
-| `SftpStub` | Example impl — minimal `SubsystemHandler` used to observe dispatch; `Sftp` is the production one |
 
 ```php
 use SugarCraft\SshServer\Middleware\Subsystem;

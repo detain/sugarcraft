@@ -6,7 +6,7 @@ namespace SugarCraft\SshServer\Tests\Middleware;
 
 use SugarCraft\SshServer\Context;
 use SugarCraft\SshServer\Middleware\Subsystem;
-use SugarCraft\SshServer\Middleware\Subsystem\SftpStub;
+use SugarCraft\SshServer\Middleware\Subsystem\SubsystemHandler;
 use SugarCraft\SshServer\Session;
 use PHPUnit\Framework\TestCase;
 
@@ -22,9 +22,26 @@ final class SubsystemTest extends TestCase
         );
     }
 
+    /**
+     * Recording stand-in for the dispatch seam: flips `called` when the
+     * middleware invokes it. Observing dispatch is a test concern, so the
+     * fake lives in the suite rather than in src/.
+     */
+    private function recordingHandler(): SubsystemHandler
+    {
+        return new class implements SubsystemHandler {
+            public bool $called = false;
+
+            public function handle(Context $ctx, Session $session): void
+            {
+                $this->called = true;
+            }
+        };
+    }
+
     public function testDispatchesToRegisteredHandlerOnSubsystemRequest(): void
     {
-        $stub = new SftpStub();
+        $stub = $this->recordingHandler();
         $sub = new Subsystem();
         $sub->register('sftp', $stub);
 
@@ -37,13 +54,13 @@ final class SubsystemTest extends TestCase
             },
         );
 
-        $this->assertTrue($stub->wasCalled());
+        $this->assertTrue($stub->called);
         $this->assertFalse($nextCalled);
     }
 
     public function testPassesThroughWhenNoSubsystemPrefix(): void
     {
-        $stub = new SftpStub();
+        $stub = $this->recordingHandler();
         $sub = new Subsystem();
         $sub->register('sftp', $stub);
 
@@ -56,7 +73,7 @@ final class SubsystemTest extends TestCase
             },
         );
 
-        $this->assertFalse($stub->wasCalled());
+        $this->assertFalse($stub->called);
         $this->assertTrue($nextCalled);
     }
 
@@ -78,7 +95,7 @@ final class SubsystemTest extends TestCase
 
     public function testPassesThroughWhenCommandIsEmpty(): void
     {
-        $stub = new SftpStub();
+        $stub = $this->recordingHandler();
         $sub = new Subsystem();
         $sub->register('sftp', $stub);
 
@@ -91,14 +108,14 @@ final class SubsystemTest extends TestCase
             },
         );
 
-        $this->assertFalse($stub->wasCalled());
+        $this->assertFalse($stub->called);
         $this->assertTrue($nextCalled);
     }
 
     public function testHasReturnsTrueWhenHandlerRegistered(): void
     {
         $sub = new Subsystem();
-        $sub->register('sftp', new SftpStub());
+        $sub->register('sftp', $this->recordingHandler());
 
         $this->assertTrue($sub->has('sftp'));
         $this->assertFalse($sub->has('unknown'));
@@ -106,7 +123,7 @@ final class SubsystemTest extends TestCase
 
     public function testDispatchesWithTrailingSpace(): void
     {
-        $stub = new SftpStub();
+        $stub = $this->recordingHandler();
         $sub = new Subsystem();
         $sub->register('sftp', $stub);
 
@@ -119,13 +136,13 @@ final class SubsystemTest extends TestCase
             },
         );
 
-        $this->assertTrue($stub->wasCalled());
+        $this->assertTrue($stub->called);
         $this->assertFalse($nextCalled);
     }
 
     public function testDispatchesWithArgs(): void
     {
-        $stub = new SftpStub();
+        $stub = $this->recordingHandler();
         $sub = new Subsystem();
         $sub->register('sftp', $stub);
 
@@ -138,20 +155,14 @@ final class SubsystemTest extends TestCase
             },
         );
 
-        $this->assertTrue($stub->wasCalled());
+        $this->assertTrue($stub->called);
         $this->assertFalse($nextCalled);
     }
 
     public function testMultipleHandlers(): void
     {
-        $stub1 = new SftpStub();
-        $stub2 = new class implements \SugarCraft\SshServer\Middleware\Subsystem\SubsystemHandler {
-            public bool $called = false;
-            public function handle(Context $ctx, Session $session): void
-            {
-                $this->called = true;
-            }
-        };
+        $stub1 = $this->recordingHandler();
+        $stub2 = $this->recordingHandler();
 
         $sub = new Subsystem();
         $sub->register('sftp', $stub1);
@@ -163,7 +174,7 @@ final class SubsystemTest extends TestCase
             function (): void {},
         );
 
-        $this->assertFalse($stub1->wasCalled());
+        $this->assertFalse($stub1->called);
         $this->assertTrue($stub2->called);
     }
 }
