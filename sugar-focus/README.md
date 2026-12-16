@@ -245,7 +245,7 @@ through the same wall Tab obeys, so a click can never teleport into a region
 traversal skips:
 
 ```php
-$zone = $scanner->hit($mouse->column(), $mouse->row());
+$zone = $scanner->hit($mouse->x, $mouse->y);   // MouseMsg: public readonly int $x/$y (sugar-core/src/Msg/MouseMsg.php)
 $ring = $ring->focusHit($zone?->id);   // null (missed every zone) is a no-op
 ```
 
