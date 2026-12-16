@@ -20,6 +20,20 @@ if (!\is_file($host)) {
 require_once $host;
 require_once __DIR__ . '/../src/autoload.php';
 
+// discord-025: suites here bound waits with timers on the loop
+// (RestGuardsTest, DiscordAccountTest, ApprovalInteractionGateTest,
+// RestStatusTest, tests/Support/Settle.php and the fake serve/gateway/
+// media-cdn fixtures), so the stable-clock pin is loaded FIRST when the
+// host tree ships sugar-testing (under ext-uv deadlines are computed
+// against a clock refreshed once per loop iteration — a timer armed after
+// synchronous idle is already overdue). Conditional by design: the bundle
+// vendor subtree never sees sugar-testing, and the host vendor may or may
+// not carry it; StreamSelect hosts are already honest. The bundle's own
+// vendor tree is the only autoload taken here.
+if (\class_exists(\SugarCraft\Testing\LoopPin::class)) {
+    \SugarCraft\Testing\LoopPin::pinStableClock();
+}
+
 \spl_autoload_register(static function (string $class): void {
     $prefix = 'CandyCode\\Bundles\\Discord\\Tests\\';
     if (!\str_starts_with($class, $prefix)) {
