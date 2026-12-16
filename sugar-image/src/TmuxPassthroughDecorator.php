@@ -244,6 +244,22 @@ final class TmuxPassthroughDecorator implements Renderer, PassthroughDecorator
      * string for ST before ever consulting BEL, and that precedence is
      * pinned by testTheStBeatsAnEarlierBelQuirkIsCarriedIntoTheZeroCopyWalk.
      *
+     * Asymmetry disclosure (dated 2026-12-16, sugar-image-074): this scan
+     * and {@see scanOsc()} deliberately disagree on terminator grammar.
+     * DCS/APC (this arm) resolve \x1b\\ GLOBALLY — a full pass for ST
+     * before BEL is ever consulted — while OSC (scanOsc) is positional
+     * first-terminator-wins. The disagreement mirrors the protocols, not
+     * an accident of history: a DCS payload is opaque binary (sixel
+     * graphics data) in which \x07 is a legitimate content byte, so only
+     * the unambiguous ESC-prefixed ST may close the envelope; an OSC
+     * payload is text whose ECMA-48 grammar admits BEL as a first-class
+     * terminator, so whichever arrives first really does end the string.
+     * The global ESC-then-backslash resolve is therefore deliberate and
+     * pinned; unifying the two arms positionally would let a payload BEL truncate
+     * a sixel envelope and leak the trailing bytes outside the tmux wrap.
+     * Alignment of the arms is a Phase-5 owner decision, not a defect to
+     * fix at the doc layer — behavior here is byte-untouched.
+     *
      * @param string $ansi  the full buffer
      * @param int    $start absolute offset of the introducing ESC
      * @param int    $skip  bytes to skip at the start (past the ESC + introducer)

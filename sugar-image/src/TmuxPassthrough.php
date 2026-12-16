@@ -59,6 +59,19 @@ use SugarCraft\Image\Support\TmuxBinary;
  *    leaves the pane as it found it (chicle keeps the same guarantee via its
  *    single exit path in chafa.c).
  *
+ * Caller duty (dated 2026-12-16, sugar-image-068): the shutdown hook is a
+ * safety net, not the contract. Callers that bracket rendering must call
+ * {@see retire()} at the end of EVERY render bracket, not only at process
+ * exit — a long-lived host (a TUI session, a serve loop) that leaves the
+ * transaction open keeps the option flipped for its whole life, and when
+ * the transaction landed on the global fallback that is every window of
+ * the server for that whole life: the fallback's wider blast radius is
+ * exactly as wide for a forgotten per-bracket retire as for a forgotten
+ * process-exit one. The lease governs re-verification, not release —
+ * {@see REQUERY_SECONDS} expiry only makes the next ensure() re-read (and
+ * re-apply when needed) the option; it never retires the transaction on
+ * its own.
+ *
  * Fail-soft law: nothing here ever throws. Outside tmux, with the binary
  * absent, with a pane that cannot be targeted, or against an unparseable
  * answer, ensure() returns false and touches nothing — graphics degrade to
