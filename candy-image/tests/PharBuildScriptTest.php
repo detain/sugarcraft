@@ -31,7 +31,13 @@ use PHPUnit\Framework\TestCase;
  *  5. every git question the build asks captures stderr (candy-image-029/053):
  *     the integrity porcelain read is scoped to this package, and the stamping
  *     describe/rev-parse calls run with 2>&1 so an unanswerable git reads as
- *     a loud failure, never a silent dev-build bake.
+ *     a loud failure, never a silent dev-build bake;
+ *  6. locale loading inside the archive (candy-image-042): with the REAL
+ *     sugar-core i18n files, the real Lang facade and lang/en.php bundled at
+ *     the layout tools/build-phar.php documents, a run of the minted archive
+ *     resolves the catalog wording through the `__DIR__ . '/../lang'` seam —
+ *     and the same run with lang/ stripped degrades to the raw key, proving
+ *     the hit comes from the bundled catalogue.
  */
 final class PharBuildScriptTest extends TestCase
 {
@@ -369,16 +375,113 @@ PHP;
         }
     }
 
-    /** Mint at $out: stub = verbatim bin bytes, vendor/autoload.php = $fake. */
-    private static function mintArchiveWithRealBinStub(string $out, string $fake): void
+    /**
+     * candy-image-042: src/Lang.php resolves its catalogue through
+     * `__DIR__ . '/../lang'`, which only works inside an archive if lang/
+     * ships at the archive root in the package layout the build documents
+     * (tools/build-phar.php, "WHAT IS PACKAGED"). The BUNDLED-AUTOLOAD-OK
+     * arm above proves the stub loads the bundled vendor but never routes a
+     * string through Lang, so in-archive locale resolution was pinned
+     * nowhere. This arm mints a real archive with the verbatim bin stub, the
+     * REAL sugar-core i18n files, the REAL candy-image Lang facade and
+     * lang/en.php, then runs it with LANG=de_DE.UTF-8: the child proves the
+     * whole chain — T::detect() in the stub, the exact → base → en fallback,
+     * and the __DIR__-relative DIR resolution — against bytes frozen inside
+     * the archive. The control leg omits lang/ (the mutation the review
+     * asked for: strip the catalogue and the leg falls back to the raw key),
+     * so the hit leg's wording can only come from the bundled catalogue,
+     * never from a working-tree leak.
+     */
+    public function testInArchiveLocaleLoadingResolvesTheBundledCatalogue(): void
+    {
+        $tFile = self::APP_ROOT . '/vendor/sugarcraft/sugar-core/src/I18n/T.php';
+        $baseLangFile = self::APP_ROOT . '/vendor/sugarcraft/sugar-core/src/I18n/Lang.php';
+        if (!is_file($tFile) || !is_file($baseLangFile)) {
+            self::markTestSkipped('sugar-core i18n files are not vendored (run composer install)');
+        }
+
+        $fake = sys_get_temp_dir() . '/candy-image-test-langautoload-' . bin2hex(random_bytes(6)) . '.php';
+        $withLang = sys_get_temp_dir() . '/candy-image-test-locale-' . bin2hex(random_bytes(6)) . '.phar';
+        $noLang = sys_get_temp_dir() . '/candy-image-test-nolang-' . bin2hex(random_bytes(6)) . '.phar';
+
+        // Fake in-archive vendor/autoload: it requires the REAL i18n
+        // machinery from the archive's own layout (so the __DIR__-relative
+        // Lang::DIR seam is what runs) and defines a front end whose only
+        // output is one translated string — the same marker-class idiom as
+        // the case-variant arm, but routed through Lang::t().
+        $fakeAutoload = <<<'PHP'
+<?php
+declare(strict_types=1);
+namespace {
+    $root = dirname(__DIR__);
+    require $root . '/vendor/sugarcraft/sugar-core/src/I18n/T.php';
+    require $root . '/vendor/sugarcraft/sugar-core/src/I18n/Lang.php';
+    require $root . '/src/Lang.php';
+}
+namespace SugarCraft\CandyImage {
+    final class Cli
+    {
+        public static function main(array $argv, mixed $stdout, mixed $stderr): int
+        {
+            \fwrite($stdout, Lang::t('cli.usage') . "\n");
+            return 0;
+        }
+    }
+}
+
+PHP;
+        self::assertNotFalse(file_put_contents($fake, $fakeAutoload));
+
+        $chain = [
+            'src/Lang.php' => self::APP_ROOT . '/src/Lang.php',
+            'vendor/sugarcraft/sugar-core/src/I18n/T.php' => $tFile,
+            'vendor/sugarcraft/sugar-core/src/I18n/Lang.php' => $baseLangFile,
+        ];
+
+        // A non-en env locale: detect() must normalize de_DE.UTF-8 → 'de',
+        // find no de.php in the archive, and fall back to the bundled
+        // en.php (LC_ALL/LC_MESSAGES are removed so LANG decides, per the
+        // T chain).
+        $env = self::inheritedEnv();
+        unset($env['LC_ALL'], $env['LC_MESSAGES']);
+        $env['LANG'] = 'de_DE.UTF-8';
+
+        try {
+            self::mintArchiveWithRealBinStub($withLang, $fake, $chain + ['lang/en.php' => self::APP_ROOT . '/lang/en.php']);
+            self::mintArchiveWithRealBinStub($noLang, $fake, $chain);
+
+            [$rc, $out, $err] = self::runArchive($withLang, ['--help'], $env);
+            self::assertSame(0, $rc, "in-archive locale run stderr: {$err}");
+            self::assertStringStartsWith('usage: candy-image', $out, 'the bundled catalogue must answer the --help leg inside the archive');
+            self::assertStringNotContainsString('candy-image.cli.usage', $out, 'a raw-key fallback means the in-archive lang/ lookup missed');
+
+            [$rc, $out, $err] = self::runArchive($noLang, ['--help'], $env);
+            self::assertSame(0, $rc, "control run stderr: {$err}");
+            self::assertStringStartsWith('candy-image.cli.usage', $out, 'with lang/ stripped the lookup must degrade to the raw key — the tripwire under the hit leg above');
+        } finally {
+            @unlink($fake);
+            @unlink($withLang);
+            @unlink($noLang);
+        }
+    }
+
+    /**
+     * Mint at $out: stub = verbatim bin bytes, vendor/autoload.php = $fake,
+     * plus any number of extra $entries (archive path => source file).
+     *
+     * @param array<string, string> $entries
+     */
+    private static function mintArchiveWithRealBinStub(string $out, string $fake, array $entries = []): void
     {
         $code = '$p = new Phar(getenv("CIIMG_ARC_OUT"));'
             . '$p->setStub(file_get_contents(getenv("CIIMG_ARC_BIN"))."\n__HALT_COMPILER();");'
-            . '$p->addFromString("vendor/autoload.php", file_get_contents(getenv("CIIMG_ARC_FAKE")));';
+            . '$p->addFromString("vendor/autoload.php", file_get_contents(getenv("CIIMG_ARC_FAKE")));'
+            . 'foreach (json_decode((string) getenv("CIIMG_ARC_ENTRIES"), true) ?: [] as $entry => $src) { $p->addFromString($entry, file_get_contents($src)); }';
         $env = [
             'CIIMG_ARC_OUT' => $out,
             'CIIMG_ARC_BIN' => self::APP_ROOT . '/bin/candy-image',
             'CIIMG_ARC_FAKE' => $fake,
+            'CIIMG_ARC_ENTRIES' => json_encode($entries),
         ];
 
         $process = proc_open(
@@ -398,16 +501,19 @@ PHP;
     }
 
     /**
+     * @param list<string>               $args
+     * @param array<string, string>|null $env  child environment, or null to inherit
+     *
      * @return array{0:int,1:string,2:string}
      */
-    private static function runArchive(string $archive): array
+    private static function runArchive(string $archive, array $args = ['--version'], ?array $env = null): array
     {
         $process = proc_open(
-            [PHP_BINARY, $archive, '--version'],
+            array_merge([PHP_BINARY, $archive], $args),
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             self::APP_ROOT,
-            self::inheritedEnv(),
+            $env ?? self::inheritedEnv(),
         );
         self::assertIsResource($process);
         fclose($pipes[0]);
