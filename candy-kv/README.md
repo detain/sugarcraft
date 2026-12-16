@@ -180,9 +180,10 @@ candy-kv --version
   forever secret.
 - `-d` accepts the delimiter attached (`-d,`) or spaced (`-d ,`); the printed
   delimiter is the raw bytes you asked for. A bare trailing `-d` (`list -d`)
-  is not an error — it keeps the tab default, unlike the
-  value-hungry flags, which refuse a missing or flag-like next token loudly
-  (exit 2).
+  is a usage error like the other value-hungry flags: it refuses loudly with
+  `Option -d requires a delimiter value.` and exits 2 — a half-typed command
+  never silently answers with the tab default it did not ask for. Omitting
+  `-d` entirely is the route to tab.
 - `--version` reports the phar build's stamped version when the archive
   carries one; source-tree and checkout builds honestly report `dev-master`
   rather than inventing a semver for unreleased code.
