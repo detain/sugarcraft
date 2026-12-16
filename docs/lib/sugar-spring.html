@@ -559,7 +559,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
 <tr><td><code>static easeOut(): self</code></td><td></td></tr>
 <tr><td><code>static easeInOut(): self</code></td><td></td></tr>
 <tr><td><code>static linear(): self</code></td><td></td></tr>
-<tr><td><code>static __callStatic(string $name, array $arguments): self</code></td><td>BC door for the CSS-keyword preset, honestly stated: PHP resolves a static call to the instance sampler <code>ease()</code> and raises an Error WITHOUT consulting <code>__callStatic</code>, so no deprecation forwarder can exist for <code>CubicBezier::ease()</code>. The legacy spelling fails LOUDLY until 2.0.0; <code>cssEase()</code> is the preset. This hook guards the other static misses only: a typo must fail with a named refusal here, not quietly become some preset.</td></tr>
+<tr><td><code>static __callStatic(string $name, array $arguments): never</code></td><td>BC door for the CSS-keyword preset, honestly stated: PHP resolves a static call to the instance sampler <code>ease()</code> and raises an Error WITHOUT consulting <code>__callStatic</code>, so no deprecation forwarder can exist for <code>CubicBezier::ease()</code>. The legacy spelling fails LOUDLY, permanently — the 2.0.0 removal window has closed; <code>cssEase()</code> is the preset. This hook guards the other static misses only: a typo must fail with a named refusal here, not quietly become some preset.</td></tr>
 <tr><td><code>static easeInSine(): self</code></td><td></td></tr>
 <tr><td><code>static easeOutSine(): self</code></td><td></td></tr>
 <tr><td><code>static easeInOutSine(): self</code></td><td></td></tr>

@@ -200,12 +200,12 @@ final class CubicBezier implements EasingFunction
      * BC door for the CSS-keyword preset, honestly stated: PHP resolves a
      * static call to the instance sampler `ease()` and raises an Error
      * WITHOUT consulting `__callStatic`, so no deprecation forwarder can
-     * exist for `CubicBezier::ease()`. The legacy spelling fails LOUDLY
-     * until 2.0.0; `cssEase()` is the preset. This hook guards the other
-     * static misses only: a typo must fail with a named refusal here, not
-     * quietly become some preset.
+     * exist for `CubicBezier::ease()`. The legacy spelling fails LOUDLY,
+     * permanently — the 2.0.0 removal window has closed; `cssEase()` is
+     * the preset. This hook guards the other static misses only: a typo
+     * must fail with a named refusal here, not quietly become some preset.
      */
-    public static function __callStatic(string $name, array $arguments): self
+    public static function __callStatic(string $name, array $arguments): never
     {
         throw new \BadMethodCallException(Lang::t('bezier.unknown_static', ['name' => $name]));
     }
