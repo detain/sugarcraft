@@ -52,7 +52,8 @@
         "sugarcraft/sugar-testing": "dev-master"
     },
     "suggest": {
-        "ext-gd": "Required for .gif playback and animated .webp decoding (the pure-PHP routes; no ffmpeg needed). mp4/avi/webm need the ffmpeg and ffprobe binaries on $PATH — a runtime toolchain, not a Composer package."
+        "ext-gd": "Required for .gif playback and animated .webp decoding (the pure-PHP routes; no ffmpeg needed). mp4/avi/webm need the ffmpeg and ffprobe binaries on $PATH — a runtime toolchain, not a Composer package.",
+        "sugarcraft/sugar-mouse": "Optional host-side integration: sugar-video's Player is keyboard-driven and consumes no mouse events itself, but its hover-thumbnail door (frameAt()/frameAtCmd()) is explicitly built for mouse scrubbing (see the Host contract in README). Install sugar-mouse when an embedding host wants pointer picking — zone hit-testing for scrub and click-to-seek over the player output."
     },
     "autoload": {
         "psr-4": {

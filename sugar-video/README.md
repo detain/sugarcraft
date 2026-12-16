@@ -104,6 +104,15 @@ Requires:
   given an explicit `--encoder=php` (the pure-PHP encoder it names).
 - A terminal with at least 256-color support for ANSI modes
 
+Optional:
+
+- `sugarcraft/sugar-mouse` for hosts that want pointer picking over the player.
+  The Player itself is keyboard-driven and consumes no mouse events, but its
+  hover-thumbnail door (`frameAt()`/`frameAtCmd()`, see Host contract) is built
+  for mouse scrubbing; an embedding host installs sugar-mouse separately
+  (`composer require sugarcraft/sugar-mouse`) to zone hit-test clicks and
+  motion over the rendered output. It is a `suggest`, not a `require`.
+
 ### Format capability boundary
 
 Which decoder answers which source, per `DecoderFactory::new()`. The split is
