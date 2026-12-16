@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import StatusBar from '../StatusBar.vue'
 import { summary as sessionSummary, Wire } from '../grid/__tests__/harness'
-import type { EventEnvelope, SessionSnapshot, SessionSummary } from '../../protocol/generated'
+import type { Events, ProtocolEventOf, SessionSnapshot, SessionSummary } from '../../protocol/generated'
 import { applyEvent, applySnapshot, createState } from '../../stores/reducer'
 
 /**
@@ -90,7 +90,7 @@ function tick(wrapper: { vm: { $nextTick: () => Promise<void> } }): Promise<void
   return wrapper.vm.$nextTick()
 }
 
-function ev(type: string, data: Record<string, unknown>, ts: number): EventEnvelope {
+function ev<E extends keyof Events>(type: E, data: Events[E], ts: number): ProtocolEventOf<E> {
   return { sessionId: 's1', seq: 1, type, ts, durable: true, turnId: 't1', data }
 }
 

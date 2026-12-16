@@ -8,14 +8,14 @@
  * replay, and inert toward the queue itself.
  */
 import { describe, expect, it } from 'vitest'
-import type { EventEnvelope } from '../../protocol/generated'
+import type { ProtocolEvent, ProtocolEventOf } from '../../protocol/generated'
 import { applyEvent, createState, type NoticeItem, type SessionState } from '../reducer'
 
 let seq = 0
-function steered(steerId: string): EventEnvelope {
+function steered(steerId: string): ProtocolEventOf<'turn.steered'> {
   return { sessionId: 's1', seq: ++seq, type: 'turn.steered', ts: 1, durable: true, turnId: 't1', data: { steerId } }
 }
-function run(state: SessionState, events: EventEnvelope[]): SessionState {
+function run(state: SessionState, events: ProtocolEvent[]): SessionState {
   for (const event of events) applyEvent(state, event)
   return state
 }

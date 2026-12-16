@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { EventEnvelope, SessionSnapshot } from '../../protocol/generated'
+import type { Events, ProtocolEvent, ProtocolEventOf, SessionSnapshot } from '../../protocol/generated'
 import { applyEvent, applySnapshot, createState, type SessionState } from '../reducer'
 
 /**
@@ -11,10 +11,10 @@ import { applyEvent, applySnapshot, createState, type SessionState } from '../re
  */
 
 let seq = 0
-function ev(type: string, data: Record<string, unknown>, extra: Partial<EventEnvelope> = {}): EventEnvelope {
+function ev<E extends keyof Events>(type: E, data: Events[E], extra: Partial<ProtocolEventOf<E>> = {}): ProtocolEventOf<E> {
   return { sessionId: 's1', seq: ++seq, type, ts: 1, durable: true, turnId: 't1', data, ...extra }
 }
-function run(state: SessionState, events: EventEnvelope[]): SessionState {
+function run(state: SessionState, events: ProtocolEvent[]): SessionState {
   for (const event of events) applyEvent(state, event)
   return state
 }
@@ -40,7 +40,7 @@ describe('reducer: turnStartedAt (C-WEB-4.d)', () => {
 
   it('clears on a non-clean completion too', () => {
     // Every turn.completed stop reason ends the turn; none may strand a start.
-    for (const stopReason of ['cancelled', 'error', 'spend_cap', 'max_steps']) {
+    for (const stopReason of ['cancelled', 'error', 'spend_cap', 'max_steps'] as const) {
       const state = run(createState('s1'), [
         ev('turn.started', { turnId: 't1' }, { ts: 5 }),
         ev('turn.completed', { stopReason }, { ts: 6 }),
@@ -64,7 +64,7 @@ describe('reducer: turnStartedAt (C-WEB-4.d)', () => {
     const state = run(createState('s1'), [
       ev('turn.started', { turnId: 't1' }, { ts: 100 }),
       ev('turn.step', { step: 2, maxSteps: 20 }, { ts: 110 }),
-      ev('usage.updated', { turnUsage: { totalTokens: 10, costUsd: 0.1 } }, { ts: 120 }),
+      ev('usage.updated', { step: 1, turnUsage: { totalTokens: 10, costUsd: 0.1 } }, { ts: 120 }),
     ])
     expect(state.turnStartedAt).toBe(100)
   })

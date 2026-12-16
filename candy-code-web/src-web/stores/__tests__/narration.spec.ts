@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { EventEnvelope } from '../../protocol/generated'
+import type { Events, ProtocolEventOf } from '../../protocol/generated'
 import { applyEvent, createState } from '../reducer'
 
-function envelope(type: string, data: Record<string, unknown>): EventEnvelope {
-  return { sessionId: 's1', type, ts: 1, durable: false, turnId: 't1', data } as unknown as EventEnvelope
+function envelope<E extends keyof Events>(type: E, data: Events[E], extra: Partial<ProtocolEventOf<E>> = {}): ProtocolEventOf<E> {
+  return { sessionId: 's1', type, ts: 1, durable: false, turnId: 't1', data, ...extra }
 }
 
 const narration = (tail: string, offset?: number) => envelope('assistant.narration', offset === undefined ? { partId: 't1:text', tail } : { partId: 't1:text', tail, offset })
@@ -37,7 +37,7 @@ describe('narration (O-6a)', () => {
   it('after a tool call the tail holds only what followed it, continuing the frozen text', () => {
     const state = createState('s1')
     applyEvent(state, delta('Reading.', 0))
-    applyEvent(state, { ...envelope('tool.started', { toolCallId: 'c1', name: 'Read', arguments: {} }), durable: true, seq: 1 } as EventEnvelope)
+    applyEvent(state, envelope('tool.started', { toolCallId: 'c1', name: 'Read', arguments: {} }, { durable: true, seq: 1 }))
     expect(state.live?.text).toBe('')
     applyEvent(state, narration('Found it', 8))
     expect(state.live).toMatchObject({ text: 'Found it', bytes: 16, gap: false })

@@ -18,19 +18,19 @@
  */
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import type { EventEnvelope } from '../../protocol/generated'
+import type { Events, ProtocolEvent, ProtocolEventOf } from '../../protocol/generated'
 import { applyEvent, createState, type NoticeItem, type SessionState } from '../reducer'
 import TranscriptItem from '../../components/TranscriptItem.vue'
 import type { TranscriptItem as TranscriptItemModel } from '../reducer'
 
 let seq = 0
-function envelope<T extends EventEnvelope['type']>(type: T, data: EventEnvelope['data']): EventEnvelope {
+function envelope<E extends keyof Events>(type: E, data: Events[E]): ProtocolEventOf<E> {
   return { sessionId: 's1', seq: ++seq, type, ts: 1, durable: true, turnId: 't1', data }
 }
-function asked(askId: string): EventEnvelope {
-  // Inferred literal (not an annotated PendingAsk): the generated interface
-  // carries no index signature, so only a fresh literal satisfies the
-  // envelope's Record<string, unknown> data slot.
+function asked(askId: string): ProtocolEventOf<'permission.requested'> {
+  // The fresh literal is contextually checked against PendingAsk (the
+  // permission.requested data arm) — the options array lands in the
+  // 'once' | 'always' | 'reject' element type only while it stays literal.
   return envelope('permission.requested', {
     askId,
     toolCallId: `call-${askId}`,
@@ -40,7 +40,7 @@ function asked(askId: string): EventEnvelope {
     options: ['once', 'always', 'reject'],
   })
 }
-function run(state: SessionState, events: EventEnvelope[]): SessionState {
+function run(state: SessionState, events: ProtocolEvent[]): SessionState {
   for (const event of events) applyEvent(state, event)
   return state
 }

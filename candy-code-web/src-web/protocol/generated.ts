@@ -208,7 +208,8 @@ export interface Error {
   }
 }
 
-export interface EventEnvelope {
+/** The untyped wire frame the server sends; the typed spine is `EventEnvelope` below. */
+export interface EventEnvelopeFrame {
   sessionId: SessionId | null
   /** Durable session events only; gap-free per session. */
   seq?: number
@@ -2446,6 +2447,17 @@ export interface Events {
 }
 
 export type EventName = keyof Events
+
+/** The typed envelope for one event name `E`: the concrete arm spec builders return. */
+export type ProtocolEventOf<E extends EventName> = Omit<EventEnvelopeFrame, 'type' | 'data'> & { type: E; data: Events[E] }
+
+/** The typed envelope per event name; indexing it by `EventName` yields the union. */
+export type ProtocolEventMap = { [K in EventName]: ProtocolEventOf<K> }
+
+export type ProtocolEvent = ProtocolEventMap[EventName]
+
+/** A server event, typed by its `type`: the discriminated union over `ProtocolEventMap`. */
+export type EventEnvelope = ProtocolEvent
 
 /** Whether each event type is durable (logged, carries a `seq`) and its scope. */
 export const EVENT_KINDS: { readonly [E in EventName]: { readonly durable: boolean; readonly scope: 'session' | 'server' } } = {

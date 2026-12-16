@@ -1,4 +1,4 @@
-import type { EventEnvelope, Events, MediaRef, PendingAsk, PermissionMode, QueueEntry, SessionSnapshot, Usage } from '../protocol/generated'
+import type { Events, MediaRef, PendingAsk, PermissionMode, ProtocolEvent, QueueEntry, SessionSnapshot, Usage } from '../protocol/generated'
 import { utf8Length } from '../protocol/jsonrpc'
 import { keepStarted } from './agents/tree'
 
@@ -280,6 +280,27 @@ export function itemsFromRow(row: Row, index: number): TranscriptItem[] {
   }]
 }
 
+/**
+ * Narrow one snapshot subagent row to `SubAgent`. The wire types them
+ * `Record<string, unknown>` (the server's agent registry is open-ended), so
+ * this is a genuine boundary check, not a cast in disguise: the `id`/`op`
+ * guards are the two fields the store's own contract requires — the fold
+ * previously trusted a blind `as unknown as SubAgent` and only ever checked
+ * `id` at the use site (candy-code-web-STEP-05). A row missing either is a
+ * schema violation and is dropped, same as a row with a non-string id was
+ * before.
+ */
+function narrowSubAgent(raw: Record<string, unknown>): SubAgent | null {
+  if (typeof raw.id !== 'string' || typeof raw.op !== 'string') return null
+  const agent: SubAgent = { id: raw.id, op: raw.op }
+  if (typeof raw.name === 'string' || raw.name === null) agent.name = raw.name
+  if (typeof raw.task === 'string' || raw.task === null) agent.task = raw.task
+  if (typeof raw.parentCallId === 'string' || raw.parentCallId === null) agent.parentCallId = raw.parentCallId
+  if ('tail' in raw) agent.tail = raw.tail
+  if ('outcome' in raw) agent.outcome = raw.outcome
+  return agent
+}
+
 /** Replace the state with a snapshot (a reset subscribe). */
 export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): void {
   state.items = snapshot.messages.flatMap((row, i) => itemsFromRow(row, i))
@@ -308,8 +329,8 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   state.turnUsage = null
   state.subagents = {}
   for (const raw of snapshot.subagents ?? []) {
-    const agent = raw as unknown as SubAgent
-    if (typeof agent.id === 'string') state.subagents[agent.id] = agent
+    const agent = narrowSubAgent(raw)
+    if (agent !== null) state.subagents[agent.id] = agent
   }
   // CW-COVER-B F4: the trim counter rides the snapshot alone. Absent means the
   // server trimmed nothing, so a RESET over an older dropped count clears it.
@@ -446,7 +467,7 @@ function askResolutionOutcome(data: Events['permission.resolved']): 'unanswered'
  * the per-queueId key, so TranscriptItem resolves the prose at presentation and
  * a replay replaces its own row instead of stacking copies.
  */
-function turnDequeuedOutcome(data: Ev<'turn.dequeued'>['data']): 'removed' | null {
+function turnDequeuedOutcome(data: Events['turn.dequeued']): 'removed' | null {
   return data.reason === 'removed' ? 'removed' : null
 }
 
@@ -497,17 +518,19 @@ function runningTool(state: SessionState, turnId: string | undefined, toolCallId
   return undefined
 }
 
-type Ev<E extends keyof Events> = { data: Events[E]; turnId?: string }
-
 /**
- * Apply one event to $state. Unknown event types are ignored (protocol rule:
- * within a major, changes are additive).
+ * Apply one event to $state. The envelope is the generated `ProtocolEvent`
+ * discriminated union (candy-code-web-STEP-05): every arm narrows `data` by
+ * `type` with no cast, and the roster is exhaustive — a new event name fails
+ * the typecheck until it is triaged into an arm or the no-op list. At runtime
+ * a name this client does not know still falls through the default arm
+ * untouched (protocol rule: within a major, changes are additive).
  */
-export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
+export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
   const turnId = envelope.turnId
   switch (envelope.type) {
     case 'message.created': {
-      const { data } = envelope as unknown as Ev<'message.created'>
+      const { data } = envelope
       const kind = data.kind ?? data.role
       if (data.role === 'user' && kind === 'user') {
         upsert(state, { kind: 'user', key: data.messageId, messageId: data.messageId, content: data.content })
@@ -523,13 +546,13 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
       // C-CTX-2.d: the served settle's ephemeral offer for the next prompt. It is
       // never an item — the event skips the transcript entirely, the same rule
       // the TUI's input-line ghost follows — and a fresh offer replaces the old.
-      const { data } = envelope as unknown as Ev<'prompt.suggested'>
+      const { data } = envelope
       if (typeof data.text === 'string' && data.text !== '') state.suggestedPrompt = data.text
       break
     }
 
     case 'turn.started': {
-      const { data } = envelope as unknown as Ev<'turn.started'>
+      const { data } = envelope
       state.turnId = data.turnId
       state.status = 'busy'
       state.step = 0
@@ -546,7 +569,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'turn.step': {
-      const { data } = envelope as unknown as Ev<'turn.step'>
+      const { data } = envelope
       state.step = data.step
       state.maxSteps = data.maxSteps
       const context = obj(data.context)
@@ -556,13 +579,13 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'assistant.delta': {
-      const { data } = envelope as unknown as Ev<'assistant.delta'>
+      const { data } = envelope
       state.live = appendDelta(state.live, data.partId, data.offset, data.text)
       break
     }
 
     case 'reasoning.delta': {
-      const { data } = envelope as unknown as Ev<'reasoning.delta'>
+      const { data } = envelope
       state.reasoning = appendDelta(state.reasoning, data.partId, data.offset, data.text)
       break
     }
@@ -571,7 +594,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
       // A narrated pane's tail (O-6a): it replaces the live text. With its
       // byte `offset`, the deltas that follow once the pane is in front
       // continue it exactly; a tail no newer than what is held is stale.
-      const { data } = envelope as unknown as Ev<'assistant.narration'>
+      const { data } = envelope
       if (typeof data.offset !== 'number') {
         state.live = { partId: data.partId, bytes: 0, text: data.tail, gap: true }
         break
@@ -586,7 +609,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'assistant.completed': {
-      const { data } = envelope as unknown as Ev<'assistant.completed'>
+      const { data } = envelope
       const key = data.messageId ?? `reply:${turnId ?? '-'}`
       // Step text already shown is part of the reply when the reply repeats it.
       // CW-1: the wire is untyped after the cast — a non-string content
@@ -614,7 +637,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'tool.started': {
-      const { data } = envelope as unknown as Ev<'tool.started'>
+      const { data } = envelope
       const reasoning = freezeLive(state, turnId)
       if (runningTool(state, turnId, data.toolCallId)?.key === toolKey(turnId, data.toolCallId)) break
       upsert(state, {
@@ -635,7 +658,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
       // frame that belongs to no running card (late, lost, or already
       // finished) is dropped rather than resurrected — tool.finished is
       // the contract, and it replaces the item wholesale, clearing these.
-      const { data } = envelope as unknown as Ev<'tool.progress'>
+      const { data } = envelope
       const item = runningTool(state, turnId, data.toolCallId)
       if (!item) break
       if (data.seq <= (item.progressSeq ?? 0)) break
@@ -649,7 +672,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'tool.finished': {
-      const { data } = envelope as unknown as Ev<'tool.finished'>
+      const { data } = envelope
       const existing = runningTool(state, turnId, data.toolCallId)
       const item: ToolItem = {
         kind: 'tool',
@@ -676,7 +699,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'permission.requested': {
-      const { data } = envelope as unknown as Ev<'permission.requested'>
+      const { data } = envelope
       if (!state.asks.some((ask) => ask.askId === data.askId)) state.asks.push(data)
       break
     }
@@ -691,7 +714,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
       // outcome rides in the key and TranscriptItem resolves the prose at
       // presentation. Keyed by askId+outcome so a replay replaces its own
       // row. A plain answer with no note keeps the historical silent clear.
-      const { data } = envelope as unknown as Ev<'permission.resolved'>
+      const { data } = envelope
       const outcome = askResolutionOutcome(data)
       if (outcome !== null) {
         upsert(state, {
@@ -706,13 +729,13 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'session.status': {
-      const { data } = envelope as unknown as Ev<'session.status'>
+      const { data } = envelope
       state.status = data.status
       break
     }
 
     case 'turn.queued': {
-      const { data } = envelope as unknown as Ev<'turn.queued'>
+      const { data } = envelope
       if (!state.queue.some((entry) => entry.queueId === data.queueId)) {
         state.queue.push({ queueId: data.queueId, text: data.text, position: data.position })
       }
@@ -720,7 +743,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'turn.dequeued': {
-      const { data } = envelope as unknown as Ev<'turn.dequeued'>
+      const { data } = envelope
       if (turnDequeuedOutcome(data) === 'removed') {
         upsert(state, {
           kind: 'notice',
@@ -740,13 +763,13 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
       // LANG REQUEST web.transcript.steered), the fold is the tab-arrow glyph
       // alone: presence without untranslated English, idempotent by steerId
       // so a replay replaces its own row instead of stacking copies.
-      const { data } = envelope as unknown as Ev<'turn.steered'>
+      const { data } = envelope
       upsert(state, { kind: 'notice', key: `steered:${data.steerId}`, level: 'info', content: '⇥' })
       break
     }
 
     case 'usage.updated': {
-      const { data } = envelope as unknown as Ev<'usage.updated'>
+      const { data } = envelope
       if (data.turnUsage) {
         state.turnUsage = data.turnUsage
         // C-SES-2.c: the per-call Usage frame carries `unpricedModel` — the
@@ -763,7 +786,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'turn.completed': {
-      const { data } = envelope as unknown as Ev<'turn.completed'>
+      const { data } = envelope
       // Whatever streamed and never settled (a cancel) stays visible as it was.
       if (state.live && state.live.text.trim() !== '') freezeLive(state, turnId)
       for (const item of state.items) {
@@ -794,7 +817,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'compaction.completed': {
-      const { data } = envelope as unknown as Ev<'compaction.completed'>
+      const { data } = envelope
       upsert(state, {
         kind: 'notice',
         key: `compaction:${envelope.seq ?? envelope.ts}`,
@@ -805,7 +828,7 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     }
 
     case 'spend_cap.breached': {
-      const { data } = envelope as unknown as Ev<'spend_cap.breached'>
+      const { data } = envelope
       upsert(state, {
         kind: 'notice',
         key: `spend:${envelope.seq ?? envelope.ts}`,
@@ -818,16 +841,46 @@ export function applyEvent(state: SessionState, envelope: EventEnvelope): void {
     case 'subagent.started':
     case 'subagent.progress':
     case 'subagent.finished': {
-      const { data } = envelope as unknown as Ev<'subagent.started'>
+      const { data } = envelope
       // Only `started` names the task: a later beat must not blank it.
-      state.subagents[data.id] = keepStarted(state.subagents[data.id], data as SubAgent)
+      state.subagents[data.id] = keepStarted(state.subagents[data.id], data)
       break
     }
 
     case 'session.updated': {
-      const { data } = envelope as unknown as Ev<'session.updated'>
+      const { data } = envelope
       if (data.permissionMode !== undefined) state.permissionMode = data.permissionMode ?? null
       break
+    }
+
+    // Roster events the SESSION reducer deliberately folds nothing for — each
+    // is owned by another store (approvals/contextSources for the ask and
+    // context lanes, the agents stores for bg.*/todo.updated, the sessions
+    // store for session.created/deleted, connection for server.*, clientTools
+    // for tool.client.call). Listed explicitly so the default arm can witness
+    // exhaustiveness instead of swallowing a new name silently.
+    case 'bg.completed':
+    case 'bg.started':
+    case 'bg.status':
+    case 'context.changed':
+    case 'permission.asked':
+    case 'permission.settled':
+    case 'server.overflow':
+    case 'server.shutdown':
+    case 'server.tick':
+    case 'session.created':
+    case 'session.deleted':
+    case 'todo.updated':
+    case 'tool.client.call':
+      break
+
+    default: {
+      // Every EventName has an arm above, so `envelope` narrows to `never`
+      // here: adding a protocol event breaks this line until the new name is
+      // triaged (candy-code-web-STEP-05). At runtime an unknown name — a
+      // future server within the major — still just falls through untouched.
+      const _exhaustive: never = envelope
+      void _exhaustive
     }
   }
 }

@@ -138,7 +138,14 @@ export function generate(schema, schemaLabel) {
     push(doc(node.description, '').trimEnd() || undefined)
     const type = toType(node, '')
     // An interface only for a plain object; a union of objects is an alias.
-    if (node.type === 'object' && !node.oneOf && !node.anyOf && type.startsWith('{')) {
+    // The schema's EventEnvelope is the untyped frame: it lands as
+    // EventEnvelopeFrame, and the EventEnvelope name itself is claimed by the
+    // discriminated union emitted with Events below (candy-code-web-STEP-05) —
+    // the spine consumers switch on, so no arm needs to cast `data`.
+    if (name === 'EventEnvelope') {
+      push('/** The untyped wire frame the server sends; the typed spine is `EventEnvelope` below. */')
+      push(`export interface EventEnvelopeFrame ${type}`)
+    } else if (node.type === 'object' && !node.oneOf && !node.anyOf && type.startsWith('{')) {
       push(`export interface ${name} ${type}`)
     } else {
       push(`export type ${name} = ${type}`)
@@ -185,6 +192,31 @@ export function generate(schema, schemaLabel) {
   push('}')
   push('')
   push('export type EventName = keyof Events')
+  push('')
+  // The discriminated spine: one envelope per event name, `type` carrying the
+  // discriminant and `data` that name's shape. The session reducer switches on
+  // this instead of casting per arm (candy-code-web-STEP-05). `EventEnvelope`
+  // — the name every consumer already speaks — is this union; the schema's
+  // untyped frame survives as `EventEnvelopeFrame` for the wire-boundary
+  // guards that assert it.
+  // Omit (not an intersection override) is load-bearing: a discriminant must
+  // be a literal type, and `string & K` in an intersection is not narrowed to
+  // K by the compiler — only a replaced property makes `switch (type)` split
+  // the union. The per-field docs stay on EventEnvelopeFrame itself.
+  // A mapped type needs `type =` (an interface cannot carry a mapped-type
+  // member), and the per-name shape is factored out as ProtocolEventOf so a
+  // generic builder can return `ProtocolEventOf<E>` — the concrete arm —
+  // where the deferred union cannot be assigned from a generic literal.
+  push('/** The typed envelope for one event name `E`: the concrete arm spec builders return. */')
+  push('export type ProtocolEventOf<E extends EventName> = Omit<EventEnvelopeFrame, \'type\' | \'data\'> & { type: E; data: Events[E] }')
+  push('')
+  push('/** The typed envelope per event name; indexing it by `EventName` yields the union. */')
+  push('export type ProtocolEventMap = { [K in EventName]: ProtocolEventOf<K> }')
+  push('')
+  push('export type ProtocolEvent = ProtocolEventMap[EventName]')
+  push('')
+  push('/** A server event, typed by its `type`: the discriminated union over `ProtocolEventMap`. */')
+  push('export type EventEnvelope = ProtocolEvent')
   push('')
   push('/** Whether each event type is durable (logged, carries a `seq`) and its scope. */')
   push('export const EVENT_KINDS: { readonly [E in EventName]: { readonly durable: boolean; readonly scope: \'session\' | \'server\' } } = {')

@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import type { EventEnvelope, SessionSnapshot } from '../../protocol/generated'
+import type { Events, PendingAsk, ProtocolEvent, ProtocolEventOf, SessionSnapshot } from '../../protocol/generated'
 import { applyEvent, applyOlderPage, applyPendingAsks, applySnapshot, createState, itemsFromRow, stopText, type SessionState, type ToolItem } from '../reducer'
 
 let seq = 0
-function ev(type: string, data: Record<string, unknown>, extra: Partial<EventEnvelope> = {}): EventEnvelope {
+/** Build one envelope whose `data` is checked against the event's schema (candy-code-web-STEP-05). */
+function ev<E extends keyof Events>(type: E, data: Events[E], extra: Partial<ProtocolEventOf<E>> = {}): ProtocolEventOf<E> {
   return { sessionId: 's1', seq: ++seq, type, ts: 1, durable: true, turnId: 't1', data, ...extra }
 }
-function delta(text: string, offset: number, partId = 't1:text'): EventEnvelope {
+/**
+ * STEP-05 adjudicated residue: the only cast left in this fixture family, and
+ * the only way a spec can build an envelope the typed union CANNOT express —
+ * a forged event name or a malformed payload field. Both pins below hold
+ * RUNTIME contracts (the reducer's fall-through, its deref guards) that exist
+ * precisely because the wire is JSON a future server can widen; the union
+ * types the honest spine, this builder is the dishonest edge.
+ */
+function poisonEnvelope(raw: Record<string, unknown>): ProtocolEvent {
+  return raw as unknown as ProtocolEvent
+}
+function delta(text: string, offset: number, partId = 't1:text'): ProtocolEventOf<'assistant.delta'> {
   return { sessionId: 's1', type: 'assistant.delta', ts: 1, durable: false, turnId: 't1', data: { text, offset, partId } }
 }
-function run(state: SessionState, events: EventEnvelope[]): SessionState {
+function run(state: SessionState, events: ProtocolEvent[]): SessionState {
   for (const event of events) applyEvent(state, event)
   return state
 }
@@ -125,7 +137,7 @@ describe('reducer: media refs (W6.3)', () => {
 })
 
 describe('reducer: live tool tail (WEB-4)', () => {
-  const frame = (seq: number, tail: string, truncated = false): EventEnvelope =>
+  const frame = (seq: number, tail: string, truncated = false): ProtocolEventOf<'tool.progress'> =>
     ev('tool.progress', { toolCallId: 'c1', name: 'Bash', seq, tail, truncated, tailBudget: 4096 }, { durable: false })
 
   it('replaces the tail wholesale and ignores a stale or out-of-order frame', () => {
@@ -223,7 +235,7 @@ describe('reducer: turn, status, questions, queue', () => {
   })
 
   it('adds and removes questions by askId', () => {
-    const ask = { askId: 'a1', toolCallId: 'c1', tool: 'Bash', arguments: {}, options: ['once', 'always', 'reject'] }
+    const ask: PendingAsk = { askId: 'a1', toolCallId: 'c1', tool: 'Bash', arguments: {}, options: ['once', 'always', 'reject'] }
     const state = run(createState('s1'), [ev('permission.requested', ask), ev('permission.requested', ask)])
     expect(state.asks).toHaveLength(1)
     run(state, [ev('permission.resolved', { askId: 'a1', reply: 'once' })])
@@ -241,7 +253,7 @@ describe('reducer: turn, status, questions, queue', () => {
   })
 
   it('ignores event types it does not know (additive protocol)', () => {
-    const state = run(createState('s1'), [ev('something.new', { x: 1 })])
+    const state = run(createState('s1'), [poisonEnvelope({ sessionId: 's1', seq: ++seq, type: 'something.new', ts: 1, durable: true, turnId: 't1', data: { x: 1 } })])
     expect(state).toEqual(createState('s1'))
   })
 })
@@ -301,22 +313,22 @@ describe('reducer: snapshot', () => {
   // per-call usage frame names its unpriced model, and the reducer reads it.
   it('latches the unpriced badge from a mid-turn usage frame', () => {
     const priced = run(createState('s1'), [
-      ev('usage.updated', { turnUsage: { totalTokens: 10, costUsd: 0.25, unpricedModel: null } }),
+      ev('usage.updated', { step: 1, turnUsage: { totalTokens: 10, costUsd: 0.25, unpricedModel: null } }),
     ])
     expect(priced.turnUsage).toMatchObject({ costUsd: 0.25 })
     expect(priced.unpriced, 'a priced frame is not the lower bound').toBe(false)
 
     const unpriced = run(createState('s1'), [
-      ev('usage.updated', { turnUsage: { totalTokens: 10, costUsd: 0, unpricedModel: 'mystery-9' } }),
+      ev('usage.updated', { step: 1, turnUsage: { totalTokens: 10, costUsd: 0, unpricedModel: 'mystery-9' } }),
     ])
     expect(unpriced.unpriced, 'an unpriced frame lights the badge mid-turn').toBe(true)
 
     const latched = run(unpriced, [
-      ev('usage.updated', { turnUsage: { totalTokens: 12, costUsd: 0.1, unpricedModel: null } }),
+      ev('usage.updated', { step: 2, turnUsage: { totalTokens: 12, costUsd: 0.1, unpricedModel: null } }),
     ])
     expect(latched.unpriced, 'a later priced frame never un-says the blindness already billed').toBe(true)
 
-    const keyless = run(createState('s1'), [ev('usage.updated', { turnUsage: { totalTokens: 5, costUsd: 0.2 } })])
+    const keyless = run(createState('s1'), [ev('usage.updated', { step: 1, turnUsage: { totalTokens: 5, costUsd: 0.2 } })])
     expect(keyless.unpriced, 'a frame that names no model is priced, absent stays absent').toBe(false)
   })
 
@@ -354,7 +366,7 @@ describe('reducer: stopText', () => {
  */
 describe('older-page dedupe compares full item keys (CW-DBA-17)', () => {
   const page = (rows: Record<string, unknown>[]): SessionSnapshot =>
-    ({ sessionId: 's1', status: 'idle', lastSeq: 9, pendingAsks: [], queue: [], messages: rows } as unknown as SessionSnapshot)
+    ({ sessionId: 's1', status: 'idle', lastSeq: 9, pendingAsks: [], queue: [], messages: rows })
 
   it('a row whose id collides with a tool-card first segment still pages in', () => {
     const state = run(createState('s1'), [ev('tool.started', { toolCallId: 'c1', name: 'Bash', arguments: {} })])
@@ -390,7 +402,7 @@ describe('older-page dedupe compares full item keys (CW-DBA-17)', () => {
  */
 describe('assistant.completed content deref is guarded (CW-1)', () => {
   it('a non-string content neither crashes the fold nor skips the upsert', () => {
-    const state = run(createState('s1'), [ev('assistant.completed', { messageId: 'm9', content: 123 })])
+    const state = run(createState('s1'), [poisonEnvelope({ sessionId: 's1', seq: ++seq, type: 'assistant.completed', ts: 1, durable: true, turnId: 't1', data: { messageId: 'm9', content: 123 } })])
     expect(state.items.map((item) => item.key)).toContain('m9')
   })
 })

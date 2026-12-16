@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 import { beforeEach, describe, expect, it } from 'vitest'
 import StatusBar from '../StatusBar.vue'
 import { summary as sessionSummary, Wire } from '../grid/__tests__/harness'
-import type { EventEnvelope, SessionSummary } from '../../protocol/generated'
+import type { SessionSummary } from '../../protocol/generated'
 import { applyEvent, createState } from '../../stores/reducer'
 import { usePanelsStore } from '../../stores/agents/panels'
 
@@ -280,8 +280,8 @@ describe('StatusBar spend bound (WEB-5 parity)', () => {
 
     applyEvent(state, {
       sessionId: 's1', seq: 1, type: 'usage.updated', ts: 1, durable: true, turnId: 't1',
-      data: { turnUsage: { totalTokens: 10, costUsd: 0, unpricedModel: 'mystery-9' } },
-    } as EventEnvelope)
+      data: { step: 1, turnUsage: { totalTokens: 10, costUsd: 0, unpricedModel: 'mystery-9' } },
+    })
     await wrapper.vm.$nextTick()
 
     const spend = wrapper.find('[data-testid="spend"]')
@@ -290,8 +290,8 @@ describe('StatusBar spend bound (WEB-5 parity)', () => {
 
     applyEvent(state, {
       sessionId: 's1', seq: 2, type: 'usage.updated', ts: 2, durable: true, turnId: 't1',
-      data: { turnUsage: { totalTokens: 20, costUsd: 0.25, unpricedModel: null } },
-    } as EventEnvelope)
+      data: { step: 2, turnUsage: { totalTokens: 20, costUsd: 0.25, unpricedModel: null } },
+    })
     await wrapper.vm.$nextTick()
 
     expect(wrapper.find('[data-testid="spend"]').text(), 'the bound grows, the badge stays').toBe('≥$0.25')
@@ -461,8 +461,8 @@ describe('StatusBar context meter and cache (P-CTX.g)', () => {
 
       applyEvent(state, {
         sessionId: 's1', seq: 1, type: 'usage.updated', ts: 1, durable: true, turnId: 't1',
-        data: { turnUsage: { totalTokens: 2700, outputTokens: 700, inputTokens: 200, cacheReadTokens: 1800, cacheCreationTokens: null, costUsd: 0.1, unpricedModel: null } },
-      } as EventEnvelope)
+        data: { step: 1, turnUsage: { totalTokens: 2700, outputTokens: 700, inputTokens: 200, cacheReadTokens: 1800, cacheCreationTokens: null, costUsd: 0.1, unpricedModel: null } },
+      })
       await wrapper.vm.$nextTick()
       expect(wrapper.find('[data-testid="status-cache"]').text()).toBe('cache 90%')
     })

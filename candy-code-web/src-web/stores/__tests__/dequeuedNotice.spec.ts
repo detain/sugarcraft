@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 
-import type { EventEnvelope } from '../../protocol/generated'
+import type { Events, ProtocolEvent, ProtocolEventOf } from '../../protocol/generated'
 import TranscriptItem from '../../components/TranscriptItem.vue'
 import { applyEvent, createState, type NoticeItem, type SessionState } from '../reducer'
 import type { TranscriptItem as TranscriptItemModel } from '../reducer'
@@ -19,11 +19,22 @@ import type { TranscriptItem as TranscriptItemModel } from '../reducer'
 
 let seq = 0
 
-function ev(type: string, data: Record<string, unknown>, extra: Partial<EventEnvelope> = {}): EventEnvelope {
+function ev<E extends keyof Events>(type: E, data: Events[E], extra: Partial<ProtocolEventOf<E>> = {}): ProtocolEventOf<E> {
   return { sessionId: 's1', seq: ++seq, type, ts: 1, durable: true, turnId: 't1', data, ...extra }
 }
 
-function run(state: SessionState, events: EventEnvelope[]): SessionState {
+/**
+ * STEP-05 adjudicated residue: the legacy de-queue shape carries no `reason`,
+ * which the typed union will not express — the schema requires it. The pin
+ * below holds a RUNTIME contract (an old server's reason-less frame stays
+ * silent) that exists precisely because the wire is JSON from any server
+ * version; this builder is the dishonest edge, as in reducer.spec.
+ */
+function poisonEnvelope(raw: Record<string, unknown>): ProtocolEvent {
+  return raw as unknown as ProtocolEvent
+}
+
+function run(state: SessionState, events: ProtocolEvent[]): SessionState {
   for (const event of events) applyEvent(state, event)
   return state
 }
@@ -32,7 +43,7 @@ function noticeRows(state: SessionState): NoticeItem[] {
   return state.items.filter((item): item is NoticeItem => item.kind === 'notice')
 }
 
-function queued(): EventEnvelope {
+function queued(): ProtocolEventOf<'turn.queued'> {
   return ev('turn.queued', { queueId: 'q1', text: 'next', position: 1 })
 }
 
@@ -76,7 +87,7 @@ describe('turn.dequeued notice surface (m25)', () => {
   it('keeps the legacy reason-less shape silent (defensive byte-compat pin)', () => {
     const state = run(createState('s1'), [
       queued(),
-      ev('turn.dequeued', { queueId: 'q1' }),
+      poisonEnvelope({ sessionId: 's1', seq: ++seq, type: 'turn.dequeued', ts: 1, durable: true, turnId: 't1', data: { queueId: 'q1' } }),
     ])
 
     expect(state.queue).toHaveLength(0)
