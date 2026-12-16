@@ -30,6 +30,13 @@ final class SmithWatermanMatcherTest extends TestCase
         $result = $this->matcher->match('hello', 'hello');
 
         $this->assertInstanceOf(MatchResult::class, $result);
+        // Finding sugar-fuzzy-029: the instanceof-only arm gains behavioral
+        // legs — probe-derived exact values, so the result must be the right
+        // one, not merely one.
+        $this->assertSame(35, $result->score);
+        $this->assertSame('hello', $result->needle);
+        $this->assertSame('hello', $result->haystack);
+        $this->assertSame([0, 1, 2, 3, 4], $result->matchedIndices);
     }
 
     #[Test]
@@ -38,7 +45,11 @@ final class SmithWatermanMatcherTest extends TestCase
         $result = $this->matcher->match('hello', 'hello');
 
         $this->assertNotNull($result);
-        $this->assertGreaterThan(0, $result->score);
+        // Finding sugar-fuzzy-029: a non-null match is positive-scored by
+        // contract, so assertGreaterThan(0, ...) is tautological — pin the
+        // probe-derived exact score instead.
+        $this->assertSame(35, $result->score);
+        $this->assertSame([0, 1, 2, 3, 4], $result->matchedIndices);
         $this->assertSame('hello', $result->needle);
         $this->assertSame('hello', $result->haystack);
     }
@@ -49,7 +60,9 @@ final class SmithWatermanMatcherTest extends TestCase
         $result = $this->matcher->match('ell', 'hello');
 
         $this->assertNotNull($result);
-        $this->assertGreaterThan(0, $result->score);
+        // Finding sugar-fuzzy-029: exact probe-derived score + index list.
+        $this->assertSame(19, $result->score);
+        $this->assertSame([1, 2, 3], $result->matchedIndices);
         $this->assertSame('ell', $result->needle);
         $this->assertSame('hello', $result->haystack);
     }
@@ -260,9 +273,19 @@ final class SmithWatermanMatcherTest extends TestCase
 
         $this->assertCount(3, $results);
 
+        // Finding sugar-fuzzy-029: pin each row to its probe-derived score and
+        // index list instead of a `score > 0` leg that the minScore prefilter
+        // already guarantees.
+        $expected = [
+            'ablation' => [11, [0, 1]],
+            'label' => [11, [1, 2]],
+            'alpha' => [3, [0]],
+        ];
         foreach ($results as $result) {
-            $this->assertNotEmpty($result->indices(), "Matched candidate '{$result->haystack}' must have non-empty indices");
-            $this->assertTrue($result->score > 0, "Score must be positive for matched candidate '{$result->haystack}'");
+            $this->assertArrayHasKey($result->haystack, $expected, "Unexpected candidate '{$result->haystack}' in ab-batch");
+            [$expectedScore, $expectedIndices] = $expected[$result->haystack];
+            $this->assertSame($expectedScore, $result->score, "Row '{$result->haystack}' must carry its probed score");
+            $this->assertSame($expectedIndices, $result->indices(), "Row '{$result->haystack}' must carry its probed index list");
         }
 
         $scores = array_map(static fn(MatchResult $r) => $r->score, $results);
@@ -273,7 +296,7 @@ final class SmithWatermanMatcherTest extends TestCase
     }
 
     #[Test]
-    public function testAmbiguousQueryAbIndicesAreByteOffsets(): void
+    public function testAmbiguousQueryAbIndicesAreCodePointOffsets(): void
     {
         $candidates = ['alpha', 'ablation', 'label'];
         $results = $this->matcher->matchAll('ab', $candidates);
@@ -283,11 +306,34 @@ final class SmithWatermanMatcherTest extends TestCase
             $resultMap[$result->haystack] = $result;
         }
 
-        $this->assertContains(0, $resultMap['ablation']->indices());
-        $this->assertContains(1, $resultMap['ablation']->indices());
+        // Finding sugar-fuzzy-032: MatchResult::$matchedIndices is a 0-based
+        // CODE-POINT contract, and ASCII-only fixtures make byte == code point,
+        // so the old "ByteOffsets" name taught the wrong invariant. Pin the
+        // exact probe-derived lists; the multi-byte arm below makes the two
+        // spaces observably different.
+        $this->assertSame([0, 1], $resultMap['ablation']->indices());
+        $this->assertSame([1, 2], $resultMap['label']->indices());
+        $this->assertSame([0], $resultMap['alpha']->indices());
+    }
 
-        $this->assertNotEmpty($resultMap['alpha']->indices());
-        $this->assertNotEmpty($resultMap['label']->indices());
+    #[Test]
+    public function testAmbiguousQueryAbIndicesAreCodePointOffsetsForMultibyteHaystack(): void
+    {
+        // Finding sugar-fuzzy-032 non-ASCII arm: '日本ab語' places 'a' at code
+        // point 2 but byte offset 6 — a byte-offset implementation would return
+        // [6, 7] here and cannot pass. Oracle style mirrors
+        // CodePointExpansionTest: exact index list + mb_str_split char check.
+        $haystack = '日本ab語';
+        $result = $this->matcher->match('ab', $haystack);
+
+        $this->assertNotNull($result);
+        $this->assertSame(11, $result->score);
+        $this->assertSame([2, 3], $result->indices());
+        $chars = mb_str_split($haystack);
+        $this->assertSame(
+            ['a', 'b'],
+            array_map(static fn (int $i): string => $chars[$i], $result->indices()),
+        );
     }
 
     #[Test]
@@ -333,7 +379,8 @@ final class SmithWatermanMatcherTest extends TestCase
         $score = $this->matcher->score('hello', 'hello');
 
         $this->assertIsInt($score);
-        $this->assertGreaterThan(0, $score);
+        // Finding sugar-fuzzy-029: exact probe-derived score, not a > 0 leg.
+        $this->assertSame(35, $score);
     }
 
     #[Test]
