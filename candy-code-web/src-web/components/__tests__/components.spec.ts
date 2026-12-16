@@ -276,6 +276,18 @@ describe('Composer', () => {
     await wrapper.find('textarea').trigger('keydown', { key: 'Tab' })
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['/clear '])
   })
+
+  it('offers every command a prefix matches, not just the first eight', async () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      name: `build${String(i + 1).padStart(2, '0')}`,
+      source: 'builtin' as const,
+      runsIn: 'server' as const,
+    }))
+    const wrapper = mount(Composer, { props: { modelValue: '/b', busy: false, commands: many } })
+    const names = wrapper.findAll('[data-testid="command-suggestions"] .cmd').map((n) => n.text())
+    expect(names).toHaveLength(12)
+    expect(names[11]).toBe('/build12')
+  })
 })
 
 describe('StatusBar', () => {

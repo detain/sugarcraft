@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, toRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import HistorySearch from "./HistorySearch.vue";
 import { t } from "../lib/i18n";
@@ -119,12 +119,20 @@ const suggestions = computed(() => {
         .filter((c) => c.runsIn === "server" || c.source === "file")
         .filter((c) =>
             c.name.replace(/^\//, "").toLowerCase().startsWith(prefix),
-        )
-        .slice(0, 8);
+        );
 });
+
+// Every match is offered, not the first few: the list scrolls (see .suggest),
+// and the highlighted row is kept in view as the arrow keys move through it.
+const suggestList = ref<HTMLElement | null>(null);
 
 watch(suggestions, () => {
     selected.value = 0;
+});
+
+watch(selected, async () => {
+    await nextTick();
+    suggestList.value?.querySelector<HTMLElement>("li.on")?.scrollIntoView?.({ block: "nearest" });
 });
 
 function complete(command: CommandInfo): void {
@@ -902,6 +910,7 @@ defineExpose({ focus: () => input.value?.focus() });
     >
         <ul
             v-if="suggestions.length > 0"
+            ref="suggestList"
             class="suggest"
             role="listbox"
             data-testid="command-suggestions"
@@ -1323,6 +1332,8 @@ textarea:focus {
     border: 1px solid var(--line);
     border-radius: 6px;
     max-width: 100%;
+    max-height: 16rem;
+    overflow-y: auto;
     z-index: 5;
 }
 .suggest li {
