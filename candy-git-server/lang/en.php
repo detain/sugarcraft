@@ -10,7 +10,7 @@ declare(strict_types=1);
 
 return [
     'user.invalid_ssh_key'     => 'Invalid SSH public key format',
-    'user.ssh_key_too_short'   => 'SSH public key blob too short for {type}: {len} < {min} base64 chars',
+    'user.ssh_key_too_short'   => 'SSH public key blob too short for {type}: minimum {min} base64 chars',
     'repo.create_dir_failed'   => 'Failed to create repo directory: {path}',
     'repo.git_init_failed'     => 'git init failed: {output}',
     'repo.visibility_marker_unwritable' => 'Failed to write visibility marker: {file}',

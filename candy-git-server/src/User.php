@@ -226,9 +226,13 @@ final class User
             default                          => 64,
         };
         if (\strlen($blob) < $minBlobLen) {
+            // GS-017: the deny is content-free about the rejected secret.
+            // The blob's own length is identifying material (it narrows a
+            // candidate key to a fingerprint-adjacent shape), so it never
+            // reaches the client-visible message — only the public key type
+            // and the constant per-type minimum are named.
             throw new \InvalidArgumentException(Lang::t('user.ssh_key_too_short', [
                 'type' => $type,
-                'len'  => (string) \strlen($blob),
                 'min'  => (string) $minBlobLen,
             ]));
         }

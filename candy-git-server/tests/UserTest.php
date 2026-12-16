@@ -65,6 +65,32 @@ final class UserTest extends TestCase
         }
     }
 
+    /**
+     * GS-017 (review finding 017, 2026-12-16): the truncated-blob refusal
+     * used to interpolate the blob's own length into the client-visible
+     * message — identifying material about the rejected secret. House law
+     * is a content-free deny: name the problem class and the constant
+     * per-type minimum, never anything that narrows the candidate key.
+     * This pin asserts ABSENCE: no blob substring and no echo of the
+     * submitted length survive in the message.
+     */
+    public function testTruncatedBlobRefusalEchoesNoKeyMaterial(): void
+    {
+        $blob = \str_repeat('A', 40) . 'bQcD' . \str_repeat('Z', 23); // 67 chars, ed25519 min is 68
+        $this->assertSame(67, \strlen($blob), 'the fixture must sit one char under the ed25519 minimum');
+
+        try {
+            User::new('alice')->addAuthorizedKey('ssh-ed25519 ' . $blob . ' alice@host');
+            $this->fail('a 67-char ed25519 blob must refuse');
+        } catch (\InvalidArgumentException $e) {
+            $msg = $e->getMessage();
+            $this->assertStringContainsStringIgnoringCase('too short', $msg, 'the refusal still names the problem class');
+            $this->assertStringNotContainsString($blob, $msg, 'the refusal must not echo the blob');
+            $this->assertStringNotContainsString('67', $msg, 'the refusal must not echo the submitted length');
+            $this->assertStringNotContainsString('alice@host', $msg, 'the refusal must not echo the comment');
+        }
+    }
+
     public function testAddAuthorizedKeyValidatesCrlfPastesAndAppendsEveryGoodLine(): void
     {
         $k1 = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL6m3B1t3xK7qVQ5JxF9kE3xM8qFV2hG4pR9e2mY3xLk alice@host';
