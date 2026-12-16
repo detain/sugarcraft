@@ -157,10 +157,14 @@ final class SpringCollection
 
     /**
      * Advance every UNSETTLED spring by one step; settled members keep their
-     * floats untouched (finding 006 — cost follows motion, not collection
-     * size). Returns a NEW SpringCollection when anything advanced, leaving
-     * the original instance unchanged; a fully-settled collection returns
-     * `$this` identity.
+     * floats untouched. The SOLVER cost follows motion, not collection size
+     * (finding 006) — but the settled-membership scan is O(collection) on
+     * every frame (finding 056): each member's settled() predicate runs
+     * before the skip is decided, so a large idle collection still pays a
+     * per-frame scan (measured ~0.22 ms/frame for 500 settled springs) even
+     * though no positions are touched. Returns a NEW SpringCollection when
+     * anything advanced, leaving the original instance unchanged; a
+     * fully-settled collection returns `$this` identity.
      *
      * The rebuild bypasses the validating constructor via {@see fromParsed()}
      * (finding 004): this hot path only ever sees (a) plane values that
