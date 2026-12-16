@@ -6,12 +6,13 @@ declare(strict_types=1);
  * CandyMail CC/BCC, HTML body, and inline (CID) image example.
  *
  * Run: php examples/html-email.php
- * Prints an offline MIME preview unless RESEND_API_KEY is set.
+ * Prints an offline MIME preview unless MAILGUN_API_KEY and MAILGUN_DOMAIN
+ * are set (this example's live leg rides Mailgun, not Resend - see below).
  */
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use SugarCraft\Mail\{Email, Mailer, ResendTransport, SmtpTransport};
+use SugarCraft\Mail\{Email, Mailer, MailgunTransport, SmtpTransport};
 use SugarCraft\Core\Util\Sanitize;
 
 /** Read an env var, treating unset and empty alike. */
@@ -44,7 +45,9 @@ HTML,
 // withInlineAttachment() takes a path; the bytes come from a temp file so the
 // example stays self-contained. CID embedding rides the SMTP transport's MIME
 // builder or the Mailgun multipart POST - Resend refuses it before any HTTP
-// call (README: use SMTP or Mailgun for CID).
+// call (README: use SMTP or Mailgun for CID). That refusal is why the live leg
+// below arms on Mailgun credentials: an inline (cid:) part can never travel
+// over ResendTransport, so pairing this message with it would always fail.
 $logoPath = \sys_get_temp_dir() . '/candy-mail-example-logo.png';
 \file_put_contents($logoPath, \base64_decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -56,14 +59,17 @@ register_shutdown_function(static function () use ($logoPath): void {
 });
 $email = $email->withInlineAttachment($logoPath, 'company-logo', 'logo.png');
 
-$apiKey = envNonEmpty('RESEND_API_KEY');
-if ($apiKey === null) {
+$mailgunKey    = envNonEmpty('MAILGUN_API_KEY');
+$mailgunDomain = envNonEmpty('MAILGUN_DOMAIN');
+if ($mailgunKey === null || $mailgunDomain === null) {
     echo (new SmtpTransport('localhost'))->buildMimeMessage($email);
-    echo "\n[offline preview] set RESEND_API_KEY to send this via the Resend API.\n";
+    echo "\n[offline preview] set MAILGUN_API_KEY and MAILGUN_DOMAIN to send this via Mailgun.\n";
     exit(0);
 }
 
-$mailer = new Mailer(new ResendTransport($apiKey));
+// MailgunTransport carries cid: parts as multipart inlines, so the inline
+// image above survives the send - the combination this example teaches.
+$mailer = new Mailer(new MailgunTransport($mailgunKey, $mailgunDomain));
 
 // The state glyphs in the echoes below are decorative: the words carry the
 // outcome, so success/failure reads correctly even where a screen reader,
