@@ -1147,6 +1147,37 @@ final class DatePickerTest extends TestCase
         $this->assertStringContainsString("\x1b[0;38;2;0;205;0;1m15\x1b[0m", $repinned->view());
     }
 
+    public function testTodayAccessorResolvesTheAnchorPerPrecedence(): void
+    {
+        // sugar-datepicker-035: today() is the public mirror of the internal
+        // pin > hide > clock precedence, so a host labelling its own
+        // "Jump to today (…)" button no longer has to re-derive the truth.
+        $may = new \DateTimeImmutable('2026-05-15');
+        $dp = DatePicker::new(new \DateTimeImmutable('2026-05-01'));
+        $clock = (new \DateTimeImmutable())->format('Y-m-d');
+
+        // Sequence 1 — withToday pins: the resolved anchor is the pin itself.
+        $pinned = $dp->withToday($may);
+        $this->assertSame($may, $pinned->today(), 'a pinned today resolves to the pin');
+
+        // Sequence 2 — pin then hide: the pin is gone, so the anchor resolves
+        // to the wall clock; only todayHidden() carries the marker state.
+        $hidden = $pinned->withoutToday();
+        $this->assertSame($clock, $hidden->today()->format('Y-m-d'),
+            'while hidden the resolved anchor falls back to the wall clock');
+        $this->assertTrue($hidden->todayHidden(), 'the hide stays readable via todayHidden()');
+
+        // Sequence 3 — hide then clock: wall-clock anchor, marker back on.
+        $following = $hidden->withClockToday();
+        $this->assertSame($clock, $following->today()->format('Y-m-d'),
+            'a clock-following picker resolves today() to the wall clock');
+        $this->assertFalse($following->todayHidden(), 'withClockToday un-hides the marker');
+
+        // Control — a fresh picker never touched by any setter also follows.
+        $this->assertSame($clock, $dp->today()->format('Y-m-d'),
+            'the default anchor is the real now');
+    }
+
     public function testSelectedDateStaysReadableWhileTodayHidden(): void
     {
         // dp-33: withoutToday only removes the TODAY cue; a selection on the

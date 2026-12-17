@@ -192,7 +192,16 @@ existing one — setting `minDate` after `maxDate` (or `maxDate` before
 $picker = $picker->withToday(new \DateTimeImmutable('2026-05-15')); // pin "today"
 $picker = $picker->withoutToday();     // hide the marker (no today cell renders)
 $picker = $picker->withClockToday();   // follow the wall clock again
+$picker->today();                      // the RESOLVED anchor (pin or wall clock)
 ```
+
+`today()` is the read side of that trio: it returns the resolved anchor the
+picker itself uses — the `withToday()` pin when one is set, the wall clock
+otherwise — honoring the same last-call-wins precedence across the three
+setters, so a host labelling its own "Jump to today" button never re-derives
+the state. While `withoutToday()` hides the marker, `today()` still resolves
+an anchor (the date exists; only the highlight is off) and `todayHidden()`
+reports the marker state.
 
 `withoutToday()` is a true hide (dp-33): until `withClockToday()` or a fresh
 `withToday()` restores an anchor, no cell wears the today/selected-today style
@@ -529,6 +538,7 @@ Beyond `DatePicker` itself, the shipped public classes are:
   wins per call (a null argument falls back to state either way).
 - **`DatePicker` accessors** — `minDate()`, `maxDate()`, `isRangeMode()`,
   `cursorIndex()`, `viewMonth()`, `viewYear()`, `dateAtCursor()`,
+  `today()` (the resolved today anchor; see Today anchor),
   `todayHidden()`, `hitTest()` (see Mouse seam), and
   `moveToDate()` (aim the cursor at an existing value — it never navigates: a
   date outside the viewed month re-aims the cursor at that month's first

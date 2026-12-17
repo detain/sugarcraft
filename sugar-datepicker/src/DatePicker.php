@@ -493,9 +493,10 @@ final class DatePicker
     /**
      * Hide the today marker entirely (dp-33 honest semantics): no cell renders
      * with the today/selected-today style until `withClockToday()` restores
-     * the wall-clock anchor or `withToday()` pins a new one. Navigation by
-     * `goToToday()` still works while hidden — the date exists, only the
-     * marker is off.
+     * the wall-clock anchor or `withToday()` pins a new one — the resolved
+     * anchor itself stays readable through `today()`, the marker state
+     * through `todayHidden()`. Navigation by `goToToday()` still works while
+     * hidden — the date exists, only the marker is off.
      */
     public function withoutToday(): self
     {
@@ -527,8 +528,18 @@ final class DatePicker
         return $this->todayHidden;
     }
 
-    /** Resolve the "today" reference: injected value or real now. */
-    private function today(): \DateTimeImmutable
+    /**
+     * The RESOLVED "today" anchor: the `withToday()` pin when one is set,
+     * the real wall-clock now otherwise (dp-33, sugar-datepicker-035). This
+     * is the public mirror of the internal precedence, which is last-call
+     * wins across the three setters — `withToday()` pins, `withoutToday()`
+     * drops the pin and hides the marker, `withClockToday()` drops the pin
+     * and follows the clock again. A hidden picker still resolves an anchor
+     * here (the date exists; only the marker is off) — the marker state
+     * lives in `todayHidden()`, so a host labelling its own "Jump to today"
+     * button never has to re-derive the pin/hide/clock truth itself.
+     */
+    public function today(): \DateTimeImmutable
     {
         return $this->today ?? new \DateTimeImmutable();
     }
