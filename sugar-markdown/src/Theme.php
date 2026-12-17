@@ -470,6 +470,15 @@ final class Theme
     private static ?array $catalog = null;
 
     /**
+     * Names already announced by {@see fromEnvironment()} as unknown —
+     * one stderr line per name per process, so a long-lived caller that
+     * re-resolves every render is not drowned in the same typo.
+     *
+     * @var array<string, true>
+     */
+    private static array $announcedUnknown = [];
+
+    /**
      * Every named theme this package ships, keyed by slug: the stock roster
      * ({@see names()}) followed by the bundled glamour-style files
      * (`solarized`, `monokai`, `github`). Each entry is loaded once and the
@@ -516,11 +525,60 @@ final class Theme
     }
 
     /**
+     * The single public name door, and the one name-resolution cascade
+     * every theme lookup shares: the stock {@see byName()} match first,
+     * then the {@see catalogByName()} loose lookup, so a bundled
+     * glamour-style slug (`solarized`, `monokai`, `github`) names a theme
+     * everywhere a stock preset does — not only where a caller thought to
+     * consult the catalog (sugar-markdown-005). Returns null for anything
+     * unknown so callers fall back to their own default rather than a
+     * surprising one; spelling is loose exactly as in
+     * {@see catalogByName()} (case, hyphens, underscores and spaces
+     * ignored). `auto` is deliberately outside this door, exactly as it is
+     * outside {@see byName()} — it is an environment channel, never a pure
+     * name lookup. {@see fromEnvironment()} resolves through this same
+     * door, so a name that works here works there.
+     * Mirrors charmbracelet/glamour's style-name resolution, which
+     * consults the embedded catalog after the stock presets.
+     */
+    public static function resolve(string $name): ?self
+    {
+        return self::byName($name) ?? self::catalogByName($name);
+    }
+
+    /**
+     * The canonical Style-slot roster: every constructor parameter whose
+     * declared type is a class (Style-typed slots), in constructor order.
+     * Derived from the same reflection walk {@see mapStyles()} and
+     * {@see with()} use, so the roster the error messages print is the
+     * roster the cascade actually re-applies — one source, no hand-list
+     * to drift (sugar-markdown-006).
+     *
+     * @return list<string>
+     */
+    public static function slotNames(): array
+    {
+        $slots = [];
+        foreach ((new \ReflectionMethod(self::class, '__construct'))->getParameters() as $parameter) {
+            $type = $parameter->getType();
+            if ($type instanceof \ReflectionNamedType && !$type->isBuiltin()) {
+                $slots[] = $parameter->getName();
+            }
+        }
+
+        return $slots;
+    }
+
+    /**
      * Glamour-compatible env-var auto-selection. `NO_COLOR`, when set to
      * any non-empty value, wins first (M16): the no-color.org convention
      * asks for plain output regardless of anything else configured, so
      * {@see plain()} is returned even against a `GLAMOUR_STYLE` preset.
-     * Otherwise `GLAMOUR_STYLE` names a preset, and the literal string
+     * Otherwise `GLAMOUR_STYLE` names a preset — resolved through
+     * {@see resolve()}, the stock roster ∪ the bundled {@see catalog()}
+     * (so `solarized`, `monokai` and `github` answer here, not only the
+     * {@see byName()} stock names), and an unknown name is announced once
+     * per process on stderr before degrading — and the literal string
      * `auto` (matching glamour's convention) returns {@see notty()} when
      * STDOUT is not a TTY and {@see dark()} otherwise. Falls back to
      * `$default` (default `ansi()`) when no variable applies or the name
@@ -533,8 +591,9 @@ final class Theme
      *
      * The full answer range, and the whole point of calling this door:
      * {@see plain()} (NO_COLOR), {@see dark()} or {@see notty()} (auto,
-     * by `stream_isatty(STDOUT)`), any {@see byName()} stock theme —
-     * `ascii` included, as a named preset — or `$default ?? ansi()`.
+     * by `stream_isatty(STDOUT)`), any {@see resolve()} theme — every
+     * stock name (`ascii` included) and every bundled catalog slug — or
+     * `$default ?? ansi()`.
      * `CLICOLOR`/`CLICOLOR_FORCE`/`FORCE_COLOR` are deliberately not
      * consulted. The variables are read at call time, per call, and
      * every answer is a memoised stock instance, so identity comparison
@@ -554,9 +613,22 @@ final class Theme
                 $isTty = @stream_isatty(STDOUT); // n7: stream_isatty is always present on PHP >= 8.1.
                 return $isTty ? self::dark() : self::notty();
             }
-            $named = self::byName($env);
+            $named = self::resolve($env);
             if ($named !== null) {
                 return $named;
+            }
+            // The name matched neither stock nor catalog. It still lands on
+            // $default, but no longer silently — a typo'd GLAMOUR_STYLE used
+            // to be indistinguishable from an unset one (sugar-markdown-005).
+            // The degrade is announced once per name per process, raw English
+            // on stderr: this is a configuration mistake the operator fixes
+            // in their shell, not user-facing copy, so it carries no Lang
+            // key by design.
+            if (!isset(self::$announcedUnknown[strtolower(trim($env))])) {
+                self::$announcedUnknown[strtolower(trim($env))] = true;
+                fwrite(STDERR, "sugar-markdown: GLAMOUR_STYLE=\"{$env}\" is not a known theme; falling back to "
+                    . ($default === null ? 'ansi' : 'the caller\'s default')
+                    . '. Valid names: ' . implode(', ', array_keys(self::catalog())) . "\n");
             }
         }
         return $default ?? self::ansi();
@@ -847,24 +919,21 @@ final class Theme
      * single Style slot swapped, leaving every other slot (styles and
      * scalars alike) untouched. This is the cheap path for "dark, but
      * gold code" — the constructor's 15 required styles never need
-     * re-listing. `$slot` must name a Style-typed constructor slot;
-     * anything else throws with the valid roster.
+     * re-listing. `$slot` must name a Style-typed constructor slot — the
+     * roster is {@see slotNames()}; anything else throws with it.
      *
      * @throws \InvalidArgumentException on an unknown or non-Style slot name
      */
     public function with(string $slot, Style $style): self
     {
         $args = [];
-        $styleSlots = [];
         $properties = self::propertiesByName();
         foreach ((new \ReflectionMethod(self::class, '__construct'))->getParameters() as $parameter) {
             $name = $parameter->getName();
-            $type = $parameter->getType();
-            if ($type instanceof \ReflectionNamedType && !$type->isBuiltin()) {
-                $styleSlots[] = $name;
-            }
             $args[$name] = $properties[$name]->getValue($this);
         }
+
+        $styleSlots = self::slotNames();
 
         if (!\in_array($slot, $styleSlots, true)) {
             throw new \InvalidArgumentException(Lang::t('theme.with_slot_not_style', [

@@ -82,4 +82,143 @@ final class ThemeCatalogTest extends TestCase
         $this->assertNull(Theme::catalogByName('no'));
         $this->assertNull(Theme::catalogByName('auto-no'));
     }
+
+    /**
+     * sugar-markdown-005 pin: the env door resolves through the catalog,
+     * so a bundled glamour-style slug selects the bundled theme instead of
+     * silently landing on ansi(). Identity, not equality: the catalog
+     * entry is the memoised instance.
+     */
+    public function testTheEnvDoorSelectsBundledCatalogThemes(): void
+    {
+        $noColor  = getenv('NO_COLOR');
+        $glamour  = getenv('GLAMOUR_STYLE');
+        putenv('NO_COLOR');
+        putenv('GLAMOUR_STYLE=solarized');
+        try {
+            $this->assertSame(Theme::catalog()['solarized'], Theme::fromEnvironment());
+            putenv('GLAMOUR_STYLE=Solarized');
+            $this->assertSame(Theme::catalog()['solarized'], Theme::fromEnvironment(), 'loose spelling rides the same door');
+            putenv('GLAMOUR_STYLE=monokai');
+            $this->assertSame(Theme::catalog()['monokai'], Theme::fromEnvironment());
+        } finally {
+            putenv($noColor === false ? 'NO_COLOR' : "NO_COLOR={$noColor}");
+            putenv($glamour === false ? 'GLAMOUR_STYLE' : "GLAMOUR_STYLE={$glamour}");
+        }
+    }
+
+    /**
+     * sugar-markdown-005 pin: Theme::resolve() is the stock roster ∪ the
+     * bundled catalog, and nothing else — `auto` stays a fromEnvironment()
+     * channel, never a name.
+     */
+    public function testResolveCoversStockUnionCatalogAndNothingElse(): void
+    {
+        foreach (Theme::catalog() as $slug => $theme) {
+            $this->assertSame($theme, Theme::resolve((string) $slug), (string) $slug);
+        }
+        $this->assertSame(Theme::tokyoNight(), Theme::resolve('TOKYO_NIGHT'), 'loose spelling');
+        $this->assertNull(Theme::resolve('definitely-not-a-theme'));
+        $this->assertNull(Theme::resolve('auto'), 'auto is an env channel, not a name');
+    }
+
+    /**
+     * sugar-markdown-006 pin: slotNames() is exactly the non-builtin-typed
+     * constructor parameters, in constructor order — the roster-equality
+     * law S24's guard shares: the cascade and the error message can never
+     * print a different list than this door returns.
+     */
+    public function testSlotNamesIsTheNonBuiltinConstructorRosterInOrder(): void
+    {
+        $expected = [];
+        foreach ((new \ReflectionMethod(Theme::class, '__construct'))->getParameters() as $parameter) {
+            $type = $parameter->getType();
+            if ($type instanceof \ReflectionNamedType && !$type->isBuiltin()) {
+                $expected[] = $parameter->getName();
+            }
+        }
+        $this->assertSame($expected, Theme::slotNames());
+        $this->assertContains('heading1', Theme::slotNames());
+        $this->assertContains('imageText', Theme::slotNames());
+        // Scalars are not slots.
+        $this->assertNotContains('documentMargin', Theme::slotNames());
+        $this->assertNotContains('horizontalRuleGlyph', Theme::slotNames());
+    }
+
+    /**
+     * sugar-markdown-006 pin: the with() refusal prints the slotNames()
+     * roster verbatim — one source, no drift.
+     */
+    public function testTheWithRefusalPrintsTheSlotNamesRoster(): void
+    {
+        try {
+            Theme::plain()->with('documentMargin', \SugarCraft\Style\Style::new());
+            $this->fail('a scalar slot name must refuse');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString(implode(', ', Theme::slotNames()), $e->getMessage());
+        }
+    }
+
+    /**
+     * sugar-markdown-005 pin: an unknown GLAMOUR_STYLE is announced once
+     * per process on stderr (raw English, no Lang key) before degrading to
+     * the default. Run in a child process because the once-latch is
+     * per-process — in-suite a second call would find the latch already set
+     * by an unrelated test.
+     */
+    public function testAnUnknownEnvNameIsAnnouncedOnceOnStderr(): void
+    {
+        [$status, $stderr, $stdout] = $this->runEnvDoorChild(2, 'smd06-unknown-name', 'ansi');
+        $this->assertSame(0, $status, $stderr);
+        $this->assertSame(1, substr_count($stderr, 'is not a known theme'), $stderr);
+        $this->assertStringContainsString('smd06-unknown-name', $stderr, 'the notice names the offending value');
+        $this->assertStringContainsString('solarized', $stderr, 'the notice lists the valid names, catalog slugs included');
+        $this->assertStringContainsString('pick-ok', $stdout, 'the degrade itself still lands on the default');
+    }
+
+    /** A known catalog slug must be selected silently — no notice at all. */
+    public function testACatalogNameEnvValueIsNotAnnounced(): void
+    {
+        [$status, $stderr, $stdout] = $this->runEnvDoorChild(2, 'solarized', 'solarized');
+        $this->assertSame(0, $status, $stderr);
+        $this->assertSame('', trim($stderr), $stderr);
+        $this->assertStringContainsString('pick-ok', $stdout, 'the door must land on the bundled theme');
+    }
+
+    /**
+     * Child-process harness for the two pins above: calls
+     * Theme::fromEnvironment() $calls times under GLAMOUR_STYLE=$style and
+     * echoes pick-ok when every answer equalled the expected theme (the
+     * bundled solarized entry or the ansi default), unexpected-pick
+     * otherwise.
+     *
+     * @return array{0:int, 1:string, 2:string} [status, stderr, stdout]
+     */
+    private function runEnvDoorChild(int $calls, string $style, string $expect): array
+    {
+        $script = tempnam(sys_get_temp_dir(), 'smd06-env-door-') . '.php';
+        $body = "<?php\ndeclare(strict_types=1);\n"
+            . 'require ' . var_export(realpath(dirname(__DIR__) . '/vendor/autoload.php'), true) . ";\n"
+            . "putenv('NO_COLOR');\n"
+            . 'putenv(' . var_export("GLAMOUR_STYLE={$style}", true) . ");\n"
+            . '$picked = null;' . "\n"
+            . "for (\$i = 0; \$i < {$calls}; \$i++) {\n"
+            . "    \$picked = \\SugarCraft\\Markdown\\Theme::fromEnvironment();\n"
+            . "}\n"
+            . '$expect = ' . var_export($expect, true) . ";\n"
+            . '$want = $expect === \'ansi\' ? \\SugarCraft\\Markdown\\Theme::ansi() : \\SugarCraft\\Markdown\\Theme::catalog()[\'solarized\'];' . "\n"
+            . "echo \$picked == \$want ? 'pick-ok' : 'unexpected-pick';\n";
+        file_put_contents($script, $body);
+
+        $errorFile = $script . '.err';
+        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' </dev/null 2>' . escapeshellarg($errorFile);
+        try {
+            $lines = [];
+            exec($command, $lines, $status);
+            return [$status, (string) file_get_contents($errorFile), implode("\n", $lines)];
+        } finally {
+            @unlink($script);
+            @unlink($errorFile);
+        }
+    }
 }

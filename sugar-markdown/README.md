@@ -479,16 +479,30 @@ Stock themes (`Theme::ansi()`, `Theme::dark()`, `Theme::dracula()`,
 `Theme::notty()`, `Theme::plain()`) are good starting points — swap one
 Style slot at a time with `Theme::with(string $slot, Style $style)`
 (it returns a copy, throwing `InvalidArgumentException` on a name that
-is not a Style slot; the table above is the roster), or pass a full
+is not a Style slot; the table above is the roster, and
+`Theme::slotNames()` returns it as a `list<string>` — the Style-typed
+constructor slots in order, derived from the same reflection the
+`with()` / `mapStyles()` cascade applies, so the message and the
+roster cannot drift), or pass a full
 constructor call as in the example. Scalar decorations such as
 `headingPrefix` / `headingCase` stay constructor parameters.
+
+`Theme::resolve($name)` is the one public name door over the whole set:
+the stock roster plus the bundled catalog slugs (`solarized`, `monokai`,
+`github`), loose spelling (case, hyphens, underscores and spaces
+ignored), `null` for anything unknown. `auto` is deliberately not a
+`resolve()` name — it stays a `fromEnvironment()` channel.
 
 `Theme::fromEnvironment(?$default)` (also `Renderer::fromEnvironment()`)
 resolves the theme from the environment without code changes: a
 non-empty `NO_COLOR` wins first and returns `plain()`; otherwise
-`GLAMOUR_STYLE` names a preset (case-insensitive, hyphen / underscore
-tolerant), the literal `auto` picks `dark()` when stdout is a TTY and
-`notty()` when it is not, and an unknown name falls back to `$default` (default
+`GLAMOUR_STYLE` names a theme — resolved through `Theme::resolve()`, so
+a catalog slug like `solarized` selects the bundled theme, not just a
+stock preset (case-insensitive, hyphen / underscore tolerant) — the
+literal `auto` picks `dark()` when stdout is a TTY and
+`notty()` when it is not, and an unknown name is announced once per
+process on stderr (raw English — an operator's shell typo, not
+user-facing copy) before falling back to `$default` (default
 `ansi()`). `new Renderer()` keeps its own `ansi()` hard default —
 honouring the environment is exactly what this factory is for.
 `examples/render.php` prints an extra section when either variable is
