@@ -36,6 +36,17 @@ use SugarCraft\Core\Util\Sanitize;
  * {@see Breadcrumb::withMaxWidth()} elides older crumbs, `crumb-N`
  * always means "stack item N".
  *
+ * ## Root-preserving elision (sugar-navstack-003)
+ *
+ * `Breadcrumb` elides oldest-first, so a capped bar can drop the ROOT
+ * crumb — the one that answers "where am I". The default stays
+ * byte-stable by design; a host that needs the root kept renders it as
+ * its own fixed element and feeds the TAIL to the bar: paint
+ * `items()[0]` separately, then `Breadcrumb::renderTitles()` over the
+ * titles from index 1 up. When a click resolves, add one to the tail
+ * position to recover the stack index — the tail render mints `crumb-N`
+ * against the tail list, not the full stack.
+ *
  * Design antecedent: KevM/bubbleo NavStack (Go); implemented as a
  * native PHP component.
  *
@@ -85,7 +96,8 @@ final class NavStack
     /**
      * Monotonic MUTATION LEDGER (NS-08): every mutator that actually
      * changes the item list bumps it (documented no-ops — empty pop,
-     * empty updateTop/clear, clamp-with-nothing-to-cut — do not), and
+     * empty updateTop/clear, clamp-with-nothing-to-cut, identical-list
+     * setItems — do not), and
      * `Breadcrumb::render()` stamps the value it rendered. A hitItem()
      * dispatch whose stack has moved on since that render (or is a
      * *different* stack object altogether, e.g. a `filtered()` copy) can
@@ -285,6 +297,16 @@ final class NavStack
      * every element MUST be a NavigationItem (whose constructor already
      * rejected empty/oversized titles).
      *
+     * NS-08 ledger law (sugar-navstack-023): an identical list — the SAME
+     * item instances in the SAME order, decided by the same strict array
+     * comparison {@see clear()} uses (`!==`) — is a documented no-op and
+     * does NOT bump {@see generation()}; a real change does. Hosts
+     * reconciling a persisted stack via periodic `setItems()` no longer
+     * trip every in-flight `hitItem()` dispatch with a phantom generation
+     * mismatch. Re-minted byte-equal items are DIFFERENT instances and
+     * count as a real change — the comparison is identity, which is what
+     * hitItem's own stamp checks anyway.
+     *
      * @param array<array-key, NavigationItem> $items
      *
      * @throws \InvalidArgumentException On a non-NavigationItem element
@@ -299,8 +321,11 @@ final class NavStack
                 );
             }
         }
-        $this->items = \array_values($items);
-        ++$this->generation;
+        $items = \array_values($items);
+        if ($items !== $this->items) {
+            $this->items = $items;
+            ++$this->generation;
+        }
         return $this;
     }
 

@@ -6,6 +6,7 @@ namespace SugarCraft\NavStack\Tests;
 
 use SugarCraft\NavStack\{Breadcrumb, NavStack, NavigationItem, Shell};
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Mouse\Scanner;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -531,7 +532,7 @@ final class NavStackTest extends TestCase
         $this->assertSame($g0 + 2, $s->generation());
         $s->push('A')->push('B');
         $s->setItems([]);
-        $this->assertSame($g0 + 5, $s->generation(), 'setItems bumps once per call');
+        $this->assertSame($g0 + 5, $s->generation(), 'setItems bumps on a REAL change');
         $s->push('C');
         $s->clear();
         $this->assertSame($g0 + 7, $s->generation(), 'push + real clear');
@@ -553,6 +554,63 @@ final class NavStackTest extends TestCase
         // dispatch, and a second filter chain bumps again at depth.
         $this->assertSame(3, $s->filtered('')->generation());
         $this->assertSame(4, $s->filtered('QA')->filtered('')->generation());
+    }
+
+    public function testSetItemsIdenticalListIsLedgerNoOp(): void
+    {
+        // DD-03 (sugar-navstack-023): setItems obeys the same generation-
+        // ledger law pop/popTo/updateTop/clear obey — the no-op arms do
+        // not bump, real changes do.
+        $s = new NavStack();
+        $g = $s->generation();
+        $this->assertSame($s, $s->setItems([]), 'no-op still returns $this');
+        $this->assertSame($g, $s->generation(), 'empty->empty does not bump');
+
+        $s->push('Home')->push('Settings');
+        $g = $s->generation();
+        $s->setItems($s->items());
+        $this->assertSame($g, $s->generation(), 're-installing the identical list does not bump');
+
+        // The comparison is identity, not title equality (the same strict
+        // `!==` clear() uses): re-minted byte-equal items are DIFFERENT
+        // instances — a real change, and one identity checks on the top
+        // item would notice (updateTop docblock).
+        $s->setItems([new NavigationItem('Home'), new NavigationItem('Settings')]);
+        $this->assertSame($g + 1, $s->generation(), 're-minted equal items bump');
+
+        // And a genuinely different list bumps:
+        $s->setItems([new NavigationItem('Home')]);
+        $this->assertSame($g + 2, $s->generation());
+    }
+
+    public function testReconcileTickKeepsInFlightHitItemAlive(): void
+    {
+        // The finding's host scenario: a persisted stack reconciled via
+        // periodic setItems() used to trip every in-flight hitItem() with
+        // "not the generation this breadcrumb rendered" each tick.
+        $stack = new NavStack();
+        $stack->push('Home')->push('Settings');
+        $bc = (new Breadcrumb())->withScanner(new Scanner());
+        $bc->scan($bc->render($stack), 10_000);
+
+        // Shell-style copy seeding: empty -> items is a REAL change, so the
+        // seed bumps once; later identical ticks are ledger no-ops.
+        $copy = new NavStack();
+        $copy->setItems($stack->items());
+        $this->assertSame(1, $copy->generation(), 'first seed bumps');
+        $copy->setItems($stack->items());
+        $this->assertSame(1, $copy->generation(), 'reconcile ticks after the first do not');
+
+        // Reconcile the rendered stack itself, then dispatch: the click
+        // still resolves instead of throwing on a phantom mutation.
+        $stack->setItems($stack->items());
+        $this->assertSame('Home', $bc->hitItem($stack, 1, 1)?->title);
+
+        // The ledger still WORKS for a real reconcile change: a different
+        // list trips the cross-generation guard exactly as before.
+        $stack->setItems([new NavigationItem('Home')]);
+        $this->expectException(\LogicException::class);
+        $bc->hitItem($stack, 1, 1);
     }
 
     // ─── NS-12: safeTitle — the published display facade ─────────────────────
