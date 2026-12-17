@@ -55,7 +55,7 @@ final class SessionExportPagingTest extends TestCase
         self::assertSame(['format', 'content'], array_keys($answer), 'an unpaged answer carries only the historical keys');
         $host = $this->fixture->hub->get($sessionId);
         self::assertNotNull($host);
-        $rows = array_values(array_filter($host->history(), static fn (Message $row): bool => $row->userVisible));
+        $rows = array_values(\SugarCraft\Code\Tui\Transcript\StepNarration::paintedRows($host->history()));
         self::assertSame(Exporter::toMarkdown($rows), $answer['content'], 'the unpaged content is the plain render');
         foreach (['offset', 'nextOffset', 'total', 'more', 'revision'] as $meta) {
             self::assertArrayNotHasKey($meta, $answer);

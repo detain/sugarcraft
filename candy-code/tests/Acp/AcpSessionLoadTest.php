@@ -77,6 +77,39 @@ final class AcpSessionLoadTest extends TestCase
         self::assertTrue($this->acp->server->hub()?->isOpen('stored'), 'the loaded session holds its lock like any open one');
     }
 
+    public function testLoadReplaysTheModelsProseBetweenToolCallsOnce(): void
+    {
+        $step = static fn(string $prose, string $id, string $call, string $thought): Message => Message::assistant($prose, reasoning: $thought)
+            ->withToolCalls([new \SugarCraft\Code\ToolCall('Read', [], $call)])
+            ->withStepId($id)
+            ->withUserVisible(false);
+        $this->acp->store->createSession('stored', 'p', 'm');
+        TranscriptStore::new($this->acp->store)->save('stored', [
+            Message::user('read both'),
+            $step('Reading the first file.', 's_a_1', 'c1', 'start with a'),
+            Message::assistant('', reasoning: 'start with a')->withToolResults([new ToolResult('Read', 'a', id: 'c1')])->withStepId('s_a_1'),
+            $step('Now the second.', 's_a_2', 'c2', 'then b'),
+            Message::assistant('', reasoning: 'then b')->withToolResults([new ToolResult('Read', 'b', id: 'c2')])->withStepId('s_a_2'),
+            Message::assistant('Now the second.')->withUiOnly()->withStepId('s_a_2'),
+        ]);
+
+        $this->acp->request('initialize', ['protocolVersion' => 1]);
+        $this->acp->request('session/load', ['sessionId' => 'stored', 'cwd' => $this->acp->root, 'mcpServers' => []]);
+
+        $updates = $this->acp->updates();
+        self::assertSame(
+            [
+                AcpUpdateMapper::USER_MESSAGE_CHUNK,
+                AcpUpdateMapper::AGENT_MESSAGE_CHUNK, AcpUpdateMapper::AGENT_THOUGHT_CHUNK, AcpUpdateMapper::TOOL_CALL,
+                AcpUpdateMapper::AGENT_THOUGHT_CHUNK, AcpUpdateMapper::TOOL_CALL, AcpUpdateMapper::AGENT_MESSAGE_CHUNK,
+            ],
+            array_column($updates, 'sessionUpdate'),
+            'each step\'s prose replays once, its thought only with its call',
+        );
+        self::assertSame('Reading the first file.', $updates[1]['content']['text']);
+        self::assertSame('Now the second.', $updates[6]['content']['text'], 'the stopped turn\'s reply carries the last step\'s prose');
+    }
+
     public function testInitializeAdvertisesLoadSession(): void
     {
         $id = $this->acp->request('initialize', ['protocolVersion' => 1]);

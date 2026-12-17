@@ -12,6 +12,7 @@ use SugarCraft\Code\Host\SessionHub;
 use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\McpClient\McpMessage;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\RpcError;
@@ -328,7 +329,7 @@ final class AcpServer
             }
         }
 
-        foreach ($session->host->history() as $row) {
+        foreach (StepNarration::paintedRows($session->host->history()) as $row) {
             $this->replay($session, $row);
         }
 

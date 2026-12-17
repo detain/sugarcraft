@@ -9,6 +9,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 
 /**
  * What a session's events and rows look like as Agent Client Protocol
@@ -199,15 +200,22 @@ final class AcpUpdateMapper
     /**
      * The updates a settled row replays as: what the user typed, what the
      * agent said and thought, a tool call with its outcome, a notice the
-     * transcript shows. A row the transcript hides (a harness reminder, the
-     * hidden step row a tool result pairs with) replays as nothing.
+     * transcript shows. A row the transcript hides (a harness reminder)
+     * replays as nothing. The hidden step row a tool result pairs with
+     * replays its prose only, as the transcript paints it
+     * ({@see StepNarration}): its thought replays with the tool call.
+     * A caller replaying a whole history walks
+     * {@see StepNarration::paintedRows()}, so words two rows share replay once.
      *
      * @return list<array<string, mixed>>
      */
     public function fromRow(Message $row): array
     {
-        if (!$row->userVisible || $row->pendingToolCallId !== null) {
+        if (!StepNarration::painted($row) || $row->pendingToolCallId !== null) {
             return [];
+        }
+        if (StepNarration::isSettled($row)) {
+            return [self::messageChunk($row->content)];
         }
 
         if ($row->role === Role::User) {

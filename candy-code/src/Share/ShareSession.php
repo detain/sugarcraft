@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Share;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Code\Util\Exporter;
 
 /**
@@ -24,9 +25,10 @@ use SugarCraft\Code\Util\Exporter;
  * (a message carrying tool results), so a reader sees what the model saw and
  * what its tools answered. App chrome — notices, command echoes, the
  * transient "tool is running" placeholders — is left out, and so is a row
- * the transcript hides ({@see Message::$userVisible} false: a turn's step
- * record or a harness-written nudge, roadmap 1.B-2), exactly as the
- * transcript's own paint skips it.
+ * the transcript hides ({@see Message::$userVisible} false: a harness-written
+ * nudge, roadmap 1.B-2), exactly as the transcript's own paint skips it. A
+ * turn's step record is kept for its prose, the words the model wrote between
+ * tool calls, which the transcript paints too ({@see StepNarration}).
  *
  * @mirrors charmbracelet/<repo>.ShareSession
  */
@@ -69,7 +71,7 @@ final class ShareSession
             $messages,
             static fn(mixed $m): bool => $m instanceof Message
                 && $m->pendingToolCallId === null
-                && $m->userVisible
+                && StepNarration::painted($m)
                 && (!$m->uiOnly || $m->toolResults !== []),
         ));
     }

@@ -379,7 +379,7 @@ final class ExporterTest extends TestCase
     }
 
     /**
-     * Roadmap 1.B-2: a row the transcript hides (a turn's step record, a
+     * Roadmap 1.B-2: a row the transcript hides (a compaction summary, a
      * harness nudge — {@see \SugarCraft\Code\Message::$userVisible} false)
      * is skipped by every export format and by a share, the same rule the
      * transcript's own paint applies.
@@ -388,7 +388,7 @@ final class ExporterTest extends TestCase
     {
         $messages = [
             \SugarCraft\Code\Message::user('VISIBLE-QUESTION'),
-            \SugarCraft\Code\Message::assistant('HIDDEN-STEP-NARRATION')->withUserVisible(false),
+            \SugarCraft\Code\Message::assistant('HIDDEN-SUMMARY')->withUserVisible(false),
             \SugarCraft\Code\Message::user('HIDDEN-NUDGE')->withUserVisible(false),
             \SugarCraft\Code\Message::assistant('VISIBLE-ANSWER'),
         ];
@@ -401,13 +401,53 @@ final class ExporterTest extends TestCase
         ] as $format => $out) {
             $this->assertStringContainsString('VISIBLE-QUESTION', $out, $format);
             $this->assertStringContainsString('VISIBLE-ANSWER', $out, $format);
-            $this->assertStringNotContainsString('HIDDEN-STEP-NARRATION', $out, $format);
+            $this->assertStringNotContainsString('HIDDEN-SUMMARY', $out, $format);
             $this->assertStringNotContainsString('HIDDEN-NUDGE', $out, $format);
         }
 
         $share = new \SugarCraft\Code\Share\ShareSession($messages);
         $this->assertSame(2, $share->messageCount());
-        $this->assertStringNotContainsString('HIDDEN-STEP-NARRATION', $share->serialize());
+        $this->assertStringNotContainsString('HIDDEN-SUMMARY', $share->serialize());
+    }
+
+    /**
+     * The model's prose between tool calls lives on its hidden step records;
+     * the transcript paints it, so every export format and a share carry it,
+     * and a stopped turn's reply copy of the last step's prose comes out once.
+     */
+    public function testTheModelsStepProseIsExportedOnceInEveryFormatAndAShare(): void
+    {
+        $step = static fn(string $prose, string $id, string $call): \SugarCraft\Code\Message => \SugarCraft\Code\Message::assistant($prose)
+            ->withToolCalls([new \SugarCraft\Code\ToolCall('Write', [], $call)])
+            ->withStepId($id)
+            ->withUserVisible(false);
+        $tool = static fn(string $call, string $id): \SugarCraft\Code\Message => \SugarCraft\Code\Message::assistant('')
+            ->withToolResults([\SugarCraft\Code\ToolResult::ok('Write', 'wrote', $call)])
+            ->withStepId($id);
+        $messages = [
+            \SugarCraft\Code\Message::user('VISIBLE-QUESTION'),
+            $step('STEP-ONE-PROSE', 's_e_1', 'c1'),
+            $tool('c1', 's_e_1'),
+            $step('STEP-TWO-PROSE', 's_e_2', 'c2'),
+            $tool('c2', 's_e_2'),
+            \SugarCraft\Code\Message::assistant('STEP-TWO-PROSE')->withUiOnly()->withStepId('s_e_2'),
+        ];
+
+        foreach ([
+            'markdown' => Exporter::toMarkdown($messages),
+            'json' => Exporter::toJson($messages),
+            'jsonl' => Exporter::toJsonl($messages),
+            'text' => Exporter::toText($messages),
+            'html' => Exporter::toHtml($messages),
+        ] as $format => $out) {
+            $this->assertSame(1, substr_count($out, 'STEP-ONE-PROSE'), $format);
+            $this->assertSame(1, substr_count($out, 'STEP-TWO-PROSE'), $format . ': the reply copy and its step are one sentence');
+            $this->assertLessThan(strpos($out, 'STEP-TWO-PROSE'), strpos($out, 'STEP-ONE-PROSE'), $format);
+        }
+
+        $share = new \SugarCraft\Code\Share\ShareSession($messages);
+        $this->assertSame(1, substr_count($share->serialize(), 'STEP-ONE-PROSE'));
+        $this->assertSame(1, substr_count($share->serialize(), 'STEP-TWO-PROSE'));
     }
 
     /**

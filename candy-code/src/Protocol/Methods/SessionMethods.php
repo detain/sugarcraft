@@ -29,6 +29,7 @@ use SugarCraft\Code\Session\Import\ImportRefusedException;
 use SugarCraft\Code\Session\Import\SessionImportLedger;
 use SugarCraft\Code\Session\Import\SessionImporter;
 use SugarCraft\Code\Support\ReservedSessionGrammar;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Code\Util\Exporter;
 use SugarCraft\McpClient\Protocol\JsonRpc;
 
@@ -404,7 +405,9 @@ final class SessionMethods
             }
             $rows = SessionHost::transcriptsFor($workspace)->load($sessionId);
         }
-        $rows = \array_values(\array_filter($rows, static fn (Message $row): bool => $row->userVisible));
+        // The rows the transcript paints, the model's prose between tool
+        // calls included; a hidden harness row is not part of the export.
+        $rows = \array_values(StepNarration::paintedRows($rows));
         $text = match ($format) {
             'json' => Exporter::toJson($rows),
             'text' => Exporter::toText($rows),

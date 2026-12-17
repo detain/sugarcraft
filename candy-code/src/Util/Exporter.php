@@ -11,6 +11,7 @@ use SugarCraft\Code\Messages\SystemMessage;
 use SugarCraft\Code\Messages\ToolResultMessage;
 use SugarCraft\Code\Message as CrushMessage;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 
 /**
  * Exports conversation messages to various formats.
@@ -245,8 +246,9 @@ final class Exporter
     }
 
     /**
-     * $messages without the concrete rows the transcript does not show
-     * ({@see CrushMessage::$userVisible} false); every other entry, of any
+     * $messages without the concrete rows the transcript does not paint
+     * ({@see StepNarration::paintedRows()}: a hidden harness row goes, the
+     * model's prose between tool calls stays); every other entry, of any
      * type, passes through in order.
      *
      * @param array<mixed> $messages
@@ -254,9 +256,12 @@ final class Exporter
      */
     private static function shown(array $messages): array
     {
+        $painted = StepNarration::paintedRows($messages);
+
         return array_values(array_filter(
             $messages,
-            static fn(mixed $msg): bool => !$msg instanceof CrushMessage || $msg->userVisible,
+            static fn(mixed $msg, int|string $key): bool => !$msg instanceof CrushMessage || isset($painted[$key]),
+            ARRAY_FILTER_USE_BOTH,
         ));
     }
 
