@@ -100,6 +100,20 @@ final readonly class ToolCall
     }
 
     /**
+     * The same call carrying $arguments instead — what
+     * {@see \SugarCraft\Code\Tools\ArgumentCheck::coerce()} hands the gate
+     * and the tool once it has undone a shape slip. The wire text is kept
+     * only while it still decodes to $arguments (the constructor checks), so
+     * a rewritten call never replays bytes that say something else.
+     *
+     * @param array<array-key, mixed> $arguments
+     */
+    public function withArguments(array $arguments): self
+    {
+        return new self($this->id, $this->name, $arguments, $this->argumentsError(), $this->rawArguments());
+    }
+
+    /**
      * The arguments exactly as the model sent them on the wire, or null when
      * there is no faithful wire form to replay (a recovered textual call, a
      * pre-decoded payload, a blank or broken one).
@@ -174,15 +188,134 @@ final readonly class ToolCall
         );
     }
 
+    /**
+     * Why $name cannot name a tool, or null when it can.
+     *
+     * A name carrying `<` or a line break is tool-call markup a server's
+     * parser folded into the name — `B\n\n<tool_call` is two calls the model
+     * ran together — and no tool is ever called that. Flagged as an argument
+     * error too ({@see fromArray()}), so a reply made only of such calls is
+     * re-asked like any other wholly broken reply rather than run.
+     */
+    public static function nameErrorFor(string $name): ?string
+    {
+        if (strpbrk($name, "<\n\r") === false) {
+            return null;
+        }
+
+        return sprintf(
+            'name "%s" carries tool-call markup, so it names no tool (two calls look to have run together)',
+            self::excerpt(trim((string) preg_replace('/\s+/', ' ', $name))),
+        );
+    }
+
+    /**
+     * The objects of a `function.arguments` payload that is several whole
+     * JSON objects back to back (`{"a":1}{"b":2}`), in order, or null when it
+     * is anything else — one object, broken JSON, or a sequence whose pieces
+     * are not all objects. A model that ran two calls of one tool together
+     * sends this shape; each object is the arguments of one call.
+     *
+     * @return list<array<array-key, mixed>>|null
+     */
+    public static function concatenatedObjects(mixed $raw): ?array
+    {
+        if (!is_string($raw)) {
+            return null;
+        }
+        $raw = trim($raw);
+        if (!str_starts_with($raw, '{') || json_decode($raw) !== null || json_last_error() === JSON_ERROR_NONE) {
+            return null;
+        }
+
+        $pieces = [];
+        $depth = 0;
+        $inString = false;
+        $escaped = false;
+        $start = 0;
+        $length = strlen($raw);
+        for ($i = 0; $i < $length; $i++) {
+            $char = $raw[$i];
+            if ($inString) {
+                if ($escaped) {
+                    $escaped = false;
+                } elseif ($char === '\\') {
+                    $escaped = true;
+                } elseif ($char === '"') {
+                    $inString = false;
+                }
+                continue;
+            }
+            if ($char === '"') {
+                $inString = true;
+            } elseif ($char === '{' || $char === '[') {
+                if ($depth === 0) {
+                    if (trim(substr($raw, $start, $i - $start)) !== '') {
+                        return null; // text between two objects
+                    }
+                    $start = $i;
+                }
+                $depth++;
+            } elseif ($char === '}' || $char === ']') {
+                $depth--;
+                if ($depth < 0) {
+                    return null;
+                }
+                if ($depth === 0) {
+                    $decoded = json_decode(substr($raw, $start, $i - $start + 1), true);
+                    if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
+                        return null;
+                    }
+                    $pieces[] = $decoded;
+                    $start = $i + 1;
+                }
+            }
+        }
+
+        return $depth === 0 && trim(substr($raw, $start)) === '' && count($pieces) >= 2 ? $pieces : null;
+    }
+
+    /**
+     * The calls one wire call stands for: itself, or — when its arguments
+     * are {@see concatenatedObjects()} — one call per object, the first under
+     * its own id and the rest under `<id>-2`, `<id>-3`, … so each result still
+     * pairs with exactly one call.
+     *
+     * @param array<string, mixed> $data the {@see fromArray()} shape, `rawArguments` carrying the wire text
+     * @return list<self>
+     */
+    public static function fromWire(array $data): array
+    {
+        $objects = self::concatenatedObjects($data['rawArguments'] ?? null);
+        if ($objects === null) {
+            return [self::fromArray($data)];
+        }
+
+        $calls = [];
+        $id = is_string($data['id'] ?? null) ? $data['id'] : '';
+        foreach ($objects as $n => $arguments) {
+            $calls[] = self::fromArray([
+                'id' => $n === 0 || $id === '' ? $id : $id . '-' . ($n + 1),
+                'name' => $data['name'] ?? '',
+                'arguments' => $arguments,
+                'rawArguments' => json_encode($arguments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: null,
+            ]);
+        }
+
+        return $calls;
+    }
+
     public static function fromArray(array $data): self
     {
         $error = $data['argumentsError'] ?? null;
+        $name = is_string($data['name'] ?? null) ? $data['name'] : '';
+        $error = is_string($error) ? $error : self::nameErrorFor($name);
 
         return new self(
             id: $data['id'] ?? '',
             name: $data['name'] ?? '',
             arguments: $data['arguments'] ?? [],
-            argumentsError: is_string($error) ? $error : null,
+            argumentsError: $error,
             rawArguments: is_string($raw = $data['rawArguments'] ?? null) ? $raw : null,
         );
     }

@@ -29,6 +29,15 @@ namespace SugarCraft\Code\Tools;
  * reads it with a default, and refusing a whole Bash run because its label
  * was left off would cost a step for nothing the tool needs.
  *
+ * SHAPE SLIPS ARE UNDONE FIRST ({@see coerce()}). A model that sends an
+ * `array` parameter as the JSON text of that array (`"[{\"ref\": …}]"`), or a
+ * list of words as one comma-separated string (`"a, b, c"`), means the array;
+ * refusing the call only made it send the same thing again. The value is read
+ * as the array it spells, and the result says so once, so the model learns
+ * the schema's shape without losing the step. A tool with a documented
+ * alternative shape (Edit's `edits`-only call) maps it onto its schema
+ * through {@see NormalizesArguments} before `required` is checked.
+ *
  * Built-in tools only: an MCP server validates its own arguments, and a fake
  * or user-defined tool's schema is not this check's contract.
  */
@@ -41,6 +50,79 @@ final class ArgumentCheck
 
     private function __construct()
     {
+    }
+
+    /**
+     * $args with the shape slips {@see self} undoes applied, and one note per
+     * parameter it changed (empty when nothing changed, and always for a tool
+     * that is not built in).
+     *
+     * An `array` parameter that arrived as a string is decoded when the text
+     * is a JSON list, else split on commas when the schema's items are
+     * strings; any other string is left alone for the tool to refuse in its
+     * own words. Then a {@see NormalizesArguments} tool maps its alternative
+     * shapes onto the schema.
+     *
+     * @param array<array-key, mixed> $args the call's arguments as the model sent them
+     * @return array{0: array<array-key, mixed>, 1: list<string>}
+     */
+    public static function coerce(Tool $tool, array $args): array
+    {
+        if (!str_starts_with($tool::class, self::BUILT_IN_NAMESPACE)) {
+            return [$args, []];
+        }
+
+        $schema = $tool->inputSchema();
+        $properties = \is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+        $notes = [];
+        foreach ($properties as $name => $property) {
+            $value = $args[$name] ?? null;
+            if (!\is_string($value) || !\is_array($property) || ($property['type'] ?? null) !== 'array') {
+                continue;
+            }
+            $trimmed = trim($value);
+            $decoded = str_starts_with($trimmed, '[') ? json_decode($trimmed, true) : null;
+            if (\is_array($decoded) && array_is_list($decoded)) {
+                $args[$name] = $decoded;
+                $notes[] = sprintf('`%s` arrived as a JSON string and was read as the array it spells', $name);
+                continue;
+            }
+            $items = \is_array($property['items'] ?? null) ? $property['items'] : [];
+            if (($items['type'] ?? null) === 'string' && $trimmed !== '' && !str_starts_with($trimmed, '[')) {
+                $parts = array_values(array_filter(
+                    array_map('trim', explode(',', $trimmed)),
+                    static fn (string $part): bool => $part !== '',
+                ));
+                $args[$name] = $parts;
+                $notes[] = sprintf(
+                    '`%s` arrived as one comma-separated string and was split into %d %s',
+                    $name,
+                    \count($parts),
+                    \count($parts) === 1 ? 'item' : 'items',
+                );
+            }
+        }
+
+        if ($tool instanceof NormalizesArguments) {
+            $args = $tool->normalizeArguments($args);
+        }
+
+        return [$args, $notes];
+    }
+
+    /**
+     * The one line {@see coerce()}'s notes become in the call's result, or ''
+     * when there are none.
+     *
+     * @param list<string> $notes
+     */
+    public static function noteText(array $notes): string
+    {
+        if ($notes === []) {
+            return '';
+        }
+
+        return '[Argument shape: ' . implode('; ', $notes) . '. Send it as a JSON array next time.]';
     }
 
     /**

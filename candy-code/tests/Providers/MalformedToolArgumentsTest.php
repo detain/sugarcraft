@@ -100,6 +100,53 @@ final class MalformedToolArgumentsTest extends TestCase
         $this->assertStringContainsString('decoded to int, not a JSON object', (string) $call->argumentsError());
     }
 
+    /**
+     * Two whole argument objects back to back — the sglang session's two
+     * Memory saves run together — are two calls of that tool, batch and
+     * streamed alike, not one call refused as broken JSON.
+     */
+    public function testSglangSplitsConcatenatedArgumentObjectsIntoOneCallEach(): void
+    {
+        $raw = '{"action":"save","content":"one"}{"action":"save","content":"two"}';
+        $streamedBody = self::frame(['tool_calls' => [[
+            'index' => 0,
+            'id' => 'c1',
+            'type' => 'function',
+            'function' => ['name' => 'Memory', 'arguments' => $raw],
+        ]]]) . self::frame([], 'tool_calls') . "data: [DONE]\n\n";
+
+        foreach ([
+            'batch' => [$this->provider('sglang', self::batchBody($raw, 'Memory'))->complete(self::request())],
+            'streamed' => $this->streamed($this->provider('sglang', $streamedBody)),
+        ] as $path => $responses) {
+            $calls = [];
+            foreach ($responses as $response) {
+                array_push($calls, ...($response->toolCalls ?? []));
+            }
+
+            $this->assertCount(2, $calls, $path);
+            $this->assertSame(['c1', 'c1-2'], [$calls[0]->id(), $calls[1]->id()], $path);
+            $this->assertSame(['Memory', 'Memory'], [$calls[0]->name(), $calls[1]->name()], $path);
+            $this->assertSame(['action' => 'save', 'content' => 'two'], $calls[1]->arguments(), $path);
+            $this->assertNull($calls[0]->argumentsError(), $path);
+            $this->assertNull($calls[1]->argumentsError(), $path);
+        }
+
+        $this->assertNull(ToolCall::concatenatedObjects('{"a":1}'), 'one object is one call');
+        $this->assertNull(ToolCall::concatenatedObjects('{"a":1} junk {"b":2}'), 'text between objects is not a split');
+        $this->assertNull(ToolCall::concatenatedObjects('{"a":"}{"'), 'braces inside a string do not split');
+        $this->assertSame([['a' => '}{'], ['b' => 2]], ToolCall::concatenatedObjects('{"a":"}{"} {"b":2}'));
+    }
+
+    /** A name carrying tool-call markup is flagged, so a reply of only such calls is re-asked. */
+    public function testANameCarryingToolCallMarkupCarriesAnArgumentsError(): void
+    {
+        $call = self::onlyCall([$this->provider('sglang', self::batchBody('{}', "B\n\n<tool_call"))->complete(self::request())]);
+
+        $this->assertStringContainsString('carries tool-call markup', (string) $call->argumentsError());
+        $this->assertNull(ToolCall::nameErrorFor('mcp__git__status'));
+    }
+
     #[DataProvider('providers')]
     public function testWellFormedAndZeroArgumentCallsCarryNoError(string $kind): void
     {
@@ -142,7 +189,7 @@ final class MalformedToolArgumentsTest extends TestCase
         ]) . "\n\n";
     }
 
-    private static function batchBody(string $arguments): string
+    private static function batchBody(string $arguments, string $name = 'Read'): string
     {
         return (string) json_encode([
             'choices' => [[
@@ -151,7 +198,7 @@ final class MalformedToolArgumentsTest extends TestCase
                     'tool_calls' => [[
                         'id' => 'c1',
                         'type' => 'function',
-                        'function' => ['name' => 'Read', 'arguments' => $arguments],
+                        'function' => ['name' => $name, 'arguments' => $arguments],
                     ]],
                 ],
                 'finish_reason' => 'tool_calls',

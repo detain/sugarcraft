@@ -281,6 +281,87 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
     }
 
     /**
+     * The 12-16 dispatch check read Edit's schema literally, so an
+     * `edits`-only call — the multi-edit shape — was refused as missing
+     * `old_string`/`new_string` (one main-session refusal and twelve in lanes
+     * in the 12-17 review). It never ran before that check either: Edit
+     * answered "old_string cannot be empty". The first entry now stands in
+     * for the top-level pair, and every edit lands.
+     */
+    public function testAnEditsOnlyEditCallRunsEveryEdit(): void
+    {
+        file_put_contents($this->markerDir . '/target.txt', "alpha\nbeta\ngamma\n");
+
+        $messages = $this->dispatch([
+            new ToolCall('call_edit', 'Edit', ['file_path' => 'target.txt', 'description' => 'swap two words', 'edits' => [
+                ['old_string' => 'alpha', 'new_string' => 'ALPHA'],
+                ['old_string' => 'gamma', 'new_string' => 'GAMMA'],
+            ]]),
+        ], [new \SugarCraft\Code\Tools\BuiltIn\Edit($this->markerDir)]);
+
+        $this->assertFalse($messages[0]->isError(), $messages[0]->content());
+        $this->assertStringContainsString('(2 edits applied)', $messages[0]->content());
+        $this->assertSame("ALPHA\nbeta\nGAMMA\n", file_get_contents($this->markerDir . '/target.txt'));
+    }
+
+    /**
+     * An array parameter sent as the JSON text of that array runs as the
+     * array, and the result says what was read, once — the session review's
+     * Prune `targets: "[{\"ref\"…"` slip, on Todo's `todos`.
+     */
+    public function testAnArrayParameterSentAsJsonTextRunsAsTheArrayItSpells(): void
+    {
+        $messages = $this->dispatch([
+            new ToolCall('call_todo', 'Todo', ['todos' => '[{"content": "Ship it", "status": "pending"}]']),
+        ], [new \SugarCraft\Code\Tools\BuiltIn\Todo()]);
+
+        $this->assertFalse($messages[0]->isError(), $messages[0]->content());
+        $this->assertStringContainsString('- [ ] Ship it', $messages[0]->content());
+        $this->assertStringContainsString('[Argument shape: `todos` arrived as a JSON string and was read as the array it spells.', $messages[0]->content());
+    }
+
+    /**
+     * A list of words sent as one comma-separated string is split into the
+     * strings it names (Memory's `tags: "review-pipeline, lost-lane"`), and a
+     * non-built-in tool's arguments are never reshaped.
+     */
+    public function testACommaStringForAStringListIsSplitAndOnlyBuiltInsAreReshaped(): void
+    {
+        $memory = new \SugarCraft\Code\Tools\BuiltIn\MemoryTool();
+        [$args, $notes] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => 'review-pipeline, lost-lane,, x ']);
+        $this->assertSame(['review-pipeline', 'lost-lane', 'x'], $args['tags']);
+        $this->assertSame(['`tags` arrived as one comma-separated string and was split into 3 items'], $notes);
+
+        [$same, $none] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => ['a']]);
+        $this->assertSame(['a'], $same['tags']);
+        $this->assertSame([], $none);
+
+        $foreign = new class implements Tool {
+            public function name(): string { return 'foreign'; }
+            public function description(): string { return 'not built in'; }
+            public function inputSchema(): array { return ['type' => 'object', 'properties' => ['ids' => ['type' => 'array', 'items' => ['type' => 'string']]]]; }
+            public function execute(array $args): ToolResult { return new ToolResult(toolCallId: 'foreign', content: 'ran'); }
+        };
+        $this->assertSame([['ids' => 'a,b'], []], \SugarCraft\Code\Tools\ArgumentCheck::coerce($foreign, ['ids' => 'a,b']));
+    }
+
+    /**
+     * A tool name carrying tool-call markup is two calls the model ran
+     * together; it is answered in those words, not as an unknown tool.
+     */
+    public function testANameCarryingToolCallMarkupIsToldWhatHappened(): void
+    {
+        $messages = $this->dispatch([
+            ToolCall::fromArray(['id' => 'call_b', 'name' => "B\n\n<tool_call", 'arguments' => []]),
+        ], [new \SugarCraft\Code\Tools\BuiltIn\Todo()]);
+
+        $this->assertTrue($messages[0]->isError());
+        $this->assertStringContainsString('name "B <tool_call" carries tool-call markup', $messages[0]->content());
+        $this->assertStringContainsString('Send each tool call on its own.', $messages[0]->content());
+        $this->assertStringNotContainsString('Tool not found', $messages[0]->content());
+    }
+
+    /**
      * C-TOOL-7.e, the streaming half: a reply that carries nothing but an
      * undecodable call is discarded and the SAME request re-issued; the
      * second reply's good call runs, and the discarded call never reaches
