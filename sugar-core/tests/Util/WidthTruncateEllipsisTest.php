@@ -64,6 +64,20 @@ final class WidthTruncateEllipsisTest extends TestCase
         $this->assertSame('', Width::truncateEllipsis('hello', -4));
     }
 
+    /**
+     * M46: the default marker is the minted ELLIPSIS_ASCII const, and the
+     * const's bytes are the historical literal — passing it explicitly must
+     * come back byte-identical to omitting it.
+     */
+    public function testDefaultMarkerIsTheEllipsisAsciiConst(): void
+    {
+        $this->assertSame('...', Width::ELLIPSIS_ASCII);
+        $this->assertSame(
+            Width::truncateEllipsis('hello world here', 10),
+            Width::truncateEllipsis('hello world here', 10, Width::ELLIPSIS_ASCII),
+        );
+    }
+
     public function testWideGraphemesAreNeverSplit(): void
     {
         // 中文字符 is 8 cells; the budget leaves 2 cells for text beside the 3-cell ellipsis.

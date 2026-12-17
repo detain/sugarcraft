@@ -128,6 +128,41 @@ final class Width
     public const TAB_WIDTH = 4;
 
     /**
+     * The single-cell U+2026 marker: default for the cell-budgeted cutters
+     * {@see clipBytes()}, {@see clipCells()} and {@see truncateMiddle()}.
+     *
+     * M46 (2026-12-17) names the split rule these two consts encode; minting
+     * them flipped no default and moved no byte. The rule as it actually is:
+     * a cutter whose marker competes with the text for the SAME cell budget
+     * charges the marker, so it defaults to the 1-cell `…` — three dots would
+     * eat three cells of visible context in every tight slot (a 10-cell path
+     * column, a 1-cell rail rune), and the marker-first no-room fallbacks in
+     * the clip family are shaped around the single glyph. The one
+     * end-truncator that keeps ASCII dots is {@see ELLIPSIS_ASCII}.
+     *
+     * No upstream counterpart: charmbracelet/x/exp/strings.Truncate takes the
+     * tail as a required argument and lipgloss has no ellipsis default to
+     * mirror, so this pair is an original declaration with a dated note
+     * rather than a `Mirrors` cite (H09 cite law).
+     */
+    public const ELLIPSIS = '…';
+
+    /**
+     * The three-dot ASCII marker: default for {@see truncateEllipsis()}.
+     *
+     * Why ASCII rides here and not on its cell-budgeted siblings
+     * ({@see ELLIPSIS}): the method was shaped after the end-truncating
+     * copies that migrated into it (candy-files `Entry`, candy-top `Units`,
+     * phlix `Truncate`), whose renderers carry an ASCII glyph tier —
+     * candy-files `Support\GlyphSet`'s ascii set spells the ellipsis `'...'`
+     * because a bare U+2026 is not safe on every terminal those tools ran
+     * on. The migrated default keeps that promise: pure dots, never a
+     * multi-byte surprise. Unifying the two defaults is a golden-moving
+     * behavior flip, deliberately out of this step's scope.
+     */
+    public const ELLIPSIS_ASCII = '...';
+
+    /**
      * Last key measured by {@see string()}, its exact width, and whether
      * that key leaves an escape sequence open (see leavesSequenceOpen()) —
      * the extension door's slot (F15c). A
@@ -400,7 +435,7 @@ final class Width
      * `Entry`, candy-top `Units`, phlix `Truncate`). `clipCells()` is the
      * marker-first sibling whose no-room fallback cuts the marker, not the text.
      */
-    public static function truncateEllipsis(string $s, int $n, string $ellipsis = '...'): string
+    public static function truncateEllipsis(string $s, int $n, string $ellipsis = self::ELLIPSIS_ASCII): string
     {
         if ($n <= 0) {
             return '';
@@ -433,7 +468,7 @@ final class Width
      *
      * $maxBytes <= 0 yields ''.
      */
-    public static function clipBytes(string $text, int $maxBytes, string $marker = '…'): string
+    public static function clipBytes(string $text, int $maxBytes, string $marker = self::ELLIPSIS): string
     {
         if ($maxBytes <= 0) {
             return '';
@@ -457,7 +492,7 @@ final class Width
      * {@see truncate()}, so it is grapheme-safe and ANSI is dropped, as there.
      * A marker wider than the budget is itself truncated to fit.
      */
-    public static function clipCells(string $s, int $maxCells, string $marker = '…'): string
+    public static function clipCells(string $s, int $maxCells, string $marker = self::ELLIPSIS): string
     {
         if ($maxCells <= 0) {
             return '';
@@ -500,7 +535,7 @@ final class Width
      * e.g. `wait/synch/mutex/…/THR_LOCK_myisam` or `/var/lib/…/data.db` —
      * which the plain end-truncating {@see truncate()} would mangle.
      */
-    public static function truncateMiddle(string $s, int $max, string $ellipsis = '…'): string
+    public static function truncateMiddle(string $s, int $max, string $ellipsis = self::ELLIPSIS): string
     {
         if ($max <= 0) {
             return '';

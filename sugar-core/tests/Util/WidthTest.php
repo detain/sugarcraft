@@ -310,6 +310,28 @@ final class WidthTest extends TestCase
         $this->assertLessThanOrEqual(1, Width::string($out));
     }
 
+    /**
+     * M46: the cell-budgeted cutters default to the minted ELLIPSIS const and
+     * the const's bytes are the historical U+2026 — passing it explicitly
+     * must come back byte-identical to omitting it at every site.
+     */
+    public function testEllipsisConstDrivesTheCellBudgetedDefaultsByteIdentically(): void
+    {
+        $this->assertSame('…', Width::ELLIPSIS);
+        $this->assertSame(
+            Width::clipBytes(str_repeat('a', 40), 20),
+            Width::clipBytes(str_repeat('a', 40), 20, Width::ELLIPSIS),
+        );
+        $this->assertSame(
+            Width::clipCells(str_repeat('ab', 20), 10),
+            Width::clipCells(str_repeat('ab', 20), 10, Width::ELLIPSIS),
+        );
+        $this->assertSame(
+            Width::truncateMiddle('/var/lib/mysql/data/very/deep/path.db', 10),
+            Width::truncateMiddle('/var/lib/mysql/data/very/deep/path.db', 10, Width::ELLIPSIS),
+        );
+    }
+
     public function testStringMemoRepeatedInputReturnsIdentical(): void
     {
         $s = "\x1b[31mhello 日本\x1b[0m";
