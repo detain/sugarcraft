@@ -378,7 +378,15 @@ account labels, never message bodies or secrets.
 ## Settings reference
 
 All keys live under `channels.msteams` in `~/.candy-code/config.json` (user
-tier only). Defaults are what the code uses when a key is absent.
+tier only). Defaults are what the code uses when a key is absent. Note before
+auditing this table against the source: the `approvals.*` presentation gate —
+`enabled`, `target`, `sessionFilter`, `agentFilter` — is honored by the shared
+plugin core (`SugarCraft\Plugins\Bridge\ConversationRouterCore` in
+`sugar-plugins`), which this bundle hands its `approvals` config to at boot;
+`target`, `sessionFilter` and `agentFilter` have no reader inside this
+bundle's `src/` at all, while `approvals.approvers` and `approvals.ttlMinutes`
+are read here as well as re-checked in the core. These are live settings, not
+dead keys — grepping only the bundle misses them.
 
 | Key | Default | Notes |
 | --- | --- | --- |
@@ -509,8 +517,9 @@ with `why` set to `no bearer` or `token refused`). For a refused token, check:
 
 **Approval cards do not appear.** Check `approvals.enabled`, `approvals.target`
 (a `dm` target hides cards in channels), and `approvals.sessionFilter` /
-`agentFilter`. The same-chat fallback `/approve <askId> once|always|deny`
-works whenever the ask is open.
+`agentFilter` — the gate that honors them is the shared `sugar-plugins` router
+core (see Settings reference above). The same-chat fallback
+`/approve <askId> once|always|deny` works whenever the ask is open.
 
 **`/cost` says not reported.** The host sent no spend figure for the session.
 The bundle does not estimate one.
