@@ -307,18 +307,6 @@ final class DefaultChannelHandler implements ChannelHandler
     }
 
     /**
-     * Announce a refused exec request, briefly and path-free.
-     *
-     * The stream defaults to the one the connecting client reads (see
-     * the class docblock), so the line names only what the peer already
-     * knows — the program it asked for — never the allowlist it failed
-     * to be on, and never a server path. Control characters in the
-     * program name are the peer's, so they are neutralised before they
-     * reach any stream.
-     *
-     * @param list<string> $argv
-     */
-    /**
      * Deny an exec request: latch the refusal, then announce it.
      *
      * The mark is the exit contract — the other deny sites (the auth
@@ -331,6 +319,13 @@ final class DefaultChannelHandler implements ChannelHandler
      * guard on purpose — the refusal is a fact about the session, while
      * the notice is best-effort and drops silently when the stream is
      * closed.
+     *
+     * The notice itself is brief and path-free: the stream defaults to the
+     * one the connecting client reads (see the class docblock), so the line
+     * names only what the peer already knows — the program it asked for —
+     * never the allowlist it failed to be on, and never a server path.
+     * Control characters in the program name are the peer's, so they are
+     * neutralised before they reach any stream.
      *
      * @param non-empty-list<string> $argv
      */
@@ -622,7 +617,14 @@ final class DefaultChannelHandler implements ChannelHandler
      * This is a pragmatic tokenizer, NOT full POSIX word-splitting —
      * no `$()`, backticks, variable expansion, or globbing (the
      * double-quote escapes above restore quoting bytes only; `$HOME`
-     * stays literal text, never a lookup). Tokens go
+     * stays literal text, never a lookup). Nor is the split the POSIX
+     * one on whitespace: outside quotes only a space separates tokens, so
+     * a tab or newline inside a word is kept literally and `ls\t-la`
+     * decodes to the single token `ls\t-la`. That is deny-side safe:
+     * argv[0] is matched exactly against `$allowedExec`, so an
+     * unsplittable token can only ever fail to match an allowlisted
+     * path — it can never authorise a program the operator did not
+     * list. Tokens go
      * to `runChild()` as argv with no shell, so the divergence is safe
      * but documented. It is also the decoder an embedder uses for the
      * `SSH_ORIGINAL_COMMAND` a ForceCommand child receives: that

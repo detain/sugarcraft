@@ -1164,6 +1164,34 @@ final class DefaultChannelHandlerTest extends TestCase
     }
 
     /**
+     * sugar-ssh-server-028: the space-only split outside quotes is a
+     * documented POSIX divergence — a tab or newline inside a word is kept
+     * literally, so `ls\t-la` decodes to ONE token. Pinned so the behavior
+     * the exclusion list now declares cannot silently change; the
+     * divergence is deny-side safe because argv[0] is matched exactly
+     * against the allowlist and an unsplittable token can only ever fail
+     * that match.
+     */
+    public function testTabAndNewlineAreNotTokenSeparatorsOutsideQuotes(): void
+    {
+        $this->assertSame(
+            ["ls\t-la"],
+            DefaultChannelHandler::decodeCommandString("ls\t-la"),
+            'a tab inside a word stays part of the token',
+        );
+        $this->assertSame(
+            ["ls\n-la"],
+            DefaultChannelHandler::decodeCommandString("ls\n-la"),
+            'a newline inside a word stays part of the token',
+        );
+        $this->assertSame(
+            ['ls', '-la'],
+            DefaultChannelHandler::decodeCommandString('ls -la'),
+            'the space remains the only separator outside quotes',
+        );
+    }
+
+    /**
      * The documented tokenizer edges (audit 086), pinned against the
      * POSIX double-quote rule now implemented (audit 007): a backslash
      * inside `"…"` escapes only `$`, backtick, `"` and `\` — before any
