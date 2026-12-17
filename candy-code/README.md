@@ -786,10 +786,13 @@ handed to the model: a question about the local gate answered by the one
 participant that cannot see it comes back fluent and wrong.
 
 `/notices` is the launch's warning record with the caps taken off. The
-transcript seeds launch warnings as clipped rows on a 24-slot shelf, and the
-narrowed agent-tool-grant sentences arrive pair-packed into at most two
-aggregate rows — enough to say "something was configured quietly", not enough
-to read. `/notices` restates the whole shelf, the sentences the shelf overflowed
+transcript shows launch warnings as ONE row — "3 startup warnings — /notices
+for details" — and keeps only an error that blocks the session (the
+configured provider could not start, so replies come from the offline echo
+backend) as a row of its own, in full. Behind that row the launch keeps the
+warnings as clipped sentences on a capped shelf, and the narrowed
+agent-tool-grant sentences pair-packed into at most two aggregate entries.
+`/notices` restates the whole shelf, the sentences the shelf overflowed
 past its cap, and the full grant list from the live collector, one numbered
 line per fact. Nothing new is stored: it reads the same sources stderr printed,
 which is the point — the panel exists so truncation ends somewhere inside the

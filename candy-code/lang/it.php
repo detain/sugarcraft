@@ -4268,6 +4268,8 @@ TXT,
 
     // --- fix-w2-chat 2026-10-14 ---
     'chat.launch.echo_backend' => 'Nessun provider configurato, quindi questa sessione usa il backend echo offline integrato — le risposte vengono ripetute localmente, nessun modello viene chiamato. Esegui `candy-code doctor` per vedere cosa richiede un provider, poi premi Ctrl+P per cambiare modello una volta configurato.',
+    'chat.launch.warnings_summary_one' => '{count} avviso di avvio — /notices lo mostra per intero',
+    'chat.launch.warnings_summary_other' => '{count} avvisi di avvio — /notices per i dettagli',
     'keys.chat.repaint' => 'Cancella lo schermo e ridisegna il frame',
     'keys.unbound' => 'non associato',
 

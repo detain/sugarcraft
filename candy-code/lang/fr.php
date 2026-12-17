@@ -4268,6 +4268,8 @@ TXT,
 
     // --- fix-w2-chat 2026-10-14 ---
     'chat.launch.echo_backend' => 'Aucun fournisseur n\'est configuré, donc cette session fonctionne sur le backend echo hors-ligne intégré — les réponses sont renvoyées localement, aucun modèle n\'est appelé. Exécutez `candy-code doctor` pour voir ce qu\'un fournisseur requiert, puis appuyez sur Ctrl+P pour changer de modèle une fois qu\'un est configuré.',
+    'chat.launch.warnings_summary_one' => '{count} avertissement de lancement — /notices l\'affiche en entier',
+    'chat.launch.warnings_summary_other' => '{count} avertissements de lancement — /notices pour les détails',
     'keys.chat.repaint' => 'Effacer l\'écran et redessiner le cadre',
     'keys.unbound' => 'non lié',
 

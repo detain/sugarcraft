@@ -670,15 +670,12 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
             . 'echo json_encode($rows);' . "\n",
         );
 
-        // $limit capped notices + the overflow row + rv-enduser-4's offline-echo
-        // notice, which rides OUTSIDE the cap (a single fixed row, not flood
-        // traffic) and lands after the overflow tail through both entry points.
-        self::assertCount($limit + 2, $history);
-        self::assertStringContainsString(
-            Lang::t('cli.noticerow.overflow_other', ['count' => 6]),
-            $history[$limit],
-        );
-        self::assertStringContainsString('offline echo backend', $history[$limit + 1]);
+        // ONE summary row counting all of them — the overflow row counted as
+        // the six it stands for — then rv-enduser-4's offline-echo notice,
+        // which keeps its own row (a single fixed row, not flood traffic).
+        self::assertCount(2, $history);
+        self::assertSame(Lang::t('chat.launch.warnings_summary_other', ['count' => $total]), $history[0]);
+        self::assertStringContainsString('offline echo backend', $history[1]);
     }
 
     /**
@@ -740,8 +737,7 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
         );
 
         self::assertSame(
-            ['allowedTools/disabledTools left no tools at all, so the model will be given an empty '
-                . 'tool set and can do nothing but talk',
+            [Lang::t('chat.launch.warnings_summary_one', ['count' => 1]),
                 // rv-enduser-4 (crush-review-1014): the sandbox HOME has no provider, so
                 // chat() seeds the offline-echo notice as its own baseline row; read
                 // through Lang because pinning THIS test's point — the delta invariant —
@@ -792,22 +788,14 @@ final class BootstrapLaunchNoticeRoutingTest extends TestCase
             $rows("\\SugarCraft\\Code\\Cli\\Bootstrap::app({$root})->chat"),
         );
 
-        // The cap's notices + exactly ONE overflow row + the one offline-echo
-        // notice (rv-enduser-4; outside the cap by design), through both entry
-        // points — the delta law the case exists for is the assertSame below.
-        self::assertCount($limit + 2, $viaChat, 'the cap holds through a bare chat()');
-        self::assertSame($viaChat, $viaApp, 'the shell must not re-append the overflow row');
-
-        // Not vacuous: the row that would be duplicated is really present, and
-        // really appears once.
-        self::assertSame(
-            1,
-            substr_count(
-                implode("\n", $viaApp),
-                Lang::t('cli.noticerow.overflow_other', ['count' => 6]),
-            ),
-            'the overflow row must appear exactly once in the hosted transcript',
-        );
+        // ONE summary row — the cap's notices plus the six the overflow row
+        // stands for — and the one offline-echo notice (rv-enduser-4; outside
+        // the summary by design), through both entry points. The delta law the
+        // case exists for is the assertSame below: a re-applied overflow row
+        // would raise the shell's count past the bare chat()'s.
+        self::assertCount(2, $viaChat, 'one summary row through a bare chat()');
+        self::assertSame(Lang::t('chat.launch.warnings_summary_other', ['count' => $limit + 6]), $viaChat[0]);
+        self::assertSame($viaChat, $viaApp, 'the shell must not re-count the overflow row');
     }
 
     /**

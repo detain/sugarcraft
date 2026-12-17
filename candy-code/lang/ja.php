@@ -4264,6 +4264,8 @@ TXT,
 
     // --- fix-w2-chat 2026-10-14 ---
     'chat.launch.echo_backend' => 'プロバイダーが未設定のため、このセッションは内蔵オフラインエコーバックエンドで動作 — 応答はローカルでエコーされ、モデル呼び出しはありません。`candy-code doctor` を実行してプロバイダー要件を確認し、設定後に Ctrl+P でモデルを切り替えてください。',
+    'chat.launch.warnings_summary_one' => '起動警告 {count} 件 — 全文は /notices',
+    'chat.launch.warnings_summary_other' => '起動警告 {count} 件 — 詳細は /notices',
     'keys.chat.repaint' => '画面をクリアしてフレームを再描画',
     'keys.unbound' => '未割当',
 

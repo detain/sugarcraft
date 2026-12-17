@@ -4261,6 +4261,8 @@ TXT,
 
     // --- fix-w2-chat 2026-10-14 ---
     'chat.launch.echo_backend' => '未設定任何供應商，因此本次工作階段使用內建離線 echo 後端 — 回覆僅在本地回顯，不會呼叫模型。請執行 `candy-code doctor` 查看供應商所需設定，設定完成後按 Ctrl+P 切換模型。',
+    'chat.launch.warnings_summary_one' => '{count} 個啟動警告 — 完整內容見 /notices',
+    'chat.launch.warnings_summary_other' => '{count} 個啟動警告 — 詳情見 /notices',
     'keys.chat.repaint' => '清除畫面並重繪框架',
     'keys.unbound' => '未綁定',
 

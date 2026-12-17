@@ -4267,6 +4267,8 @@ TXT,
 
     // --- fix-w2-chat 2026-10-14 ---
     'chat.launch.echo_backend' => 'Kein Provider konfiguriert, daher läuft diese Sitzung auf dem eingebauten Offline-Echo-Backend — Antworten werden lokal zurückgegeben, kein Modell wird aufgerufen. `candy-code doctor` ausführen, um zu sehen, was ein Provider braucht, dann Ctrl+P drücken zum Modellwechsel, sobald einer konfiguriert ist.',
+    'chat.launch.warnings_summary_one' => '{count} Startwarnung — /notices zeigt sie vollständig',
+    'chat.launch.warnings_summary_other' => '{count} Startwarnungen — Details mit /notices',
     'keys.chat.repaint' => 'Bildschirm löschen und Frame neu zeichnen',
     'keys.unbound' => 'nicht gebunden',
 

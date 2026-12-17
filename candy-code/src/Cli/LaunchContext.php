@@ -2608,7 +2608,7 @@ final class LaunchContext
         // cover what the second scan then dropped. That needs a launch with 36+
         // distinct warnings before the shell is built, and the row still says
         // the full list is on stderr, where it is.
-        $chat = $chat->withLaunchNotices(array_slice(Bootstrap::launchNotices(), $noticesBeforeSecondScan));
+        $chat = $chat->withLaunchNotices(array_slice(Bootstrap::launchNotices(), $noticesBeforeSecondScan), LaunchNotices::blockingRows());
 
         return App::new($provider, $model)
             ->withChat($chat)

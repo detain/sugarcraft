@@ -8903,18 +8903,17 @@ final class Chat implements Model
      * SECOND time with only the notices its post-`chat()` scan added, because
      * handing it the whole list again would double every row.
      *
-     * @param list<string> $notices sentences, without trailing punctuation
+     * ONE ROW FOR ALL OF THEM: the notices fold into a single "N startup
+     * warnings — /notices for details" row, raised in place by the second
+     * call; only $blocking ones keep rows of their own
+     * ({@see Support\LaunchWarningSummary}).
+     *
+     * @param list<string> $notices  sentences, without trailing punctuation
+     * @param list<string> $blocking the notices among them that block the user, shown whole
      */
-    public function withLaunchNotices(array $notices): self
+    public function withLaunchNotices(array $notices, array $blocking = []): self
     {
-        $messages = [];
-        foreach ($notices as $notice) {
-            $notice = trim($notice);
-            if ($notice === '') {
-                continue;
-            }
-            $messages[] = Message::notice($notice);
-        }
+        $history = Support\LaunchWarningSummary::fold($this->history, $notices, $blocking);
 
         // rv-enduser-4 (2026-10-14 review): a first run with no provider
         // resolves to the offline echo backend SILENTLY — Bootstrap::backend()
@@ -8935,17 +8934,17 @@ final class Chat implements Model
             && $this->backend->provider() instanceof \SugarCraft\Code\Providers\EchoProvider
             && !$this->holdsHistoryRow($echoNotice)
         ) {
-            $messages[] = Message::notice($echoNotice);
+            $history[] = Message::notice($echoNotice);
         }
 
         // $this, not a clone, when there is nothing to say: a launch with no
         // warnings is the common one, and an identical-but-new instance would
         // make the caller's `$chat` a different object for no reason.
-        if ($messages === []) {
+        if ($history === $this->history) {
             return $this;
         }
 
-        return $this->mutate(['history' => [...$this->history, ...$messages]]);
+        return $this->mutate(['history' => $history]);
     }
 
     /**

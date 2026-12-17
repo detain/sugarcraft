@@ -6,6 +6,8 @@ namespace SugarCraft\Code\Tests\Chat;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Cli\LaunchNotices;
+use SugarCraft\Code\Commands\NoticesCommand;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Role;
@@ -26,7 +28,7 @@ use SugarCraft\Code\Role;
  */
 final class LaunchNoticesTest extends TestCase
 {
-    public function testANoticeBecomesASystemRowAtTheEndOfTheTranscript(): void
+    public function testANoticeBecomesOneSummarySystemRowAtTheEndOfTheTranscript(): void
     {
         $chat = (new Chat(history: [Message::user('hello')]))
             ->withLaunchNotices(['settings.json (disabledTools) left you Bash']);
@@ -34,20 +36,65 @@ final class LaunchNoticesTest extends TestCase
         self::assertCount(2, $chat->history);
         self::assertSame(Role::User, $chat->history[0]->role);
         self::assertSame(Role::System, $chat->history[1]->role);
-        self::assertSame('settings.json (disabledTools) left you Bash', $chat->history[1]->content);
+        self::assertTrue($chat->history[1]->uiOnly, 'a launch row is for the user, never the model');
+        self::assertSame('1 startup warning — /notices shows it in full', $chat->history[1]->content);
     }
 
     /**
-     * Several notices keep the order they were raised in, because that order is
-     * the order the launch did things in and a reader reconstructing what
-     * happened has nothing else to go on.
+     * Several warnings are ONE row that counts them and names the command that
+     * lists them whole — the wall of rows ahead of the first prompt is what a
+     * user scrolls past.
      */
-    public function testEveryNoticeIsKeptInTheOrderItWasRaised(): void
+    public function testSeveralWarningsCollapseIntoOneSummaryRow(): void
     {
         $chat = (new Chat())->withLaunchNotices(['first', 'second', 'third']);
 
         self::assertSame(
-            ['first', 'second', 'third'],
+            ['3 startup warnings — /notices for details'],
+            array_map(static fn ($m): string => $m->content, $chat->history),
+        );
+    }
+
+    /**
+     * The launch seeds the transcript twice (chat(), then the app shell's
+     * delta): the second pass raises the first pass's count in place rather
+     * than adding a second summary.
+     */
+    public function testASecondPassRaisesTheCountInPlace(): void
+    {
+        $chat = (new Chat(history: [Message::user('hello')]))
+            ->withLaunchNotices(['first'])
+            ->withLaunchNotices(['second', 'third']);
+
+        self::assertSame(
+            ['hello', '3 startup warnings — /notices for details'],
+            array_map(static fn ($m): string => $m->content, $chat->history),
+        );
+    }
+
+    /** The shelf's "and N more" row stands for N warnings in the count. */
+    public function testTheOverflowRowCountsAsTheWarningsItStandsFor(): void
+    {
+        $chat = (new Chat())->withLaunchNotices([
+            'first',
+            '…and 5 more launch warnings this transcript could not fit; the full list is on stderr',
+        ]);
+
+        self::assertSame('6 startup warnings — /notices for details', $chat->history[0]->content);
+    }
+
+    /**
+     * A warning that blocks the user — the provider could not start, so every
+     * reply would come from the offline echo — keeps its own row, whole, after
+     * the summary of the rest.
+     */
+    public function testABlockingErrorStillShowsInFull(): void
+    {
+        $error = 'provider "openai" is unavailable (missing key); using the offline echo backend';
+        $chat = (new Chat())->withLaunchNotices(['first', $error, 'second'], [$error]);
+
+        self::assertSame(
+            ['2 startup warnings — /notices for details', $error],
             array_map(static fn ($m): string => $m->content, $chat->history),
         );
     }
@@ -87,9 +134,54 @@ final class LaunchNoticesTest extends TestCase
     public function testTheNoticeReachesTheRenderedFrame(): void
     {
         $chat = (new Chat())
-            ->withLaunchNotices(['project settings disabled 10 of the 11 tools — leaving: Bash'])
+            ->withLaunchNotices(['project settings disabled 10 of the 11 tools — leaving: Bash', 'second'])
             ->withSize(100, 30);
 
-        self::assertStringContainsString('leaving: Bash', Renderer::renderView($chat)->body);
+        $body = Renderer::renderView($chat)->body;
+        self::assertStringContainsString('2 startup warnings — /notices for details', $body);
+        self::assertStringNotContainsString('leaving: Bash', $body, 'the details live in /notices');
+    }
+
+    /**
+     * The shelf remembers which seated rows were recorded as blocking, and that
+     * list is what keeps them whole in the transcript; a reset forgets it with
+     * the rows it marks.
+     */
+    public function testTheShelfHandsTheBlockingRowsThrough(): void
+    {
+        LaunchNotices::reset();
+        try {
+            LaunchNotices::record('skill file x.md is unreadable', 10);
+            LaunchNotices::record('provider \'openai\' unavailable (no key); falling back to echo', 10, blocking: true);
+            self::assertSame(['provider \'openai\' unavailable (no key); falling back to echo'], LaunchNotices::blockingRows());
+
+            $chat = (new Chat())->withLaunchNotices(LaunchNotices::rows(), LaunchNotices::blockingRows());
+            self::assertSame(
+                ['1 startup warning — /notices shows it in full', 'provider \'openai\' unavailable (no key); falling back to echo'],
+                array_map(static fn ($m): string => $m->content, $chat->history),
+            );
+
+            LaunchNotices::reset();
+            self::assertSame([], LaunchNotices::blockingRows());
+        } finally {
+            LaunchNotices::reset();
+        }
+    }
+
+    /**
+     * The details view: `/notices` lists every launch warning in full, the
+     * ones the transcript only counted included.
+     */
+    public function testNoticesListsEveryWarningTheSummaryCounted(): void
+    {
+        $notices = ['project settings disabled 10 of the 11 tools — leaving: Bash', 'skill file x.md is unreadable', 'hook file refused'];
+        $chat = (new Chat())->withLaunchNotices($notices);
+        self::assertCount(1, $chat->history);
+
+        $report = NoticesCommand::compose($notices, [], []);
+        self::assertStringContainsString('Launch notices (3):', $report);
+        foreach ($notices as $i => $notice) {
+            self::assertStringContainsString(\sprintf('  %d. %s', $i + 1, $notice), $report);
+        }
     }
 }

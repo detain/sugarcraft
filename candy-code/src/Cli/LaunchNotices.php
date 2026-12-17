@@ -170,6 +170,16 @@ final class LaunchNotices
     private static array $reportedPermissionConfigWarnings = [];
 
     /**
+     * The seated notices that block the user, keyed by row — the ones the
+     * transcript keeps whole instead of counting into its one summary row
+     * ({@see \SugarCraft\Code\Support\LaunchWarningSummary}). Launch-scoped
+     * like the list it marks.
+     *
+     * @var array<string, true>
+     */
+    private static array $blocking = [];
+
+    /**
      * Empty the launch-scoped shelves. Called by {@see Bootstrap::chat()} at
      * the top of each launch, before any warning can be raised — what the
      * transcript being built carries is a fact about THIS launch.
@@ -178,6 +188,7 @@ final class LaunchNotices
     {
         self::$launchNotices = [];
         self::$launchNoticesDropped = [];
+        self::$blocking = [];
     }
 
     /**
@@ -205,8 +216,12 @@ final class LaunchNotices
      * The stderr half of the contract is NOT here: the caller keeps saying it
      * through {@see Bootstrap::warnPermissionConfigOnce()}, in the original
      * record-then-print order.
+     *
+     * $blocking marks a warning that stops the session working as asked (its
+     * provider could not start): the transcript shows it whole rather than
+     * only counting it — see {@see blockingRows()}.
      */
-    public static function record(string $message, int $limit): void
+    public static function record(string $message, int $limit, bool $blocking = false): void
     {
         // mb_*, not substr(): these messages interpolate paths and globs, and
         // cutting one mid-codepoint would hand Chat a row that is not valid
@@ -244,6 +259,9 @@ final class LaunchNotices
         if (!\in_array($notice, self::$launchNotices, true)) {
             if (\count(self::$launchNotices) < $limit) {
                 self::$launchNotices[] = $notice;
+                if ($blocking) {
+                    self::$blocking[$notice] = true;
+                }
             } else {
                 self::$launchNoticesDropped[$notice] = true;
             }
@@ -284,6 +302,18 @@ final class LaunchNotices
                 ['count' => $dropped],
             ),
         ];
+    }
+
+    /**
+     * The rows of {@see rows()} that were recorded as blocking, in raise
+     * order — the second argument {@see \SugarCraft\Code\Chat::withLaunchNotices()}
+     * takes.
+     *
+     * @return list<string>
+     */
+    public static function blockingRows(): array
+    {
+        return array_values(array_filter(self::$launchNotices, static fn (string $row): bool => isset(self::$blocking[$row])));
     }
 
     /**

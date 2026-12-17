@@ -1327,39 +1327,18 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
 
         $history = $this->chatHistoryOfLaunch();
 
-        // Four rows, and the count is a FLOOR pinned by this fixture's shape,
-        // not a roster: the tool-removal report, then E653's narrowed-grant
-        // aggregate — at most a header row and an "and M more" tail whatever
-        // the fan-out, so a flood can no longer turn this list into twelve —
-        // then rv-enduser-4's offline-echo notice (this sandbox HOME carries no
-        // provider, so chat() seeds the one notice row naming it).
-        // The pair packing itself is asserted exactly (and dynamically) in
-        // {@see PermissionWarningDrainTest}.
+        // Two rows. The launch warnings — the tool-removal report, then E653's
+        // narrowed-grant aggregate (a header row and an "and M more" tail) —
+        // fold into ONE summary row that counts them and names /notices, which
+        // lists them whole; then rv-enduser-4's offline-echo notice (this
+        // sandbox HOME carries no provider), which keeps its own row. The
+        // report's wording is pinned on the notice list itself, which is what
+        // /notices reads, by the cases above.
         self::assertSame('system', $history[0]['role']);
-        self::assertStringContainsString(LayeredSettings::SHARED_PATH, $history[0]['content']);
-        self::assertStringContainsString('leaving: Bash', $history[0]['content']);
-        self::assertCount(4, $history);
+        self::assertSame(Lang::t('chat.launch.warnings_summary_other', ['count' => 3]), $history[0]['content']);
+        self::assertCount(2, $history);
         self::assertSame('system', $history[1]['role']);
-        self::assertStringContainsString('narrowed by this session', $history[1]['content']);
-        self::assertStringNotContainsString(' if that is not the configuration', $history[1]['content']);
-        // The tail row, matched against its public format rather than a
-        // hardcoded sentence: `%d` is however many grants the pack could not
-        // fit, `%s` the plural marker.
-        // `(?:s)?` not `s?` — a bare `s?` is glob-shaped by
-        // {@see \SugarCraft\Code\Tests\Context\GlobDialectDifferentialTest}'s
-        // harvest and a regex fragment has no business in its pattern corpus;
-        // the parenthesis is on that scanner's exclusion set and reads the
-        // same to PCRE.
-        $tailPattern = '/^(?|'
-            . str_replace('@@', '\\d+', preg_quote(Lang::t('cli.noticerow.narrowed_grant_overflow_one', ['count' => '@@']), '/'))
-            . '|'
-            . str_replace('@@', '\\d+', preg_quote(Lang::t('cli.noticerow.narrowed_grant_overflow_other', ['count' => '@@']), '/'))
-            . ')$/';
-        self::assertSame('system', $history[2]['role']);
-        self::assertMatchesRegularExpression($tailPattern, $history[2]['content']);
-        self::assertCount(4, $history);
-        self::assertSame('system', $history[3]['role']);
-        self::assertStringContainsString('offline echo backend', $history[3]['content']);
+        self::assertStringContainsString('offline echo backend', $history[1]['content']);
     }
 
     /**

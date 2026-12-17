@@ -4268,6 +4268,8 @@ TXT,
 
     // --- fix-w2-chat 2026-10-14 ---
     'chat.launch.echo_backend' => 'No hay proveedor configurado, así que esta sesión se ejecuta con el backend de eco offline integrado — las respuestas se repiten localmente, no se llama a ningún modelo. Ejecuta `candy-code doctor` para ver qué necesita un proveedor, y luego pulsa Ctrl+P para cambiar de modelo una vez configurado uno.',
+    'chat.launch.warnings_summary_one' => '{count} aviso de inicio — /notices lo muestra completo',
+    'chat.launch.warnings_summary_other' => '{count} avisos de inicio — /notices para ver los detalles',
     'keys.chat.repaint' => 'Borrar la pantalla y repintar el fotograma',
     'keys.unbound' => 'sin asignar',
 

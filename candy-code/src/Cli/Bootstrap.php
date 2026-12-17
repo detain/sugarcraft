@@ -1626,7 +1626,7 @@ final class Bootstrap
             LaunchNotices::record(Lang::t('chat.ctrlc.draft_restored', ['chars' => $draftChars]), self::launchNoticeLimit());
         }
 
-        $chat = $chat->withLaunchNotices(self::launchNotices());
+        $chat = $chat->withLaunchNotices(self::launchNotices(), LaunchNotices::blockingRows());
 
         // C3 (RS-AGENT): `--agent <name>` lands between the warnings and the
         // lock, its row second-to-last on the first frame; the hook and its
@@ -3733,6 +3733,7 @@ final class Bootstrap
                 // before chat() reads the list.
                 self::warnPermissionConfigInTranscript(
                     Lang::t('cli.warn.provider_unavailable', ['provider' => $providerType, 'error' => $e->getMessage()]),
+                    blocking: true,
                 );
             }
         }
@@ -3770,6 +3771,7 @@ final class Bootstrap
                 // Two distinct sentences, so both are recorded.
                 self::warnPermissionConfigInTranscript(
                     Lang::t('cli.warn.persisted_provider_unavailable', ['provider' => $persisted, 'error' => $e->getMessage()]),
+                    blocking: true,
                 );
             }
         }
@@ -8404,9 +8406,9 @@ public static function useMaxCost(?string $maxCost): void
      * stderr whole and unclipped either way: that channel is the complete
      * record, which is what makes the clip safe to advertise.
      */
-    private static function warnPermissionConfigInTranscript(string $message): void
+    private static function warnPermissionConfigInTranscript(string $message, bool $blocking = false): void
     {
-        LaunchNotices::record($message, self::launchNoticeLimit());
+        LaunchNotices::record($message, self::launchNoticeLimit(), $blocking);
 
         self::warnPermissionConfigOnce($message);
     }

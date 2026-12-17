@@ -4261,6 +4261,8 @@ TXT,
 
     // --- fix-w2-chat 2026-10-14 ---
     'chat.launch.echo_backend' => '未配置任何提供方，本次会话使用内置离线回显后端 — 回复在本地回显，不调用模型。运行 `candy-code doctor` 查看提供方所需配置，配置完成后按 Ctrl+P 切换模型。',
+    'chat.launch.warnings_summary_one' => '{count} 条启动警告 — 完整内容见 /notices',
+    'chat.launch.warnings_summary_other' => '{count} 条启动警告 — 详情见 /notices',
     'keys.chat.repaint' => '清屏并重绘界面',
     'keys.unbound' => '未绑定',
 

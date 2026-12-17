@@ -56,7 +56,7 @@ Provider failures surface as `error.type` `backend` with a raw English message
 
 Drivers must treat **stdout as the only truth channel**. stderr carries launch
 notices and advisories — e.g. the autoReview cost warning behind the
-`autoReview` setting (defined at src/Config/Settings/Definitions/PermissionSettings.php:79, announced through src/Host/TitleService.php:468 from src/Cli/Bootstrap.php:7511) — and is *advisory*: never gate on it,
+`autoReview` setting (defined at src/Config/Settings/Definitions/PermissionSettings.php:79, announced through src/Host/TitleService.php:468 from src/Cli/Bootstrap.php:7513) — and is *advisory*: never gate on it,
 never parse it for the result. One probe run paid ~20.7k cold input tokens and
 then cache reads on follow-ups; expect the first turn of a fresh model pairing
 to be the expensive one.

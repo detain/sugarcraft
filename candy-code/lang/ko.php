@@ -4264,6 +4264,8 @@ TXT,
 
     // --- fix-w2-chat 2026-10-14 ---
     'chat.launch.echo_backend' => '프로바이더가 설정되지 않아 이 세션은 내장 오프라인 에코 백엔드로 실행됩니다 — 응답은 로컬에서 에코되며 모델이 호출되지 않습니다. `candy-code doctor`를 실행하여 프로바이더 요구 사항을 확인하고, 설정 후 Ctrl+P로 모델을 전환하세요.',
+    'chat.launch.warnings_summary_one' => '시작 경고 {count}개 — 전체 내용은 /notices',
+    'chat.launch.warnings_summary_other' => '시작 경고 {count}개 — 자세한 내용은 /notices',
     'keys.chat.repaint' => '화면을 지우고 프레임을 다시 그림',
     'keys.unbound' => '미할당',
 
