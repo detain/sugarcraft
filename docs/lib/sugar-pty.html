@@ -370,6 +370,7 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tr><td><code>static lib(): \FFI</code></td><td>Return the cached FFI handle, loading the libc cdef on first call.</td></tr>
 <tr><td><code>static libraryPath(): string</code></td><td>Resolve the libc shared-object path for the host platform.</td></tr>
 <tr><td><code>static libraryPathFor(string $family): string</code></td><td>Per-family default shared object (PTY-27, sugar-pty-024). Before this the tail was a ternary: anything not literally &quot;Darwin&quot; got <code>libc.so.6</code> — a FreeBSD or Solaris host would fail to load with a message about a file that has never existed there, and the README&#039;s &quot;best-effort&quot; prose was the only thing telling the truth about it.</td></tr>
+<tr><td><code>static bsdLibraryPath(string $os): string</code></td><td>Per-OS libc soname resolution inside the BSD family (sugar-pty-007).</td></tr>
 <tr><td><code>static cdef(): string</code></td><td>Return the libc cdef declaration block.</td></tr>
 <tr><td><code>static cdefFor(string $family): string</code></td><td>The cdef for a NAMED platform family, independent of the host.</td></tr>
 <tr><td><code>static errno(): int</code></td><td>Return the current value of errno for this thread.</td></tr>

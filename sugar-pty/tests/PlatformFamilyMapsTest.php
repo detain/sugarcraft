@@ -22,6 +22,15 @@ use SugarCraft\Pty\TermiosFactory;
  * `sys/filio.h` / `fcntl.h` encodings and remain UNEXERCISED until a BSD
  * CI seat (the refusal-to-guess half is exercised right here, on any
  * host, because the seams take the family as data).
+ *
+ * sugar-pty-007 re-pinned this file's BSD truth: the old pins celebrated
+ * the family-wide "BSD == FreeBSD" conflation as intent. It is not.
+ * Inside the BSD family the soname seam branches on `PHP_OS`
+ * ({@see Libc::bsdLibraryPath()}): FreeBSD gets its candidate set,
+ * OpenBSD/NetBSD/DragonFly get refusals that name THEIR system (their
+ * base libc is release-versioned, so there is nothing to guess from),
+ * and the errno map's `__error` is documented as FreeBSD-scoped because
+ * the other three never reach a symbol binding.
  */
 final class PlatformFamilyMapsTest extends TestCase
 {
@@ -61,25 +70,68 @@ final class PlatformFamilyMapsTest extends TestCase
         $this->assertSame(0o200, TermiosFactory::oNoCttyFor('BSD'));
         $this->assertNotSame(TermiosFactory::oNoCttyFor('Linux'), TermiosFactory::oNoCttyFor('BSD'));
 
+        // The family-keyed errno seam still answers 'BSD' with FreeBSD's
+        // `__error` — that is the FreeBSD-scoped value, kept because
+        // sugar-pty's only MAPPED BSD is FreeBSD. OpenBSD/NetBSD/DragonFly
+        // (accessor `__errno`) never reach a symbol binding: the soname
+        // seam below refuses them first, per-OS. sugar-pty-007 re-pinned
+        // this from "the family IS FreeBSD" to "FreeBSD is the family's
+        // only resolved member".
         $this->assertSame('__error', Libc::errnoSymbolFor('BSD'));
         $this->assertNotSame([], Libc::FREEBSD_LIBRARY_CANDIDATES);
     }
 
+    public function testOtherBsdOsesAreRefusedByNameNeverFreebsdWorded(): void
+    {
+        // sugar-pty-007's core pin: the old code handed OpenBSD, NetBSD
+        // and DragonFly the FreeBSD candidate list and a FreeBSD-worded
+        // refusal ("found none of the known FreeBSD libc sonames") — a
+        // clean-looking lie naming files that have never existed there.
+        // Each recognised non-FreeBSD BSD must now be refused with ITS OWN
+        // name and no FreeBSD soname in sight.
+        foreach (['OpenBSD', 'NetBSD', 'DragonFly'] as $os) {
+            try {
+                Libc::bsdLibraryPath($os);
+                $this->fail("{$os} must be refused by name, not resolved");
+            } catch (PtyException $e) {
+                $this->assertStringContainsString($os, $e->getMessage(), "{$os} refusal must name {$os}");
+                $this->assertStringNotContainsString('FreeBSD', $e->getMessage(), "{$os} refusal must not be FreeBSD-worded");
+                $this->assertStringNotContainsString('libc.so.8', $e->getMessage(), "{$os} refusal must not leak FreeBSD sonames");
+                $this->assertStringContainsString('SUGARCRAFT_LIBC', $e->getMessage(), "{$os} refusal must point at the override escape hatch");
+            }
+        }
+
+        // A host whose PHP_OS does not name a recognised BSD cannot reach
+        // the FreeBSD leg either: the family/OS contradiction is refused
+        // by name (this is what 'BSD' + PHP_OS='Linux' means on a Linux
+        // CI box driving the seam with data).
+        try {
+            Libc::bsdLibraryPath('Linux');
+            $this->fail('an unrecognised BSD-family PHP_OS must be refused');
+        } catch (PtyException $e) {
+            $this->assertStringContainsString('Linux', $e->getMessage());
+            $this->assertStringContainsString('SUGARCRAFT_LIBC', $e->getMessage());
+        }
+    }
+
     public function testFreebsdSonameResolverRefusesToGuessWhenNothingExists(): void
     {
+        // The FreeBSD leg, driven per-OS so the pin means what it says on
+        // any host (sugar-pty-007): on a real FreeBSD CI seat a candidate
+        // exists and must be returned; everywhere else the refusal is the
+        // FreeBSD-worded one — and it is only ever shown on FreeBSD's own
+        // route now.
         foreach (Libc::FREEBSD_LIBRARY_CANDIDATES as $candidate) {
             if (\is_file($candidate)) {
-                $this->assertSame($candidate, Libc::libraryPathFor('BSD'));
+                $this->assertSame($candidate, Libc::bsdLibraryPath('FreeBSD'));
 
                 return;
             }
         }
-        // On Linux (every CI runner today) none of these files exist:
-        // the BSD route must throw its own honest message, not return
-        // libc.so.6.
+
         $this->expectException(PtyException::class);
-        $this->expectExceptionMessage('SUGARCRAFT_LIBC');
-        Libc::libraryPathFor('BSD');
+        $this->expectExceptionMessage('libc.so.8');
+        Libc::bsdLibraryPath('FreeBSD');
     }
 
     /**

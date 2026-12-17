@@ -104,68 +104,55 @@ final class LibutilOverrideTest extends TestCase
     {
         $this->requirePtySyscalls();
 
-        // A dlopen-able, validation-passing library that is not a libc.
-        // On classic glibc it lacks openpty (the probe must refuse it —
-        // a naive override-first would bind it, cdef succeeds on lazy
-        // hosts, first call segfaults). On merged glibc (>= 2.38) the
-        // symbol resolves through its deps and selecting it is honest;
-        // the test arms itself accordingly below.
-        $decoySource = null;
-        foreach (['/usr/lib/x86_64-linux-gnu/libz.so.1', '/lib/x86_64-linux-gnu/libz.so.1', '/usr/lib/x86_64-linux-gnu/libm.so.6'] as $maybe) {
-            if (\is_file($maybe)) {
-                $decoySource = $maybe;
+        // sugar-pty-038 moved the gate to a realpath allowlist, so the
+        // old decoy shape (a temp-dir copy of libz/libm with a
+        // libc-shaped name) can no longer pass validation at all. The
+        // probe leg still matters and is re-pinned to a gate-passing
+        // decoy: a regular file INSIDE a system library directory that
+        // dlopen refuses outright (os-release is text, not ELF). The
+        // verdict comes back not-loadable, the probe must refuse it, and
+        // the classic soname (or merged-glibc libc) must carry the
+        // selection instead.
+        $decoy = null;
+        foreach (['/usr/lib/os-release', '/usr/local/lib/os-release'] as $maybe) {
+            if (\is_file($maybe) && !self::exportsOpenpty($maybe)) {
+                $decoy = $maybe;
                 break;
             }
         }
-        if ($decoySource === null) {
-            $this->markTestSkipped('no validation-passing non-libc library available as decoy on this host');
+        if ($decoy === null) {
+            $this->markTestSkipped('no gate-passing non-openpty file available as decoy on this host');
         }
 
-        $dir = \sys_get_temp_dir() . '/pty28-' . \posix_getpid();
-        \mkdir($dir, 0o700, true);
-        $decoy = $dir . '/libcoverridedecoy.so';
-        \copy($decoySource, $decoy);
+        \putenv('SUGARCRAFT_LIBC=' . $decoy);
+        Libc::reset();
+        $ffi = Libc::libutil();
+
+        $this->assertInstanceOf(\FFI::class, $ffi);
+        $this->assertNotSame($decoy, Libc::libutilSource(), 'an override lacking openpty must never be selected');
+        $this->assertTrue(self::exportsOpenpty((string) Libc::libutilSource()));
+    }
+
+    public function testEvilLibcShapedOverrideRefusalPropagatesThroughLibutil(): void
+    {
+        // sugar-pty-038's "one check, both call sites" law: the libutil
+        // probe shares libraryPath()'s realpath gate, so the named
+        // evil-libc.so shape is refused HERE too — before any candidate
+        // is dlopened. The old substring gate waved this through on both
+        // call sites.
+        $evil = \sys_get_temp_dir() . '/evil-libc.so';
+        \touch($evil);
 
         try {
-            \putenv('SUGARCRAFT_LIBC=' . $decoy);
+            \putenv('SUGARCRAFT_LIBC=' . $evil);
             Libc::reset();
-            $ffi = Libc::libutil();
 
-            $this->assertInstanceOf(\FFI::class, $ffi);
-            $decoyExports = self::exportsOpenpty($decoy);
-            if (!$decoyExports) {
-                // Classic glibc: openpty lives only in libutil — the
-                // probe must refuse the decoy and the classic soname
-                // (or libc) must carry the selection instead.
-                $this->assertNotSame($decoy, Libc::libutilSource(), 'an override lacking openpty must never be selected');
-                $this->assertTrue(self::exportsOpenpty((string) Libc::libutilSource()));
-
-                return;
-            }
-
-            // Merged glibc (>= 2.38): the symbol IS reachable through
-            // the decoy's dependency graph, so selecting it is honest —
-            // prove the verdict never lies by actually calling through
-            // whatever handle came back. A segfault here kills the
-            // runner and the mutation story tells you why.
-            $this->assertSame(
-                $decoy,
-                Libc::libutilSource(),
-                'an override whose graph exports openpty must win (override-first law)',
-            );
-            $m = $ffi->new('int[1]');
-            $s = $ffi->new('int[1]');
-            $rc = $ffi->openpty(\FFI::addr($m[0]), \FFI::addr($s[0]), null, null, null);
-            $this->assertSame(0, $rc, 'openpty through the selected handle must work, not segfault');
-            if ($m[0] >= 0) {
-                $ffi->close($m[0]);
-            }
-            if ($s[0] >= 0) {
-                $ffi->close($s[0]);
-            }
+            $this->expectException(PtyException::class);
+            $this->expectExceptionMessage('/usr/lib');
+            Libc::libutil();
         } finally {
-            @\unlink($decoy);
-            @\rmdir($dir);
+            @\unlink($evil);
+            Libc::reset();
         }
     }
 

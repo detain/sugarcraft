@@ -11,17 +11,23 @@ namespace SugarCraft\Pty;
  * the lifetime of the process. Library lookup honours
  * `SUGARCRAFT_LIBC` (env override) before falling back to the
  * per-family default — `libc.so.6` on Linux, `/usr/lib/libSystem.B.dylib`
- * on macOS, the first existing soname candidate on FreeBSD; families
- * without a validated map (Solaris included) throw instead of
- * inheriting the Linux name (PTY-27, see {@see libraryPathFor()}).
+ * on macOS, the first existing soname candidate on FreeBSD. The other
+ * BSDs sugar-pty recognises (OpenBSD, NetBSD, DragonFly) are refused by
+ * name — their base libc soname is release-versioned, so there is no
+ * candidate set to try (sugar-pty-007); families without a validated map
+ * (Solaris included) throw instead of inheriting the Linux name (PTY-27,
+ * see {@see libraryPathFor()}).
  *
  * SECURITY: `SUGARCRAFT_LIBC` feeds directly into `FFI::cdef($cdef, $lib)`,
  * which loads and RUNS native code from the named shared object — i.e. it
  * is an arbitrary-code-execution primitive if the value is ever influenced
  * by untrusted input. Only set it in a trusted environment and never derive
  * it from a request, config downloaded at runtime, etc. {@see libraryPath()}
- * validates the override (absolute path, existing regular file, libc-shaped
- * basename) and throws rather than loading anything that fails those checks.
+ * gates the override (absolute path whose realpath is a regular file inside
+ * a system library directory) and throws rather than loading anything that
+ * fails those checks — but the gate is a footgun guard, not a trust
+ * boundary: an attacker who controls the process env can LD_PRELOAD the
+ * same object through the loader itself (sugar-pty-038).
  *
  * Mirrors charmbracelet/x/xpty internals (which call the same libc
  * symbols directly via cgo / unix.Syscall).
@@ -47,6 +53,18 @@ final class Libc
      * @var list<string>
      */
     public const FREEBSD_LIBRARY_CANDIDATES = ['/lib/libc.so.8', '/lib/libc.so.7'];
+
+    /**
+     * The only directories a `SUGARCRAFT_LIBC` override may resolve into
+     * (sugar-pty-038): the system library dirs on every mapped POSIX
+     * family. Checked against `realpath()`, so a symlink-out or a `..`
+     * detour is judged at its destination, not at its spelling. This is a
+     * footgun guard, not a trust boundary — an attacker who controls the
+     * process env can reach the loader's own preload path just as easily.
+     *
+     * @var list<string>
+     */
+    private const SYSTEM_LIBRARY_DIRS = ['/lib', '/usr/lib', '/usr/local/lib'];
 
     /** Lazily-loaded FFI handle, shared per-process. */
     private static ?\FFI $ffi = null;
@@ -114,36 +132,73 @@ final class Libc
      * SECURITY: the override value is loaded and executed by
      * `FFI::cdef($cdef, $lib)`, so an attacker-controlled `SUGARCRAFT_LIBC`
      * is remote code execution. Only set it in a trusted environment; NEVER
-     * expose it to untrusted input. When present it is validated here —
-     * must be an absolute path (relative paths would load from the CWD),
-     * must exist as a regular file, and its basename must look like a real
-     * libc (contains `libc`, `libSystem`, or `musl`). Any violation throws
-     * loudly rather than silently loading the object or falling back to the
-     * platform default.
+     * expose it to untrusted input. When present it is gated here — must be
+     * an absolute path (relative paths would load from the CWD), must exist
+     * as a regular file, and its `realpath()` must sit inside one of
+     * {@see SYSTEM_LIBRARY_DIRS} (sugar-pty-038: the earlier basename
+     * SUBSTRING test — "contains libc" — passed `evil-libc.so`-shaped
+     * files from any writable directory). Any violation throws loudly
+     * rather than silently loading the object or falling back to the
+     * platform default. The check is a footgun guard, not a trust
+     * boundary: env control already implies loader-preload control, so the
+     * gate's job is to stop an honest operator's typo, not to sandbox an
+     * adversary.
      *
-     * @throws PtyException if `SUGARCRAFT_LIBC` is set but fails validation
+     * @throws PtyException if `SUGARCRAFT_LIBC` is set but fails the gate
      */
     public static function libraryPath(): string
     {
         $override = \getenv('SUGARCRAFT_LIBC');
         if (\is_string($override) && $override !== '') {
-            if (!\str_starts_with($override, '/')) {
-                throw new PtyException(Lang::t('libc.override_not_absolute', ['path' => $override]));
-            }
-            if (!\is_file($override)) {
-                throw new PtyException(Lang::t('libc.override_not_file', ['path' => $override]));
-            }
-            $base = \strtolower(\basename($override));
-            if (!\str_contains($base, 'libc')
-                && !\str_contains($base, 'libsystem')
-                && !\str_contains($base, 'musl')
-            ) {
-                throw new PtyException(Lang::t('libc.override_not_libc', ['path' => $override]));
-            }
+            self::assertOverrideAllowed($override);
+
             return $override;
         }
 
         return self::libraryPathFor(\PHP_OS_FAMILY);
+    }
+
+    /**
+     * The `SUGARCRAFT_LIBC` footgun gate: absolute path, existing regular
+     * file, and a `realpath()` inside a system library directory. Shared
+     * verbatim by {@see libraryPath()} and the {@see libutil()} override
+     * probe (sugar-pty-038) — one check, both call sites, no drift.
+     *
+     * @throws PtyException on any failed leg
+     */
+    private static function assertOverrideAllowed(string $override): void
+    {
+        if (!\str_starts_with($override, '/')) {
+            throw new PtyException(Lang::t('libc.override_not_absolute', ['path' => $override]));
+        }
+        if (!\is_file($override)) {
+            throw new PtyException(Lang::t('libc.override_not_file', ['path' => $override]));
+        }
+        $real = \realpath($override);
+        if ($real === false || !self::inSystemLibraryDir($real)) {
+            throw new PtyException(Lang::t('libc.override_not_system_dir', [
+                'path' => $override,
+                'real' => $real === false ? $override : $real,
+                'dirs' => \implode(', ', self::SYSTEM_LIBRARY_DIRS),
+            ]));
+        }
+    }
+
+    /**
+     * Pure prefix test: is this resolved path inside one of the system
+     * library directories? The boundary is the directory separator, so a
+     * lookalike like `/usr/libexec` or `/var/tmp/lib-evil` never matches
+     * `/usr/lib` (sugar-pty-038 polarity pin).
+     */
+    private static function inSystemLibraryDir(string $realPath): bool
+    {
+        foreach (self::SYSTEM_LIBRARY_DIRS as $dir) {
+            if (\str_starts_with($realPath, $dir . '/')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -155,36 +210,65 @@ final class Libc
      * truth about it.
      *
      * Linux: `libc.so.6` (musl/Alpine needs the `SUGARCRAFT_LIBC`
-     * override). Darwin: the libSystem stub. FreeBSD: the first
-     * existing soname candidate. Every other family — Solaris
-     * included — throws instead of guessing: an unmapped family gets a
-     * loud refusal, never a Linux-shaped load attempt.
+     * override). Darwin: the libSystem stub. BSD: {@see bsdLibraryPath()}
+     * branches on the host `PHP_OS` (sugar-pty-007). Every other family —
+     * Solaris included — throws instead of guessing: an unmapped family
+     * gets a loud refusal, never a Linux-shaped load attempt.
      *
-     * @throws PtyException for unmapped families or an unfound FreeBSD soname
+     * @throws PtyException for unmapped families or an unresolved BSD soname
      */
     public static function libraryPathFor(string $family): string
     {
         return match ($family) {
             'Linux' => self::DEFAULT_LINUX,
             'Darwin' => self::DEFAULT_DARWIN,
-            'BSD' => self::resolveFreebsdLibrary(),
+            'BSD' => self::bsdLibraryPath(\PHP_OS),
             default => throw new PtyException(
                 Lang::t('libc.no_soname_family', ['family' => $family]),
             ),
         };
     }
 
-    private static function resolveFreebsdLibrary(): string
+    /**
+     * Per-OS libc soname resolution inside the BSD family (sugar-pty-007).
+     *
+     * Before this the whole family was treated as FreeBSD, so an
+     * OpenBSD/NetBSD/DragonFly host got a FreeBSD-worded refusal naming
+     * sonames that have never existed there — a clean-looking lie. The
+     * pure `$os` seam is testable on any host, mirroring the PTY-27
+     * family-map doctrine:
+     *
+     * - FreeBSD: the first existing {@see FREEBSD_LIBRARY_CANDIDATES}
+     *   entry, else the FreeBSD-worded refusal (only ever shown on FreeBSD).
+     * - OpenBSD, NetBSD, DragonFly: refused BY NAME. Their base-libc
+     *   soname is release-versioned (OpenBSD bumps it every release, e.g.
+     *   `libc.so.99.1` → `libc.so.100.1`), so a static candidate set would
+     *   be a guess machine; the refusal tells the operator to set
+     *   `SUGARCRAFT_LIBC` to the real file.
+     * - Anything else claiming the BSD family: named refusal too.
+     *
+     * @throws PtyException on every refusal path; never returns a
+     *                     wrong-OS-shaped soname
+     */
+    public static function bsdLibraryPath(string $os): string
     {
-        foreach (self::FREEBSD_LIBRARY_CANDIDATES as $candidate) {
-            if (\is_file($candidate)) {
-                return $candidate;
+        if ($os === 'FreeBSD') {
+            foreach (self::FREEBSD_LIBRARY_CANDIDATES as $candidate) {
+                if (\is_file($candidate)) {
+                    return $candidate;
+                }
             }
+
+            throw new PtyException(Lang::t('libc.no_freebsd_soname', [
+                'candidates' => \implode(', ', self::FREEBSD_LIBRARY_CANDIDATES),
+            ]));
         }
 
-        throw new PtyException(Lang::t('libc.no_freebsd_soname', [
-            'candidates' => \implode(', ', self::FREEBSD_LIBRARY_CANDIDATES),
-        ]));
+        if (\in_array($os, ['OpenBSD', 'NetBSD', 'DragonFly'], true)) {
+            throw new PtyException(Lang::t('libc.no_bsd_soname', ['os' => $os]));
+        }
+
+        throw new PtyException(Lang::t('libc.unsupported_bsd_os', ['os' => $os]));
     }
 
     /**
@@ -297,6 +381,14 @@ CPROTO;
      * non-Darwin family `__errno_location`, so a FreeBSD host would
      * bind a symbol its libc does not export. Solaris uses `___errno`
      * but stays unmapped — the load itself refuses first.
+     *
+     * The BSD leg is FreeBSD-scoped (sugar-pty-007): OpenBSD, NetBSD
+     * and DragonFly name their accessor `__errno`, not `__error`, but
+     * they never reach a symbol binding here — {@see bsdLibraryPath()}
+     * refuses them by name at the soname seam first. An operator who
+     * bypasses that refusal with a `SUGARCRAFT_LIBC` override onto one
+     * of those systems gets a loud `FFI::cdef` symbol-resolution
+     * failure, never a silently wrong accessor.
      */
     public static function errnoSymbol(): string
     {
@@ -435,8 +527,11 @@ CPROTO;
 
         $override = \getenv('SUGARCRAFT_LIBC');
         if (\is_string($override) && $override !== '') {
-            // Validate the override NOW — libraryPath() throws on the
-            // documented security shape, and that refusal propagates.
+            // Gate the override NOW through the one shared check —
+            // libraryPath() runs the realpath allowlist
+            // ({@see assertOverrideAllowed()}), sugar-pty-038's
+            // "both call sites, no drift" law, and that refusal
+            // propagates.
             $candidates = [self::libraryPath(), self::DEFAULT_LINUX_UTILS, self::DEFAULT_LINUX];
         } else {
             $candidates = [self::DEFAULT_LINUX_UTILS, self::DEFAULT_LINUX];

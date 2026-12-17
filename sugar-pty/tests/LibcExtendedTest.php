@@ -39,7 +39,11 @@ final class LibcExtendedTest extends TestCase
         $sym = Libc::errnoSymbol();
         $this->assertIsString($sym);
         $this->assertNotEmpty($sym);
-        if (PHP_OS_FAMILY === 'Darwin') {
+        // sugar-pty-007: the BSD leg is FreeBSD's `__error` — on a future
+        // FreeBSD CI seat this must expect FreeBSD's answer, not the Linux
+        // one. OpenBSD/NetBSD/DragonFly never reach symbol binding at all
+        // (bsdLibraryPath refuses them before lib() loads anything).
+        if (PHP_OS_FAMILY === 'Darwin' || PHP_OS_FAMILY === 'BSD') {
             $this->assertSame('__error', $sym);
         } else {
             $this->assertSame('__errno_location', $sym);

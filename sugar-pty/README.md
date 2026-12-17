@@ -21,8 +21,12 @@ per-family maps — Linux and macOS measured on runners, FreeBSD
 value-correct from public headers (`ttydefaults.h`/`fcntl.h`) but never
 exercised by CI — and every unmapped family (Solaris included) throws
 at the constant, soname, or flag lookup rather than issuing Linux
-numbers on alien kernels. Treat the FreeBSD leg as field-test-only
-until a BSD CI seat exists.
+numbers on alien kernels. Within the BSD family the libc soname seam
+branches per `PHP_OS` (sugar-pty-007): FreeBSD gets the soname
+candidates, while OpenBSD, NetBSD and DragonFly are refused by name —
+their base libc is named per release, so a candidate set would be a
+guess — and `SUGARCRAFT_LIBC` is the supported path there. Treat the
+FreeBSD leg as field-test-only until a BSD CI seat exists.
 
 ## Install
 
@@ -819,9 +823,17 @@ would widen the translation surface for zero user benefit.
 
 ## Library lookup
 
-Defaults: `libc.so.6` on Linux, `/usr/lib/libSystem.B.dylib` on macOS.
-Override via the `SUGARCRAFT_LIBC` env var for unusual setups (musl,
-Alpine, custom sysroots).
+Defaults: `libc.so.6` on Linux, `/usr/lib/libSystem.B.dylib` on macOS,
+the first existing soname candidate on FreeBSD. OpenBSD, NetBSD and
+DragonFly are refused by name — their base libc is named per release, so
+there is no candidate set to try (sugar-pty-007). Override via the
+`SUGARCRAFT_LIBC` env var for unusual setups (musl, Alpine, custom
+sysroots) and on those three BSDs. The override is gated: it must be an
+absolute path whose `realpath()` is a regular file inside a system
+library directory (`/lib`, `/usr/lib`, `/usr/local/lib`) — a
+`/var/tmp/evil-libc.so`-shaped value throws (sugar-pty-038). The gate is
+a footgun guard, not a trust boundary: whoever controls your process env
+can reach the loader's own preload path just as easily.
 
 ## Environment variables
 
@@ -832,10 +844,10 @@ and a row here nothing reads.
 
 | Variable | Read by | Effect |
 |---|---|---|
-| `SUGARCRAFT_LIBC` | `Libc` | Path to the C library to bind FFI against, instead of the per-family default (`libc.so.6` on Linux, `/usr/lib/libSystem.B.dylib` on macOS, first existing soname candidate on FreeBSD; unmapped families throw). Also tried FIRST (dlopen+dlsym-proven to export `openpty`) by the `@internal` `libutil()` test surface before falling back to `libutil.so.1`. For musl, Alpine and custom sysroots. |
+| `SUGARCRAFT_LIBC` | `Libc` | Path to the C library to bind FFI against, instead of the per-family default (`libc.so.6` on Linux, `/usr/lib/libSystem.B.dylib` on macOS, first existing soname candidate on FreeBSD; OpenBSD/NetBSD/DragonFly and every other unmapped family throw). The value is gated to an absolute regular file whose `realpath()` sits in `/lib`, `/usr/lib`, or `/usr/local/lib` — a footgun guard, not a trust boundary. Also tried FIRST (dlopen+dlsym-proven to export `openpty`) by the `@internal` `libutil()` test surface, through the same gate, before falling back to `libutil.so.1`. For musl, Alpine and custom sysroots. |
 | `SUGARCRAFT_PTY_BACKEND` | `PtySystemFactory::new()` | Which PTY backend to build: unset / `auto`, `posix-ffi`, `conpty`. `conpty` resolves `Windows\ConPtySystem` on Windows and, on any other host, throws `UnsupportedPlatformException` naming the availability probe's reason. `posix-ffi` resolves `PosixPtySystem` on the POSIX families and, on a Windows host, throws symmetrically — both hard pins refuse their contradicting platform; only `auto` forgives. Unrecognised values, including the never-implemented `sidecar` and `pecl` names earlier releases reserved, throw `\InvalidArgumentException`. See [Backend selection](#backend-selection). |
 | `SUGARCRAFT_TERMIOS` | `TermiosFactory` | `stty` forces the subprocess termios backend instead of the FFI one. Anything else leaves the platform default in place. |
-| `SUGAR_PTY_HANG_BUDGET` | `tests/Support/HangWatchdog` | Seconds a single test may run before the suite's own watchdog turns a wedged test into a named failure plus a forensic bundle. Built-in budget: `DEFAULT_BUDGET_SEC = 90.0` s — set well clear of the slowest legitimate leg (`ControllingTerminalTest::testCtrlCKillsChildThroughPty`, which asserts its own elapsed time under 8.5 s) so a slow CI box widens the margin rather than eating it; it is a HANG detector, not a performance budget. On overrun the watchdog (a separate process, `tests/Support/hang-watchdog.php`) SIGKILLs the runner and dumps forensics. `0` opts the watchdog out entirely; unset uses the built-in budget. **Test suite only** — it configures nothing in `src/`, and it is here because a contributor chasing a hang needs to find it. |
+| `SUGAR_PTY_HANG_BUDGET` | `tests/Support/HangWatchdog` | Seconds a single test may run before the suite's own watchdog turns a wedged test into a named failure plus a forensic bundle. Built-in budget: `DEFAULT_BUDGET_SEC = 90.0` s — set well clear of the slowest legitimate leg (`ControllingTerminalTest::testCtrlCDeliversSigintToControllingChild`, which asserts its own elapsed time under 8.5 s) so a slow CI box widens the margin rather than eating it; it is a HANG detector, not a performance budget. On overrun the watchdog (a separate process, `tests/Support/hang-watchdog.php`) SIGKILLs the runner and dumps forensics. `0` opts the watchdog out entirely; unset uses the built-in budget. **Test suite only** — it configures nothing in `src/`, and it is here because a contributor chasing a hang needs to find it. |
 | `SUGAR_PTY_SHIM_AUTOLOAD` | `bin/pty-shim` (written by `Spawn::proc`) | Autoloader hand-off for `controllingTerminal: true` children: the shim `require`s this path before claiming the ctty. **Package-internal, not a user knob** — `Spawn` stages the variable around the child's spawn and scrubs inherited or caller-supplied values in both env modes; the hand-off is deliberately NOT an argv slot, so the token cannot be forged into a command position. |
 | `SUGAR_PTY_DEBUG_ARGV` | `Argv` | Opt-in debug rendering of spawn-failure messages: with it set (non-empty, not `0`), exception messages interpolate the FULL command line instead of `"program" (+N args redacted)`. Off by default because argv routinely carries secrets and every throwable logger on earth would copy them. A debugging convenience at the operator's own console — not a user-facing feature, and not safe to set in service environments. |
 
@@ -1022,10 +1034,15 @@ private arrow-key or Ctrl-key buffering.
 
 - **`SUGARCRAFT_LIBC` is a code-execution surface.** Naming the C
   library to bind replaces which machine code your process calls. `Libc`
-  refuses anything that is not an absolute, regular file with a
-  libc-family basename (validation is fail-closed at load — see the
-  SECURITY block in `src/Libc.php`), but treat the variable as
-  operator-only: never accept it from untrusted config or child input.
+  refuses anything that is not an absolute path whose `realpath()` is a
+  regular file inside a system library directory (`/lib`, `/usr/lib`,
+  `/usr/local/lib`) — the earlier basename-substring check passed
+  `evil-libc.so`-shaped files from anywhere writable (sugar-pty-038).
+  The gate is fail-closed at load (see the SECURITY block in
+  `src/Libc.php`), but it is a **footgun guard, not a trust boundary**:
+  an attacker who already controls the process env can LD_PRELOAD
+  through the loader itself. Treat the variable as operator-only: never
+  accept it from untrusted config or child input.
 - **Spawns take argv arrays** (proc_open list form) — no shell is
   invoked, so there is no shell-injection surface; the controlling-
   terminal shim `pcntl_exec()`s the argv verbatim.
