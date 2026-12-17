@@ -8362,6 +8362,47 @@ final class DocFigureProseDriftTest extends TestCase
         );
     }
 
+    public function testReadmeDocsIndexTableMatchesDisk(): void
+    {
+        $root = \dirname(__DIR__, 2);
+        $readme = (string) file_get_contents($root . '/README.md');
+        self::assertNotEmpty($readme, 'README.md reads empty — the docs-index census is void');
+
+        // candy-code-097: the whole 2026-11-18 docs batch (TUTORIAL, FAQ, USAGE,
+        // CREDENTIALS, SHARE, …) landed without a row in the README's
+        // "Documentation index" table and nothing went red — the sibling census
+        // above pins docs/README.md only. Same both-directions check here,
+        // scoped to the table between the heading and the next `## ` section, so
+        // a stray `docs/X.md` link in prose elsewhere cannot stand in for a
+        // missing row (KEYBINDINGS.md and PROVIDERS.md each had prose links and
+        // no table row — exactly the false-green this scoping rules out).
+        $start = \strpos($readme, '### Documentation index');
+        self::assertNotFalse($start, 'the README lost its "Documentation index" heading');
+        $section = \substr($readme, $start);
+        $end = \strpos($section, "\n## ");
+        self::assertNotFalse($end, 'no section follows the Documentation index table — the census window is void');
+        $section = \substr($section, 0, $end);
+
+        $diskPages = array_values(array_filter(
+            scandir($root . '/docs') ?: [],
+            static fn (string $f): bool => \str_ends_with($f, '.md')
+        ));
+        preg_match_all('/^\| \[`docs\/([A-Za-z0-9_.\-]+\.md)`\]\(docs\/\1\)/m', $section, $tableRows);
+        $tabledPages = \array_values(\array_unique($tableRows[1]));
+        self::assertSame(
+            \count($tableRows[1]),
+            \count($tabledPages),
+            'a docs page appears twice in the README Documentation index — the census cannot arbitrate duplicates'
+        );
+        \sort($diskPages);
+        \sort($tabledPages);
+        self::assertSame(
+            $diskPages,
+            $tabledPages,
+            'the README Documentation index no longer matches the pages on disk (disk: ' . \implode(', ', $diskPages) . ')'
+        );
+    }
+
     /**
      * WORKFLOWS.md quotes two figures the engine owns: the lock-wait fallback
      * (the YAML example and the prose sentence both say 60; the preview

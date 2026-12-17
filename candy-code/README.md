@@ -87,23 +87,38 @@ Claude Code, OpenCode and OpenClaw.
 | Page | Topic |
 |---|---|
 | [`docs/README.md`](docs/README.md) | The docs index — every page below, grouped, with reading-order notes |
+| [`docs/TUTORIAL.md`](docs/TUTORIAL.md) | One session from a cold start to a committed change: the offline first run, a provider sign-in, the tool calls — each step naming the key or command and the source that implements it |
+| [`docs/USAGE.md`](docs/USAGE.md) | The three views of what the model costs: the `usage` ledger, the session tracker and the `/budget` cap, the `/insights` reports, and why they can disagree on purpose |
+| [`docs/FAQ.md`](docs/FAQ.md) | Short answers to the questions that come up after the first session — providers, permissions, sessions, serving — each naming the page or source that owns the behavior |
 | [`docs/SETTINGS.md`](docs/SETTINGS.md) | Every settings key, the four file tiers plus the session tier, the settings view (its project-shared tier and narrow layout included), when a change applies |
+| [`docs/KEYBINDINGS.md`](docs/KEYBINDINGS.md) | The full key map, grouped by the part of the screen that answers each key, and rebinding a key with the `keybindings` setting |
+| [`docs/THEMES.md`](docs/THEMES.md) | The built-in themes, the `theme` setting and `/theme`, custom theme files, and how every color is checked for legibility before it is painted |
 | [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md) | Every environment variable, including provider credentials and the shell-out backends |
+| [`docs/PROVIDERS.md`](docs/PROVIDERS.md) | Setup for every provider type: its required keys, the environment variables it reads, its defaults, the model database and fallback models |
+| [`docs/CREDENTIALS.md`](docs/CREDENTIALS.md) | `candy-code login` per provider: the vendor sign-in, a key written into the config file, or one in the OS keychain, and how a key is found at launch |
 | [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md) | The six permission modes, plan mode, `AskUser` and `PlanExit`, the `auto` classifier and its reviewer, rules (and how they bind `ApplyPatch`), read-only shell lines that run unasked, per-part "always" grants and `/permissions`, the four `trustedProject*` keys, the Bash sandbox |
 | [`docs/CONTEXT.md`](docs/CONTEXT.md) | The context engine: pruning, `Prune`/`Compress`/`Recall`, compaction tiers, background summaries, re-injection, overflow recovery |
 | [`docs/AGENTS.md`](docs/AGENTS.md) | Sub-agents: `Task`, background and nested runs, worktree isolation, teams, messaging between agents, the shared board, the live agent lines, the agents strip and the Agent View |
 | [`docs/AGENTS_AUTHORING.md`](docs/AGENTS_AUTHORING.md) | Writing an agent preset: where it goes, its frontmatter, how grants are enforced, the shared board and the messaging tools in detail |
+| [`docs/BACKGROUND.md`](docs/BACKGROUND.md) | The two kinds of background work: detached shells (`run_in_background`, `ShellOutput`, `ShellSend`, `/shells`) and background sessions (`/bg`), and which commands read or stop each |
 | [`docs/FLEET-DRIVING.md`](docs/FLEET-DRIVING.md) | Driving `-p` headlessly from scripts and orchestrators: the JSON envelopes, exit codes as gate signals, `--resume`/`--continue` across one-shot runs, the known honesty gaps |
 | [`docs/COMMANDS.md`](docs/COMMANDS.md) | Every built-in slash command (`/handoff`, `/newrule` among them), and writing your own |
+| [`docs/GOAL-GRIND.md`](docs/GOAL-GRIND.md) | `/goal` and `/grind`: how the judge reads the transcript, what counts as evidence, and how to write a condition it can actually check |
+| [`docs/SHARE.md`](docs/SHARE.md) | `/share` and `/export`: the redaction difference between them, `/share serve` pages, and what leaves the machine when you hand a transcript to someone |
+| [`docs/REPO-MAP.md`](docs/REPO-MAP.md) | The three ways the model gets a map of your code — the package map, the symbol map, the `RepoMap` tool — and the switch for each |
+| [`docs/ACP.md`](docs/ACP.md) | Running `candy-code acp` as the agent inside an editor (Zed, JetBrains, Neovim): setup over stdin/stdout, permission modes, cancelling |
 | [`docs/HOOKS.md`](docs/HOOKS.md) | `hooks.yaml`, every hook event, the exit-code and JSON stdout contract, post-edit lint, diagnostics, auto-commit and auto-test |
+| [`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md) | OpenTelemetry export over OTLP/HTTP: what is sent, what never leaves the machine, how failures behave, and the `doctor` row — off unless you set the endpoint |
 | [`docs/MEMORY.md`](docs/MEMORY.md) | Memory notes, the `Memory` tool, recall, auto-consolidation, the dream pass, instruction files |
 | [`docs/SKILLS.md`](docs/SKILLS.md) | Writing a skill, where skills load from, how they reach the model, `$name` mentions |
 | [`docs/PLUGINS.md`](docs/PLUGINS.md) | Claude-format plugin bundles: what a bundle may ship, which surfaces it feeds, how `trustedBundleChannels` decides which hooks and channels run and why `.mcp.json` stays declined, `candy-code bundles list|install|marketplace|update|search|recommend` |
 | [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md) | Multi-stage workflows in YAML or PHP, `/workflow`, and the model-authored `Workflow` tool |
 | [`docs/MEDIA.md`](docs/MEDIA.md) | Image and video generation: endpoint dialects, the capability probe, the `Ctrl+D` form and `/play`, presets, the PNG infotext round-trip, the RPC surface |
 | [`docs/SCHEDULES.md`](docs/SCHEDULES.md) | Scheduled prompts: `schedules.json` rows, the cadence, the `root` project binding, and the `Schedule` tool |
+| [`docs/GC.md`](docs/GC.md) | Session store maintenance: `gc status`, `sessions`, `analyze`, `purge` (plan it with `--dry-run` first), and `vacuum` |
 | [`docs/CI.md`](docs/CI.md) | The GitHub Action around `-p`, the JSON envelope, and the fork-PR/prompt-injection doctrine — for when you run the agent in CI |
 | [`docs/MCP.md`](docs/MCP.md) | MCP servers: `.mcp.json`, the trust gate, auth, the in-process git server |
+| [`docs/LSP.md`](docs/LSP.md) | Language servers: `lsp install`, the `lsp` setting, auto-detect, and the `Lsp` tool for diagnostics and go-to-definition |
 | [`docs/SERVER.md`](docs/SERVER.md) | `candy-code serve`, remote access (`--allowed-host`, `--allowed-ips`), picking a new session's directory (`--allow-dir-browse`), the `candy-code.v1` protocol, the web UI, `candy-code attach`, editors through `candy-code acp` |
 | [`docs/DOCKER.md`](docs/DOCKER.md) | Running `serve` in a container: the application image, the volume layout, ports and health checks, and the `/tmp` cleanup caveat for long-lived containers |
 | [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md) | Screen-reader mode, reduced motion, the contrast floor, audible cues — what each sheds, what each enforces, and where the switches live |
