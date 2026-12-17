@@ -29,8 +29,15 @@ use SugarCraft\Mouse\Zone;
  * (`setSeparator`, `setTruncator`, `setMaxWidth`, `setZonePrefix`,
  * `setEmptyLabel`, `setItemRenderer`) retunes THIS bar's reference in
  * place and returns `$this` for fluent chaining — callers that ignore
- * the return see exactly the pre-P2-5 behavior, and must still not
- * assume copy-on-write for the `set*` family. The canonical `with*`
+ * the return see exactly the pre-P2-5 render behavior, and must still
+ * not assume copy-on-write for the `set*` family. One deliberate
+ * departure from the pre-P2-5 flow (MM-02, sugar-navstack-006): a
+ * geometry-affecting retune also drops the scanned flag, exactly like
+ * a re-render — `hit()`/`hitItem()` after a `set*` throw
+ * "before scan() of the current render" instead of answering from the
+ * bytes of a row that no longer exists. The focus family
+ * (`setFocusedIndex`, `focusFirst/Last/Next/Previous`) paints no
+ * bytes at all and therefore never invalidates. The canonical `with*`
  * family (`withSeparator` … `withItemRenderer`, `withScanner`,
  * `withFocusedIndex`) derives a NEW Breadcrumb and leaves the receiver
  * untouched, in line with the repo-wide immutable convention.
@@ -40,7 +47,9 @@ use SugarCraft\Mouse\Zone;
  * {@see Shell} call sites were built against the in-place contract, and
  * converting them to derive-a-new-bar would change observable sharing
  * for no behavioral gain. New code uses the `with*` family; the `set*`
- * family stays byte-identical to its pre-P2-5 behavior.
+ * family's RENDER bytes stay identical to its pre-P2-5 behavior — its
+ * only deviation is the MM-02 scan invalidation above, which turns a
+ * silent misroute into the rule table's own stale-geometry throw.
  *
  * **Trust split** — titles taken from the stack (or handed to
  * {@see renderTitles()}) are untrusted and run through
@@ -198,7 +207,11 @@ final class Breadcrumb
      * click region except after the last crumb).
      *
      * In-place sibling of {@see withSeparator()}; validation rules and
-     * refusal messages are documented there.
+     * refusal messages are documented there. MM-02 (sugar-navstack-006):
+     * the retune also drops the scanned flag — the separator folds into
+     * every zone's click region, so the live geometry describes a row
+     * this bar no longer paints; `hit()`/`hitItem()` throw "before
+     * scan()" until the host re-renders and re-scans.
      *
      * @deprecated since P2-5 — the canonical path is {@see withSeparator()};
      *             this twin is retained for pre-P2-5 hosts that call set*
@@ -210,6 +223,7 @@ final class Breadcrumb
     public function setSeparator(string $s): self
     {
         $this->settings = $this->settings()->withSeparator($s);
+        $this->frame    = $this->frame()->invalidateScan();
         return $this;
     }
 
@@ -227,6 +241,7 @@ final class Breadcrumb
     {
         $new           = $this->copy();
         $new->settings = $this->settings()->withSeparator($s);
+        $new->frame    = $new->frame()->invalidateScan();
         return $new;
     }
 
@@ -234,6 +249,10 @@ final class Breadcrumb
      * Set the elision marker shown in place of dropped leftmost crumbs.
      *
      * In-place sibling of {@see withTruncator()}; rules documented there.
+     * Like every geometry-affecting `set*` (MM-02, sugar-navstack-006),
+     * the retune drops the scanned flag: the marker owns cells in front
+     * of every survivor, so the live zones describe a row this bar no
+     * longer paints.
      *
      * @deprecated since P2-5 — the canonical path is {@see withTruncator()};
      *             retained for pre-P2-5 hosts that ignore the return.
@@ -243,6 +262,7 @@ final class Breadcrumb
     public function setTruncator(string $s): self
     {
         $this->settings = $this->settings()->withTruncator($s);
+        $this->frame    = $this->frame()->invalidateScan();
         return $this;
     }
 
@@ -259,12 +279,16 @@ final class Breadcrumb
     {
         $new           = $this->copy();
         $new->settings = $this->settings()->withTruncator($s);
+        $new->frame    = $new->frame()->invalidateScan();
         return $new;
     }
 
     /**
      * Label painted when the stack is empty (NS-15) — in-place sibling of
      * {@see withEmptyLabel()}; the depth-0 contract is documented there.
+     * Invalidates the scanned flag like the rest of the geometry-affecting
+     * `set*` family (MM-02): the label IS the painted row at depth 0, so a
+     * scan made under the old copy no longer describes this bar.
      *
      * @deprecated since P2-5 — the canonical path is {@see withEmptyLabel()};
      *             retained for pre-P2-5 hosts that ignore the return.
@@ -272,6 +296,7 @@ final class Breadcrumb
     public function setEmptyLabel(string $label): self
     {
         $this->settings = $this->settings()->withEmptyLabel($label);
+        $this->frame    = $this->frame()->invalidateScan();
         return $this;
     }
 
@@ -294,12 +319,17 @@ final class Breadcrumb
     {
         $new           = $this->copy();
         $new->settings = $this->settings()->withEmptyLabel($label);
+        $new->frame    = $new->frame()->invalidateScan();
         return $new;
     }
 
     /**
      * Hard cap on rendered cell width; 0 disables the cap — in-place
-     * sibling of {@see withMaxWidth()}; cap law documented there.
+     * sibling of {@see withMaxWidth()}; cap law documented there. The
+     * retune drops the scanned flag (MM-02, sugar-navstack-006): the cap
+     * decides which crumbs exist on the row and where they sit, so a
+     * `hit()` after a retune but before the next render+scan would answer
+     * from the geometry of a row that no longer exists.
      *
      * @deprecated since P2-5 — the canonical path is {@see withMaxWidth()};
      *             retained for pre-P2-5 hosts that ignore the return.
@@ -309,6 +339,7 @@ final class Breadcrumb
     public function setMaxWidth(int $w): self
     {
         $this->settings = $this->settings()->withMaxWidth($w);
+        $this->frame    = $this->frame()->invalidateScan();
         return $this;
     }
 
@@ -325,12 +356,17 @@ final class Breadcrumb
     {
         $new           = $this->copy();
         $new->settings = $this->settings()->withMaxWidth($w);
+        $new->frame    = $new->frame()->invalidateScan();
         return $new;
     }
 
     /**
      * Rename the per-crumb zone id prefix — in-place sibling of
-     * {@see withZonePrefix()}; alphabet law documented there.
+     * {@see withZonePrefix()}; alphabet law documented there. MM-02
+     * (sugar-navstack-027): the retune drops the scanned flag, so a
+     * dispatch after a prefix swap throws the rule table's stale-geometry
+     * `LogicException` at {@see hit()} instead of dying as a silent null
+     * when the old `{oldPrefix}-N` ids stop matching the new pattern.
      *
      * @deprecated since P2-5 — the canonical path is {@see withZonePrefix()};
      *             retained for pre-P2-5 hosts that ignore the return.
@@ -340,6 +376,7 @@ final class Breadcrumb
     public function setZonePrefix(string $prefix): self
     {
         $this->settings = $this->settings()->withZonePrefix($prefix);
+        $this->frame    = $this->frame()->invalidateScan();
         return $this;
     }
 
@@ -362,13 +399,16 @@ final class Breadcrumb
     {
         $new           = $this->copy();
         $new->settings = $this->settings()->withZonePrefix($prefix);
+        $new->frame    = $new->frame()->invalidateScan();
         return $new;
     }
 
     /**
      * Custom per-item renderer — in-place sibling of
      * {@see withItemRenderer()}; the closure contract and NS-17 smoke
-     * call are documented there.
+     * call are documented there. The renderer's output IS the painted
+     * crumb, so like the rest of the geometry-affecting family (MM-02)
+     * the swap drops the scanned flag.
      *
      * @deprecated since P2-5 — the canonical path is {@see withItemRenderer()};
      *             retained for pre-P2-5 hosts that ignore the return.
@@ -378,6 +418,7 @@ final class Breadcrumb
     public function setItemRenderer(\Closure $fn): self
     {
         $this->settings = $this->settings()->withItemRenderer($fn);
+        $this->frame    = $this->frame()->invalidateScan();
         return $this;
     }
 
@@ -426,6 +467,7 @@ final class Breadcrumb
     {
         $new           = $this->copy();
         $new->settings = $this->settings()->withItemRenderer($fn);
+        $new->frame    = $new->frame()->invalidateScan();
         return $new;
     }
 
@@ -495,6 +537,17 @@ final class Breadcrumb
      *   no scanner attached ...... scan() THROWS; hit()/hitItem() null
      *   scanner, not scanned ..... hit()/hitItem() THROW (stale geometry)
      *   scanned .................. geometry live until the next render()
+     *                                 OR the next geometry retune (MM-02,
+     *                                 sugar-navstack-006: the `set*` family
+     *                                 and the config `with*` family —
+     *                                 separator, truncator, empty label,
+     *                                 max width, zone prefix, item
+     *                                 renderer — drop the scanned flag
+     *                                 just like a re-render does, because
+     *                                 the live zones describe a row this
+     *                                 bar no longer paints; the focus
+     *                                 family paints no bytes and never
+     *                                 invalidates)
      * hit()'s quiet null without a scanner is DELIBERATE — hosts wire
      * mouse support optionally and a stray click must not crash them;
      * scan() is an explicit opt-in call, so its no-scanner leg fails
@@ -534,9 +587,10 @@ final class Breadcrumb
      * Failure shapes follow the scan() rule table (NS-20): no scanner ->
      * QUIET null (optional-mouse hosts must not crash on a stray click);
      * scanner attached but scan() not run for the current render ->
-     * THROWS, because {@see render()} and {@see renderTitles()}
-     * invalidate the geometry and a hit against stale bounds would
-     * misroute.
+     * THROWS, because {@see render()}, {@see renderTitles()} and every
+     * geometry retune (MM-02: the `set*` family and the config `with*`
+     * family drop the scanned flag) invalidate the geometry, and a hit
+     * against stale bounds would misroute.
      *
      * @throws \LogicException  When a scanner is attached but scan() has
      *                          not run for the current render (a hit
@@ -580,9 +634,20 @@ final class Breadcrumb
      * handed in: the clicked zone indexes that stack's own items, on the
      * host's honor.
      *
+     * PREFIX-MISMATCH LEG (MM-02, sugar-navstack-027): a zone id that does
+     * not match this bar's `{prefix}-N` pattern resolves to a quiet null —
+     * that is the foreign-zone contract (the scanner saw a marker from
+     * another widget's row), not staleness. The RETUNE that used to strand
+     * dispatch in this silent null (`setZonePrefix()` between scan and
+     * click) no longer reaches it: the prefix swap drops the scanned flag
+     * like every other geometry retune, so `hit()` throws the rule table's
+     * stale-geometry `LogicException` first.
+     *
      * @throws \LogicException When the stack handed in is not the one (or
      *                         the un-mutated same generation of the one)
-     *                         the current zones were rendered from
+     *                         the current zones were rendered from, or
+     *                         when a geometry retune invalidated the scan
+     *                         this dispatch rides (via hit())
      */
     public function hitItem(NavStack $stack, int $col, int $row): ?NavigationItem
     {
@@ -592,6 +657,9 @@ final class Breadcrumb
         }
         $pattern = '/\A' . preg_quote($this->settings()->zonePrefix, '/') . '-(\d+)\z/';
         if (preg_match($pattern, $zone->id, $m) !== 1) {
+            // Foreign zone id under this bar's prefix — a routine miss,
+            // not a stale-retune mask (MM-02: a prefix swap now throws at
+            // hit() long before this arm can swallow it).
             return null;
         }
         if ($this->stampedStack !== null

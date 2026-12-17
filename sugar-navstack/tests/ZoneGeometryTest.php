@@ -129,6 +129,114 @@ final class ZoneGeometryTest extends TestCase
         }
     }
 
+    /**
+     * MM-02 (sugar-navstack-006): every geometry-affecting retune — the
+     * legacy in-place `set*` family AND the canonical config `with*`
+     * family — drops the scanned flag exactly like a re-render does, so
+     * the next hit() answers with the rule table's stale-geometry throw
+     * instead of routing a click through zones that describe a row the
+     * bar no longer paints. Chosen shape: INVALIDATE (the withScanner()
+     * exemplar), not a new throw class — one table, three rows.
+     */
+    public function testEveryGeometryRetuneInvalidatesTheScannedLedger(): void
+    {
+        $renderer = static fn ($item, int $index, bool $focused = false): ?string => null;
+
+        // (label, in-place retuner, deriving retuner) — all six knobs.
+        $knobs = [
+            ['separator', fn (Breadcrumb $b) => $b->setSeparator('|'), fn (Breadcrumb $b) => $b->withSeparator('|')],
+            ['truncator', fn (Breadcrumb $b) => $b->setTruncator('> '), fn (Breadcrumb $b) => $b->withTruncator('> ')],
+            ['emptyLabel', fn (Breadcrumb $b) => $b->setEmptyLabel('idle'), fn (Breadcrumb $b) => $b->withEmptyLabel('idle')],
+            ['maxWidth', fn (Breadcrumb $b) => $b->setMaxWidth(10), fn (Breadcrumb $b) => $b->withMaxWidth(10)],
+            ['zonePrefix', fn (Breadcrumb $b) => $b->setZonePrefix('zz'), fn (Breadcrumb $b) => $b->withZonePrefix('zz')],
+            ['itemRenderer', fn (Breadcrumb $b) => $b->setItemRenderer($renderer), fn (Breadcrumb $b) => $b->withItemRenderer($renderer)],
+        ];
+
+        foreach ($knobs as [$name, $setLeg, $withLeg]) {
+            $stack = $this->stackWith('Home', 'Settings');
+
+            // In-place twin: retuning a SCANNED bar must disarm its geometry.
+            $bar = (new Breadcrumb())->withScanner(new Scanner());
+            $bar->scan($bar->render($stack), 10_000);
+            self::assertNotNull($bar->hit(1, 1), "live geometry before the {$name} set* retune");
+            $setLeg($bar);
+            try {
+                $bar->hit(1, 1);
+                self::fail("set* {$name} retune left stale geometry answerable");
+            } catch (LogicException $e) {
+                self::assertStringContainsString('before scan()', $e->getMessage(), "{$name} set* leg");
+            }
+
+            // Canonical twin: the DERIVED bar starts unscanned, and the
+            // receiver's live scan is untouched by the derive.
+            $bar2 = (new Breadcrumb())->withScanner(new Scanner());
+            $bar2->scan($bar2->render($stack), 10_000);
+            $derived = $withLeg($bar2);
+            self::assertNotNull($bar2->hit(1, 1), "receiver scan survives the {$name} with* derive");
+            try {
+                $derived->hit(1, 1);
+                self::fail("with* {$name} derive leaked a scanned ledger");
+            } catch (LogicException $e) {
+                self::assertStringContainsString('before scan()', $e->getMessage(), "{$name} with* leg");
+            }
+
+            // Recovery leg: render + scan again and the bar dispatches.
+            // Col 5 (not col 1) stays inside a crumb zone under EVERY
+            // retune — at the maxWidth=10 cap the row is '… Settings'
+            // and col 1 is the deliberately dead marker cell.
+            $bar->scan($bar->render($stack), 10_000);
+            self::assertNotNull($bar->hit(5, 1), "{$name}: re-render + re-scan re-arms");
+        }
+    }
+
+    /**
+     * MM-02 (sugar-navstack-027) setZonePrefix leg: swapping the prefix
+     * between scan and dispatch used to strand every hitItem() in a
+     * silent null (old `crumb-N` ids no longer match the new pattern, and
+     * no render intervened to trip the scan stamp). The retune now
+     * invalidates, so the dispatch throws the rule table's stale-geometry
+     * LogicException — and after re-render + re-scan the new ids resolve.
+     */
+    public function testSetZonePrefixRetuneThrowsInsteadOfSilentNullDispatch(): void
+    {
+        $stack = $this->stackWith('Home', 'Settings');
+        $bc    = (new Breadcrumb())->withScanner(new Scanner());
+        $bc->scan($bc->render($stack), 10_000);
+        self::assertSame('Home', $bc->hitItem($stack, 1, 1)?->title);
+
+        $bc->setZonePrefix('nav');
+        try {
+            $bc->hitItem($stack, 1, 1);
+            self::fail('prefix retune between scan and dispatch answered silently');
+        } catch (LogicException $e) {
+            self::assertStringContainsString('before scan()', $e->getMessage());
+        }
+
+        // Documented recovery: re-render + re-scan mints the new ids.
+        $bc->scan($bc->render($stack), 10_000);
+        self::assertSame('Home', $bc->hitItem($stack, 1, 1)?->title);
+        $ids = array_keys($bc->scanner()->prefixed('nav-'));
+        sort($ids);
+        self::assertSame(['nav-0', 'nav-1'], $ids);
+    }
+
+    /**
+     * MM-02 carve-out, pinned from the other side: the focus family paints
+     * no bytes and therefore never invalidates — a scanned bar keeps its
+     * live geometry across setFocusedIndex()/focus*() moves.
+     */
+    public function testFocusFamilyRetuneKeepsScannedGeometryLive(): void
+    {
+        $stack = $this->stackWith('Home', 'Settings');
+        $bc    = (new Breadcrumb())->withScanner(new Scanner());
+        $bc->scan($bc->render($stack), 10_000);
+
+        $bc->setFocusedIndex(1);
+        $bc->focusFirst();
+        $bc->focusNext();
+        self::assertSame('Home', $bc->hitItem($stack, 1, 1)?->title, 'focus intent is not geometry');
+    }
+
     public function testNegativeMaxWidthRefused(): void
     {
         $this->expectException(InvalidArgumentException::class);
