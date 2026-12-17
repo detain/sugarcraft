@@ -900,8 +900,9 @@ final class MenuBar
      * PAINTED. When the terminal sheds the title (the same budget
      * {@see compose()} applies), the cascade pulls the box left so it ends
      * inside $cols instead of hanging past the edge, and a child panel that
-     * would cross the edge flips to its parent's left; the same rows the
-     * overlay paints, {@see panelsMarked()} marks.
+     * would cross the edge flips to its parent's left. The chrome scan feeds
+     * these same panels to {@see \SugarCraft\Code\Tui\Menu\PanelZoneComposer},
+     * whose per-line `zones` mark the cells the overlay paints.
      *
      * $rows is the frame the panel is spliced into; null means "as tall as
      * the list" — the kit's windowing (`…` rows) only arms when the caller
@@ -924,7 +925,11 @@ final class MenuBar
     }
 
     /**
-     * The same panels with the row zones of {@see renderDropdownMarked()}.
+     * The same panels with the row zones of {@see renderDropdownMarked()}
+     * wrapped into each line. The chrome scan no longer reads this twin (a
+     * whole marked line cannot express a row half covered by its child; the
+     * plain panels' `zones` can), but it stays the string-level view of the
+     * same marks.
      *
      * @return list<MenuPanel>
      */

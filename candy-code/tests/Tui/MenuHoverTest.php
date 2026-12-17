@@ -207,7 +207,7 @@ final class MenuHoverTest extends TestCase
         MenuBar::activateMenu(self::viewMenuIndex());
         $this->paint($app);
 
-        // Hover the 'Panes ▸' submenu row: it lights and PREIEWS its panel.
+        // Hover the 'Panes ▸' submenu row: it lights and PREVIEWS its panel.
         $submenuRow = TuiRenderer::chromeScanner()->get(MenuBar::MENU_ITEM_ZONE_PREFIX . '1');
         self::assertNotNull($submenuRow, 'fixture: the View panel paints the Panes row with a menuitem: zone');
         [$app] = $app->update(new MouseMotionMsg($submenuRow->startCol, $submenuRow->startRow, MouseButton::Left, MouseAction::Motion));

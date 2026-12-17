@@ -10,6 +10,7 @@ use SugarCraft\Code\Tui\Menu\MenuCascade;
 use SugarCraft\Code\Tui\Menu\MenuNode;
 use SugarCraft\Code\Tui\Menu\MenuPanel;
 use SugarCraft\Code\Tui\Menu\MenuTree;
+use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Theme;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Sanitize;
@@ -230,6 +231,47 @@ final class MenuCascadeTest extends TestCase
         self::assertStringNotContainsString(self::SENTINEL_OPEN, $marked[0]->lines[5]);
         // Borders never carry a zone.
         self::assertStringNotContainsString(self::SENTINEL_OPEN, $marked[0]->lines[0]);
+    }
+
+    public function testPlainPanelsCarryEachLinesClickIdAndNullOffTheRows(): void
+    {
+        $tree = $this->mediaTree();
+        $panels = MenuCascade::layout($tree, $this->openPlaylist($tree), Theme::dark(), 1, 1, 80, 24, false);
+
+        self::assertSame(
+            [null, 'cmd:play', 'menuitem:2', 'menuitem:3', null, null, 'menuitem:6', null],
+            $panels[0]->zones,
+            'borders, the separator and the disabled row carry no id; the explicit zone wins',
+        );
+        self::assertCount(count($panels[1]->lines), $panels[1]->zones);
+        self::assertSame('menuitem:6.1', $panels[1]->zones[1]);
+    }
+
+    public function testTheComposerGivesEachCellToTheLastPanelCoveringIt(): void
+    {
+        $line = str_repeat('x', 20);
+        $parent = MenuPanel::new(1, 0, [$line, $line, $line], [], [], 0, [null, 'menuitem:1', 'menuitem:2']);
+        // A child right-aligned over the MIDDLE of its parent's row 1: the
+        // row shows on both sides of it.
+        $child = MenuPanel::new(5, 1, ['xxxx', 'xxxx'], [], [0], 0, [null, 'menuitem:1.1']);
+
+        $scanner = \SugarCraft\Mouse\Scanner::new();
+        $scanner->scan(implode("\n", PanelZoneComposer::compose([$parent, $child], 80, 24)), 80);
+
+        self::assertSame('menuitem:1', $scanner->hit(12, 2)?->id, 'the wider visible run keeps the row id');
+        self::assertStringStartsWith(PanelZoneComposer::INERT_PREFIX, (string) $scanner->hit(2, 2)?->id, 'the narrower run absorbs');
+        self::assertStringStartsWith(PanelZoneComposer::INERT_PREFIX, (string) $scanner->hit(6, 2)?->id, 'the child\'s border is the child\'s');
+        self::assertSame('menuitem:1.1', $scanner->hit(6, 3)?->id, 'the child row owns its cells');
+        self::assertSame('menuitem:2', $scanner->hit(15, 3)?->id, 'the next parent row answers on its wide side of the child');
+        self::assertStringStartsWith(PanelZoneComposer::INERT_PREFIX, (string) $scanner->hit(3, 1)?->id, 'the top border absorbs');
+        self::assertNull($scanner->hit(25, 2), 'cells no panel covers are no zone');
+
+        // A frame too short for the child spends its last row on the `…`
+        // continuation: that row answers to no row.
+        $clipped = \SugarCraft\Mouse\Scanner::new();
+        $clipped->scan(implode("\n", PanelZoneComposer::compose([$parent], 80, 2)), 80);
+        self::assertNull($clipped->get('menuitem:1'), 'the continuation row is not the row it replaced');
+        self::assertNull($clipped->get('menuitem:2'), 'and rows past the frame were never painted');
     }
 
     public function testEveryZoneIdCarriesItsDottedDropdownPath(): void

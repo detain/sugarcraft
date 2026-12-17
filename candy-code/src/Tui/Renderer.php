@@ -38,6 +38,7 @@ use SugarCraft\Code\Tui\Components\TodoPane;
 use SugarCraft\Code\Tui\Components\TasksPane;
 use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Code\Tui\Components\MenuBar;
+use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Tui\Components\SessionsPane;
 use SugarCraft\Code\Tui\Window\WindowList;
 use SugarCraft\Code\Tui\Window\WindowStrip;
@@ -545,14 +546,13 @@ final class Renderer
     /**
      * Record the chrome's click zones for the frame just composed.
      *
-     * Scans a SCRATCH copy of the bar (and, when one is open, the dropdown
-     * panel padded to the column it is spliced at) rather than the frame
-     * itself: the frame must reach the terminal marker-free, and the marked
-     * copy exists only to be measured. Both copies come from the same layout
-     * arithmetic — the marked rows of {@see MenuBar::panelsMarked()} and the
-     * plain rows {@see overlayMenu()} splices resolve their anchor through
-     * the same accessor — so a column measured here is the column the title
-     * and the panel are painted at.
+     * Scans a SCRATCH copy of the bar (and, when a menu is open, the panels'
+     * cell-composited click map from {@see PanelZoneComposer}) rather than
+     * the frame itself: the frame must reach the terminal marker-free, and
+     * the marked copy exists only to be measured. Both copies come from the
+     * same geometry — {@see MenuBar::panels()} feeds the composer and the
+     * {@see overlayMenu()} splice alike — so a cell marked here is a cell
+     * the same panel painted.
      *
      * The registry is CLEARED rather than populated when the frame lost rows
      * off the top — `clipTail` keeps the bottom, so a dropped row means the
@@ -590,19 +590,18 @@ final class Renderer
         $lines = explode("\n", MenuBar::renderMarked($a, $cols));
 
         if ($panelTop !== null) {
-            foreach (MenuBar::panelsMarked($a, $cols, $panelTop) as $panel) {
-                // Paint ⇔ mark, to the row: the overlay spent its bottom
-                // row on the `…` continuation instead of a label, so that
-                // row and everything the clip buried answer to no item.
-                $budget = $frameRows - $panel->row;
-                if ($budget <= 0) {
-                    continue;
+            // Paint ⇔ mark, to the CELL: the overlay splices each panel over
+            // the ones before it, so a parent row the child half covers is
+            // still on screen left of the child and must still answer there.
+            // The composer resolves ownership by the same paint order and
+            // spends a clipped panel's `…` continuation row on no item.
+            $composed = PanelZoneComposer::compose(MenuBar::panels($a, $cols, $panelTop), $cols, $frameRows);
+            foreach ($composed as $row => $line) {
+                while (count($lines) < $row) {
+                    $lines[] = '';
                 }
 
-                $painted = count($panel->lines) > $budget ? $budget - 1 : count($panel->lines);
-                for ($i = 0; $i < $painted; ++$i) {
-                    $lines[$panel->row + $i] = str_repeat(' ', max(0, $panel->col - 1)) . $panel->lines[$i];
-                }
+                $lines[$row] = $line;
             }
         }
 
@@ -3126,8 +3125,9 @@ final class Renderer
      * replaces cells rather than inserting rows, so the panes below keep the
      * geometry the layout gave them and the zone origin computed after this
      * stays correct. The geometry comes from {@see MenuBar::panels()} — the
-     * same accessor the chrome scan walks through its marked twin — so a row
-     * that is marked clickable is a row that was spliced here, never one the
+     * same panels the chrome scan hands {@see PanelZoneComposer}, which
+     * resolves each cell's owner by this splice order — so a cell that is
+     * marked clickable is a cell that was spliced here, never one the
      * picture underneath still shows.
      *
      * When the panel is taller than the rows left below its anchor the

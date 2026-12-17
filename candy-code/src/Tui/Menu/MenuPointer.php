@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tui\Menu;
+
+use SugarCraft\Code\Tui\Components\MenuBar;
+
+/**
+ * What pointer motion does while a menu-bar menu is open.
+ *
+ * Over a dropdown row it lights the row (a submenu row previews its
+ * submenu); over another TITLE it switches the open dropdown to that menu,
+ * the way sliding along a desktop menu bar does; anywhere else it does
+ * nothing. The open menu owns all motion either way, so the caller swallows
+ * the message.
+ *
+ * The answer is whether the menu moved. Under all-motion reporting every
+ * cell the pointer crosses is a message, and most of them land on the row
+ * that is already lit: those must cost no frame, so the caller marks them
+ * inert when this returns false.
+ */
+final class MenuPointer
+{
+    private function __construct()
+    {
+    }
+
+    /**
+     * Apply one motion over the chrome zone $zoneId (null: no zone).
+     *
+     * @return bool whether the open menu's cursor, preview or title changed
+     */
+    public static function motion(?string $zoneId): bool
+    {
+        if ($zoneId === null || MenuBar::activeMenu() < 1) {
+            return false;
+        }
+
+        $before = [MenuBar::path(), MenuBar::previewing()];
+
+        $titles = MenuBar::MENU_TITLE_ZONE_PREFIX;
+        if (str_starts_with($zoneId, $titles)) {
+            $suffix = substr($zoneId, strlen($titles));
+            if (preg_match('/\A[1-9]\d*\z/', $suffix) === 1) {
+                // activateMenu, not openMenu: openMenu toggles, and sliding
+                // back over the open title must not close it.
+                MenuBar::activateMenu((int) $suffix);
+            }
+        } elseif (str_starts_with($zoneId, MenuBar::MENU_ITEM_ZONE_PREFIX)
+            || str_starts_with($zoneId, MenuBar::PANE_TAB_ZONE_PREFIX)
+        ) {
+            MenuBar::hover($zoneId);
+        }
+
+        return [MenuBar::path(), MenuBar::previewing()] !== $before;
+    }
+}

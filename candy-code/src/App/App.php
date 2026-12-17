@@ -75,6 +75,8 @@ use SugarCraft\Code\Tui\Components\SessionsPane;
 use SugarCraft\Code\Tui\Components\TodoPane;
 use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Code\Renderer;
+use SugarCraft\Code\Tui\Hover\HoverState;
+use SugarCraft\Code\Tui\Menu\MenuPointer;
 use SugarCraft\Code\Tui\KeyboardHandler;
 use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Code\Tui\Pane;
@@ -3715,6 +3717,7 @@ final class App implements Model, RevisionCapable
         // and tab name are known. With no factory the check is a single
         // null read and the shell below runs exactly as it did before.
         $parkedPump = $this->isParkedPumpTick($msg);
+        HoverState::beginMessage();
         [$next, $cmd] = $this->armDeck()->updateShell($msg);
         // The background poll is also when background Task runs are read
         // into the live registry: after the chat's own poll, so a session it
@@ -3738,8 +3741,12 @@ final class App implements Model, RevisionCapable
         // live-agent registry. The registry is shared by every tab, so the
         // tick advances the clock the foreground reads; but a frame with no
         // agent running and no turn in progress does not show that clock.
+        //
+        // Pointer motion that moved nothing on screen (the same lit menu
+        // row) is inert too: under all-motion reporting every crossed cell
+        // is a message, and none of them may cost a frame.
         if ($next === $this
-            && (!(self::isInert($msg) || ($parkedPump && !AgentLiveRegistry::paintedIsStale()))
+            && (!(self::isInert($msg) || HoverState::wasInert() || ($parkedPump && !AgentLiveRegistry::paintedIsStale()))
                 || LoopHealth::paintedIsStale())) {
             $this->bumpRevision();
         }
@@ -4172,12 +4179,8 @@ final class App implements Model, RevisionCapable
         // through: a click must still run a row, and a press-drag from a
         // docked row must still arm the dock drag below.
         if ($msg instanceof MouseMotionMsg && MenuBar::activeMenu() > 0) {
-            $zone = TuiRenderer::chromeZoneAt($msg->x, $msg->y);
-            if ($zone !== null
-                && (str_starts_with($zone->id, MenuBar::MENU_ITEM_ZONE_PREFIX)
-                    || str_starts_with($zone->id, MenuBar::PANE_TAB_ZONE_PREFIX))
-            ) {
-                MenuBar::hover($zone->id);
+            if (!MenuPointer::motion(TuiRenderer::chromeZoneAt($msg->x, $msg->y)?->id)) {
+                HoverState::markInert();
             }
 
             return [$this, null];

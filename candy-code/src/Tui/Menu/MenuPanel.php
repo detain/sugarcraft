@@ -21,6 +21,13 @@ use SugarCraft\Core\Util\Width;
  * can rebuild the row's `menuitem:<dot-path>` zone (1-based
  * `[...path, firstRowIndex + j]`) exactly as {@see MenuCascade} painted it.
  *
+ * `zones` is the same answer per screen line, ready-made: one entry per
+ * entry of `lines`, holding the click id of a SELECTABLE row and null for
+ * everything else (borders, separators, disabled rows, ellipsis, filler).
+ * The chrome scan composites panels cell by cell from it
+ * ({@see PanelZoneComposer}), so a parent row half covered by its child
+ * stays clickable on the cells the child leaves visible.
+ *
  * @see MenuCascade::layout() produces these; nothing else should.
  */
 final class MenuPanel
@@ -30,6 +37,8 @@ final class MenuPanel
      * @param list<MenuNode>  $nodes the menu rows displayed between the borders
      * @param list<int>       $path  0-based dropdown indexes of the panels
      *                               above this one ([] for the menu bar panel)
+     * @param list<?string>   $zones one click id per entry of $lines, null
+     *                               where the line is not a selectable row
      */
     private function __construct(
         public readonly int $col,
@@ -38,6 +47,7 @@ final class MenuPanel
         public readonly array $nodes,
         public readonly array $path,
         public readonly int $firstRowIndex,
+        public readonly array $zones,
     ) {
     }
 
@@ -45,10 +55,16 @@ final class MenuPanel
      * @param list<string>   $lines
      * @param list<MenuNode> $nodes
      * @param list<int>      $path
+     * @param list<?string>  $zones one per line; missing entries read as null
      */
-    public static function new(int $col, int $row, array $lines, array $nodes, array $path, int $firstRowIndex): self
+    public static function new(int $col, int $row, array $lines, array $nodes, array $path, int $firstRowIndex, array $zones = []): self
     {
-        return new self($col, $row, $lines, $nodes, $path, $firstRowIndex);
+        $perLine = [];
+        foreach (array_keys($lines) as $i) {
+            $perLine[] = $zones[$i] ?? null;
+        }
+
+        return new self($col, $row, $lines, $nodes, $path, $firstRowIndex, $perLine);
     }
 
     /**

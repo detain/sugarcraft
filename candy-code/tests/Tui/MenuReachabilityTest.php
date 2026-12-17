@@ -213,6 +213,78 @@ final class MenuReachabilityTest extends TestCase
         }
     }
 
+    /**
+     * A hovered submenu row previews its child panel ON the parent's lines,
+     * flush against the parent's right border. The parent rows those lines
+     * carry stay painted left of the child, so each must still resolve to
+     * its own zone at a cell no later panel covers — at every width, for
+     * every submenu row of every painted menu.
+     */
+    #[DataProvider('widths')]
+    public function testHoveringAnySubmenuRowKeepsEveryParentRowClickable(int $cols): void
+    {
+        $frameRows = 30;
+        $this->repaint($cols);
+        $app = $this->barApp();
+
+        foreach (MenuBar::tree()->menus as $m => $root) {
+            foreach ($root->children as $r => $node) {
+                if ($node->kind !== MenuNodeKind::Submenu || !$node->selectable()) {
+                    continue;
+                }
+
+                MenuBar::closeMenu();
+                $this->repaint($cols);
+                MenuBar::activateMenu($m + 1);
+                self::assertTrue(MenuBar::hover(MenuBar::MENU_ITEM_ZONE_PREFIX . ($r + 1)), "fixture: hover {$node->id} at {$cols} cols");
+                TuiRenderer::renderView($app, $cols, $frameRows);
+
+                $top = substr_count(MenuBar::render($app, $cols), "\n") + 1;
+                $panels = MenuBar::panels($app, $cols, $top);
+                self::assertGreaterThan(1, count($panels), "fixture: {$node->id} previews its submenu at {$cols} cols");
+                $parent = $panels[0];
+                $later = array_slice($panels, 1);
+                $budget = $frameRows - $parent->row;
+                $painted = count($parent->lines) > $budget ? $budget - 1 : count($parent->lines);
+
+                for ($i = 0; $i < $painted; ++$i) {
+                    $id = $parent->zones[$i];
+                    if ($id === null) {
+                        continue;
+                    }
+
+                    $y = $parent->row + $i;
+                    $free = null;
+                    for ($x = $parent->col; $x < $parent->col + $parent->width() && $x <= $cols; ++$x) {
+                        $covered = false;
+                        foreach ($later as $child) {
+                            if ($y >= $child->row && $y < $child->row + count($child->lines)
+                                && $x >= $child->col && $x < $child->col + $child->width()) {
+                                $covered = true;
+                                break;
+                            }
+                        }
+                        if (!$covered) {
+                            $free = $x;
+                            break;
+                        }
+                    }
+
+                    if ($free === null) {
+                        continue;
+                    }
+
+                    $hit = TuiRenderer::chromeZoneAt($free, $y + 1);
+                    self::assertNotNull($hit, "{$id} is painted at ({$free},{$y}) beside {$node->id}'s preview at {$cols} cols but has no zone");
+                    if ($hit->id !== $id) {
+                        // A row the child splits in two keeps its id on the wider run.
+                        self::assertNotNull(TuiRenderer::chromeScanner()->get($id), "{$id} lost its zone beside {$node->id}'s preview at {$cols} cols");
+                    }
+                }
+            }
+        }
+    }
+
     public function testThePaintedTitleSetIsContiguousFromTheLeftAtEveryWidth(): void
     {
         // The fold law: titles drop from the RIGHT. Whatever is painted is the

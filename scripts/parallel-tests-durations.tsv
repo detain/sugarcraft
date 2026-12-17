@@ -601,6 +601,7 @@ candy-code/tests/Cli/DoctorBypassNoticeProbeTest.php	1.117	4
 candy-code/tests/Server/GatewayRecycleLoopClockTest.php	1.110	1
 candy-code/tests/MCP/McpWriteBudgetShapeTest.php	1.102	2
 candy-code/tests/Backend/EngineBackendHeartbeatRateGateTest.php	1.101	4
+candy-code/tests/Tui/MenuPanelOcclusionTest.php	1.100	6
 candy-code/tests/MCP/McpClientDispatchPumpTest.php	1.099	2
 candy-code/tests/MCP/McpAuthStoreTest.php	1.098	20
 candy-code/tests/Backend/EngineBackendStepBudgetTest.php	1.097	8

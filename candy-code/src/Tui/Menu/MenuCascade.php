@@ -156,7 +156,7 @@ final class MenuCascade
                 $row = max(0, $rows - $natural);
             }
 
-            [$lines, $display, $slots, $windowStart] = self::paint(
+            [$lines, $display, $slots, $windowStart, $zones] = self::paint(
                 $plan['rows'],
                 $plan['hl'],
                 $inner,
@@ -169,7 +169,7 @@ final class MenuCascade
                 max(1, $rows - $row - 2),
             );
 
-            $panels[] = MenuPanel::new($col, $row, $lines, $display, $plan['path'], $windowStart);
+            $panels[] = MenuPanel::new($col, $row, $lines, $display, $plan['path'], $windowStart, $zones);
             $slotsByPanel[] = $slots;
         }
 
@@ -220,10 +220,11 @@ final class MenuCascade
      *
      * @param list<MenuNode> $nodeRows
      * @param list<int>      $path dropdown indexes of the panels above
-     * @return array{0: list<string>, 1: list<MenuNode>, 2: array<int, int>, 3: int}
+     * @return array{0: list<string>, 1: list<MenuNode>, 2: array<int, int>, 3: int, 4: list<?string>}
      *         lines (borders first/last), the displayed nodes in order, the
      *         content-slot of each displayed FULL row index (child placement
-     *         and tests both read the map), and the window's start index
+     *         and tests both read the map), the window's start index, and
+     *         the click id of each line (null off selectable rows)
      */
     private static function paint(
         array $nodeRows,
@@ -271,6 +272,8 @@ final class MenuCascade
         $slots = [];
         /** @var list<string> $content */
         $content = [];
+        /** @var array<int, string> $contentZones content-line index => zone id */
+        $contentZones = [];
 
         if ($topEllipsis) {
             $content[] = self::overflowLine($inner, $dim);
@@ -300,9 +303,11 @@ final class MenuCascade
             }
 
             $line = $dim->render('│ ') . $style->render($text) . $dim->render(' │');
-            $content[] = $marked && $node->selectable()
-                ? Mark::zone($node->zone ?? self::zoneId($path, $rowIndex), $line)
-                : $line;
+            $zone = $node->selectable() ? ($node->zone ?? self::zoneId($path, $rowIndex)) : null;
+            if ($zone !== null) {
+                $contentZones[count($content)] = $zone;
+            }
+            $content[] = $marked && $zone !== null ? Mark::zone($zone, $line) : $line;
         }
 
         // Windowing always fills its band exactly (the ellipsis budget comes
@@ -324,7 +329,13 @@ final class MenuCascade
             $dim->render('└' . str_repeat('─', $inner + 2) . '┘'),
         ];
 
-        return [$lines, array_values($display), $slots, $start];
+        $zones = [null];
+        foreach (array_keys($content) as $i) {
+            $zones[] = $contentZones[$i] ?? null;
+        }
+        $zones[] = null;
+
+        return [$lines, array_values($display), $slots, $start, $zones];
     }
 
     private static function windowStart(int $highlight, int $visible, int $total): int
