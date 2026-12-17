@@ -24,7 +24,10 @@ use function React\Promise\resolve;
  * same semaphore state whoever scheduled it. Waiting acquires queue FIFO; a
  * cancelled waiter leaves the queue without stealing anyone's permit, and a
  * release reserved for it re-queues (head-of-line integrity) rather than
- * skipping ahead. Nothing arms a wall-clock timer (E646): the semaphore
+ * skipping ahead. A waiter cancelled inside the handoff window — after
+ * dispatch() reserved its permit, before the tick resolved it — rejects
+ * and returns that reservation exactly once, so the window cannot burn
+ * capacity or inflate it. Nothing arms a wall-clock timer (E646): the semaphore
  * outlives no deadline it does not own — callers wrap acquire() with
  * AsyncOps::withTimeout() when they need one.
  */
@@ -41,6 +44,16 @@ final class Semaphore
 
     /** @var list<array{deferred:Deferred,label:?string}> FIFO waiters. */
     private array $waiters = [];
+
+    /**
+     * @var array<int,array{deferred:Deferred,label:?string}> Permits dispatch()
+     *      has reserved (held++, waiter left the queue) whose deferred
+     *      resolution has not run yet, keyed by Deferred object id. The ledger
+     *      is the handoff window made visible: exactly one door — the tick or
+     *      the canceller — ever consumes a slot, so its permit is returned at
+     *      most once.
+     */
+    private array $handouts = [];
 
     private function __construct(int $permits, ?LoopInterface $loop)
     {
@@ -74,10 +87,15 @@ final class Semaphore
     }
 
     /**
-     * Remove a still-queued waiter by Deferred identity and reject it with
-     * the house cancellation shape. A waiter that already left the queue
-     * (dispatched or separately cancelled) is a no-op — react/promise will
-     * keep the settled outcome untouched.
+     * Remove a waiter by Deferred identity and reject it with the house
+     * cancellation shape. A still-queued waiter simply leaves the queue. A
+     * waiter already dispatched but not yet resolved — inside the handoff
+     * window between dispatch()'s reservation and the futureTick that
+     * settles it — consumes its ledger slot here, which is what keeps the
+     * late tick from returning the reserved permit a second time, and gives
+     * that permit back and re-offers it. A waiter that already settled (or
+     * was separately cancelled) is a no-op — react/promise will keep the
+     * settled outcome untouched.
      */
     private function cancelWaiter(Deferred $target): void
     {
@@ -86,13 +104,31 @@ final class Semaphore
                 $label = $waiter['label'];
                 unset($this->waiters[$i]);
                 $this->waiters = array_values($this->waiters);
-                $target->reject(new OperationCancelledException(
-                    Timeouts::cancellationMessage($label ?? 'semaphore permit'),
-                    label: $label ?? 'semaphore permit',
-                ));
+                $this->rejectCancelled($target, $label);
                 return;
             }
         }
+
+        $id = spl_object_id($target);
+        if (!isset($this->handouts[$id])) {
+            return;
+        }
+        $label = $this->handouts[$id]['label'];
+        unset($this->handouts[$id]);
+        $this->rejectCancelled($target, $label);
+        // The reserved permit never reached a holder: return it here — the
+        // one and only return site for a cancelled handoff — and re-offer it
+        // through the normal next-tick discipline.
+        $this->held--;
+        $this->dispatch();
+    }
+
+    private function rejectCancelled(Deferred $target, ?string $label): void
+    {
+        $target->reject(new OperationCancelledException(
+            Timeouts::cancellationMessage($label ?? 'semaphore permit'),
+            label: $label ?? 'semaphore permit',
+        ));
     }
 
     /**
@@ -175,7 +211,11 @@ final class Semaphore
      * Hand free permits to the queue head, one at a time, deferring each
      * resolution onto the loop. Capacity is reserved the moment the handout
      * is scheduled (held++ and the waiter leaves the queue together), so a
-     * second dispatch cannot double-book the same permit.
+     * second dispatch cannot double-book the same permit. The reservation is
+     * recorded in the ledger so a cancellation landing inside the handoff
+     * window can find it; the tick consumes its ledger slot as it settles,
+     * leaving the canceller and the tick exactly one door each onto the
+     * permit.
      */
     private function dispatch(): void
     {
@@ -183,7 +223,12 @@ final class Semaphore
             $waiter = array_shift($this->waiters);
             $this->held++;
             $deferred = $waiter['deferred'];
-            $this->loop->futureTick(static function () use ($deferred): void {
+            $id = spl_object_id($deferred);
+            $this->handouts[$id] = ['deferred' => $deferred, 'label' => $waiter['label']];
+            // The closure keeps $deferred alive until it runs, so its object
+            // id cannot be recycled onto a fresh handout before this unset.
+            $this->loop->futureTick(function () use ($deferred, $id): void {
+                unset($this->handouts[$id]);
                 $deferred->resolve(null);
             });
         }

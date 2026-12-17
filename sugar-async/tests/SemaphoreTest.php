@@ -99,6 +99,130 @@ final class SemaphoreTest extends TestCase
         $this->assertSame(1, $gate->held());
     }
 
+    /**
+     * sugar-async-001 leg (a) — the leak pin: the idle-gate handoff window.
+     * acquire() on a gate with free capacity dispatches synchronously —
+     * held++ and the futureTick resolve are both scheduled before the caller
+     * regains control — so a cancel() landing before the loop runs hits a
+     * waiter that has left the queue but not yet settled. It must reject as
+     * cancelled and return the reserved permit, never resolve into a burned
+     * slot. held() is checked synchronously after cancel(), before the late
+     * tick drains, so this pin measures the release door alone. Driven by
+     * explicit run() calls only: no timer, no wall clock.
+     */
+    public function testCancellingADispatchedWaiterRejectsAndReturnsThePermit(): void
+    {
+        $loop = new StreamSelectLoop();
+        $gate = Semaphore::new(1, $loop);
+
+        $first = $gate->acquire('burned');
+        $settled = 'pending';
+        $label = '';
+        $first->then(
+            static function () use (&$settled): void {
+                $settled = 'resolved';
+            },
+            static function (\Throwable $e) use (&$settled, &$label): void {
+                $settled = $e instanceof OperationCancelledException ? 'rejected' : 'wrong-reason';
+                if ($e instanceof OperationCancelledException) {
+                    $label = $e->label();
+                }
+            },
+        );
+        $first->cancel();
+
+        $this->assertSame('rejected', $settled, 'a cancel inside the handoff window must reject, not resolve');
+        $this->assertSame('burned', $label);
+        $this->assertSame(0, $gate->held(), 'the reserved permit must come back');
+        $this->assertSame(0, $gate->waiting());
+
+        // Drain the late tick (its resolve must stay inert on the settled
+        // deferred), then prove capacity survived the cancelled handoff: a
+        // fresh acquire resolves on the next tick — observed through run(),
+        // never through a clock.
+        $loop->run();
+        $second = 'pending';
+        $gate->acquire('second')->then(
+            static function () use (&$second): void {
+                $second = 'resolved';
+            },
+            static function () use (&$second): void {
+                $second = 'rejected';
+            },
+        );
+        $loop->run();
+        $this->assertSame('resolved', $second, 'the returned permit must be acquirable again');
+        $this->assertSame(0, $gate->waiting());
+    }
+
+    /**
+     * sugar-async-001 leg (b) — the double-return pin: cancel-then-dispatch
+     * must not return the permit twice. On a two-permit gate with a live
+     * holder parked alongside the doomed handoff, the observable of an
+     * over-release is capacity inflated past the constructor's limit: after
+     * the late tick drains, the pool may lawfully refill to exactly two
+     * holders and no further. This pin measures the over-release door alone
+     * — a missing return (the leak) leaves the pool short, not inflated, and
+     * stays green here.
+     */
+    public function testCancelThenDispatchReturnsThePermitExactlyOnce(): void
+    {
+        $loop = new StreamSelectLoop();
+        $gate = Semaphore::new(2, $loop);
+
+        $doomed = $gate->acquire('doomed');
+        $live = $gate->acquire('live');
+        $doomedSettled = 'pending';
+        $liveSettled = 'pending';
+        $doomed->then(
+            static function () use (&$doomedSettled): void {
+                $doomedSettled = 'resolved';
+            },
+            static function () use (&$doomedSettled): void {
+                $doomedSettled = 'rejected';
+            },
+        );
+        $live->then(
+            static function () use (&$liveSettled): void {
+                $liveSettled = 'resolved';
+            },
+            static function () use (&$liveSettled): void {
+                $liveSettled = 'rejected';
+            },
+        );
+
+        $doomed->cancel();
+        // Drain both handoff ticks: the cancelled one the canceller already
+        // consumed, and the live one that must still deliver.
+        $loop->run();
+
+        $this->assertSame('rejected', $doomedSettled);
+        $this->assertSame('resolved', $liveSettled);
+        $this->assertGreaterThanOrEqual(0, $gate->held(), 'held must never go negative');
+
+        // The pool refills to its constructor cap and stops there: one
+        // legitimate slot back, never a phantom second one.
+        $gate->tryAcquire();
+        $this->assertFalse(
+            $gate->tryAcquire(),
+            'cancel-then-dispatch must not inflate capacity past the constructor limit',
+        );
+
+        // The doomed waiter stays rejected forever (react/promise settles
+        // once; the late tick's resolve is inert).
+        $late = 'unsettled-again';
+        $doomed->then(
+            static function () use (&$late): void {
+                $late = 'resolved';
+            },
+            static function () use (&$late): void {
+                $late = 'rejected-again';
+            },
+        );
+        $loop->run();
+        $this->assertSame('rejected-again', $late);
+    }
+
     public function testCancellingOneWaiterNeverStrandsTheNext(): void
     {
         $loop = new StreamSelectLoop();
