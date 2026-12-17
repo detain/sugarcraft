@@ -151,27 +151,18 @@ The site says so explicitly: see the "Packages outside the catalog" section at
 
 ## Naming conventions (cheat sheet)
 
-2 prefixes, chosen by role (2026-10 law) — suffixes are short, technical,
-and describe what the package does.
-
-| Prefix | Meaning | Example uses |
-|---|---|---|
-| **Candy-** | runnable apps, CLI tools, games | coding agent (CandyCode), git TUI (CandyGit), file manager (CandyFiles) |
-| **Sugar-** | libraries — components, data, engines, primitives | forms (SugarForms), charts (SugarCharts), runtime (SugarCraft Core) |
-
-History: the `Honey-` math/physics family was retired with the 2026-10
-rename. <!-- @rename-keep -->
-
-Don't mint new prefixes without a discussion in
-[`PROJECT_NAMES.md`](../PROJECT_NAMES.md). Apps keep `candy-` even when the
-name reads as a library — `candy-top` is that case, and its pre-law owner
-ruling is recorded in [`PROJECT_NAMES.md`](../PROJECT_NAMES.md).
+Links only, on purpose — [`PROJECT_NAMES.md`](../PROJECT_NAMES.md) is the
+naming home, and its own cheat-sheet section carries the rule content: the
+two-prefix role law (`candy-` for runnable apps / CLI tools / games, `sugar-`
+for libraries — components, data, engines, primitives), the honey-family
+retirement history, and the `candy-top` owner ruling. Restating any of it
+here would fork it, so don't mint new prefixes without a discussion there.
 
 ---
 
 ## How to add a new row
 
-1. Pick the SugarCraft prefix + suffix following the cheat sheet above,
+1. Pick the SugarCraft prefix + suffix following the naming rulebook linked above,
    and the capability prose for its Notes cell.
 2. Add a row to the matching table here (libraries vs apps).
 3. Add the same name + prefix discussion to

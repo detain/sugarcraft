@@ -367,8 +367,8 @@ table above is generated from `tools/renames.json` and is never hand-edited.
 
 | Prefix | Meaning | Example uses |
 |---|---|---|
-| **Candy-** | runnable apps, CLI tools, games | coding agent (CandyCode), git TUI (CandyGit), SQL client (CandySql), file manager (CandyFiles) |
-| **Sugar-** | libraries — components, data, engines, primitives | forms (SugarForms), charts (SugarCharts), runtime (SugarCraft Core), markdown (SugarMarkdown) |
+| **`candy-`** | runnable apps, CLI tools, games | coding agent (CandyCode), git TUI (CandyGit), SQL client (CandySql), file manager (CandyFiles) |
+| **`sugar-`** | libraries — components, data, engines, primitives | forms (SugarForms), charts (SugarCharts), runtime (SugarCraft Core), markdown (SugarMarkdown) |
 
 History: the `Honey-` family (math / physics / motion) was retired with the
 2026-10 rename — the two honey packages joined the surviving families

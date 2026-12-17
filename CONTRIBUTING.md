@@ -151,7 +151,7 @@ from the lock and silently ignore the injection — it only warns.
 
 ## Adding a new library or app
 
-SugarCraft is a set of PHP ports of the Charmbracelet TUI ecosystem, reimplemented class-for-class where the idiom fits (the upstream is cited in every `Mirrors charmbracelet/<repo>.<Method>` docblock); where no upstream exists the library is original work.
+SugarCraft is a set of PHP ports of the Charmbracelet TUI ecosystem — the canonical framing sentence lives in the header of [`docs/MATCHUPS.md`](./docs/MATCHUPS.md).
 New libraries that fill gaps in the PHP stack with no upstream are original
 work; new ports follow the same Mirrors-citation convention. The flow:
 
@@ -159,9 +159,8 @@ work; new ports follow the same Mirrors-citation convention. The flow:
    summary, any prior art, and the expected dependencies on existing
    SugarCraft libraries.
 2. Decide on a name under the two-prefix role law documented in
-   [`PROJECT_NAMES.md`](./PROJECT_NAMES.md): `sugar-*` for libraries,
-   `candy-*` for runnable apps / CLI tools, with a plain descriptive suffix
-   (the `Honey*` family was retired with the 2026-10 rename).
+   [`PROJECT_NAMES.md`](./PROJECT_NAMES.md): `sugar-` for libraries,
+   `candy-` for runnable apps / CLI tools, with a plain descriptive suffix.
 3. Add the new library's row to the root `README.md` table —
    proposed name, subdir, namespace, and dependency list — and to the package
    roster in `docs/MATCHUPS.md`.
