@@ -1215,6 +1215,10 @@ final class Buffer implements \JsonSerializable
      * `DiffEncoder`) collapsed for the frame-loop call sites that
      * hand-wired it (sugar-flexbox, sugar-panels, sugar-overlay,
      * sugar-dashboard, examples/diff_frames.php all repeat the pattern).
+     *
+     * An unchanged frame diffs to the empty op list and therefore returns
+     * `''` (MM03 / sugar-cellbuffer-002): nothing to paint, nothing to
+     * anchor. Every painted frame still opens with the home CUP.
      */
     public function diffToAnsi(self $previous): string
     {

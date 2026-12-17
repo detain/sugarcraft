@@ -28,9 +28,12 @@ final class DiffEncoderTest extends TestCase
 
     public function testEncodeEmptyOps(): void
     {
+        // MM03 (sugar-cellbuffer-002): the empty op list is the ONE stream
+        // that emits nothing — the home anchor exists to place paint, and
+        // there is none behind an empty list.
         $bytes = $this->encoder->encode([]);
 
-        $this->assertSame("\x1b[1;1H", $bytes);
+        $this->assertSame('', $bytes);
     }
 
     public function testEncodeMoveCursorOp(): void
@@ -486,12 +489,16 @@ final class DiffEncoderTest extends TestCase
         $this->assertSame("\x1b[1;1HX", $bytes);
     }
 
-    public function testThePrologueRidesEvenOnAnEmptyOpStream(): void
+    public function testAnEmptyOpListEmitsNothingWhileEveryNoOpStreamStillAnchors(): void
     {
-        // Unconditional means unconditional: an empty frame still anchors
-        // home, so a consumer that skips painting but flushes the stream
-        // cannot leave the terminal mid-screen for the next writer.
-        $this->assertSame("\x1b[1;1H", $this->encoder->encode([]));
+        // MM03 (sugar-cellbuffer-002) replaced the old "unconditional means
+        // unconditional" pin: encode([]) is now '' — a zero-paint frame no
+        // longer costs the consumer a cursor-only terminal write. The
+        // distinction is a property of the LIST, not of the output: a
+        // non-empty stream whose every op no-ops still opens with the
+        // anchor, so a real frame can never lose its self-containment.
+        $this->assertSame('', $this->encoder->encode([]));
+        $this->assertSame("\x1b[1;1H", $this->encoder->encode([new MoveCursorOp(0, 0)]));
     }
 
     public function testAnUnknownDiffOpIsRefusedInsteadOfVanishing(): void
@@ -544,11 +551,14 @@ final class DiffEncoderTest extends TestCase
         self::assertStringContainsString('X', $handWired);
     }
 
-    public function testDiffToAnsiOfAnUnchangedFrameIsTheBarePrologue(): void
+    public function testDiffToAnsiOfAnUnchangedFrameIsSilence(): void
     {
+        // MM03: an unchanged frame diffs to the empty op list, which now
+        // encodes to zero bytes — frame loops that poll for changes can
+        // write the return value unconditionally and stay silent on no-ops.
         $buf = Buffer::new(3, 1);
 
-        self::assertSame("\x1b[1;1H", $buf->diffToAnsi($buf));
+        self::assertSame('', $buf->diffToAnsi($buf));
     }
 
     /**

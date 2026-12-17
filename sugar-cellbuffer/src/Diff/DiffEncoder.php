@@ -19,11 +19,13 @@ use SugarCraft\CellBuffer\Support\SgrEmitter;
  * at (5, 2), a MoveCursorOp for (5, 2) is a no-op and is skipped.
  *
  * ANSI sequences emitted (per xterm ctlseqs):
- *   - CUP  \x1b[row;colH  (cursor position, 1-based; the stream always OPENS
- *                          with an unconditional home anchor \x1b[1;1H so a
+ *   - CUP  \x1b[row;colH  (cursor position, 1-based; every NON-EMPTY stream
+ *                          OPENS with a home anchor \x1b[1;1H so a painted
  *                          frame never depends on where the terminal was
  *                          left — the same promise sugar-panels used to
- *                          patch in from outside)
+ *                          patch in from outside. The one exception is the
+ *                          empty op list: zero bytes, nothing to anchor
+ *                          (MM03 / sugar-cellbuffer-002))
  *   - ECH  \x1b[N X        (erase N chars)
  *   - REP  \x1b[N b        (repeat preceding char N times — emitted only
  *                          when RepeatGate::worth() says it beats the
@@ -68,12 +70,19 @@ final class DiffEncoder
     /**
      * Encode a list of DiffOps to a raw ANSI byte string.
      *
-     * Every frame starts with an unconditional home CUP: consumers return
+     * Every NON-EMPTY frame starts with a home CUP: consumers return
      * these bytes verbatim to a live terminal (sugar-overlay, sugar-
      * dashboard), and a frame whose first change is (0,0) used to carry no
      * positioning at all — mis-painting whole frames wherever the terminal
      * had been left. The logical cursor starts home, so the anchor costs one
      * 6-byte CUP and buys the self-contained contract the README promises.
+     * The single exception is the empty op list (MM03 / sugar-cellbuffer-002):
+     * a frame with nothing to paint encodes to `''`. The anchor exists to
+     * place paint; emitting it with no paint behind it is a terminal write
+     * that does nothing but move the cursor, and callers that skip empty
+     * diffs (sugar-flexbox's `ops === []` guard) already read the empty list
+     * as silence. A NON-EMPTY list whose every op no-ops still opens with
+     * the anchor — emptiness is a property of the list, not of the output.
      *
      * @param list<DiffOp> $ops
      */
@@ -86,6 +95,13 @@ final class DiffEncoder
         $this->currentStyle = null;
         $this->currentLink = null;
         $this->lastRune = null;
+
+        // MM03: the empty list is the one stream that emits nothing. The
+        // state reset above still runs, so a reused instance stays
+        // home-consistent either way.
+        if ($ops === []) {
+            return '';
+        }
 
         $out = self::HOME_CUP;
 
