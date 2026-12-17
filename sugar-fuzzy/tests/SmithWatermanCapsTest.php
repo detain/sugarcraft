@@ -105,6 +105,63 @@ final class SmithWatermanCapsTest extends TestCase
         $this->assertWithinPerfBudget($elapsed, 'SmithWaterman capped match on hostile candidate');
     }
 
+    /**
+     * Dead cell (finding sugar-fuzzy-011): under full-query mode an over-cap
+     * query can never be fully covered after truncation, so it matches
+     * NOTHING — not even its own exact copy. Pinned so the behavior is a
+     * documented contract, and escaped by the introspection doors below.
+     */
+    #[Test]
+    public function testFullQueryOverCapQueryMatchesNothingEvenItsOwnExactCopy(): void
+    {
+        $m = SmithWatermanMatcher::forFiltering();
+
+        $this->assertNull($m->match(str_repeat('x', 129), str_repeat('x', 129)));
+        // The boundary itself is alive: exactly at the cap the exact copy matches.
+        $this->assertNotNull($m->match(str_repeat('x', 128), str_repeat('x', 128)));
+    }
+
+    #[Test]
+    public function testExceedsQueryCapAnswersAtTheCapAndCountsCodePoints(): void
+    {
+        $m = SmithWatermanMatcher::forFiltering();
+
+        $this->assertFalse($m->exceedsQueryCap(str_repeat('x', SmithWatermanMatcher::DEFAULT_MAX_QUERY_LENGTH)));
+        $this->assertTrue($m->exceedsQueryCap(str_repeat('x', SmithWatermanMatcher::DEFAULT_MAX_QUERY_LENGTH + 1)));
+
+        // Same counting as the truncation site: code points, not bytes. A
+        // byte-counting door would call this 512-byte string over the cap;
+        // prepareQuery() does not truncate it either.
+        $this->assertFalse($m->exceedsQueryCap(str_repeat('🎉', 128)));
+        $this->assertTrue($m->exceedsQueryCap(str_repeat('🎉', 129)));
+    }
+
+    #[Test]
+    public function testExceedsCandidateCapAnswersAtTheCapAndCountsCodePoints(): void
+    {
+        $m = SmithWatermanMatcher::forFiltering();
+
+        $this->assertFalse($m->exceedsCandidateCap(str_repeat('x', SmithWatermanMatcher::DEFAULT_MAX_CANDIDATE_LENGTH)));
+        $this->assertTrue($m->exceedsCandidateCap(str_repeat('x', SmithWatermanMatcher::DEFAULT_MAX_CANDIDATE_LENGTH + 1)));
+
+        // Code points, not bytes — the emoji string is 4000 bytes but exactly
+        // at the cap, so it is searched whole.
+        $this->assertFalse($m->exceedsCandidateCap(str_repeat('🎉', 1000)));
+        $this->assertTrue($m->exceedsCandidateCap(str_repeat('🎉', 1001)));
+    }
+
+    /** The doors answer against the instance's caps, not the default constants. */
+    #[Test]
+    public function testCapDoorsRespectCustomCaps(): void
+    {
+        $m = new SmithWatermanMatcher(maxQueryLength: 5, maxCandidateLength: 7);
+
+        $this->assertFalse($m->exceedsQueryCap('abcde'));
+        $this->assertTrue($m->exceedsQueryCap('abcdef'));
+        $this->assertFalse($m->exceedsCandidateCap('abcdefg'));
+        $this->assertTrue($m->exceedsCandidateCap('abcdefgh'));
+    }
+
     private function assertWithinPerfBudget(float $elapsed, string $context): void
     {
         $budget = getenv('SUGARFUZZY_PERF_BUDGET');

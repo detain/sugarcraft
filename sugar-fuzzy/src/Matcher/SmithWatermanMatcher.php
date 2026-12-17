@@ -55,11 +55,19 @@ final class SmithWatermanMatcher implements FuzzyMatcher
     /**
      * Default query cap. A fuzzy query is typed text; 128 characters is far past
      * any real filter input, while a pasted paragraph would otherwise cost one
-     * alignment row per character, per candidate, on every keystroke.
+     * alignment row per character, per candidate, on every keystroke. Under
+     * full-query mode a query longer than this cap can never fully align and
+     * therefore matches nothing, even its own exact copy —
+     * {@see self::exceedsQueryCap()} answers that before the call.
      */
     public const DEFAULT_MAX_QUERY_LENGTH = 128;
 
-    /** Default candidate cap — the prefix of each candidate that is searched. */
+    /**
+     * Default candidate cap — the prefix of each candidate that is searched.
+     * Text past the cap is invisible to the alignment, so a match that exists
+     * only beyond it does not match — {@see self::exceedsCandidateCap()}
+     * answers that before the call.
+     */
     public const DEFAULT_MAX_CANDIDATE_LENGTH = 1000;
 
     private readonly ScoringProfile $profile;
@@ -151,6 +159,32 @@ final class SmithWatermanMatcher implements FuzzyMatcher
     public function requiresFullQuery(): bool
     {
         return $this->requireFullQuery;
+    }
+
+    /**
+     * Whether $query is over the query cap — the same comparison, and the same
+     * UTF-8 code-point counting, that {@see self::prepareQuery()} makes before
+     * truncating. A cheap pre-check for callers that would otherwise learn
+     * about the cap only from a silent result: in plain mode an over-cap query
+     * is truncated, and under {@see self::withRequireFullQuery()} it can never
+     * fully align and matches nothing — not even its own exact copy.
+     */
+    public function exceedsQueryCap(string $query): bool
+    {
+        return mb_strlen($query, 'UTF-8') > $this->maxQueryLength;
+    }
+
+    /**
+     * Whether $candidate is over the candidate cap — the same comparison, and
+     * the same UTF-8 code-point counting, that {@see self::prepareCandidate()}
+     * makes before truncating. Over-cap candidates are searched only up to the
+     * cap, so an alignment that exists solely past it matches nothing; callers
+     * indexing long paths (the candy-code MentionIndex shape) can pre-check
+     * instead of debugging a silent miss.
+     */
+    public function exceedsCandidateCap(string $candidate): bool
+    {
+        return mb_strlen($candidate, 'UTF-8') > $this->maxCandidateLength;
     }
 
     /**
