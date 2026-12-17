@@ -5879,6 +5879,10 @@ final class ChatTest extends TestCase
         $this->assertCount(1, $this->historyContents($first));
         $this->assertStringContainsString("Background session s1 ('Session s1') is now running.", $this->historyContents($first)[0]);
         $this->assertSame(Role::System, $first->history[0]->role);
+        // The model is told a sub-agent's result, never that one started:
+        // the start is the user's notice only, and nothing waits to be sent.
+        $this->assertTrue($first->history[0]->uiOnly, 'a start notice is never sent to the model');
+        $this->assertSame([], $first->queuedPrompts());
 
         // Level-triggered would re-append the same line every two seconds.
         [$second, $secondCmd] = $first->update(new BackgroundTickMsg());
