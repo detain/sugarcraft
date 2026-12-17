@@ -72,14 +72,17 @@ final class TaskPool
         $deferred = new Deferred(function () use (&$deferred): void {
             // A not-yet-started submission cancels by leaving the queue; a
             // started one abandons its future (the task keeps running and the
-            // slot still frees when it settles). Rejection — not a throw — is
-            // the load-bearing channel: react/promise v3 swallows a throwing
-            // cancellation handler, leaving the promise pending forever, so
-            // the house AsyncOps::cancellable idiom rejects synchronously
-            // instead (first-settle wins, so a late inner result is
-            // swallowed). By-ref self-binding: $deferred is only assigned
-            // after this closure is built, so identity matching rides the
-            // reference.
+            // slot still frees when it settles). Rejection is the explicit
+            // channel here to match the house AsyncOps::cancellable idiom:
+            // react/promise v3 does NOT swallow a throwing canceller —
+            // Promise::call() catches the Throwable and rejects the promise
+            // with it (vendored Promise.php:299-301, the same conversion
+            // ForkedTask's canceller comment cites) — but rejecting inline
+            // keeps the settlement deterministic and lets the queue-removal
+            // branch return normally. First-settle wins, so a late inner
+            // result is ignored either way. By-ref self-binding: $deferred
+            // is only assigned after this closure is built, so identity
+            // matching rides the reference.
             foreach ($this->queue as $i => $entry) {
                 if ($entry['deferred'] === $deferred) {
                     unset($this->queue[$i]);
@@ -148,6 +151,16 @@ final class TaskPool
             } catch (\Throwable $e) {
                 $this->finish();
                 $deferred->reject($e);
+                return;
+            }
+            if (!$promise instanceof PromiseInterface) {
+                // One guard vocabulary across the package (mirrors the
+                // AsyncOps retry-operation guard): a non-promise is refused
+                // by name, not by an obscure member-access failure two
+                // frames away. finish() runs first so the refused start
+                // hands its slot straight back and the queue still drains.
+                $this->finish();
+                $deferred->reject(new \InvalidArgumentException('TaskPool task factory must return a promise; ' . get_debug_type($promise) . ' returned.'));
                 return;
             }
             $promise->then(

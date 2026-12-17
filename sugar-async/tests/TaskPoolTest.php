@@ -108,6 +108,52 @@ final class TaskPoolTest extends TestCase
         $this->assertSame('ok', Await::until($pool->submit(static fn () => resolve('ok')), 2.0, $loop));
     }
 
+    public function testNonPromiseFactoryResultIsRefusedByName(): void
+    {
+        $loop = new StreamSelectLoop();
+        $pool = TaskPool::new(1, $loop);
+
+        $bad = $pool->submit(static fn () => 'not a promise');
+
+        try {
+            Await::until($bad, 2.0, $loop);
+            $this->fail('a factory returning a non-promise must reject its submission');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(
+                'TaskPool task factory must return a promise; string returned.',
+                $e->getMessage(),
+            );
+        }
+
+        // Slot-leak pin: the refused start gave its slot straight back, so
+        // running()/queued() are unchanged and the pool still serves the
+        // next submission.
+        $this->assertSame(0, $pool->running());
+        $this->assertSame(0, $pool->queued());
+        $this->assertSame('ok', Await::until($pool->submit(static fn () => resolve('ok')), 2.0, $loop));
+    }
+
+    public function testNullFactoryResultIsRefusedByName(): void
+    {
+        $loop = new StreamSelectLoop();
+        $pool = TaskPool::new(1, $loop);
+
+        $bad = $pool->submit(static fn () => null);
+
+        try {
+            Await::until($bad, 2.0, $loop);
+            $this->fail('a factory returning null must reject its submission');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(
+                'TaskPool task factory must return a promise; null returned.',
+                $e->getMessage(),
+            );
+        }
+
+        $this->assertSame(0, $pool->running());
+        $this->assertSame(0, $pool->queued());
+    }
+
     public function testRejectingTaskPropagatesReasonAndDrainsQueue(): void
     {
         $loop = new StreamSelectLoop();
@@ -167,8 +213,9 @@ final class TaskPoolTest extends TestCase
         $this->assertSame(1, $pool->running());
 
         // Cancelling a STARTED submission rejects the caller's future at once
-        // (react/promise v3 swallows throwing cancel handlers, so rejection is
-        // the load-bearing channel — same posture as AsyncOps::cancellable);
+        // (the pool rejects inline, matching the house AsyncOps::cancellable
+        // posture — react/promise v3 turns a throwing canceller into a
+        // rejection too, but the explicit reject is what the lib documents);
         // the task itself keeps running and the slot frees when it settles.
         $started->cancel();
         try {
