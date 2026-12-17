@@ -35,7 +35,7 @@ echo "\n=== YAML Config File ===\n\n";
 $tmpFile = \tempnam(\sys_get_temp_dir(), 'candy-git-cfg-');
 $yaml = <<<'YAML'
 name: "My CandyGitServer"
-log_format: "json"      # parsed, but no shipped code path reads it yet
+log_format: "json"      # live: the HTTP access log renders each entry as text or json
 
 ssh:                    # parsed for the unwired SSH host; unread today
   listen_addr: ":2222"

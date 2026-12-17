@@ -254,7 +254,7 @@ nothing.
 | Key | Parsed by `Config` | Consumed by |
 |---|---|---|
 | `name` | yes | the example script only — identity string |
-| `log_format` | yes | the HTTP access-log line shape: `text` (default, daemon-style) or `json` (one JSON object per line); anything else refuses at load |
+| `log_format` | yes | the HTTP access-log line shape: `text` (default, daemon-style) or `json` (one JSON object per line); off-roster values refuse at load, an explicitly empty value falls back to `text` |
 | `ssh.listen_addr`, `ssh.public_url`, `ssh.key_path`, `ssh.client_key_path`, `ssh.max_timeout`, `ssh.idle_timeout` | yes | **dead** (`serve --ssh` reads none of them — the absent embedded listener would use them; identity and key arrive via sshd's `SSH_USER`/`SSH_AUTH_INFO_0`) |
 | `git.listen_addr` | yes | `GitDaemon::serve()`/`serveAsync()` bind |
 | `git.max_timeout` | yes | smart-HTTP stateless git-child deadline |
