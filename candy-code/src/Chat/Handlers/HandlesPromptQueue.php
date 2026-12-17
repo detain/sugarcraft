@@ -223,11 +223,17 @@ trait HandlesPromptQueue
      * The row is UI-only: the model already has the hidden `[steering]` row.
      * The entry stays on the queue, marked, so the settle can still account
      * for that hidden row ({@see releaseQueuedPrompts()}).
+     *
+     * $step is the step that just started. The turn child drains its inbox
+     * at the top of a step, before that step's event, so a background result
+     * the running turn has taken ({@see queuedAnnouncement()}) is marked as
+     * delivered at $step the same way, with its own UI-only row.
      */
-    private function withDeliveredSteersNoted(): static
+    private function withDeliveredSteersNoted(?int $step = null): static
     {
         $receipts = $this->inFlightCancellation?->acknowledgedSteers() ?? [];
-        if ($receipts === [] || $this->queuedPrompts === []) {
+        $inbox = $step === null ? null : $this->backgroundResultInbox();
+        if (($receipts === [] && $inbox === null) || $this->queuedPrompts === []) {
             return $this;
         }
 
@@ -235,10 +241,15 @@ trait HandlesPromptQueue
         $rows = [];
         foreach ($this->queuedPrompts as $raw) {
             $entry = QueuedPrompt::of($raw);
-            $step = $entry->steerId === null ? null : ($receipts[$entry->steerId] ?? null);
-            if ($step !== null && !$entry->delivered()) {
+            $at = $entry->steerId === null ? null : ($receipts[$entry->steerId] ?? null);
+            if ($at !== null && !$entry->delivered()) {
+                $entry = $entry->withDeliveredAtStep($at);
+                $rows[] = Message::user(Lang::t('host.turn.steered', ['step' => $at, 'text' => $entry->text]))->withUiOnly();
+            } elseif ($step !== null && $inbox !== null && $entry->backgroundResultId !== null
+                && !$entry->delivered() && !$inbox->holds($entry->backgroundResultId)
+            ) {
                 $entry = $entry->withDeliveredAtStep($step);
-                $rows[] = Message::user(Lang::t('host.turn.steered', ['step' => $step, 'text' => $entry->text]))->withUiOnly();
+                $rows[] = Message::user(Lang::t('chat.background.delivered', ['step' => $step]))->withUiOnly();
             }
             $queue[] = $entry;
         }
@@ -302,6 +313,109 @@ trait HandlesPromptQueue
             $expanded !== $this->inputBuf,
             str_starts_with($text, '/') ? QueuedPrompt::COMMAND : QueuedPrompt::FOLLOWUP,
         );
+    }
+
+    /**
+     * The queue entry, and the notice, for the settled background results
+     * $announcements, or [null, null] when there are none.
+     *
+     * Idle, the entry is the plain bundled text, sent as a turn at once, as
+     * before. While a turn runs, the text is ALSO left in the session's
+     * {@see Backend\BackgroundResultInbox}, which the running turn drains at
+     * its next step boundary: a turn busy for many steps acts on a finished
+     * background run without waiting to end first. The queue keeps the entry
+     * either way, like a steer, so the settle can send what the turn never
+     * read ({@see withoutDeliveredBackgroundResults()}). With no inbox (no
+     * engine session, no owned home, a write that failed) the result simply
+     * waits for the turn to end, as it always did.
+     *
+     * @param list<string> $announcements
+     * @return array{0: string|QueuedPrompt|null, 1: ?Message}
+     */
+    private function queuedAnnouncement(array $announcements): array
+    {
+        if ($announcements === []) {
+            return [null, null];
+        }
+        $text = implode("\n\n", $announcements);
+        if (!$this->inFlight) {
+            return [$text, null];
+        }
+
+        $count = count($announcements);
+        $id = null;
+        try {
+            $id = $this->backgroundResultInbox()?->post($text);
+        } catch (\RuntimeException) {
+            // The inbox could not be written: the queue alone still delivers it.
+        }
+        $notice = Message::notice(match (true) {
+            $id === null && $count === 1 => Lang::t('chat.background.after_turn.one'),
+            $id === null => Lang::t('chat.background.after_turn.other', ['count' => $count]),
+            $count === 1 => Lang::t('chat.background.into_turn.one'),
+            default => Lang::t('chat.background.into_turn.other', ['count' => $count]),
+        });
+
+        return [$id === null ? $text : QueuedPrompt::new($text)->withBackgroundResultId($id), $notice];
+    }
+
+    /** The session's background result inbox, or null when the backend has no engine session to name one by. */
+    private function backgroundResultInbox(): ?Backend\BackgroundResultInbox
+    {
+        return $this->backend instanceof Backend\EngineBackend ? $this->backend->backgroundResultInbox() : null;
+    }
+
+    /**
+     * $queue with each background result the running turn left untaken
+     * withdrawn from its inbox, so no later turn reads it too, and turned
+     * into a plain follow-up that goes out now; one the turn did read is
+     * dropped.
+     *
+     * Read means the history carries its delivered row
+     * ({@see Backend\BackgroundResultInbox::content()}), hidden, as the
+     * settled transcript folds it in. A result the turn took but whose
+     * transcript never came back (a hard cancel) has no such row, so it is
+     * sent again: the conversation the next turn sends never had it. Each row
+     * accounts for one entry, and the whole history is searched, not just
+     * the last turn, because a result held across a cancel that does not
+     * release the queue may be read by a later turn. A result's text names
+     * its session and settle, so the same bytes do not recur.
+     *
+     * @param list<string|QueuedPrompt> $queue
+     * @return list<string|QueuedPrompt>
+     */
+    private function withoutDeliveredBackgroundResults(array $queue): array
+    {
+        $inbox = null;
+        $delivered = null;
+        $kept = [];
+        $changed = false;
+        foreach ($queue as $entry) {
+            if (!$entry instanceof QueuedPrompt || $entry->backgroundResultId === null) {
+                $kept[] = $entry;
+                continue;
+            }
+            $changed = true;
+            $inbox ??= $this->backgroundResultInbox();
+            if ($inbox === null || !$inbox->withdraw($entry->backgroundResultId)) {
+                if ($delivered === null) {
+                    $delivered = [];
+                    foreach ($this->history as $row) {
+                        if ($row->role === \SugarCraft\Code\Role::User && !$row->userVisible) {
+                            $delivered[$row->content] = ($delivered[$row->content] ?? 0) + 1;
+                        }
+                    }
+                }
+                $row = Backend\BackgroundResultInbox::content($entry->text);
+                if (($delivered[$row] ?? 0) > 0) {
+                    $delivered[$row]--;
+                    continue;
+                }
+            }
+            $kept[] = QueuedPrompt::new($entry->text);
+        }
+
+        return $changed ? $kept : $queue;
     }
 
     /**
@@ -418,7 +532,7 @@ trait HandlesPromptQueue
         // `[steering]` row like any other; if the settled transcript carries
         // no such row (the turn's transcript was lost), it goes out as the
         // next prompt, so it is never lost.
-        $queue = self::withoutDeliveredSteers($chat->queuedPrompts, $chat->history);
+        $queue = $chat->withoutDeliveredBackgroundResults(self::withoutDeliveredSteers($chat->queuedPrompts, $chat->history));
         if ($queue !== $chat->queuedPrompts) {
             $chat = $chat->mutate(['queuedPrompts' => $queue]);
             if ($queue === []) {

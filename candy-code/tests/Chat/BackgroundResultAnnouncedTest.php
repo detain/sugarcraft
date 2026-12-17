@@ -9,7 +9,9 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\App\AssistantMsg;
+use SugarCraft\Code\Backend\BackgroundResultInbox;
 use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\App\BackgroundSessionStoppedMsg;
 use SugarCraft\Code\App\BackgroundTickMsg;
 use SugarCraft\Code\Chat;
@@ -19,6 +21,7 @@ use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundStopOutcome;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
 
 /**
  * Roadmap 4.3-1: a settled `/bg` session's output comes back.
@@ -36,6 +39,21 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
  */
 final class BackgroundResultAnnouncedTest extends TestCase
 {
+    /** @var list<string> Directories of the background result inboxes a test used. */
+    private array $inboxes = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->inboxes as $dir) {
+            foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $file) {
+                if (is_file($file)) {
+                    @unlink($file);
+                }
+            }
+            @rmdir($dir);
+        }
+    }
+
     private static function agent(): Agent
     {
         return new Agent(
@@ -226,6 +244,145 @@ final class BackgroundResultAnnouncedTest extends TestCase
 
         $this->assertTrue($next->inFlight);
         $this->assertSame('wip', $next->inputBuf, 'the draft in the box is the user\'s, not the announcement\'s');
+    }
+
+    // =====================================================================
+    // Into the running turn: BackgroundResultInbox
+    // =====================================================================
+
+    /**
+     * A result that settles mid-turn is also left in the session's inbox,
+     * which the running turn drains at its next step boundary. The turn read
+     * it, so the settle does not queue it as a new turn.
+     */
+    public function testAResultSettlingMidTurnReachesTheRunningTurnExactlyOnce(): void
+    {
+        [$busy, $inbox, $supervisor, $events] = $this->busyEngineChat();
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'mid-turn answer'));
+
+        [$next, $cmd] = $busy->update(new BackgroundTickMsg());
+
+        $this->assertNull($cmd, 'nothing new starts while a turn runs');
+        $this->assertSame(
+            'Its result goes to the running agent at its next step, or after this turn if the turn ends first.',
+            self::last($next)->content,
+        );
+        [$entry] = $next->queuedEntries();
+        $this->assertNotNull($entry->backgroundResultId, 'held on the queue as the fallback');
+        $this->assertTrue($inbox->holds($entry->backgroundResultId), 'and left for the running turn');
+
+        // The turn child drains the inbox at the top of step 2.
+        $rows = $inbox->drain(2);
+        $this->assertCount(1, $rows);
+        $this->assertSame(BackgroundResultInbox::content($entry->text), $rows[0]->content());
+        $this->assertStringContainsString('mid-turn answer', $rows[0]->content());
+        $this->assertSame([], $inbox->drain(3), 'handed out once');
+
+        $events[] = [1, new \SugarCraft\Code\Events\StepStarted(2, 50)];
+        [$read] = $next->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+        $this->assertSame([], $read->queuedPrompts(), 'the count drops as soon as the turn took it');
+        $this->assertTrue(self::last($read)->uiOnly);
+        $this->assertSame('↪ background result delivered at step 2', self::last($read)->content);
+
+        [$settled] = $read->update(new AssistantMsg(Message::assistant('done')->withTurnTranscript([
+            Message::user($rows[0]->content())->withUserVisible(false),
+        ])));
+
+        $this->assertFalse($settled->inFlight, 'the turn read it, so no second turn starts');
+        $this->assertSame([], $settled->queuedPrompts());
+        $this->assertSame([], array_values(array_filter(
+            $settled->history,
+            static fn (Message $m): bool => $m->role === Role::User && $m->userVisible && str_contains($m->content, 'mid-turn answer'),
+        )), 'never queued again as a user turn');
+    }
+
+    /**
+     * A result the running turn never took (it settled during the final step)
+     * is withdrawn from the inbox and sent as the next turn, once: the turn
+     * after that does not read it again.
+     */
+    public function testAResultTheTurnNeverReadGoesOutOnceAfterTheSettle(): void
+    {
+        [$busy, $inbox, $supervisor] = $this->busyEngineChat();
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'final-step answer'));
+        [$next] = $busy->update(new BackgroundTickMsg());
+        [$entry] = $next->queuedEntries();
+
+        [$settled, $released] = $next->update(new AssistantMsg(Message::assistant('done')));
+
+        $this->assertNotNull($released, 'the settle releases it as a turn');
+        $this->assertTrue($settled->inFlight);
+        $this->assertSame([], $settled->queuedPrompts());
+        $this->assertSame(Role::User, self::last($settled)->role);
+        $this->assertStringContainsString('final-step answer', self::last($settled)->content);
+        $this->assertFalse($inbox->holds((string) $entry->backgroundResultId), 'withdrawn from the inbox');
+        $this->assertSame([], $inbox->drain(1), 'so the next turn does not read it a second time');
+    }
+
+    /**
+     * A turn that took the result but whose transcript never came back (a
+     * hard cancel) left no row: the conversation never had it, so it is sent.
+     */
+    public function testAResultTakenByATurnWhoseTranscriptWasLostIsSentAgain(): void
+    {
+        [$busy, $inbox, $supervisor] = $this->busyEngineChat();
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'lost answer'));
+        [$next] = $busy->update(new BackgroundTickMsg());
+        $this->assertCount(1, $inbox->drain(2), 'fixture: the turn took it');
+
+        [$settled, $released] = $next->update(new AssistantMsg(Message::assistant('done')));
+
+        $this->assertNotNull($released);
+        $this->assertStringContainsString('lost answer', self::last($settled)->content);
+        $this->assertSame([], $settled->queuedPrompts());
+    }
+
+    /** With no turn running, an engine session's result starts a turn at once and touches no inbox. */
+    public function testAnIdleEngineChatStillDispatchesTheResultAsATurn(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        [$engine, $inbox] = $this->engine();
+        $chat = self::polledRunning($supervisor, 's1', new Chat(backend: $engine, backgroundSupervisor: $supervisor));
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'idle answer'));
+
+        [$next, $cmd] = $chat->update(new BackgroundTickMsg());
+
+        $this->assertNotNull($cmd);
+        $this->assertTrue($next->inFlight);
+        $this->assertSame([], $next->queuedPrompts());
+        $this->assertStringStartsWith("[Background session s1 ('job s1') completed]", self::last($next)->content);
+        $this->assertFalse(is_dir($inbox->directory()) && glob($inbox->directory() . '/*.json') !== [], 'nothing was left for a turn');
+    }
+
+    /** @return array{0: EngineBackend, 1: BackgroundResultInbox} */
+    private function engine(): array
+    {
+        $engine = EngineBackend::new(new ScriptedProvider([]), 'm')->withoutHooks()->withSessionId('bg-into-turn-' . bin2hex(random_bytes(4)));
+        $inbox = $engine->backgroundResultInbox();
+        if ($inbox === null) {
+            self::markTestSkipped('no owned home for the background result inbox');
+        }
+        $this->inboxes[] = $inbox->directory();
+
+        return [$engine, $inbox];
+    }
+
+    /** @return array{0: Chat, 1: BackgroundResultInbox, 2: BackgroundSupervisor, 3: \ArrayObject<int, mixed>} */
+    private function busyEngineChat(): array
+    {
+        $supervisor = new BackgroundSupervisor();
+        [$engine, $inbox] = $this->engine();
+        $events = new \ArrayObject();
+        $busy = new Chat(
+            history: [Message::user('the first thing')],
+            backend: $engine,
+            inFlight: true,
+            generation: 1,
+            liveToolEvents: $events,
+            backgroundSupervisor: $supervisor,
+        );
+
+        return [self::polledRunning($supervisor, 's1', $busy), $inbox, $supervisor, $events];
     }
 
     // =====================================================================

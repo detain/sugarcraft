@@ -160,8 +160,9 @@ once and the agent runs as a **background session**, the same daemon `/bg`
 uses. The turn goes on (or ends); the model is told not to poll. While the run
 is out, every turn's request carries an `<active-subagents>` row naming it.
 When it settles, its result — status, task, output, runtime, tokens, cost and
-the resume id — arrives as a new message, and starts a turn if none is
-running. A background run uses the stricter of its daemon's mode and the
+the resume id — arrives as a new message and starts a turn if none is
+running. If a turn is running, that turn reads the result at its next step,
+or, when the turn ends first, it goes out as the next turn. A background run uses the stricter of its daemon's mode and the
 delegating session's, and since nobody is there to answer, a call that would
 ask is refused. Only your own agent's calls can go to the background; a nested
 run always runs in the foreground.

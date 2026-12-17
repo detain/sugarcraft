@@ -4441,7 +4441,7 @@ final class Chat implements Model
             $sameTurn = $this->liveStepGeneration === $generation;
             $this->turnRunner()->recordEvent($this->liveTurn($generation), $event);
 
-            return [$this->withDeliveredSteersNoted()->mutate([
+            return [$this->withDeliveredSteersNoted($event instanceof \SugarCraft\Code\Events\StepStarted ? $event->step : null)->mutate([
                 'liveStep' => $event instanceof \SugarCraft\Code\Events\StepStarted ? $event : ($sameTurn ? $this->liveStep : null),
                 'liveUsage' => $event instanceof \SugarCraft\Code\Events\UsageUpdated ? $event : ($sameTurn ? $this->liveUsage : null),
                 'liveStepGeneration' => $generation,
@@ -19672,8 +19672,8 @@ final class Chat implements Model
      * every queued prompt takes, so the spend cap, the context tiers and the
      * UserPromptSubmit hooks judge it exactly as they judge a typed one, and the
      * user's half-typed draft survives the auto-dispatch. While a turn IS
-     * running it waits for that turn to settle, like any prompt typed mid-turn
-     * (steering it into the running turn is the queue's job, not this poll's).
+     * running it is also left for that turn to read at its next step, and the
+     * settle sends it only if the turn never did ({@see queuedAnnouncement()}).
      * Several sessions settling in one poll share ONE turn.
      *
      * A session `/bg stop` ended is NOT announced: the stop arm records its
@@ -19810,17 +19810,15 @@ final class Chat implements Model
             return [$this, $scheduleFire];
         }
 
-        if ($announcements !== [] && $this->inFlight) {
-            $notices[] = Message::notice(count($announcements) === 1
-                ? Lang::t('chat.background.after_turn.one')
-                : Lang::t('chat.background.after_turn.other', ['count' => count($announcements)]));
-        }
+        // Mid-turn the bundle also goes to the running turn's inbox, read at its next step.
+        [$announced, $announcedNotice] = $this->queuedAnnouncement($announcements);
+        $notices = $announcedNotice === null ? $notices : [...$notices, $announcedNotice];
 
         // Loop prompts queue as turns of their OWN (each prompt is one turn);
         // the settled announcements keep their existing bundled form.
         $queuedEntries = $scheduleQueued;
-        if ($announcements !== []) {
-            $queuedEntries[] = implode("\n\n", $announcements);
+        if ($announced !== null) {
+            $queuedEntries[] = $announced;
         }
 
         $polled = $this->mutate([

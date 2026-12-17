@@ -864,9 +864,12 @@ its answer arrives as a user-role message the model reads: a
 (up to 16,000 characters, the clip announced), and a stats line with the
 runtime, the tokens and cost once the daemon reports them, and for a `/fork`
 session the `candy-code --resume <id>` that reopens its transcript. If no turn
-is running it is sent at once as the next turn; otherwise it waits in the queue
-and goes out when the running turn finishes, exactly like a prompt typed
-mid-turn, and the half-typed draft in the box is kept either way. Sessions that
+is running it is sent at once as the next turn. If a turn is running, that turn
+reads it at its next step, and the transcript notes the step with
+`↪ background result delivered at step N`; a result that arrives during the
+turn's last step goes out as the next turn once it finishes. Either way it
+reaches the model exactly once, and the half-typed draft in the box is kept.
+Sessions that
 settle together share one turn, and a session you ended with `/bg stop` starts
 none. The daemon outlives the TUI: quit and relaunch in the same project, and
 the new launch re-adopts it from a per-uid session index and reports its result

@@ -22,10 +22,12 @@ use SugarCraft\Code\Messages\Message as TypedMessage;
  * the step's calls that have not started are answered with {@see SKIPPED}
  * rather than run (OpenClaw's steering rule, kept as the explicit opt-in).
  *
- * Three implementations share the one seam: {@see SocketSteerInbox} (the main
+ * Four implementations share the one seam: {@see SocketSteerInbox} (the main
  * turn's `steer` frames, 1.C-3), {@see MailboxTurnInbox} (a sub-agent's
- * mailbox, P-D1) and {@see McpBackgroundInbox} (finished long MCP calls,
- * C-MCP-3.d); {@see CompositeTurnInbox} lets a turn read them together.
+ * mailbox, P-D1), {@see McpBackgroundInbox} (finished long MCP calls,
+ * C-MCP-3.d) and {@see BackgroundResultInbox} (background runs that settled
+ * while the main turn ran); {@see CompositeTurnInbox} lets a turn read them
+ * together.
  */
 interface TurnInbox
 {

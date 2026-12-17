@@ -1743,6 +1743,17 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
+     * The session's settled background results, drained at the main turn's
+     * step boundaries so a result that settles mid-turn reaches the running
+     * turn instead of waiting for it to end — or null with no session or no
+     * owned home. Chat posts to and withdraws from the same inbox.
+     */
+    public function backgroundResultInbox(): ?BackgroundResultInbox
+    {
+        return $this->sessionId === null ? null : BackgroundResultInbox::forSession($this->sessionId);
+    }
+
+    /**
      * The same engine, running its turns as session $sessionId — see
      * {@see $sessionId}. A blank id is no session.
      */
@@ -5810,11 +5821,13 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 // roadmap 4.4: the replies its sub-agents send the session's
                 // own agent, from the `main` mailbox; C-MCP-3.d: finished
                 // long MCP calls handed off by an earlier turn (null when no
-                // private registry exists, which CompositeTurnInbox drops).
+                // private registry exists, which CompositeTurnInbox drops);
+                // and the background results that settled while this turn ran.
                 CompositeTurnInbox::of(
                     SocketSteerInbox::new($channel),
                     $engine->mainMailbox(),
                     McpBackgroundInbox::forTurn(),
+                    $engine->backgroundResultInbox(),
                 ),
             ), $channel)->withAttachmentNotice($attachmentNotice);
             $transcriptRows = [];

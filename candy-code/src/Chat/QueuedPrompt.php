@@ -23,6 +23,10 @@ namespace SugarCraft\Code\Chat;
  *   so the settle can account for the turn's `[steering]` row.
  * - {@see $fromPaste}: the text came from an expanded paste chip, so its
  *   release must not read a leading `#` or `!` as typed (C-paste).
+ * - {@see $backgroundResultId}: settled background results the poll also
+ *   left for the running turn ({@see \SugarCraft\Code\Backend\BackgroundResultInbox}).
+ *   The settle withdraws whatever the turn never took and sends it, and
+ *   drops the entry when the turn read it, so it goes out exactly once.
  */
 final class QueuedPrompt
 {
@@ -36,6 +40,7 @@ final class QueuedPrompt
         public readonly ?string $steerId,
         public readonly bool $fromPaste,
         public readonly ?int $deliveredAtStep,
+        public readonly ?string $backgroundResultId = null,
     ) {
     }
 
@@ -68,6 +73,12 @@ final class QueuedPrompt
         return $this->mutate(['kind' => self::STEER, 'steerId' => $steerId]);
     }
 
+    /** Background results also posted to the running turn's inbox under $id. */
+    public function withBackgroundResultId(string $id): self
+    {
+        return $this->mutate(['backgroundResultId' => $id]);
+    }
+
     public function withFromPaste(bool $fromPaste): self
     {
         return $this->mutate(['fromPaste' => $fromPaste]);
@@ -78,7 +89,7 @@ final class QueuedPrompt
         return $this->mutate(['deliveredAtStep' => $step]);
     }
 
-    /** Whether the running turn has read this entry (its receipt came back). */
+    /** Whether the running turn has read this entry (its receipt came back, or it took the background result). */
     public function delivered(): bool
     {
         return $this->deliveredAtStep !== null;
@@ -93,6 +104,7 @@ final class QueuedPrompt
             'steerId' => $this->steerId,
             'fromPaste' => $this->fromPaste,
             'deliveredAtStep' => $this->deliveredAtStep,
+            'backgroundResultId' => $this->backgroundResultId,
             ...$changes,
         ];
 
@@ -102,6 +114,7 @@ final class QueuedPrompt
             $state['steerId'] === null ? null : (string) $state['steerId'],
             (bool) $state['fromPaste'],
             $state['deliveredAtStep'] === null ? null : (int) $state['deliveredAtStep'],
+            $state['backgroundResultId'] === null ? null : (string) $state['backgroundResultId'],
         );
     }
 }

@@ -1242,6 +1242,16 @@ final class ReadPathCensusTest extends TestCase
                 . 'pair — inside the same 0700 IPC directory; only rows whose askId is the '
                 . 'content-hash shape and whose reply is a known word are read at all',
         ],
+        'Backend/BackgroundResultInbox.php|file_get_contents' => [
+            'SELF_LOCATED — drain() reads one result file from the session\'s own 0700 inbox '
+                . 'directory under the owned home; it is delivered only if this caller\'s unlink '
+                . 'of it succeeds and its HMAC verifies under the in-memory launch key, so a '
+                . 'file another process planted is consumed and never read as a row',
+        ],
+        'Backend/BackgroundResultInbox.php|glob' => [
+            'NAMES_ONLY — drain() lists `*.json` result names in the session\'s own 0700 inbox '
+                . 'directory; each is then read by the file_get_contents above',
+        ],
         'Background/BackgroundPermissionRelay.php|file_get_contents' => [
             'SELF_LOCATED — the SERVER-MINTED answer file this relay was handed at spawn (F1): '
                 . 'a path this daemon could not derive, inside the supervisor-minted 0700 IPC '
