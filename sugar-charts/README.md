@@ -58,34 +58,40 @@ echo LineChart::new([1, 4, 2, 8, 6, 3, 7], 30, 6)->view() . PHP_EOL;
 > vocabulary includes `data`, `size`, `min`, `max`, `point`, `xRange`, `yRange`,
 > `xyRange`, `colors`, `palette`, `bars`, `barWidth`, `showLabels`, `axes`,
 > `title`, `canvas`, `theme`, `dataset`, `markLines`, `unicodeConnectors`, `style`,
-> `protocol`, `items` and `position`.
-> That list is fleet-wide vocabulary, not a per-class promise: each alias exists on
-> exactly the classes that expose the matching `with*()` setter — `style()` is on
-> `Sparkline`, while neither `BarChart` nor `LineChart` carries `colors()`, `style()`
-> or `palette()`. The per-class registry is pinned by `tests/AliasCompletenessTest.php`.
-> The OHLC row value object is `Charts\OHLC\Candle` (CH-57; it was `OHLC\Bar`,
-> which collided with `BarChart\Bar`). The `OHLC\Bar` class alias was retired in C2.
->
-> The legend indicator rune is set with `withLegendIndicator()` / `legendIndicator()`
-> (CH-58). The former `withLegendStyle()` / `legendStyle()` names were retired in C2.
->
-> A few names deviate from the rule to read better: `withLegendPosition()` →
-> `legendPos()` and `withTitlePosition()` → `titlePos()` (`Pos` is the accepted
-> shorthand for `Position`), `withDataLabelFormatter()` → `dataLabelFormat()`,
-> `withFractionalHeights()` → `fractional()`, and `withXYRange()` → `xyRange()`.
-> `Sparkline`'s width setter aliases to `width()`, not `size()` — and
-> `Sparkline::width()`/`data()`/`min()`/`max()` are dual-form: called bare they
-> **read** the current value, called with an argument they set it exactly like
-> the long form. The same dual shape carries `TimeSeries::timeRange()` and
-> `Heatmap::cellStyle()`/`autoValueRange()`/`monoRamp()`. The
-> `with*` long forms continue to work everywhere; pick the form that reads best at
-> the call site.
->
-> Read accessors follow the house bare-name law (`cell()`, `cellStyle()` on `Canvas`,
-> `circlePoints()` and friends on `Graph`). Where a bare name was already taken by a
-> setter alias — `timeRange()` on `TimeSeries`; `autoValueRange()`, `cellStyle()` and
-> `monoRamp()` on `Heatmap`; the animation pair on `Chart` — the `get*` spelling
-> remains the accessor and is a documented exception, not drift.
+> `protocol`, `items` and `position`. That list is fleet-wide vocabulary, not a
+> per-class promise: each alias exists on exactly the classes that expose the
+> matching `with*()` setter — `style()` is on `Sparkline`, while neither `BarChart`
+> nor `LineChart` carries `colors()`, `style()` or `palette()`. The per-class
+> registry is pinned by `tests/AliasCompletenessTest.php`. The OHLC row value object
+> is `Charts\OHLC\Candle` (CH-57): the earlier `OHLC\Bar` name collided with
+> `BarChart\Bar`, and that class alias was retired in C2.
+
+Five setters break the lcfirst rule because the literal alias reads worse than the
+short one; the `with*()` long form works everywhere, so use whichever reads best at
+the call site.
+
+| Setter | Short alias | Why it deviates |
+|---|---|---|
+| `withLegendPosition()` | `legendPos()` | `Pos` is the accepted shorthand for `Position` |
+| `withTitlePosition()` | `titlePos()` | the same shorthand |
+| `withDataLabelFormatter()` | `dataLabelFormat()` | drops the redundant `-formatter` tail |
+| `withFractionalHeights()` | `fractional()` | the plural noun carries nothing on a flag |
+| `withXYRange()` | `xyRange()` | `XY` is already an initialism — `xYRange()` would stutter |
+
+Read accessors follow the house bare-name law (`cell()` and `cellStyle()` on
+`Canvas`, `circlePoints()` and friends on `Graph`), and no chart class carries a
+`get*` accessor. Four sites give that bare name a **dual form**: called with no
+argument they **read** the current value, called with an argument they set it
+exactly like the long form and return a new instance — `Sparkline::width()` (its
+width setter aliases to `width()`, not `size()`), `data()`, `min()` and `max()`;
+`TimeSeries::timeRange()`; `Heatmap::cellStyle()`, `autoValueRange()` and
+`monoRamp()`; and the animation pair `animationProgress()` / `animationDuration()`
+on the `Chart` base. The dual form is what makes those reads possible: where the
+bare name doubles as the setter alias there is no room for a second spelling, so
+the `get*` forwarders that once shadowed these readers were retired in C2 along
+with `withLegendStyle()` / `legendStyle()` (the legend indicator rune is set with
+`withLegendIndicator()` / `legendIndicator()`, CH-58), and
+`tests/GetAliasWindowTest.php` pins that none of them comes back.
 
 ## Components
 
@@ -96,7 +102,7 @@ is `SugarCraft\Charts\Canvas\Canvas`); prose and snippets always spell the full 
 |---|---|---|
 | `Charts\Canvas\Canvas` | Fixed-size cell grid; each cell holds a rune + optional sugar-style `Style`. | `setCell` / `setLines` / `setString` / `setRunes` / `fill` / `fillLine` / `shiftUp` / `shiftDown` / `shiftLeft` / `shiftRight` / `setCellStyle` / `cellStyle` / `cell` |
 | `Charts\Canvas\BrailleGrid` | Sub-cell scratch buffer (2 cols × 4 rows of dots per cell). Paint dots, then copy to a `Canvas`. | `set` / `unset` / `toggle` / `isSet` / `rune` / `paint(Canvas, x0, y0, ?Style)` / `clear` |
-| `Charts\Canvas\Graph` | Drawing primitives over a `Canvas`. | `drawHLine` / `drawVLine` / `drawXYAxis` / `drawXYAxisLabel` / `drawString` / `drawLine` / `drawLinePoints` / `fillRect` / `drawColumn` / `drawColumns` / `drawRows` / `drawCandlestick` / `drawBrailleRune` / `drawBraillePatterns` / `drawVerticalLineUp` / `drawVerticalLineDown` / `drawHorizontalLineLeft` / `drawHorizontalLineRight` / `circlePoints` / `circlePointsWithLimit` / `fullCirclePoints` / `fullCirclePointsWithLimit` / `linePointsWithLimit` (`get*` spellings kept as ntcharts-mirror compat aliases) |
+| `Charts\Canvas\Graph` | Drawing primitives over a `Canvas`. | `drawHLine` / `drawVLine` / `drawXYAxis` / `drawXYAxisLabel` / `drawString` / `drawLine` / `drawLinePoints` / `fillRect` / `drawColumn` / `drawColumns` / `drawRows` / `drawCandlestick` / `drawBrailleRune` / `drawBraillePatterns` / `drawVerticalLineUp` / `drawVerticalLineDown` / `drawHorizontalLineLeft` / `drawHorizontalLineRight` / `circlePoints` / `circlePointsWithLimit` / `fullCirclePoints` / `fullCirclePointsWithLimit` / `linePointsWithLimit` |
 | `Charts\Sparkline\Sparkline` | Single-row series renderer using the eight Unicode bar glyphs. | `push` / `pushAll` / `clear` / `withMin` / `withMax` / `withStyle(?Style)` / `withWidth` |
 | `Charts\BarChart\BarChart` | Labeled bars — vertical or horizontal (`withHorizontal()`, a second render mode); auto-scales to a configurable min / max. | `withBarWidth` / `withBarGap` / `withNoAutoBarWidth` / `withFractionalHeights` (eighth-block caps) / `withBarColor(?Closure)` (per-bar `fn(Bar, int): ?Color`) / `withHorizontal(bool)` / `withAxes(bool)` / `withMin(?float)` / `withMax(?float)` / `withDataLabels(bool)` (values as a row, see Value labels) / `withDataLabelFormatter(?Closure)` / `push(Bar\|array)` / `pushAll(iterable)` / `clear` |
 | `Charts\LineChart\LineChart` | Multi-series ASCII or braille plot drawn onto a Canvas with configurable axes. `withDataset()` registers a named series and its legend entry; series colors cycle through the six-name color-blind-safe palette (blue, orange, green, red, purple, cyan) or follow the `withTheme()` palette. The legend strip (the row of color swatches and series names) appears only once `withLegend()` is on — adding datasets never shows it on its own. | `withYRange` / `withXRange` / `withXYRange` / `autoAdjustRange` / `withXLabelFormatter` / `withYLabelFormatter` / `withAxes` / `withXLabels` / `withYLabels` / `withCanvas` / `withTheme` / `withFill` / `withSeriesColorFn(?Closure)` (per-point `fn(string, int, float): ?Color`) |
