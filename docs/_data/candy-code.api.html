@@ -335,6 +335,10 @@
 <tr><td><code>recordHistoryRowZone(array $row): void</code></td><td>Remember one rendered history-search overlay line as a clickable row.</td></tr>
 <tr><td><code>historyRowZones(): array</code></td><td></td></tr>
 <tr><td><code>recordAgentLineZone(array $line): void</code></td><td>Remember one live agent line as a clickable row.</td></tr>
+<tr><td><code>zoneCounts(): array</code></td><td>How many tool-call zones and agent-line zones are recorded so far. A windowed transcript notes this before each block, so the zone marking can start at the first zone of the first block it paints.</td></tr>
+<tr><td><code>beginCapture(): void</code></td><td>Start keeping every transcript-layout write, see $capture.</td></tr>
+<tr><td><code>endCapture(): array</code></td><td>Stop capturing and hand back the writes made since beginCapture().</td></tr>
+<tr><td><code>replay(array $writes): void</code></td><td>Make again, in order, writes an earlier endCapture() returned: the registries end up as if the block that made them had been rendered at this point of the frame, first-wins zone ids included.</td></tr>
 <tr><td><code>agentLineZones(): array</code></td><td></td></tr>
 <tr><td><code>notePaletteAbandoned(bool $abandoned): void</code></td><td></td></tr>
 <tr><td><code>paletteAbandoned(): bool</code></td><td></td></tr>
@@ -1100,7 +1104,7 @@
 <li><code>SugarCraft\Code\Tui\Menu</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Tui\MessagePicker</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Tui\Settings</code>: 15 public types</li>
-<li><code>SugarCraft\Code\Tui\Transcript</code>: 4 public types</li>
+<li><code>SugarCraft\Code\Tui\Transcript</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Tui\VideoPlayer</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Tui\Window</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Util</code>: 5 public types</li>
