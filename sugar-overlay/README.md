@@ -668,11 +668,13 @@ state and return its `composite()` from `view()`/redraw each tick. The
 fresh-`Veil::new()`-per-frame habit that keeps demo snippets honest is a
 bandwidth trade in a redraw loop — every frame primes full, correct but
 paying the whole undimmed frame cost each tick. The live consumers
-show both sides: candy-code composites overlays through four files —
-`src/Renderer.php` and `src/Tui/Renderer.php` paint modal frames,
-`src/Chat.php` latches its session picker into the same `Veil` slot the
-palette uses, and `src/Tui/Components/AgentDashboardPane.php` renders
-through `Veil` — and today those composite sites news a veil per paint,
+show both sides: candy-code composites overlays through three files —
+`src/Renderer.php` and `src/Tui/Renderer.php` paint modal frames, and
+`src/Tui/Components/AgentDashboardPane.php` renders through `Veil`;
+`src/Chat.php` names the same `Veil` slot the palette uses only as a
+picker-site docblock `@see` cross-reference — its session picker is
+composited by `Renderer::render()` — not a compositing file itself.
+Today those three composite sites news a veil per paint,
 so each modal frame is a full frame, safe-but-heavy. For a modal that
 lives across ticks and pays per keystroke over SSH, hold the veil in
 state instead. `sugar-overlay/examples/` are the executable references
@@ -855,7 +857,7 @@ instance; the instance also carries a private render session (see
 
 | Method | Description |
 |---|---|
-| `Veil::new(): self` | default veil (upstream-mirrored factory) |
+| `Veil::new(): self` | default veil (this lib's own `::new()` house factory — upstream's headline `overlay.New()` is the `tea.Model` wrapper, deliberately not ported; see [Divergences from Upstream](#divergences-from-upstream)) |
 | `Veil::centered(string $content, string $backdrop, int $dimmingPercent = 50, int $xOffset = 0, int $yOffset = 0): string` | one-shot CENTER/CENTER composite — the library in one static call |
 | `withBackdrop(int $opacity): self` | backdrop dim percentage (clamped 0–100; a truecolor grey pen — never the faint attribute) |
 | `withAnimation(AnimationKind\|Fade\|Scale\|Slide\|null $animation): self` | attach a transition for `animate()` |
@@ -1028,9 +1030,13 @@ For neighbouring jobs, the better tool often lives next door:
 a veil waits for you), plain `sugar-style` `Border` chrome fits a frame
 with nothing behind it to dim, and `candy-scriptui` dialogs carry form
 mechanics — fields, focus, validation — that this library deliberately
-paints around but does not own. Beyond that split the surface mirrors
-the Go antecedent; where it deliberately does not, see
-[Divergences from Upstream](#divergences-from-upstream).
+paints around but does not own. Beyond that split, the `Composite()`
+core mirrors the Go antecedent; where it deliberately does not, see
+[Divergences from Upstream](#divergences-from-upstream). The backdrop
+dim, animation, z-index stacking and hit-test layers above that core
+have no antecedent counterpart at all — they are this lib's own
+additions, and the pre-port pattern research that shaped them is kept
+in `docs/research/libraries/sugar-overlay-research.md`.
 
 ## Divergences from Upstream
 
@@ -1052,6 +1058,12 @@ mirrored:
   `centered()` say so — one `E_USER_NOTICE` per veil lineage
   (`Veil::isEmpty()` is the pre-flight door; see
   [Backdrop dimming](#backdrop-dimming)).
+
+Beyond those two branches, upstream's headline `overlay.New(fgModel,
+bgModel, …)` `tea.Model` wrapper is intentionally not ported: model
+lifecycle rides the host program's sugar-core `Model`, and `ModalStack`
+is this lib's own answer to stacking — so `Veil::new()` is the
+compositor's house factory, not a mirror of `overlay.New()`.
 
 ## License
 
