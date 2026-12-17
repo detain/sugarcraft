@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import ApprovalsButton from './components/approvals/ApprovalsButton.vue'
 import ApprovalsDrawer from './components/approvals/ApprovalsDrawer.vue'
@@ -109,6 +109,46 @@ function onPageShow(event: PageTransitionEvent): void {
 }
 
 /**
+ * candy-code-web-005: at ≤760px (UX-12 medium) the sidebar rides off-canvas,
+ * and a closed drawer used to be only translated away — every stop inside it
+ * stayed focusable, clickable and read by assistive tech. The media block
+ * below carries the visibility arm; this is the DOM half: `inert` on the
+ * sidebar while it is off-canvas, the disclosure state on the ☰ control, and
+ * the focus move/return the approvals drawer runs through the dialog spine
+ * (components/approvals/ApprovalsDrawer.vue consumes useDialog, which focuses
+ * on the open edge and hands focus back to the opener on the close edge).
+ * The width arm mirrors DiffView.vue's MA-30 handler: the ref is written only
+ * when a frame crosses the breakpoint, so a resize drag never re-renders.
+ */
+const DRAWER_BREAKPOINT = 760
+/** The same inventory useDialog counts as tabbable (lib/useDialog.ts). */
+const DRAWER_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const narrow = ref(typeof window === 'undefined' ? false : window.innerWidth <= DRAWER_BREAKPOINT)
+// Off-canvas is only off-canvas at drawer widths: at desktop the sidebar is a
+// static column, and a closed `sidebarOpen` must never inert it.
+const sidebarInert = computed(() => narrow.value && !layout.sidebarOpen)
+const menuButton = ref<HTMLElement | null>(null)
+
+function onResize(): void {
+  const now = window.innerWidth <= DRAWER_BREAKPOINT
+  if (now !== narrow.value) narrow.value = now
+}
+
+watch(() => layout.sidebarOpen, (open) => {
+  if (!narrow.value) return
+  if (open) {
+    // After the patch, so focus lands once the sidebar has stopped being inert.
+    void nextTick(() => {
+      const root = document.getElementById('session-sidebar')
+      const first = root?.querySelector<HTMLElement>(DRAWER_FOCUSABLE) ?? root
+      first?.focus()
+    })
+  } else {
+    menuButton.value?.focus()
+  }
+})
+
+/**
  * UX-A F4: at ≤760px the sidebar rides over the content as a drawer, and it
  * used to answer only the ☰ button. Escape now closes it the way the approvals
  * drawer answers the key — a plain window listener, because focus may sit
@@ -152,6 +192,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onHelpKey, true)
   window.addEventListener('keydown', onDrawerKey)
   window.addEventListener('message', onPushNavigate)
+  window.addEventListener('resize', onResize)
   // CW-DBA-8: a stored ON is a promise, not a live subscription.
   if (push.consent) void push.reconcile()
   if (code !== null) {
@@ -172,6 +213,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', onHelpKey, true)
   window.removeEventListener('keydown', onDrawerKey)
   window.removeEventListener('message', onPushNavigate)
+  window.removeEventListener('resize', onResize)
   stopAttention()
   stopPasteNotice()
 })
@@ -185,7 +227,7 @@ async function signOut(): Promise<void> {
 <template>
   <div class="shell" :class="{ 'drawer-open': layout.sidebarOpen }">
     <header class="topbar">
-      <button v-if="!onLogin" type="button" class="link menu" :aria-label="t('web.chrome.app.aria_sessions')" @click="layout.toggleSidebar()">☰</button>
+      <button v-if="!onLogin" ref="menuButton" type="button" class="link menu" data-testid="menu-button" :aria-label="t('web.chrome.app.aria_sessions')" :aria-expanded="layout.sidebarOpen" aria-controls="session-sidebar" @click="layout.toggleSidebar()">☰</button>
       <span class="brand">&#9670; CandyCode</span>
       <span v-if="connection.hello?.server.root" class="root" :title="connection.hello.server.root">{{ connection.hello.server.root }}</span>
       <span class="spacer" />
@@ -205,7 +247,7 @@ async function signOut(): Promise<void> {
     <p v-if="pasteNotice !== ''" class="paste-notice" role="status" aria-live="polite" data-testid="paste-notice">{{ pasteNotice }}</p>
     <SessionTools v-if="!onLogin" :active-id="activeId" />
     <div class="body">
-      <SessionSidebar v-if="!onLogin" class="side" :active-id="activeId" />
+      <SessionSidebar v-if="!onLogin" id="session-sidebar" class="side" :inert="sidebarInert" :active-id="activeId" />
       <div
         v-if="!onLogin && layout.sidebarOpen"
         class="drawer-scrim"
@@ -375,10 +417,21 @@ async function signOut(): Promise<void> {
     width: min(20rem, 85vw);
     z-index: 10;
     transform: translateX(-100%);
-    transition: transform 0.15s ease;
+    /* candy-code-web-005: a translate alone leaves the off-canvas sidebar
+       fully focusable — Tab walked 20+ invisible stops. `visibility: hidden`
+       drops the subtree from focus AND from the accessibility tree, and
+       pairs with the `inert` attribute App.vue binds in the same closed
+       state (inert covers click and AT too; visibility covers the
+       user-agent stylesheet that keeps a translated box interactive).
+       The transition rides visibility so the un-hide lands with the slide,
+       matching the transform duration. */
+    visibility: hidden;
+    transition: transform 0.15s ease, visibility 0s linear 0.15s;
   }
   .drawer-open .side {
     transform: none;
+    visibility: visible;
+    transition: transform 0.15s ease, visibility 0s linear;
     box-shadow: 0 0 1rem rgb(0 0 0 / 0.4);
   }
   /* UX-A F4: one rung under the drawer (its 10) in the same .body stacking

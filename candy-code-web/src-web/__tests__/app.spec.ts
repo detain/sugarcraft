@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import App from '../App.vue'
 import { SIGN_IN_CODE } from '../keys'
@@ -24,7 +26,7 @@ function trustedNavigateMessage(data: unknown): MessageEvent {
   return new MessageEvent('message', { data, source: pushController, origin: location.origin })
 }
 
-async function mountApp(options: { code?: string | null; fetch: (url: string, init?: RequestInit) => Promise<Response> }) {
+async function mountApp(options: { code?: string | null; fetch: (url: string, init?: RequestInit) => Promise<Response>; attach?: boolean }) {
   // The push-navigate guard reads the controlling service worker; happy-dom
   // has none, so the fake controller above is what trustedNavigateMessage names.
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: pushController } })
@@ -43,7 +45,12 @@ async function mountApp(options: { code?: string | null; fetch: (url: string, in
   const router = createAppRouter(createMemoryHistory())
   await router.push('/')
   await router.isReady()
-  const wrapper = mount(App, { global: { plugins: [pinia, router], provide: { [SIGN_IN_CODE as symbol]: options.code ?? null } } })
+  const wrapper = mount(App, {
+    global: { plugins: [pinia, router], provide: { [SIGN_IN_CODE as symbol]: options.code ?? null } },
+    // Focus legs (candy-code-web-005) act on the real document, which a
+    // detached wrapper is not part of — same attachTo pattern as useDialog.spec.
+    ...(options.attach === true ? { attachTo: document.body } : {}),
+  })
   await flushPromises()
   return { wrapper, router, sockets }
 }
@@ -242,5 +249,89 @@ describe('session drawer shell (F-m39 / UX-A F4)', () => {
     layout.toggleSidebar(true)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     expect(layout.sidebarOpen).toBe(true)
+  })
+})
+
+/**
+ * candy-code-web-005: the closed mobile drawer used to be only translated
+ * off-canvas — every stop inside it stayed focusable, clickable and read by
+ * assistive tech. The cure is three-armed: the media block carries
+ * visibility hidden/visible, App.vue binds `inert` on the sidebar while it is
+ * off-canvas, and the ☰ control exposes the disclosure state
+ * (aria-expanded + aria-controls) with the focus move/return the dialog spine
+ * runs for the approvals drawer.
+ */
+describe('closed drawer drops the off-canvas stops (candy-code-web-005)', () => {
+  const signedIn = { fetch: async () => json(200, { ticket: 'tk', expiresInSeconds: 30 }) }
+
+  function setViewport(width: number): void {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
+  }
+
+  afterEach(() => {
+    setViewport(1024)
+  })
+
+  it('the mobile media block keeps its visibility arms (source-shape pin)', () => {
+    // Scoped SFC styles never apply under happy-dom, so the CSS half is
+    // pinned where it is written — the dialogLayerRoster/focusRing discipline.
+    const source = readFileSync(resolve(process.cwd(), 'src-web/App.vue'), 'utf8')
+    const media = source.slice(source.indexOf('@media (max-width: 760px)'))
+    const side = /\.side\s*\{([^}]*)\}/.exec(media)
+    if (side?.[1] === undefined) throw new Error('the .side rule is gone from the 760px block — the pin must go red, not vacuous')
+    // Match the DECLARATION (semicolon-anchored), not the prose: the rule's
+    // own comment cites `visibility: hidden`, so a bare substring check
+    // survives deleting the arm — measured by mutation on 2026-12-17.
+    expect(side[1], '.side hides off-canvas').toMatch(/visibility:\s*hidden\s*;/)
+    expect(side[1]).toContain('translateX(-100%)')
+    const open = /\.drawer-open \.side\s*\{([^}]*)\}/.exec(media)
+    if (open?.[1] === undefined) throw new Error('the .drawer-open .side rule is gone — the pin must go red, not vacuous')
+    expect(open[1], 'the open drawer shows again').toMatch(/visibility:\s*visible\s*;/)
+  })
+
+  it('inerts the closed sidebar and carries the disclosure state on the ☰ control at drawer widths', async () => {
+    setViewport(500)
+    const { wrapper } = await mountApp({ ...signedIn, attach: true })
+    const menu = wrapper.get('[data-testid="menu-button"]')
+    const sidebar = wrapper.get('#session-sidebar')
+    expect(menu.attributes('aria-expanded')).toBe('false')
+    expect(menu.attributes('aria-controls')).toBe('session-sidebar')
+    // Vue renders the boolean attr as the empty string when set.
+    expect(sidebar.attributes('inert')).toBe('')
+    // A direct focus attempt on a stop inside the inert subtree is refused
+    // (happy-dom honors inert for focus): the off-canvas stops are dropped.
+    const filter = sidebar.element.querySelector<HTMLInputElement>('input[type="search"]')
+    if (filter === null) throw new Error('the sidebar filter input vanished — the pin must go red, not vacuous')
+    filter.focus()
+    expect(document.activeElement).not.toBe(filter)
+    wrapper.unmount()
+  })
+
+  it('open moves focus into the drawer and Escape returns it to the ☰ control', async () => {
+    setViewport(500)
+    const { wrapper } = await mountApp({ ...signedIn, attach: true })
+    const layout = useLayoutStore()
+    const menu = wrapper.get('[data-testid="menu-button"]')
+    const sidebar = wrapper.get('#session-sidebar')
+    layout.toggleSidebar(true)
+    await flushPromises()
+    expect(menu.attributes('aria-expanded')).toBe('true')
+    expect(sidebar.attributes('inert')).toBeUndefined()
+    expect(sidebar.element.contains(document.activeElement)).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    expect(menu.attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(menu.element)
+    expect(sidebar.attributes('inert')).toBe('')
+    wrapper.unmount()
+  })
+
+  it('never inerts the sidebar at desktop widths, where it is a static column', async () => {
+    setViewport(1200)
+    const { wrapper } = await mountApp({ ...signedIn, attach: true })
+    // sidebarOpen is false by default here too — inert must track the
+    // off-canvas STATE, not the open flag alone.
+    expect(wrapper.get('#session-sidebar').attributes('inert')).toBeUndefined()
+    wrapper.unmount()
   })
 })
