@@ -56,7 +56,7 @@ php tools/check-path-repos.php --no-lib-path-repos   # must exit 0
 ```
 
 These gates run in `.github/workflows/ci.yml` without a
-`composer install`. They live in two jobs: the first command below is the
+`composer install`. They live in 2 jobs: the first command below is the
 `tools-guards` job, the rest are `path-repo-check`, which `needs:` it. The
 job steps in `ci.yml` are the authority — if this list and the job ever
 disagree, the workflow wins and this page is the stale one. Run the whole

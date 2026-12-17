@@ -1,6 +1,6 @@
 # Getting started with SugarCraft
 
-Three ways to get something on your screen in about five minutes — run a
+3 ways to get something on your screen in about 5 minutes — run a
 finished binary, scaffold an app, or taste one library. Then a router table
 for "I want to X, which package is that?", and the install-path truth stated
 once. New to the vocabulary? [docs/GLOSSARY.md](GLOSSARY.md) defines every
@@ -131,7 +131,7 @@ the site mirror is [sugarcraft.github.io](https://sugarcraft.github.io/).
 
 Because one language can cover the whole stack: the same `final class` that
 computes your business logic also returns the exact SGR bytes that paint it,
-with no daemon, FFI boundary, or second runtime between the two. Packages
+with no daemon, FFI boundary, or second runtime in between. Packages
 stay composer-installable like any other PHP library, and finished apps
 still ship to people who never touch Composer — as one signed, self-updating
 `.phar` file (Route A). PHP 8.3's strict types plus ReactPHP cover the async
@@ -139,7 +139,7 @@ event loop the interactive stack runs on.
 
 ## The binary-path truth (once, for everything below)
 
-Depending on how you got a package, its launcher lives in one of four
+Depending on how you got a package, its launcher lives in one of 4
 places — READMEs use `vendor/bin/…` and `./bin/…` for different ones:
 
 - **You `composer require`d it into your project** → the command is

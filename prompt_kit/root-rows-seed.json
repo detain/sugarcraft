@@ -229,7 +229,7 @@
             },
             "matchups": {
                 "needles": [
-                    "First-party components (14) — Tabs, Tree, Progress, Help, Key, Paginator, Stopwatch, Timer, Button, Rule, Confirm, Menu, Disclosure, CollapsibleList — plus the render helpers Input\\TextEdit, Menu\\OptionRow and the pure Window scroll-window helper; the 8 alias families (Cursor, FilePicker, ItemList, Scrollbar, Spinner, TextArea, TextInput, Viewport) were deleted on 2026-12-09; consumers import the sugar-forms originals directly. Unported bubbles components, each RULED not overlooked: Button and Rule — SugarCraft originals shipped in this lib (upstream bubbles has no Button or Ruler, the antecedent is tview's `AddButton`/separators): `Button\\Button` (focusable `[ Label ]`, Enter/Space/click → `ButtonPressedMsg`) and `Rule\\Rule` (horizontal/vertical divider; `Rule`, not `Ruler`, names it); Caret — role covered by the Input\\TextEdit grapheme caret of this lib, no standalone port; Checkbox — semantics carried by sugar-forms Field\\Confirm/Field\\MultiSelect, no sugar-checkbox slug; Group — composition handled by sugar-flexbox + per-component containment. Two rulings stay open, each owner-flippable: the bubbles Delegate vocabulary — (A) adopt a shared delegate-chain architecture vs (B) permanent per-component routing (today B ships via Key\\KeyMap + the README msg-routing cheat-sheet); and the three components above (Caret, Checkbox, Group), ruled out today — a future-feature filing may flip any one."
+                    "First-party components (14) — Tabs, Tree, Progress, Help, Key, Paginator, Stopwatch, Timer, Button, Rule, Confirm, Menu, Disclosure, CollapsibleList — plus the render helpers Input\\TextEdit, Menu\\OptionRow and the pure Window scroll-window helper; the 8 alias families (Cursor, FilePicker, ItemList, Scrollbar, Spinner, TextArea, TextInput, Viewport) were deleted on 2026-12-09; consumers import the sugar-forms originals directly. Unported bubbles components, each RULED not overlooked: Button and Rule — SugarCraft originals shipped in this lib (upstream bubbles has no Button or Ruler, the antecedent is tview's `AddButton`/separators): `Button\\Button` (focusable `[ Label ]`, Enter/Space/click → `ButtonPressedMsg`) and `Rule\\Rule` (horizontal/vertical divider; `Rule`, not `Ruler`, names it); Caret — role covered by the Input\\TextEdit grapheme caret of this lib, no standalone port; Checkbox — semantics carried by sugar-forms Field\\Confirm/Field\\MultiSelect, no sugar-checkbox slug; Group — composition handled by sugar-flexbox + per-component containment. 2 rulings stay open, each owner-flippable: the bubbles Delegate vocabulary — (A) adopt a shared delegate-chain architecture vs (B) permanent per-component routing (today B ships via Key\\KeyMap + the README msg-routing cheat-sheet); and the 3 components above (Caret, Checkbox, Group), ruled out today — a future-feature filing may flip any one."
                 ],
                 "dead": []
             },
@@ -445,7 +445,7 @@
         "sugar-metrics": {
             "readme": {
                 "needles": [
-                    "Telemetry primitives — counters, gauges, histograms, UpDownCounters, AsyncCounters, AsyncGauges across five backends (InMemory, JsonStream, StatsD, Prometheus textfile, Multi fan-out), plus drop-in SSH session middleware for SugarSshServer."
+                    "Telemetry primitives — counters, gauges, histograms, UpDownCounters, AsyncCounters, AsyncGauges across 5 backends (InMemory, JsonStream, StatsD, Prometheus textfile, Multi fan-out), plus drop-in SSH session middleware for SugarSshServer."
                 ],
                 "dead": []
             },
@@ -491,7 +491,7 @@
             },
             "matchups": {
                 "needles": [
-                    "Terminal color profile detection and color degradation: one-way ladder TrueColor→Ansi256→Ansi240→Ansi→Ansi8→Fgbg→Ascii→NoTTY (detection itself emits five levels: TrueColor/Ansi256/Ansi/Ascii/NoTTY), plus an infocmp capability probe (reads TERM/COLORTERM/NO_COLOR…, may exec infocmp)."
+                    "Terminal color profile detection and color degradation: one-way ladder TrueColor→Ansi256→Ansi240→Ansi→Ansi8→Fgbg→Ascii→NoTTY (detection itself emits 5 levels: TrueColor/Ansi256/Ansi/Ascii/NoTTY), plus an infocmp capability probe (reads TERM/COLORTERM/NO_COLOR…, may exec infocmp)."
                 ],
                 "dead": []
             },
@@ -697,7 +697,7 @@
             },
             "matchups": {
                 "needles": [
-                    "Interactive prompts — Text, Confirm, Selection, MultiSelect, Textarea. State-machine model, no external readline dependency. 🟢→🟡 2026-11-15: readiness was example-self-attested — grep-confirmed zero consumers in `candy-*/src`, `sugar-*/src`, `tools/`, `scripts/` (the two candy-code hits are pattern-citation comments, no `use`); the raw-mode adoption cliff is closed since `Readline::interactive()` shipped (guarded stty flip, finally-restore, shutdown backstop), so a host is one call from wired. Open owner-call: adopt in one candy-* flow (kv/mail import is the named candidate) and flip back to 🟢, or keep the badge honest until a real consumer lands."
+                    "Interactive prompts — Text, Confirm, Selection, MultiSelect, Textarea. State-machine model, no external readline dependency. 🟢→🟡 2026-11-15: readiness was example-self-attested — grep-confirmed zero consumers in `candy-*/src`, `sugar-*/src`, `tools/`, `scripts/` (the 2 candy-code hits are pattern-citation comments, no `use`); the raw-mode adoption cliff is closed since `Readline::interactive()` shipped (guarded stty flip, finally-restore, shutdown backstop), so a host is one call from wired. Open owner-call: adopt in one candy-* flow (kv/mail import is the named candidate) and flip back to 🟢, or keep the badge honest until a real consumer lands."
                 ],
                 "dead": []
             },
@@ -911,7 +911,7 @@
         "sugar-clipboard": {
             "readme": {
                 "needles": [
-                    "Clipboard access for SugarCraft — the eleven clipboard classes (Chain, Selection, Paste, Osc52, Terminator, …) are shipped and tested (2026-12); candy-code builds its ladder through `Chain::plan()` (candy-git-server's own OSC 52 handler stays a separate copy for now). Original work; no upstream port."
+                    "Clipboard access for SugarCraft — the 11 clipboard classes (Chain, Selection, Paste, Osc52, Terminator, …) are shipped and tested (2026-12); candy-code builds its ladder through `Chain::plan()` (candy-git-server's own OSC 52 handler stays a separate copy for now). Original work; no upstream port."
                 ],
                 "dead": []
             },
@@ -1207,13 +1207,13 @@
         "candy-code": {
             "readme": {
                 "needles": [
-                    "Terminal AI coding agent (TUI) — nine provider engines, thirty-eight built-in tools behind permission modes, sub-agents, teams, workflows, MCP, hooks and skills, plus an offline echo backend."
+                    "Terminal AI coding agent (TUI) — 9 provider engines, 38 built-in tools behind permission modes, sub-agents, teams, workflows, MCP, hooks and skills, plus an offline echo backend."
                 ],
                 "dead": []
             },
             "matchups": {
                 "needles": [
-                    "TUI AI coding agent — eleven provider type keys over nine engines, 38 built-in tools per launch, skills, hooks, agents, MCP, SQLite sessions."
+                    "TUI AI coding agent — 11 provider type keys over 9 engines, 38 built-in tools per launch, skills, hooks, agents, MCP, SQLite sessions."
                 ],
                 "dead": []
             },
@@ -1227,13 +1227,13 @@
         "candy-code-web": {
             "readme": {
                 "needles": [
-                    "Browser UI for CandyCode's server mode — Vite + Vue 3 bundle committed as `dist/`, located by a one-class PHP shim so `candy-code serve` needs no Node. Multi-session live: up to twelve tabs, and a tiled grid of up to nine sessions, with tool cards, diffs and approvals."
+                    "Browser UI for CandyCode's server mode — Vite + Vue 3 bundle committed as `dist/`, located by a one-class PHP shim so `candy-code serve` needs no Node. Multi-session live: up to 12 tabs, and a tiled grid of up to 9 sessions, with tool cards, diffs and approvals."
                 ],
                 "dead": []
             },
             "matchups": {
                 "needles": [
-                    "Browser UI for candy-code's WebSocket server mode — multi-session dashboard, approvals, settings; Vite + Vue 3, committed `dist/` + one-class PHP shim. Multi-session live: twelve tabs + a tiled grid of up to nine sessions, twelve dockable panels, approvals drawer, settings form, command palette."
+                    "Browser UI for candy-code's WebSocket server mode — multi-session dashboard, approvals, settings; Vite + Vue 3, committed `dist/` + one-class PHP shim. Multi-session live: 12 tabs + a tiled grid of up to 9 sessions, 12 dockable panels, approvals drawer, settings form, command palette."
                 ],
                 "dead": []
             },
@@ -1387,13 +1387,13 @@
         "candy-top": {
             "readme": {
                 "needles": [
-                    "Terminal system monitor — cpu / mem+disks / net / process boxes with braille, block and sextant graphs, gradient meters; up to six AMD/Intel GPU and Intel/AMD NPU boxes, an ipmi BMC band and a VM dashboard; battery readouts, menus, presets, 43 themes (42 ported from btop plus candy-top's own pastel), and btop-compatible config with save/reload, over Linux `/proc` + `/sys` and FreeBSD collectors."
+                    "Terminal system monitor — cpu / mem+disks / net / process boxes with braille, block and sextant graphs, gradient meters; up to 6 AMD/Intel GPU and Intel/AMD NPU boxes, an ipmi BMC band and a VM dashboard; battery readouts, menus, presets, 43 themes (42 ported from btop plus candy-top's own pastel), and btop-compatible config with save/reload, over Linux `/proc` + `/sys` and FreeBSD collectors."
                 ],
                 "dead": []
             },
             "matchups": {
                 "needles": [
-                    "Terminal system monitor — cpu / mem+disks / net / process boxes with braille, block and sextant graphs, up to six multi-vendor GPU/NPU boxes, an ipmi BMC band and a VM dashboard, battery readouts, menus, presets, 43 themes (42 ported from btop plus candy-top's own pastel), btop-compatible config with save/reload; Linux `/proc`+`/sys` and FreeBSD collectors; container/VM tags; adopted btop upstream PRs."
+                    "Terminal system monitor — cpu / mem+disks / net / process boxes with braille, block and sextant graphs, up to 6 multi-vendor GPU/NPU boxes, an ipmi BMC band and a VM dashboard, battery readouts, menus, presets, 43 themes (42 ported from btop plus candy-top's own pastel), btop-compatible config with save/reload; Linux `/proc`+`/sys` and FreeBSD collectors; container/VM tags; adopted btop upstream PRs."
                 ],
                 "dead": []
             },

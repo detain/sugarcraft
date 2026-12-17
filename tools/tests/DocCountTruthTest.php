@@ -43,7 +43,8 @@ use PHPUnit\Framework\TestCase;
  *  - the sugar-vterm '<n>-file suite' phrase against a live recursive count
  *    of *Test.php files under sugar-vterm/tests.
  *  - the candy-code 'built-in tools per launch' pair (docs/MATCHUPS.md digit
- *    + root README spelled words) against a static derivation from the
+ *    + root README digit, per the docs-STEP-13 count-style law) against a
+ *    static derivation from the
  *    production registry: every class under candy-code/src/Tools/BuiltIn/
  *    that builds through the catalog ('BuildsFromCatalog') is a built-in;
  *    the ones whose names appear in ToolCatalog::CONDITIONAL_BUILDS join
@@ -260,13 +261,13 @@ final class DocCountTruthTest extends TestCase
         $readme = (string) file_get_contents($this->realRoot() . '/README.md');
         self::assertSame(
             1,
-            preg_match('/([a-z]+(?:-[a-z]+)*) built-in tools behind/', $readme, $m2),
-            'root README must carry the spelled per-launch tool figure'
+            preg_match('/(\d+) built-in tools behind/', $readme, $m2),
+            'root README must carry the digit per-launch tool figure (docs-STEP-13 count-style law)'
         );
         self::assertSame(
-            $this->spelledWords($perLaunch),
-            strtolower($m2[1]),
-            'root README per-launch tool spelling disagrees with the catalog derivation'
+            $perLaunch,
+            (int) $m2[1],
+            'root README per-launch tool count disagrees with the catalog derivation'
         );
     }
 
