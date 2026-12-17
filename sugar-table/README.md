@@ -292,6 +292,10 @@ $t = $t->handleScrollKey(Table::KEY_END);         // scroll to bottom
 | `KEY_HOME`        | Scroll to first row              |
 | `KEY_END`         | Scroll to last row               |
 
+Each row above is the raw target `scrollYForKey()` computes. Applying it
+re-anchors the window to the cursor, so a parked cursor shortens the travel —
+see How It Works below.
+
 ### scrollYForKey() — Raw Scroll Calculation
 
 Returns the new `scrollY` value for a key without modifying the table:
@@ -301,7 +305,9 @@ $newScrollY = $t->scrollYForKey(Table::KEY_ARROW_UP);
 $t = $t->withScrollY($newScrollY);
 ```
 
-This is useful when you need the raw integer value for your own integration logic.
+This is useful when you need the raw integer value for your own integration
+logic. The value is the uncoupled target: pass it back through `withScrollY()`
+and it is re-anchored so the cursor stays visible (see How It Works below).
 
 ### handleScrollKey() — Convenience Wrapper
 
@@ -338,8 +344,9 @@ $t = $t->handleScrollKey(Table::KEY_PAGE_DOWN);
 ### How It Works
 
 - **Key mapping**: `scrollYForKey()` uses a `match` expression to map key names to scroll deltas
-- **Bounds clamping**: Scroll values are clamped to `0` at the top and `maxScrollY()` at the bottom
+- **Bounds clamping**: `scrollYForKey()` clamps its raw target to `0` at the top and `maxScrollY()` at the bottom
 - **maxScrollY()**: public; returns `max(0, rows on the current page - viewportHeight)` when a viewport is set, else `0` — page-aware, so End can never strand the viewport
+- **Scroll follows the cursor**: every applied scroll (`withScrollY()`, and so `handleScrollKey()`) re-anchors the window so the highlighted row stays on screen: the window may move toward the cursor but never past it. With the cursor parked at row 0 and a 10-row viewport, `KEY_PAGE_DOWN` and `KEY_END` compute a deep target and snap straight back — the frame repaints unchanged. Travel past a parked cursor comes from the cursor itself: `selectNext()`/`withSelectedIndex()` scroll the window to reveal the row they select.
 - **No-op for unknown keys**: Unrecognized keys return the current `scrollY` unchanged
 - **Requires viewport**: Keyboard scrolling only works when `withViewportHeight()` is set
 
@@ -414,7 +421,12 @@ other buttons, and clicks over gutters or borders consume the event without
 effect. A table embedded in a pane still cannot know its screen origin, so the
 host-less path stays fully supported: hit-test the click (`view()` line math
 and `computeColumnWidths()` are public) and send `ClickRowMsg` directly — the
-fallback. The wheel is position-free and answers either way.
+fallback. The wheel answers either way — it resolves to `ScrollByMsg` from any
+table, with or without a zone manager — but its travel is the same
+cursor-anchored scroll as `handleScrollKey()`: with a viewport set, the window
+moves toward the highlighted row and never past it, so wheel notches against a
+parked cursor repaint the same window until the cursor itself travels (a row
+click or a cursor key moves it).
 `TableKeyMap::forName()` bridges the string roster (`Table::KEY_ARROW_UP` …)
 onto the same intents for hosts on the imperative input style.
 
@@ -630,8 +642,13 @@ Render only a visible slice of rows for large datasets:
 ```php
 $t = Table::fromColumns([...])
     ->withRows($bigDataset)
-    ->withViewportHeight(15)           // show 15 rows at a time
-    ->withScrollY(30);                 // start at row 30
+    ->withViewportHeight(15);          // show 15 rows at a time
+
+// The window follows the cursor (see How It Works under Keyboard
+// Navigation): a bare withScrollY() past the parked cursor snaps back, so
+// deep travel starts by moving the cursor.
+$t = $t->withSelectedIndex(30)         // park the cursor at row 30...
+       ->withScrollY(30);              // ...then start the window there
 
 echo $t->view();                        // renders rows 30-44
 
@@ -639,7 +656,8 @@ $currentScroll = $t->scrollY();        // get current scroll offset
 ```
 
 The table automatically slices the visible row range from the filtered+sorted view.
-`scrollY()` returns the current vertical scroll offset.
+`scrollY()` returns the current vertical scroll offset; `withScrollY()` clamps
+it to `0`..`maxScrollY()` and then re-anchors it so the cursor stays visible.
 
 **Rows, not lines.** `withViewportHeight(n)` counts ROWS: with a wrapping
 column in `withMultilineMode(true)` an `n`-row viewport can paint many more
