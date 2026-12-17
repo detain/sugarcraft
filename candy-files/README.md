@@ -410,6 +410,24 @@ The vertical axis is windowed too: the frame is clipped to the terminal's live r
 
 The chrome glyphs (`▸ ✓ ─ ↑ ↓ ·`) are East Asian Width "Ambiguous": some terminals paint them one cell, some two. CandyFiles renders them one-cell (the fleet-wide `Width` law) unless it detects a surface that doubles them — a `zh`/`ja`/`ko` locale, a legacy CJK codepage (`CP932`/`GBK`/`EUC-JP`/`BIG5`…), or the Linux console — and then the frame falls back to strictly-ASCII chrome (`> v - ^ v |`, plain `+--+` borders; the status line's focus label remains the active-pane cue). Force either tier with `CANDY_FILES_GLYPHS=ascii|unicode`. User filenames are data and are never rewritten by the tier.
 
+### Right-to-left locales
+
+An RTL catalogue mirrors the chrome with no configuration. Language selection
+rides the existing `$LC_ALL`/`$LANG` detection (hoisted to the top of
+`bin/candy-files` by CF-16, before the first printed byte), `Bidi` treats the
+`ar`, `he`, `fa` and `ur` base codes as right-to-left — `ar` is among the 16
+shipped catalogues — and `Renderer` latches `Bidi::isRtl(T::locale())` once
+per frame (`src/Renderer.php:39`). `src/Support/Bidi.php` then pins the
+status-line separator (`Renderer.php:73`), isolates the tab labels (`:273`)
+and re-joins the key-help and help rows (`:437`, `:445-446`, `:480`) with
+left-to-right marks, so mixed Latin/RTL lines keep their emission order on
+bidi-aware terminals. The mirror touches decorative chrome ONLY: file names,
+paths and the search query are user data and always render in their intrinsic
+direction, never rewritten by the engine (the docblock law in
+`src/Support/Bidi.php`). In LTR locales every `Bidi` call is a byte-identical
+no-op — `en`/`de`/… frames gain no invisible bytes (`Renderer.php:38`) — and
+there is no separate RTL toggle to set.
+
 ## Architecture
 
 Every mutation (copy, move, rename, delete, mkdir, undo/redo) is wired against
