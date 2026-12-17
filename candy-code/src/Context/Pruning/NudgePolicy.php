@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Context\Pruning;
 
+use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\Message as TypedMessage;
 use SugarCraft\Code\Messages\ToolResultMessage;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Tools\ToolCall;
+use SugarCraft\Code\Util\TokenEstimate;
 
 /**
  * When to remind the model that its context is filling up, and where the
@@ -32,9 +34,16 @@ use SugarCraft\Code\Tools\ToolCall;
  *   own management, and get no reminders;
  * - right after a successful `Prune` or `Compress` call, every anchor is
  *   cleared and none is added: the COOLDOWN — the model just acted;
- * - below {@see MIN_CONTEXT_TOKENS} nothing is added;
- * - above {@see MAX_CONTEXT_TOKENS} the newest row gets a
- *   {@see KIND_LIMIT} nudge;
+ * - below the minimum ({@see MIN_PERCENT_OF_COMPACTION} of the point where
+ *   automatic compaction fires) nothing is added;
+ * - above the maximum ({@see MAX_PERCENT_OF_COMPACTION} of that point) the
+ *   newest row gets a {@see KIND_LIMIT} nudge;
+ * - nothing is added while there is nothing worth pruning: when the tool
+ *   outputs the model could still prune come to less than
+ *   {@see PruningPolicy::MIN_FREED_TOKENS} (prompts, protected outputs and
+ *   pruned ones do not count), or when its newest `Prune`/`Compress` call
+ *   failed and fewer than {@see ITERATION_THRESHOLD} tool results have
+ *   arrived since — see {@see worthManaging()};
  * - in between, a turn's prompt gets a {@see KIND_TURN} nudge, and a run of
  *   {@see ITERATION_THRESHOLD} tool results since the last prompt gets a
  *   {@see KIND_ITERATION} nudge on the newest;
@@ -56,11 +65,24 @@ final readonly class NudgePolicy
 
     public const KIND_LIMIT = 'limit';
 
-    /** Below this many tokens the context is not worth managing yet. */
-    public const MIN_CONTEXT_TOKENS = 60_000;
+    /**
+     * The minimum, as a percentage of the token count at which automatic
+     * compaction fires: below it the context is not worth managing yet.
+     *
+     * WHY A SHARE OF THE COMPACTION POINT AND NOT A FIXED FIGURE. The limits
+     * used to be 60,000 and 120,000 tokens, set when compaction fired far
+     * lower. With compaction at 200,000 tokens on a 744K window, every anchor
+     * past 120K carried "past its working limit, manage it NOW" for the whole
+     * stretch before compaction — measured in one session as 191 `Prune`
+     * calls in 1,612 tool calls, 35 of them refused for having nothing to
+     * prune, and each successful one a prompt-cache rewrite. Tied to the
+     * compaction point, the strong reminder comes only just before compaction
+     * would do the job anyway, whatever the cap or window.
+     */
+    public const MIN_PERCENT_OF_COMPACTION = 60;
 
-    /** Above this many tokens every new anchor is the strong {@see KIND_LIMIT} one. */
-    public const MAX_CONTEXT_TOKENS = 120_000;
+    /** The maximum, likewise: above it every new anchor is the strong {@see KIND_LIMIT} one. */
+    public const MAX_PERCENT_OF_COMPACTION = 90;
 
     /** Rows (tool results and prompts) between two anchors. */
     public const NUDGE_FREQUENCY = 5;
@@ -100,9 +122,27 @@ final readonly class NudgePolicy
     ) {
     }
 
+    /** The policy for the default automatic-compaction point ({@see CompactorConfig::DEFAULT_COMPACTION_TOKENS}). */
     public static function new(): self
     {
-        return new self(self::MIN_CONTEXT_TOKENS, self::MAX_CONTEXT_TOKENS, self::NUDGE_FREQUENCY, self::ITERATION_THRESHOLD);
+        return self::forCompactionAt(CompactorConfig::DEFAULT_COMPACTION_TOKENS);
+    }
+
+    /**
+     * The policy for a context that compacts automatically at $tokens: the
+     * minimum and maximum at {@see MIN_PERCENT_OF_COMPACTION} and
+     * {@see MAX_PERCENT_OF_COMPACTION} of it.
+     */
+    public static function forCompactionAt(int $tokens): self
+    {
+        $tokens = max(0, $tokens);
+
+        return new self(
+            intdiv($tokens * self::MIN_PERCENT_OF_COMPACTION, 100),
+            intdiv($tokens * self::MAX_PERCENT_OF_COMPACTION, 100),
+            self::NUDGE_FREQUENCY,
+            self::ITERATION_THRESHOLD,
+        );
     }
 
     public function withContextTokens(int $min, int $max): self
@@ -183,6 +223,9 @@ final readonly class NudgePolicy
         if ($tokens <= $this->minContextTokens) {
             return $delta;
         }
+        if (!$this->worthManaging($messages, $ledger)) {
+            return $delta;
+        }
 
         $keys = ContextLedger::rowKeys($messages, true);
         if ($keys === []) {
@@ -233,6 +276,70 @@ final readonly class NudgePolicy
         }
 
         return $delta;
+    }
+
+    /**
+     * Whether a reminder could lead anywhere: a nudge the model cannot act on
+     * only spends its steps on refused `Prune` calls.
+     *
+     * Two answers are "no". The newest `Prune`/`Compress` call FAILED (it was
+     * refused: protected rows, prompts, outputs too small) and fewer than
+     * {@see $iterationThreshold} tool results have come since, so nothing new
+     * has arrived to prune. Or the outputs still prunable — tool results that
+     * are not already pruned and not from a protected tool
+     * ({@see PruningPolicy::PROTECTED_TOOLS}, plus the management tools
+     * themselves, which `Prune` refuses the same way) — come to less than
+     * {@see PruningPolicy::MIN_FREED_TOKENS}, the least a prune must free to be
+     * worth the cache rewrite it causes. The count is an upper bound: an output
+     * inside a compressed range still counts, so this errs towards reminding.
+     *
+     * @param list<TypedMessage> $messages
+     */
+    private function worthManaging(array $messages, ContextLedger $ledger): bool
+    {
+        $managing = [];
+        $failedAt = null;
+        foreach ($messages as $index => $message) {
+            if ($message instanceof AssistantMessage) {
+                foreach ($message->toolCalls() ?? [] as $call) {
+                    if ($call instanceof ToolCall && \in_array($call->name(), self::MANAGEMENT_TOOLS, true)) {
+                        $managing[$call->id()] = true;
+                    }
+                }
+            } elseif ($message instanceof ToolResultMessage && isset($managing[$message->toolCallId()])) {
+                $failedAt = $message->isError() ? $index : null;
+            }
+        }
+        if ($failedAt !== null) {
+            $since = 0;
+            foreach (\array_slice($messages, $failedAt + 1) as $message) {
+                if ($message instanceof ToolResultMessage && !isset($managing[$message->toolCallId()])) {
+                    $since++;
+                }
+            }
+            if ($since < $this->iterationThreshold) {
+                return false;
+            }
+        }
+
+        $policy = PruningPolicy::new();
+        $calls = ContextProjector::callsById($messages);
+        $prunable = 0;
+        foreach ($messages as $message) {
+            if (!$message instanceof ToolResultMessage || $ledger->isPruned($message->toolCallId())) {
+                continue;
+            }
+            $tool = ($calls[$message->toolCallId()] ?? null)?->name() ?? '';
+            if ($policy->isProtected($tool) || \in_array($tool, self::MANAGEMENT_TOOLS, true)) {
+                continue;
+            }
+            $prunable += TokenEstimate::ofText($message->content());
+            if ($prunable >= PruningPolicy::MIN_FREED_TOKENS) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

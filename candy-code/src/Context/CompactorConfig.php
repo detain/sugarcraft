@@ -299,10 +299,12 @@ final readonly class CompactorConfig
      *                                      `modelMaxLimits`), each a partial map over
      *                                      {@see ABSOLUTE_FIELDS}. Applied by
      *                                      {@see forModel()}; inert until then.
-     * @param int $nudgeMinContextTokens   Below this the model is not reminded to
+     * @param ?int $nudgeMinContextTokens  Below this the model is not reminded to
      *                                      manage its context (DCP `minContextTokens`);
-     *                                      {@see nudgePolicy()}.
-     * @param int $nudgeMaxContextTokens   Above this every reminder is the strong one.
+     *                                      {@see nudgePolicy()}. Null (the default):
+     *                                      derived from the automatic-compaction point.
+     * @param ?int $nudgeMaxContextTokens  Above this every reminder is the strong one;
+     *                                      null derives it the same way.
      * @param int $nudgeFrequency          Rows between two reminders.
      * @param int $nudgeIterationThreshold Tool results since the last prompt that make
      *                                      an iteration reminder due.
@@ -353,8 +355,8 @@ final readonly class CompactorConfig
         public ?int $foregroundBlockingTokens = null,
         public bool $foregroundBlockingTokensSet = false,
         public array $modelTokenOverrides = [],
-        public int $nudgeMinContextTokens = NudgePolicy::MIN_CONTEXT_TOKENS,
-        public int $nudgeMaxContextTokens = NudgePolicy::MAX_CONTEXT_TOKENS,
+        public ?int $nudgeMinContextTokens = null,
+        public ?int $nudgeMaxContextTokens = null,
         public int $nudgeFrequency = NudgePolicy::NUDGE_FREQUENCY,
         public int $nudgeIterationThreshold = NudgePolicy::ITERATION_THRESHOLD,
         public string $compressMode = Compress::MODE_DEFAULT,
@@ -531,9 +533,11 @@ final readonly class CompactorConfig
             }
         }
 
+        // Each half may be left to the derivation ({@see nudgePolicy()}); a
+        // pair given out of order is ignored as a pair.
         $min = self::intSetting($config, self::SETTING_NUDGE_MIN_TOKENS, 0) ?? $base->nudgeMinContextTokens;
         $max = self::intSetting($config, self::SETTING_NUDGE_MAX_TOKENS, 0) ?? $base->nudgeMaxContextTokens;
-        if ($min <= $max) {
+        if ($min === null || $max === null || $min <= $max) {
             $changes['nudgeMinContextTokens'] = $min;
             $changes['nudgeMaxContextTokens'] = $max;
         }
@@ -597,12 +601,31 @@ final readonly class CompactorConfig
 
     /**
      * The model's context reminders (roadmap 3.B-4) with this config's
-     * thresholds — {@see NudgePolicy::new()} when none was configured.
+     * thresholds.
+     *
+     * An unset minimum or maximum is DERIVED from the point where automatic
+     * compaction fires ({@see NudgePolicy::forCompactionAt()}): on a
+     * $tokenLimit-token window that is {@see backgroundCompactionTokenThreshold()},
+     * and with no window given it is the absolute cap
+     * ({@see $backgroundCompactionTokens}, per model after {@see forModel()}),
+     * or {@see NudgePolicy::new()}'s default point when the cap is off. A
+     * configured half wins; a configured maximum below the derived minimum
+     * pulls the minimum down with it, and a configured minimum above the
+     * derived maximum lifts the maximum, so one half set alone never cancels
+     * the reminders.
      */
-    public function nudgePolicy(): NudgePolicy
+    public function nudgePolicy(?int $tokenLimit = null): NudgePolicy
     {
-        return NudgePolicy::new()
-            ->withContextTokens($this->nudgeMinContextTokens, $this->nudgeMaxContextTokens)
+        $point = $tokenLimit !== null && $tokenLimit > 0
+            ? $this->backgroundCompactionTokenThreshold($tokenLimit)
+            : $this->backgroundCompactionTokens;
+        $derived = $point === null ? NudgePolicy::new() : NudgePolicy::forCompactionAt($point);
+
+        $max = $this->nudgeMaxContextTokens ?? $derived->maxContextTokens;
+        $min = $this->nudgeMinContextTokens ?? min($derived->minContextTokens, $max);
+
+        return $derived
+            ->withContextTokens($min, $max)
             ->withNudgeFrequency($this->nudgeFrequency)
             ->withIterationThreshold($this->nudgeIterationThreshold);
     }

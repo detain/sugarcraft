@@ -275,15 +275,19 @@ re-prefills the whole conversation behind it.
   over the whole closed conversation, written as a hand-over; on that turn the
   call is put to the person as a question showing the summary
   (`Context\Pruning\CompressPreviewHook`), so it applies only once read.
-- **Context reminders.** In the `auto` mode, once the context passes 60K tokens
+- **Context reminders.** In the `auto` mode, once the context passes 60% of
+  the point where automatic compaction fires (120K at the default 200K cap)
   the model is reminded to manage it (`Context\Pruning\NudgePolicy`): a
   `<context-reminder>` block — one fixed text per kind: a turn's prompt, a run
-  of ten tool results since it, or past 120K the strong limit reminder —
+  of ten tool results since it, or past 90% of that point the strong limit
+  reminder —
   appended to the newest tool result or prompt, never to an assistant row (a
   request ending on a synthetic assistant turn is a prefill some providers
   reject). The anchor is kept in the ledger and re-rendered on that row on
   every later request, five rows at least between two, so a reminder never
   moves along the tail; a successful `Prune` or `Compress` clears them all.
+  None is added while fewer than 20K tokens of tool output are left to prune,
+  or after a refused `Prune` until ten more tool results arrive.
 - **Step summaries.** When a request is still over its budget after that prune,
   the engine asks the turn's model for a summary with the request it last sent
   plus one user row, `StepSummarizer::INSTRUCTION` ("…Do not call any tools —

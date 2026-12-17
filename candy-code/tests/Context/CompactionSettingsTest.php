@@ -213,7 +213,7 @@ final class CompactionSettingsTest extends TestCase
         yield 'a fraction' => [['compaction.keepRecent' => 2.5]];
         yield 'a percentage of 100' => [['compaction.blockPercent' => 100]];
         yield 'an unknown compress mode' => [['contextPruning.compress' => 'always']];
-        yield 'a min over the max' => [['contextPruning.minContextTokens' => 200_000]];
+        yield 'a min over the max' => [['contextPruning.minContextTokens' => 200_000, 'contextPruning.maxContextTokens' => 100_000]];
         yield 'a list for the per-model map' => [['compaction.modelTokenCaps' => [1, 2]]];
     }
 

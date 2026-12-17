@@ -306,7 +306,12 @@ you) can point at a specific output.
   prompt. Its receipt, like `/sweep`'s, counts what it took by tool and the
   files those calls read by kind (`Read ×3; files: code ×2, config ×1`). In `auto` mode the model is nudged towards it as the context grows
   (`contextPruning.minContextTokens`, `maxContextTokens`, `nudgeFrequency`,
-  `iterationNudgeThreshold`).
+  `iterationNudgeThreshold`). Left unset, the two token limits are 60% and
+  90% of the point where automatic compaction fires, so they move with
+  `compaction.autoTokens`. No reminder is added while there is nothing worth
+  pruning — the prunable tool outputs come to less than 20,000 tokens — or
+  just after a `Prune` was refused, until `iterationNudgeThreshold` more tool
+  results arrive.
 - **`Compress`** replaces a closed *range* of the conversation (`r12` to
   `r40`, or earlier `bN` blocks, which then nest by reference) with a summary
   the model writes, and keeps `Task` and `Skill` outputs verbatim beside it.

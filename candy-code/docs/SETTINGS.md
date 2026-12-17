@@ -1316,8 +1316,8 @@ project-settable.
 | `compaction.refillLimit` | Context & Compaction | int | `3` | U C | — | live | spend |
 | `compaction.idleAuto` | Context & Compaction | enum | `off` | U C | — | live | tuning |
 | `promptCache.keepWarm` | Context & Compaction | int | `0` | U C | — | restart | spend |
-| `contextPruning.minContextTokens` | Context & Compaction | int | `60000` | P U C | — | next turn | tuning |
-| `contextPruning.maxContextTokens` | Context & Compaction | int | `120000` | P U C | — | next turn | tuning |
+| `contextPruning.minContextTokens` | Context & Compaction | int | unset (60% of the automatic-compaction point) | P U C | — | next turn | tuning |
+| `contextPruning.maxContextTokens` | Context & Compaction | int | unset (90% of the automatic-compaction point) | P U C | — | next turn | tuning |
 | `contextPruning.nudgeFrequency` | Context & Compaction | int | `5` | P U C | — | next turn | tuning |
 | `contextPruning.iterationNudgeThreshold` | Context & Compaction | int | `10` | P U C | — | next turn | tuning |
 | `contextPruning.compress` | Context & Compaction | enum | `manual` | C | — | next turn | tuning |

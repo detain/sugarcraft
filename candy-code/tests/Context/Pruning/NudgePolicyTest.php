@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Context\Pruning;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\ContextProjector;
 use SugarCraft\Code\Context\Pruning\LedgerDelta;
 use SugarCraft\Code\Context\Pruning\NudgePolicy;
+use SugarCraft\Code\Context\Pruning\PruneAuthor;
+use SugarCraft\Code\Context\Pruning\PruneEntry;
+use SugarCraft\Code\Context\Pruning\PruneKind;
+use SugarCraft\Code\Context\Pruning\PruneReason;
+use SugarCraft\Code\Context\Pruning\PruningPolicy;
 use SugarCraft\Code\Context\Pruning\PruningMode;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\Message as TypedMessage;
@@ -29,7 +35,7 @@ final class NudgePolicyTest extends TestCase
     {
         $rows = self::steps(3);
 
-        $this->assertTrue(NudgePolicy::new()->decide(NudgePolicy::MIN_CONTEXT_TOKENS, $rows, self::auto())->isEmpty());
+        $this->assertTrue(NudgePolicy::new()->decide(NudgePolicy::new()->minContextTokens, $rows, self::auto())->isEmpty());
         $this->assertTrue(NudgePolicy::new()->decide(200_000, $rows, self::auto()->withMode(PruningMode::Manual))->isEmpty(), 'manual: the person manages');
         $this->assertTrue(NudgePolicy::new()->decide(200_000, $rows, ContextLedger::new())->isEmpty(), 'a ledger no host keeps');
     }
@@ -38,22 +44,22 @@ final class NudgePolicyTest extends TestCase
     {
         $rows = [...self::steps(3), new UserMessage('next task')];
 
-        $delta = NudgePolicy::new()->decide(80_000, $rows, self::auto());
+        $delta = NudgePolicy::new()->decide(150_000, $rows, self::auto());
 
         $this->assertSame([ContextLedger::userRowKey('next task', 1) => NudgePolicy::KIND_TURN], $delta->nudges);
     }
 
     public function testALongRunGetsTheIterationNudgeOnItsNewestResult(): void
     {
-        $this->assertTrue(NudgePolicy::new()->decide(80_000, self::steps(9), self::auto())->isEmpty(), 'nine results is not yet a long run');
+        $this->assertTrue(NudgePolicy::new()->decide(150_000, self::steps(9), self::auto())->isEmpty(), 'nine results is not yet a long run');
 
-        $delta = NudgePolicy::new()->decide(80_000, self::steps(10), self::auto());
+        $delta = NudgePolicy::new()->decide(150_000, self::steps(10), self::auto());
         $this->assertSame(['c10' => NudgePolicy::KIND_ITERATION], $delta->nudges);
     }
 
     public function testPastTheMaximumTheNewestRowGetsTheLimitNudge(): void
     {
-        $delta = NudgePolicy::new()->decide(NudgePolicy::MAX_CONTEXT_TOKENS + 1, self::steps(2), self::auto());
+        $delta = NudgePolicy::new()->decide(NudgePolicy::new()->maxContextTokens + 1, self::steps(2), self::auto());
 
         $this->assertSame(['c2' => NudgePolicy::KIND_LIMIT], $delta->nudges);
     }
@@ -122,22 +128,120 @@ final class NudgePolicyTest extends TestCase
         $this->assertSame('x', NudgePolicy::appendTo('x', 'nope'));
     }
 
+    /**
+     * The limits are a share of the point where automatic compaction fires, not
+     * fixed figures: at the default 200K cap the strong reminder comes past
+     * 180K, just before compaction, where the old fixed 120K put it on every
+     * anchor of the last 80K tokens.
+     */
+    public function testTheLimitsAreAShareOfTheCompactionPoint(): void
+    {
+        $policy = NudgePolicy::forCompactionAt(200_000);
+        $this->assertSame([120_000, 180_000], [$policy->minContextTokens, $policy->maxContextTokens]);
+        $this->assertEquals($policy, NudgePolicy::new(), 'the default policy is the default compaction point\'s');
+        $this->assertSame(CompactorConfig::DEFAULT_COMPACTION_TOKENS, 200_000, 'fixture: the default cap');
+
+        $this->assertSame(
+            [NudgePolicy::KIND_TURN],
+            array_values(NudgePolicy::new()->decide(150_000, [...self::steps(3), new UserMessage('next task')], self::auto())->nudges),
+            'at 150K a prompt gets the soft reminder, not the "manage it NOW" one',
+        );
+
+        $raised = CompactorConfig::fromSettings(['compaction.autoTokens' => 400_000])->nudgePolicy();
+        $this->assertSame([240_000, 360_000], [$raised->minContextTokens, $raised->maxContextTokens], 'they move with compaction.autoTokens');
+
+        $window = CompactorConfig::new()->nudgePolicy(128_000);
+        $this->assertSame(108_800, CompactorConfig::new()->backgroundCompactionTokenThreshold(128_000), 'fixture: 85% of a small window is below the cap');
+        $this->assertSame([65_280, 97_920], [$window->minContextTokens, $window->maxContextTokens], 'on a small window the percentage tier is the point');
+
+        $uncapped = CompactorConfig::fromSettings(['compaction.autoTokens' => 0])->nudgePolicy();
+        $this->assertEquals(NudgePolicy::new(), $uncapped, 'no cap and no window: the default point');
+    }
+
+    /** A configured limit wins, and one half set alone never cancels the reminders. */
+    public function testAConfiguredLimitWinsAndOneHalfAloneStaysOrdered(): void
+    {
+        $both = CompactorConfig::fromSettings(['contextPruning.minContextTokens' => 40_000, 'contextPruning.maxContextTokens' => 90_000])->nudgePolicy(1_000_000);
+        $this->assertSame([40_000, 90_000], [$both->minContextTokens, $both->maxContextTokens]);
+
+        $lowMax = CompactorConfig::fromSettings(['contextPruning.maxContextTokens' => 50_000])->nudgePolicy();
+        $this->assertSame([50_000, 50_000], [$lowMax->minContextTokens, $lowMax->maxContextTokens], 'the derived minimum comes down to the configured maximum');
+
+        $highMin = CompactorConfig::fromSettings(['contextPruning.minContextTokens' => 190_000])->nudgePolicy();
+        $this->assertSame([190_000, 190_000], [$highMin->minContextTokens, $highMin->maxContextTokens], 'the derived maximum goes up to the configured minimum');
+    }
+
+    /**
+     * A reminder the model cannot act on only buys refused `Prune` calls. With
+     * every output small, protected or already pruned there is nothing worth a
+     * prune, so nothing is added however full the context is.
+     */
+    public function testNothingIsDueWhenNothingIsLeftWorthPruning(): void
+    {
+        $over = NudgePolicy::new()->maxContextTokens + 1;
+
+        $this->assertTrue(NudgePolicy::new()->decide($over, self::steps(12, 400), self::auto())->isEmpty(), 'twelve small outputs are not worth a prune');
+        $this->assertTrue(NudgePolicy::new()->decide($over, self::steps(12, 100_000, 'Edit'), self::auto())->isEmpty(), 'protected outputs cannot be pruned');
+        $this->assertTrue(NudgePolicy::new()->decide($over, self::steps(12, 100_000, 'Prune'), self::auto())->isEmpty(), 'nor can Prune\'s own');
+
+        $pruned = self::auto();
+        for ($i = 1; $i <= 12; $i++) {
+            $pruned = $pruned->withPrune(new PruneEntry("c{$i}", PruneKind::Output, PruneReason::Done, PruneAuthor::Model, 25_000));
+        }
+        $this->assertTrue(NudgePolicy::new()->decide($over, self::steps(12), $pruned)->isEmpty(), 'already pruned outputs do not count');
+
+        $this->assertSame(['c12' => NudgePolicy::KIND_LIMIT], NudgePolicy::new()->decide($over, self::steps(12), self::auto())->nudges, 'control: the same steps unpruned are nudged');
+        $this->assertSame(
+            PruningPolicy::MIN_FREED_TOKENS,
+            20_000,
+            'fixture: one 100,000-byte output is over the bar, and twelve 400-byte ones are under it',
+        );
+    }
+
+    /**
+     * After a refused `Prune` (the measured session's "nothing was pruned"),
+     * the reminder waits for new output to arrive before it asks again.
+     */
+    public function testAFailedPruneHoldsTheReminderUntilNewOutputArrives(): void
+    {
+        $over = NudgePolicy::new()->maxContextTokens + 1;
+        $refused = [
+            ...self::steps(12),
+            new AssistantMessage('', [new ToolCall('p1', 'Prune', ['targets' => [['ref' => 'r1']]])]),
+            new ToolResultMessage('p1', 'Error: nothing was pruned. Skipped: r1 (protected: Edit)', true),
+        ];
+        $this->assertTrue(NudgePolicy::new()->decide($over, $refused, self::auto())->isEmpty());
+
+        $more = $refused;
+        for ($i = 13; $i <= 12 + NudgePolicy::ITERATION_THRESHOLD; $i++) {
+            $more[] = new AssistantMessage('', [new ToolCall("c{$i}", 'Read', ['file_path' => "{$i}.php"])]);
+            $more[] = new ToolResultMessage("c{$i}", str_repeat('y', 4_000));
+            $held = NudgePolicy::new()->decide($over, $more, self::auto());
+            if ($i < 12 + NudgePolicy::ITERATION_THRESHOLD) {
+                $this->assertTrue($held->isEmpty(), "held after {$i}");
+            }
+        }
+        $this->assertSame([NudgePolicy::KIND_LIMIT], array_values($held->nudges), 'enough new output: the reminder is due again');
+    }
+
     private static function auto(): ContextLedger
     {
         return ContextLedger::new()->withDefaultMode(PruningMode::Auto);
     }
 
     /**
-     * A prompt and then $results one-call steps, c1…cN.
+     * A prompt and then $results one-call `Read` steps, c1…cN, each result
+     * $bytes long — by default one is already enough to be worth pruning
+     * ({@see PruningPolicy::MIN_FREED_TOKENS}).
      *
      * @return list<TypedMessage>
      */
-    private static function steps(int $results): array
+    private static function steps(int $results, int $bytes = 100_000, string $tool = 'Read'): array
     {
         $rows = [new UserMessage('go')];
         for ($i = 1; $i <= $results; $i++) {
-            $rows[] = new AssistantMessage('', [new ToolCall("c{$i}", 'Read', ['file_path' => "{$i}.php"])]);
-            $rows[] = new ToolResultMessage("c{$i}", "contents {$i}");
+            $rows[] = new AssistantMessage('', [new ToolCall("c{$i}", $tool, ['file_path' => "{$i}.php"])]);
+            $rows[] = new ToolResultMessage("c{$i}", "contents {$i}\n" . str_repeat('x', $bytes));
         }
 
         return $rows;

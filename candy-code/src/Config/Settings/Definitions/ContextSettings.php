@@ -17,6 +17,7 @@ use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Context\EnvironmentBlock;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
 use SugarCraft\Code\Context\KeepWarmPolicy;
+use SugarCraft\Code\Context\Pruning\NudgePolicy;
 use SugarCraft\Code\Context\Pruning\PruningMode;
 use SugarCraft\Code\Context\RepoMapBlock;
 use SugarCraft\Code\Context\SymbolMapBlock;
@@ -85,7 +86,7 @@ final class ContextSettings implements SettingDefinitionSet
             ->withHelp($help)
             ->withReaderSymbol(CompactorConfig::class . '::fromSettings')
             ->withReadBy($readBy);
-        $nudge = static fn (string $key, int $default, string $label, string $help): SettingDefinition => SettingDefinition::new($key, SettingType::Int, $default)
+        $nudge = static fn (string $key, ?int $default, string $label, string $help): SettingDefinition => SettingDefinition::new($key, SettingType::Int, $default)
             ->withCategory(SettingCategory::Context)
             ->withRiskClass(RiskClass::Tuning)
             ->withLayered()
@@ -211,9 +212,13 @@ final class ContextSettings implements SettingDefinitionSet
             // Roadmap 3.B-4 / N-P4b: the model's context reminders. Read with
             // the compaction keys and handed to the engine's step loop through
             // `CompactorConfig::nudgePolicy()`; a min above the max is ignored
-            // as a pair, so neither half of a typo moves alone.
-            $nudge(CompactorConfig::SETTING_NUDGE_MIN_TOKENS, $defaults->nudgeMinContextTokens, Lang::t('settings.contextPruning.minContextTokens.label'), Lang::t('settings.contextPruning.minContextTokens.help')),
-            $nudge(CompactorConfig::SETTING_NUDGE_MAX_TOKENS, $defaults->nudgeMaxContextTokens, Lang::t('settings.contextPruning.maxContextTokens.label'), Lang::t('settings.contextPruning.maxContextTokens.help')),
+            // as a pair, so neither half of a typo moves alone. Unset, each is
+            // a share of the automatic-compaction point, so the reminders move
+            // with `compaction.autoTokens` instead of firing at a fixed figure.
+            $nudge(CompactorConfig::SETTING_NUDGE_MIN_TOKENS, $defaults->nudgeMinContextTokens, Lang::t('settings.contextPruning.minContextTokens.label'), Lang::t('settings.contextPruning.minContextTokens.help'))
+                ->withDefaultText('unset (' . NudgePolicy::MIN_PERCENT_OF_COMPACTION . '% of the automatic-compaction point)'),
+            $nudge(CompactorConfig::SETTING_NUDGE_MAX_TOKENS, $defaults->nudgeMaxContextTokens, Lang::t('settings.contextPruning.maxContextTokens.label'), Lang::t('settings.contextPruning.maxContextTokens.help'))
+                ->withDefaultText('unset (' . NudgePolicy::MAX_PERCENT_OF_COMPACTION . '% of the automatic-compaction point)'),
             $nudge(CompactorConfig::SETTING_NUDGE_FREQUENCY, $defaults->nudgeFrequency, Lang::t('settings.contextPruning.nudgeFrequency.label'), Lang::t('settings.contextPruning.nudgeFrequency.help')),
             $nudge(CompactorConfig::SETTING_NUDGE_ITERATIONS, $defaults->nudgeIterationThreshold, Lang::t('settings.contextPruning.iterationNudgeThreshold.label'), Lang::t('settings.contextPruning.iterationNudgeThreshold.help')),
             // Whether the model's Compress is offered unprompted. config.json
