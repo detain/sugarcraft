@@ -79,6 +79,46 @@ final class SessionAffinityWiringTest extends TestCase
         $this->assertFalse($this->wire[2]['request']->hasHeader('X-CandyCode-Session'), 'a blank session is no session');
     }
 
+    public function testAnAffinityKeyIsHashedInsteadOfTheSessionOnBothProvidersAndBlankFallsBack(): void
+    {
+        $sglang = new SglangProvider('https://gw.example', 'MiniMax-M2.7', null, $this->recordingClient([self::WIRE_BODY, self::WIRE_STREAM, self::WIRE_BODY]), null, null, [], 'ctor-session');
+        $keyed = new CompleteRequest(model: 'm', messages: [new UserMessage('hi')], sessionId: 'parent', affinityKey: "parent\0agent-1");
+
+        $sglang->complete($keyed);
+        iterator_to_array($sglang->completeStream($keyed), false);
+        $sglang->complete(new CompleteRequest(model: 'm', messages: [new UserMessage('hi')], sessionId: 'parent', affinityKey: ''));
+
+        $this->assertSame([hash('sha256', "parent\0agent-1")], $this->wire[0]['request']->getHeader('X-CandyCode-Session'));
+        $this->assertSame([hash('sha256', "parent\0agent-1")], $this->wire[1]['request']->getHeader('X-CandyCode-Session'));
+        $this->assertSame([hash('sha256', 'parent')], $this->wire[2]['request']->getHeader('X-CandyCode-Session'), 'a blank key falls back to the session');
+
+        $custom = new CustomProvider('custom', 'https://gw.example', 'some-model', null, $this->recordingClient([self::WIRE_BODY, self::WIRE_STREAM]), true, true, null);
+        $custom->complete($keyed);
+        iterator_to_array($custom->completeStream($keyed), false);
+
+        $this->assertSame([hash('sha256', "parent\0agent-1")], $this->wire[0]['request']->getHeader('X-CandyCode-Session'));
+        $this->assertSame([hash('sha256', "parent\0agent-1")], $this->wire[1]['request']->getHeader('X-CandyCode-Session'));
+    }
+
+    public function testAnEngineAffinityKeyRidesEveryRequestWithoutTouchingTheSessionOrHooks(): void
+    {
+        $provider = $this->sessionRecordingProvider();
+        $hookSessions = new \ArrayObject();
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register($this->sessionCapturingHook($hookSessions));
+
+        EngineBackend::new($provider, 'm')
+            ->withTools([$this->idleTool()])
+            ->withHooks($hooks)
+            ->withSessionId('sess-7')
+            ->withAffinityKey('sess-7-child')
+            ->complete([Message::user('go')]);
+
+        $this->assertSame(['sess-7', 'sess-7'], $provider->sessions, 'the request still names the session');
+        $this->assertSame(['sess-7-child', 'sess-7-child'], $provider->affinityKeys);
+        $this->assertSame(['sess-7'], $hookSessions->getArrayCopy(), 'hooks still see the session, never the key');
+    }
+
     public function testTheEngineStampsItsSessionOnEveryRequestAndEveryHookContext(): void
     {
         $provider = $this->sessionRecordingProvider();
@@ -93,6 +133,7 @@ final class SessionAffinityWiringTest extends TestCase
             ->complete([Message::user('go')]);
 
         $this->assertSame(['sess-7', 'sess-7'], $provider->sessions, 'both steps of the turn name the session');
+        $this->assertSame([null, null], $provider->affinityKeys, 'a session\'s own turn sets no key, so the header hashes the session');
         $this->assertSame(['sess-7'], $hookSessions->getArrayCopy(), 'the engine-path hook chain sees the session, not an empty string');
     }
 
@@ -196,6 +237,9 @@ final class SessionAffinityWiringTest extends TestCase
             /** @var list<?string> */
             public array $sessions = [];
 
+            /** @var list<?string> */
+            public array $affinityKeys = [];
+
             public function name(): string { return 'session-recorder'; }
             public function supportsStreaming(): bool { return false; }
             public function supportsFunctionCalling(): bool { return true; }
@@ -208,6 +252,7 @@ final class SessionAffinityWiringTest extends TestCase
             public function complete(CompleteRequest $request): CompleteResponse
             {
                 $this->sessions[] = $request->sessionId;
+                $this->affinityKeys[] = $request->affinityKey;
 
                 return count($this->sessions) === 1
                     ? new CompleteResponse(content: 'working', toolCalls: [new ToolCall('call_1', 'Idle', [])])

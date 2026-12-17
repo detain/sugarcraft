@@ -154,6 +154,11 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
                 static fn(EngineBackend $b): EngineBackend => $b->withSessionId('other-session'),
                 ['sessionId'],
             ],
+            // A delegated run's own session-affinity seed.
+            'withAffinityKey' => [
+                static fn(EngineBackend $b): EngineBackend => $b->withAffinityKey('other-affinity'),
+                ['affinityKey'],
+            ],
             // ISS-021: the prompt memo a restricted background turn swaps out.
             'withSessionPromptMemo' => [
                 static fn(EngineBackend $b): EngineBackend => $b->withSessionPromptMemo(\SugarCraft\Code\Context\SessionPromptMemo::new()),
@@ -265,6 +270,9 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
         $this->assertSame('s-2', $this->state($base->withSessionId('s-2'))['sessionId']);
         $this->assertNull($this->state($base->withSessionId(''))['sessionId'], 'a blank id is no session');
         $this->assertNull($this->state($base->withSessionId(null))['sessionId']);
+        $this->assertSame('k-2', $this->state($base->withAffinityKey('k-2'))['affinityKey']);
+        $this->assertNull($this->state($base->withAffinityKey(''))['affinityKey'], 'a blank key is no key');
+        $this->assertNull($this->state($base->withAffinityKey(null))['affinityKey']);
 
         $s = $this->state($base->withSpendCap(null));
         $this->assertNull($s['spendCapUsd']);
@@ -375,6 +383,7 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
             turnInbox: self::blank(\SugarCraft\Code\Backend\MailboxTurnInbox::class),
             wrapUpAtPercent: 50,
             chunkUsageObserver: static function (): void {},
+            affinityKey: 'populated-affinity',
         );
     }
 

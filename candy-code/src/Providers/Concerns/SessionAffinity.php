@@ -46,6 +46,13 @@ namespace SugarCraft\Code\Providers\Concerns;
  * and for `embeddings()`, whose request carries none. A turn with no session
  * (the `-p` path, a fresh unsaved chat) still sends no header.
  *
+ * A DELEGATED RUN HASHES ITS OWN SEED. The post sites hand over
+ * {@see \SugarCraft\Code\Providers\CompleteRequest::affinitySeed()}, which
+ * prefers the request's `$affinityKey` — set on a sub-agent's requests to
+ * its parent session plus its own id — so siblings stop sharing the
+ * parent's backend while each run's own requests keep one value. The
+ * request's session id is left as the parent's for everything else.
+ *
  * NOT ROUTED THROUGH THIS TRAIT (enumerated follow-ups, not oversights): the
  * OpenAI-SDK transports, Vertex, Bedrock and the ClaudeCode CLI all carry the
  * session in their own shapes — the CLI passes the raw id to a local

@@ -1217,7 +1217,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // progress closure, so the spread is byte-neutral otherwise.
             $response = $this->httpClient->post('chat/completions', [
                 'json' => $params,
-                'headers' => $this->sessionAffinityHeaders($request->sessionId),
+                'headers' => $this->sessionAffinityHeaders($request->affinitySeed()),
             ] + self::heartbeatOptions($request->onHeartbeat));
 
             $data = json_decode($response->getBody()->getContents(), true);
@@ -1261,7 +1261,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             $response = $this->httpClient->post('chat/completions', [
                 'json' => $params,
                 'stream' => true,
-                'headers' => $this->sessionAffinityHeaders($request->sessionId),
+                'headers' => $this->sessionAffinityHeaders($request->affinitySeed()),
                 // Same forwarding as the batch site above - the
                 // streaming path is what the engine's idle timer measures, and
                 // until here nothing on it could heartbeat through a

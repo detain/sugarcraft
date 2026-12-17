@@ -84,6 +84,56 @@ final class TaskToolEngineTest extends TestCase
      * to pin "minus Task", when delegation was one level deep — and under a
      * depth cap of 1 it does not.
      */
+    public function testEachSubAgentHashesItsOwnAffinityKeyWhileTheSessionStaysTheParents(): void
+    {
+        $session = 'affinity-' . bin2hex(random_bytes(5));
+        $probe = self::probe('probe');
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: 'parent done'),
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('call_1', 'probe', ['path' => 'a'])]),
+            new CompleteResponse(content: 'first report'),
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('call_1', 'probe', ['path' => 'b'])]),
+            new CompleteResponse(content: 'second report'),
+        ]);
+        $manager = self::manager([$probe], RosterAgent::named('coder', ['probe'], maxTurns: 5));
+        $engine = EngineBackend::new($provider, 'm')->withSessionId($session)->withTools([$probe, new TaskTool($manager)]);
+        $task = (new TaskTool($manager))->withEngine($engine);
+
+        $engine->complete([Message::user('parent turn')]);
+        $this->assertFalse($task->execute(self::call())->isError());
+        $this->assertFalse($task->execute(self::call())->isError());
+
+        $this->assertCount(5, $provider->requests);
+        $this->assertSame(array_fill(0, 5, $session), array_map(static fn (CompleteRequest $r): ?string => $r->sessionId, $provider->requests), 'every request still names the parent session');
+
+        [$parent, $firstA, $firstB, $secondA, $secondB] = $provider->requests;
+        $this->assertNull($parent->affinityKey, 'the parent turn keeps hashing its own session id');
+        $this->assertSame($session, $parent->affinitySeed());
+
+        $this->assertNotNull($firstA->affinityKey);
+        $this->assertSame($firstA->affinityKey, $firstB->affinityKey, 'one sub-agent sends one value on every request');
+        $this->assertSame($secondA->affinityKey, $secondB->affinityKey);
+        $this->assertNotSame($firstA->affinityKey, $secondA->affinityKey, 'siblings send different values');
+        $this->assertNotSame($session, $firstA->affinitySeed());
+
+        $ids = array_map(static fn ($row): string => $row->id, $manager->runs());
+        $this->assertCount(2, $ids);
+        $this->assertSame(
+            [TaskTool::subAgentAffinityKey($session, $ids[0]), TaskTool::subAgentAffinityKey($session, $ids[1])],
+            [$firstA->affinityKey, $secondA->affinityKey],
+            'the value derives from the parent session and the sub-agent id alone',
+        );
+    }
+
+    public function testTheSubAgentAffinityKeyIsDeterministicAndAbsentWithoutASession(): void
+    {
+        $this->assertSame("parent\0agent-1", TaskTool::subAgentAffinityKey('parent', 'agent-1'));
+        $this->assertSame(TaskTool::subAgentAffinityKey('parent', 'agent-1'), TaskTool::subAgentAffinityKey('parent', 'agent-1'));
+        $this->assertNotSame(TaskTool::subAgentAffinityKey('parent', 'agent-1'), TaskTool::subAgentAffinityKey('parent', 'agent-2'));
+        $this->assertNull(TaskTool::subAgentAffinityKey(null, 'agent-1'), 'no parent session, no header');
+        $this->assertNull(TaskTool::subAgentAffinityKey('', 'agent-1'));
+    }
+
     public function testTheSubAgentInheritsTaskBelowTheDepthCapAndNotAtIt(): void
     {
         foreach ([TaskTool::MAX_DELEGATION_DEPTH => ['probe', 'Task'], 1 => ['probe']] as $maxDepth => $expected) {

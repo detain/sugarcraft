@@ -204,7 +204,29 @@ final readonly class CompleteRequest
          * the provider was itself constructed with an id.
          */
         public ?string $sessionId = null,
+        /**
+         * The RAW value the session-affinity header is hashed from when it
+         * should not be the session id itself: a delegated sub-agent's run
+         * names its parent session and its own agent id here
+         * ({@see \SugarCraft\Code\Tools\BuiltIn\TaskTool::subAgentAffinityKey()}),
+         * so each sub-agent keeps one warm backend for its own prefix while
+         * siblings spread across backends instead of all following the
+         * parent's. Kept apart from $sessionId so the session every other
+         * consumer reads is never rewritten. Null or blank falls back to
+         * $sessionId — see {@see affinitySeed()}.
+         */
+        public ?string $affinityKey = null,
     ) {}
+
+    /**
+     * What the session-affinity header is hashed from: the affinity key when
+     * one is set, else the session id, else null (no header unless the
+     * provider was constructed with an id).
+     */
+    public function affinitySeed(): ?string
+    {
+        return $this->affinityKey !== null && $this->affinityKey !== '' ? $this->affinityKey : $this->sessionId;
+    }
 
     /**
      * Whether this request asks the model to CONTINUE its last reply rather

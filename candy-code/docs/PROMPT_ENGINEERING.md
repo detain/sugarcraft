@@ -531,6 +531,19 @@ path (it used to be empty). A turn with no session — `-p`, a chat not yet save
 header, and `embeddings()` (whose request names no session) falls back to the provider's
 constructor id, which is null on the wired path.
 
+A delegated sub-agent does not share its parent's header. Every `Task` run (foreground or a
+parallel member) sets its own seed, `TaskTool::subAgentAffinityKey()`: the parent session id
+and the sub-agent's id, joined by a NUL. The engine carries it as `EngineBackend::withAffinityKey()`
+and `Runtime::run()` puts it on `CompleteRequest::$affinityKey`, which the providers hash in place
+of the session id (`CompleteRequest::affinitySeed()`). So the header value is a SHA-256 of
+parent + sub-agent id: the same on every request of one run, so its prefix stays warm on one
+backend, and different for each sibling, so a gateway that routes on the header spreads them
+instead of sending them all to the parent's backend. Only the header changes: the request's
+`sessionId`, the hook chain, transcripts, locks, ledgers and inboxes still read the parent
+session. The parent's own turns set no key and hash the session id as before, and a sub-agent
+with no parent session sends no header. A background run is its own session daemon, so it
+already has its own value.
+
 ## The "do not do this" register
 
 `prompt_expand.md` §9.12 enumerates six standing prohibitions, each earned by an upstream deletion

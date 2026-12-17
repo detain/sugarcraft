@@ -712,6 +712,26 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     }
 
     /**
+     * The session-affinity seed of one delegated run: its parent session and
+     * its own agent id, joined by a NUL that neither id carries, so no two pairs
+     * collide. The provider hashes it (SHA-256) into the header, so the wire
+     * value is a hash of parent + sub-agent id: the same for every request
+     * of one run, which keeps that run's prefix cache warm on one backend,
+     * and different for each sibling, so a gateway routing on the header
+     * spreads them instead of sending all of them where the parent goes.
+     * Null without a parent session, which sends no header — the same as
+     * the session-less parent.
+     */
+    public static function subAgentAffinityKey(?string $parentSessionId, string $subAgentId): ?string
+    {
+        if ($parentSessionId === null || $parentSessionId === '') {
+            return null;
+        }
+
+        return $parentSessionId . "\0" . $subAgentId;
+    }
+
+    /**
      * Batch-spawn doctrine for the session prompt (spawn-latency plan F1, with
      * the orchestration-mode sanction of F7). The one-call-per-message pattern
      * this prose exists to break is the dominant latency cost of delegating on
@@ -2285,7 +2305,11 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             ->withSiblingSpend($this->siblingSpend)
             ->withStepUsageObserver($observeUsage)
             ->withChunkUsageObserver($observeChunkUsage)
-            ->withTurnInbox($turnInbox);
+            ->withTurnInbox($turnInbox)
+            // Its own affinity header, not the parent's: siblings no longer
+            // pile onto the parent's backend, and this run's own requests
+            // still share one warm prefix. The session id stays the parent's.
+            ->withAffinityKey(self::subAgentAffinityKey($parentSessionId, $subAgent->id));
 
         // A blank final report used to end the delegation as a refusal on
         // the spot; the same policy the pooled stage path applies now

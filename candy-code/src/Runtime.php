@@ -990,6 +990,16 @@ final class Runtime
          * setting was turned on stays raw.
          */
         private bool $redactToolOutput = false,
+        /**
+         * The raw seed of this turn's session-affinity header when it is not
+         * the session id, read off
+         * {@see \SugarCraft\Code\Backend\EngineBackend::$affinityKey} at the
+         * one construction site (newRuntime). A delegated sub-agent's run
+         * carries its own key here so its requests stop sharing the parent's
+         * backend; null — the session's own turns — hashes the session id as
+         * before. Never read for anything but the header.
+         */
+        private ?string $affinityKey = null,
     ) {}
 
     /**
@@ -1689,6 +1699,9 @@ final class Runtime
             // Step 0.13-a: the turn's session, which a SessionAffinity
             // provider hashes into its routing header per request.
             sessionId: $app->sessionId,
+            // A sub-agent's own affinity seed; the session id above stays
+            // the parent's for every consumer but the routing header.
+            affinityKey: $this->affinityKey,
             // Roadmap 4.1-1: a delegated run's preset `effort:`. Null on
             // every other App, so the provider's own tiers answer.
             // C-EXT-2.b: a skill's declared `effort:` rides over it for the

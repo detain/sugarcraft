@@ -472,7 +472,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
             // progress closure, so the spread is byte-neutral otherwise.
             $response = $this->httpClient->post('chat/completions', [
                 'json' => $this->withExtraBody($params),
-                'headers' => $this->sessionAffinityHeaders($request->sessionId),
+                'headers' => $this->sessionAffinityHeaders($request->affinitySeed()),
             ] + self::heartbeatOptions($request->onHeartbeat));
 
             $data = json_decode($response->getBody()->getContents(), true);
@@ -572,7 +572,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
             $response = $this->httpClient->post('chat/completions', [
                 'json' => $this->withExtraBody($params),
                 'stream' => true,
-                'headers' => $this->sessionAffinityHeaders($request->sessionId),
+                'headers' => $this->sessionAffinityHeaders($request->affinitySeed()),
                 // The batch site above has beaten since; the
                 // streaming path - the one `Runtime` actually drives - did not,
                 // so a server thinking for two minutes before its FIRST frame

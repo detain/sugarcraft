@@ -894,6 +894,17 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
          * @var (\Closure(?Usage): void)|null
          */
         private readonly ?\Closure $chunkUsageObserver = null,
+        /**
+         * The raw seed of the session-affinity header for this backend's
+         * requests when it should not be {@see $sessionId}: set only on a
+         * delegated run, by {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool},
+         * to a value unique to that sub-agent, so a gateway that routes on
+         * the header stops sending every sub-agent to the parent's backend.
+         * Only the header reads it — transcripts, locks, ledgers, inboxes and
+         * hooks keep reading {@see $sessionId}. Null hashes the session id.
+         * @see withAffinityKey()
+         */
+        private readonly ?string $affinityKey = null,
     ) {}
 
     public static function new(ProviderInterface $provider, string $model): self
@@ -1760,6 +1771,16 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     public function withSessionId(?string $sessionId): self
     {
         return $this->mutate(['sessionId' => $sessionId === '' ? null : $sessionId]);
+    }
+
+    /**
+     * The same engine, hashing $key rather than its session id into the
+     * session-affinity header of every request it sends — see
+     * {@see $affinityKey}. Null or blank goes back to the session id.
+     */
+    public function withAffinityKey(?string $key): self
+    {
+        return $this->mutate(['affinityKey' => $key === '' ? null : $key]);
     }
 
     /**
@@ -3232,6 +3253,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // userConfig() read; every other newRuntime() caller keeps the
             // false default, so those paths settle byte-identically.
             redactToolOutput: $redactToolOutput,
+            // Same one-site reading: a delegated run's own affinity seed
+            // reaches every request of its turns, summaries included.
+            affinityKey: $this->affinityKey,
         ))->withSessionPromptMemo($this->sessionPromptMemo);
     }
 
