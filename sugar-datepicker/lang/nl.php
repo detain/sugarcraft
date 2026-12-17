@@ -17,11 +17,11 @@ return [
     // Day of week abbreviations (0=Sun, 1=Mon, ..., 6=Sat)
     'day.0' => 'Zo',
     'day.1' => 'Ma',
-    'day.2' => 'Wo',
-    'day.3' => 'Do',
-    'day.4' => 'Vr',
-    'day.5' => 'Za',
-    'day.6' => 'Zo',
+    'day.2' => 'Di',
+    'day.3' => 'Wo',
+    'day.4' => 'Do',
+    'day.5' => 'Vr',
+    'day.6' => 'Za',
 
     // Month names (1=January, ..., 12=December)
     'month.1'   => 'januari',

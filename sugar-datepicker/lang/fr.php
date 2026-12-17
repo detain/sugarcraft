@@ -15,13 +15,13 @@ declare(strict_types=1);
 
 return [
     // Day of week abbreviations (0=Sun, 1=Mon, ..., 6=Sat)
-    'day.0' => 'Lu',
-    'day.1' => 'Ma',
-    'day.2' => 'Me',
-    'day.3' => 'Je',
-    'day.4' => 'Ve',
-    'day.5' => 'Sa',
-    'day.6' => 'Di',
+    'day.0' => 'Di',
+    'day.1' => 'Lu',
+    'day.2' => 'Ma',
+    'day.3' => 'Me',
+    'day.4' => 'Je',
+    'day.5' => 'Ve',
+    'day.6' => 'Sa',
 
     // Month names (1=January, ..., 12=December)
     'month.1'   => 'janvier',
