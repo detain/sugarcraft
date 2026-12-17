@@ -166,6 +166,10 @@ final class FooterWidthGuardTest extends TestCase
             // shown WITH a refusal line (the validator's own translated
             // message) ride the same 80-cell budget as the game frame.
             ['picker', self::pickerFixture()],
+            // candy-minesweeper-031: the picker's per-preset tally segment
+            // (games · wins · rate), with the widest legal digits — every
+            // locale's own copy of the row rides the same budget.
+            ['picker-tally', self::tallyPickerFixture()],
             ['form-refused', self::refusedFormFixture()],
             // msw-35 (finding -087): the toast legs — every notice key, in
             // this locale's own words, on the 80-cell budget.
@@ -179,6 +183,27 @@ final class FooterWidthGuardTest extends TestCase
         [$picker] = Game::withDifficulty(Difficulty::Easy)
             ->update(new KeyMsg(KeyType::Char, 'n'));
         return $picker;
+    }
+
+    /**
+     * The picker over a kept ledger (candy-minesweeper-031): every preset
+     * row wears its games · wins · rate tally, with three-digit counts and
+     * a three-digit rate-free row — the widest digits the app realistically
+     * paints — so the tally segment rides the 80-cell budget in each
+     * locale's own words.
+     */
+    private static function tallyPickerFixture(): Game
+    {
+        return Game::withDifficulty(
+            Difficulty::Easy,
+            static fn(int $max): int => 0,
+            stats: new Stats(
+                easyGames: 999, easyWins: 999,
+                standardGames: 999, standardWins: 999, standardBest: 3599,
+                mediumGames: 999, mediumWins: 0,
+                expertGames: 999, expertWins: 999, expertBest: 3599,
+            ),
+        )->withPicker();
     }
 
     /** Picker → `c` → retyped to 3×3/1 → submit → refused (min-area law,
@@ -272,6 +297,9 @@ final class FooterWidthGuardTest extends TestCase
             // wrap inside the live columns too (finding 001 clamp covers
             // every frame the app can paint, not just the board one).
             ['picker', self::pickerFixture()],
+            // candy-minesweeper-031: the tally rows word-wrap inside the
+            // live columns like every other picker line.
+            ['picker-tally', self::tallyPickerFixture()],
             ['form-refused', self::refusedFormFixture()],
         ];
         $locales = array_map('basename', array_combine($glob = glob(__DIR__ . '/../lang/*.php') ?: [], $glob));

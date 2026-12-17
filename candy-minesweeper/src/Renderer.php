@@ -323,11 +323,25 @@ final class Renderer
             [Lang::t('ui.picker_title'), $titleStyle],
         ];
         foreach (Game::presetKeys() as $key => $preset) {
-            $lines[] = [
-                $key . ' · ' . Lang::t('ui.preset_' . strtolower($preset->name))
-                    . ' · ' . CustomDifficulty::labelShape($preset->width(), $preset->height(), $preset->mines()),
-                $lineStyle,
-            ];
+            $line = $key . ' · ' . Lang::t('ui.preset_' . strtolower($preset->name))
+                . ' · ' . CustomDifficulty::labelShape($preset->width(), $preset->height(), $preset->mines());
+            if ($g->stats !== null) {
+                // Stats are being kept, so every preset row carries its
+                // recorded tally: the picker is the one screen that shows
+                // all four buckets at once, and games/wins/win-rate had
+                // this surface or nothing — the in-game status line is a
+                // single-preset view and has no room for four tallies.
+                // The numbers ride the same accessors the status head's
+                // best-time segment reads, so a preset that has never been
+                // played still answers (0 played · 0 won · 0%) rather than
+                // silently vanishing from the ledger it is part of.
+                $line .= ' · ' . Lang::t('ui.picker_tally', [
+                    'games' => $g->stats->gamesPlayed($preset),
+                    'wins'  => $g->stats->wins($preset),
+                    'rate'  => self::formatRate($g->stats->winRate($preset)),
+                ]);
+            }
+            $lines[] = [$line, $lineStyle];
         }
         $lines[] = ['c · ' . Lang::t('ui.picker_custom'), $lineStyle];
         $lines[] = [Lang::t('ui.picker_hint'), $hintStyle];
@@ -716,5 +730,16 @@ final class Renderer
         $mins = intdiv($seconds, 60);
         $secs = $seconds % 60;
         return sprintf('%d:%02d', $mins, $secs);
+    }
+
+    /**
+     * A win rate as the shortest honest decimal: one place, with the
+     * trailing .0 shed so whole percents print whole (40, not 40.0) and a
+     * tenth still shows (33.3). The picker row is a glance surface; a
+     * fixed two-decimal figure reads like false precision there.
+     */
+    private static function formatRate(float $rate): string
+    {
+        return rtrim(rtrim(sprintf('%.1f', $rate), '0'), '.');
     }
 }

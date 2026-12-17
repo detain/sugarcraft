@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'выберите поле',
     'ui.picker_custom' => 'своё поле',
     'ui.picker_hint' => '1-4 старт · c своё поле · q / Esc назад',
+    'ui.picker_tally' => '{games} сыграно · {wins} побед · {rate}%',
     'ui.form_width' => 'ширина',
     'ui.form_height' => 'высота',
     'ui.form_mines' => 'мины',

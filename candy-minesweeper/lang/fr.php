@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'choisir un plateau',
     'ui.picker_custom' => 'personnalisé',
     'ui.picker_hint' => '1-4 démarrer · c plateau personnalisé · q / Esc retour',
+    'ui.picker_tally' => '{games} jouées · {wins} gagnées · {rate}%',
     'ui.form_width' => 'largeur',
     'ui.form_height' => 'hauteur',
     'ui.form_mines' => 'mines',

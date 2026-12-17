@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'wybierz planszę',
     'ui.picker_custom' => 'własna plansza',
     'ui.picker_hint' => '1-4 startuj · c własna plansza · q / Esc wróć',
+    'ui.picker_tally' => '{games} rozegrane · {wins} wygrane · {rate}%',
     'ui.form_width' => 'szerokość',
     'ui.form_height' => 'wysokość',
     'ui.form_mines' => 'miny',

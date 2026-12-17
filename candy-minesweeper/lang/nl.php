@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'kies een bord',
     'ui.picker_custom' => 'aangepast',
     'ui.picker_hint' => '1-4 starten · c aangepast bord · q / Esc terug',
+    'ui.picker_tally' => '{games} gespeeld · {wins} gewonnen · {rate}%',
     'ui.form_width' => 'breedte',
     'ui.form_height' => 'hoogte',
     'ui.form_mines' => 'mijnen',

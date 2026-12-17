@@ -84,7 +84,7 @@ The board renders in full — there is no scrolling viewport — and the help fo
 
 ## Stats persistence
 
-Stats persistence is opt-in. Set `CANDY_MINESWEEPER_STATS=/path/to/stats.json` and each completed game records its outcome — games, wins, best time — per preset through `DifficultyStats`, surviving across sessions; without the variable the game stays entirely in-memory. Three laws hold of the recorded numbers:
+Stats persistence is opt-in. Set `CANDY_MINESWEEPER_STATS=/path/to/stats.json` and each completed game records its outcome — games, wins, best time — per preset through `DifficultyStats`, surviving across sessions; without the variable the game stays entirely in-memory. Every recorded number has a screen: the in-game status line names the preset and its best time, and the new-game picker (`n`, or `--pick` at launch) puts each preset's games, wins and win-rate on its row — with the variable unset, neither segment appears. Three laws hold of the recorded numbers:
 
 - **The tally follows the board's shape, not how you reached it.** `16 16 40` on the command line matches `Medium` and tallies just like `--medium` would, and the default 10×10/12 board is the `Standard` preset, so default games count too. Only boards whose shape matches no preset are played without recording — best times are per-preset, and a mixed-size bucket would make them meaningless (unmatched games still freeze the end-of-game clock, so `elapsed()` reports the real time).
 - **A restored game never sets a best time.** `L` re-anchors the timer from the save file, so restored sessions record games and wins but are ineligible for best times and the `NEW BEST` badge — restarting from a save cannot launder a record run.

@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => '选择棋盘',
     'ui.picker_custom' => '自定义',
     'ui.picker_hint' => '1-4 开始 · c 自定义棋盘 · q / Esc 返回',
+    'ui.picker_tally' => '已玩 {games} 局 · 胜 {wins} 局 · 胜率 {rate}%',
     'ui.form_width' => '宽度',
     'ui.form_height' => '高度',
     'ui.form_mines' => '地雷',

@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'اختر لوحة',
     'ui.picker_custom' => 'مخصص',
     'ui.picker_hint' => '1-4 للبدء · c لوحة مخصصة · q / Esc رجوع',
+    'ui.picker_tally' => '{games} لعبة · {wins} فوز · {rate}%',
     'ui.form_width' => 'عرض',
     'ui.form_height' => 'ارتفاع',
     'ui.form_mines' => 'ألغام',

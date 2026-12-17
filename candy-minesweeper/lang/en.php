@@ -52,6 +52,7 @@ return [
     'ui.picker_title' => 'choose a board',
     'ui.picker_custom' => 'custom',
     'ui.picker_hint' => 'press 1-4 to start · c for a custom shape · q / Esc back',
+    'ui.picker_tally' => '{games} played · {wins} won · {rate}%',
     'ui.form_width' => 'width',
     'ui.form_height' => 'height',
     'ui.form_mines' => 'mines',

@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => '보드 선택',
     'ui.picker_custom' => '사용자 지정',
     'ui.picker_hint' => '1-4 시작 · c 사용자 지정 · q / Esc 뒤로',
+    'ui.picker_tally' => '{games} 플레이 · {wins} 승리 · 승률 {rate}%',
     'ui.form_width' => '넓이',
     'ui.form_height' => '높이',
     'ui.form_mines' => '지뢰',

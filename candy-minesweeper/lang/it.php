@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'scegli un campo',
     'ui.picker_custom' => 'personalizzato',
     'ui.picker_hint' => '1-4 inizia · c campo personalizzato · q / Esc indietro',
+    'ui.picker_tally' => '{games} giocate · {wins} vinte · {rate}%',
     'ui.form_width' => 'larghezza',
     'ui.form_height' => 'altezza',
     'ui.form_mines' => 'mine',

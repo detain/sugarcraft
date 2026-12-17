@@ -11,6 +11,7 @@ use SugarCraft\Minesweeper\Cell;
 use SugarCraft\Minesweeper\Difficulty;
 use SugarCraft\Minesweeper\Game;
 use SugarCraft\Minesweeper\Renderer;
+use SugarCraft\Minesweeper\Stats;
 use SugarCraft\Testing\Snapshot\Assertions;
 use PHPUnit\Framework\TestCase;
 
@@ -123,6 +124,34 @@ final class GoldenRenderTest extends TestCase
         $this->assertStringContainsString('cleared', $output);
         Assertions::assertGoldenAnsi(
             $this->fixturesDir . '/mines-win-overlay.golden',
+            $output,
+        );
+    }
+
+    /**
+     * candy-minesweeper-031: the picker overlay over a kept ledger is the
+     * only screen that paints all four presets' games · wins · rate tallies
+     * at once, so the new surface earns a byte golden the way every other
+     * frame here does. The fixture is EN (setUp pins the locale) and fully
+     * deterministic: fixed Stats digits, no clock, no cursor.
+     */
+    public function testTallyPickerRendersAnsi(): void
+    {
+        $g = Game::withDifficulty(
+            Difficulty::Standard,
+            static fn(int $max): int => 0,
+            stats: new Stats(
+                easyGames: 2, easyWins: 2,
+                standardGames: 5, standardWins: 2, standardBest: 42,
+                expertGames: 3, expertWins: 1,
+            ),
+        )->withPicker();
+
+        $output = Renderer::render($g);
+
+        $this->assertNotEmpty($output);
+        Assertions::assertGoldenAnsi(
+            $this->fixturesDir . '/mines-picker-tally.golden',
             $output,
         );
     }

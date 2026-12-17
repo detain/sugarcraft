@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'vyber pole',
     'ui.picker_custom' => 'vlastní',
     'ui.picker_hint' => '1-4 start · c vlastní pole · q / Esc zpět',
+    'ui.picker_tally' => '{games} odehráno · {wins} vyhráno · {rate}%',
     'ui.form_width' => 'šířka',
     'ui.form_height' => 'výška',
     'ui.form_mines' => 'miny',

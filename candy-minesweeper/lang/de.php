@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'Spielfeld wählen',
     'ui.picker_custom' => 'eigenes Feld',
     'ui.picker_hint' => '1-4 startet · c eigenes Feld · q / Esc zurück',
+    'ui.picker_tally' => '{games} gespielt · {wins} gewonnen · {rate}%',
     'ui.form_width' => 'Breite',
     'ui.form_height' => 'Höhe',
     'ui.form_mines' => 'Minen',

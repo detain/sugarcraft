@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'escolha um tabuleiro',
     'ui.picker_custom' => 'personalizado',
     'ui.picker_hint' => '1-4 começar · c tabuleiro personalizado · q / Esc voltar',
+    'ui.picker_tally' => '{games} jogadas · {wins} ganhas · {rate}%',
     'ui.form_width' => 'largura',
     'ui.form_height' => 'altura',
     'ui.form_mines' => 'minas',

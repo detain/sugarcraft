@@ -12,6 +12,7 @@ use SugarCraft\Minesweeper\Difficulty;
 use SugarCraft\Minesweeper\Game;
 use SugarCraft\Minesweeper\Lang;
 use SugarCraft\Minesweeper\Stats;
+use SugarCraft\Minesweeper\Ui\CustomDifficulty;
 
 /**
  * msw-08 (findings 010/095): with persistence enabled the stats were
@@ -150,6 +151,71 @@ final class StatsSurfaceTest extends TestCase
 
         $this->assertFalse($restarted->newBest, 'msw-03 sticky-badge carry');
         $this->assertNull($restarted->beatenRecord, 'a fresh board has quoted nobody');
+    }
+
+    /**
+     * candy-minesweeper-031: games/wins/win-rate were tallied to disk but
+     * painted nowhere — the picker is the one screen that shows all four
+     * preset buckets at once, so the aggregate ledger surfaces there. The
+     * expected rows are composed through the same Lang::t the renderer
+     * reads, which keeps the pin locale-independent while still pinning
+     * the values: a mutation that drops the segment, swaps games for
+     * wins, omits the never-played bucket, or formats the rate with a
+     * fixed decimal (40.0 where 40 is the honest figure) reddens exactly
+     * its leg.
+     */
+    public function testPickerRowsCarryEveryPresetsGamesWinsAndRate(): void
+    {
+        $stats = new Stats(
+            easyGames: 2, easyWins: 2,
+            standardGames: 5, standardWins: 2, standardBest: 42,
+            mediumGames: 0, mediumWins: 0,
+            expertGames: 3, expertWins: 1,
+        );
+        $view = Game::withDifficulty(Difficulty::Standard, static fn(int $max): int => 0, stats: $stats)->withPicker()->view();
+
+        $tally = static fn(int $games, int $wins, string $rate): string => Lang::t('ui.picker_tally', [
+            'games' => $games,
+            'wins'  => $wins,
+            'rate'  => $rate,
+        ]);
+
+        $this->assertStringContainsString(
+            '1 · ' . Lang::t('ui.preset_easy') . ' · ' . CustomDifficulty::labelShape(9, 9, 10) . ' · ' . $tally(2, 2, '100'),
+            $view,
+            'a clean sheet reads 100, not 100.0',
+        );
+        $this->assertStringContainsString(
+            '2 · ' . Lang::t('ui.preset_standard') . ' · ' . CustomDifficulty::labelShape(10, 10, 12) . ' · ' . $tally(5, 2, '40'),
+            $view,
+            'the live preset reads its own tally on its row',
+        );
+        $this->assertStringContainsString(
+            '3 · ' . Lang::t('ui.preset_medium') . ' · ' . CustomDifficulty::labelShape(16, 16, 40) . ' · ' . $tally(0, 0, '0'),
+            $view,
+            'a never-played preset answers zero rather than vanishing from the ledger it belongs to',
+        );
+        $this->assertStringContainsString(
+            '4 · ' . Lang::t('ui.preset_expert') . ' · ' . CustomDifficulty::labelShape(30, 16, 99) . ' · ' . $tally(3, 1, '33.3'),
+            $view,
+            'one third is 33.3 — the tenth stays visible where a whole-percent round would lie',
+        );
+    }
+
+    public function testPickerRowsStayUntouchedWhileStatsAreOff(): void
+    {
+        $view = Game::withDifficulty(Difficulty::Standard, static fn(int $max): int => 0)->withPicker()->view();
+
+        foreach (Game::presetKeys() as $key => $preset) {
+            $plain = $key . ' · ' . Lang::t('ui.preset_' . strtolower($preset->name))
+                . ' · ' . CustomDifficulty::labelShape($preset->width(), $preset->height(), $preset->mines());
+            $this->assertStringContainsString($plain, $view, 'the shape row is the pre-tally line, byte for byte');
+            $this->assertStringNotContainsString(
+                $plain . ' ·',
+                $view,
+                'nothing is being tallied, so no row may advertise a tally',
+            );
+        }
     }
 
     public function testStatusSegmentsFitTheFortyColumnBudget(): void

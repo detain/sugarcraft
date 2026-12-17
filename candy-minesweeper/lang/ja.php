@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => '盤面を選ぶ',
     'ui.picker_custom' => 'カスタム',
     'ui.picker_hint' => '1-4 で開始 · c でカスタム · q / Esc で戻る',
+    'ui.picker_tally' => '{games} プレイ · {wins} 勝利 · 勝率 {rate}%',
     'ui.form_width' => '幅',
     'ui.form_height' => '高さ',
     'ui.form_mines' => '地雷',

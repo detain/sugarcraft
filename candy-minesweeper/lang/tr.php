@@ -47,6 +47,7 @@ return [
     'ui.picker_title' => 'bir tahta seç',
     'ui.picker_custom' => 'özel',
     'ui.picker_hint' => '1-4 başlat · c özel tahta · q / Esc geri',
+    'ui.picker_tally' => '{games} oynandı · {wins} kazanıldı · {rate}%',
     'ui.form_width' => 'genişlik',
     'ui.form_height' => 'yükseklik',
     'ui.form_mines' => 'mayın',
