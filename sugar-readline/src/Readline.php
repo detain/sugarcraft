@@ -182,12 +182,20 @@ final class Readline
     // Encapsulated raw mode (the quick-start entry)
     // -------------------------------------------------------------------------
 
-    /** @var bool True while this process holds an unrestored raw-mode flip. */
-    private static bool $rawOwned = false;
+    /**
+     * Nesting depth of unrestored enterRawMode() calls — non-zero while this
+     * process holds an unrestored raw-mode flip. The flip itself belongs to
+     * the outermost frame; inner frames only count themselves in and out,
+     * so an inner interactive() completing can never cook the outer one.
+     *
+     * @var int
+     */
+    private static int $rawOwned = 0;
 
     /**
      * The {@see Tty} that owns the live flip — present exactly while
-     * {@see self::$rawOwned} is true. This replaces the old stty `-g`
+     * {@see self::$rawOwned} is non-zero and a flip was established. This
+     * replaces the old stty `-g`
      * snapshot string: the snapshot, its restore, and the fork guard all
      * ride sugar-core's in-process façade now, so there is no settings
      * string for this class to hand back.
@@ -270,7 +278,8 @@ final class Readline
      */
     private static function enterRawMode(): void
     {
-        if (self::$rawOwned) {
+        ++self::$rawOwned;
+        if (self::$rawOwned > 1) {
             return; // Outer call owns the flip; never snapshot an already-raw device.
         }
         if (!stream_isatty(STDIN)) {
@@ -285,7 +294,6 @@ final class Readline
             return;
         }
         self::$rawTty = $tty;
-        self::$rawOwned = true;
         if (!self::$rawBackstopArmed) {
             self::$rawBackstopArmed = true;
             $installPid = getmypid();
@@ -305,16 +313,25 @@ final class Readline
         if (getmypid() !== $installPid) {
             return;
         }
+        // A hard exit can land mid-nesting, where one exitRawMode() pass
+        // would only unwind a single frame and strand the device raw:
+        // collapse the depth so the shutdown pass reaches the 1→0 give-back.
+        if (self::$rawOwned > 1) {
+            self::$rawOwned = 1;
+        }
         self::exitRawMode();
     }
 
     /** Hand STDIN's terminal back whatever enterRawMode() captured. */
     private static function exitRawMode(): void
     {
-        if (!self::$rawOwned) {
-            return;
+        if (self::$rawOwned === 0) {
+            return; // Idempotent unwind: nothing was ever held (or already given back).
         }
-        self::$rawOwned = false;
+        --self::$rawOwned;
+        if (self::$rawOwned > 0) {
+            return; // Inner frame exited; only the 1→0 transition hands the device back.
+        }
         $tty = self::$rawTty;
         self::$rawTty = null;
         if ($tty === null) {

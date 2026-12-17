@@ -21,7 +21,7 @@ fwrite($pair[1], "hi\r");
 $driver = new StreamInputDriver($pair[0]);
 $prompt = Readline::interactive(new TextPrompt('> '), null, new Readline($driver));
 
-$owned = (new ReflectionClass(Readline::class))->getStaticPropertyValue('rawOwned');
+$owned = (new ReflectionClass(Readline::class))->getStaticPropertyValue('rawOwned') > 0;
 
 echo 'OWNED=' . var_export($owned, true)
     . ' SUBMITTED=' . var_export($prompt->submitted, true)
