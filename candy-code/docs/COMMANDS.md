@@ -605,7 +605,15 @@ running. **Queue**: `/compact`, `/model`, `/effort`, `/fast`, `/budget`,
 `/review`, `/init`, `/memory` and `/rename` — and every command file, which is
 a prompt — wait behind the turn and run when it settles, as if typed then; a
 model-summarized `/compact` holds the rest of the queue until its summary
-lands. **Refuse** (the default, so a new command is refused until its spec
+lands. **Per form**: `/permissions`, `/tasks`, `/shells`, `/pruning`,
+`/skills`, `/schedules`, `/mcp`, `/sessions` and `/share` decide on the draft
+(`withMidTurnForms()`). A form that only shows runs now: the bare report or
+list, `/permissions saved|explain`, `/tasks tail`, `/shells output`,
+`/skills installed|list|proposed|history`, `/mcp list` and the bare
+`/mcp login` guide, `/share list`, and every `/sessions` form (the picker
+itself refuses resuming mid-turn). A form that changes something queues, and so
+does a word the command does not know. `/share` with no word writes an export
+file, so it queues. The bare `mcp auth …` spelling follows `/mcp`. **Refuse** (the default, so a new command is refused until its spec
 says otherwise): every other command — `/clear`, `/rewind`, `/undo`, `/redo`,
 `/new` and the like rewrite or switch the history the turn is about to append
 to — answers with a notice and keeps the draft. Bare `/exit` and `/quit` still

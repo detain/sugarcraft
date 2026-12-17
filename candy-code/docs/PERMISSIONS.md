@@ -52,7 +52,8 @@ the session's "always allow" grants (`PermissionGate::withMode()`), and
 `/permissions` then names the source as `Alt+M, this session` (or
 `/permissions mode, this session`). It applies
 between turns only: a running turn keeps the gate it forked with, so `Alt+M`
-mid-turn is refused with a notice. Nothing is written to a settings file; the
+mid-turn is refused with a notice, and a `/permissions mode <name>` typed
+mid-turn waits in the queue and switches when the turn ends. Nothing is written to a settings file; the
 next launch starts from the four places above. The agent is told once, by a
 system row in the conversation naming the old mode, the new one and what the
 new one allows; a second switch before anything is sent replaces that row

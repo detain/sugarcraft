@@ -581,7 +581,10 @@ to cancel:
 - Slash commands typed mid-turn follow each command's mid-turn policy.
   View-only ones (`/help`, `/keys`, `/context`, `/usage`, `/status`, `/diff`,
   `/theme`, `/settings` and the like) answer at once and the turn keeps
-  running. `/compact`, `/model`, `/effort`, `/review`, `/init` and the like —
+  running. Commands that both show and change (`/permissions`, `/tasks`,
+  `/shells`, `/skills`, `/mcp`, `/share` and the like) run their show forms at
+  once and queue the forms that change something.
+  `/compact`, `/model`, `/effort`, `/review`, `/init` and the like —
   and your own command files — wait in the queue (`⧗ queued` above the input)
   and run when the turn ends; a prompt queued behind a model-summarized
   `/compact` waits for the summary to land. The destructive and
