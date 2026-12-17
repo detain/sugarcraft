@@ -793,8 +793,10 @@ final class EscapeDecoder
             if (isset($pm[2]) && $pm[2] !== '') {
                 $modRaw = (int) $pm[2];
                 if ($modRaw < 1) {
-                    // ";0" would de-base to -1 and fabricate every bit (see
-                    // the modifyOtherKeys guard) — refused, fail-fast.
+                    // ";0" is not a valid 1 + bitmask field: refused here as a
+                    // counted drop rather than floored to none() by the
+                    // factory (S21 law — malformed frames are counted, never
+                    // silently normalized; see the modifyOtherKeys guard).
                     $this->droppedUnknownCount++;
                     return ['events' => [], 'remaining' => substr($afterO, $span + 1)];
                 }
@@ -1363,10 +1365,11 @@ final class EscapeDecoder
         if (preg_match('/^27;(\d+);(\d+)~$/', $seq, $mk)) {
             $mods = (int) $mk[1];
             if ($mods < 1) {
-                // The modifyOtherKeys modifier field is 1 + bitmask; 0 is malformed.
-                // Passing 0 to fromXtermParam computes (0 - 1) = -1 and sets **every**
-                // bit, fabricating phantom Shift+Alt+Ctrl+Meta — reject it (fail fast)
-                // the same way the Kitty path clamps its de-based field.
+                // The modifyOtherKeys modifier field is 1 + bitmask; 0 is
+                // malformed. The factory floors <=0 to none() (S21's
+                // documented leniency), but a malformed frame is refused here
+                // as a counted drop — visible in the drop counter, never
+                // emitted as a keystroke.
                 return $this->dropUnknown($rest);
             }
             $moKeyName = $this->modifyOtherKeysName((int) $mk[2]);
@@ -1400,9 +1403,10 @@ final class EscapeDecoder
 
             // The modifier field is 1 + the bitmask (same wire law as the
             // `1;mod<final>` arrow branch above). ";1" is an explicit
-            // no-modifier and decodes bare; ";0" would de-base to -1 and
-            // fabricate every bit (see the modifyOtherKeys guard) — refused,
-            // fail-fast, as a counted drop.
+            // no-modifier and decodes bare; ";0" is malformed and refused as
+            // a counted drop — the factory's <=0 floor would silently hand
+            // back none(), so the decoder counts instead (see the
+            // modifyOtherKeys guard).
             $modifiers = KeyModifier::none();
             if (isset($m[2]) && $m[2] !== '') {
                 $modRaw = (int) $m[2];

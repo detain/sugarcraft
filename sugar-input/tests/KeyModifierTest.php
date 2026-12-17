@@ -242,13 +242,20 @@ final class KeyModifierTest extends TestCase
         $this->assertSame(KeyModifier::fromXtermParam(3), KeyModifier::fromXtermParam(3));
     }
 
-    // --- fromXtermParam() zero/negative guard (SI-18) ---
+    // --- fromXtermParam() <=0 contract (SI-18 guard, unified by S21) ---
 
-    public function testFromXtermParamRefusesToFabricateBitsFromNonPositiveField(): void
+    public function testFromXtermParamFloorsNonPositiveFieldToNone(): void
     {
-        // Without the guard, (0 - 1) = -1 passes every bit test and the
-        // factory hands back SHIFT|ALT|CTRL|META from a "no modifiers" wire
-        // field. The guard answers none() instead.
+        // Chosen law (S21): NONE, not a throw. The factory is a lenient
+        // public-entry floor — a field of 1 or less maps to none() instead of
+        // de-basing (0 - 1) = -1 through the bit tests and handing back
+        // SHIFT|ALT|CTRL|META. Refusing malformed frames is the decoder's
+        // job at the frame level: every EscapeDecoder leg that reaches this
+        // factory pre-filters `mod < 1` to a counted drop (the SS3, arrow,
+        // tilde and modifyOtherKeys guards in EscapeDecoder.php), so a host
+        // calling the public factory directly gets none(), never an
+        // exception. KeyModifier::fromXtermParam's docblock states the same
+        // law; the decoder-site guards cross-reference it.
         $this->assertSame(KeyModifier::none(), KeyModifier::fromXtermParam(0));
         $this->assertTrue(KeyModifier::fromXtermParam(-1)->equals(KeyModifier::none()));
         $this->assertSame(0, KeyModifier::fromXtermParam(0)->value());

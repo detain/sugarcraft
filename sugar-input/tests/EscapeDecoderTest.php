@@ -220,8 +220,9 @@ final class EscapeDecoderTest extends TestCase
         $this->assertSame([], $events);
         $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
 
-        // ";0" would de-base to -1 and fabricate every modifier bit — refused
-        // (same guard the modifyOtherKeys leg applies).
+        // ";0" is not a valid 1 + bitmask field: refused here as a counted
+        // drop, not floored to none() by the factory (S21 law — the decoder
+        // counts malformed frames; same guard the modifyOtherKeys leg applies).
         $before = $this->decoder->droppedUnknownCount();
         $this->assertSame([], $this->decoder->decode("\x1bO1;0C"));
         $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
@@ -385,7 +386,7 @@ final class EscapeDecoderTest extends TestCase
         // unmistakable and refusing it stranded real traffic (terminfo
         // ships e.g. kDN=\E[3;1~ on some entries); it now decodes as the
         // bare key, agreeing with the parameter-less "3~". ";0" stays
-        // refused — see testZeroModifierNumberTildeRefusedBeforeBitFabrication.
+        // refused — see testZeroModifierNumberTildeRefusedAsCountedDrop.
         $events = $this->decoder->decode("\x1b[3;1~z");
         $this->assertCount(2, $events);
         $this->assertSame('Delete', $events[0]->key);
@@ -430,17 +431,20 @@ final class EscapeDecoderTest extends TestCase
             $this->assertTrue($events[0]->modifiers->equals(KeyModifier::none()), $wire);
         }
         $this->assertSame(0, $this->decoder->droppedUnknownCount());
-        // And 1;0A stays refused: de-basing 0 would fabricate every bit.
+        // And 1;0A stays refused: a 0 field is malformed and counted, not
+        // silently floored to none() (the factory's <=0 leniency is the
+        // public-entry floor only — see KeyModifier::fromXtermParam's docblock).
         $events = $this->decoder->decode("\x1b[1;0A");
         $this->assertCount(0, $events);
         $this->assertSame(1, $this->decoder->droppedUnknownCount());
     }
 
-    public function testZeroModifierNumberTildeRefusedBeforeBitFabrication(): void
+    public function testZeroModifierNumberTildeRefusedAsCountedDrop(): void
     {
-        // fromXtermParam(0) would de-base to -1 and light every modifier bit
-        // (the same trap the modifyOtherKeys guard names). Refused as a
-        // counted drop instead — no phantom Shift+Alt+Ctrl Delete.
+        // S21 law: the factory floors <=0 to none() (documented leniency),
+        // so the decoder must NOT lean on it for malformed frames — ";0" is
+        // refused here as a counted drop, visible in the counter, never
+        // emitted as a phantom Shift+Alt+Ctrl Delete.
         $events = $this->decoder->decode("\x1b[3;0~z");
         $this->assertCount(1, $events);
         $this->assertSame('z', $events[0]->key);
@@ -2806,9 +2810,10 @@ final class EscapeDecoderTest extends TestCase
 
     public function testModifyOtherKeysZeroModsIsMalformed(): void
     {
-        // The wire modifier field is 1 + bitmask; 0 would make fromXtermParam(0)
-        // compute (0-1) = -1 and fabricate every modifier. It must be dropped, not
-        // emitted with phantom SHIFT|ALT|CTRL|META, and the next key must survive.
+        // The wire modifier field is 1 + bitmask; 0 is malformed. The factory
+        // would floor it to none() (S21's documented leniency), so the decoder
+        // drops it as a counted frame instead — it must not be emitted as a
+        // keystroke at all, and the next key must survive.
         $events = $this->decoder->decode("\x1b[27;0;97~k");
         $this->assertCount(1, $events);
         $this->assertSame('k', $events[0]->key);

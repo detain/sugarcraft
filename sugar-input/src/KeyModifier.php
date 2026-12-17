@@ -178,10 +178,15 @@ final class KeyModifier
      * Build a modifier mask from an xterm modified-key parameter.
      *
      * Xterm encodes modifiers as 1 + bitmask where bit 0=Shift,
-     * bit 1=Alt, bit 2=Ctrl, bit 3=Meta. A field of 1 (or less) carries no
-     * modifier at all: the public factory refuses to de-base into -1 and
-     * fabricate every bit (the decoder's own callers keep their mods<1
-     * pre-filters; this guard closes the public-entry bypass).
+     * bit 1=Alt, bit 2=Ctrl, bit 3=Meta. Chosen contract (S21): a field of
+     * 1 or less maps to none() — a documented lenient floor, NOT a throw.
+     * Refusing malformed frames is the decoder's job, done at the frame
+     * level where the wire shape is known: every EscapeDecoder leg that
+     * reaches this factory pre-filters `mod < 1` to a counted drop (the
+     * SS3, arrow, tilde and modifyOtherKeys guards), so this floor only
+     * closes the public-entry bypass — a host miscount gets none(), never
+     * an exception thrown into the host's event loop and never the
+     * (param − 1) = −1 de-base that would fabricate every bit.
      *
      * Mirrors the xterm modifier key sequence format.
      */

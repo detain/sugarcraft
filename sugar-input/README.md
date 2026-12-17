@@ -338,10 +338,14 @@ Kitty path for true Super.
 
 Modifier-field strictness differs by protocol. The Kitty path de-bases its
 1-based field leniently — subtracting the offset under a floor: an empty or
-`;0` field lands as modifier-none via `max(0, mods − 1)`. The tilde `number ; 0 ~` and modifyOtherKeys
-`27 ; 0 ; keysym ~` forms refuse a `0` field as a counted drop —
-`fromXtermParam()` is 1-based, and a 0 there would compute `-1` and fabricate
-every bit.
+`;0` field lands as modifier-none via `max(0, mods − 1)`. The SS3 `1 ; 0 <final>`,
+arrow `1 ; 0 <final>`, tilde `number ; 0 ~` and modifyOtherKeys
+`27 ; 0 ; keysym ~` forms refuse a `0` field as a counted drop. The contract
+is split by design (S21): `fromXtermParam()` is 1-based and **floors** a
+parameter of 1 or less to `none()` — a documented lenient public-entry floor
+that never de-bases into `-1` — while malformed wire frames are refused at
+the decoder, where the drop counter makes them visible instead of silently
+normalizing them away.
 
 Reserved combinations (the legacy wire cannot distinguish these — do not
 design keymaps against the distinction): `Ctrl+I` **is** `Tab`, `Ctrl+J`/`Ctrl+M`
