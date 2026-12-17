@@ -6479,7 +6479,8 @@ final class Runtime
      * The volatile per-step context (step 1.A-1): the git section of this
      * Runtime's environment snapshot — so the write signal
      * {@see markWriteSinceLastRender()} sets still decides whether the diffs
-     * render — plus the files this conversation's Edit/Write calls touched,
+     * render, limited to this session's own changes while background agents
+     * share the working tree ({@see Context\OwnChangesScope}) — plus the files this conversation's Edit/Write calls touched,
      * and the files changed on disk since the turn's tools read them (step
      * 3.I-2, from the {@see Tools\ReadLedger} those tools share).
      *
@@ -6514,7 +6515,9 @@ final class Runtime
                 $today->format('Y-m-d'),
                 ($environment->now() ?? $today)->format('Y-m-d'),
             )
-            ->withGitState($environment->renderVolatile())
+            // While background agents share the tree, only this session's
+            // own changes (Context\OwnChangesScope); otherwise the whole tree.
+            ->withGitState($environment->withOwnChanges(Context\OwnChangesScope::of($app->tools))->renderVolatile())
             ->withRecentlyModifiedFiles(Context\TurnContextBlock::recentlyModifiedIn($app->messages))
             ->withMemoryRecall($this->memoryRecall($app)->render())
             ->withChangedSinceRead(Tools\ReadLedger::in($app->tools)?->notice() ?? '')

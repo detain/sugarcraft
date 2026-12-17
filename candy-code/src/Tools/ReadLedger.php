@@ -70,6 +70,16 @@ use SugarCraft\Code\Tools\BuiltIn\Write;
  * BOUNDED: at most {@see MAX_ENTRIES} paths, the least recently recorded
  * evicted first, so neither the result frame nor the notice scan grows with a
  * long session.
+ *
+ * WHAT THE SESSION WROTE. Beside the per-file baselines the ledger keeps the
+ * set of paths the writers changed — {@see record()} and {@see forget()} are
+ * only ever called by a write — as {@see writtenPaths()}. It is kept apart
+ * from the baselines because a delete forgets its baseline but is still a
+ * change this session made, and because a later Read re-records a baseline
+ * without being a write. The turn-context git section reads it to show only
+ * this session's own changes while background agents share the tree. It
+ * rides the same payloads as the baselines, under {@see WRITTEN_KEY}, so it
+ * crosses the turn fork and outlives a compaction the way the ledger does.
  */
 final class ReadLedger
 {
@@ -78,6 +88,16 @@ final class ReadLedger
 
     /** Most paths held; the least recently recorded go first. */
     public const MAX_ENTRIES = 256;
+
+    /**
+     * The {@see toArray()} key the written-path set travels under. A NUL byte
+     * can never start a file path, so it cannot collide with a baseline row,
+     * and a {@see merge()} from a build without the set skips it as malformed.
+     */
+    public const WRITTEN_KEY = "\0written";
+
+    /** Most written paths held; the least recently written go first. */
+    public const MAX_WRITTEN = 256;
 
     /**
      * Largest file {@see changedSinceRead()} re-hashes to tell a real change
@@ -97,6 +117,13 @@ final class ReadLedger
      * @var array<string, array{mtime: int, size: int, ino: int, hash: ?string, at: float}>
      */
     private array $entries = [];
+
+    /**
+     * Canonical path => when a write tool last changed it.
+     *
+     * @var array<string, float>
+     */
+    private array $written = [];
 
     /**
      * Ledgers bound to an owner object's lifetime ({@see bindTo()}).
@@ -163,6 +190,7 @@ final class ReadLedger
     public function record(string $path, ?string $bytes = null): void
     {
         $key = self::key($path);
+        $this->noteWritten($key, microtime(true));
         clearstatcache(true, $key);
         $stat = @stat($key);
         if ($stat === false) {
@@ -178,7 +206,25 @@ final class ReadLedger
      */
     public function forget(string $path): void
     {
-        unset($this->entries[self::key($path)], $this->entries[$path]);
+        $key = self::key($path);
+        unset($this->entries[$key], $this->entries[$path]);
+        // Deleting or moving a file away is a change this session made.
+        $this->noteWritten($key, microtime(true));
+    }
+
+    /**
+     * Every path a write tool changed (or deleted) this session, canonical,
+     * most recently written first. Whether a path is still changed is git's
+     * answer, not this one's: the caller checks it against the working tree.
+     *
+     * @return list<string>
+     */
+    public function writtenPaths(): array
+    {
+        $written = $this->written;
+        arsort($written, SORT_NUMERIC);
+
+        return array_map('strval', array_keys($written));
     }
 
     /** Whether the model has seen $path this session. */
@@ -284,13 +330,16 @@ final class ReadLedger
 
     /**
      * The ledger as plain arrays, for a payload that is decoded with
-     * `allowed_classes => false`.
+     * `allowed_classes => false`: the baselines by path, plus the written set
+     * (path => write time) under {@see WRITTEN_KEY} once there is one.
      *
-     * @return array<string, array{mtime: int, size: int, ino: int, hash: ?string, at: float}>
+     * @return array<string, array<string, float>|array{mtime: int, size: int, ino: int, hash: ?string, at: float}>
      */
     public function toArray(): array
     {
-        return $this->entries;
+        // The written set rides along only when there is one, so a ledger
+        // that never saw a write exports exactly the baselines it always did.
+        return $this->written === [] ? $this->entries : $this->entries + [self::WRITTEN_KEY => $this->written];
     }
 
     /**
@@ -298,17 +347,28 @@ final class ReadLedger
      * path that is new or was re-recorded — what a forked child has to carry
      * home, since {@see merge()} of an unchanged row is a no-op anyway.
      *
-     * @param array<string, array{mtime: int, size: int, ino: int, hash: ?string, at: float}> $before
+     * The written set travels the same way: its paths written since $before,
+     * under {@see WRITTEN_KEY}.
      *
-     * @return array<string, array{mtime: int, size: int, ino: int, hash: ?string, at: float}>
+     * @param array<string, array<string, float>|array{mtime: int, size: int, ino: int, hash: ?string, at: float}> $before
+     *
+     * @return array<string, array<string, float>|array{mtime: int, size: int, ino: int, hash: ?string, at: float}>
      */
     public function recordedSince(array $before): array
     {
-        return array_filter(
+        $since = array_filter(
             $this->entries,
             static fn (array $entry, int|string $path): bool => ($before[$path]['at'] ?? null) !== $entry['at'],
             ARRAY_FILTER_USE_BOTH,
         );
+        $earlier = \is_array($before[self::WRITTEN_KEY] ?? null) ? $before[self::WRITTEN_KEY] : [];
+        $written = array_filter(
+            $this->written,
+            static fn (float $at, int|string $path): bool => ($earlier[$path] ?? null) !== $at,
+            ARRAY_FILTER_USE_BOTH,
+        );
+
+        return $written === [] ? $since : $since + [self::WRITTEN_KEY => $written];
     }
 
     /**
@@ -320,6 +380,14 @@ final class ReadLedger
     {
         if (!\is_array($payload)) {
             return;
+        }
+        // The written set is a union: per path the latest write time wins.
+        $written = $payload[self::WRITTEN_KEY] ?? null;
+        unset($payload[self::WRITTEN_KEY]);
+        foreach (\is_array($written) ? $written : [] as $path => $at) {
+            if (\is_string($path) && $path !== '' && !str_contains($path, "\0") && (\is_float($at) || \is_int($at))) {
+                $this->noteWritten($path, (float) $at);
+            }
         }
         foreach ($payload as $path => $row) {
             if (!\is_string($path) || $path === '' || !\is_array($row)) {
@@ -338,6 +406,20 @@ final class ReadLedger
                 continue;
             }
             $this->put($path, ['mtime' => $mtime, 'size' => $size, 'ino' => $ino, 'hash' => $hash, 'at' => (float) $at]);
+        }
+    }
+
+    /** Note $key as written at $at, keeping the later time and the newest {@see MAX_WRITTEN}. */
+    private function noteWritten(string $key, float $at): void
+    {
+        if (isset($this->written[$key]) && $this->written[$key] >= $at) {
+            return;
+        }
+        unset($this->written[$key]);
+        $this->written[$key] = $at;
+        if (\count($this->written) > self::MAX_WRITTEN) {
+            arsort($this->written, SORT_NUMERIC);
+            $this->written = \array_slice($this->written, 0, self::MAX_WRITTEN, true);
         }
     }
 

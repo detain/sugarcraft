@@ -743,7 +743,9 @@ byte-identical across the steps of a session, and what changes while the agent
 works travels outside it.
 
 - **`<turn-context>`** — `Runtime::turnContext()` renders the git section
-  (`EnvironmentBlock::renderVolatile()`), the files the agent's Edit/Write
+  (`EnvironmentBlock::renderVolatile()`; while a background session is
+  active, limited to this session's own changes by `Context\OwnChangesScope`),
+  the files the agent's Edit/Write
   calls touched, the memory notes recalled for the latest user message
   (`Runtime::memoryRecall()`, ranked once per turn in the parent; see
   MEMORY.md "Recall") and, from 60%, the context-window share, and

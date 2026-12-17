@@ -762,6 +762,7 @@ candy-code/tests/SessionTest.php	0.576	18
 candy-code/tests/App/MenuBarPaneTabClickTest.php	0.575	7
 candy-code/tests/App/DiffReviewMouseTest.php	0.574	13
 candy-code/tests/Backend/ReasoningPaintTest.php	0.573	23
+candy-code/tests/Context/OwnChangesContextTest.php	0.573	11
 candy-code/tests/Session/ThinkingBlocksTranscriptRoundTripTest.php	0.565	4
 candy-code/tests/Chat/InitialPromptTest.php	0.563	5
 candy-code/tests/Host/Commands/SkillsHistoryUndoTest.php	0.562	7

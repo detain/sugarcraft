@@ -153,7 +153,11 @@ re-prefills the whole conversation behind it.
   `env.diffMaxBytes`, default `EnvironmentBlock::DIFF_MAX_BYTES`, and left out altogether by
   `env.gitDiffAfterWrites: false`; a clipped field ends in the block's own marker, which says the
   section is size-capped and names the git commands that show the rest, not the tool marker's
-  "narrow the query"),
+  "narrow the query"; while a background session is active the section is limited to this
+  session's own changes — `Context\OwnChangesScope` hands `EnvironmentBlock::withOwnChanges()`
+  the paths `Tools\ReadLedger::writtenPaths()` recorded from the Edit, Write, NotebookEdit and
+  ApplyPatch tools, the status lists only those still dirty, both diffs are read for them alone,
+  and one line counts the other changed files and points at `git status`),
   the files this conversation's Edit and Write calls
   touched (`TurnContextBlock::recentlyModifiedIn()`), the memory notes most relevant to the latest
   user message (`Runtime::memoryRecall()` — a `Context\MemoryRecallBlock` fenced `memory-recall`, at

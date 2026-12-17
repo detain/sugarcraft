@@ -118,8 +118,11 @@ final class ChatReadLedgerCarryTest extends TestCase
         $before = $ledger->toArray();
         $ledger->record($b);
 
-        $this->assertSame([$b], array_keys($ledger->recordedSince($before)));
-        $this->assertSame([$a, $b], array_keys($ledger->recordedSince([])));
+        // The writes ride along as the written set, under its own key.
+        $since = $ledger->recordedSince($before);
+        $this->assertSame([$b, ReadLedger::WRITTEN_KEY], array_keys($since));
+        $this->assertSame([$b], array_keys($since[ReadLedger::WRITTEN_KEY]));
+        $this->assertSame([$a, $b, ReadLedger::WRITTEN_KEY], array_keys($ledger->recordedSince([])));
     }
 
     // ── harness ─────────────────────────────────────────────────────────

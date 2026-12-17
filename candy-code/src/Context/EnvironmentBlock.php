@@ -774,6 +774,24 @@ final readonly class EnvironmentBlock implements PromptSection
     private const SHARED_TREE_NOTE = 'The working tree may be shared: uncommitted changes below can be other people\'s or other agents\' work in progress, not yours.';
 
     /**
+     * The second caption line in own-changes mode ({@see withOwnChanges()}),
+     * in place of {@see SHARED_TREE_NOTE}: the status and diffs are filtered,
+     * and the line says by what. It names the tools whose writes are recorded
+     * because a file this session changed through Bash is not in the record
+     * and is counted with the others — the model must not read its absence
+     * from the list as "I did not change it".
+     */
+    private const OWN_CHANGES_NOTE = 'Background agents share this working tree, so the status and diffs below list only the files this session changed with its Edit, Write, NotebookEdit and ApplyPatch tools; files changed through Bash are counted with the others.';
+
+    /**
+     * Bytes of `git status --porcelain -z` read to split the tree into this
+     * session's files and the rest. The split needs every entry rather than
+     * a capped sample, so this is well above {@see SUMMARY_MAX_BYTES}; past it
+     * the count of other files is stated as a lower bound.
+     */
+    public const OWN_STATUS_PARSE_MAX_BYTES = 262144;
+
+    /**
      * @param string             $cwd                Working directory rendered on the first line.
      * @param string             $modelName          Model name rendered on the sixth line.
      * @param ?DateTimeImmutable $now                Injected timestamp; null falls back to capture time.
@@ -817,6 +835,9 @@ final readonly class EnvironmentBlock implements PromptSection
         // shape: nothing extra renders. Frozen like the rest of this half so
         // the prompt prefix stays stable for the whole session.
         private array $projectReferences = [],
+        // Own-changes mode: the canonical paths this session's write tools
+        // changed, or null for the whole working tree. See withOwnChanges().
+        private ?array $ownChanges = null,
     ) {}
 
     /**
@@ -833,7 +854,10 @@ final readonly class EnvironmentBlock implements PromptSection
      * {@see withWriteSinceLastRender()} carries it to the copy, because the
      * Runtime derives a fresh copy on every step.
      *
-     * @var array{root: ?string, timedOut: bool}
+     * `top` is the same root raw (unescaped, uncapped), for mapping the
+     * repository-relative paths git prints back to files on disk.
+     *
+     * @var array{root: ?string, timedOut: bool, top?: ?string}
      */
     private array $enclosingRepo;
 
@@ -901,6 +925,46 @@ final readonly class EnvironmentBlock implements PromptSection
     public function withWriteSinceLastRender(bool $writeSinceLastRender): self
     {
         return $this->mutate(['writeSinceLastRender' => $writeSinceLastRender]);
+    }
+
+    /**
+     * The files the git section is limited to, or null when it shows the
+     * whole working tree.
+     *
+     * @return list<string>|null
+     */
+    public function ownChanges(): ?array
+    {
+        return $this->ownChanges;
+    }
+
+    /**
+     * A copy whose git section shows only $paths — the files this session's
+     * own write tools changed — or, for null, the whole working tree.
+     *
+     * WHY. While background agents work in the same tree, the whole-tree
+     * status and diffs are mostly their unfinished edits, re-sent on every
+     * step and easy to take for this session's own work. Limited, the status
+     * lists only the dirty files among $paths, both diffs are read for those
+     * files alone, and one line counts the other changed files and names the
+     * command that shows them. A path in $paths that is no longer dirty
+     * (committed, reverted) is simply not listed: git status is checked on
+     * every render, so the record never has to be cleared for the section to
+     * stay true.
+     *
+     * $paths are absolute, as {@see \SugarCraft\Code\Tools\ReadLedger::writtenPaths()}
+     * records them. An empty list is still the limited mode: none of the
+     * changes in the tree are this session's.
+     *
+     * @param list<string>|null $paths
+     */
+    public function withOwnChanges(?array $paths): self
+    {
+        if ($paths !== null) {
+            $paths = array_values(array_unique(array_filter($paths, static fn (mixed $p): bool => \is_string($p) && $p !== '')));
+        }
+
+        return $paths === $this->ownChanges ? $this : $this->mutate(['ownChanges' => $paths]);
     }
 
     /**
@@ -1090,7 +1154,7 @@ final readonly class EnvironmentBlock implements PromptSection
     }
 
     /**
-     * The ONE place this block's ten constructor inputs are carried over
+     * The ONE place this block's eleven constructor inputs are carried over
      * (S-X06), plus the lazily-computed enclosing-repo memo, which is
      * not a constructor input and so is the field a generic
      * `get_object_vars` splat would silently drop.
@@ -1110,6 +1174,7 @@ final readonly class EnvironmentBlock implements PromptSection
             'diffMaxBytes' => $this->diffMaxBytes,
             'knowledgeCutoff' => $this->knowledgeCutoff,
             'projectReferences' => $this->projectReferences,
+            'ownChanges' => $this->ownChanges,
         ], $changes));
         if (isset($this->enclosingRepo)) {
             $copy->enclosingRepo = $this->enclosingRepo;
@@ -1540,6 +1605,7 @@ final readonly class EnvironmentBlock implements PromptSection
                 $captured['stdoutMidLine'],
             ),
             'timedOut' => false,
+            'top' => $captured['stdoutDropped'] === 0 ? $root : null,
         ];
     }
 
@@ -1606,7 +1672,16 @@ final readonly class EnvironmentBlock implements PromptSection
             PromptFence::escape($branch),
             self::BRANCH_MAX_BYTES,
         );
-        $status = $this->gitField(['status', '--porcelain'], self::SUMMARY_MAX_BYTES, $timedOut);
+        // Own-changes mode swaps the status for this session's dirty files
+        // plus a count of the rest, and narrows both diffs to those files.
+        $pathspecs = null;
+        $note = self::SHARED_TREE_NOTE;
+        if ($this->ownChanges !== null) {
+            $note = self::OWN_CHANGES_NOTE;
+            [$status, $pathspecs] = $this->ownStatus($timedOut);
+        } else {
+            $status = $this->gitField(['status', '--porcelain'], self::SUMMARY_MAX_BYTES, $timedOut);
+        }
         // `--no-show-signature`: a `log.showSignature=true` would run gpg on
         // every listed commit, every turn, and splice its output in.
         $log = $this->gitField(['log', '--oneline', '--no-color', '--no-show-signature', '-5'], self::SUMMARY_MAX_BYTES, $timedOut);
@@ -1614,7 +1689,7 @@ final readonly class EnvironmentBlock implements PromptSection
         // The caption goes FIRST: it is a claim about every line below it, the
         // branch line included. See GIT_STATE_CAVEAT for why the claim is the
         // opposite of the one upstream ships.
-        $section = self::GIT_STATE_CAVEAT . "\n" . self::SHARED_TREE_NOTE . "\n\n"
+        $section = self::GIT_STATE_CAVEAT . "\n" . $note . "\n\n"
             . "Current branch: {$branch}\n\nStatus:\n{$status}\n\nRecent commits:\n{$log}";
 
         // The P3.S2 gate: the two diff sections render only on the step after
@@ -1634,15 +1709,154 @@ final readonly class EnvironmentBlock implements PromptSection
                 'Staged changes (git diff --cached, index vs HEAD)',
                 ['diff-index', '--cached', '-M', ...self::DIFF_FLAGS, 'HEAD'],
                 $timedOut,
+                $pathspecs,
             )
                 . "\n\n" . $this->gitDiffSection(
                     'Unstaged changes (git diff, working tree vs index)',
                     ['diff-files', ...self::DIFF_FLAGS],
                     $timedOut,
+                    $pathspecs,
                 );
         }
 
         return $section;
+    }
+
+    /**
+     * Own-changes mode's `Status:` field and the pathspecs the two diffs are
+     * limited to ({@see withOwnChanges()}).
+     *
+     * One `git status --porcelain -z` read, the same subprocess the whole-tree
+     * status costs: NUL-separated, so every path is parsed exactly as git
+     * stored it, whatever bytes it holds. Each entry is this session's when its
+     * path (or, for a rename or copy, either path) is one the write tools
+     * recorded; an untracked directory git collapsed to `dir/` shows the
+     * recorded files under it instead, and is not counted among the others,
+     * since what else it holds is not known without listing it. The field is
+     * the session's entries in porcelain form, escaped and capped like every
+     * other field, then one line counting the remaining entries.
+     *
+     * @param bool $timedOut this render's expiry flag — see {@see gitField()}
+     *
+     * @return array{0: string, 1: list<string>} the field, and the `:(top,literal)` pathspecs of its entries
+     */
+    private function ownStatus(bool &$timedOut): array
+    {
+        if (!\function_exists('proc_open')) {
+            return [self::NO_PROCESS_REASON, []];
+        }
+        if ($timedOut) {
+            return [self::gitTimeoutReason(), []];
+        }
+
+        $captured = $this->runGit(['status', '--porcelain', '-z'], self::OWN_STATUS_PARSE_MAX_BYTES);
+        if ($captured['timedOut']) {
+            $timedOut = true;
+
+            return [self::gitTimeoutReason(), []];
+        }
+        if ($captured['exitCode'] !== 0) {
+            return ["unavailable (git exited {$captured['exitCode']})", []];
+        }
+
+        $top = $this->repoTop();
+        $own = [];
+        // Every directory above a recorded file => the files under it, so an
+        // untracked `dir/` entry is matched by lookup, component for component.
+        $under = [];
+        foreach ($this->ownChanges ?? [] as $path) {
+            $path = self::slashes($path);
+            $own[$path] = true;
+            for ($dir = \dirname($path); $dir !== \dirname($dir); $dir = \dirname($dir)) {
+                $under[$dir . '/'][] = $path;
+            }
+        }
+
+        $tokens = explode("\0", $captured['stdout']);
+        // A clipped read ends mid-entry: the last token is not a whole one.
+        $partial = $captured['stdoutDropped'] > 0;
+        array_pop($tokens);
+
+        $lines = [];
+        $pathspecs = [];
+        $others = 0;
+        for ($i = 0, $n = \count($tokens); $i < $n; $i++) {
+            $entry = $tokens[$i];
+            if (\strlen($entry) < 4) {
+                continue;
+            }
+            $xy = substr($entry, 0, 2);
+            $path = substr($entry, 3);
+            // Porcelain v1 `-z` puts a rename's or copy's source after it.
+            $from = null;
+            if (strpbrk($xy, 'RC') !== false && $i + 1 < $n) {
+                $from = $tokens[++$i];
+            }
+
+            if ($top === null) {
+                $others++;
+
+                continue;
+            }
+            if (str_ends_with($path, '/')) {
+                $dirKey = $top . '/' . $path;
+                if (!isset($under[$dirKey])) {
+                    $others++;
+                }
+                foreach ($under[$dirKey] ?? [] as $ownPath) {
+                    $lines[] = $xy . ' ' . $path . substr($ownPath, \strlen($dirKey));
+                }
+
+                continue;
+            }
+            if (!isset($own[$top . '/' . $path]) && ($from === null || !isset($own[$top . '/' . $from]))) {
+                $others++;
+
+                continue;
+            }
+            $lines[] = $xy . ' ' . ($from === null ? $path : $from . ' -> ' . $path);
+            $pathspecs[] = ':(top,literal)' . $path;
+            if ($from !== null) {
+                // Both sides, or the diff shows a rename as an add.
+                $pathspecs[] = ':(top,literal)' . $from;
+            }
+        }
+
+        $status = $lines === []
+            ? '(none from this session)'
+            : $this->truncateOutput(PromptFence::escape(implode("\n", $lines)), self::SUMMARY_MAX_BYTES);
+        if ($others > 0) {
+            $status .= \sprintf(
+                "\n%s%d other changed %s not from this session — `git status` to see %s.",
+                $partial ? 'At least ' : '',
+                $others,
+                $others === 1 ? 'file' : 'files',
+                $others === 1 ? 'it' : 'them',
+            );
+        }
+
+        return [$status, $pathspecs];
+    }
+
+    /**
+     * The work tree's root as a real path with forward slashes — the base the
+     * paths git prints are relative to — or null when it is not known.
+     */
+    private function repoTop(): ?string
+    {
+        $top = $this->isGitRepo() ? $this->cwd : ($this->enclosingRepo()['top'] ?? null);
+        if ($top === null || $top === '') {
+            return null;
+        }
+        $real = @realpath($top);
+
+        return rtrim(self::slashes($real === false ? $top : $real), '/');
+    }
+
+    /** $path with forward slashes, the separator git prints on every platform. */
+    private static function slashes(string $path): string
+    {
+        return str_replace('\\', '/', $path);
     }
 
     /**
@@ -1800,11 +2014,13 @@ final readonly class EnvironmentBlock implements PromptSection
      * git's own explanation and would land in the prompt as prose, so the exit
      * code is what is reported instead.
      *
-     * @param string       $label    Human label naming the porcelain command that shows the same thing
-     * @param list<string> $argv     The plumbing read; a trailing `HEAD` gets the unborn-branch fallback
-     * @param bool         $timedOut this render's expiry flag — see {@see gitField()}
+     * @param string            $label     Human label naming the porcelain command that shows the same thing
+     * @param list<string>      $argv      The plumbing read; a trailing `HEAD` gets the unborn-branch fallback
+     * @param bool              $timedOut  this render's expiry flag — see {@see gitField()}
+     * @param list<string>|null $pathspecs own-changes mode: the files the read is limited to (an empty
+     *                                     list reads nothing and reports `(none)`); null reads the whole tree
      */
-    private function gitDiffSection(string $label, array $argv, bool &$timedOut): string
+    private function gitDiffSection(string $label, array $argv, bool &$timedOut, ?array $pathspecs = null): string
     {
         if (!\function_exists('proc_open')) {
             return $label . ': ' . self::NO_PROCESS_REASON;
@@ -1814,13 +2030,19 @@ final readonly class EnvironmentBlock implements PromptSection
             return $label . ': ' . self::gitTimeoutReason();
         }
 
+        if ($pathspecs === []) {
+            return $label . ': (none)';
+        }
+        // Appended after the fallback below has rewritten a trailing HEAD.
+        $limit = $pathspecs === null ? [] : ['--', ...$pathspecs];
+
         // $maxBytes bounds what is RETAINED, not what is read: git is drained to
         // completion (so it is never SIGPIPE'd and its exit code stays
         // meaningful) while memory stays bounded whatever the working tree holds.
         // A `git diff` over an accidentally-unignored vendor tree is hundreds of
         // megabytes, and shell_exec() would materialise all of it before any cap
         // could apply.
-        $captured = $this->runGit($argv, $this->diffMaxBytes);
+        $captured = $this->runGit([...$argv, ...$limit], $this->diffMaxBytes);
 
         // `diff-index HEAD` fails on an unborn branch, where `git diff --cached`
         // compared against the empty tree. Probed only after a failure, so the
@@ -1829,7 +2051,7 @@ final readonly class EnvironmentBlock implements PromptSection
             $emptyTree = $this->emptyTreeIfHeadIsUnborn($timedOut);
             if ($emptyTree !== null) {
                 $argv[\count($argv) - 1] = $emptyTree;
-                $captured = $this->runGit($argv, $this->diffMaxBytes);
+                $captured = $this->runGit([...$argv, ...$limit], $this->diffMaxBytes);
             }
         }
 
