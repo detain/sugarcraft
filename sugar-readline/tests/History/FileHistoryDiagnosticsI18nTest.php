@@ -11,12 +11,15 @@ use SugarCraft\Readline\History\FileHistory;
 /**
  * S-11 (finding 041): the user-reachable FileHistory diagnostics are keyed.
  *
- * The thrown messages ride Lang::t('history.*') — 18 keys mirrored across
- * all 17 locales — while the 'sugar-readline: ' program tag stays a literal
- * English grep-handle at every call site. The three error_log() channels
- * (destructor flush failure, tryOpen() decline, read-lock degradation) are
- * the recorded developer-facing English exemption: they tail logs, not the
- * user's screen (CALIBER_LEARNINGS 2026-11-15).
+ * The thrown messages ride Lang::t('history.*') — the catalog↔call-site key
+ * census below cross-checks every en.php key against every throw site at
+ * runtime, so no key numeral is pinned here — while the 'sugar-readline: '
+ * program tag stays a literal English grep-handle at every call site. The
+ * five error_log() channels (destructor flush failure, tryOpen() decline,
+ * read-lock degradation, the once-per-store Windows ACL decline, and the
+ * run() paint-to-STDOUT notice in Readline.php) are the recorded
+ * developer-facing English exemption: they tail logs, not the user's screen
+ * (CALIBER_LEARNINGS 2026-11-15, roster re-derived from disk 2026-12-17).
  */
 final class FileHistoryDiagnosticsI18nTest extends TestCase
 {
@@ -121,13 +124,56 @@ final class FileHistoryDiagnosticsI18nTest extends TestCase
             self::assertSame(0, \substr_count($src, $needle), "throw prose must be keyed, not inlined: {$needle}");
         }
 
-        // Every one of the catalog keys is actually referenced. P2-10 added
-        // the short-write site plus the confine jail's three keyed refusals.
-        self::assertSame(24, \substr_count($src, "Lang::t('history."), 'every throw site speaks through Lang');
+        // Every one of the catalog keys is actually referenced, and every
+        // throw-site reference resolves to a catalog key. The census is
+        // derived from lang/en.php at runtime (sr-S40), so a key added
+        // without a call site — or a call site without a key — reddens
+        // this leg instead of a pinned numeral drifting behind the code.
+        $en = (string) \file_get_contents(\dirname(__DIR__, 2) . '/lang/en.php');
+        \preg_match_all("/'(history\.[a-z0-9_]+)'/", $en, $catalog);
+        \preg_match_all("/Lang::t\('(history\.[a-z0-9_]+)'/", $src, $refs);
+        $catalogKeys = \array_unique($catalog[1]);
+        self::assertNotSame([], $catalogKeys, 'the en.php catalog must carry history.* keys');
+        self::assertSame([], \array_values(\array_diff($catalogKeys, $refs[1])), 'every catalog key must be referenced at a throw site');
+        self::assertSame([], \array_values(\array_diff($refs[1], $catalogKeys)), 'every throw-site key must exist in the en.php catalog');
 
-        // The developer-facing exemption trio stays English on disk.
-        self::assertGreaterThan(0, \substr_count($src, 'history flush failed:'));
-        self::assertGreaterThan(0, \substr_count($src, 'FileHistory::tryOpen declined'));
-        self::assertGreaterThan(0, \substr_count($src, 'history read lock unavailable'));
+        // The developer-facing error_log exemption roster, re-derived from
+        // disk (sr-S40): every error_log( call site in src/ is English by
+        // recorded exemption — they tail logs, not the user's screen. A
+        // sixth site anywhere in src/ reddens this census until it is
+        // rostered here AND in the matching sentences in
+        // CALIBER_LEARNINGS.md and lang/en.php.
+        $roster = [
+            'History/FileHistory.php' => [
+                'FileHistory::tryOpen declined',
+                'history flush failed:',
+                'Windows history ACL enforcement unavailable',
+                'history read lock unavailable',
+            ],
+            'Readline.php' => [
+                'run() paints to STDOUT when the output',
+            ],
+        ];
+        $srcRoot = \dirname(__DIR__, 2) . '/src/';
+        $found = [];
+        $walk = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($srcRoot, \FilesystemIterator::SKIP_DOTS));
+        foreach ($walk as $file) {
+            if (!$file->isFile() || $file->getExtension() !== 'php') {
+                continue;
+            }
+            $n = \substr_count((string) \file_get_contents($file->getPathname()), 'error_log(');
+            if ($n > 0) {
+                $found[\substr($file->getPathname(), \strlen($srcRoot))] = $n;
+            }
+        }
+        \ksort($found);
+        \ksort($roster);
+        self::assertSame(\array_map('count', $roster), $found, 'the error_log() exemption roster drifted — re-derive from src/ and flip the CALIBER_LEARNINGS.md + lang/en.php sentences with it');
+        foreach ($roster as $rel => $anchors) {
+            $body = (string) \file_get_contents($srcRoot . $rel);
+            foreach ($anchors as $anchor) {
+                self::assertSame(1, \substr_count($body, $anchor), "exemption anchor must appear exactly once: {$anchor}");
+            }
+        }
     }
 }

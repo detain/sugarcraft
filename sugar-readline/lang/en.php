@@ -26,10 +26,12 @@ return [
 
     // FileHistory diagnostics (finding 041): the user-reachable throw sites
     // translate at throw time; the 'sugar-readline: ' program tag stays
-    // English at the call site (it is the grep handle). The three error_log
+    // English at the call site (it is the grep handle). The five error_log
     // channels (destruct flush failure, tryOpen decline, read-lock
-    // degradation) are developer-facing diagnostics and ride the recorded
-    // English exemption in CALIBER_LEARNINGS.md.
+    // degradation, the once-per-store Windows ACL decline, and the run()
+    // paint-to-STDOUT notice in Readline.php) are developer-facing
+    // diagnostics and ride the recorded English exemption in
+    // CALIBER_LEARNINGS.md; grep -rn 'error_log(' src/ re-derives them.
     'history.append_lock_failed' => 'cannot acquire append lock on {path}',
     'history.base_missing' => 'history base directory does not exist: {path}',
     'history.changed_under_us' => 'history path changed under us (possible symlink swap): {path}',
