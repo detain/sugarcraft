@@ -487,6 +487,54 @@ final class AnsiTokenizerTest extends TestCase
         $this->assertLessThan(5.0, $elapsed, 'held CSI body was rescanned per feed');
     }
 
+    public function testAHeldEnvelopeDoesNotReConcatenateUntilAnEndByteArrives(): void
+    {
+        // Regression: while a string envelope was held, every feed
+        // re-materialized `pending . chunk`, so dribbling a cap-sized OSC one
+        // byte per parse() copied O(n^2) bytes. The held tail now accumulates
+        // as untouched parts and joins once, on the feed whose end byte lands
+        // or whose size forces the cap resync. The copy-count leg is the
+        // deterministic proof: a feed that re-joined would grow $pending past
+        // the opener and reset the part list, reddening a sampled assert. The
+        // wall leg follows the sibling timing pins' 5 s idiom at ~10x the
+        // measured cost, so it cannot false-fail on a loaded machine.
+        $cap = AnsiTokenizer::MAX_PENDING_BYTES;
+        $body = str_repeat('x', $cap - 8);
+        $stream = "\x1b]0;" . $body . "\x07";
+        $heldPrefix = new \ReflectionProperty(AnsiTokenizer::class, 'pending');
+        $parts = new \ReflectionProperty(AnsiTokenizer::class, 'pendingParts');
+
+        $p = AnsiTokenizer::new();
+        $n = strlen($stream);
+        for ($i = 0; $i < $n - 1; $i++) {
+            $p->parse($stream[$i]);
+            if ($i >= 2 && ($i % 8192 === 0 || $i === $n - 2)) {
+                $this->assertSame("\x1b]", $heldPrefix->getValue($p), "feed $i re-joined the held prefix");
+                $this->assertSame($i - 1, count($parts->getValue($p)), "feed $i re-concatenated");
+                $this->assertSame($i + 1, $p->pendingBytes());
+            }
+        }
+
+        $tokens = $p->parse($stream[$n - 1]);
+        $this->assertCount(1, $tokens);
+        $this->assertSame(Token::OSC, $tokens[0]->type);
+        $this->assertSame('0;' . $body, $tokens[0]->data);
+        $this->assertSame("\x07", $tokens[0]->terminator);
+        $this->assertSame([], $parts->getValue($p));
+        $this->assertSame(0, $p->pendingBytes());
+        $this->assertEquals(AnsiTokenizer::new()->parse($stream), $tokens);
+
+        $start = hrtime(true);
+        for ($e = 0; $e < 8; $e++) {
+            $q = AnsiTokenizer::new();
+            for ($i = 0; $i < $n; $i++) {
+                $q->parse($stream[$i]);
+            }
+        }
+        $elapsed = (hrtime(true) - $start) / 1e9;
+        $this->assertLessThan(5.0, $elapsed, 'held envelope was re-concatenated on every feed');
+    }
+
     public function testHeldEscIntermediatesAreNotRescannedOnEveryFeed(): void
     {
         // Regression: a held ESC prefix of intermediates was rescanned from its

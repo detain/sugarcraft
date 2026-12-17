@@ -21,7 +21,10 @@ namespace SugarCraft\AnsiParser;
  * XTVERSION reply.
  *
  * An incomplete sequence at the end of a chunk is held and joined to the next
- * {@see parse()} call. {@see flush()} drains whatever is still held, as text,
+ * {@see parse()} call. A held string envelope accumulates its later feeds as
+ * chunks and joins them once, when a terminator lands or the cap forces
+ * resynchronization, so dribbling bytes into a hold never re-concatenates the
+ * held prefix. {@see flush()} drains whatever is still held, as text,
  * at end of stream. Held bytes are capped at {@see MAX_PENDING_BYTES}; past
  * that the bytes are returned as text and the tokenizer resynchronizes, so a
  * hostile stream cannot grow the buffer without bound.
@@ -59,8 +62,26 @@ final class AnsiTokenizer
      */
     public const MAX_PENDING_BYTES = 65536;
 
-    /** Bytes carried over from the previous parse() call. */
+    /**
+     * Bytes carried over from the previous parse() call. While a string
+     * envelope is held, the bytes that arrive on later feeds accumulate in
+     * {@see $pendingParts} instead of being joined onto this prefix.
+     */
     private string $pending = '';
+
+    /**
+     * Tail chunks accumulated behind {@see $pending} while a string envelope
+     * is held. Non-empty only together with {@see $pendingScan}: a feed with
+     * no end byte is appended here rather than re-joining the held prefix,
+     * and the join happens once, on the feed whose terminator lands or whose
+     * size forces the cap resync.
+     *
+     * @var list<string>
+     */
+    private array $pendingParts = [];
+
+    /** Total held bytes: strlen($pending) plus every chunk in $pendingParts. */
+    private int $pendingLen = 0;
 
     /**
      * Offset into {@see $pending} where an unterminated string body stopped
@@ -135,12 +156,32 @@ final class AnsiTokenizer
      */
     public function parse(string $chunk): array
     {
-        $buf = $this->pending . $chunk;
+        // A resumed string envelope whose new bytes hold no end byte stays
+        // held without materializing `pending . chunk` at all: see
+        // holdEnvelopeWithoutJoin(). Everything below sees the same joined
+        // buffer the per-feed concatenation used to build.
+        if ($this->pendingScan > 0 && $this->holdEnvelopeWithoutJoin($chunk)) {
+            return [];
+        }
+
+        if ($this->pendingParts !== []) {
+            // The end byte (or the cap) landed on this feed: materialize the
+            // held envelope once and pass the joined bytes to the full path,
+            // which resumes its body scan at the held offset below.
+            $chunk = implode('', array_merge([$this->pending], $this->pendingParts, [$chunk]));
+            $this->pending = '';
+            $this->pendingParts = [];
+            $this->pendingLen = 0;
+        }
+
+        $buf = $this->pending === '' ? $chunk : $this->pending . $chunk;
         $resume = $this->pendingScan;
         $csiResume = $this->pendingCsi;
         $csiPhase = $this->pendingCsiPhase;
         $escResume = $this->pendingEsc;
         $this->pending = '';
+        $this->pendingParts = [];
+        $this->pendingLen = 0;
         $this->pendingScan = 0;
         $this->pendingCsi = 0;
         $this->pendingCsiPhase = 0;
@@ -158,6 +199,7 @@ final class AnsiTokenizer
             $stop = self::walkCsiBody($buf, $csiResume, $len, $phase);
             if ($stop >= $len) {
                 $this->pending = $buf;
+                $this->pendingLen = $len;
                 $this->pendingCsi = $stop;
                 $this->pendingCsiPhase = $phase;
                 return $tokens;
@@ -173,6 +215,7 @@ final class AnsiTokenizer
             $stop = self::walkEscPrefix($buf, $escResume, $len);
             if ($stop >= $len) {
                 $this->pending = $buf;
+                $this->pendingLen = $len;
                 $this->pendingEsc = $stop;
                 return $tokens;
             }
@@ -205,7 +248,8 @@ final class AnsiTokenizer
                         $tokens[] = new Token(Token::TEXT, $rest);
                         return $tokens;
                     }
-                    $this->pending = $rest;
+                    $this->pending    = $rest;
+                    $this->pendingLen = strlen($rest);
                     if ($this->envelopeScanStop > 0) {
                         $this->pendingScan = $this->envelopeScanStop - $i;
                     }
@@ -253,7 +297,7 @@ final class AnsiTokenizer
      */
     public function pendingBytes(): int
     {
-        return strlen($this->pending);
+        return $this->pendingLen;
     }
 
     /**
@@ -268,13 +312,57 @@ final class AnsiTokenizer
         if ($this->pending === '') {
             return [];
         }
-        $rest = $this->pending;
+        $rest = $this->pendingParts === []
+            ? $this->pending
+            : $this->pending . implode('', $this->pendingParts);
         $this->pending = '';
+        $this->pendingParts = [];
+        $this->pendingLen = 0;
         $this->pendingScan = 0;
         $this->pendingCsi = 0;
         $this->pendingCsiPhase = 0;
         $this->pendingEsc = 0;
         return [new Token(Token::TEXT, $rest)];
+    }
+
+    /**
+     * Fast path for a feed that resumes a held string envelope: scan only the
+     * new chunk for a byte that could end the envelope, and when there is none
+     * append the chunk to the held tail without rebuilding the joined buffer.
+     * Returns true when the envelope stays held, so {@see parse()} can return
+     * no tokens; false means the feed ends the envelope (or the cap forces the
+     * resync) and the joined materialization must happen.
+     *
+     * Skipping the held-prefix scan is sound because the bookkeeping already
+     * proves it terminator-free: the resume offset is max(bodyStart, len - 1),
+     * so at most the one byte it points at is unresolved, and every byte
+     * before it was ruled out as an end byte on an earlier feed.
+     */
+    private function holdEnvelopeWithoutJoin(string $chunk): bool
+    {
+        // A trailing ESC held from the last feed takes its verdict from the
+        // first new byte — ST if it is '\', an abort otherwise — so any
+        // non-empty chunk ends the envelope on this feed.
+        if (
+            $chunk !== ''
+            && $this->pendingScan < strlen($this->pending)
+            && $this->pending[$this->pendingScan] === "\x1b"
+        ) {
+            return false;
+        }
+        // BEL, CAN, SUB and ESC are the only bytes that end an envelope body;
+        // strpbrk walks the chunk without copying either string.
+        if (strpbrk($chunk, "\x07\x18\x1a\x1b") !== false) {
+            return false;
+        }
+        if ($this->pendingLen + strlen($chunk) > self::MAX_PENDING_BYTES) {
+            return false;
+        }
+        if ($chunk !== '') {
+            $this->pendingParts[] = $chunk;
+            $this->pendingLen    += strlen($chunk);
+        }
+        return true;
     }
 
     /**
@@ -571,7 +659,9 @@ final class AnsiTokenizer
      * where ST is `ESC \` and BEL is `\x07`.
      *
      * When the envelope is unterminated, the offset where the body scan stopped
-     * is left in {@see $envelopeScanStop} for the next feed to resume from.
+     * is left in {@see $envelopeScanStop} for the next feed to resume from, and
+     * {@see holdEnvelopeWithoutJoin()} scans later feeds against the chunk
+     * alone until an end byte or the cap lands.
      */
     /**
      * @param list<int> $controls in-place controls between ESC and the opener
