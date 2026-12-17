@@ -589,15 +589,22 @@ else
 		retry_git_push git push --force "$push_url" "$sha:refs/heads/master"
 		# CS-02 (candy-starter-002): a <lib>/v* release tag riding the synced
 		# commit propagates to the split repo so Packagist can see a stable
-		# version channel — re-anchored onto the split SHA, because the
-		# monorepo tag object names a monorepo commit the split repo has
-		# never seen. (sync-sugarcraft.yml:414-431)
+		# version channel — the split ref must name the split SHA, because
+		# the monorepo tag object points at a monorepo commit the split repo
+		# has never seen. (sync-sugarcraft.yml:414-431) tooling-026: push the
+		# object directly, same shape as the $prev-final push above. The old
+		# `git tag -f` + push pair re-anchored the LOCAL tag in this
+		# persistent working clone, silently re-pointing the developer's
+		# release tags from monorepo commit to split SHA — durable state
+		# damage CI's disposable checkout never suffered, and it degraded
+		# `git describe` plus the --points-at enumeration below for every
+		# re-synced release (a once-propagated tag stopped matching its
+		# monorepo commit, so the next sync of the same REV skipped it).
 		if [ -n "${HEAD_SHA:-}" ]; then
 			while IFS= read -r rel_tag; do
 				[ -n "$rel_tag" ] || continue
 				echo "! $lib: propagating release tag $rel_tag onto split SHA $sha"
-				git tag -f "$rel_tag" "$sha" >/dev/null 2>&1
-				retry_git_push git push --force "$push_url" "refs/tags/$rel_tag"
+				retry_git_push git push --force "$push_url" "$sha:refs/tags/$rel_tag"
 			done < <(git tag --points-at "$HEAD_SHA" --list "$lib/v*")
 		fi
 		: >"$pushdir/$lib.ok"
