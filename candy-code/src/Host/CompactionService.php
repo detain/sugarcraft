@@ -560,6 +560,13 @@ final class CompactionService
      * followed by the preserved rows - the compacted wire, index for index,
      * which {@see intraExchangeTruncation()}'s alignment contract relies on.
      *
+     * A row of region 1 that $rewritten carries unchanged - an earlier
+     * compaction's summary row, handed back verbatim - is not duplicated: it
+     * stays in its place as it was (agent-visible, with its stored identity)
+     * and stands for its $rewritten copy, with the new rows ahead of it in
+     * $rewritten placed just before it ({@see carriedAs()}). Without that,
+     * every compaction stored one more copy of every carried summary.
+     *
      * With nothing preserved, the boundary is just after the last agent-visible
      * row, so trailing notices stay trailing. With no row condensed, no
      * boundary is written (and with nothing new either, $original comes back
@@ -589,17 +596,60 @@ final class CompactionService
             $boundary = $position + 1;
         }
 
+        $rewritten = array_values($rewritten);
+        $next = 0;
         $head = [];
         foreach (array_slice($original, 0, $boundary) as $message) {
-            $head[] = $message->uiOnly ? $message : $message->withUiOnly();
+            if ($message->uiOnly) {
+                $head[] = $message;
+                continue;
+            }
+            $carried = self::carriedAs($message, $rewritten, $next);
+            if ($carried === null) {
+                $head[] = $message->withUiOnly();
+                continue;
+            }
+            // The new rows ahead of this carried one go in ahead of it, so the
+            // agent-visible order stays $rewritten's.
+            array_push($head, ...array_slice($rewritten, $next, $carried - $next));
+            $head[] = $message;
+            $next = $carried + 1;
         }
 
         return [
             ...$head,
-            ...$rewritten,
+            ...array_slice($rewritten, $next),
             ...($rewrittenCount > 0 ? [Message::notice(self::COMPACTION_BOUNDARY)] : []),
             ...array_slice($original, $boundary),
         ];
+    }
+
+    /**
+     * The index in $rewritten, from $from on, of the row that carries
+     * $message unchanged, or null when none does.
+     *
+     * Only a row an earlier compaction wrote is carried: agent-visible, hidden
+     * from the transcript, no tool calls or results. Every later compaction
+     * hands its summary rows back verbatim, and rebuilding each as a new row
+     * (with the original hidden beside it) stored one more copy of every
+     * carried summary per compaction. The original row is kept instead, with
+     * its stored identity, in its own place.
+     *
+     * @param list<Message> $rewritten
+     */
+    private static function carriedAs(Message $message, array $rewritten, int $from): ?int
+    {
+        if ($message->userVisible || $message->toolCalls !== [] || $message->toolResults !== []) {
+            return null;
+        }
+        for ($index = $from, $count = \count($rewritten); $index < $count; $index++) {
+            $row = $rewritten[$index];
+            if ($row->role === $message->role && $row->content === $message->content && !$row->uiOnly) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     /**

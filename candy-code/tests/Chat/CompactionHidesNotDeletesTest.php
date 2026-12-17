@@ -16,6 +16,7 @@ use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\App\HistoryCompactedMsg;
 use SugarCraft\Code\Message;
@@ -246,6 +247,49 @@ final class CompactionHidesNotDeletesTest extends TestCase
             if (str_starts_with($row->content, 'question 1') || str_starts_with($row->content, 'question 6')) {
                 $this->assertTrue($row->uiOnly, "`{$row->content}` stays hidden from the model");
             }
+        }
+    }
+
+    /**
+     * Every compaction hands the summary rows of the earlier ones back
+     * verbatim. Each used to come back as a new row, with the original hidden
+     * beside it, so the stored transcript gained one more copy of every
+     * carried summary per compaction. A carried row is now the row already
+     * there, with its identity: across ten compactions each summary is stored
+     * once, and the stored summary rows grow only by what each round wrote.
+     */
+    public function testTenCompactionsStoreEachCarriedSummaryRowOnce(): void
+    {
+        $history = self::history();
+        $stored = [];
+        $exchange = 5;
+        for ($round = 0; $round < 10; $round++) {
+            for ($i = 0; $i < 3; $i++) {
+                $exchange++;
+                $history[] = Message::user("question {$exchange}");
+                $history[] = Message::assistant("answer {$exchange} " . str_repeat('more ', 60));
+            }
+            $before = Message::agentVisible($history);
+            [$next] = self::chat(null, $history)->update(new KeyMsg(KeyType::Enter, ''));
+            $history = $next->history;
+
+            $summaries = array_values(array_filter(
+                $history,
+                static fn(Message $m): bool => str_starts_with($m->content, '[summary] ') && !StateSummaryTemplate::isStateRow($m->content),
+            ));
+            $contents = array_map(static fn(Message $m): string => $m->content, $summaries);
+            $this->assertSame(array_values(array_unique($contents)), $contents, "round {$round}: no summary row is stored twice");
+            foreach ($before as $row) {
+                if (in_array($row->content, $contents, true)) {
+                    $this->assertContains($row, $history, "round {$round}: a carried summary is the very row stored before");
+                }
+            }
+            $stored[$round] = \count($summaries);
+        }
+
+        // Three exchanges condensed per round, one summary row each.
+        for ($round = 2; $round < 10; $round++) {
+            $this->assertSame(3, $stored[$round] - $stored[$round - 1], "round {$round} stores only its own summaries");
         }
     }
 

@@ -187,7 +187,9 @@ heuristic fills the gaps and the transcript says which one did the work.
 **Rows are hidden, not deleted.** Compaction marks the condensed rows as
 display-only: they stay in your transcript (and in the saved session), the
 summary rows take their place in what the model reads, and a boundary notice
-says the model now reads a summary.
+says the model now reads a summary. A summary row a later compaction carries
+unchanged stays the row it was, so the saved session stores it once, not
+once per compaction.
 
 **When the summary call itself fails.** A summarisation request is the largest
 call the session makes, so it can overflow the window it is measuring, and a
