@@ -148,6 +148,17 @@ final class TaskToolTest extends TestCase
         $this->assertStringNotContainsString('Current agent roster', $guidance);
     }
 
+    public function testPromptGuidanceSteersFleetWorkToBackgroundAndShortWorkToForeground(): void
+    {
+        $guidance = (new TaskTool())->promptGuidance();
+
+        $this->assertStringContainsString('Pass `background: true` for orchestrator or fleet work', $guidance);
+        $this->assertStringContainsString('several independent sub-agents, long investigations, or work whose result this step does not need yet', $guidance);
+        $this->assertStringContainsString('each result arrives in this turn at its next step', $guidance);
+        $this->assertStringContainsString('never poll or wait for it', $guidance);
+        $this->assertStringContainsString('Keep in the foreground only short work whose result your very next step needs', $guidance);
+    }
+
     public function testBoundPromptGuidanceRendersTheFencedLiveRoster(): void
     {
         [$tool] = $this->boundTool();

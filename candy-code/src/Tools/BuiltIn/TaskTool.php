@@ -726,7 +726,12 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      */
     public function promptGuidance(): string
     {
-        $doctrine = 'Delegate breadth-first work by emitting one Task call per independent unit of work inside a SINGLE message: every spawn in that message launches together, runs concurrently, and the whole batch costs one step — while one Task per message pays a fresh model round-trip for each spawn. Batching Task calls this way is the sanctioned shape of orchestration in this build, even where project instructions advise running sub-agents one at a time: that rule scopes to concurrent writes onto shared files, not to the spawn calls themselves. Keep spawns that share a message on disjoint files, and never batch a spawn that depends on an earlier spawn\'s answer — a dependency stays sequential. A name off the live roster is refused loudly with the full roster named in the refusal, so a batched guess is cheap to correct.';
+        $doctrine = 'Delegate breadth-first work by emitting one Task call per independent unit of work inside a SINGLE message: every spawn in that message launches together, runs concurrently, and the whole batch costs one step — while one Task per message pays a fresh model round-trip for each spawn. Batching Task calls this way is the sanctioned shape of orchestration in this build, even where project instructions advise running sub-agents one at a time: that rule scopes to concurrent writes onto shared files, not to the spawn calls themselves. Keep spawns that share a message on disjoint files, and never batch a spawn that depends on an earlier spawn\'s answer — a dependency stays sequential. A name off the live roster is refused loudly with the full roster named in the refusal, so a batched guess is cheap to correct.'
+            // A foreground batch holds the turn until its slowest member
+            // returns, so a fleet run in the foreground stalls every lane
+            // behind it; background results reach the running turn at its
+            // next step boundary (BackgroundResultInbox), so polling is waste.
+            . "\n\n" . 'Pass `background: true` for orchestrator or fleet work — several independent sub-agents, long investigations, or work whose result this step does not need yet: the call returns the agent id at once, and each result arrives in this turn at its next step (or as the next message once the turn ends), so never poll or wait for it. Keep in the foreground only short work whose result your very next step needs; a foreground batch holds the turn until its slowest member returns.';
 
         if ($this->agentManager === null) {
             return $doctrine;
