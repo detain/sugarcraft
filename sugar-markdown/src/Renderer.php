@@ -2208,6 +2208,7 @@ final class Renderer
         // keeps the historic order — wrap@wrapWidth, then style — byte
         // for byte.
         $sections = [];
+        $aligns   = [];
         foreach ($table->children() as $section) {
             if (!$section instanceof TableSection) {
                 continue;
@@ -2228,6 +2229,11 @@ final class Renderer
                     } finally {
                         $this->inTableCell = false;
                     }
+                    // GFM alignment is a column property: league's table
+                    // extension copies the delimiter row's directive onto
+                    // every cell of its column, so first-seen wins
+                    // (sugar-markdown-004).
+                    $aligns[count($raw) - 1] ??= $cell->getAlign();
                 }
                 $sections[] = [$raw, $isHeader];
             }
@@ -2265,6 +2271,36 @@ final class Renderer
                 $rows[] = $cells;
             }
         }
+        // GFM column alignment (sugar-markdown-004): sugar-style's Table
+        // aligns every column left, so a right/center directive must be
+        // baked into the cell text before the table is built. The column
+        // width mirrors Table::render()'s own measure — the max display
+        // width of the exact cells about to be handed over — and the pad
+        // reuses that renderer's display-width arithmetic (Width::padLeft
+        // / padCenter, ANSI-skipping, odd gap to the right), so the grid
+        // geometry is untouched and styled runs keep their bytes: the
+        // spaces land outside the SGR sequence, never inside a cell.
+        // A document with no alignment markers never enters this branch.
+        if (in_array(TableCell::ALIGN_RIGHT, $aligns, true)
+            || in_array(TableCell::ALIGN_CENTER, $aligns, true)
+        ) {
+            $widths = [];
+            foreach ([...$rows, $headers] as $cells) {
+                foreach ($cells as $i => $body) {
+                    foreach (explode("\n", $body) as $line) {
+                        $widths[$i] = max($widths[$i] ?? 0, Width::string($line));
+                    }
+                }
+            }
+            foreach ($rows as $r => $cells) {
+                foreach ($cells as $i => $body) {
+                    $rows[$r][$i] = $this->padAlignedCell($body, $widths[$i], $aligns[$i] ?? null);
+                }
+            }
+            foreach ($headers as $i => $body) {
+                $headers[$i] = $this->padAlignedCell($body, $widths[$i], $aligns[$i] ?? null);
+            }
+        }
         $st = StyleTable::new()->border($this->buildTableBorder());
         if ($headers !== []) {
             $st = $st->headers(...$headers);
@@ -2273,6 +2309,27 @@ final class Renderer
             $st = $st->row(...$r);
         }
         return $st->render() . "\n\n";
+    }
+
+    /**
+     * Pad one cell body out to its column width for the column's GFM
+     * alignment directive. `left` and null keep the historic shape —
+     * sugar-style's Table already pads every column left, so only
+     * right/center need baking into the text. Multi-line bodies (the
+     * withTableWrap path) pad per physical line, mirroring the
+     * Table::align() arithmetic that the odd centering gap goes right.
+     */
+    private function padAlignedCell(string $body, int $width, ?string $align): string
+    {
+        $pad = match ($align) {
+            TableCell::ALIGN_RIGHT => static fn (string $line): string => Width::padLeft($line, $width),
+            TableCell::ALIGN_CENTER => static fn (string $line): string => Width::padCenter($line, $width),
+            default => null,
+        };
+        if ($pad === null) {
+            return $body;
+        }
+        return implode("\n", array_map($pad, explode("\n", $body)));
     }
 
     /**
