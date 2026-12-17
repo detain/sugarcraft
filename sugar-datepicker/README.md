@@ -252,9 +252,9 @@ Every render is exactly nine rows:
   clamps UP (a host asking for 10 columns receives 21, or 25 with the week
   gutter — more than asked), and a request above 63 clamps DOWN to
   `MAX_TOTAL_WIDTH`. `renderWidth()` is the oracle of that law.
-- **Height never clips or scrolls.** On a six-row region, rows 7–8 simply fall
-  off the bottom — measuring the container is the host's duty; reserve nine
-  rows (or place the widget in scrollable chrome).
+- **Height never clips or scrolls.** On a six-row region (rows 0–5 visible),
+  rows 6–8 simply fall off the bottom — measuring the container is the host's
+  duty; reserve nine rows (or place the widget in scrollable chrome).
 - **The separator is box-drawing `─` (U+2500):** the grid assumes a UTF-8
   output charset and will mojibake on latin1/CP437 hosts.
 - **The ISO week column renders LEFT**, shifting the seven-cell band four
@@ -443,9 +443,10 @@ constant does not):
 - **`PickerEvent::RANGE_STARTED`** (`'range_started'`) — payload `{date}`
   (`Y-m-d`) — range mode's first Enter armed the start (unset → set).
 - **`PickerEvent::RANGE_RESTARTED`** (`'range_restarted'`) — payload
-  `{from, to}` — a third Enter on a completed range dropped the end and
-  re-armed the start (dp-09; `to` may equal `from`, the dropped end is the
-  transition).
+  `{from, to}`, where `from` is the dropped previous start and `to` the newly
+  armed start: a third Enter on a completed range drops the finished end and
+  re-arms the cursor's day (dp-09; `to` may equal `from` — dropping the
+  completed end IS the transition).
 - **`PickerEvent::RANGE_CLEARED`** (`'range_cleared'`) — payload `{from}` —
   range endpoints went from armed to fully cleared (Escape, pending or
   completed alike).
@@ -459,12 +460,13 @@ constant does not):
   `{year, month}` — the viewed month stepped (PageUp/PageDown); a step
   clamped by the bound months records nothing.
 - **`PickerEvent::SELECTION_REFUSED`** (`'selection_refused'`) — payload
-  `{date, reason}` — a bare Enter could not select (dp-09, symmetric across
-  modes since dp-26). `reason` is `out_of_bounds` (dimmed day under cursor,
+  `{date, reason}` — a bare Enter, or a bare Space through the single-mode
+  toggle, could not select (dp-09, symmetric across modes since dp-26).
+  `reason` is `out_of_bounds` (dimmed day under cursor,
   `date` carries it) or `empty_cell` (blank lead-in/trailing cell — the
   single-mode first-of-month fallback that could select a day up to six cells
-  away is retired; `date` is null there). A chorded Enter never acts, so it is
-  never refused either.
+  away is retired; `date` is null there). A chorded Enter or Space never
+  acts, so it is never refused either.
 
 Recording channel (settled ruling): the TEA `Model` is the *only* emitter.
 `DatePicker::handleKey()` and the imperative methods are the non-TEA surface
@@ -486,7 +488,9 @@ Beyond `DatePicker` itself, the shipped public classes are:
   (`CURSOR_MOVED`, `RANGE_STARTED`, `RANGE_RESTARTED`, `RANGE_CLEARED`,
   `DATE_SELECTED`, `DATE_CLEARED`, `MONTH_CHANGED`, `SELECTION_REFUSED`) as
   the published wire vocabulary; see Events above.
-- **`DateRange`** — an immutable start/end value object: promoted public
+- **`DateRange`** — an immutable start/end value object: constructed with
+  `DateRange::new(?$start, ?$end)` (either endpoint may be null — an
+  open-ended range carries a null `end`); promoted public
   readonly `$start`/`$end` plus `withStart()`/`withEnd()` clones;
   `contains($date)` (compares calendar days, timezone-safe — while the range is
   open-ended a null end admits every day from the start forward, the
@@ -503,7 +507,9 @@ Beyond `DatePicker` itself, the shipped public classes are:
   (1000) and evicts the oldest records beyond that, so a host that never drains
   cannot grow memory without limit.
 - **`Navigation::gridIndexToDate($index, $month, $year)`** — maps a raw grid
-  index to a date; it throws when `month` is outside 1–12 or `year` is below 1,
+  index to a date, or returns `null` when the index is a lead-in/trailing cell
+  outside the month's day range (the same semantics as `dateAtCursor()`); it
+  throws when `month` is outside 1–12 or `year` is below 1,
   which the picker's view floor prevents from ever reaching it in normal use.
 - **`Lang`** — the lib-internal i18n façade (extends the sugar-core base): it
   exists so `Lang::t()` resolves through this package's namespace and is not a
@@ -512,9 +518,10 @@ Beyond `DatePicker` itself, the shipped public classes are:
 - **`Model`** — the TEA wrapper (`init()`/`update($msg)`/`view()`/
   `subscriptions()`). Its `update()` command is **always null** — a host learns
   the outcome by polling `picker()->selectedDate()`/`rangeStart()`/`rangeEnd()`
-  after each update, never from a returned command. The `EventStore` reports the
-  same transitions for convenience, but not on range mode's cancel and restart
-  paths (see Events above), so polling stays authoritative. The shared
+  after each update, never from a returned command. The `EventStore` is a
+  complete mirror — every transition the picker makes, range-mode cancel and
+  restart paths included, all eight kinds (see Events above) — but it stays a
+  convenience channel, so polling remains authoritative. The shared
   `Core\Model::view()` contract is argless, and it honours the picker's
   render state: configure width and the week-number column with
   `withWidth()`/`withShowWeekNumbers()` and every contract-driven render
@@ -523,7 +530,9 @@ Beyond `DatePicker` itself, the shipped public classes are:
 - **`DatePicker` accessors** — `minDate()`, `maxDate()`, `isRangeMode()`,
   `cursorIndex()`, `viewMonth()`, `viewYear()`, `dateAtCursor()`,
   `todayHidden()`, `hitTest()` (see Mouse seam), and
-  `moveToDate()` (aim the cursor at an existing value).
+  `moveToDate()` (aim the cursor at an existing value — it never navigates: a
+  date outside the viewed month re-aims the cursor at that month's first
+  selectable day, so pair it with `setTime()` for off-view jumps).
 - **Naming** — camelCase is the house API (AGENTS.md). The picker's verbs
   and accessors are declared in camelCase (`goTo*()`, `setTime()`,
   `move*()`, `selectDate()`, `clearDate()`, `toggleSelection()`,
@@ -541,8 +550,12 @@ Beyond `DatePicker` itself, the shipped public classes are:
 ## Internationalization
 
 Day abbreviations and month names resolve through the shared sugar-core i18n
-lookup (`Lang::t`): keys `day.0`–`day.6` (Sunday-first) and `month.1`–`month.12`
-live in `lang/en.php`, which is the source of truth. Seventeen locales ship:
+lookup (`Lang::t`): keys `day.0`–`day.6` (Sunday-first), `month.1`–`month.12`,
+and the header template `header => '{month} {year}'` live in `lang/en.php`,
+which is the source of truth. `{month}` and `{year}` are protected placeholder
+tokens: a locale may reorder them (`'{year}年{month}月'`-style) but never drop or
+rename them, and `LangCoverageTest` enforces both tokens in every shipped
+file. Seventeen locales ship:
 `ar`, `cs`, `de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `pt-br`,
 `ru`, `tr`, `zh-cn`, `zh-tw` — the recommended set from `LOCALES.md`. The
 lookup ladder is exact → base → `en` → raw, so a new locale is just another
