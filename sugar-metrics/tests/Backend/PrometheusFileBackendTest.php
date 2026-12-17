@@ -573,6 +573,116 @@ final class PrometheusFileBackendTest extends TestCase
         $this->assertStringNotContainsString('defined_but_unused 0', $content);
     }
 
+    public function testDescriptorTypeContradictingCounterDataRefusedAtFlush(): void
+    {
+        // sugar-metrics-004: the finding's exact repro. describe 'lat' as a
+        // histogram, emit counter-shaped data, flush. headerFor lets the
+        // ledger win the TYPE line, so before the render-door cross-check the
+        // file published `# TYPE lat histogram` over a plain sample line —
+        // silently re-typed bytes node_exporter rejects. The door now refuses
+        // loud, mirroring the prom.kind_switch posture.
+        $b = new PrometheusFileBackend($this->path);
+        $b->describe(new Descriptor('lat', 'latency', 'histogram'));
+        $b->counter('lat', 3.0);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('"lat" was already emitted as a histogram; refusing to emit it as a counter too');
+        $b->flush();
+    }
+
+    public function testDescriptorTypeContradictingGaugeDataRefusedAtFlushAndPublishesNothing(): void
+    {
+        // The other direction the acceptance pins: TYPE counter over
+        // decreasing gauge-shaped data — the sample shape a counter must
+        // never carry. Refusal is at the flush door, so the target file is
+        // never written.
+        $b = new PrometheusFileBackend($this->path);
+        $b->describe(new Descriptor('temp', 'temperature', 'counter'));
+        $b->gauge('temp', 5.0);
+        $b->gauge('temp', 2.0);
+        try {
+            $b->flush();
+            $this->fail('counter TYPE over decreasing gauge data must refuse at flush');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('"temp" was already emitted as a counter; refusing to emit it as a gauge too', $e->getMessage());
+        }
+        $this->assertFileDoesNotExist($this->path);
+    }
+
+    public function testScrapeSurfaceRefusesTheSameMismatchAsFlush(): void
+    {
+        // exposition() shares render(), so the pull door refuses with the
+        // same named error and never serves the mistyped bytes.
+        $b = new PrometheusFileBackend($this->path);
+        $b->describe(new Descriptor('lat', 'latency', 'histogram'));
+        $b->counter('lat', 3.0);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('cannot carry two kinds');
+        $b->exposition();
+    }
+
+    public function testDescriptorLedgerCrossCheckCoversEveryEmittingKind(): void
+    {
+        // No family escapes the check: the cross-scan runs per accumulator
+        // (the collapsed two-kinds maps are last-kind-wins, so checking each
+        // verb's own map is what makes the pre-scan and the ledger agree).
+        // Every (descriptor kind, verb) pair must refuse exactly when the
+        // folded wire types differ — upDownCounter/asyncGauge declare TYPE
+        // gauge and asyncCounter declares TYPE counter, so those pairings
+        // stay legal.
+        $verbs = [
+            'counter'       => 'counter',
+            'gauge'         => 'gauge',
+            'upDownCounter' => 'gauge',
+            'asyncCounter'  => 'counter',
+            'asyncGauge'    => 'gauge',
+            'histogram'     => 'histogram',
+            'summary'       => 'summary',
+        ];
+        foreach ($verbs as $verb => $verbWire) {
+            foreach (array_keys($verbs) as $declared) {
+                $declaredWire = match ($declared) {
+                    'upDownCounter', 'asyncGauge' => 'gauge',
+                    'asyncCounter'                => 'counter',
+                    default                       => $declared,
+                };
+                $path = $this->tempPromPath();
+                try {
+                    $b = new PrometheusFileBackend($path);
+                    $b->describe(new Descriptor('x', 'h', $declared));
+                    $b->{$verb}('x', 1.0);
+                    $refused = null;
+                    try {
+                        $b->flush();
+                    } catch (\RuntimeException $e) {
+                        $refused = $e->getMessage();
+                    }
+                    if ($declaredWire === $verbWire) {
+                        $this->assertNull(
+                            $refused,
+                            "{$declared} descriptor beside {$verb} data is one wire type and must publish"
+                        );
+                        $this->assertStringContainsString(
+                            "# TYPE x {$declaredWire}\n",
+                            (string) file_get_contents($path)
+                        );
+                    } else {
+                        $this->assertNotNull(
+                            $refused,
+                            "{$declared} descriptor beside {$verb} data must refuse at flush"
+                        );
+                        $this->assertStringContainsString('cannot carry two kinds', (string) $refused);
+                    }
+                } finally {
+                    if (is_file($path)) {
+                        unlink($path);
+                    }
+                }
+            }
+        }
+    }
+
     public function testSanitizeNamePrefixesDigitWithUnderscore(): void
     {
         $b = new PrometheusFileBackend($this->path);
@@ -783,7 +893,9 @@ final class PrometheusFileBackendTest extends TestCase
         // three split-map loops (familyKindNames histograms, familyKindNames
         // summaries, summaries-vs-clash) and the emit pass with one — the
         // tripwire counts flip WITH the loops, never apart from them.
-        self::assertSame(9, substr_count($body, '($splits[$key] ??= self::splitKey($key))[0]'), 'all nine guard loops must read through the shared split map');
+        // sugar-metrics-004 (STEP-07): the descriptor-vs-emitted-kind
+        // cross-check joins the guard pass with a tenth split-map loop.
+        self::assertSame(10, substr_count($body, '($splits[$key] ??= self::splitKey($key))[0]'), 'all ten guard loops must read through the shared split map');
         self::assertSame(7, substr_count($body, '[$name, $labels] = $splits[$key] ?? self::splitKey($key);'), 'all seven emit loops must reuse the split computed by the guard pass');
         self::assertStringNotContainsString('self::splitKey($key)[0]', $body, 'the per-pass double split this finding removed must not return');
     }

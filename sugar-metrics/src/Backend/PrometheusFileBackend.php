@@ -610,6 +610,41 @@ final class PrometheusFileBackend implements Backend
                 ]));
             }
         }
+        // sugar-metrics-004: a registered descriptor is a declaration, not a
+        // re-type licence. headerFor lets the ledger win the TYPE line, so
+        // describe(Descriptor('lat', …, 'histogram')) followed by
+        // counter('lat', 3.0) published `# TYPE lat histogram` over a plain
+        // sample line — a file Prometheus rejects, silently mistyped at the
+        // render door. The scan above cross-checks accumulators against each
+        // other; cross-check every emitted family against the ledger too, per
+        // accumulator (the collapsed $nonHistogramKindNames map is last-kind-
+        // wins, and a family whose data carries two kinds must not escape on
+        // the strength of the one that happens to match). Compare folded wire
+        // types — an upDownCounter declaration beside gauge-shaped data is
+        // the same TYPE line, so it passes — and refuse with the kind-switch
+        // message naming both kinds. Idle declarations stay legal: a family
+        // with no samples announces TYPE/HELP only, with no data to contradict.
+        foreach ([
+            'counter'         => [$this->counters, 'counter'],
+            'up/down counter' => [$this->upDownCounters, 'gauge'],
+            'async counter'   => [$this->asyncCounters, 'counter'],
+            'async gauge'     => [$this->asyncGauges, 'gauge'],
+            'gauge'           => [$this->gauges, 'gauge'],
+            'histogram'       => [$this->histograms, 'histogram'],
+            'summary'         => [$this->summaries, 'summary'],
+        ] as $kind => [$map, $wire]) {
+            foreach ($map as $key => $_) {
+                $family = ($splits[$key] ??= self::splitKey($key))[0];
+                $declared = $this->descriptors[$family] ?? null;
+                if ($declared !== null && self::wireType($declared->type) !== $wire) {
+                    throw new \RuntimeException(Lang::t('prom.kind_switch', [
+                        'name'   => Util::displaySafe($family),
+                        'first'  => Util::displaySafe($declared->type),
+                        'second' => Util::displaySafe($kind),
+                    ]));
+                }
+            }
+        }
         $seen = [];
         $guard = static function (string $lineName, string $labels) use (&$seen): void {
             $id = $lineName . "\1" . $labels;
