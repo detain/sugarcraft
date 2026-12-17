@@ -71,6 +71,39 @@ final class ExecRunnerTest extends TestCase
         );
     }
 
+    /**
+     * Pin the `--show-offsets` argument's journey through the exec decoration
+     * path (candy-ansi-inspect-030): bin hands ExecRunner::run() the flag and
+     * every emitted line goes through Inspector::formatSegment($segment,
+     * $showOffsets). The one-shot streaming shapes are pinned in
+     * ByteOffsetTest, but nothing drove exec with the flag set — dropping the
+     * argument at either formatSegment call site kept this suite green.
+     * Two chunks, full prefix: each line carries its segment's absolute hex
+     * byte offset into the child's output stream, across chunk boundaries.
+     */
+    public function testShowOffsetsDecoratesEveryExecLineWithItsHexByteOffset(): void
+    {
+        $lines = [];
+        $code = ExecRunner::run(
+            ['printf', 'hi'],
+            static function (string $line) use (&$lines): void {
+                $lines[] = $line;
+            },
+            self::fakeSession(["a\x1b[31m", "red\x1b[0m", ''], 3),
+            STDERR,
+            true,
+        );
+
+        $this->assertSame(3, $code);
+        // 'a' at 0, the 5-byte CSI at 1, 'red' at 6, the 4-byte reset at 9 —
+        // offsets measured against the whole stream, not per chunk.
+        $this->assertSame(
+            ['@0  a', '@1  ESC[31m  SGR foreground red', '@6  red', '@9  ESC[0m  SGR reset'],
+            $lines,
+            'the offset column survives the exec pump unchanged',
+        );
+    }
+
     public function testBytesStillPendingAfterTheExitProbeAreDrainedBeforeTheTail(): void
     {
         // A chunk sits in the master buffer while the loop watches for the
