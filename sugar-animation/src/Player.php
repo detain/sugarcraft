@@ -48,9 +48,10 @@ use SugarCraft\Core\Util\Width;
  * `anim_fps > 0 ? 1000/fps : delay` branch, tools/chafa/chafa.c:855-859) and
  * {@see withMaxSeconds()} (a final schedule deadline that quits playback;
  * bounded by the model's own clock comparison — no wall-clock timers, no
- * kill). The clock is injectable via the `now:` seam so tests drive the
- * schedule with a fake clock; production reads `hrtime(true)` monotonic
- * nanoseconds.
+ * kill). The clock is injectable two ways (sugar-animation-015): a clock-
+ * driven host stamps each tick with {@see TickMsg::$now}, and test doubles
+ * drive a whole fake clock through the {@see self::restoreForScheduleMemo()}
+ * entry; production reads `hrtime(true)` monotonic nanoseconds.
  *
  * E-10: a watching Player ({@see withWatch()}) re-runs its probe every
  * {@see WATCH_POLL_SECONDS} on the same self-arming tick-chain discipline
@@ -133,116 +134,168 @@ final class Player implements Model
     private const STATUS_UNICODE_FLOOR = 82;
 
     /**
-     * The six seam parameters — `$now`, `$anchor`, `$lapsCarried`, `$watch`,
-     * `$elapsedCarried`, `$epochBasePos` — are internal wiring (test clock,
-     * schedule anchoring, lap carry across a reload, watch rebind,
-     * played-time carry across a re-anchor, the live epoch's establishment
-     * position), not caller vocabulary: hosts build Players via
-     * {@see self::start()} and the fluent setters, which thread the seams
-     * themselves. They stay public in the signature deliberately — promoted
-     * readonly state beats a parallel private-property ceremony — and the
-     * reload paths carry them via mutate().
+     * Caller vocabulary — the whole public construction surface of the
+     * Player (sugar-animation-015/-034). The six schedule-memo seams
+     * (`now`, `anchor`, `lapsCarried`, `watch`, `elapsedCarried`,
+     * `epochBasePos`) are NOT parameters here: they are internal wiring
+     * (test clock, schedule anchoring, lap carry across a reload, watch
+     * rebind, played-time carry across a re-anchor, the live epoch's
+     * establishment position) and reach an instance only through
+     * {@see self::restoreForScheduleMemo()} or the fluent setters, which
+     * thread them via mutate(). Hosts build Players via {@see self::new()}
+     * and the fluent setters.
      *
      * @param list<Frame> $frames
-     * @param ?\Closure():float $now E-09/E-03 clock seam: monotonic seconds;
-     *        null (production) reads `hrtime(true) / 1e9`.
+     * @param Preset|string $preset sugar-animation-001: the paint preset,
+     *        validated AT THE DOOR — an unknown token throws the house
+     *        fail-fast instead of silently rendering solid.
      * @param ?float $fixedFps E-09 uniform cadence, frames per second; null = follow GIF delays.
      * @param ?float $maxSeconds E-09 total play-time bound; playback quits at the final deadline.
-     * @param ?float $anchor E-03 absolute-schedule zero point in clock units
-     *        (the virtual instant at which frame 0 of the current cycle pass
-     *        was due). Derived state — every public entry point leaves it
-     *        null; the Player sets it on the first tick, on pause/resume, and
-     *        on manual steps via {@see anchored()}.
      * @param ?int $loops E-02 total playthroughs allowed: null (default) plays
      *        forever — the unauthored-GIF policy of browsers and chicle, and
      *        the shape {@see Decoder::loopCount()} answers for a stream with
      *        no NETSCAPE extension; N >= 1 plays exactly N times and then
      *        quits on the tick that completes the Nth lap (libnsgif
      *        animation_complete semantics, namzug16/libnsgif gif.c:1854).
-     * @param int $lapsCarried E-02 playthroughs already completed before the
-     *        one the schedule is inside. Derived state — like `$anchor` it is
-     *        only ever moved by {@see advanceSchedule()}: each automatic wrap
-     *        of the schedule counts one lap, a manual ←/→ step never does
-     *        (user scrubbing is not a playthrough), and a frame-stream
-     *        replacement resets it with the index.
-     * @param ?\Closure():?array{frames: list<Frame>, loops: ?int} $watch
-     *        E-10 watch seam: re-runs every {@see WATCH_POLL_SECONDS} while
-     *        the Player lives; returning null means "nothing changed", and
-     *        returning a frame list means "reload onto it" (the probe has
-     *        already read and decoded the changed file — the Player only
-     *        rebinds state). The closure must be cheap: it runs inside the
-     *        event loop on every poll.
      * @param float|\Closure|null $watchInterval P3-2c/P4-3d: a positive
      *        finite float fixes the cadence; a \Closure(): float is
      *        consulted at every re-arm (its result validated AT ARM) so a
      *        state-aware schedule — a PollingWatcher backoff — rides the
      *        same seam; null keeps the chicle-parity
-     *        {@see self::WATCH_POLL_SECONDS} default. Set only through
-     *        {@see self::withWatch()}'s second argument.
-     * @param float $elapsedCarried SA-P6 (audit 008): play time already carried
-     *        across every schedule re-anchor — pause/resume, manual ←/→, the
-     *        early-fire force-advance, withFixedFps rebases — so
-     *        {@see withMaxSeconds()} bounds TOTAL play time as documented:
-     *        periodic interaction cannot launder the bound. Paused wall time
-     *        never accrues (the pause freezes the played total into this carry
-     *        and drops the epoch, so the resume re-anchor folds nothing for
-     *        the paused span), and a frame-stream reload is not a budget reset
-     *        either. Derived state — threaded by mutate(), like $anchor.
-     * @param ?float $epochBasePos SA-P6 (audit 008): the schedule position
-     *        (C[k]) the current play epoch was established at. `now - $anchor`
-     *        is the schedule position, not elapsed play time — a re-anchor
-     *        hands the shown frame a fresh full window that sits `C[k]` into
-     *        the schedule, so the real play time of the live segment is
-     *        `(now - $anchor) - $epochBasePos`. Null whenever no epoch is live
-     *        (initial, paused, post-reload); derived, threaded by mutate().
-     * @param ?float $fixedFpsClampedFrom sugar-animation-055 announcement: the
-     *        over-ceiling request the previous withFixedFps() replaced with
-     *        {@see self::MAX_FPS}; null whenever fixedFps is the caller own
-     *        rate (in-ceiling set, exact-ceiling set, or never set).
+     *        {@see self::WATCH_POLL_SECONDS} default. Normally set through
+     *        {@see self::withWatch()}'s second argument; validated here too,
+     *        so the door cannot be bypassed by constructing with it.
      */
-    public function __construct(
+    public static function new(
+        array $frames,
+        int $index = 0,
+        bool $paused = false,
+        Preset|string $preset = Preset::SOLID,
+        ?Renderer $renderer = null,
+        ?float $fixedFps = null,
+        ?float $maxSeconds = null,
+        ?int $loops = null,
+        float|\Closure|null $watchInterval = null,
+    ): self {
+        return new self(
+            frames: $frames,
+            index: $index,
+            paused: $paused,
+            preset: Preset::normalize($preset)->value,
+            renderer: $renderer,
+            fixedFps: $fixedFps,
+            maxSeconds: $maxSeconds,
+            loops: $loops,
+            watchInterval: $watchInterval,
+        );
+    }
+
+    /**
+     * @internal Schedule-memo restore entry (sugar-animation-015): the one
+     *             way the six derived seams reach a Player from outside the
+     *             class's own reload paths. Test doubles drive a whole fake
+     *             clock through it — `Player::restoreForScheduleMemo(Player::new($frames), now: ...)`
+     *             — and hosts that persist a mid-flight schedule across a
+     *             process boundary rehydrate it here. The caller fields ride
+     *             `$base`; the seam arguments REPLACE the base's seams (this
+     *             mints a memo-restored copy, it does not patch `$base`,
+     *             which stays an untouched immutable value). Watch cadence
+     *             validation cannot be laundered through this door: the
+     *             interval rides `$base`, where {@see self::new()} or
+     *             {@see self::withWatch()} already refused a bad one.
+     *
+     * @param ?\Closure():float $now E-09/E-03 clock seam: monotonic seconds;
+     *        null (production) reads `hrtime(true) / 1e9`.
+     * @param ?float $anchor E-03 absolute-schedule zero point in clock units.
+     *        Derived state — the Player sets it on the first tick, on
+     *        pause/resume, and on manual steps via {@see anchored()}.
+     * @param int $lapsCarried E-02 playthroughs already completed before the
+     *        one the schedule is inside. Derived state — only ever moved by
+     *        {@see advanceSchedule()}.
+     * @param ?\Closure():?array{frames: list<Frame>, loops: ?int} $watch
+     *        E-10 watch seam: the probe re-run every poll; null means
+     *        "nothing changed", a frame list means "reload onto it".
+     * @param float $elapsedCarried SA-P6 (audit 008): play time carried
+     *        across every schedule re-anchor — derived, threaded by mutate().
+     * @param ?float $epochBasePos SA-P6 (audit 008): the schedule position
+     *        (C[k]) the live epoch was established at — derived, threaded by
+     *        mutate().
+     */
+    public static function restoreForScheduleMemo(
+        self $base,
+        ?\Closure $now = null,
+        ?float $anchor = null,
+        int $lapsCarried = 0,
+        ?\Closure $watch = null,
+        float $elapsedCarried = 0.0,
+        ?float $epochBasePos = null,
+    ): self {
+        return new self(
+            frames: $base->frames,
+            index: $base->index,
+            paused: $base->paused,
+            preset: $base->preset,
+            renderer: $base->renderer,
+            fixedFps: $base->fixedFps,
+            maxSeconds: $base->maxSeconds,
+            loops: $base->loops,
+            watchInterval: $base->watchInterval,
+            fixedFpsClampedFrom: $base->fixedFpsClampedFrom,
+            now: $now,
+            anchor: $anchor,
+            lapsCarried: $lapsCarried,
+            watch: $watch,
+            elapsedCarried: $elapsedCarried,
+            epochBasePos: $epochBasePos,
+        );
+    }
+
+    /**
+     * @param list<Frame> $frames
+     */
+    private function __construct(
         public readonly array $frames,
         public readonly int $index = 0,
         public readonly bool $paused = false,
-        public readonly string $preset = Renderer::PRESET_SOLID,
+        public readonly string $preset = Preset::SOLID,
         public readonly ?Renderer $renderer = null,
-        private readonly ?\Closure $now = null,
         public readonly ?float $fixedFps = null,
         public readonly ?float $maxSeconds = null,
-        private readonly ?float $anchor = null,
         public readonly ?int $loops = null,
-        private readonly int $lapsCarried = 0,
-        private readonly ?\Closure $watch = null,
-        // SA-P6 (audit 008): play time carried across schedule re-anchors —
-        // see the @param note above; derived state, threaded by mutate().
-        private readonly float $elapsedCarried = 0.0,
-        // SA-P6 (audit 008): the schedule position (C[k]) the live epoch was
-        // established at; (now - anchor) - basePos is the REAL play time of
-        // the live segment. Derived state, threaded by mutate().
-        private readonly ?float $epochBasePos = null,
-        // P3-2c/P4-3d: caller-supplied watch cadence. A positive finite
-        // float fixes the poll interval in seconds; a \Closure(): float is
-        // consulted at EVERY re-arm (its result validated AT ARM, fail-loud)
-        // so a state-aware schedule — candy-gifview's sugar-async
-        // PollingWatcher backoff — rides one seam. Null keeps the
-        // chicle-parity WATCH_POLL_SECONDS default. Caller vocabulary — set
-        // via the second argument of withWatch(), never internal wiring —
-        // threaded through reload paths by mutate() like any seam state.
+        // P3-2c/P4-3d: caller-supplied watch cadence — see the new() doc.
+        // Threaded through reload paths by mutate() like any seam state.
         public readonly float|\Closure|null $watchInterval = null,
         // sugar-animation-055: announcement companion of $fixedFps — the
         // rejected request whenever the last withFixedFps() call was clamped
         // to MAX_FPS, null when the current cadence is the caller own number.
-        // Seam state like $watchInterval: threaded through reload paths by
-        // mutate().
         public readonly ?float $fixedFpsClampedFrom = null,
+        // The six derived seams below: internal wiring, reachable only via
+        // restoreForScheduleMemo()/mutate() — see the new() docblock.
+        private readonly ?\Closure $now = null,
+        private readonly ?float $anchor = null,
+        private readonly int $lapsCarried = 0,
+        private readonly ?\Closure $watch = null,
+        private readonly float $elapsedCarried = 0.0,
+        private readonly ?float $epochBasePos = null,
     ) {
+        // sugar-animation-001: the preset door. A Player that cannot name
+        // its paint preset is a wiring bug at construction time — refuse
+        // the typo here instead of letting renderFrame's not-density-equals-
+        // solid reading silently paint solid.
+        Preset::new($this->preset);
+        // sugar-animation-015: the cadence door, so `watch:` + a poisoned
+        // watchInterval can no longer bypass withWatch()'s validation by
+        // constructing around it. Same contract, same refusal voice.
+        if (!$this->watchInterval instanceof \Closure && $this->watchInterval !== null && (!\is_finite($this->watchInterval) || $this->watchInterval <= 0.0)) {
+            throw new \InvalidArgumentException('sugar-animation: Player::new() requires a positive finite poll interval (seconds) or null, got ' . $this->watchInterval . '.');
+        }
         // Fail fast: a Player that cannot display its start frame is a wiring
         // bug at construction time, not a state to carry into update()/view().
         // Empty frames with index 0 stay legal — init()/view() handle them.
-        $inRange = $frames === [] ? $index === 0 : ($index >= 0 && $index < count($frames));
+        $inRange = $this->frames === [] ? $this->index === 0 : ($this->index >= 0 && $this->index < count($this->frames));
         if ($inRange === false) {
             throw new \InvalidArgumentException(
-                'sugar-animation: Player start index ' . $index . ' out of range for ' . count($frames) . ' frame(s)',
+                'sugar-animation: Player start index ' . $this->index . ' out of range for ' . count($this->frames) . ' frame(s)',
             );
         }
     }
@@ -310,14 +363,17 @@ final class Player implements Model
             // invisible until kitty input.)
             if ($msg->type === KeyType::Char && $msg->rune === 'd' && !$msg->ctrl && !$msg->alt) {
                 return [$this->withPreset(
-                    $this->preset === Renderer::PRESET_SOLID
-                        ? Renderer::PRESET_DENSITY
-                        : Renderer::PRESET_SOLID,
+                    $this->preset === Preset::SOLID
+                        ? Preset::DENSITY
+                        : Preset::SOLID,
                 ), null];
             }
         }
         if ($msg instanceof TickMsg && $this->paused === false && $this->frames !== []) {
-            $now = $this->clockNow();
+            // sugar-animation-015(f): a clock-driven host stamps the tick with
+            // its own monotonic reading; the Player's clock (the ctor seam or
+            // hrtime) is only the fallback for ticks the loop armed itself.
+            $now = $msg->now ?? $this->clockNow();
             // E-09: the duration bound is a position on the schedule, not a
             // wall-clock timer: no timer is armed, so a stalled loop cannot
             // overshoot silently either. SA-P6 (audit 008): the position is
@@ -400,11 +456,10 @@ final class Player implements Model
         $core = Lang::t('player.status', [
             'current' => $this->index + 1,
             'total'   => count($this->frames),
-            // renderFrame treats everything that is not the density preset
-            // as solid, so naming the non-density value "solid" tells the
-            // truth of what is on screen even for a host that stored an
-            // arbitrary string before SA-R1's enum lands.
-            'preset'  => Lang::t($this->preset === Renderer::PRESET_DENSITY ? 'player.preset.density' : 'player.preset.solid'),
+            // The ctor door (sugar-animation-001) admits only the two named
+            // presets, so this ternary spells the whole reachable set: the
+            // non-density branch is solid, always.
+            'preset'  => Lang::t($this->preset === Preset::DENSITY ? 'player.preset.density' : 'player.preset.solid'),
             'state'   => Lang::t($this->paused ? 'player.paused' : 'player.playing'),
         ]);
         $unicode = $core . self::STATUS_GAP . Lang::t('player.hint', ['arrows' => '←/→']);
@@ -626,9 +681,17 @@ final class Player implements Model
         return $this->elapsedCarried + max(0.0, ($now - $this->anchor) - ($this->epochBasePos ?? 0.0));
     }
 
-    private function withPreset(string $preset): self
+    /**
+     * E-02/SA-R1 (sugar-animation-001): choose the paint preset — public and
+     * fluent (was private, reachable only through the internal `d`-key
+     * toggle, so hosts had to rebuild through the ctor to change it). The
+     * new instance carries the position and playback policy untouched; the
+     * token is validated at the door, so a typo throws here instead of
+     * silently rendering solid.
+     */
+    public function withPreset(Preset|string $preset): self
     {
-        return $this->mutate(['preset' => $preset]);
+        return $this->mutate(['preset' => Preset::normalize($preset)->value]);
     }
 
     /**

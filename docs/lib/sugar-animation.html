@@ -398,7 +398,7 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly array $frames, public readonly int $index = 0, public readonly bool $paused = false, public readonly string $preset = Renderer::PRESET_SOLID, public readonly ?Renderer $renderer = null, private readonly ?\Closure $now = null, public readonly ?float $fixedFps = null, public readonly ?float $maxSeconds = null, private readonly ?float $anchor = null, public readonly ?int $loops = null, private readonly int $lapsCarried = 0, private readonly ?\Closure $watch = null, private readonly float $elapsedCarried = 0.0, private readonly ?float $epochBasePos = null, public readonly float|\Closure|null $watchInterval = null, public readonly ?float $fixedFpsClampedFrom = null)</code></td><td>The six seam parameters — <code>$now</code>, <code>$anchor</code>, <code>$lapsCarried</code>, <code>$watch</code>, <code>$elapsedCarried</code>, <code>$epochBasePos</code> — are internal wiring (test clock, schedule anchoring, lap carry across a reload, watch rebind, played-time carry across a re-anchor, the live epoch&#039;s establishment position), not caller vocabulary: hosts build Players via self::start() and the fluent setters, which thread the seams themselves. They stay public in the signature deliberately — promoted readonly state beats a parallel private-property ceremony — and the reload paths carry them via mutate().</td></tr>
+<tr><td><code>static new(array $frames, int $index = 0, bool $paused = false, Preset|string $preset = Preset::SOLID, ?Renderer $renderer = null, ?float $fixedFps = null, ?float $maxSeconds = null, ?int $loops = null, float|\Closure|null $watchInterval = null): self</code></td><td>Caller vocabulary — the whole public construction surface of the Player (sugar-animation-015/-034). The six schedule-memo seams (<code>now</code>, <code>anchor</code>, <code>lapsCarried</code>, <code>watch</code>, <code>elapsedCarried</code>, <code>epochBasePos</code>) are NOT parameters here: they are internal wiring (test clock, schedule anchoring, lap carry across a reload, watch rebind, played-time carry across a re-anchor, the live epoch&#039;s establishment position) and reach an instance only through self::restoreForScheduleMemo() or the fluent setters, which thread them via mutate(). Hosts build Players via self::new() and the fluent setters.</td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td></td></tr>
 <tr><td><code>view(): string</code></td><td></td></tr>
@@ -410,6 +410,19 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 <tr><td><code>withFrames(array $frames): self</code></td><td>E-10: rebind the playback to a different frame stream IN PLACE — the reload half of the watch cycle, exposed publicly so hosts can swap frames without rebuilding the Player. The position restarts (index 0, carried laps 0, epoch unanchored so the first tick of the new stream anchors by the E-03 next-arrival law); playback policy — preset, renderer, cadence, duration bound, loop bound, and the watch seam itself — survives. A caller that wants the loop bound re-derived from the new bytes chains withLoops() onto the result. The asymmetry is the contract: the manual swap keeps the caller&#039;s bound because only the caller knows its intent, while the WatchMsg reload in self::update() re-derives the bound from the fresh bytes on purpose, so a file whose loop extension changed mid-session gets its new bound without the caller lifting a finger (pinned by PlayerWatchTest). The duration bound rides this survive-list as a carried total too — the live segment folds into the elapsed carry before the epoch drops, so swapping streams mid-run is not a budget reset either.</td></tr>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td></td></tr>
 <tr><td><code>playedSeconds(): ?float</code></td><td>E-09: the duration bound measured so far ON THE CURRENT SCHEDULE (null before the schedule is anchored, i.e. before the first tick) — the raw epoch position the E-03 cadence pins observe. The maxSeconds BOUND proper measures total play time across re-anchors — see self::playSeconds(); the carry applies to that bound, not this accessor.</td></tr>
+<tr><td><code>withPreset(Preset|string $preset): self</code></td><td>E-02/SA-R1 (sugar-animation-001): choose the paint preset — public and fluent (was private, reachable only through the internal <code>d</code>-key toggle, so hosts had to rebuild through the ctor to change it). The new instance carries the position and playback policy untouched; the token is validated at the door, so a typo throws here instead of silently rendering solid.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-animation-preset"><code>Preset</code> <small>final class</small></h4>
+<p>The renderer&#039;s paint preset — a closed set of two, minted once at the door so a typo can never reach the paint path (sugar-animation-001).</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(string $value): self</code></td><td>Mint a preset from its documented spelling.</td></tr>
+<tr><td><code>static normalize(Preset|string $preset): self</code></td><td>Boundary coercion: an instance passes through, a string mints through self::new()&#039;s door. Every public surface that accepts <code>Preset|string</code> funnels through here, so the refusal lives once.</td></tr>
+<tr><td><code>isDensity(): bool</code></td><td></td></tr>
+<tr><td><code>isSolid(): bool</code></td><td></td></tr>
+<tr><td><code>equals(Preset|string $other): bool</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-animation-renderer"><code>Renderer</code> <small>final class</small></h4>
@@ -420,12 +433,18 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 <tr><td><code>static withAdaptiveSize(int $reservedRows = 0): self</code></td><td>Return a Renderer that adapts its output to fit the current TTY dimensions.</td></tr>
 <tr><td><code>static new(): self</code></td><td>Return a fresh Renderer with no adaptive sizing (default).</td></tr>
 <tr><td><code>cols(): ?int</code></td><td>The column budget art and overlays are clipped to, or null when this renderer is unconstrained (the Player clamps its status overlay against exactly this budget — one source of truth per surface, so the overlay can never lie about the width the art got).</td></tr>
-<tr><td><code>static render(Frame $f, string $preset = self::PRESET_SOLID): string</code></td><td>Static-compatible render — delegates to a zero-sized (unconstrained) instance. Preserved for backward compatibility; new code should use self::new()-&gt;renderFrame().</td></tr>
-<tr><td><code>renderFrame(Frame $f, string $preset = self::PRESET_SOLID): string</code></td><td>Render a frame. When adaptive dimensions are set (via withAdaptiveSize()), the output grid is clamped to fit within them.</td></tr>
+<tr><td><code>static render(Frame $f, Preset|string $preset = self::PRESET_SOLID): string</code></td><td>Static-compatible render — delegates to a zero-sized (unconstrained) instance. Preserved for backward compatibility; new code should use self::new()-&gt;renderFrame().</td></tr>
+<tr><td><code>renderFrame(Frame $f, Preset|string $preset = self::PRESET_SOLID): string</code></td><td>Render a frame. When adaptive dimensions are set (via withAdaptiveSize()), the output grid is clamped to fit within them.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-animation-tickmsg"><code>TickMsg</code> <small>final class</small></h4>
 <p>Per-frame animation tick driving the sugar-animation image transition.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(public readonly ?float $now = null)</code></td><td></td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-animation-watchmsg"><code>WatchMsg</code> <small>final class</small></h4>
 <p>E-10: One poll of the Player watch seam. Armed by the Player itself (init and every completed poll re-arm it at WATCH_POLL_SECONDS), consumed by Player::update() — the sugar-animation twin of chicle&#039;s run_watch re-stat cycle (tools/chafa/chafa.c:896-940), lifted from a g_usleep busy-loop into the event loop the TEA runtime already owns.</p>
 

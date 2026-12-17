@@ -46,7 +46,7 @@ final class PlayerWatchTest extends TestCase
      */
     private function player(array $frames): Player
     {
-        return new Player($frames, now: fn (): float => $this->fakeNow);
+        return Player::restoreForScheduleMemo(Player::new($frames), now: fn (): float => $this->fakeNow);
     }
 
     /**
@@ -60,7 +60,7 @@ final class PlayerWatchTest extends TestCase
             $calls->n++;
             throw new \RuntimeException('probe exploded');
         };
-        $player = new Player($this->frames(10, 3), now: fn (): float => $this->fakeNow, watch: $probe);
+        $player = Player::restoreForScheduleMemo(Player::new($this->frames(10, 3)), now: fn (): float => $this->fakeNow, watch: $probe);
 
         [$next, $cmd] = $player->update(new WatchMsg());
 
@@ -83,7 +83,7 @@ final class PlayerWatchTest extends TestCase
     {
         $fresh = $this->frames(20, 5);
         $probe = static fn (): array => ['frames' => $fresh, 'loops' => 0];
-        $player = new Player($this->frames(10, 3), now: fn (): float => $this->fakeNow, watch: $probe);
+        $player = Player::restoreForScheduleMemo(Player::new($this->frames(10, 3)), now: fn (): float => $this->fakeNow, watch: $probe);
 
         [$next, ] = $player->update(new WatchMsg());
 
@@ -100,7 +100,7 @@ final class PlayerWatchTest extends TestCase
     {
         $stream = $this->frames(10, 3);
         $probe = static fn (): array => ['frames' => $stream, 'loops' => null];
-        $player = new Player($stream, now: fn (): float => $this->fakeNow, watch: $probe);
+        $player = Player::restoreForScheduleMemo(Player::new($stream), now: fn (): float => $this->fakeNow, watch: $probe);
 
         // Walk onto frame 2 so a spurious rebind (index -> 0) is visible.
         $this->fakeNow += 0.1;

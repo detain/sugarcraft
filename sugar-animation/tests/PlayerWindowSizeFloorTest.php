@@ -20,7 +20,7 @@ final class PlayerWindowSizeFloorTest extends TestCase
 {
     private function player(): Player
     {
-        return new Player([Frame::new([[0, 0, 0]], 10), Frame::new([[1, 1, 1]], 10)]);
+        return Player::new([Frame::new([[0, 0, 0]], 10), Frame::new([[1, 1, 1]], 10)]);
     }
 
     public function testZeroRowWindowSizeMsgFloorsTheRendererRowAtZero(): void
@@ -85,7 +85,7 @@ final class PlayerWindowSizeFloorTest extends TestCase
             Frame::new([[[10, 20, 30]]], 10),
             Frame::new([[[40, 50, 60]]], 10),
         ];
-        [$player, ] = (new Player($frames))->update(new WindowSizeMsg(cols: 20, rows: 2));
+        [$player, ] = (Player::new($frames))->update(new WindowSizeMsg(cols: 20, rows: 2));
         $view = $player->view();
         $this->assertSame(2, substr_count($view, "\n"), 'a non-empty picture keeps the separator glue');
     }

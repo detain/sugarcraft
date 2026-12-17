@@ -36,7 +36,7 @@ final class PlayerTest extends TestCase
 
     public function testTickAdvancesIndex(): void
     {
-        $p = new Player($this->frames(3));
+        $p = Player::new($this->frames(3));
         [$p, ] = $p->update(new TickMsg());
         $this->assertSame(1, $p->index);
         [$p, ] = $p->update(new TickMsg());
@@ -45,14 +45,14 @@ final class PlayerTest extends TestCase
 
     public function testTickWrapsAtEnd(): void
     {
-        $p = new Player($this->frames(3), index: 2);
+        $p = Player::new($this->frames(3), index: 2);
         [$p, ] = $p->update(new TickMsg());
         $this->assertSame(0, $p->index);
     }
 
     public function testSpaceTogglesPause(): void
     {
-        $p = new Player($this->frames(3));
+        $p = Player::new($this->frames(3));
         [$p, ] = $p->update(new KeyMsg(KeyType::Space, ''));
         $this->assertTrue($p->paused);
         [$p, ] = $p->update(new KeyMsg(KeyType::Space, ''));
@@ -61,7 +61,7 @@ final class PlayerTest extends TestCase
 
     public function testTickIgnoredWhilePaused(): void
     {
-        $p = new Player($this->frames(3), paused: true);
+        $p = Player::new($this->frames(3), paused: true);
         [$p2, $cmd] = $p->update(new TickMsg());
         $this->assertSame(0, $p2->index);
         $this->assertNull($cmd);
@@ -69,7 +69,7 @@ final class PlayerTest extends TestCase
 
     public function testManualStepWithArrows(): void
     {
-        $p = new Player($this->frames(3));
+        $p = Player::new($this->frames(3));
         [$p, ] = $p->update(new KeyMsg(KeyType::Right, ''));
         $this->assertSame(1, $p->index);
         [$p, ] = $p->update(new KeyMsg(KeyType::Left, ''));
@@ -80,14 +80,14 @@ final class PlayerTest extends TestCase
 
     public function testQuit(): void
     {
-        $p = new Player($this->frames(2));
+        $p = Player::new($this->frames(2));
         [, $cmd] = $p->update(new KeyMsg(KeyType::Char, 'q'));
         $this->assertNotNull($cmd);
     }
 
     public function testPresetToggle(): void
     {
-        $p = new Player($this->frames(2), preset: Renderer::PRESET_SOLID);
+        $p = Player::new($this->frames(2), preset: Renderer::PRESET_SOLID);
         [$p, ] = $p->update(new KeyMsg(KeyType::Char, 'd'));
         $this->assertSame(Renderer::PRESET_DENSITY, $p->preset);
         [$p, ] = $p->update(new KeyMsg(KeyType::Char, 'd'));
@@ -101,7 +101,7 @@ final class PlayerTest extends TestCase
      */
     public function testDensityToggleIgnoresModifiedPresses(): void
     {
-        $p = new Player($this->frames(2), preset: Renderer::PRESET_SOLID);
+        $p = Player::new($this->frames(2), preset: Renderer::PRESET_SOLID);
         [$ctrl, ] = $p->update(new KeyMsg(KeyType::Char, 'd', ctrl: true));
         $this->assertSame(Renderer::PRESET_SOLID, $ctrl->preset, 'Ctrl+D must not flip the preset');
         [$alt, ] = $p->update(new KeyMsg(KeyType::Char, 'd', alt: true));
@@ -117,7 +117,7 @@ final class PlayerTest extends TestCase
      */
     public function testAboveCeilingFixedFpsIsAnnounced(): void
     {
-        $p = new Player($this->frames(2));
+        $p = Player::new($this->frames(2));
         $over = $p->withFixedFps(1e9);
         $this->assertSame(Player::MAX_FPS, $over->fixedFps, 'the ceiling itself stays enforced at both edges');
         $this->assertSame(1e9, $over->fixedFpsClampedFrom, 'the rejected request is announced, not swallowed');
@@ -147,7 +147,7 @@ final class PlayerTest extends TestCase
 
     public function testEmptyFramesRendersGracefully(): void
     {
-        $p = new Player([]);
+        $p = Player::new([]);
         $this->assertStringContainsString('no frames', $p->view());
     }
 
@@ -165,7 +165,7 @@ final class PlayerTest extends TestCase
         ]);
         // Clamp to 2 cols.
         $renderer = Renderer::withConstraints(1, 2);
-        $p = new Player([$frame], renderer: $renderer);
+        $p = Player::new([$frame], renderer: $renderer);
         $view = $p->view();
 
         // The pic (ANSI output) ends before the first "\n" that starts the
@@ -191,7 +191,7 @@ final class PlayerTest extends TestCase
             [[255, 0, 0], [255, 0, 0], [255, 0, 0]],
         ]);
         // Start with unconstrained renderer.
-        $p = new Player([$frame]);
+        $p = Player::new([$frame]);
         $this->assertNull($p->renderer);
 
         // Simulate SIGWINCH: new size 80 cols × 10 rows.
@@ -224,7 +224,7 @@ final class PlayerTest extends TestCase
     public function testPerFrameDelaySchedulesAppropriateInterval(): void
     {
         // Frame 0: 20 centiseconds (0.2s), Frame 1: 5 centiseconds (0.05s)
-        $p = new Player($this->framesWithDelays([20, 5]));
+        $p = Player::new($this->framesWithDelays([20, 5]));
 
         // First tick lands on frame 1 — next tick should schedule ~0.05s
         // (frame 1's own delay).
@@ -272,7 +272,7 @@ final class PlayerTest extends TestCase
         $prior = T::locale();
         T::setLocale('de');
         try {
-            $view = (new Player($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 200)))->view();
+            $view = (Player::new($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 200)))->view();
             $this->assertStringContainsString('Bild 1/2', $view, 'the frame count rides the German key');
             $this->assertStringContainsString('Fläche', $view, 'the preset name is the German one');
             $this->assertStringContainsString('läuft', $view, 'the state word is the German one');
@@ -292,7 +292,7 @@ final class PlayerTest extends TestCase
         $prior = T::locale();
         T::setLocale('de');
         try {
-            [$paused, ] = (new Player($this->statusLocalePinFrames()))->update(new KeyMsg(KeyType::Space, ''));
+            [$paused, ] = (Player::new($this->statusLocalePinFrames()))->update(new KeyMsg(KeyType::Space, ''));
             $view = $paused->view();
             $this->assertStringContainsString('pausiert', $view, 'the paused overlay translates too');
         } finally {
@@ -309,7 +309,7 @@ final class PlayerTest extends TestCase
         $prior = T::locale();
         T::setLocale('de');
         try {
-            $view = (new Player([], renderer: Renderer::withConstraints(5, 200)))->view();
+            $view = (Player::new([], renderer: Renderer::withConstraints(5, 200)))->view();
             $this->assertStringContainsString('(keine Bilder)', $view, 'the empty state uses the German key');
             $this->assertStringContainsString('Beenden', $view, 'the empty state keeps advertising the quit chord');
             $this->assertStringNotContainsString('no frames', $view, 'no English bleed');
@@ -331,7 +331,7 @@ final class PlayerTest extends TestCase
         $prior = T::locale();
         T::setLocale('en');
         try {
-            $view = (new Player($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, $cols)))->view();
+            $view = (Player::new($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, $cols)))->view();
             foreach (explode("\n", $view) as $row) {
                 $this->assertLessThanOrEqual(
                     $cols,
@@ -368,7 +368,7 @@ final class PlayerTest extends TestCase
         T::setLocale('zh-cn');
         try {
             foreach ([24, 30, 40] as $cols) {
-                $view = (new Player($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, $cols)))->view();
+                $view = (Player::new($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, $cols)))->view();
                 foreach (explode("\n", $view) as $row) {
                     $this->assertLessThanOrEqual(
                         $cols,
@@ -396,7 +396,7 @@ final class PlayerTest extends TestCase
             // Medium width: 40 cols. Full hint (76) and its ASCII twin do not
             // fit, so the tail is dropped — but the core (31) fits whole, so
             // no words are clipped.
-            $medium = $this->statusOf((new Player($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 40)))->view());
+            $medium = $this->statusOf((Player::new($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 40)))->view());
             $this->assertStringContainsString('frame 1/2', $medium, 'the core is intact at medium width');
             $this->assertStringContainsString('playing', $medium, 'the state word survives — nothing is chopped');
             $this->assertStringNotContainsString('step', $medium, 'the hint tail is gone');
@@ -404,7 +404,7 @@ final class PlayerTest extends TestCase
 
             // Brutal width: 20 cols. Even the core (31) no longer fits, so it
             // is truncated to the budget.
-            $brutal = $this->statusOf((new Player($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 20)))->view());
+            $brutal = $this->statusOf((Player::new($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 20)))->view());
             $this->assertLessThanOrEqual(20, Width::string($brutal), 'the last rung truncates to the budget');
         } finally {
             T::setLocale($prior);
@@ -421,10 +421,10 @@ final class PlayerTest extends TestCase
         $prior = T::locale();
         T::setLocale('en');
         try {
-            $wide = $this->statusOf((new Player($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 82)))->view());
+            $wide = $this->statusOf((Player::new($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 82)))->view());
             $this->assertStringContainsString('←/→', $wide, 'at the floor the unicode arrows are kept');
 
-            $justBelow = $this->statusOf((new Player($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 81)))->view());
+            $justBelow = $this->statusOf((Player::new($this->statusLocalePinFrames(), renderer: Renderer::withConstraints(5, 81)))->view());
             $this->assertStringContainsString('<->', $justBelow, 'below the floor the ASCII twin rides');
             $this->assertStringNotContainsString('←', $justBelow, 'no double-wide risk below the floor');
         } finally {
@@ -442,7 +442,7 @@ final class PlayerTest extends TestCase
         $prior = T::locale();
         T::setLocale('en');
         try {
-            $view = (new Player([], renderer: Renderer::withConstraints(5, 16)))->view();
+            $view = (Player::new([], renderer: Renderer::withConstraints(5, 16)))->view();
             $this->assertLessThanOrEqual(16, Width::string(rtrim($view, "\n")), 'the empty overlay is clamped');
             $this->assertStringNotContainsString('quit', $view, 'the tail is dropped when it will not fit');
         } finally {

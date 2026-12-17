@@ -40,7 +40,7 @@ if (!stream_isatty(STDOUT)) {
     exit(0);
 }
 
-$player = new Player($frames);
+$player = Player::new($frames);
 
 (new Program($player, new ProgramOptions(useAltScreen: true)))->run();
 

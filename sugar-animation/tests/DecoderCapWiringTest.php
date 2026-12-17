@@ -153,11 +153,18 @@ final class DecoderCapWiringTest extends TestCase
         }
     }
 
-    /** SA-D2 (-002): the snapshot pre-scan answers only for DISPOSAL_PREVIOUS. */
+    /**
+     * SA-D2 (-002): the snapshot pre-scan answers only for DISPOSAL_PREVIOUS.
+     * sugar-animation-046 moved the method off the public surface, so the
+     * pin drives it through the reflection door the parseHeader/
+     * assembleFrameGif siblings in this suite already use.
+     */
     public function testStreamNeedsSnapshotAnswersOnlyForDisposalPrevious(): void
     {
-        $this->assertFalse(Decoder::streamNeedsSnapshot([]));
-        $this->assertFalse(Decoder::streamNeedsSnapshot([['disposal' => 0], ['disposal' => 1], ['disposal' => 2]]));
-        $this->assertTrue(Decoder::streamNeedsSnapshot([['disposal' => 0], ['disposal' => 3]]));
+        $scan = new \ReflectionMethod(Decoder::class, 'streamNeedsSnapshot');
+
+        $this->assertFalse($scan->invoke(null, []));
+        $this->assertFalse($scan->invoke(null, [['disposal' => 0], ['disposal' => 1], ['disposal' => 2]]));
+        $this->assertTrue($scan->invoke(null, [['disposal' => 0], ['disposal' => 3]]));
     }
 }

@@ -47,7 +47,7 @@ use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 
 $frames = Decoder::decode('my-animation.gif', cellsW: 60, cellsH: 18);
-$player = new Player($frames);
+$player = Player::new($frames);
 
 (new Program($player, new ProgramOptions(useAltScreen: true)))->run();
 ```
@@ -80,7 +80,7 @@ The `.ansi` side has its own fallback: `ArtLibrary` resolves a slug through a `t
 
 ## Reduced motion
 
-The library does not consult `REDUCE_MOTION` (or the GNOME `gtk-enable-animations` / debian `reduce-motion` conventions) anywhere — autoplay is autoplay. Hosts and users who need motion restraint have real mitigations: construct the `Player` paused (`new Player($frames, paused: true)`) so nothing moves until `Space`, step manually with `←`/`→`, slow the cadence with `withFixedFps()` below the source frame rate, and bound the run with `playOnce()` / `withMaxSeconds()`. Honoring `REDUCE_MOTION` by default is a plausible code follow-up; this wave documents the state rather than changing it.
+The library does not consult `REDUCE_MOTION` (or the GNOME `gtk-enable-animations` / debian `reduce-motion` conventions) anywhere — autoplay is autoplay. Hosts and users who need motion restraint have real mitigations: construct the `Player` paused (`Player::new($frames, paused: true)`) so nothing moves until `Space`, step manually with `←`/`→`, slow the cadence with `withFixedFps()` below the source frame rate, and bound the run with `playOnce()` / `withMaxSeconds()`. Honoring `REDUCE_MOTION` by default is a plausible code follow-up; this wave documents the state rather than changing it.
 
 ## Localization
 

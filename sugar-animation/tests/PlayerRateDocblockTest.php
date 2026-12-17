@@ -31,7 +31,7 @@ final class PlayerRateDocblockTest extends TestCase
             $frames[] = \SugarCraft\Animation\Frame::new([[0, 0, 0]], $delay);
         }
 
-        return new Player($frames, now: function (): float {
+        return Player::restoreForScheduleMemo(Player::new($frames), now: function (): float {
             return $this->clockNow;
         });
     }

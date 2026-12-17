@@ -162,7 +162,7 @@ final class Renderer
      * Static-compatible render — delegates to a zero-sized (unconstrained) instance.
      * Preserved for backward compatibility; new code should use {@see self::new()}->renderFrame().
      */
-    public static function render(Frame $f, string $preset = self::PRESET_SOLID): string
+    public static function render(Frame $f, Preset|string $preset = self::PRESET_SOLID): string
     {
         return (self::$unconstrained ??= new self())->renderFrame($f, $preset);
     }
@@ -173,9 +173,15 @@ final class Renderer
      *
      * Adjacent cells with identical RGB values share a single SGR escape
      * sequence, reducing the byte count for visually uniform regions.
+     *
+     * sugar-animation-001: the preset is coerced through {@see Preset::normalize()}
+     * at this door — a `Preset` instance passes through, a string must be one
+     * of the two spelled presets or the house fail-fast throws. Before the
+     * door, anything that was not exactly `density` silently painted solid.
      */
-    public function renderFrame(Frame $f, string $preset = self::PRESET_SOLID): string
+    public function renderFrame(Frame $f, Preset|string $preset = self::PRESET_SOLID): string
     {
+        $preset  = Preset::normalize($preset);
         $maxRows = $this->adaptiveRows;
         $maxCols = $this->adaptiveCols;
         $reset = Ansi::reset();
@@ -213,9 +219,9 @@ final class Renderer
         return implode("\n", $rows);
     }
 
-    private function cell(int $r, int $g, int $b, string $preset): string
+    private function cell(int $r, int $g, int $b, Preset $preset): string
     {
-        if ($preset === self::PRESET_DENSITY) {
+        if ($preset->isDensity()) {
             return Ansi::CSI . '38;2;' . $r . ';' . $g . ';' . $b . 'm' . $this->rampGlyph($r, $g, $b);
         }
         // Solid block — full-cell colour fill via 24-bit truecolor escape.
@@ -240,9 +246,9 @@ final class Renderer
      * Emit just the glyph for a cell whose SGR is already active
      * (run coalescing — no new escape sequence needed).
      */
-    private function glyphOnly(int $r, int $g, int $b, string $preset): string
+    private function glyphOnly(int $r, int $g, int $b, Preset $preset): string
     {
-        if ($preset === self::PRESET_DENSITY) {
+        if ($preset->isDensity()) {
             return $this->rampGlyph($r, $g, $b);
         }
         // Solid: just a space (color is already set by the active SGR).

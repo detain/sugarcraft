@@ -655,11 +655,17 @@ final class Decoder
      * -002.) The walk allocates its snapshot buffer only when this says
      * true — a stream that never names the restore never pays for one.
      *
-     * @param list<array<string, int|bool>> $frameInfos
+     * sugar-animation-046: was public + `@internal` — the same
+     * seam-shape smell {@see Renderer::withConstraints()} carries, minus a
+     * violating caller. It is now private walk-internal; the budget pin in
+     * DecoderCapWiringTest reaches it through the reflection door the
+     * sibling parseHeader/assembleFrameGif pins already use, which is the
+     * seam discipline sugar-animation-015's restore factory defines:
+     * internal wiring is never a public parameter or method.
      *
-     * @internal Test/budget seam for the walk's snapshot pre-scan.
+     * @param list<array<string, int|bool>> $frameInfos
      */
-    public static function streamNeedsSnapshot(array $frameInfos): bool
+    private static function streamNeedsSnapshot(array $frameInfos): bool
     {
         foreach ($frameInfos as $info) {
             if (($info['disposal'] ?? -1) === Frame::DISPOSAL_PREVIOUS) {

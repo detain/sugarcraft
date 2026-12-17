@@ -43,6 +43,20 @@ final class ArtLibrary
     ];
 
     /**
+     * The door every public depth-tagged entry point passes through before
+     * any index walk (sugar-animation-001's stringly family): an unknown tag
+     * is a caller bug, refused eagerly with the house message rather than
+     * discovered deep inside {@see self::cascadePath()} — where it used to
+     * surface only after the whole cascade had been assembled.
+     */
+    private static function requireDepthTag(string $depthTag): void
+    {
+        if (!isset(self::DEPTH_CASCADE[$depthTag])) {
+            throw new InvalidArgumentException("ArtLibrary: unknown depth tag '{$depthTag}' (expected tc|256|16)");
+        }
+    }
+
+    /**
      * SA-X2 (audit 032): hard size gate for {@see self::mergeManifest()}.
      * A logos.jsonl row is a few hundred bytes; 4 MiB covers hundreds of
      * thousands of slugs, orders of magnitude beyond any real corpus. The
@@ -249,6 +263,7 @@ final class ArtLibrary
      */
     public function pick(string $slug, string $depthTag, bool $preferAnimated = true): ?AnsiArt
     {
+        self::requireDepthTag($depthTag);
         $path = $this->cascadePath($slug, $depthTag, $preferAnimated);
         if ($path === null) {
             return null;
@@ -264,9 +279,7 @@ final class ArtLibrary
      */
     public function randomSlug(string $depthTag, bool $preferAnimated = true, ?callable $rng = null): ?string
     {
-        if (!isset(self::DEPTH_CASCADE[$depthTag])) {
-            throw new InvalidArgumentException("ArtLibrary: unknown depth tag '{$depthTag}' (expected tc|256|16)");
-        }
+        self::requireDepthTag($depthTag);
         $candidates = [];
         foreach ($this->slugs() as $slug) {
             if ($this->cascadePath($slug, $depthTag, $preferAnimated) !== null) {
@@ -302,9 +315,7 @@ final class ArtLibrary
     /** @return string|null path of the first cascade hit, null when the slug has no entries */
     private function cascadePath(string $slug, string $depthTag, bool $preferAnimated): ?string
     {
-        if (!isset(self::DEPTH_CASCADE[$depthTag])) {
-            throw new InvalidArgumentException("ArtLibrary: unknown depth tag '{$depthTag}' (expected tc|256|16)");
-        }
+        self::requireDepthTag($depthTag);
         $kinds = $preferAnimated ? [true, false] : [false, true];
 
         // Skinny axis LAST and never interleaved: the wide render is the

@@ -31,31 +31,31 @@ final class PlayerStartIndexTest extends TestCase
     public function testNegativeStartIndexIsRefusedAtConstruction(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new Player($this->frames(3), index: -1);
+        Player::new($this->frames(3), index: -1);
     }
 
     public function testStartIndexPastTheEndIsRefusedAtConstruction(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new Player($this->frames(3), index: 3);
+        Player::new($this->frames(3), index: 3);
     }
 
     public function testAnyNonZeroIndexOnAnEmptyReelIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        new Player([], index: 1);
+        Player::new([], index: 1);
     }
 
     public function testEmptyReelWithIndexZeroStaysLegal(): void
     {
-        $player = new Player([]);
+        $player = Player::new([]);
         $this->assertSame(0, $player->index);
         $this->assertNull($player->init());
     }
 
     public function testLastValidIndexIsAccepted(): void
     {
-        $player = new Player($this->frames(3), index: 2);
+        $player = Player::new($this->frames(3), index: 2);
         $this->assertSame(2, $player->index);
     }
 }

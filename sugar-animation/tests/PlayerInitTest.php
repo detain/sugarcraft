@@ -29,7 +29,7 @@ final class PlayerInitTest extends TestCase
      */
     public function testInitReturnsNullForEmptyFrames(): void
     {
-        $p = new Player([]);
+        $p = Player::new([]);
         $this->assertNull($p->init());
     }
 
@@ -38,7 +38,7 @@ final class PlayerInitTest extends TestCase
      */
     public function testInitReturnsNullWhenPaused(): void
     {
-        $p = new Player($this->frames(3), paused: true);
+        $p = Player::new($this->frames(3), paused: true);
         $this->assertNull($p->init());
     }
 
@@ -47,7 +47,7 @@ final class PlayerInitTest extends TestCase
      */
     public function testInitReturnsTickForActivePlayback(): void
     {
-        $p = new Player($this->frames(3));
+        $p = Player::new($this->frames(3));
         $result = $p->init();
         $this->assertNotNull($result);
         $this->assertInstanceOf(\Closure::class, $result);
@@ -64,7 +64,7 @@ final class PlayerInitTest extends TestCase
      */
     public function testSubscriptionsReturnsNull(): void
     {
-        $p = new Player($this->frames(3));
+        $p = Player::new($this->frames(3));
         $this->assertNull($p->subscriptions());
     }
 
@@ -111,7 +111,7 @@ final class PlayerInitTest extends TestCase
     {
         $f = Frame::new([[[255, 0, 0], [0, 255, 0], [0, 0, 255]]]);
         $r = Renderer::withConstraints(1, 2); // clamp columns to 2
-        $p = new Player([$f], renderer: $r);
+        $p = Player::new([$f], renderer: $r);
         $view = $p->view();
 
         $lines  = explode("\n", rtrim($view, "\n"));
@@ -119,7 +119,7 @@ final class PlayerInitTest extends TestCase
         $this->assertNotSame('', $status, 'a status row is emitted even at a 2-col budget');
         $this->assertLessThanOrEqual(2, \SugarCraft\Core\Util\Width::string($status), 'and never exceeds the budget');
 
-        $roomy = (new Player([$f], renderer: Renderer::withConstraints(1, 40)))->view();
+        $roomy = (Player::new([$f], renderer: Renderer::withConstraints(1, 40)))->view();
         $this->assertStringContainsString('frame 1/1', $roomy);
         $this->assertStringContainsString('playing', $roomy);
     }
@@ -130,7 +130,7 @@ final class PlayerInitTest extends TestCase
      */
     public function testTickDoesNotAdvanceWhenPaused(): void
     {
-        $p = new Player($this->frames(3), paused: true);
+        $p = Player::new($this->frames(3), paused: true);
         $this->assertNull($p->init());
         [$p2, $cmd] = $p->update(new \SugarCraft\Animation\TickMsg());
         $this->assertSame(0, $p2->index,
@@ -153,7 +153,7 @@ final class PlayerInitTest extends TestCase
         }
         $tall = Frame::new($rows, delay: 10);
 
-        $out = (new Player([$tall]))->view();
+        $out = (Player::new([$tall]))->view();
         $lines = explode("\n", rtrim($out, "\n"));
 
         $this->assertCount(24, $lines, '23 clamped art rows + the status row');

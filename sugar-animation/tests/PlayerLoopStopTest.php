@@ -45,7 +45,7 @@ final class PlayerLoopStopTest extends TestCase
      */
     private function player(array $frames): Player
     {
-        return new Player($frames, now: fn (): float => $this->fakeNow);
+        return Player::restoreForScheduleMemo(Player::new($frames), now: fn (): float => $this->fakeNow);
     }
 
     private function pumpTicks(Player $player, int $count): array

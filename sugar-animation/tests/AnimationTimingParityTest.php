@@ -55,7 +55,7 @@ final class AnimationTimingParityTest extends TestCase
             $frames[] = Frame::new([[0, 0, 0]], $delay);
         }
 
-        return new Player($frames);
+        return Player::new($frames);
     }
 
     private function floorSeconds(): float
