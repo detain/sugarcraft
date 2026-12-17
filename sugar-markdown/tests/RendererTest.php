@@ -142,6 +142,49 @@ final class RendererTest extends TestCase
         $this->assertSame("one\n\ntwo", $out);
     }
 
+    public function testBlockquoteTerminatedDocumentEndsInPaddingSpaces(): void
+    {
+        // Trailing-newline law pin: the guarantee binds "\n" only. A
+        // multi-line blockquote's rectangle padding survives to the very
+        // last byte, so a consumer that drops its defensive rtrim on the
+        // strength of the law must not expect a space-free tail either —
+        // this pin and the docblock's narrower claim move together.
+        $out = (new Renderer())->render("> quoted\n> more");
+        $this->assertSame('  ', substr($out, -2), 'blockquote tail keeps its padding spaces');
+        $this->assertNotSame(rtrim($out), $out, 'rtrim here would shave real output bytes');
+        $this->assertNotSame("\n", substr($out, -1), 'the newline half of the law still binds');
+    }
+
+    public function testHardBreakTerminatedDocumentEndsInSpaces(): void
+    {
+        // Same law boundary, second shape the reviewer named: a
+        // CommonMark hard break leaves its space run at document end.
+        $out = (new Renderer())->render("first line  \nsecond");
+        $this->assertSame('    ', substr($out, -4), 'hard-break run leaves trailing spaces at document end');
+        $this->assertNotSame(rtrim($out), $out, 'rtrim here would shave real output bytes');
+        $this->assertNotSame("\n", substr($out, -1), 'the newline half of the law still binds');
+    }
+
+    public function testRenderNeverEndsInTrailingNewline(): void
+    {
+        // The positive half of the law, across shapes and both
+        // whitespace-tail classes: no document ever ends in "\n".
+        $shapes = [
+            '',
+            "\n\n\n",
+            "# H\n\ntext\n\n\n\n",
+            "> quoted\n> more\n",
+            "first line  \nsecond",
+            "- a\n- b\n",
+            "```\nx\n```\n",
+            "| a |\n|---|\n| 1 |\n",
+        ];
+        foreach ($shapes as $md) {
+            $out = (new Renderer())->render($md);
+            $this->assertNotSame("\n", substr($out, -1), 'render() ended in "\n" for ' . json_encode($md));
+        }
+    }
+
     public function testNestedBulletedListIndents(): void
     {
         $md = "- parent\n  - child\n  - sibling\n- top";
