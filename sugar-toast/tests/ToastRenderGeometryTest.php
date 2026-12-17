@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Toast\Tests;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\{Ansi, Width};
 use SugarCraft\Toast\{Position, Toast, ToastType};
 
 /**
@@ -169,6 +169,57 @@ final class ToastRenderGeometryTest extends TestCase
         );
 
         $this->assertSame('╭' . \str_repeat('─', 38) . '╮', $rows[0]);
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function straddleWidths(): array
+    {
+        return ['width 78' => [78], 'width 79' => [79], 'width 80' => [80]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('straddleWidths')]
+    public function testWideGlyphStraddlingTheLastColumnNeverOverhangsTheViewport(int $width): void
+    {
+        // Finding sugar-toast-005: with exactly one column left, scanLine
+        // planted the gw=2 cell and skipped its continuation — the grid held
+        // $width cells but toAnsi() painted the full 2-cell glyph, so the
+        // physical line measured $width + 1. The walker now applies
+        // sugar-cellbuffer's own boundary law (Buffer::fromString's straddle
+        // arm: "reserve one column and drop the glyph") with a blank
+        // substitute, so view() round-trips through the engine it feeds.
+        // Both backgrounds pin the parity: 40×'漢' straddles at 79, and
+        // 'a'+40×'漢' straddles at 78 and 80. The box must be queued — with
+        // an empty queue view() echoes the background verbatim and never
+        // reaches scanLine.
+        $toast = Toast::new()->alert(ToastType::Info, 'msg');
+        foreach ([\str_repeat('漢', 40), 'a' . \str_repeat('漢', 40)] as $bgLine) {
+            $rows = $this->clean($toast->View(\str_repeat($bgLine . "\n", 4), $width, 4));
+
+            foreach ($rows as $i => $row) {
+                $this->assertLessThanOrEqual(
+                    $width,
+                    Width::string($row),
+                    "row {$i} of a wide background overhangs the {$width}-cell viewport (measured " . Width::string($row) . ')'
+                );
+            }
+        }
+    }
+
+    public function testWideGlyphControlEndingInSingleWidthStaysByteCorrect(): void
+    {
+        // The finding's control: '…漢a' ends on a single-width cluster, so
+        // the straddle guard must not touch the ordinary path — the row
+        // comes back byte-exact at its full 79 cells.
+        $bgLine = \str_repeat('漢', 39) . 'a';
+        $rows = $this->clean(
+            Toast::new()->alert(ToastType::Info, 'msg')->View(\str_repeat($bgLine . "\n", 4), 79, 4)
+        );
+
+        // Row 3 is below the 3-row TopLeft box: pure background scan.
+        $this->assertSame($bgLine, $rows[3], 'the …漢a control survives the guard byte-correct');
+        $this->assertSame(79, Width::string($rows[3]), 'the control fills the viewport exactly');
     }
 
     /**

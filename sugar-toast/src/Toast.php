@@ -2158,7 +2158,12 @@ final class Toast
      * The walker itself is unchanged in semantics: OSC/DCS/2-char escapes
      * consumed (links honoured only on the host-frame path), CSI-SGR folded
      * cumulatively, wide runes paired with a continuation cell, and the row
-     * stops at $maxCols cells.
+     * stops at $maxCols cells. A wide rune straddling the LAST column takes
+     * the blank substitute (sugar-cellbuffer's own boundary law, mirrored
+     * from Buffer::fromString): the grid would hold $maxCols cells but
+     * toAnsi() paints the full 2-cell glyph, so planting it here emitted a
+     * $maxCols + 1 cell line — one column past the viewport (finding
+     * sugar-toast-005).
      *
      * @return list<Cell>
      */
@@ -2243,6 +2248,19 @@ final class Toast
             }
 
             if (\count($cells) >= $maxCols) {
+                break;
+            }
+
+            if ($gw === 2 && \count($cells) === $maxCols - 1) {
+                // Straddle at the last column: planting the gw=2 cell here
+                // filled the grid to $maxCols cells while toAnsi() paints the
+                // full 2-cell glyph — a $maxCols + 1 physical line, one
+                // column past the viewport (finding sugar-toast-005). The
+                // blank substitute is sugar-cellbuffer's own boundary law
+                // (Buffer::fromString: "reserve one column and drop the
+                // glyph"), so the walker stops disagreeing with the engine
+                // it feeds.
+                $cells[] = Cell::blank();
                 break;
             }
 
