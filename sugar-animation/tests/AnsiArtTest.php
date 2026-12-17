@@ -16,6 +16,22 @@ final class AnsiArtTest extends TestCase
 {
     private const RESET = "\x1b[0m";
 
+    /** Process-wide mb encoding as the suite found it (SA-A1, -032 pin). */
+    private ?string $originalMbEncoding = null;
+
+    protected function setUp(): void
+    {
+        $this->originalMbEncoding = mb_internal_encoding();
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->originalMbEncoding !== null) {
+            mb_internal_encoding($this->originalMbEncoding);
+        }
+        parent::tearDown();
+    }
+
     public function testNewCarriesGlyphAndSgrVerbatim(): void
     {
         $cell = AnsiCell::new('█', "\x1b[31m");
@@ -530,5 +546,68 @@ final class AnsiArtTest extends TestCase
             'sugar-animation: .ansi input too large (maximum ' . Decoder::humanBytes(Decoder::MAX_INPUT_BYTES) . ')'
         );
         AnsiArt::fromString($bytes);
+    }
+
+    /**
+     * SA-A1 (-032): the tokenizer pins UTF-8 explicitly — a host that
+     * switched mb_internal_encoding must not make cells split by bytes.
+     * The switched encoding is restored in tearDown, never in-test.
+     */
+    public function testTokenizerSplitsUtf8CodepointsUnderASwitchedInternalEncoding(): void
+    {
+        mb_internal_encoding('ISO-8859-1');
+        $art = AnsiArt::fromString("caf\u{00E9}");
+        $glyphs = [];
+        foreach ($art->frameCells(0)[0] as $cell) {
+            $glyphs[] = $cell->glyph;
+        }
+        self::assertSame(['c', 'a', 'f', "\u{00E9}"], $glyphs);
+        self::assertSame(4, $art->width());
+    }
+
+    /**
+     * SA-A1 (-021): the 4 MiB probe — a run far past the cell budget is
+     * refused at the mb_strlen-first door before its glyph array is
+     * materialised, so the pre-refusal peak stays near the resident input
+     * instead of scaling with the run (pre-fix: 222 MiB peak over a ~10 MiB
+     * baseline; the refusal itself is the same -014 exception).
+     */
+    public function testOversizedRunIsRefusedBeforeItsGlyphArrayIsAllocated(): void
+    {
+        $bytes = str_repeat('a', 4 * 1024 * 1024);
+        $baseline = memory_get_usage();
+        memory_reset_peak_usage();
+        try {
+            AnsiArt::fromString($bytes);
+            self::fail('expected the cell budget to refuse the oversized run');
+        } catch (RuntimeException $e) {
+            self::assertSame(
+                'sugar-animation: .ansi input too large (maximum ' . AnsiArt::MAX_CELLS . ')',
+                $e->getMessage(),
+            );
+            $growth = memory_get_peak_usage(true) - $baseline;
+            // A handful of linear copies of the already-resident 4 MiB
+            // input (clean/split/explode/run slice) is the honest ceiling;
+            // the 4-million-element split array that used to sit between
+            // them and the refusal is gone.
+            self::assertLessThan(48 * 1024 * 1024, $growth, 'pre-refusal allocation stays bounded');
+        }
+    }
+
+    /**
+     * SA-A1 (-021): the door screen counts UTF-8 codepoints, not bytes — a
+     * multi-byte document inside the budget parses, and one past it meets
+     * the same refusal. A byte screen would falsely refuse the first.
+     */
+    public function testTheDoorScreenCountsCodepointsNotBytes(): void
+    {
+        $art = AnsiArt::fromString(str_repeat("\u{00E9}", AnsiArt::MAX_CELLS - 1));
+        self::assertSame(AnsiArt::MAX_CELLS - 1, $art->width());
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage(
+            'sugar-animation: .ansi input too large (maximum ' . AnsiArt::MAX_CELLS . ')'
+        );
+        AnsiArt::fromString(str_repeat("\u{00E9}", AnsiArt::MAX_CELLS + 1));
     }
 }

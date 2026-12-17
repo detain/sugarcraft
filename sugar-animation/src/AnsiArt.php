@@ -76,7 +76,12 @@ final class AnsiArt
      * materialising the bomb. 200,000 leaves ~4x headroom over the largest
      * real document (the 214-file candy-top logo corpus peaks at 48,906
      * cells) while the worst-case residency stays bounded at roughly
-     * 120 MB — the .ansi sibling of {@see Decoder::MAX_CELLS}'s grid cap.
+     * 120 MB. SA-A1 (-021) flipped that claim from promise to proof: it is
+     * true of the refused grid only if the tokenizer's own transient is
+     * bounded too, so an over-budget run is now screened at mb_strlen-first
+     * and refused before its glyph array is allocated — the pre-refusal
+     * peak no longer scales with the run. The .ansi sibling of
+     * {@see Decoder::MAX_CELLS}'s grid cap.
      */
     public const MAX_CELLS = 200_000;
 
@@ -407,7 +412,28 @@ final class AnsiArt
             $offset += strlen($run);
 
             $resolved = self::canonicalSgr($sgrCursor);
-            foreach (mb_str_split($run) as $glyph) {
+
+            // SA-A1 (-021): refuse an over-budget run BEFORE mb_str_split
+            // materialises its glyph array — pre-fix the whole-run split
+            // allocated first and the mid-walk count below could only fire
+            // after, so a 4 MiB run peaked at 222 MiB against a ~10 MiB
+            // baseline. The seat's sanctioned mechanism is the allocation-
+            // free mb_strlen-first screen; the mid-walk loop is kept
+            // verbatim, so -014 refusal semantics are unchanged for every
+            // document the screen lets through. The screen counts UTF-8
+            // codepoints and subtracts the CR bytes the loop skips, which
+            // is exact for valid UTF-8 (the whole documented corpus); raw
+            // invalid-UTF-8 garbage may meet the identical refusal at the
+            // door instead of mid-walk, because mbstring's length can
+            // exceed the split element count there (measured: "\xc3(" is
+            // 2 by mb_strlen, 1 split element).
+            if ($cellsSeen + mb_strlen($run, 'UTF-8') - substr_count($run, "\r") > self::MAX_CELLS) {
+                throw self::cellBudgetExceeded();
+            }
+
+            // SA-A1 (-032): the split pins UTF-8 explicitly — tokenisation
+            // must not follow a host-switched mb_internal_encoding.
+            foreach (mb_str_split($run, 1, 'UTF-8') as $glyph) {
                 if ($glyph === "\r") {
                     continue; // stray CR inside a body row: no cell position to honour
                 }
