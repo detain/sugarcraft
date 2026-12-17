@@ -176,9 +176,13 @@ and billing never see two sources and the session never pays twice.
 (done / in progress / blocked), key decisions, current work, next step,
 pending tasks, errors and fixes, plus the files read and modified and the
 latest unresolved request, filled in mechanically. A later compaction merges
-into the previous block instead of summarising the summary. If the model call
-fails or answers something unusable, the heuristic fills the gaps and the
-transcript says which one did the work.
+into the previous block instead of summarising the summary, and carries the
+earlier rounds' one-line summary rows exactly as they are, never prefixed or
+clipped again. Those carried rows are held to 16,000 characters, newest
+first; older ones fold into one line that counts them, so the summary part
+of the history stays bounded and each compaction frees about as much as the
+first one did. If the model call fails or answers something unusable, the
+heuristic fills the gaps and the transcript says which one did the work.
 
 **Rows are hidden, not deleted.** Compaction marks the condensed rows as
 display-only: they stay in your transcript (and in the saved session), the

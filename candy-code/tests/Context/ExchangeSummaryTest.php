@@ -198,7 +198,9 @@ final class ExchangeSummaryTest extends TestCase
         $compacted = $compactor->withExchangeSummaries($summaries)->compact($history);
         $text = implode("\n", array_column($compacted, 'content'));
 
-        $this->assertStringContainsString('[summary] Explained routing; chose config/routes.php.', $text);
+        // Both exchanges got the same sentence, so stage 3 counts them into one
+        // line — the marker first, where the next compaction looks for it.
+        $this->assertStringContainsString('[summary] [2x] Explained routing; chose config/routes.php.', $text);
         $this->assertStringNotContainsString('[exchanged information]', $text);
     }
 
@@ -462,7 +464,7 @@ final class ExchangeSummaryTest extends TestCase
             ->withExchangeSummaries([$shared => 'First paraphrase of the test run.'])
             ->compact($adjacent));
         $this->assertSame([
-            ['role' => 'assistant', 'content' => '[2x] [summary] First paraphrase of the test run.'],
+            ['role' => 'assistant', 'content' => '[summary] [2x] First paraphrase of the test run.'],
             ['role' => 'user', 'content' => 'tail one'],
             ['role' => 'assistant', 'content' => 't1'],
             ['role' => 'user', 'content' => 'tail two'],
@@ -471,7 +473,7 @@ final class ExchangeSummaryTest extends TestCase
 
         $heuristic = $this->withoutStateRow($this->compactor(2)->compact($adjacent));
         $this->assertSame([
-            ['role' => 'assistant', 'content' => '[2x] [summary] run the test suite → All 42 tests passed.'],
+            ['role' => 'assistant', 'content' => '[summary] [2x] run the test suite → All 42 tests passed.'],
             ['role' => 'user', 'content' => 'tail one'],
             ['role' => 'assistant', 'content' => 't1'],
             ['role' => 'user', 'content' => 'tail two'],

@@ -1123,7 +1123,7 @@ final class ContextCompactor
                     if ($count > 1) {
                         $result[] = [
                             'role' => $currentRole,
-                            'content' => "[{$count}x] {$currentContent}",
+                            'content' => self::counted($currentContent, $count),
                         ];
                     } else {
                         $result[] = [
@@ -1143,7 +1143,7 @@ final class ContextCompactor
             if ($count > 1) {
                 $result[] = [
                     'role' => $currentRole,
-                    'content' => "[{$count}x] {$currentContent}",
+                    'content' => self::counted($currentContent, $count),
                 ];
             } else {
                 $result[] = [
@@ -1154,6 +1154,21 @@ final class ContextCompactor
         }
 
         return $result;
+    }
+
+    /**
+     * $content prefixed with its stage-3 count. A summary row keeps its marker
+     * FIRST (`[summary] [2x] …`): the marker is how the next compaction knows
+     * the row is its own earlier output ({@see priorSummaryRow()}), and a count
+     * written ahead of it hid the row from that check, so it was summarized again.
+     */
+    private static function counted(string $content, int $count): string
+    {
+        $prefix = Compaction\StateSummaryTemplate::ROW_PREFIX;
+
+        return str_starts_with($content, $prefix)
+            ? $prefix . "[{$count}x] " . substr($content, \strlen($prefix))
+            : "[{$count}x] {$content}";
     }
 
     /**
@@ -1531,6 +1546,14 @@ final class ContextCompactor
       * {@see isRegeneratedReminderRow()} for why the decline sits here and not in the
       * clip, which the other riders still get).
      *
+     * IDEMPOTENT ON ITS OWN OUTPUT. A row an earlier compaction wrote is carried
+     * as it stands, never prefixed or clipped again ({@see priorSummaryRow()}),
+     * and the carried rows are held to {@see PRIOR_SUMMARY_MAX_CHARS}, newest
+     * first, with the overflow counted in one folded line
+     * ({@see foldedSummaryRow()}) — so a compaction of a compacted history keeps
+     * the same rows, and the summary part of the history stays bounded however
+     * many rounds a session runs.
+     *
      * THE STATE BLOCK LEADS (roadmap 2.5): the first row is always a
      * {@see Compaction\StateSummaryTemplate} block — the one a caller supplied
      * under {@see Compaction\StateSummaryTemplate::SUMMARY_KEY} (model-written
@@ -1551,6 +1574,7 @@ final class ContextCompactor
         }
 
         $previousState = null;
+        $foldedEarlier = 0;
 
         // Generate summaries - one per pair
         $summaries = [];
@@ -1565,6 +1589,18 @@ final class ContextCompactor
                 $state = Compaction\StateSummaryTemplate::fromRow((string) $content);
                 if ($state !== null) {
                     $previousState = $state; // merged into the new block below
+                    continue;
+                }
+                $folded = self::foldedSummaryCount((string) $content);
+                if ($folded !== null) {
+                    $foldedEarlier += $folded;
+                    continue;
+                }
+                $prior = self::priorSummaryRow((string) $content);
+                if ($prior !== null) {
+                    // Carried as it stands: see priorSummaryRow() for why a
+                    // row an earlier round wrote is never prefixed or clipped again.
+                    $summaries[] = ['role' => $role, 'content' => $prior, 'prior' => true];
                     continue;
                 }
                 // Truncate long standalone messages
@@ -1599,6 +1635,11 @@ final class ContextCompactor
                     if (self::isRegeneratedReminderRow($riderRole, $riderContent)) {
                         continue; // E38 — see isRegeneratedReminderRow()
                     }
+                    $prior = self::priorSummaryRow($riderContent);
+                    if ($prior !== null) {
+                        $summaries[] = ['role' => $riderRole, 'content' => $prior, 'prior' => true];
+                        continue;
+                    }
                     $summaries[] = [
                         'role' => $riderRole,
                         'content' => '[summary] ' . (mb_strlen($riderContent) > 120
@@ -1626,10 +1667,113 @@ final class ContextCompactor
         // re-folded escaped rows are byte-unchanged.
         $supplied = PromptFence::escape($supplied);
 
+        [$summaries, $foldedNow] = self::boundPriorSummaries($summaries);
+        $foldedEarlier += $foldedNow;
+
         return [
             ['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . $supplied],
+            ...($foldedEarlier > 0 ? [['role' => 'assistant', 'content' => self::foldedSummaryRow($foldedEarlier)]] : []),
             ...$summaries,
         ];
+    }
+
+    /**
+     * The most characters of earlier rounds' summary rows one compaction carries
+     * forward; the newest rows win and the rest are folded into one counted line
+     * ({@see foldedSummaryRow()}). Sized like the state block itself
+     * ({@see Compaction\StateSummaryTemplate::MAX_CHARS}): together the two bound
+     * what every compaction keeps of the past, so each round frees what the
+     * exchanges since the last round added instead of less every time.
+     */
+    private const PRIOR_SUMMARY_MAX_CHARS = Compaction\StateSummaryTemplate::MAX_CHARS;
+
+    /** The first bytes of the one line that counts the summary rows folded away. */
+    private const FOLDED_SUMMARY_PREFIX = '[summary] Earlier exchange summaries folded: ';
+
+    /**
+     * The canonical form of a row an EARLIER compaction wrote, or null when
+     * $content is not one.
+     *
+     * WHY THIS EXISTS. A compaction's own output comes back to the next one as
+     * standalone rows, and stage 2 used to treat each as new material: prefix it
+     * with `[summary] ` again and clip it to 120 characters. Over a long session
+     * that nested the marker once per round — 13 deep in a measured session of 45
+     * compactions, where the clip then left nothing BUT markers — while every
+     * round re-emitted every earlier line, so the rows piled up and each round
+     * freed less than the one before. A summary row is already as short as this
+     * class makes things, so it is carried exactly as it stands.
+     *
+     * Legacy rows are healed on the way through: a stacked marker collapses to
+     * one, and stage 3's count written ahead of the marker by older releases
+     * (`[2x] [summary] …`) moves behind it, so every carried row starts with the
+     * marker that {@see \SugarCraft\Code\Host\CompactionService::priorSummariesFromHistory()}
+     * reads. A row whose body is the regenerated token-count notice is declined
+     * like the notice itself ({@see isRegeneratedReminderRow()}).
+     */
+    private static function priorSummaryRow(string $content): ?string
+    {
+        if (preg_match('/\A(?:\[summary\] |\[\d+x\] )+/', $content, $m) !== 1 || !str_contains($m[0], Compaction\StateSummaryTemplate::ROW_PREFIX)) {
+            return null;
+        }
+        $body = substr($content, \strlen($m[0]));
+        if ($body === '' || str_starts_with($body, self::CONTEXT_REMINDER_PREFIX)) {
+            return null;
+        }
+        $count = preg_match('/\[\d+x\] /', $m[0], $c) === 1 ? $c[0] : '';
+
+        return Compaction\StateSummaryTemplate::ROW_PREFIX . $count . $body;
+    }
+
+    /** How many rows a {@see foldedSummaryRow()} line counts, or null when $content is not one. */
+    private static function foldedSummaryCount(string $content): ?int
+    {
+        if (!str_starts_with($content, self::FOLDED_SUMMARY_PREFIX)) {
+            return null;
+        }
+
+        return preg_match('/\A(\d+)/', substr($content, \strlen(self::FOLDED_SUMMARY_PREFIX)), $m) === 1 ? (int) $m[1] : 0;
+    }
+
+    /**
+     * The one line that stands for every summary row folded away so far — a
+     * count, so the model knows the record is incomplete and where the rest went,
+     * rather than silence. Re-read by the next round ({@see foldedSummaryCount()})
+     * and re-written with the new total, never stacked.
+     */
+    private static function foldedSummaryRow(int $count): string
+    {
+        return self::FOLDED_SUMMARY_PREFIX . $count . ' older '
+            . ($count === 1 ? 'summary was' : 'summaries were')
+            . ' dropped to keep the summary bounded; the session state above carries their outcome.';
+    }
+
+    /**
+     * $summaries with the carried prior rows ({@see priorSummaryRow()}) held to
+     * {@see PRIOR_SUMMARY_MAX_CHARS}, newest kept, plus how many were folded. The
+     * rows this round wrote are never folded: they are what this round condensed,
+     * and the next round bounds them in turn.
+     *
+     * @param list<array{role:string,content:string,prior?:bool}> $summaries
+     * @return array{0: list<array{role:string,content:string}>, 1: int}
+     */
+    private static function boundPriorSummaries(array $summaries): array
+    {
+        $budget = self::PRIOR_SUMMARY_MAX_CHARS;
+        $folded = 0;
+        $kept = [];
+        for ($i = \count($summaries) - 1; $i >= 0; $i--) {
+            $row = $summaries[$i];
+            if (($row['prior'] ?? false) === true) {
+                $budget -= mb_strlen($row['content']);
+                if ($budget < 0) {
+                    $folded++;
+                    continue;
+                }
+            }
+            $kept[] = ['role' => $row['role'], 'content' => $row['content']];
+        }
+
+        return [array_reverse($kept), $folded];
     }
 
     /**

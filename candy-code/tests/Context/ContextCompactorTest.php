@@ -2910,6 +2910,107 @@ final class ContextCompactorTest extends TestCase
     }
 
     /**
+     * A compaction's own output comes back to the next compaction as standalone
+     * rows. Each round used to prefix every one of them with `[summary] ` again
+     * and clip it to 120 characters, so a long session carried rows nested 13
+     * deep that held nothing but markers. Compacting a compacted history must
+     * keep every summary row byte for byte.
+     */
+    public function testACompactionOfItsOwnOutputCarriesEverySummaryRowUnchanged(): void
+    {
+        $compactor = new ContextCompactor($this->cfg(recentPreserveCount: 2));
+        $history = [];
+        for ($i = 0; $i < 8; $i++) {
+            $history[] = $this->msg('user', "question {$i} " . str_repeat('q', 200));
+            $history[] = $this->msg('assistant', "answer {$i}");
+        }
+
+        $once = $compactor->compact($history);
+        $twice = $compactor->compact($once);
+        $thrice = $compactor->compact($twice);
+
+        $this->assertSame(\array_slice($once, 1), \array_slice($twice, 1), 'the second round keeps every row after the state block');
+        $this->assertSame(\array_slice($once, 1), \array_slice($thrice, 1), 'and so does the third');
+        $this->assertCount(\count($once), $thrice, 'the row count does not grow');
+        foreach ($thrice as $row) {
+            $this->assertStringStartsNotWith('[summary] [summary]', $row['content']);
+        }
+        $this->assertSame(
+            1,
+            \count(array_filter($thrice, static fn (array $row): bool => StateSummaryTemplate::isStateRow($row['content']))),
+            'one state block, merged rather than stacked',
+        );
+    }
+
+    /**
+     * Rows written by older releases are healed as they pass: a stacked marker
+     * collapses to one, and a stage-3 count written ahead of the marker moves
+     * behind it, so every carried row starts with the marker the next round reads.
+     */
+    public function testLegacyStackedAndCountedSummaryRowsAreHealedNotNestedFurther(): void
+    {
+        $compactor = new ContextCompactor($this->cfg(recentPreserveCount: 1));
+        $messages = [
+            $this->msg('assistant', '[summary] [summary] [summary] asked: read the plan | did: read it'),
+            $this->msg('assistant', '[2x] [summary] run the test suite → All 42 tests passed.'),
+            $this->msg('system', '[summary] _Request cancelled._'),
+            $this->msg('user', 'tail question'),
+            $this->msg('assistant', 'tail answer'),
+        ];
+
+        $this->assertSame([
+            ['role' => 'assistant', 'content' => '[summary] asked: read the plan | did: read it'],
+            ['role' => 'assistant', 'content' => '[summary] [2x] run the test suite → All 42 tests passed.'],
+            ['role' => 'system', 'content' => '[summary] _Request cancelled._'],
+            ['role' => 'user', 'content' => 'tail question'],
+            ['role' => 'assistant', 'content' => 'tail answer'],
+        ], $this->withoutStateRow($compactor->compact($messages)));
+    }
+
+    /**
+     * A long session compacts again and again. The summary part of the history
+     * has to stay bounded (the carried rows past the budget fold into ONE
+     * counted line), or the rows that cannot be compacted crowd out the room
+     * each round frees — measured in a real session, the history kept 97 of 104
+     * messages at one compaction and 238 of 243 a few rounds later.
+     */
+    public function testRepeatedCompactionsStayBoundedAndKeepFreeingAsMuchAsTheFirst(): void
+    {
+        $compactor = new ContextCompactor($this->cfg(recentPreserveCount: 4));
+        $chars = static fn (array $rows): int => array_sum(array_map(static fn (array $row): int => mb_strlen($row['content']), $rows));
+
+        $history = [];
+        $after = [];
+        $freed = [];
+        $exchange = 0;
+        for ($round = 0; $round < 12; $round++) {
+            for ($i = 0; $i < 40; $i++, $exchange++) {
+                $history[] = $this->msg('user', "request {$exchange}: " . str_repeat('please look at this ', 10));
+                $history[] = $this->msg('assistant', "reply {$exchange} " . str_repeat('x', 1_500));
+            }
+            $before = $chars($history);
+            $history = $compactor->compact($history);
+            $after[$round] = ['rows' => \count($history), 'chars' => $chars($history)];
+            $freed[$round] = $before - $after[$round]['chars'];
+            foreach ($history as $row) {
+                $this->assertStringStartsNotWith('[summary] [summary]', $row['content'], "round {$round}");
+            }
+        }
+
+        $folded = array_values(array_filter($history, static fn (array $row): bool => str_starts_with($row['content'], '[summary] Earlier exchange summaries folded: ')));
+        $this->assertCount(1, $folded, 'the overflow is ONE counted line, re-written each round, never stacked');
+        $this->assertMatchesRegularExpression('/folded: \d+ older summaries were dropped/', $folded[0]['content']);
+
+        $this->assertSame($after[8]['rows'], $after[11]['rows'], 'past the budget the row count is steady');
+        $this->assertLessThanOrEqual($after[8]['chars'] + 200, $after[11]['chars'], 'and so is the size, within the folded line\'s digits and the state block\'s churn');
+        $this->assertGreaterThanOrEqual(
+            (int) ($freed[0] * 0.95),
+            $freed[11],
+            'the twelfth compaction frees as much as the first: what is kept does not crowd out what is freed',
+        );
+    }
+
+    /**
      * $compacted with the state block that leads every compaction (roadmap 2.5)
      * taken off — asserted to be there first, so a test pinning the rest of the
      * output byte for byte still proves the block was written.
