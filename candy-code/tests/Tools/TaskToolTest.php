@@ -422,4 +422,75 @@ final class TaskToolTest extends TestCase
         $this->assertInstanceOf(ToolResult::class, $result);
         $this->assertSame('call_7', $result->toolCallId());
     }
+
+    public function testTheAgentParameterListsTheLiveRosterWithHowEachRuns(): void
+    {
+        $manager = new AgentManager(
+            $this->createMock(ProviderInterface::class),
+            new SkillRegistry(),
+        );
+        $manager->register(new Agent(
+            name: 'reviewer',
+            description: 'reviews',
+            prompt: 'x',
+            model: 'sonnet',
+            provider: 'test',
+            tools: ['Read', 'Grep', 'Bash'],
+            skillNames: [],
+            hooks: [],
+            isActive: true,
+            disallowedTools: ['Write', 'Edit'],
+            permissionMode: \SugarCraft\Code\Permissions\PermissionMode::Plan,
+            maxTurns: 30,
+            isolation: \SugarCraft\Code\Agents\Isolation::Worktree,
+        ));
+        $manager->register(new Agent(
+            name: 'coder',
+            description: 'codes',
+            prompt: 'x',
+            model: 'inherit',
+            provider: 'test',
+            tools: ['Read', 'Write', 'Edit', 'Bash'],
+            skillNames: [],
+            hooks: [],
+            isActive: true,
+            inheritsModel: true,
+        ));
+        $tool = new TaskTool($manager, new AgentWorkerPool(maxConcurrent: 1, executor: $this->createMock(ExecutorInterface::class)));
+
+        $description = (string) $tool->inputSchema()['properties']['agent']['description'];
+
+        $this->assertStringContainsString(
+            '"coder" (can write, session model); "reviewer" (worktree-isolated, read-only: plan mode, 30 steps, model sonnet)',
+            $description,
+        );
+        $this->assertStringNotContainsString('"debugger"', $description, 'a built-in this roster lacks is not offered');
+    }
+
+    public function testABackgroundIsolatedRunIsToldItsJail(): void
+    {
+        $reviewer = new Agent(
+            name: 'reviewer',
+            description: 'reviews',
+            prompt: 'x',
+            model: 'm',
+            provider: 'test',
+            tools: ['Read', 'Bash'],
+            skillNames: [],
+            hooks: [],
+            isActive: true,
+            isolation: \SugarCraft\Code\Agents\Isolation::Worktree,
+        );
+
+        $note = (string) \SugarCraft\Code\Agents\AgentRunProfile::jailNote($reviewer, '/repo');
+
+        $this->assertStringContainsString('runs isolated in a git worktree of its own', $note);
+        $this->assertStringContainsString('this checkout /repo read-only', $note);
+        $this->assertStringContainsString('$TMPDIR', $note);
+        $this->assertStringContainsString('(it has no Write or Edit tool)', $note);
+        $this->assertNull(\SugarCraft\Code\Agents\AgentRunProfile::jailNote(
+            new Agent(name: 'c', description: 'c', prompt: 'x', model: 'm', provider: 't', tools: [], skillNames: [], hooks: [], isActive: true),
+            '/repo',
+        ));
+    }
 }

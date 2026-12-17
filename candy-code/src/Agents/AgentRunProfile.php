@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Agents;
+
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Skills\SkillPromptLine;
+
+/**
+ * How a roster agent will run, stated for the model that dispatches it: its
+ * isolation, whether it can write, its step cap and its model.
+ *
+ * The dispatching model used to learn these only by failing. A reviewer
+ * preset with `isolation: worktree`, `permissionMode: plan` and no
+ * Write/Edit was briefed to "write your verdict to /tmp/x" and to read files
+ * in the main checkout; every such call was refused inside the run, and the
+ * verdicts were lost. Stating the profile in the Task `agent` parameter and in
+ * the background "running" result lets the dispatcher brief to the jail.
+ */
+final class AgentRunProfile
+{
+    /** The tools that write files; a grant holding none of them is read-only. */
+    private const WRITE_TOOLS = ['Write', 'Edit', 'ApplyPatch', 'NotebookEdit'];
+
+    private function __construct()
+    {
+    }
+
+    /**
+     * `"reviewer" (worktree-isolated, read-only: plan mode, 30 steps, model
+     * sonnet)` — the agent's name with its run traits.
+     */
+    public static function rosterEntry(Agent $agent): string
+    {
+        // Names and models are preset text from a cloned checkout: one line,
+        // fence-escaped, like every other roster field put in front of a model.
+        return '"' . SkillPromptLine::field($agent->name) . '" (' . implode(', ', self::traits($agent)) . ')';
+    }
+
+    /**
+     * The traits, in a fixed order: isolation, write access, step cap, model.
+     *
+     * @return list<string>
+     */
+    public static function traits(Agent $agent): array
+    {
+        $traits = [];
+        if ($agent->isolation === Isolation::Worktree) {
+            $traits[] = 'worktree-isolated';
+        }
+        if ($agent->permissionMode === PermissionMode::Plan) {
+            $traits[] = 'read-only: plan mode';
+        } elseif (!self::grantsAWriteTool($agent)) {
+            $traits[] = 'read-only: no Write or Edit';
+        } else {
+            $traits[] = 'can write';
+        }
+        if ($agent->maxTurns !== null) {
+            $traits[] = $agent->maxTurns . ' step' . ($agent->maxTurns === 1 ? '' : 's');
+        }
+        $traits[] = $agent->inheritsModel || in_array($agent->model, ['', 'inherit'], true)
+            ? 'session model'
+            : 'model ' . SkillPromptLine::field($agent->model);
+
+        return $traits;
+    }
+
+    /**
+     * The sentence a dispatcher reads when an isolated run starts in the
+     * background, before its worktree exists; null for a run that is not
+     * isolated. $parentRoot is the checkout the run is delegated from.
+     */
+    public static function jailNote(Agent $agent, ?string $parentRoot): ?string
+    {
+        if ($agent->isolation !== Isolation::Worktree) {
+            return null;
+        }
+
+        return sprintf(
+            'Sub-agent "%s" runs isolated in a git worktree of its own: its Read, Grep, Glob and Ls also reach %s'
+            . ' read-only, its Bash is held to the worktree and a private scratch directory ($TMPDIR) that'
+            . ' outlives the worktree, and it writes only there%s. Brief it with paths it can reach, and ask for'
+            . ' its findings in its final report or in a file under $TMPDIR (the report names that directory).',
+            SkillPromptLine::field($agent->name),
+            $parentRoot === null ? 'this checkout' : 'this checkout ' . $parentRoot,
+            $agent->permissionMode === PermissionMode::Plan || !self::grantsAWriteTool($agent)
+                ? ' (it has no Write or Edit tool)'
+                : '',
+        );
+    }
+
+    /**
+     * Whether the agent's grant can reach a file-writing tool: no declared
+     * `tools` means it inherits them all; a declaration must name one, and an
+     * unscoped denial removes it.
+     */
+    private static function grantsAWriteTool(Agent $agent): bool
+    {
+        foreach (self::WRITE_TOOLS as $tool) {
+            $granted = $agent->tools === [];
+            foreach ($agent->tools as $declaration) {
+                $rule = self::rule($declaration, PermissionAction::Allow);
+                if ($rule !== null && PermissionRule::matchesToolName($rule->toolNamePattern(), $tool)) {
+                    $granted = true;
+
+                    break;
+                }
+            }
+            foreach ($agent->disallowedTools as $denial) {
+                $rule = self::rule($denial, PermissionAction::Deny);
+                if ($rule !== null && $rule->argumentPattern() === null && PermissionRule::matchesToolName($rule->toolNamePattern(), $tool)) {
+                    $granted = false;
+
+                    break;
+                }
+            }
+            if ($granted) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A declaration as a rule, or null for one that does not parse: the
+     * grant itself refuses a malformed entry when the agent runs, and a
+     * description must never be what throws first.
+     */
+    private static function rule(mixed $declaration, PermissionAction $action): ?PermissionRule
+    {
+        try {
+            return new PermissionRule((string) $declaration, $action);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+}

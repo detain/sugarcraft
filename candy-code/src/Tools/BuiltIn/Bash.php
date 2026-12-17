@@ -119,7 +119,78 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
         private ?\Closure $toolProgressEmitter = null,
         private ?BackgroundShellRegistry $registry = null,
         private ?string $shellOwner = null,
+        // Which background-shell companions share this run's roster — one of
+        // the COMPANIONS_* values; see withShellCompanions().
+        private int $companions = self::COMPANIONS_ALL,
     ) {}
+
+    /** ShellOutput, ShellStop and ShellSend are all on the roster. */
+    public const COMPANIONS_ALL = 2;
+
+    /** ShellOutput and ShellStop are on the roster, ShellSend is not. */
+    public const COMPANIONS_NO_SEND = 1;
+
+    /** Neither ShellOutput nor ShellStop is on the roster. */
+    public const COMPANIONS_NONE = 0;
+
+    /**
+     * This tool fitted to a roster holding $presentNames: it advertises
+     * `run_in_background` only when ShellOutput and ShellStop are there to
+     * read and end the shell, and the interactive background shell only when
+     * ShellSend is there to type into it. A sub-agent granted Bash without
+     * them was told to "read it with ShellOutput", started a background
+     * shell, and then got "Tool not found" for every read while the shell
+     * ran unread to its lifetime wall.
+     *
+     * @param list<string> $presentNames the names of every tool on the roster
+     */
+    public function withShellCompanions(array $presentNames): self
+    {
+        $readable = \in_array(ShellOutput::NAME, $presentNames, true) && \in_array(ShellStop::NAME, $presentNames, true);
+        $companions = match (true) {
+            !$readable => self::COMPANIONS_NONE,
+            \in_array(ShellSend::NAME, $presentNames, true) => self::COMPANIONS_ALL,
+            default => self::COMPANIONS_NO_SEND,
+        };
+        if ($companions === $this->companions) {
+            return $this;
+        }
+
+        return new self(...array_replace(get_object_vars($this), [
+            'companions' => $companions,
+            // No reader: no background shell may start, so the registry goes,
+            // and run_in_background answers the existing no-registry refusal.
+            'registry' => $companions === self::COMPANIONS_NONE ? null : $this->registry,
+        ]));
+    }
+
+    /**
+     * $tools with every Bash fitted to the roster's companions
+     * ({@see withShellCompanions()}); a roster without Bash is returned as is.
+     *
+     * @template T
+     * @param list<T> $tools
+     * @return list<T>
+     */
+    public static function fitToRoster(array $tools): array
+    {
+        $names = [];
+        $hasBash = false;
+        foreach ($tools as $tool) {
+            if ($tool instanceof \SugarCraft\Code\Tools\Tool) {
+                $names[] = $tool->name();
+                $hasBash = $hasBash || $tool instanceof self;
+            }
+        }
+        if (!$hasBash) {
+            return $tools;
+        }
+
+        return array_map(
+            static fn (mixed $tool): mixed => $tool instanceof self ? $tool->withShellCompanions($names) : $tool,
+            $tools,
+        );
+    }
 
     /**
      * This tool claiming its background rows for session $owner and every
@@ -311,10 +382,12 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
             . 'terminal, `interactive: true` attaches a private pseudo-terminal it '
             . 'can paint on and its screen comes back as the transcript; no one '
             . 'types answers there and no password is ever accepted, so a program '
-            . 'that waits for input is terminated at its idle deadline. Combined '
-            . 'with `run_in_background: true` it instead starts an INTERACTIVE '
-            . 'background shell — a live terminal someone does type into, with '
-            . 'ShellSend keystrokes, and the screen answers each send. '
+            . 'that waits for input is terminated at its idle deadline. '
+            . ($this->companions === self::COMPANIONS_ALL
+                ? 'Combined with `run_in_background: true` it instead starts an INTERACTIVE '
+                    . 'background shell — a live terminal someone does type into, with '
+                    . 'ShellSend keystrokes, and the screen answers each send. '
+                : '')
             . sprintf(
                 'Every command is bounded by `timeout` seconds (default %d, max %d): past it the '
                 . 'command and everything it started are killed, and the output it produced so far '
@@ -322,8 +395,9 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
                 $this->defaultTimeoutSeconds,
                 $this->maxTimeoutSeconds,
             )
-            . ($this->registry === null ? '' : sprintf(
-                ' `run_in_background: true` starts the command detached and answers a shell_id at once: read it with ShellOutput (cursor-offset tail), end it with ShellStop; with `interactive: true` as well it starts a live terminal you type into with ShellSend; a background shell is killed with its whole group after %d seconds.',
+            . ($this->registry === null || $this->companions === self::COMPANIONS_NONE ? '' : sprintf(
+                ' `run_in_background: true` starts the command detached and answers a shell_id at once: read it with ShellOutput (cursor-offset tail), end it with ShellStop;%s a background shell is killed with its whole group after %d seconds.',
+                $this->companions === self::COMPANIONS_ALL ? ' with `interactive: true` as well it starts a live terminal you type into with ShellSend;' : '',
                 BackgroundShellRegistry::MAX_LIFETIME_SECONDS,
             ))
             . ($this->sandbox === null ? '' : ' ' . $this->sandbox->describe($this->writableRoot()));
@@ -342,13 +416,39 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
     private function startsIn(): string
     {
         if ($this->worktreeJail !== null) {
-            return 'Every call starts in your worktree\'s root, so never begin a command with a `cd` to it.';
+            $scratch = $this->worktreeJail->config()->scratchDir;
+
+            return 'Every call starts in your worktree\'s root, so never begin a command with a `cd` to it.'
+                . ($scratch === null ? '' : ' $TMPDIR is your private scratch directory ' . $scratch
+                    . ', outside the worktree: write notes, reports and temporary files there, not in /tmp; they outlive the worktree.');
         }
         if ($this->root !== null) {
             return 'Every call starts in the project root, so never begin a command with `cd <project root> &&`.';
         }
 
         return 'Every call starts in this process\'s working directory.';
+    }
+
+    /**
+     * Whether this Bash is bound to a sub-agent's worktree (where the escape
+     * hook holds its paths) rather than the session's root — what the
+     * `<env>` confinement line tells the model.
+     */
+    public function isWorktreeJailed(): bool
+    {
+        return $this->worktreeJail !== null;
+    }
+
+    /**
+     * The line exporting a worktree agent's scratch directory as `TMPDIR`, so
+     * `mktemp` and every tool that honors it write where the agent may write
+     * and the escape hook allows; '' without a scratch directory.
+     */
+    private function scratchExport(): string
+    {
+        $scratch = $this->worktreeJail?->config()->scratchDir;
+
+        return $scratch === null ? '' : 'export TMPDIR=' . PosixShellQuote::quote($scratch) . "\n";
     }
 
     /**
@@ -445,6 +545,37 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
     }
 
     public function inputSchema(): array
+    {
+        $schema = $this->fullInputSchema();
+        if ($this->companions === self::COMPANIONS_ALL) {
+            return $schema;
+        }
+
+        // Without ShellSend there is no interactive background shell to type
+        // into; without ShellOutput/ShellStop no background shell at all.
+        $schema['properties']['interactive']['description'] = self::INTERACTIVE_FOREGROUND_DESCRIPTION;
+        if ($this->companions === self::COMPANIONS_NONE) {
+            unset($schema['properties']['run_in_background'], $schema['properties']['lifetime_seconds']);
+        } else {
+            $schema['properties']['run_in_background']['description'] = sprintf(
+                'Return immediately with a shell_id instead of waiting for the command. Read its output with ShellOutput(shell_id, cursor) and end it with ShellStop(shell_id). Not with interactive: true. A background shell is killed with its whole process group after %d seconds whether or not anything reads it; raise `timeout` is not an option here — restart it if it needs to live longer. Default false.',
+                BackgroundShellRegistry::MAX_LIFETIME_SECONDS,
+            );
+        }
+
+        return $schema;
+    }
+
+    /** The `interactive` parameter's text for a roster with no interactive background shell. */
+    private const INTERACTIVE_FOREGROUND_DESCRIPTION = 'Run the command attached to a private pseudo-terminal it can paint on, for programs that refuse to run without a terminal. Default false. There is no human at this terminal and no password is ever accepted: a program that blocks waiting for input is terminated once its output stops, with its screen returned as the transcript.';
+
+    /**
+     * The schema with every background-shell parameter, for a roster that
+     * carries all three companions.
+     *
+     * @return array<string, mixed>
+     */
+    private function fullInputSchema(): array
     {
         return [
         'type' => 'object',
@@ -552,7 +683,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
         // and return false — a warning painted outside the TUI frame and a
         // spawn failure the capture path would have to special-case, where
         // the shell guard gives an ordinary non-zero exit with a reason.
-        $script = $cwd !== null ? ProcessContainment::cdGuard($cwd) . $command : $command;
+        $script = $cwd !== null ? ProcessContainment::cdGuard($cwd) . $this->scratchExport() . $command : $command;
         $cmd = "bash -c " . PosixShellQuote::quote($script);
 
         // The Windows spawn shape (C-TUI-6.a): bash.exe is resolved through
@@ -704,6 +835,13 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
             // interactiveAvailable() refuses Windows inside startInteractive,
             // so the launch answers the engine's refusal unchanged rather
             // than nesting a second bash the way the captured leg avoids.
+            if ($interactive && $this->companions !== self::COMPANIONS_ALL) {
+                return new ToolResult(
+                    toolCallId: $args['id'] ?? '',
+                    content: 'an interactive background shell is typed into with ShellSend, which this run does not have, so it was not started; drop `interactive` to run the command in the background, or drop `run_in_background` to run it on a terminal in the foreground.',
+                    isError: true,
+                );
+            }
             if ($interactive) {
                 return $this->backgroundAnswer($args, $this->registry->startInteractive(
                     $cmd,

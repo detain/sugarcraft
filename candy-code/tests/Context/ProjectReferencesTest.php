@@ -110,14 +110,14 @@ final class ProjectReferencesTest extends TestCase
 
         $miss = $reader->execute(['id' => 'c2', 'file_path' => $this->base . '/nowhere.txt']);
         self::assertTrue($miss->isError());
-        self::assertSame('Error: path outside workspace root', $miss->content());
+        self::assertStringStartsWith('Error: path outside workspace root:', $miss->content());
 
         // Without a configured reference the same path stays refused: the
         // setting is what moved, not the jail.
         $plainReader = new Read(root: $this->session);
         $refused = $plainReader->execute(['id' => 'c3', 'file_path' => $this->reference . '/libsrc/thing.php']);
         self::assertTrue($refused->isError());
-        self::assertSame('Error: path outside workspace root', $refused->content());
+        self::assertStringStartsWith('Error: path outside workspace root:', $refused->content());
     }
 
     public function testAGhostPathUnderAReferenceReadsAsMissingNotJailed(): void
@@ -138,7 +138,7 @@ final class ProjectReferencesTest extends TestCase
         $plainReader = new Read(root: $this->session);
         $refused = $plainReader->execute(['id' => 'c2', 'file_path' => $this->reference . '/libsrc/ghost.php']);
         self::assertTrue($refused->isError());
-        self::assertSame('Error: path outside workspace root', $refused->content());
+        self::assertStringStartsWith('Error: path outside workspace root:', $refused->content());
     }
 
     public function testRelativePathsNeverRebaseUnderAReference(): void
@@ -156,7 +156,7 @@ final class ProjectReferencesTest extends TestCase
         // not shop for a second root to answer from.
         $escape = $reader->execute(['id' => 'c2', 'file_path' => '../ref-lib/libsrc/thing.php']);
         self::assertTrue($escape->isError());
-        self::assertSame('Error: path outside workspace root', $escape->content());
+        self::assertStringStartsWith('Error: path outside workspace root:', $escape->content());
     }
 
     public function testGlobListsWithinAReferenceAndKeepsThemInWithinRoot(): void
@@ -173,7 +173,7 @@ final class ProjectReferencesTest extends TestCase
 
         $jailed = (new Glob(root: $this->session))->execute(['pattern' => '*.php', 'path' => $this->reference . '/libsrc']);
         self::assertTrue($jailed->isError());
-        self::assertSame('Error: path outside workspace root', $jailed->content());
+        self::assertStringStartsWith('Error: path outside workspace root:', $jailed->content());
     }
 
     public function testLsListsAReferenceDirectory(): void
@@ -186,7 +186,7 @@ final class ProjectReferencesTest extends TestCase
 
         $refused = (new Ls(root: $this->session))->execute(['path' => $this->reference . '/libsrc']);
         self::assertTrue($refused->isError());
-        self::assertSame('Error: path outside workspace root', $refused->content());
+        self::assertStringStartsWith('Error: path outside workspace root:', $refused->content());
     }
 
     public function testGrepSearchesAReferenceRoot(): void
@@ -199,7 +199,7 @@ final class ProjectReferencesTest extends TestCase
 
         $refused = (new Grep(root: $this->session))->execute(['pattern' => 'needle in the reference', 'path' => $this->reference . '/libsrc']);
         self::assertTrue($refused->isError());
-        self::assertSame('Error: path outside workspace root', $refused->content());
+        self::assertStringStartsWith('Error: path outside workspace root:', $refused->content());
     }
 
     public function testWriteNeverFollowsAReferenceAndCarriesNoRootsToListenTo(): void

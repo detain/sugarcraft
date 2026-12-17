@@ -21,6 +21,7 @@ use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\ReadLedger;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
@@ -227,7 +228,9 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             if ($resolved === null || !file_exists($resolved)) {
                 return new ToolResult(
                     toolCallId: $args['id'] ?? '',
-                    content: 'Error: path outside worktree',
+                    content: $resolved === null
+                        ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true)
+                        : 'Error: path outside worktree: ' . $path . ' does not exist in your worktree',
                     isError: true,
                 );
             }
@@ -237,7 +240,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             if ($resolved === null) {
                 return new ToolResult(
                     toolCallId: $args['id'] ?? '',
-                    content: 'Error: path outside workspace root',
+                    content: FileToolConfinement::outsideRoot($path, $this->root),
                     isError: true,
                 );
             }

@@ -20,6 +20,7 @@ use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Diff\Edit\IndentShift;
+use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\PromptGuidance;
 use SugarCraft\Code\Tools\ReadLedger;
@@ -221,13 +222,13 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
             // the old gate refused is newly allowed.
             $resolved = $this->worktreeJail->resolveForCreate($path);
             if ($resolved === null) {
-                return $this->error($args, 'Error: path outside worktree');
+                return $this->error($args, FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true));
             }
             $path = $resolved;
         } elseif ($this->root !== null) {
             $resolved = PathJail::resolveForCreate($this->root, $path);
             if ($resolved === null) {
-                return $this->error($args, 'Error: path outside workspace root');
+                return $this->error($args, FileToolConfinement::outsideRoot($path, $this->root));
             }
             $path = $resolved;
         }

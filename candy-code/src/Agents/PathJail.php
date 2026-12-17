@@ -37,19 +37,13 @@ final class PathJail implements PathJailInterface
     }
 
     /**
-     * The jail's configuration — an INTENTIONALLY DORMANT seam, no caller yet.
-     *
-     * {@see PathJailConfig} is currently an empty marker, so this accessor
-     * answers with something that carries no information, and it would be easy
-     * to read the pair as dead code and delete it. It is not: the constructor
-     * has always required a config, every construction site already passes one,
-     * and this is the only way to read it back. It is reserved for the
-     * per-agent policy that belongs on the jail rather than in the containment
-     * algorithm — read-only worktrees, allow/deny path globs layered on top of
-     * the root, a size ceiling — i.e. the knobs that vary per sub-agent and so
-     * cannot live in the stateless {@see PathContainment}. Removing the
-     * accessor would mean re-plumbing the config through every call site the
-     * day the first knob lands, for no gain today.
+     * The jail's per-agent policy: the read-only roots the read tools also
+     * answer from (the parent checkout) and the private scratch directory —
+     * the knobs that vary per sub-agent and so cannot live in the stateless
+     * {@see PathContainment}. The read tools consult
+     * {@see PathJailConfig::readableRoots()} behind the jail; the scratch
+     * directory is also honored by {@see resolve()} and its siblings, so
+     * every jailed writer accepts it without a change of its own.
      */
     public function config(): PathJailConfig
     {
@@ -151,18 +145,40 @@ final class PathJail implements PathJailInterface
         return $resolved !== null && file_exists($resolved);
     }
 
+    /**
+     * The canonical path of $path inside the worktree — or, for an ABSOLUTE
+     * path the worktree refuses, inside the agent's scratch directory
+     * ({@see PathJailConfig::$scratchDir}). A relative name always belongs
+     * to the worktree, so the scratch directory never answers one.
+     */
     public function resolve(string $path): ?string
     {
-        return PathContainment::resolve($this->agentWorktreePath, $path);
+        return PathContainment::resolve($this->agentWorktreePath, $path)
+            ?? $this->inScratch($path, PathContainment::resolve(...));
     }
 
     public function resolveForCreate(string $path): ?string
     {
-        return PathContainment::resolveForCreate($this->agentWorktreePath, $path);
+        return PathContainment::resolveForCreate($this->agentWorktreePath, $path)
+            ?? $this->inScratch($path, PathContainment::resolveForCreate(...));
     }
 
     public function resolveDir(string $path): ?string
     {
-        return PathContainment::resolveDir($this->agentWorktreePath, $path);
+        return PathContainment::resolveDir($this->agentWorktreePath, $path)
+            ?? $this->inScratch($path, PathContainment::resolveDir(...));
+    }
+
+    /**
+     * @param \Closure(string, string): ?string $resolver
+     */
+    private function inScratch(string $path, \Closure $resolver): ?string
+    {
+        $scratch = $this->config->scratchDir;
+        if ($scratch === null || $path === '' || !($path[0] === '/' || (strlen($path) >= 2 && ctype_alpha($path[0]) && $path[1] === ':'))) {
+            return null;
+        }
+
+        return $resolver($scratch, $path);
     }
 }

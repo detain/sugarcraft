@@ -320,6 +320,12 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      */
     public const AGENTS_LISTING_MAX_BYTES = 4096;
 
+    /**
+     * Bytes the `agent` parameter's roster may spend; past it the remaining
+     * agents are counted, not listed (the guidance roster still names them).
+     */
+    public const AGENT_PARAMETER_ROSTER_MAX_BYTES = 2048;
+
     /** Tail row naming how many agents the byte budget could not carry. */
     public const AGENTS_OMITTED_FORMAT = '- (%d more agents omitted)';
 
@@ -876,6 +882,43 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         return $escaped;
     }
 
+    /**
+     * The `agent` parameter's text: with a roster bound, every live agent
+     * with how it runs ({@see \SugarCraft\Code\Agents\AgentRunProfile}) —
+     * isolation, write access, step cap and model — so a dispatcher briefs a
+     * worktree-isolated, read-only reviewer differently from a coder. The old
+     * fixed example list named agents a project roster may not have. Without
+     * a roster (a corpus build) the built-in names stand as examples.
+     */
+    private function agentParameterDescription(): string
+    {
+        $tail = '; an unknown name is refused and the live roster is named in the failure';
+        /** @var list<Agent> $agents */
+        $agents = array_values($this->agentManager?->all() ?? []);
+        if ($agents === []) {
+            return 'Roster name of the agent to run (e.g. "coder", "reviewer", "debugger",'
+                . ' "architect", "tester", "devops")' . $tail;
+        }
+
+        usort($agents, static fn(Agent $a, Agent $b): int => strcmp($a->name, $b->name));
+        $entries = [];
+        $used = 0;
+        foreach ($agents as $index => $agent) {
+            $entry = \SugarCraft\Code\Agents\AgentRunProfile::rosterEntry($agent);
+            if ($used + strlen($entry) + 2 > self::AGENT_PARAMETER_ROSTER_MAX_BYTES) {
+                $entries[] = sprintf('and %d more listed in the agent roster', count($agents) - $index);
+
+                break;
+            }
+            $used += strlen($entry) + 2;
+            $entries[] = $entry;
+        }
+
+        return 'Roster name of the agent to run, one of: ' . implode('; ', $entries)
+            . '. A worktree-isolated agent cannot write outside its own git worktree and scratch directory'
+            . $tail;
+    }
+
     // @region schema
     /**
      * @return array<string, mixed>
@@ -897,9 +940,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 ],
                 'agent' => [
                     'type' => 'string',
-                    'description' => 'Roster name of the agent to run (e.g. "coder", "reviewer", "debugger",'
-                        . ' "architect", "tester", "devops"); an unknown name is refused and the live roster is'
-                        . ' named in the failure',
+                    'description' => $this->agentParameterDescription(),
                 ],
                 // Deprecation-tolerant alias (F4): NOT in `required`, NOT
                 // mentioned first anywhere — `agent` stays the contract.
@@ -1200,7 +1241,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         return new ToolResult(
             toolCallId: $toolCallId,
             content: (string) json_encode(['agent_id' => $session->id, 'status' => 'running'], JSON_UNESCAPED_SLASHES)
-                . "\n\n" . self::backgroundNote($agentName, $session->id),
+                . "\n\n" . self::backgroundNote($agentName, $session->id) . $this->jailNote($agentName),
             isError: false,
             durationMs: self::elapsedMs($startedAt),
         );
@@ -1293,7 +1334,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                     'The user moved this sub-agent to the background %s, so this call returns now; the run goes on'
                     . ' in the same conversation. ',
                     $after,
-                ) . self::backgroundNote($agentName, $session->id) . $notes,
+                ) . self::backgroundNote($agentName, $session->id) . $this->jailNote($agentName) . $notes,
             isError: false,
             durationMs: self::elapsedMs($startedAt),
             usage: $spent,
@@ -1371,6 +1412,19 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $agentName,
             $id,
         );
+    }
+
+    /**
+     * The isolated run's jail, repeated in its background "running" result
+     * ({@see \SugarCraft\Code\Agents\AgentRunProfile::jailNote()}), or ''
+     * for a run that is not isolated.
+     */
+    private function jailNote(string $agentName): string
+    {
+        $agent = $this->agentManager?->get($agentName);
+        $note = $agent === null ? null : \SugarCraft\Code\Agents\AgentRunProfile::jailNote($agent, $this->engine?->root());
+
+        return $note === null ? '' : ' ' . $note;
     }
     // @endregion execute
 
@@ -1723,7 +1777,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
 
                 return $this->refusal($toolCallId, $why);
             }
-            $engine = $engine->withTools($tools)->withWorktreeRoot($worktree['path']);
+            $engine = $engine->withTools($tools)->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null);
             $tools = $engine->tools();
         }
 

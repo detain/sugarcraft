@@ -292,6 +292,10 @@ final class ReadPathCensusTest extends TestCase
         'Agents/WorktreeManager.php|scandir' => [
             'CONTAINED — recursive copy of a source directory that passed the pattern gate',
             'SELF_LOCATED — the stale-worktree sweep, over the base path this manager created',
+            'SELF_LOCATED — releaseScratchIfEmpty(): the emptiness check on one scratch directory this '
+                . 'manager created, named by a separator-free agent id',
+            'SELF_LOCATED — the stale-scratch sweep, listing the `.scratch` directory this manager creates '
+                . 'under its own base path (symlinked entries skipped)',
         ],
         'Agents/WorktreeManager.php|file_get_contents' => [
             'SELF_LOCATED — the sweep marker this manager writes',
@@ -303,6 +307,9 @@ final class ReadPathCensusTest extends TestCase
         ],
         'Agents/WorktreeManager.php|new RecursiveDirectoryIterator' => [
             'NAMES_ONLY — recursive pattern expansion, gated at the copy like the glob above',
+            'NAMES_ONLY — the stale-scratch sweep reads only names and mtimes under a scratch directory '
+                . 'this manager created; symlinks are not followed (no FOLLOW_SYMLINKS) and are unlinked, '
+                . 'never descended',
         ],
         'App/App.php|file_get_contents' => [
             'SELF_LOCATED — the W4.2 Ctrl+V paste landing: the volatile temp file was written by '
@@ -643,6 +650,9 @@ final class ReadPathCensusTest extends TestCase
                 . 'outside $repoRoot, so that boundary would refuse every one of them; the boundary it '
                 . 'uses is established by a positive `.git` marker found above $repoRoot, never by a '
                 . 'walk to `/`',
+            'CONTAINED — isLinkedWorktree(): the first 4 KiB of a `.git` FILE met on the on-touch walk, '
+                . 'inside $repoRoot, read only to tell a linked worktree (skipped) from a submodule; '
+                . 'its content is matched, never followed or loaded',
         ],
         // Three sinks and THREE gates, which is the correction. This row set
         // shipped saying only one of the three followed a path the repository

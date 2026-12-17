@@ -18,6 +18,7 @@ use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
+use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
@@ -96,6 +97,10 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // positional-argument reason the earlier appends record. Consulted
         // only behind the primary jail, and withinRoot widens to match.
         private array $readRoots = [],
+        // The harness's own directories (workflow stage captures, skill base
+        // directories), read-only behind the jail like the list above — see
+        // {@see \SugarCraft\Code\Tools\FileToolConfinement}.
+        private array $harnessReadRoots = [],
     ) {}
 
     /**
@@ -193,7 +198,27 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, fdAvailable: $context->fdAvailable, readRoots: $context->readRoots);
+        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, fdAvailable: $context->fdAvailable, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots);
+    }
+
+    /**
+     * The directories a read may fall back to behind the jail: the user's
+     * references, the harness's own directories, and for a worktree agent the
+     * parent checkout and its scratch directory.
+     *
+     * @return list<string>
+     */
+    private function fallbackRoots(): array
+    {
+        return FileToolConfinement::fallbackRoots($this->readRoots, $this->harnessReadRoots, $this->worktreeJail);
+    }
+
+    /** The refusal for $path, worded for whichever jail refused it. */
+    private function outsideJail(string $path, string $jailRoot): string
+    {
+        return $this->worktreeJail !== null
+            ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, false)
+            : FileToolConfinement::outsideRoot($path, $jailRoot);
     }
 
     public function name(): string
@@ -354,7 +379,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 if ($reference === null) {
                     return new ToolResult(
                         toolCallId: $args['id'] ?? '',
-                        content: 'Error: path outside workspace root',
+                        content: $this->outsideJail($path, $jailRoot),
                         isError: true,
                     );
                 }
@@ -984,7 +1009,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     private function withinRoot(array $files): array
     {
         $jailRoot = $this->jailRoot();
-        if ($jailRoot === null && $this->readRoots === []) {
+        if ($jailRoot === null && $this->fallbackRoots() === []) {
             return $files;
         }
 
@@ -1000,7 +1025,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // walk results — the same realpath comparison, run per root. A
         // reference whose directory vanished mid-session contributes nothing
         // and admits nothing (its realpath is false).
-        foreach ($this->readRoots as $referenceRoot) {
+        foreach ($this->fallbackRoots() as $referenceRoot) {
             $real = realpath($referenceRoot);
             if ($real !== false) {
                 $roots[] = $real;
@@ -1034,10 +1059,10 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      */
     private function resolveReferenceDir(string $path): ?array
     {
-        if ($this->readRoots === [] || !self::absoluteShape($path)) {
+        if ($this->fallbackRoots() === [] || !self::absoluteShape($path)) {
             return null;
         }
-        foreach ($this->readRoots as $referenceRoot) {
+        foreach ($this->fallbackRoots() as $referenceRoot) {
             $resolved = PathJail::resolveDir($referenceRoot, $path);
             if ($resolved !== null) {
                 return [$resolved, $referenceRoot];

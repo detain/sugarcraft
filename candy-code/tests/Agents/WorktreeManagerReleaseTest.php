@@ -136,4 +136,49 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertDirectoryDoesNotExist($elsewhere . '/.candy-code');
         $this->assertFileExists($this->repo . '/.candy-code/worktrees/.gitignore');
     }
+
+    public function testAnIsolatedRunsScratchOutlivesItsUnusedTreeAndIsNamed(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        [$worktree] = \SugarCraft\Code\Agents\WorktreeIsolation::enter($manager, 'reviewer', 'rev1', null);
+        $this->assertNotNull($worktree);
+        $scratch = $worktree['scratch'];
+        $this->assertIsString($scratch);
+        $this->assertDirectoryExists($scratch);
+        $this->assertStringStartsNotWith(realpath($worktree['path']) . '/', $scratch, 'scratch sits beside the tree, not in it');
+        file_put_contents($scratch . '/verdict.md', "VERDICT: ok\n");
+
+        [$note] = \SugarCraft\Code\Agents\WorktreeIsolation::leave($manager, $worktree, 'reviewer');
+
+        $this->assertDirectoryDoesNotExist($worktree['path'], 'a tree with no work is still removed');
+        $this->assertFileExists($scratch . '/verdict.md', 'the verdict survives the tree');
+        $this->assertStringContainsString($scratch, $note);
+    }
+
+    public function testAnEmptyScratchDirectoryLeavesWithItsTree(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        [$worktree] = \SugarCraft\Code\Agents\WorktreeIsolation::enter($manager, 'reviewer', 'rev2', null);
+        $this->assertNotNull($worktree);
+
+        [$note] = \SugarCraft\Code\Agents\WorktreeIsolation::leave($manager, $worktree, 'reviewer');
+
+        $this->assertSame('', $note);
+        $this->assertDirectoryDoesNotExist((string) $worktree['scratch']);
+    }
+
+    public function testAStaleScratchDirectoryIsSweptWithTheStaleTrees(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $scratch = $manager->scratchPath('old-run');
+        file_put_contents($scratch . '/notes.md', 'x');
+        touch($scratch . '/notes.md', time() - 90 * 86400);
+        touch($scratch, time() - 90 * 86400);
+        $fresh = $manager->scratchPath('new-run');
+
+        $manager->cleanupStaleWorktrees(30);
+
+        $this->assertDirectoryDoesNotExist($scratch);
+        $this->assertDirectoryExists($fresh);
+    }
 }

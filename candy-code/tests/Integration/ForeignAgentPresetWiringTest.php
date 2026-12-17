@@ -478,6 +478,12 @@ final class ForeignAgentPresetWiringTest extends TestCase
                 // session's own mode through SessionHost::permissionMode().
                 'Acp/AcpServer.php',
                 'Agents/Agent.php',
+                // An Agent reader for display only: AgentRunProfile names a
+                // roster entry "read-only: plan mode" in the Task `agent`
+                // parameter text. It decides no grant and gates nothing; the
+                // mode it reads is the fromPreset-gated one, so a foreign
+                // preset shows as whatever its tools allow.
+                'Agents/AgentRunProfile.php',
                 // a5 (cc-eval capability bank): an Agent reader BY DESIGN —
                 // the card mirrors fromPreset's native-only raise law verbatim
                 // (:119-120: a foreign preset's mode is pinned to the Default

@@ -838,7 +838,50 @@ final readonly class EnvironmentBlock implements PromptSection
         // Own-changes mode: the canonical paths this session's write tools
         // changed, or null for the whole working tree. See withOwnChanges().
         private ?array $ownChanges = null,
+        // Which file-tool confinement line renders, one of the CONFINEMENT_*
+        // values, or null for none. See withFileToolConfinement().
+        private ?string $confinement = null,
     ) {}
+
+    /** The run's Bash is not held to the workspace root. */
+    public const CONFINEMENT_BASH_FREE = 'bash-free';
+
+    /** The run's Bash is held to its worktree (a worktree-isolated sub-agent). */
+    public const CONFINEMENT_BASH_JAILED = 'bash-jailed';
+
+    /** The run has no Bash tool. */
+    public const CONFINEMENT_NO_BASH = 'no-bash';
+
+    /**
+     * A copy that states where the file tools may reach, and whether Bash is
+     * held there too ({@see CONFINEMENT_BASH_FREE} and siblings), or no such
+     * line for null.
+     *
+     * WHY. The model learned the file-tool jail only from a refusal, then
+     * retried through Bash — which in a main session is not confined, and in
+     * a worktree sub-agent is. One line up front saves both detours. It is
+     * part of the frozen half: a session's tool set does not change kind.
+     */
+    public function withFileToolConfinement(?string $confinement): self
+    {
+        return $confinement === $this->confinement ? $this : $this->mutate(['confinement' => $confinement]);
+    }
+
+    /** The confinement line for {@see $confinement}, or null when none renders. */
+    private function confinementLine(): ?string
+    {
+        $where = PromptFence::escape($this->cwd);
+
+        return match ($this->confinement) {
+            self::CONFINEMENT_BASH_FREE => 'File tools (Read, Write, Edit, Grep, Glob, Ls) are confined to ' . $where
+                . '; reads also reach the read-only references, workflow stage captures and skill directories. Bash is not confined.',
+            self::CONFINEMENT_BASH_JAILED => 'File tools (Read, Write, Edit, Grep, Glob, Ls) and Bash are confined to this worktree, ' . $where
+                . ', and your scratch directory ($TMPDIR); reads also reach the parent checkout (read-only).',
+            self::CONFINEMENT_NO_BASH => 'File tools (Read, Write, Edit, Grep, Glob, Ls) are confined to ' . $where
+                . '; reads also reach the read-only references, workflow stage captures and skill directories.',
+            default => null,
+        };
+    }
 
     /**
      * The `rev-parse --show-toplevel` answer for a cwd with no `.git` of its
@@ -1175,6 +1218,7 @@ final readonly class EnvironmentBlock implements PromptSection
             'knowledgeCutoff' => $this->knowledgeCutoff,
             'projectReferences' => $this->projectReferences,
             'ownChanges' => $this->ownChanges,
+            'confinement' => $this->confinement,
         ], $changes));
         if (isset($this->enclosingRepo)) {
             $copy->enclosingRepo = $this->enclosingRepo;
@@ -1399,6 +1443,11 @@ final readonly class EnvironmentBlock implements PromptSection
         }
 
         $lines[] = 'Current date: ' . ($this->now ?? new DateTimeImmutable())->format('Y-m-d');
+
+        $confinement = $this->confinementLine();
+        if ($confinement !== null) {
+            $lines[] = $confinement;
+        }
 
         // C-CTX-4.f: the read-only reference roots the user configured, right
         // after the date and outside the volatile git half, so the whole

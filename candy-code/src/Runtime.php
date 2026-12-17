@@ -6458,7 +6458,7 @@ final class Runtime
             $app->sessionId,
             'env:' . hash('xxh128', self::projectRoot($app) . "\0" . $app->model),
             static fn(): EnvironmentBlock => EnvironmentBlock::capture(self::projectRoot($app), $app->model),
-        )->withSettings();
+        )->withSettings()->withFileToolConfinement(self::fileToolConfinement($app->tools));
 
         // The system prompt carries the static half only; the git section is
         // the volatile half, sent as the `<turn-context>` row by run() (see
@@ -6473,6 +6473,36 @@ final class Runtime
         }
 
         return $this->environmentBlock = $block->withWriteSinceLastRender($this->writeSinceLastRender);
+    }
+
+    /**
+     * Which `<env>` file-tool confinement line fits $tools: none unless a
+     * file tool (Read, Write, Edit, Grep, Glob, Ls) is on the roster, else
+     * whether a Bash is present and whether it is held to a worktree
+     * ({@see EnvironmentBlock::withFileToolConfinement()}).
+     *
+     * @param list<Tools\Tool>|null $tools
+     */
+    private static function fileToolConfinement(?array $tools): ?string
+    {
+        $fileTool = false;
+        $bash = null;
+        foreach ($tools ?? [] as $tool) {
+            if ($tool instanceof Tools\BuiltIn\Bash) {
+                $bash = $tool;
+            } elseif ($tool instanceof Tools\BuiltIn\Read || $tool instanceof Tools\BuiltIn\Write
+                || $tool instanceof Tools\BuiltIn\Edit || $tool instanceof Tools\BuiltIn\Grep
+                || $tool instanceof Tools\BuiltIn\Glob || $tool instanceof Tools\BuiltIn\Ls) {
+                $fileTool = true;
+            }
+        }
+
+        return match (true) {
+            !$fileTool => null,
+            $bash === null => EnvironmentBlock::CONFINEMENT_NO_BASH,
+            $bash->isWorktreeJailed() => EnvironmentBlock::CONFINEMENT_BASH_JAILED,
+            default => EnvironmentBlock::CONFINEMENT_BASH_FREE,
+        };
     }
 
     /**

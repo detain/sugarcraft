@@ -14,6 +14,7 @@ use SugarCraft\Code\Tools\Catalog\BuiltInTool;
 use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
+use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\ReadLedger;
 use SugarCraft\Code\Tools\Tool;
@@ -195,13 +196,13 @@ final readonly class NotebookEdit implements Tool, AcceptsWorktreeJail, BuildsFr
         if ($this->worktreeJail !== null) {
             $resolved = $this->worktreeJail->resolve($path);
             if ($resolved === null || !file_exists($resolved)) {
-                return new ToolResult(toolCallId: $id, content: 'Error: path outside worktree', isError: true);
+                return new ToolResult(toolCallId: $id, content: $resolved === null ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true) : 'Error: path outside worktree: ' . $path . ' does not exist in your worktree', isError: true);
             }
             $path = $resolved;
         } elseif ($this->root !== null) {
             $resolved = PathJail::resolve($this->root, $path);
             if ($resolved === null) {
-                return new ToolResult(toolCallId: $id, content: 'Error: path outside workspace root', isError: true);
+                return new ToolResult(toolCallId: $id, content: FileToolConfinement::outsideRoot($path, $this->root), isError: true);
             }
             $path = $resolved;
         }

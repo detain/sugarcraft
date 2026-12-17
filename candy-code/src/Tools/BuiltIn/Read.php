@@ -26,6 +26,7 @@ use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\ReadLedger;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
@@ -161,6 +162,11 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // be a READ under a reference. Writes never consult this list — the
         // Write/Edit tools do not take it at all.
         private array $readRoots = [],
+        // The harness's own directories (workflow stage captures, skill base
+        // directories): paths it hands the model, so the model's reads of
+        // them must not be refused. Read-only, behind the jail like the list
+        // above — see {@see \SugarCraft\Code\Tools\FileToolConfinement}.
+        private array $harnessReadRoots = [],
     ) {}
 
     /**
@@ -268,7 +274,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, lsp: $context->lsp, readLedger: $context->readLedger, readRoots: $context->readRoots);
+        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, lsp: $context->lsp, readLedger: $context->readLedger, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots);
     }
 
     /**
@@ -287,10 +293,11 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      */
     private function resolveReferenceRead(string $path, bool $mustExist): ?string
     {
-        if ($this->readRoots === [] || !self::isAbsolutePath($path)) {
+        $roots = FileToolConfinement::fallbackRoots($this->readRoots, $this->harnessReadRoots, $this->worktreeJail);
+        if ($roots === [] || !self::isAbsolutePath($path)) {
             return null;
         }
-        foreach ($this->readRoots as $referenceRoot) {
+        foreach ($roots as $referenceRoot) {
             $resolved = PathJail::resolve($referenceRoot, $path);
             if ($resolved !== null && (!$mustExist || file_exists($resolved))) {
                 return $resolved;
@@ -495,7 +502,9 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 if ($reference === null) {
                     return new ToolResult(
                         toolCallId: $args['id'] ?? '',
-                        content: 'Error: path outside worktree',
+                        content: $resolved === null
+                            ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, false)
+                            : 'Error: path outside worktree: ' . $path . ' does not exist in your worktree',
                         isError: true,
                     );
                 }
@@ -515,7 +524,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 if ($reference === null) {
                     return new ToolResult(
                         toolCallId: $args['id'] ?? '',
-                        content: 'Error: path outside workspace root',
+                        content: FileToolConfinement::outsideRoot($path, $this->root),
                         isError: true,
                     );
                 }

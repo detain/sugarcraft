@@ -1069,6 +1069,101 @@ final class WorktreeManager
     }
 
     /**
+     * The directory, under the worktree base, that holds every isolated run's
+     * private scratch directory. A dot name, so it can never collide with an
+     * agent id (ids carry no leading dot) and is skipped by the registry walk.
+     */
+    public const SCRATCH_DIR = '.scratch';
+
+    /**
+     * The private scratch directory of $agentId's isolated run, created on
+     * demand (mode 0700): `<base>/.scratch/<agentId>`.
+     *
+     * It sits BESIDE the worktree, not inside it, on purpose. A run that made
+     * no commits has its worktree removed on the way out
+     * ({@see releaseIfUnused()}), and a reviewer's verdict file written inside
+     * the tree went with it. A scratch file is also not part of the tree's
+     * `git status`, so it never keeps an otherwise unused tree alive.
+     *
+     * @throws \InvalidArgumentException on an empty or traversing id
+     * @throws \RuntimeException when the directory cannot be created
+     */
+    public function scratchPath(string $agentId): string
+    {
+        if ($agentId === '' || str_contains($agentId, '..') || str_contains($agentId, '/') || str_contains($agentId, '\\')) {
+            throw new \InvalidArgumentException('Agent ID must be non-empty and must not contain path traversal sequences, slashes, or backslashes.');
+        }
+        $dir = $this->expandedBasePath . '/' . self::SCRATCH_DIR . '/' . $agentId;
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+            throw new \RuntimeException(sprintf('Scratch directory for agent "%s" could not be created at %s.', $agentId, $dir));
+        }
+        $ignore = $this->expandedBasePath . '/.gitignore';
+        if (!file_exists($ignore)) {
+            @file_put_contents($ignore, "*\n");
+        }
+
+        $real = realpath($dir);
+
+        return $real === false ? $dir : $real;
+    }
+
+    /**
+     * Remove $agentId's scratch directory when it holds nothing, and answer
+     * whether it is gone. A directory with files in it is kept: those are
+     * the run's notes or verdict, and the result names where they are.
+     */
+    public function releaseScratchIfEmpty(string $agentId): bool
+    {
+        if ($agentId === '' || str_contains($agentId, '/') || str_contains($agentId, '\\') || str_contains($agentId, '..')) {
+            return false;
+        }
+        $dir = $this->expandedBasePath . '/' . self::SCRATCH_DIR . '/' . $agentId;
+        if (!is_dir($dir)) {
+            return true;
+        }
+        $entries = @scandir($dir);
+        if ($entries === false || array_diff($entries, ['.', '..']) !== []) {
+            return false;
+        }
+
+        return @rmdir($dir);
+    }
+
+    /**
+     * Remove scratch directories untouched since $cutoff — the scratch half
+     * of {@see cleanupStaleWorktrees()}. Files inside are deleted with their
+     * directory; a run's notes are kept for the whole cleanup period.
+     */
+    private function sweepStaleScratch(\DateTimeImmutable $cutoff): void
+    {
+        $base = $this->expandedBasePath . '/' . self::SCRATCH_DIR;
+        foreach (@scandir($base) ?: [] as $entry) {
+            $dir = $base . '/' . $entry;
+            if ($entry === '.' || $entry === '..' || is_link($dir) || !is_dir($dir)) {
+                continue;
+            }
+            $newest = (int) @filemtime($dir);
+            $files = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::CHILD_FIRST,
+            );
+            $paths = [];
+            foreach ($files as $file) {
+                /** @var \SplFileInfo $file */
+                $newest = max($newest, (int) $file->getMTime());
+                $paths[] = $file;
+            }
+            if ($newest >= $cutoff->getTimestamp()) {
+                continue;
+            }
+            foreach ($paths as $file) {
+                $file->isDir() && !$file->isLink() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+            }
+            @rmdir($dir);
+        }
+    }
+
+    /**
      * A bounded git runner in $cwd — the repository root, else the process's
      * own directory, which is what `git` without `-C` used to run in.
      */
@@ -1090,6 +1185,9 @@ final class WorktreeManager
      *    - If the worktree is dirty (has uncommitted changes), it is left alone
      *      so no work is lost.
      *
+     * Scratch directories ({@see scratchPath()}) untouched for the period are
+     * removed by the same sweep; they are not counted in the return value.
+     *
      * This method performs a periodic sweep and is typically called at startup
      * or by a background timer. It does not affect worktrees that are still active.
      *
@@ -1104,6 +1202,7 @@ final class WorktreeManager
 
         $cutoff = (new \DateTimeImmutable())->modify("-{$days} days");
         $removed = 0;
+        $this->sweepStaleScratch($cutoff);
 
         foreach ($this->registry as $agentId => $meta) {
             $worktreePath = $this->expandedBasePath . '/' . $agentId;

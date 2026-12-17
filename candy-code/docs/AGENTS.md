@@ -198,6 +198,21 @@ automatically. Resuming the run continues in the same tree. A run that cannot
 be isolated (no git checkout, `git worktree add` fails) is refused rather than
 run in your checkout.
 
+Two places outside the tree stay reachable. `Read`, `Grep`, `Glob` and `Ls`
+also read the checkout the run was delegated from, read-only, so a brief can
+point at files there. And each run gets a private **scratch directory**,
+`.scratch/<run id>` under the worktrees directory, exported to its `Bash` as
+`TMPDIR`: the run may write there with `Write`, `Edit` or `Bash`, and the
+directory outlives the tree, so a reviewer's verdict file is not removed
+with an unused worktree. An empty scratch directory is removed when the run
+ends; one with files is kept, and the result names it. Scratch directories
+are swept with stale worktrees after `worktreeCleanupPeriodDays`. The Task
+`agent` parameter lists each roster agent's isolation, write access, step
+cap and model, and a background Task result for an isolated agent repeats
+where it can read and write, so the delegating model can brief it with
+paths it can reach. The escape check reads `sed`/`awk`/`grep`/`jq` programs
+and `perl -e`/`php -r`/`python -c` code as text, not as paths.
+
 Worktree isolation applies to `Task` runs, to `/bg` and `/fork` sessions whose
 agent asks for it, and to workflow stages whose task says `isolation:
 worktree` — an isolated stage gets its own tree through the same machinery,

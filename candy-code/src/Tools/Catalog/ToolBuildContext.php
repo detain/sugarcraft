@@ -78,6 +78,20 @@ final readonly class ToolBuildContext
          */
         public array $readRoots = [],
         /**
+         * The harness's own directories that READ tools (Read, Grep, Glob, Ls)
+         * may reach behind the jail: the workflow run directory where stage
+         * captures are written, and the base directory of every skill the
+         * Skill tool can load. The harness hands the model paths there (a
+         * Workflow result's `capture`, a skill's "Base directory"), so a read
+         * of one must not be refused. Absolute directories, computed by
+         * {@see \SugarCraft\Code\Cli\LaunchContext::harnessReadRoots()};
+         * one that does not exist yet admits nothing until it does. Writes
+         * never consult it.
+         *
+         * @var list<string>
+         */
+        public array $harnessReadRoots = [],
+        /**
          * C-PRV-3.d: this launch's advisor backend — the tool-less engine on
          * the `advisorModel` / `$CANDY_CODE_ADVISOR_MODEL` model — or null
          * when the user named no advisor model. Null is the COMMON case and

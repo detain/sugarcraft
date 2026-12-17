@@ -521,7 +521,7 @@ final class EngineExecutor implements ForksAskFreeAgents
         // jail (path jail + Bash escape deny) exactly as TaskTool's chain
         // does; ahead of the schema leg so both ride the re-jailed engine.
         if ($worktree !== null) {
-            $engine = $engine->withWorktreeRoot($worktree['path']);
+            $engine = $engine->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null);
         }
 
         // P0-2: the schema is enforced through the StructuredOutput call, not

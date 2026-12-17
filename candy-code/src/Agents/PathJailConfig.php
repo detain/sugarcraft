@@ -5,23 +5,69 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents;
 
 /**
- * Configuration for {@see PathJail} path isolation.
+ * Configuration for {@see PathJail} path isolation: the per-agent policy that
+ * sits on the bound jail rather than in the stateless containment algorithm
+ * ({@see \SugarCraft\Code\Tools\PathJail}), whose answer ("is this path inside
+ * that root?") is the same for everyone.
  *
- * Deliberately EMPTY today, and deliberately not removed. It is the seam for
- * the per-agent policy that has to sit on the bound jail rather than in the
- * stateless containment algorithm ({@see \SugarCraft\Code\Tools\PathJail}):
- * a read-only worktree, allow/deny globs layered on top of the root, a write
- * size ceiling — knobs that differ per sub-agent, where the algorithm's answer
- * ("is this path inside that root?") is the same for everyone.
+ * Two knobs, both for a sub-agent jailed to its own git worktree:
  *
- * Keeping the type means adding the first such knob is one field plus one
- * `with*()`, instead of a signature change rippling through every construction
- * site of the jail. Being a required constructor argument is what keeps it
- * threaded and therefore reachable; {@see PathJail::config()} reads it back.
+ * - {@see $readRoots}: absolute directories the read-only file tools (Read,
+ *   Grep, Glob, Ls) also answer from — the parent checkout the worktree was
+ *   cut from. A reviewer briefed to read `reviews/plan.md` in the main tree
+ *   used to get "path outside worktree" and fall back to Bash, which the
+ *   escape hook then denied too. Writes never consult this list.
+ * - {@see $scratchDir}: one private directory OUTSIDE the worktree that the
+ *   agent may write to and read from, exported to its Bash as `TMPDIR`. Notes
+ *   and verdicts written there survive the worktree being removed when the
+ *   run made no commits, which is where reviewer verdicts used to be lost.
+ *
+ * S-X06 (2026-12-17): this class's with*() methods hand-carry their
+ * constructor inputs (fewer than seven, so exempt from the mutate() sweep);
+ * the ruling and its guard live in tests/Support/MutateDriftGuardTest.php.
  */
 final class PathJailConfig
 {
-    public function __construct()
+    /**
+     * @param list<string> $readRoots absolute directories read beside the root
+     * @param ?string $scratchDir an absolute, existing private scratch directory
+     */
+    public function __construct(
+        public readonly array $readRoots = [],
+        public readonly ?string $scratchDir = null,
+    ) {}
+
+    /**
+     * This config reading also from $roots (absolute directories; an entry
+     * that is not one is dropped, so a misconfigured root cannot widen the
+     * jail to a relative name).
+     *
+     * @param list<string> $roots
+     */
+    public function withReadRoots(array $roots): self
     {
+        $kept = array_values(array_filter(
+            $roots,
+            static fn(string $root): bool => $root !== '' && is_dir($root),
+        ));
+
+        return new self($kept, $this->scratchDir);
+    }
+
+    /** This config with $dir (or none) as the agent's private scratch directory. */
+    public function withScratchDir(?string $dir): self
+    {
+        return new self($this->readRoots, $dir === '' ? null : $dir);
+    }
+
+    /**
+     * Every directory a READ may resolve under beside the jail's own root:
+     * the read roots, then the scratch directory.
+     *
+     * @return list<string>
+     */
+    public function readableRoots(): array
+    {
+        return $this->scratchDir === null ? $this->readRoots : [...$this->readRoots, $this->scratchDir];
     }
 }

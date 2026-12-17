@@ -378,7 +378,8 @@ final class LsTest extends TestCase
         $result = $this->listing('/etc');
 
         $this->assertTrue($result->isError());
-        $this->assertSame('Error: path outside workspace root', $result->content());
+        $this->assertStringStartsWith('Error: path outside workspace root: /etc is not under ', $result->content());
+        $this->assertStringContainsString('Bash is not confined to it', $result->content());
     }
 
     public function testFileOperandSaysNotADirectoryNotUnreadable(): void
@@ -468,7 +469,7 @@ final class LsTest extends TestCase
                 'description' => 'List the main checkout',
             ]);
             $this->assertTrue($escaped->isError());
-            $this->assertSame('Error: path outside workspace root', $escaped->content());
+            $this->assertStringStartsWith('Error: path outside worktree: ' . $this->root . ' is not under your worktree ' . $worktree, $escaped->content());
 
             $listed = $jailed->execute([
                 'id' => 'ls-test',

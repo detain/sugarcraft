@@ -617,4 +617,93 @@ final class WorktreeJailRoutingTest extends TestCase
             $this->rrmdir($rootDir);
         }
     }
+
+    // ─── Parent read root and private scratch directory ───────────────
+
+    private function jailWithParentAndScratch(string $scratch): PathJail
+    {
+        return new PathJail(
+            $this->worktreeRoot,
+            (new PathJailConfig())->withReadRoots([$this->outsideRoot])->withScratchDir($scratch),
+        );
+    }
+
+    public function testAWorktreeAgentReadsTheParentCheckoutButCannotWriteIt(): void
+    {
+        $scratch = dirname($this->worktreeRoot) . '/scratch';
+        mkdir($scratch);
+        file_put_contents($this->outsideRoot . '/plan.md', 'the plan');
+        $jail = $this->jailWithParentAndScratch($scratch);
+
+        $read = (new Read(null, worktreeJail: $jail))->execute(['id' => 'r', 'file_path' => $this->outsideRoot . '/plan.md']);
+        $this->assertFalse($read->isError(), $read->content());
+        $this->assertStringContainsString('the plan', $read->content());
+
+        $write = (new Write(null, $jail))->execute(['id' => 'w', 'file_path' => $this->outsideRoot . '/plan.md', 'content' => 'x']);
+        $this->assertTrue($write->isError());
+        $this->assertStringContainsString('outside worktree', $write->content());
+        $this->assertStringContainsString('read-only for you', $write->content());
+        $this->assertSame('the plan', file_get_contents($this->outsideRoot . '/plan.md'));
+    }
+
+    public function testAWorktreeAgentWritesAndReadsItsScratchDirectory(): void
+    {
+        $scratch = dirname($this->worktreeRoot) . '/scratch';
+        mkdir($scratch);
+        $jail = $this->jailWithParentAndScratch($scratch);
+
+        $write = (new Write(null, $jail))->execute(['id' => 'w', 'file_path' => $scratch . '/verdict.md', 'content' => 'VERDICT: ok']);
+        $this->assertFalse($write->isError(), $write->content());
+        $this->assertSame('VERDICT: ok', file_get_contents($scratch . '/verdict.md'));
+
+        $read = (new Read(null, worktreeJail: $jail))->execute(['id' => 'r', 'file_path' => $scratch . '/verdict.md']);
+        $this->assertFalse($read->isError(), $read->content());
+
+        // A relative name is always the worktree's, never the scratch's.
+        $relative = (new Read(null, worktreeJail: $jail))->execute(['id' => 'r2', 'file_path' => 'verdict.md']);
+        $this->assertTrue($relative->isError());
+    }
+
+    public function testTheWorktreeRefusalNamesTheJailAndTheScratchDirectory(): void
+    {
+        $scratch = dirname($this->worktreeRoot) . '/scratch';
+        mkdir($scratch);
+        $jail = $this->jailWithParentAndScratch($scratch);
+        $elsewhere = sys_get_temp_dir() . '/nowhere-' . uniqid() . '/x.txt';
+
+        $result = (new Read(null, worktreeJail: $jail))->execute(['id' => 'r', 'file_path' => $elsewhere]);
+
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString($elsewhere, $result->content());
+        $this->assertStringContainsString($this->worktreeRoot, $result->content());
+        $this->assertStringContainsString($scratch, $result->content());
+        $this->assertStringContainsString('Your Bash is held to the worktree and the scratch directory too', $result->content());
+    }
+
+    public function testBashExportsTheScratchDirectoryAsTmpdir(): void
+    {
+        $scratch = dirname($this->worktreeRoot) . '/scratch';
+        mkdir($scratch);
+        $bash = new Bash(null, $this->jailWithParentAndScratch($scratch));
+
+        $result = $bash->execute(['id' => 'b', 'command' => 'printf %s "$TMPDIR"']);
+
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertSame($scratch, $result->content());
+        $this->assertStringContainsString('$TMPDIR is your private scratch directory ' . $scratch, $bash->description());
+        $this->assertTrue($bash->isWorktreeJailed());
+    }
+
+    public function testTheWorkspaceRootRefusalNamesTheRootAndTheWayOut(): void
+    {
+        $message = \SugarCraft\Code\Tools\FileToolConfinement::outsideRoot('/etc/hosts', '/repo');
+
+        $this->assertStringStartsWith('Error: path outside workspace root: /etc/hosts is not under /repo.', $message);
+        $this->assertStringContainsString('Bash is not confined to it', $message);
+        $this->assertSame(
+            ['/refs', '/skills'],
+            \SugarCraft\Code\Tools\FileToolConfinement::fallbackRoots(['/refs'], ['/refs', '/skills'], null),
+            'the fallback list keeps order and collapses duplicates',
+        );
+    }
 }

@@ -61,7 +61,7 @@ final class WorktreeJailedSearchToolsTest extends TestCase
         $result = $tool->execute(['pattern' => '*.txt', 'path' => $this->main, 'description' => 'list']);
 
         $this->assertTrue($result->isError());
-        $this->assertStringContainsString('outside workspace root', $result->content());
+        $this->assertStringContainsString('outside worktree', $result->content());
     }
 
     public function testGrepSearchesTheWorktreeNotTheMainCheckout(): void
@@ -82,7 +82,7 @@ final class WorktreeJailedSearchToolsTest extends TestCase
         $result = $tool->execute(['pattern' => 'needle', 'path' => $this->main, 'description' => 'search']);
 
         $this->assertTrue($result->isError());
-        $this->assertStringContainsString('outside workspace root', $result->content());
+        $this->assertStringContainsString('outside worktree', $result->content());
     }
 
     public function testWithoutAJailTheWorkspaceRootStillApplies(): void
@@ -90,6 +90,22 @@ final class WorktreeJailedSearchToolsTest extends TestCase
         $result = (new Grep($this->main))->execute(['pattern' => 'needle', 'path' => '.', 'description' => 'search']);
 
         $this->assertStringContainsString('needle in the main checkout', $result->content());
+    }
+
+    public function testTheParentCheckoutIsSearchableByAbsolutePathWhenTheJailNamesIt(): void
+    {
+        // A worktree agent is briefed with main-tree paths; the jail's
+        // read-only parent root lets Grep and Glob answer from there, while a
+        // relative path still means the worktree.
+        $jail = new AgentPathJail($this->worktree, (new PathJailConfig())->withReadRoots([$this->main]));
+
+        $grep = (new Grep($this->main, worktreeJail: $jail))->execute(['pattern' => 'needle', 'path' => $this->main, 'description' => 'search']);
+        $this->assertFalse($grep->isError(), $grep->content());
+        $this->assertStringContainsString('needle in the main checkout', $grep->content());
+
+        $glob = (new Glob($this->main, worktreeJail: $jail))->execute(['pattern' => '*.txt', 'path' => '.', 'description' => 'list']);
+        $this->assertStringContainsString('worktree-only.txt', $glob->content());
+        $this->assertStringNotContainsString('main-only.txt', $glob->content());
     }
 
     private function jail(): AgentPathJail

@@ -2266,4 +2266,23 @@ final class EnvironmentBlockTest extends TestCase
             self::markTestSkipped('NTFS cannot hold ' . $what . ', so this vector is unreachable on Windows');
         }
     }
+
+    public function testTheFileToolConfinementLineStatesWhetherBashIsHeldToo(): void
+    {
+        $plain = new EnvironmentBlock($this->tempDir, 'gpt-4o');
+        $this->assertStringNotContainsString('File tools', $plain->render(), 'no line until the runtime says which tools it holds');
+
+        $free = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_BASH_FREE)->render();
+        $this->assertStringContainsString('File tools (Read, Write, Edit, Grep, Glob, Ls) are confined to ' . $this->tempDir, $free);
+        $this->assertStringContainsString('Bash is not confined.', $free);
+
+        $jailed = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_BASH_JAILED)->render();
+        $this->assertStringContainsString('and Bash are confined to this worktree', $jailed);
+        $this->assertStringContainsString('$TMPDIR', $jailed);
+
+        $none = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_NO_BASH)->render();
+        $this->assertStringNotContainsString('Bash', $none);
+
+        $this->assertSame($plain, $plain->withFileToolConfinement(null), 'an unchanged value is the same block');
+    }
 }

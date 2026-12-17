@@ -231,6 +231,10 @@ final class ContainedPathInventoryTest extends TestCase
         // rows(): the doctor answers what a trusted bundle declares and reads
         // none of the inbound content sitting behind that gate.
         'Cli/DoctorChannelsChecks.php' => 1,
+        // harnessReadRoots(): a workflow capture directory or skill directory
+        // already inside the workspace root needs no extra read root, so the
+        // routed within() drops it — a names-only compare, no file is read.
+        'Cli/LaunchContext.php' => 1,
         'Cli/McpDecision.php' => 1,
         // PLG-1 P1 step 6 (code-chat §10, owner ruling D1 reversal; FIX-2: the
         // loop moved out of Bootstrap::hooks() with the ratchet extraction, so
@@ -345,7 +349,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-ONE call sites in THIRTY-SEVEN files", per file — the sum and the key
+     * "SEVENTY-TWO call sites in THIRTY-EIGHT files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",

@@ -1805,6 +1805,9 @@ final class LaunchContext
                 // advertises. Validated and notice-reported once per build by
                 // {@see referenceReadRoots()}.
                 readRoots: self::referenceReadRoots($root),
+                // The harness's own directories (workflow captures, skill
+                // base directories) — read-only, behind the jail.
+                harnessReadRoots: self::harnessReadRoots($root, $skills),
                 // C-PRV-3.d: the Advisor trio — backend only when the user
                 // named an `advisorModel` (null means the tool is not offered
                 // at all, the MCP pair's shape-carrying the same law); the
@@ -1832,6 +1835,53 @@ final class LaunchContext
         // Only a caller that must distinguish narrowing from absence (the
         // sub-agent grant, E639) asks for this one directly.
         return $tools;
+    }
+
+    /**
+     * The directories the harness itself hands the model paths in, as
+     * read-only roots for Read, Grep, Glob and Ls
+     * ({@see \SugarCraft\Code\Tools\Catalog\ToolBuildContext::$harnessReadRoots}):
+     *
+     * - the user workflows directory's `.running/`, where every run's stage
+     *   captures are written — the `capture` path a Workflow result names;
+     * - the base directory of every skill the registry holds — the "Base
+     *   directory for this skill" line the Skill tool prints.
+     *
+     * A model handed either path used to have its own Read refuse it, fall
+     * back to Bash, and stop for a permission question. Directories inside
+     * the session root are left out (the jail already covers them).
+     *
+     * @return list<string> absolute directories
+     */
+    public static function harnessReadRoots(string $root, ?\SugarCraft\Code\Skills\SkillRegistry $skills): array
+    {
+        $inside = static fn (string $dir): bool => is_dir($dir) && \SugarCraft\Core\Util\PathJail::within($dir, $root);
+
+        $roots = [];
+        try {
+            $configDir = Bootstrap::trustedConfigDirPath();
+            $real = realpath($configDir);
+            // `.running` may not exist until the first run; PathJail resolves
+            // nothing under a missing root, so listing it early is harmless.
+            $roots[] = ($real === false ? $configDir : $real) . '/workflows/.running';
+        } catch (\Throwable) {
+            // No trusted home: no user workflow runs, so no captures to read.
+        }
+
+        foreach ($skills?->all() ?? [] as $skill) {
+            if ($skill->sourcePath === '') {
+                continue;
+            }
+            $dir = realpath(dirname($skill->sourcePath));
+            if ($dir !== false && is_dir($dir)) {
+                $roots[] = $dir;
+            }
+        }
+
+        return array_values(array_unique(array_filter(
+            $roots,
+            static fn (string $dir): bool => !$inside($dir),
+        )));
     }
 
     /**

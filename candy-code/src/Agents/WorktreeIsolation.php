@@ -31,7 +31,12 @@ final class WorktreeIsolation
      * the one its suspension kept when it is still there, else a new one for
      * this run. Answers it, or null and why the run cannot be isolated.
      *
-     * @return array{0: array{id: string, path: string}|null, 1: string}
+     * The answer carries the run's private scratch directory
+     * ({@see WorktreeManager::scratchPath()}) under `scratch`, or null when it
+     * could not be created: a run without scratch still runs isolated, it
+     * just has nowhere outside the tree to write.
+     *
+     * @return array{0: array{id: string, path: string, scratch: ?string}|null, 1: string}
      */
     public static function enter(?WorktreeManager $manager, string $agentName, string $subAgentId, mixed $kept): array
     {
@@ -47,7 +52,7 @@ final class WorktreeIsolation
             try {
                 $path = $manager->worktreePath($kept);
                 if (is_dir($path)) {
-                    return [['id' => $kept, 'path' => $path], ''];
+                    return [['id' => $kept, 'path' => $path, 'scratch' => self::scratch($manager, $kept)], ''];
                 }
             } catch (\RuntimeException) {
                 // Swept or removed since: the resumed run starts a fresh tree.
@@ -61,7 +66,9 @@ final class WorktreeIsolation
             // A sweep that failed has already said so; it never blocks a run.
         }
         try {
-            return [['id' => $subAgentId, 'path' => $manager->createWorktree($subAgentId)], ''];
+            $path = $manager->createWorktree($subAgentId);
+
+            return [['id' => $subAgentId, 'path' => $path, 'scratch' => self::scratch($manager, $subAgentId)], ''];
         } catch (\RuntimeException|\InvalidArgumentException $failure) {
             return [null, sprintf(
                 'agent "%s" declares `isolation: worktree`, but its worktree could not be created (%s), so the'
@@ -78,7 +85,10 @@ final class WorktreeIsolation
      * with changes in it. Answers the note the result carries (empty when
      * nothing remains) and the id of a kept tree, for the suspension.
      *
-     * @param array{id: string, path: string}|null $worktree
+     * The run's scratch directory is removed when empty; one holding files
+     * is kept, and the note names it so its notes or verdict can be read.
+     *
+     * @param array{id: string, path: string, scratch?: ?string}|null $worktree
      * @return array{0: string, 1: ?string}
      */
     public static function leave(?WorktreeManager $manager, ?array $worktree, string $agentName): array
@@ -86,9 +96,10 @@ final class WorktreeIsolation
         if ($worktree === null || $manager === null) {
             return ['', null];
         }
+        $scratchNote = self::scratchNote($manager, $worktree, $agentName);
         try {
             if ($manager->releaseIfUnused($worktree['id'])) {
-                return ['', null];
+                return [$scratchNote, null];
             }
         } catch (\RuntimeException $failure) {
             return [sprintf(
@@ -97,7 +108,7 @@ final class WorktreeIsolation
                 $agentName,
                 $worktree['path'],
                 $failure->getMessage(),
-            ), $worktree['id']];
+            ) . $scratchNote, $worktree['id']];
         }
         $branch = $manager->branchOf($worktree['id']);
 
@@ -107,6 +118,32 @@ final class WorktreeIsolation
             $agentName,
             $worktree['path'],
             $branch === null ? '' : ' on branch ' . $branch,
-        ), $worktree['id']];
+        ) . $scratchNote, $worktree['id']];
+    }
+
+    private static function scratch(WorktreeManager $manager, string $agentId): ?string
+    {
+        try {
+            return $manager->scratchPath($agentId);
+        } catch (\RuntimeException|\InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    /**
+     * @param array{id: string, path: string, scratch?: ?string} $worktree
+     */
+    private static function scratchNote(WorktreeManager $manager, array $worktree, string $agentName): string
+    {
+        $scratch = $worktree['scratch'] ?? null;
+        if ($scratch === null || $manager->releaseScratchIfEmpty($worktree['id'])) {
+            return '';
+        }
+
+        return sprintf(
+            "\n\n[sub-agent \"%s\" left files in its scratch directory %s; Read them there.]",
+            $agentName,
+            $scratch,
+        );
     }
 }

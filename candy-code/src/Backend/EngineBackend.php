@@ -1559,6 +1559,17 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
+     * The directory this backend's turns are anchored at ({@see withRoot()}),
+     * or null when none was set. For a worktree-isolated sub-agent this is
+     * the worktree; read it before {@see withWorktreeRoot()} to name the
+     * checkout the run was delegated from.
+     */
+    public function root(): ?string
+    {
+        return $this->root;
+    }
+
+    /**
      * The memory store whose project-scope notes reach the model's system
      * prompt. @see App::$memoryStore
      */
@@ -1823,6 +1834,15 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * place gave the parent's chain the sub-agent's root as a deny boundary
      * too — a `with*()` that mutated its receiver.
      *
+     * THE PARENT AND THE SCRATCH DIRECTORY. The checkout the run was
+     * delegated from (this backend's root before the call) stays readable to
+     * Read, Grep, Glob and Ls as a read-only root, because the dispatcher
+     * briefs its runs with paths there; nothing may write to it. $scratchDir,
+     * when given, is the run's private directory outside the tree
+     * ({@see \SugarCraft\Code\Agents\WorktreeManager::scratchPath()}): the
+     * jailed writers and the escape hook accept it and Bash exports it as
+     * `TMPDIR`, so a verdict written there survives the tree's removal.
+     *
      * THE ROOT (roadmap 4.9). The backend's {@see withRoot()} root becomes the
      * worktree too, so what the run is TOLD matches where it works: the
      * environment block's directory and git fields, the instruction files,
@@ -1837,9 +1857,13 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      *
      * @see \SugarCraft\Code\Hooks\BuiltIn\BashEscapeDenyHook
      */
-    public function withWorktreeRoot(string $worktreeRoot): self
+    public function withWorktreeRoot(string $worktreeRoot, ?string $scratchDir = null): self
     {
-        $jail = new AgentPathJail($worktreeRoot, new PathJailConfig());
+        $parent = $this->root !== null && $this->root !== $worktreeRoot ? [$this->root] : [];
+        $jail = new AgentPathJail(
+            $worktreeRoot,
+            (new PathJailConfig())->withReadRoots($parent)->withScratchDir($scratchDir),
+        );
         $changes = [
             'root' => $worktreeRoot,
             'tools' => array_map(
@@ -1855,7 +1879,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 ? clone $this->hookManager
                 : new HookManager(new HookRegistry());
             $manager->registerBuiltIns();
-            $manager->register(new BashEscapeDenyHook($worktreeRoot));
+            $manager->register(new BashEscapeDenyHook($worktreeRoot, null, $scratchDir === null ? [] : [$scratchDir]));
             $changes['hookManager'] = $manager;
             $changes['hooksDisabled'] = false;
         }
