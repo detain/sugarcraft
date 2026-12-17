@@ -1047,7 +1047,7 @@ final class Cli
             }
 
             $renderer = Renderer::withConstraints($cellsH, $cellsW);
-            $player = new Player($frames, renderer: $renderer);
+            $player = Player::new(frames: $frames, renderer: $renderer);
 
             if ($play !== null) {
                 return $play($player);
