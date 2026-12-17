@@ -192,6 +192,13 @@ final class ThemeCatalogTest extends TestCase
      * bundled solarized entry or the ansi default), unexpected-pick
      * otherwise.
      *
+     * proc_open with an argv array (the StdinStdoutExampleTest pattern):
+     * no shell is spawned, so no redirect is needed — the child never
+     * reads stdin, and stdout/stderr are captured on pipes. The old
+     * shell-string form embedded a POSIX-only stdin redirect that cmd.exe
+     * rejects with "The system cannot find the path specified.", reddening
+     * the Windows sugar-markdown leg.
+     *
      * @return array{0:int, 1:string, 2:string} [status, stderr, stdout]
      */
     private function runEnvDoorChild(int $calls, string $style, string $expect): array
@@ -210,15 +217,22 @@ final class ThemeCatalogTest extends TestCase
             . "echo \$picked == \$want ? 'pick-ok' : 'unexpected-pick';\n";
         file_put_contents($script, $body);
 
-        $errorFile = $script . '.err';
-        $command = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' </dev/null 2>' . escapeshellarg($errorFile);
+        $spec = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
         try {
-            $lines = [];
-            exec($command, $lines, $status);
-            return [$status, (string) file_get_contents($errorFile), implode("\n", $lines)];
+            $process = proc_open([PHP_BINARY, $script], $spec, $pipes);
+            $this->assertIsResource($process, 'could not start the env-door child');
+
+            // The child never reads stdin: it gets a closed pipe instead
+            // of the shell redirect that made the old form POSIX-only.
+            fclose($pipes[0]);
+            $stdout = (string) stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
+            $stderr = (string) stream_get_contents($pipes[2]);
+            fclose($pipes[2]);
+
+            return [proc_close($process), $stderr, $stdout];
         } finally {
             @unlink($script);
-            @unlink($errorFile);
         }
     }
 }
