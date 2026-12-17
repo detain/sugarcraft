@@ -178,17 +178,25 @@ final class BareMcpAuthWordBoundaryTest extends TestCase
     }
 
     /**
+     * Mid-turn the real spellings are still claimed as the command, never as
+     * prose: each is a list, the show form of `/mcp`, so it answers now beside
+     * the turn rather than being queued or steered into it.
+     *
      * @dataProvider commandSpellings
      */
-    public function testRealMcpAuthSpellingsAreStillRefusedMidTurn(string $draft): void
+    public function testRealMcpAuthSpellingsRunAsTheCommandMidTurn(string $draft): void
     {
         [$chat] = (new Chat(inputBuf: 'the first thing', backend: $this->recordingBackend()))
             ->update(new KeyMsg(KeyType::Enter, ''));
         self::assertTrue($chat->inFlight, 'fixture: a turn must actually be in flight');
+        $before = \count($chat->history);
 
         [$after] = $this->draftedChat($chat, $draft)->update(new KeyMsg(KeyType::Enter, ''));
 
         $this->assertSame([], $after->queuedPrompts(), 'a command is not queued as prose');
-        $this->assertSame($draft, $after->inputBuf, 'the refused draft is kept');
+        $this->assertSame('', $after->inputBuf, 'the list ran, so the draft is consumed');
+        $this->assertTrue($after->inFlight, 'and the turn keeps running');
+        $this->assertStringContainsString('MCP', $after->history[\count($after->history) - 1]->content, 'the MCP handler answered');
+        $this->assertGreaterThan($before, \count($after->history));
     }
 }
