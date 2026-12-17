@@ -11,6 +11,7 @@ use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg as CoreMsg;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\MouseMode;
+use SugarCraft\Core\RevisionCapable;
 use SugarCraft\Core\Msg\BackgroundColorMsg;
 use SugarCraft\Core\Msg\KeyboardEnhancementsMsg;
 use SugarCraft\Core\Msg\KeyMsg;
@@ -161,7 +162,7 @@ use DateTimeImmutable;
  * that `bin/candy-code` and ~3,900 tests can drive on its own. Hosting is
  * composition, not absorption.
  */
-final class App implements Model
+final class App implements Model, RevisionCapable
 {
     /**
      * The shared immutable-with splat. Every `with*()` names only what it
@@ -245,6 +246,53 @@ final class App implements Model
 
     /** Consecutive `Ctrl+O` presses within this many seconds walk up the transcript instead of retoggling the newest row ({@see $toolWalkState}). A SETTLED cursor — placed by `Ctrl+F` or a row click — ignores this window entirely. */
     public const TOOL_WALK_WINDOW_SECONDS = 3.0;
+
+    /**
+     * Messages whose handling is verified to change nothing a frame reads
+     * when the App comes back as the same instance ({@see update()}).
+     *
+     * The list is an allowlist, not a denylist, on purpose. Many arms on the
+     * hosted Chat return the model untouched after changing something a
+     * frame does read, because they relied on every message repainting. The
+     * live pump folds beats into the shared {@see \SugarCraft\Code\Agents\Live\AgentLiveRegistry},
+     * moves its clock, and fills the tool-tail and media-preview slots. The
+     * status-line result settles a process static, usage accounting moves
+     * the spend readout, and the background poll changes what the job count
+     * reads from disk. A message that is not listed here therefore always
+     * re-renders, so an arm added later can only cost a frame, never freeze
+     * one.
+     *
+     * Each one listed was checked against what view() reads:
+     *  - {@see TranscriptFlushMsg} only writes the pending snapshot to the
+     *    store, and no frame shows the writer's state. During a turn it
+     *    fires after almost every change.
+     *  - {@see RuntimeNoticePumpMsg} with nothing to drain re-arms its watcher
+     *    and returns the Chat unchanged. Drained rows come back as a new
+     *    Chat and so as a new App. It polls twice a second during a turn.
+     *
+     * @var list<class-string<CoreMsg>>
+     */
+    private const INERT_MSGS = [
+        TranscriptFlushMsg::class,
+        RuntimeNoticePumpMsg::class,
+    ];
+
+    /** The last view revision handed out. Process-wide and only ever increases. */
+    private static int $revisionClock = 0;
+
+    /**
+     * Each live App's view revision ({@see revision()}).
+     *
+     * Kept outside the instance because App rebuilds through the shared
+     * {@see Mutable} splat, which forwards every property as a constructor
+     * argument: a revision property would be copied into the rebuilt App,
+     * which is the opposite of what a rebuild means. Kept in a WeakMap so an
+     * entry ends with its App. Because the counter never decreases, an
+     * object id PHP reuses can never inherit an old revision.
+     *
+     * @var \WeakMap<self, int>|null
+     */
+    private static ?\WeakMap $revisions = null;
 
     private function __construct(
         public readonly ProviderInterface $provider,
@@ -3564,7 +3612,66 @@ final class App implements Model
         // the live foreground Chat — the only place the launch's session id
         // and tab name are known. With no factory the check is a single
         // null read and the shell below runs exactly as it did before.
-        return $this->armDeck()->updateShell($msg);
+        [$next, $cmd] = $this->armDeck()->updateShell($msg);
+
+        // An App returned unchanged can still have moved something a frame
+        // reads (see INERT_MSGS), so only a message verified as inert keeps
+        // the revision. Every other one gets a fresh revision and repaints, as
+        // every message did before the revision existed.
+        if ($next === $this && !self::isInert($msg)) {
+            $this->bumpRevision();
+        }
+
+        return [$next, $cmd];
+    }
+
+    /**
+     * The view revision sugar-core's Program memoizes this App's frame
+     * under: while it stays the same, the next frame repaints the last
+     * view() result instead of rendering the transcript again.
+     *
+     * Every App instance gets its own revision the first time it is asked,
+     * so each with*() rebuild through {@see mutate()} is a new revision.
+     * {@see update()} adds the other case: a message that returns this same
+     * App gets a new revision unless it is on {@see INERT_MSGS}.
+     *
+     * Time-driven glyphs keep moving because their ticks are messages that
+     * repaint. The live spinner and every elapsed figure read the
+     * registry's stored clock, which only the live pump's tick advances.
+     * The settings toast is removed by its own expiry message, and the
+     * cursor does not blink. The status-bar cache age and the Tasks pane read
+     * the wall clock in view(), but no inert message was ever their tick.
+     */
+    public function revision(): int
+    {
+        $revisions = self::$revisions ??= new \WeakMap();
+        if (!isset($revisions[$this])) {
+            $revisions[$this] = ++self::$revisionClock;
+        }
+
+        return $revisions[$this];
+    }
+
+    /**
+     * Give this App a fresh revision without rebuilding it. This writes
+     * nothing a frame reads, and callers that compare instances keep seeing
+     * the same object.
+     */
+    private function bumpRevision(): void
+    {
+        $revisions = self::$revisions ??= new \WeakMap();
+        $revisions[$this] = ++self::$revisionClock;
+    }
+
+    /**
+     * Whether $msg is on {@see INERT_MSGS}. A tab-scoped message is judged by
+     * the message it wraps.
+     */
+    private static function isInert(CoreMsg $msg): bool
+    {
+        $inner = $msg instanceof TabScopedMsg ? $msg->inner() : $msg;
+
+        return \in_array($inner::class, self::INERT_MSGS, true);
     }
 
     /**
@@ -6972,13 +7079,37 @@ final class App implements Model
             $next = $model;
         }
 
-        $deck = $deck->park($msg->tabKey(), $next)->attention($msg->tabKey(), $this->attentionFor($next, $inner));
+        // A parked tab whose model came back unchanged, with the same
+        // attention and the same session, leaves the deck exactly as it was.
+        // Returning this App keeps the foreground's view revision, so a
+        // parked tab's inert tick does not re-render the foreground frame.
+        // Whether this App's revision still has to move is decided in update().
+        $attention = $this->attentionFor($next, $inner);
         $session = $next->currentSessionId();
+        if ($next === $model
+            && $attention === self::tabAttention($deck, $msg->tabKey())
+            && ($session === null || $deck->sessionOf($msg->tabKey()) === $session)) {
+            return [$this, TabScope::cmd($msg->tabKey(), $cmd)];
+        }
+
+        $deck = $deck->park($msg->tabKey(), $next)->attention($msg->tabKey(), $attention);
         if ($session !== null && $deck->sessionOf($msg->tabKey()) !== $session) {
             $deck = $deck->rekey($msg->tabKey(), $session);
         }
 
         return $this->withDeckEffects($this->mutate(['deck' => $deck]), TabScope::cmd($msg->tabKey(), $cmd));
+    }
+
+    /** The attention the deck's tab strip shows for $tabKey now, or null for an unknown tab. */
+    private static function tabAttention(SessionDeck $deck, string $tabKey): ?string
+    {
+        foreach ($deck->tabs()->tabs() as $tab) {
+            if ($tab->id === $tabKey) {
+                return $tab->attention;
+            }
+        }
+
+        return null;
     }
 
     /** The attention state a parked tab deserves after one routed message. */
