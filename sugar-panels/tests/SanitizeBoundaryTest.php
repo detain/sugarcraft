@@ -105,6 +105,50 @@ final class SanitizeBoundaryTest extends TestCase
         }
     }
 
+    /**
+     * sugar-panels-035: a PCRE failure in the control sweep must throw, never
+     * collapse to the empty string.
+     *
+     * The `preg_replace` in painted() cannot actually fail: the pattern is a
+     * fixed character class with no quantifier to backtrack over, so neither
+     * pcre.backtrack_limit nor pcre.recursion_limit is reachable by any input
+     * (measured: a 10 kB subject against backtrack_limit=1 still returns a
+     * string), and the /u modifier cannot reject the subject because
+     * repairUtf8() has already made it valid UTF-8. The null arm is therefore
+     * untriggerable from test space, and — exactly like the sugar-cli
+     * SafeText::line() guard whose shape this mirrors — the contract is
+     * pinned on the source itself: if the guard is deleted, or the old
+     * empty-string swallow reinstated, the next failure mode that DOES
+     * arrive (a rewritten pattern, PCRE terminated mid-run) is silent again,
+     * and a frame-diff renderer paints a stripped-to-nothing cell as a
+     * legitimately blank row. The pin is not vacuous: the sweep's real
+     * behaviour is pinned by {@see testUnpaintableControlsAreRemoved} and the
+     * rest of this class.
+     */
+    public function testPcreFailureThrowsInsteadOfSwallowingEmpty(): void
+    {
+        $file = (new \ReflectionClass(Sanitize::class))->getFileName();
+        self::assertIsString($file);
+
+        // The pin reads the source of the class actually loaded, so a stale
+        // vendor copy can never satisfy it.
+        $this->assertSame(\realpath(\dirname(__DIR__) . '/src/Sanitize.php'), \realpath($file));
+
+        $method = new \ReflectionMethod(Sanitize::class, 'painted');
+        $lines = \file($file);
+        self::assertIsArray($lines);
+        $body = \implode('', \array_slice($lines, $method->getStartLine(), $method->getEndLine() - $method->getStartLine() - 1));
+
+        $this->assertStringNotContainsString(
+            "?? ''",
+            $body,
+            'a null preg_replace result must not be coerced to an empty string',
+        );
+        $this->assertStringContainsString('=== null', $body, 'the failure arm must be checked explicitly');
+        $this->assertStringContainsString('throw new \\RuntimeException', $body);
+        $this->assertStringContainsString('preg_last_error_msg()', $body, 'the throw must name the PCRE cause');
+    }
+
     // -------------------------------------------------------------------------
     // CR / CRLF smuggling
     // -------------------------------------------------------------------------

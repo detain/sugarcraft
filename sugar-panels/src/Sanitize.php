@@ -95,6 +95,11 @@ final class Sanitize
      *
      * Idempotent: feeding output back in changes nothing, which is what lets a
      * host pre-sanitise and still round-trip a node through `withContent()`.
+     *
+     * @throws \RuntimeException If the control sweep fails. Unreachable by
+     *         construction (see the guard in the body); it throws rather than
+     *         swallow to the empty string because a failed sweep must never
+     *         masquerade as legitimately empty content.
      */
     public static function painted(string $text): string
     {
@@ -103,7 +108,28 @@ final class Sanitize
         $text = \str_replace(["\r\n", "\r"], "\n", $text);
         $text = \str_replace("\t", \str_repeat(' ', Width::TAB_WIDTH), $text);
 
-        return \preg_replace(self::UNPAINTABLE_CONTROLS, '', $text) ?? '';
+        // Fail loud, not drop-on-error (sugar-panels-035): the class docblock
+        // claims normalisation semantics, and the old null-coalescing swallow
+        // — the literal is deliberately not spelled out here, because
+        // SanitizeBoundaryTest pins its absence from this method's source —
+        // turned a PCRE failure into unannounced total content loss dressed
+        // up as a clean empty cell. The null arm is unreachable by
+        // construction: a single-pass character-class substitution has
+        // nothing to backtrack over, so neither pcre.backtrack_limit nor
+        // pcre.recursion_limit is reachable by any input (measured: a 10 kB
+        // subject against backtrack_limit=1 still returns a string), and the
+        // /u modifier cannot reject the subject because repairUtf8() has
+        // already made it valid UTF-8 — mbstring and PCRE were probed to
+        // agree on every ill-formed shape. Guarded anyway, mirroring
+        // sugar-cli's SafeText::line: the alternatives to throwing are worse,
+        // and the house law is no silent failures.
+        $swept = \preg_replace(self::UNPAINTABLE_CONTROLS, '', $text);
+
+        if ($swept === null) {
+            throw new \RuntimeException('Sanitize::painted(): control sweep failed: ' . \preg_last_error_msg());
+        }
+
+        return $swept;
     }
 
     /**
