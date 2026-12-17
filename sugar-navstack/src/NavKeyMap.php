@@ -225,8 +225,14 @@ final class NavKeyMap
 
     /**
      * The help surface as data — key spelling => purpose, one row per
-     * bound chord in action order. Duplicated purposes across chords are
-     * the point: the legend lists keys, not commands.
+     * chord spelling in action order. Duplicated purposes across chords
+     * are the point: the legend lists keys, not commands. When two
+     * actions claim the same spelling, the FIRST one in ACTION_ORDER
+     * keeps the row — the same winner {@see match()} dispatches — so
+     * the legend never advertises an action that can never fire; the
+     * collision costs a row, never the truth. No cross-action dedup
+     * exists at the doors: this priority is the documented rule
+     * (sugar-navstack-024).
      *
      * @return array<string,string>
      */
@@ -240,7 +246,13 @@ final class NavKeyMap
             }
 
             foreach ($this->bindings[$action] as $entry) {
-                $rows[self::entryLabel($entry)] = self::PURPOSES[$action];
+                $label = self::entryLabel($entry);
+
+                if (isset($rows[$label])) {
+                    continue;
+                }
+
+                $rows[$label] = self::PURPOSES[$action];
             }
         }
 

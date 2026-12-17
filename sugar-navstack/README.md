@@ -410,10 +410,18 @@ End-at-End is still handled; an unrendered bar still claims). A key the map
 does not bind returns `false` for the host's own fall-through; unbound
 actions are refused, so a map that binds nothing claims nothing. Swap
 vocabulary with `withNavKeyMap()` (`null` restores the defaults) and render
-legends from `keyHelp()` — one row per bound chord, spelling => purpose,
-the same keymap-as-data contract the datepicker ships: the widget never
-paints its own help. The map is lib-local by design — a widget must not
-register into (and clobber) a host's global `KeyBindings` registry.
+legends from `keyHelp()` — one row per chord spelling, in action order,
+spelling => purpose. When two actions claim the same spelling, the FIRST
+one in `ACTION_ORDER` keeps the row — the same winner `match()` dispatches
+— so the legend never advertises an action that can never fire; no
+cross-action dedup exists at the doors, this priority is the rule (pinned
+by `NavKeyMapTest`). The legend spells the two home/end keys in lowercase
+(`home`, `end`) — those are the exact strings `keyHelp()` returns and what
+hosts print in their help overlay; the capitalized `Home` / `End` above
+are display names only. The same keymap-as-data contract the datepicker
+ships: the widget never paints its own help. The map is lib-local by
+design — a widget must not register into (and clobber) a host's global
+`KeyBindings` registry.
 
 ## Accessibility & terminals
 

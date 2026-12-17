@@ -110,6 +110,29 @@ final class NavKeyMapTest extends TestCase
         $this->assertSame(NavKeyMap::FOCUS_FIRST, $map->match(new KeyMsg(KeyType::Right)));
     }
 
+    public function testHelpLegendNamesTheDispatchedActionOnCollision(): void
+    {
+        // sugar-navstack-024: two actions claim the same chord spelling.
+        // The legend must name the action match() actually dispatches —
+        // the first in ACTION_ORDER — never the later one.
+        $map = new NavKeyMap([
+            NavKeyMap::FOCUS_LAST => [['type' => KeyType::Right]],
+            NavKeyMap::FOCUS_NEXT => [['type' => KeyType::Right]],
+        ]);
+
+        $matched = $map->match(new KeyMsg(KeyType::Right));
+
+        $this->assertSame(NavKeyMap::FOCUS_NEXT, $matched);
+        $this->assertSame(
+            NavKeyMap::PURPOSES[$matched],
+            $map->help()['→'],
+            "the legend row must carry the dispatched action's purpose",
+        );
+        // The collision drops the row count below the bound-chord count:
+        // one row survives, the first writer's.
+        $this->assertSame(['→' => 'Focus the next crumb'], $map->help());
+    }
+
     public function testDescribeSpellsChordsForHumans(): void
     {
         $map = NavKeyMap::new()->withAction(NavKeyMap::FOCUS_NEXT, [

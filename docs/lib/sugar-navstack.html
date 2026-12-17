@@ -433,7 +433,7 @@ echo $shell->renderBreadcrumb();</code></pre>
 <tr><td><code>withActions(array $overrides): self</code></td><td>Merge several actions&#039; chords in one rebuild (the shape KeyBindings::registerAll serves for hosts seeding a full map).</td></tr>
 <tr><td><code>withoutAction(string $action): self</code></td><td>Free an action&#039;s keys entirely — handleKey() then falls through with FALSE, leaving the vocabulary to the host.</td></tr>
 <tr><td><code>describe(string $action): array</code></td><td>Human spellings for one action&#039;s chords (&#039;home&#039;, &#039;ctrl+→&#039;, …).</td></tr>
-<tr><td><code>help(): array</code></td><td>The help surface as data — key spelling =&gt; purpose, one row per bound chord in action order. Duplicated purposes across chords are the point: the legend lists keys, not commands.</td></tr>
+<tr><td><code>help(): array</code></td><td>The help surface as data — key spelling =&gt; purpose, one row per chord spelling in action order. Duplicated purposes across chords are the point: the legend lists keys, not commands. When two actions claim the same spelling, the FIRST one in ACTION_ORDER keeps the row — the same winner match() dispatches — so the legend never advertises an action that can never fire; the collision costs a row, never the truth. No cross-action dedup exists at the doors: this priority is the documented rule (sugar-navstack-024).</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-navstack-navstack"><code>NavStack</code> <small>final class</small></h4>
