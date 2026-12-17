@@ -49,13 +49,12 @@ A rolling latest phar is published on GitHub Releases under
 `candy-tetris.phar.pins.json` companions every build carries; a run with
 the sugarcraft signing key configured adds the three signing assets
 (`candy-tetris.phar.sha256.sig`, `candy-tetris.phar.minisig`,
-`candy-tetris.phar.minisig.sha256`). Stable cuts ride the same release
-pipeline on `candy-tetris/v*` tags. (Dated 2026-11-12: the channel was
-structurally dead from the sibling-pin wave until the fleet WF-CURE
-commit `191ccd566` restored the build's tree/sidecar flow; the published
-`candy-tetris/latest` asset is the last pre-freeze build until the next
-green phar-latest CI run advances the tag. The `.phar.commit` companion
-names exactly which build is live.)
+`candy-tetris.phar.minisig.sha256`). Rolling builds run off master: a
+push whose CI concludes green advances the tag when the app is in the
+affected closure, so the published asset can lag the source until the
+next green run. The `.phar.commit` companion names exactly which build
+is live. Stable cuts ride the same release pipeline on `candy-tetris/v*`
+tags; the versioned channel goes live on the next such tag.
 
 The launcher detects that it is running from inside a phar and loads
 the autoloader bundled in the archive — by archive identity (magic
@@ -315,8 +314,7 @@ while paused — or while the `h` key reference is open — gravity and
 lock-delay ticks re-arm rather than step, so a paused
 board never idles out from under you — nothing falls, nothing locks, and
 unpausing resumes the same window where it stopped. The 15-reset cap is
-known to be escapable by an alternating move/rotate sequence
-(candy-tetris-021, open as a finding while its fix sits owner-gated); the
+known to be escapable by an alternating move/rotate sequence; the
 window's re-arm rule, not the cap, is what a normal player ever meets.
 
 ### Reproducible runs
@@ -345,7 +343,7 @@ stamps nothing. See `tests/SeedReproducibilityTest.php`.
 
 Level rises every 10 lines. Gravity speeds up as levels climb, though consecutive levels can share a speed — by level 9 the row interval is 6 frames (≈100 ms), by level 29+ it is a single frame (≈16.7 ms). `Score::framesPerRow()` sets the interval, and the game treats it as an ABSOLUTE deadline: each fall stamps the next arrival on a monotonic clock and chains from the stamp, so a lagging terminal may delay a piece's arrival but never compresses the cadence or burst-catches-up; a piece that just spawned starts its chain on a fresh baseline.
 
-The level ladder is the only pacing axis: the Guideline's named marathon formats — sprint, 40-lines, master, ultra — are not modes here. There is no goal clock to end them on (candy-tetris-057; the shared monotonic clock work is tracked as candy-tetris-021).
+The level ladder is the only pacing axis: the Guideline's named marathon formats — sprint, 40-lines, master, ultra — are not modes here. There is no goal clock to end them on.
 
 ### Drop points
 
@@ -438,7 +436,7 @@ terminal) — while the earned badges never drop:
 Single, double and triple clears stay silent — only named moments paint.
 The versus strip carries the same story compactly under its whole-or-not-
 at-all tail law (the award, then `xN`, then `B2B`, each dropped whole when
-the row cannot fit — `candy-tetris-086`).
+the row cannot fit).
 
 ## Where the seams are
 
