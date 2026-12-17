@@ -8383,7 +8383,7 @@ final class Chat implements Model
 
         foreach (array_reverse($this->history) as $msg) {
             if ($msg->reasoning !== null && trim($msg->reasoning) !== '') {
-                return Renderer::thoughtKey($msg->reasoning);
+                return Renderer::messageThoughtKey($msg);
             }
         }
 

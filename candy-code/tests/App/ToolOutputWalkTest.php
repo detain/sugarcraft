@@ -17,6 +17,8 @@ use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Tests\Commands\ResetsDerivedRuneSets;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\Pane;
+use SugarCraft\Code\Tui\Transcript\RowWalkUnits;
 
 /**
  * rv-a11y M3(c): Ctrl+O no longer stops at the newest row. The first press of
@@ -561,5 +563,77 @@ final class ToolOutputWalkTest extends TestCase
         [$two] = $this->pressO($one);
         $this->assertTrue($two->chat->isToolOutputExpanded('call_b'), 'press 2 leaves it open');
         $this->assertTrue($two->chat->isToolOutputExpanded('call_a'), 'and walks to the older member');
+    }
+
+    // =========================================================================
+    // The paint's walk budget: the units list reads the whole history, and a
+    // long session's history is megabytes of thoughts. A frame with no
+    // settled cursor must not walk it at all, and a frame with one walks it at
+    // most once — the docked Tools pane, painted twice when stacked, reads
+    // the frame's answer.
+    // =========================================================================
+
+    public function testAFrameWithNoSettledCursorNeverWalksTheTranscript(): void
+    {
+        $app = $this->app([
+            Message::assistant('a')->withToolResults([ToolResult::ok('grep', 'a', 'call_old')]),
+            Message::assistant('b')->withToolResults([ToolResult::ok('grep', 'b', 'call_new')]),
+        ])->togglePaneDocking(Pane::Tools)->togglePaneDocking(Pane::Todo);
+        [$walked] = $this->pressO($app);
+
+        $walks = 0;
+        RowWalkUnits::forgetForTesting();
+        RowWalkUnits::observeWalksForTesting(function () use (&$walks): void {
+            $walks++;
+        });
+        try {
+            $app->view();
+            $walked->view();
+        } finally {
+            RowWalkUnits::observeWalksForTesting(null);
+        }
+
+        $this->assertSame(0, $walks);
+    }
+
+    public function testASettledCursorWalksAtMostOncePerFrameAndNotAgainWhileTheTranscriptHolds(): void
+    {
+        $app = $this->app([
+            Message::assistant('a')->withToolResults([ToolResult::ok('grep', 'a', 'call_old')]),
+            Message::assistant('b')->withToolResults([ToolResult::ok('grep', 'b', 'call_new')]),
+        ])->togglePaneDocking(Pane::Tools)->togglePaneDocking(Pane::Todo);
+        [$afterF] = $this->pressF($app);
+
+        $walks = 0;
+        RowWalkUnits::forgetForTesting();
+        RowWalkUnits::observeWalksForTesting(function () use (&$walks): void {
+            $walks++;
+        });
+        try {
+            $first = self::body($afterF->view());
+            $this->assertSame(1, $walks, 'the first frame walks once, for the renderer and both Tools pane passes');
+            $again = self::body($afterF->view());
+            $this->assertSame(1, $walks, 'the next frame over the same transcript walks nothing');
+            $this->assertSame($first, $again);
+
+            $opened = $afterF->withChat($afterF->chat->toggleToolOutput('call_new'));
+            $this->assertSame(['call_old'], $opened->focusedToolRowKeys());
+            $this->assertSame(2, $walks, 'a changed expansion map is a new walk');
+        } finally {
+            RowWalkUnits::observeWalksForTesting(null);
+        }
+    }
+
+    public function testTheMessageThoughtKeyIsTheTextsKey(): void
+    {
+        $msg = Message::assistant('')->withReasoning('weighing the options');
+
+        $this->assertSame(Renderer::thoughtKey('weighing the options'), Renderer::messageThoughtKey($msg));
+        $this->assertSame(Renderer::messageThoughtKey($msg), Renderer::messageThoughtKey($msg));
+    }
+
+    private static function body(string|\SugarCraft\Core\View $view): string
+    {
+        return $view instanceof \SugarCraft\Core\View ? $view->body : $view;
     }
 }

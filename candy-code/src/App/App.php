@@ -56,7 +56,6 @@ use SugarCraft\Code\Skills\SkillManager;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tools\Tool;
-use SugarCraft\Code\ToolResult;
 use SugarCraft\Constraints\Dock\DockLayout;
 use SugarCraft\Constraints\Dock\Side;
 use SugarCraft\Constraints\Region;
@@ -96,7 +95,7 @@ use SugarCraft\Code\Tui\Window\WindowList;
 use SugarCraft\Code\Tui\Window\WindowRef;
 use SugarCraft\Code\Tui\Window\WindowStrip;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
-use SugarCraft\Code\Tui\Transcript\StepNarration;
+use SugarCraft\Code\Tui\Transcript\RowWalkUnits;
 use SugarCraft\Code\Tui\Window\WindowViewport;
 use SugarCraft\Code\Tui\Window\WindowViewports;
 use SugarCraft\Code\Media\MediaRequest;
@@ -311,6 +310,15 @@ final class App implements Model, RevisionCapable
      * @var \WeakMap<self, int>|null
      */
     private static ?\WeakMap $revisions = null;
+
+    /**
+     * The settled row cursor's keys for the frame {@see view()} is painting,
+     * and the App it belongs to; null outside a paint. See
+     * {@see focusedToolRowKeys()}.
+     *
+     * @var array{app: self, keys: list<string>}|null
+     */
+    private static ?array $paintFocusKeys = null;
 
     private function __construct(
         public readonly ProviderInterface $provider,
@@ -6585,67 +6593,15 @@ final class App implements Model, RevisionCapable
     }
 
     /**
-     * The transcript's expandable row units, newest first: one per painted
-     * history message ({@see StepNarration::paintedRows()}) carrying a
-     * settled thought, a running placeholder, or tool results. The keys are the same ones `Chat::$expanded` is keyed by (see
-     * {@see Renderer::thoughtKey()} and Chat's `latestToolResultIds()` — the
-     * identical `$result->id ?? $result->name` ladder), so the click zones,
-     * Chat's own `Ctrl+O` and this walk drive ONE expansion state.
-     *
-     * An activity group ({@see ActivityRuns}) is a unit of its own, ahead of
-     * its members: folded, it stands for every settled member (only its
-     * still-running calls stay separate units, as they stay painted); open,
-     * its members follow it, so a `Ctrl+O` burst walks into the group before
-     * it reaches the older one.
+     * The transcript's expandable row units, newest first — see
+     * {@see RowWalkUnits}, which walks the rows the transcript actually
+     * paints and keeps the answer while the transcript holds.
      *
      * @return list<list<string>>
      */
     private function toolWalkUnits(): array
     {
-        $chat = $this->chat;
-        if ($chat === null) {
-            return [];
-        }
-        $units = [];
-        $runOf = ActivityRuns::byMember(ActivityRuns::forChat($chat));
-        $seen = [];
-
-        // Only the rows the transcript paints: a hidden row's thought is
-        // already painted, or folded, on its step's tool row.
-        foreach (array_reverse(StepNarration::paintedRows($chat->history), true) as $index => $message) {
-            $run = $runOf[$index] ?? null;
-            if ($run !== null) {
-                if (!isset($seen[$run->key])) {
-                    $seen[$run->key] = true;
-                    $units[] = [$run->key];
-                }
-                if (!$chat->isToolOutputExpanded($run->key)) {
-                    if (\in_array($index, $run->running, true)) {
-                        $units[] = [(string) $message->pendingToolCallId];
-                    }
-
-                    continue;
-                }
-            }
-            $keys = [];
-            // A narration is painted without its thought (see StepNarration).
-            if ($message->reasoning !== null && trim($message->reasoning) !== '' && !StepNarration::isSettled($message)) {
-                $keys[] = Renderer::thoughtKey($message->reasoning);
-            }
-            if ($message->pendingToolCallId !== null) {
-                $keys[] = $message->pendingToolCallId;
-            }
-            foreach ($message->toolResults as $result) {
-                if ($result instanceof ToolResult) {
-                    $keys[] = $result->id ?? $result->name;
-                }
-            }
-            if ($keys !== []) {
-                $units[] = $keys;
-            }
-        }
-
-        return $units;
+        return $this->chat === null ? [] : RowWalkUnits::of($this->chat);
     }
 
     /**
@@ -6806,6 +6762,16 @@ final class App implements Model, RevisionCapable
      */
     public function focusedToolRowKeys(): array
     {
+        // No settled cursor is the usual state, and it names nothing: answer
+        // that without walking the transcript, which a long session makes
+        // dear and the paint asks for once per frame.
+        if (($this->toolWalkState['settled'] ?? false) !== true) {
+            return [];
+        }
+        $paint = self::$paintFocusKeys;
+        if ($paint !== null && $paint['app'] === $this) {
+            return $paint['keys'];
+        }
         $units = $this->toolWalkUnits();
         $index = $this->focusedUnitIndex($units);
 
@@ -6892,7 +6858,10 @@ final class App implements Model, RevisionCapable
         // W7-B: the settled Ctrl+F row cursor rides the same per-paint seam —
         // the transcript paints its unit's rows in the theme's active style,
         // for this frame only.
-        Renderer::setFocusedToolRowKeys($this->focusedToolRowKeys());
+        Renderer::setFocusedToolRowKeys($focusKeys = $this->focusedToolRowKeys());
+        // The Tools pane reads the same keys while it lays out — twice, when
+        // it is stacked — so the frame answers it from here.
+        self::$paintFocusKeys = ['app' => $this, 'keys' => $focusKeys];
         // The floating panels are NOT baked into this frame: the cached base
         // stays panel-free so a chained highlight repaint can splice the
         // CURRENT boxes (see the view seam and TuiRenderer::replayPanels());
@@ -6915,6 +6884,7 @@ final class App implements Model, RevisionCapable
             Renderer::setAgentsPaneDocked(false);
             Renderer::setFocusedToolRowKeys([]);
             TuiRenderer::setPanelBake(true);
+            self::$paintFocusKeys = null;
         }
     }
 

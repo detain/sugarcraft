@@ -15,10 +15,12 @@ use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Tui\Components\FilesPane;
+use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Code\Tui\Components\SkillsPane;
 use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer;
+use SugarCraft\Core\Util\Width;
 
 /**
  * W3.M4 — the shell's sidebars read the live session instead of placeholder
@@ -274,6 +276,101 @@ final class PaneDataWiringTest extends TestCase
 
         $this->assertLessThanOrEqual(4, substr_count($output, "\n") + 1);
         $this->assertStringNotContainsString("\x07", $output);
+    }
+
+    /**
+     * A session's newest calls carry whole file bodies and command outputs.
+     * The pane paints a row's detail only once it is expanded, and paints
+     * only a row's head, so what it flattens per frame is bounded by the
+     * rows on screen — not by how big the values are.
+     *
+     * @testdox ToolsPane flattens a bounded number of bytes whatever the size of a call's output and arguments
+     */
+    public function testToolsPaneSanitizesBoundedBytesForHugeValues(): void
+    {
+        $sanitized = function (int $size, bool $expand): int {
+            $calls = [];
+            for ($i = 0; $i < 20; $i++) {
+                $calls[] = Message::assistant('wrote')->withToolResults([
+                    ToolResult::ok('Write', str_repeat("output line\n", intdiv($size, 12)), 'c' . $i)
+                        ->withArguments(['file_path' => '/p/f' . $i, 'content' => str_repeat('x', $size)])
+                        ->withDescription(str_repeat('described ', intdiv($size, 10))),
+                ]);
+            }
+            $chat = new Chat($calls);
+            if ($expand) {
+                $chat = $chat->toggleToolOutput('c19');
+            }
+            $app = App::new($this->provider, 'test-model')->withPane(Pane::Tools)->withChat($chat);
+            $bytes = 0;
+            PaneLabel::observeSanitizedBytesForTesting(function (int $n) use (&$bytes): void {
+                $bytes += $n;
+            });
+            try {
+                ToolsPane::render($app, 40, 30);
+            } finally {
+                PaneLabel::observeSanitizedBytesForTesting(null);
+            }
+
+            return $bytes;
+        };
+
+        foreach ([false, true] as $expand) {
+            $small = $sanitized(64 * 1024, $expand);
+            $huge = $sanitized(4 * 1024 * 1024, $expand);
+            $this->assertSame($small, $huge, 'the bytes flattened do not grow with the values');
+            $this->assertLessThan(64 * 1024, $huge, 'and stay a few rows\' worth');
+        }
+    }
+
+    /**
+     * @testdox An expanded ToolsPane row shows the first output lines and counts the non-blank rest, as a whole-output split did
+     */
+    public function testToolsPaneExpandedRowCountsTheRestOfTheOutput(): void
+    {
+        $output = "\n  first\n\nsecond\nthird\n \t\nfourth\nfifth\nsixth\n\n seventh\n";
+        $chat = (new Chat([
+            Message::assistant('ran')->withToolResults([ToolResult::ok('Bash', $output, 'c1')]),
+        ]))->toggleToolOutput('c1');
+        $app = App::new($this->provider, 'test-model')->withPane(Pane::Tools)->withChat($chat);
+
+        $plain = \SugarCraft\Core\Util\Ansi::strip(ToolsPane::render($app, 40, 20));
+
+        foreach (['│ first', '│ second', '│ third', '│ fourth', '│ fifth'] as $line) {
+            $this->assertStringContainsString($line, $plain);
+        }
+        $this->assertStringNotContainsString('sixth', $plain);
+        $this->assertStringContainsString(\SugarCraft\Code\Lang::t('tui.tools.more_lines', ['count' => 2]), $plain);
+    }
+
+    /**
+     * {@see PaneLabel::head()} flattens a head of the value; the row it
+     * paints must be the row flattening the whole value paints — across a
+     * cut inside an escape sequence, a multi-byte character, a run of
+     * spaces, and a head that flattens to less than the row.
+     *
+     * @testdox PaneLabel::head() paints the same row as flattening the whole value
+     */
+    public function testPaneLabelHeadPaintsTheWholeValuesRow(): void
+    {
+        $cases = [
+            'plain' => str_repeat('abcdefghij', 2000),
+            'escapes' => str_repeat("\x1b[31mred\x1b[0m ", 3000),
+            'long osc' => "start \x1b]0;" . str_repeat('t', 5000) . "\x07 after " . str_repeat('z', 5000),
+            'multibyte' => str_repeat('héllo wörld 日本語 ', 1000),
+            'spaces' => 'a' . str_repeat(' ', 4000) . str_repeat('b ', 4000),
+            'escapes only' => str_repeat("\x1b[1m", 3000) . 'tail text',
+            'short' => 'short value',
+        ];
+        foreach ([1, 12, 40, 120] as $cells) {
+            foreach ($cases as $name => $raw) {
+                $this->assertSame(
+                    Width::truncate(PaneLabel::of($raw), $cells),
+                    Width::truncate(PaneLabel::head($raw, $cells), $cells),
+                    "{$name} at {$cells} cells",
+                );
+            }
+        }
     }
 
     // =====================================================================

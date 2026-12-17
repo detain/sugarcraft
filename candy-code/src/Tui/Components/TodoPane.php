@@ -41,6 +41,13 @@ final class TodoPane
     /** Lang key of the text shown while the session has no list. */
     public const EMPTY_TEXT = 'tui.todo.empty';
 
+    /**
+     * The last transcript {@see todos()} scanned and the list it found.
+     *
+     * @var array{history: array<mixed>, list: TodoList}|null
+     */
+    private static ?array $latest = null;
+
     public static function render(App $a, int $width, int $rows): string
     {
         $theme = $a->theme();
@@ -113,6 +120,17 @@ final class TodoPane
             }
         }
 
-        return TodoReminder::latestIn($chat?->history ?? $a->messages) ?? TodoList::new();
+        $history = $chat?->history ?? $a->messages;
+        // The transcript scan reads every row, and the pane is painted every
+        // frame (twice when stacked), so the answer is kept while the rows are
+        // the same objects — a pure function of them, compared by identity.
+        $kept = self::$latest;
+        if ($kept !== null && $kept['history'] === $history) {
+            return $kept['list'];
+        }
+        $list = TodoReminder::latestIn($history) ?? TodoList::new();
+        self::$latest = ['history' => $history, 'list' => $list];
+
+        return $list;
     }
 }

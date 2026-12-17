@@ -777,6 +777,13 @@ final class Renderer
     private static ?array $historyPlan = null;
 
     /**
+     * Each message's {@see thoughtKey()}, see {@see messageThoughtKey()}.
+     *
+     * @var \WeakMap<Message, string>|null
+     */
+    private static ?\WeakMap $thoughtKeys = null;
+
+    /**
      * A number per Theme object seen, never reused, for {@see blockContext()}:
      * an object id can be handed to a new theme once the old one is freed.
      *
@@ -6450,7 +6457,7 @@ final class Renderer
             return $label . "\n" . $body;
         }
 
-        $thought = self::renderThought($msg->reasoning, $theme, $expanded, self::thoughtKey($msg->reasoning), $frame);
+        $thought = self::renderThought($msg->reasoning, $theme, $expanded, self::messageThoughtKey($msg), $frame);
 
         return $label . "\n" . $thought . ($body === '' ? '' : "\n" . $body);
     }
@@ -6642,6 +6649,22 @@ final class Renderer
     public static function thoughtKey(string $reasoning): string
     {
         return 'thought.' . substr(sha1($reasoning), 0, 16);
+    }
+
+    /**
+     * {@see thoughtKey()} of $msg's own thought, hashed once per message.
+     *
+     * The row walk, the grouping law and the painter all key thoughts, and a
+     * long session carries megabytes of them, so hashing every thought on
+     * every frame grew the frame with the session. A {@see Message} is
+     * immutable, so the key it was given stays its key for as long as it
+     * lives; the map holds no message alive.
+     */
+    public static function messageThoughtKey(Message $msg): string
+    {
+        self::$thoughtKeys ??= new \WeakMap();
+
+        return self::$thoughtKeys[$msg] ??= self::thoughtKey((string) $msg->reasoning);
     }
 
     /**
@@ -6903,7 +6926,7 @@ final class Renderer
         // Chat::pumpLiveToolEvents()), as the same collapsible row a settled
         // turn gets - ABOVE the call, because the model thought and then acted.
         if ($msg->reasoning !== null && trim($msg->reasoning) !== '') {
-            $lines[] = self::renderThought($msg->reasoning, $theme, $expanded, self::thoughtKey($msg->reasoning), $frame);
+            $lines[] = self::renderThought($msg->reasoning, $theme, $expanded, self::messageThoughtKey($msg), $frame);
         }
         foreach ($msg->toolResults as $result) {
             // The name is model-chosen, not ours: Chat::executeToolCall() copies
@@ -8343,7 +8366,7 @@ final class Renderer
 
         // Same key the finished row will compute (thoughtKey() reads the
         // text only), so a thought opened while the call runs stays open.
-        return self::renderThought($msg->reasoning, $theme, $expanded, self::thoughtKey($msg->reasoning), $frame) . "\n\n" . $running;
+        return self::renderThought($msg->reasoning, $theme, $expanded, self::messageThoughtKey($msg), $frame) . "\n\n" . $running;
     }
 
     /**

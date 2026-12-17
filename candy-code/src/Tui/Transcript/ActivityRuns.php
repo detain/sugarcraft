@@ -207,7 +207,7 @@ final class ActivityRuns
     public static function memberKey(Message $msg): string
     {
         if (self::hasThought($msg)) {
-            return Renderer::thoughtKey((string) $msg->reasoning);
+            return Renderer::messageThoughtKey($msg);
         }
         if ($msg->pendingToolCallId !== null) {
             return $msg->pendingToolCallId;

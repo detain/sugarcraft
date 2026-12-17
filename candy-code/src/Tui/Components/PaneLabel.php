@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tui\Components;
 
 use SugarCraft\Core\Util\Sanitize;
+use SugarCraft\Core\Util\Width;
 
 /**
  * The sidebars' untrusted-text boundary: turns one model- or tool-authored
@@ -33,6 +34,15 @@ use SugarCraft\Core\Util\Sanitize;
  */
 final class PaneLabel
 {
+    /** The first head {@see head()} flattens, in bytes per cell it must fill. */
+    private const HEAD_BYTES_PER_CELL = 16;
+
+    /** Cells past the row {@see head()} must reach, so the cut's own edge (a trimmed space, a combining mark) stays off the row. */
+    private const HEAD_MARGIN_CELLS = 4;
+
+    /** @var (\Closure(int): void)|null fired with the byte length of each value {@see of()} flattens */
+    private static ?\Closure $sanitizeObserver = null;
+
     /**
      * $raw as a single row: no escape sequences, no control bytes, no breaks.
      *
@@ -42,6 +52,10 @@ final class PaneLabel
      */
     public static function of(string $raw): string
     {
+        $observer = self::$sanitizeObserver;
+        if ($observer !== null) {
+            $observer(\strlen($raw));
+        }
         // \p{C} covers C0/C1 controls plus format code points such as bidi
         // overrides, catching anything untrusted() left behind by design.
         $flat = preg_replace('/[\p{C}\s]+/u', ' ', Sanitize::untrusted($raw));
@@ -53,6 +67,46 @@ final class PaneLabel
         }
 
         return trim($flat);
+    }
+
+    /**
+     * {@see of()} for a row that shows at most $cells cells of $raw: the same
+     * row, without flattening a value that may run to megabytes.
+     *
+     * A pane row paints the head of a value and the row's truncation drops
+     * the rest, so only a head is flattened — one that, once flattened, still
+     * runs past the row. The head widens until it does, or until it is the
+     * whole value. Cutting it changes only its own tail: an escape sequence
+     * the cut opens is dropped to the end (as a whole one would be), and a
+     * space the trim eats or a combining mark the cut loses sits past the
+     * row's last cell. Text that is not valid UTF-8 is the one difference: a
+     * valid head takes {@see of()}'s stricter pattern sweep where the whole
+     * value would take the byte-wise one.
+     */
+    public static function head(string $raw, int $cells): string
+    {
+        $cells = max(1, $cells);
+        $limit = $cells * self::HEAD_BYTES_PER_CELL;
+        while (\strlen($raw) > $limit) {
+            $flat = self::of(mb_strcut($raw, 0, $limit, 'UTF-8'));
+            if (Width::truncate($flat, $cells + self::HEAD_MARGIN_CELLS) !== $flat) {
+                return $flat;
+            }
+            $limit *= 4;
+        }
+
+        return self::of($raw);
+    }
+
+    /**
+     * Test seam: arm (or disarm with null) an observer told the byte length
+     * of every value {@see of()} flattens. Tests only.
+     *
+     * @param (\Closure(int): void)|null $observer
+     */
+    public static function observeSanitizedBytesForTesting(?\Closure $observer): void
+    {
+        self::$sanitizeObserver = $observer;
     }
 
     /**

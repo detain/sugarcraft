@@ -49,6 +49,12 @@ final class ToolsPane
     /** Arguments an expanded row lists. */
     private const DETAIL_ARGUMENTS = 3;
 
+    /** Rows {@see clip()} keeps before it starts over — a few panes' worth. */
+    private const CLIP_MEMO_MAX = 512;
+
+    /** @var array<string, string> {@see clip()}'s rows, by width and text */
+    private static array $clipped = [];
+
     public static function render(App $a, int $width, int $rows): string
     {
         return self::layout($a, $width, $rows)[0];
@@ -76,13 +82,14 @@ final class ToolsPane
         $offset = $a->paneScroll(self::SCROLL_ID);
         // One entry past the window is fetched so the wheel knows there is
         // more below; the walk stays bounded by what is on screen.
-        $entries = self::recentCalls($a, $budget + $offset + 1, $theme);
+        $entries = self::recentCalls($a, $budget + $offset + 1, $theme, $inner);
         $maxOffset = max(0, count($entries) - 1);
         $offset = min($offset, $maxOffset);
         $entries = array_slice($entries, $offset);
         $expanded = $a->chat?->expanded() ?? [];
         $muted = Style::new()->foreground($theme->shellMuted);
         // The shell's settled row cursor (W7-B) — empty while none is settled.
+        // Inside a paint the App answers this from the frame's own read.
         $focusKeys = $a->focusedToolRowKeys();
 
         $lines = [];
@@ -108,18 +115,18 @@ final class ToolsPane
                 if ($key !== null && in_array($key, $focusKeys, true)) {
                     $entry = $entry->bold();
                 }
-                $lines[] = $entry->render(Width::truncate($label, $inner));
+                $lines[] = $entry->render(self::clip($label, $inner));
                 $keys[] = $key;
                 // `=== true`: under `expandToolOutput` a `false` entry is a
                 // call the user closed (Chat::isToolOutputExpanded()).
                 if ($key === null || ($expanded[$key] ?? false) !== true) {
                     continue;
                 }
-                foreach ($detail as $line) {
+                foreach ($detail($inner) as $line) {
                     if (count($lines) >= $budget) {
                         break;
                     }
-                    $lines[] = $muted->render(Width::truncate('  ' . $line, $inner));
+                    $lines[] = $muted->render(self::clip('  ' . $line, $inner));
                     $keys[] = null;
                 }
             }
@@ -139,14 +146,37 @@ final class ToolsPane
     }
 
     /**
+     * `Width::truncate($text, $cells)`, kept across frames: the pane paints
+     * the same rows frame after frame — twice a frame when it is stacked —
+     * and measuring a row's clusters is most of what the pane costs.
+     */
+    private static function clip(string $text, int $cells): string
+    {
+        $key = $cells . "\0" . $text;
+        if (isset(self::$clipped[$key])) {
+            return self::$clipped[$key];
+        }
+        if (count(self::$clipped) >= self::CLIP_MEMO_MAX) {
+            self::$clipped = [];
+        }
+
+        return self::$clipped[$key] = Width::truncate($text, $cells);
+    }
+
+    /**
      * What an expanded row shows under its head: the call's arguments, then
      * the head of its output (or its error) — bounded, one row each, every
-     * value through {@see PaneLabel::of()}.
+     * value through {@see PaneLabel::head()}, which flattens only what a row
+     * of $cells can show.
+     *
+     * Built only for a row the user expanded ({@see deferredDetail()}): a
+     * session's newest calls carry whole file bodies and command outputs, and
+     * reading them for rows that paint no detail cost most of a frame.
      *
      * @param array<string, mixed> $arguments
      * @return list<string>
      */
-    private static function detail(array $arguments, string $output): array
+    private static function detail(array $arguments, string $output, int $cells): array
     {
         $lines = [];
         foreach (array_slice($arguments, 0, self::DETAIL_ARGUMENTS, true) as $name => $value) {
@@ -154,21 +184,59 @@ final class ToolsPane
                 continue;
             }
             $shown = is_string($value) ? $value : (json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR) ?: '');
-            $lines[] = PaneLabel::of((string) $name) . ': ' . PaneLabel::of($shown);
+            $lines[] = PaneLabel::head((string) $name, $cells) . ': ' . PaneLabel::head($shown, $cells);
         }
 
-        $out = array_values(array_filter(
-            explode("\n", str_replace("\r", '', $output)),
-            static fn (string $l): bool => trim($l) !== '',
-        ));
-        foreach (array_slice($out, 0, self::DETAIL_OUTPUT_LINES) as $line) {
-            $lines[] = '│ ' . PaneLabel::of($line);
+        [$head, $more] = self::outputHead(str_replace("\r", '', $output));
+        foreach ($head as $line) {
+            $lines[] = '│ ' . PaneLabel::head($line, $cells);
         }
-        if (count($out) > self::DETAIL_OUTPUT_LINES) {
-            $lines[] = Lang::t('tui.tools.more_lines', ['count' => count($out) - self::DETAIL_OUTPUT_LINES]);
+        if ($more > 0) {
+            $lines[] = Lang::t('tui.tools.more_lines', ['count' => $more]);
         }
 
         return $lines === [] ? [Lang::t('tui.tools.no_output')] : $lines;
+    }
+
+    /**
+     * The first {@see DETAIL_OUTPUT_LINES} non-blank lines of $output, and
+     * how many non-blank lines follow them — without splitting the whole
+     * output into an array of lines.
+     *
+     * @return array{0: list<string>, 1: int}
+     */
+    private static function outputHead(string $output): array
+    {
+        $head = [];
+        $at = 0;
+        $length = strlen($output);
+        while ($at <= $length && count($head) < self::DETAIL_OUTPUT_LINES) {
+            $end = strpos($output, "\n", $at);
+            $line = substr($output, $at, ($end === false ? $length : $end) - $at);
+            if (trim($line) !== '') {
+                $head[] = $line;
+            }
+            if ($end === false) {
+                return [$head, 0];
+            }
+            $at = $end + 1;
+        }
+
+        // trim()'s blank set, less the line break that ends a line.
+        $more = preg_match_all('/^[ \t\x00\x0B]*[^ \t\x00\x0B\n]/m', substr($output, $at));
+
+        return [$head, $more === false ? 0 : $more];
+    }
+
+    /**
+     * {@see detail()} for a row, built only when the pane paints it open.
+     *
+     * @param array<string, mixed> $arguments
+     * @return \Closure(int): list<string>
+     */
+    private static function deferredDetail(array $arguments, string $output): \Closure
+    {
+        return static fn (int $cells): array => self::detail($arguments, $output, $cells);
     }
 
     /**
@@ -181,12 +249,15 @@ final class ToolsPane
      * BOTTOM (`clipHead()` keeps the top), so the rows that survive clipping
      * have to be the recent ones.
      *
-     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: ?string, 3: list<string>}> [label, colour, click key, expanded detail]
+     * Labels are flattened only as far as a row of $cells can show
+     * ({@see PaneLabel::head()}).
+     *
+     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: ?string, 3: \Closure(int): list<string>}> [label, colour, click key, expanded detail]
      */
-    private static function recentCalls(App $a, int $budget, Theme $theme): array
+    private static function recentCalls(App $a, int $budget, Theme $theme, int $cells): array
     {
-        $own = self::sessionCalls($a, $budget, $theme);
-        $delegated = self::delegatedCalls($a, $budget, $theme);
+        $own = self::sessionCalls($a, $budget, $theme, $cells);
+        $delegated = self::delegatedCalls($a, $budget, $theme, $cells);
         if ($delegated === []) {
             return array_map(static fn (array $e): array => [$e[0], $e[1], $e[4], $e[5]], $own);
         }
@@ -211,16 +282,16 @@ final class ToolsPane
      */
     public static function hasCalls(App $a): bool
     {
-        return self::recentCalls($a, 1, Theme::dark()) !== [];
+        return self::recentCalls($a, 1, Theme::dark(), 1) !== [];
     }
 
     /**
      * The session's own calls, newest first, each with when it happened and
      * a tie-break rank — see {@see recentCalls()}.
      *
-     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: list<string>}>
+     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: \Closure(int): list<string>}>
      */
-    private static function sessionCalls(App $a, int $budget, Theme $theme): array
+    private static function sessionCalls(App $a, int $budget, Theme $theme, int $cells): array
     {
         $entries = [];
         $history = $a->chat?->history ?? [];
@@ -236,8 +307,8 @@ final class ToolsPane
                     continue;
                 }
                 $entries[] = [
-                    '◌ ' . PaneLabel::of($message->content), $theme->shellWarning, $message->createdAt, 0,
-                    $message->pendingToolCallId, self::detail($message->pendingToolArguments, ''),
+                    '◌ ' . PaneLabel::head($message->content, $cells), $theme->shellWarning, $message->createdAt, 0,
+                    $message->pendingToolCallId, self::deferredDetail($message->pendingToolArguments, ''),
                 ];
 
                 continue;
@@ -247,11 +318,11 @@ final class ToolsPane
                 if (!$result instanceof ToolResult || $result->name === TaskTool::NAME) {
                     continue;
                 }
-                $name = self::label($result);
+                $name = self::label($result, $cells);
                 $key = $result->id ?? $result->name;
-                $detail = self::detail($result->arguments, $result->isError() ? (string) $result->error : $result->result);
+                $detail = self::deferredDetail($result->arguments, $result->isError() ? (string) $result->error : $result->result);
                 $entries[] = $result->isError()
-                    ? ['✖ ' . $name . ' — ' . PaneLabel::of((string) $result->error), $theme->shellError, $message->createdAt, 0, $key, $detail]
+                    ? ['✖ ' . $name . ' — ' . PaneLabel::head((string) $result->error, $cells), $theme->shellError, $message->createdAt, 0, $key, $detail]
                     : ['✔ ' . $name, $theme->shellSuccess, $message->createdAt, 0, $key, $detail];
                 if (count($entries) >= $budget) {
                     break;
@@ -269,9 +340,9 @@ final class ToolsPane
      * At most $budget of the newest, so the per-frame cost stays bounded by
      * the pane, not by how many runs a session has had.
      *
-     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: list<string>}>
+     * @return list<array{0: string, 1: \SugarCraft\Core\Util\Color, 2: int, 3: int, 4: ?string, 5: \Closure(int): list<string>}>
      */
-    private static function delegatedCalls(App $a, int $budget, Theme $theme): array
+    private static function delegatedCalls(App $a, int $budget, Theme $theme, int $cells): array
     {
         $manager = $a->chat?->agentManager();
         if ($manager === null) {
@@ -279,16 +350,17 @@ final class ToolsPane
         }
 
         $entries = [];
+        $none = static fn (int $cells): array => [];
         foreach ($manager->runs() as $run) {
-            $agent = PaneLabel::of($run->agent->name);
+            $agent = PaneLabel::head($run->agent->name, $cells);
             foreach ($run->recentCalls as $order => $call) {
-                $label = $agent . ' › ' . PaneLabel::of($call['label']);
+                $label = $agent . ' › ' . PaneLabel::head($call['label'], $cells);
                 // Not clickable: a run's calls cross the wire as labels only,
                 // so there is nothing more to expand them into.
                 $entries[] = match ($call['state']) {
-                    SubAgentActivity::CALL_RUNNING => ['◌ ' . $label, $theme->shellWarning, $call['at'], 1 + $order, null, []],
-                    SubAgentActivity::CALL_ERROR => ['✖ ' . $label, $theme->shellError, $call['at'], 1 + $order, null, []],
-                    default => ['✔ ' . $label, $theme->shellSuccess, $call['at'], 1 + $order, null, []],
+                    SubAgentActivity::CALL_RUNNING => ['◌ ' . $label, $theme->shellWarning, $call['at'], 1 + $order, null, $none],
+                    SubAgentActivity::CALL_ERROR => ['✖ ' . $label, $theme->shellError, $call['at'], 1 + $order, null, $none],
+                    default => ['✔ ' . $label, $theme->shellSuccess, $call['at'], 1 + $order, null, $none],
                 };
             }
         }
@@ -306,10 +378,10 @@ final class ToolsPane
      * names it (`Read(path: "src/x.php")`). A result with no description
      * falls back to the bare name, as every row did before.
      */
-    private static function label(ToolResult $result): string
+    private static function label(ToolResult $result, int $cells): string
     {
-        $name = PaneLabel::of($result->name);
-        $described = PaneLabel::of((string) $result->description);
+        $name = PaneLabel::head($result->name, $cells);
+        $described = PaneLabel::head((string) $result->description, $cells);
         if ($described === '' || $described === $name) {
             return $name;
         }

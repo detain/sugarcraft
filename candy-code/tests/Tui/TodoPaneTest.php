@@ -51,6 +51,24 @@ final class TodoPaneTest extends TestCase
         $this->assertStringContainsString("\u{2610} Update the docs", $plain);
     }
 
+    /**
+     * The pane keeps the transcript scan's answer while the rows are the same
+     * objects; a transcript that gained a newer copy is a new answer.
+     */
+    public function testANewerTranscriptCopyReplacesTheKeptList(): void
+    {
+        $history = self::historyWith(self::list());
+        $first = TodoPane::todos(self::app($history));
+        $this->assertTrue($first->equals(self::list()));
+        $this->assertSame($first, TodoPane::todos(self::app($history)), 'the same rows answer from the kept scan');
+
+        $newer = TodoList::new(TodoItem::new('Ship it', TodoStatus::InProgress));
+        $grown = [...$history, Message::assistant('')->withToolResults([ToolResult::ok(Todo::NAME, Todo::UPDATED . "\n\n" . $newer->render(), 'c2')])];
+
+        $this->assertTrue(TodoPane::todos(self::app($grown))->equals($newer));
+        $this->assertTrue(TodoPane::todos(self::app([]))->isEmpty());
+    }
+
     public function testTheRunnersHeldListWinsOverTheTranscript(): void
     {
         $runner = TurnRunner::new();
