@@ -443,6 +443,7 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <tbody>
 <tr><td><code>__construct(?int $fg = null, ?int $bg = null, int $attrs = 0, ?int $fgSlot = null, ?int $bgSlot = null, ?int $ul = null, ?int $ulSlot = null)</code></td><td></td></tr>
 <tr><td><code>static new(?int $fg = null, ?int $bg = null, int $attrs = 0): self</code></td><td>Default factory.</td></tr>
+<tr><td><code>static slots(?int $fg = null, ?int $bg = null, int $attrs = 0, ?int $fgSlot = null, ?int $bgSlot = null, ?int $ul = null, ?int $ulSlot = null): self</code></td><td>Named factory for the full seven-slot pen — the constructor&#039;s shape reachable without positional order.</td></tr>
 <tr><td><code>static bold(): self</code></td><td>Factory: bold.</td></tr>
 <tr><td><code>static reverse(): self</code></td><td>Factory: reverse.</td></tr>
 <tr><td><code>fg(): ?int</code></td><td></td></tr>
@@ -467,7 +468,8 @@ $cell = Cell::new('d', null, $link);</code></pre>
 <tr><td><code>withBgSlot(?int $bgSlot): self</code></td><td>Sets the background palette slot (0-255 or null) and discards its RGB twin.</td></tr>
 <tr><td><code>withUl(?int $ul): self</code></td><td>Sets the underline RGB and discards its palette-slot identity.</td></tr>
 <tr><td><code>withUlSlot(?int $ulSlot): self</code></td><td>Sets the underline palette slot (0-255 or null) and discards its RGB twin.</td></tr>
-<tr><td><code>withAttrs(int $attrs): self</code></td><td>Return a new Style with the given attribute bitmask (replaces).</td></tr>
+<tr><td><code>withAttrs(int $attrs): self</code></td><td>Return a new Style whose attribute bitmask is exactly $attrs: this setter replaces the whole mask, unlike every other with*() here.</td></tr>
+<tr><td><code>withAttr(int $bit, bool $on = true): self</code></td><td>Fold a single attribute bit onto the current mask: set it when $on, clear it otherwise, every other bit untouched.</td></tr>
 <tr><td><code>withBold(bool $on = true): self</code></td><td>Return a new Style with bold toggled on or off.</td></tr>
 <tr><td><code>withReverse(bool $on = true): self</code></td><td>Return a new Style with reverse toggled on or off.</td></tr>
 <tr><td><code>withItalic(bool $on = true): self</code></td><td>Return a new Style with italic toggled on or off.</td></tr>

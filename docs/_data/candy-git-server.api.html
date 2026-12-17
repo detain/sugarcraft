@@ -286,7 +286,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly Server $router, private readonly string $host = &#039;127.0.0.1&#039;, private readonly int $port = 0, ?LoopInterface $loop = null, private readonly float $idleTimeoutSeconds = self::IDLE_TIMEOUT_SECONDS, private readonly float $absoluteDeadlineSeconds = self::ABSOLUTE_DEADLINE_SECONDS, private readonly int $maxClients = self::MAX_CLIENTS, ?WorkerFork $workers = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly Server $router, private readonly string $host = &#039;127.0.0.1&#039;, private readonly int $port = 0, ?LoopInterface $loop = null, private readonly float $idleTimeoutSeconds = self::IDLE_TIMEOUT_SECONDS, private readonly float $absoluteDeadlineSeconds = self::ABSOLUTE_DEADLINE_SECONDS, private readonly int $maxClients = self::MAX_CLIENTS, ?WorkerFork $workers = null, private readonly string $logFormat = LogSafety::DEFAULT_FORMAT)</code></td><td></td></tr>
 <tr><td><code>start(): void</code></td><td>Bind and start accepting. Port 0 asks the kernel for an ephemeral one — read it back through listenAddress(). Throws on bind failure (fail-fast; a half-listening server is the scaffold sin this listener exists to keep out).</td></tr>
 <tr><td><code>stop(): void</code></td><td>Stop accepting, drop the watches, end every worker, and drop every client; idempotent.</td></tr>
 <tr><td><code>listenAddress(): ?string</code></td><td>Bound address as &quot;host:port&quot; (with the concrete ephemeral port), or null when stopped.</td></tr>
@@ -449,10 +449,12 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-gitserver-support-logsafety"><code>LogSafety</code> <small>final class</small></h4>
-<p>The lib&#039;s single client-token neutralizer for the operator log (027).</p>
+<p>The lib&#039;s operator-log boundary: the single client-token neutralizer (027) and, since GS-018, the single map for the <code>log_format</code> knob.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
+<tr><td><code>static normalizeFormat(string $format): string</code></td><td>Map a <code>log_format</code> value onto the boundary&#039;s vocabulary: trim and case-fold, empty falls back to the default, anything outside self::FORMATS throws. The refusal message is a raw-English config diagnostic (same class as the parseBool lines): config corruption is reported to whoever edits config.yaml. The offending value is echoed through self::token() because bin serve prints the exception straight to STDERR — a control byte in the knob must not forge a second line on the refusal path either.</td></tr>
+<tr><td><code>static entry(string $format, string $text, array $fields): string</code></td><td>Render one operator-log entry in $format: <code>text</code> emits the pre-shaped human line, <code>json</code> emits the same facts as one JSON object per line. The fields must already be neutralized — the map bounds the line SHAPE, not the content hygiene; json_encode&#039;s own escaping of control bytes is the second belt, never the reason an emitter may skip self::token().</td></tr>
 <tr><td><code>static token(string $token): string</code></td><td>Neutralize a client-claimed token for the operator log. The token arrives straight from the peer: a CR/LF inside it forges additional STDERR lines, and an unbounded one floods the log. Strip C0 controls and DEL, collapse whitespace runs, and clip. Identity on any legitimate name — lookups and dispatch still run on the RAW token, so sanitizing here cannot alias a real account or rewrite which route was served.</td></tr>
 </tbody>
 </table>

@@ -132,7 +132,7 @@
 <tr><td><code>registerTool(string $name, callable $callback): self</code></td><td>Register a tool callback the AI can call on this Chat: the name joins the Chat&#039;s own tool map, which invokeTool() consults and runs at dispatch. The shipped CLI registers nothing here — its tools reach the model as catalogued tool classes wired onto the backend — so this seam is filled only by embedders. Registration is immutable: a new Chat carrying the merged map is returned.</td></tr>
 <tr><td><code>onToolCall(callable $callback): self</code></td><td>Register a callback for tool call events.</td></tr>
 <tr><td><code>withOnConfigChange(callable $callback): self</code></td><td>Register a callback(string $key, string $value): void fired when any of FOUR DOORS applies a choice: the Ctrl+P palette&#039;s Switch Model row, <code>/model &lt;provider&gt;</code>, the palette&#039;s Switch Theme row, and <code>/theme &lt;name&gt;</code>.</td></tr>
-<tr><td><code>withLaunchNotices(array $notices): self</code></td><td>Seed the transcript with the warnings a LAUNCH produced, so they are readable from inside the alt screen.</td></tr>
+<tr><td><code>withLaunchNotices(array $notices, array $blocking = []): self</code></td><td>Seed the transcript with the warnings a LAUNCH produced, so they are readable from inside the alt screen.</td></tr>
 <tr><td><code>withNoticeDrain(bool $drains): self</code></td><td>Appoints (or dismisses) this Chat as the reader of the shared runtime notice inbox — the <code>drainsRuntimeNotices</code> field&#039;s flag, moved.</td></tr>
 <tr><td><code>isStreaming(): bool</code></td><td></td></tr>
 <tr><td><code>tools(): array</code></td><td></td></tr>
@@ -423,7 +423,7 @@
 <tr><td><code>static planInstructionDocuments(\SugarCraft\Code\Context\InstructionFileLoader $loader): array</code></td><td>Which instruction documents one prompt build inlines and which it defers to a pointer line — C3&#039;s budget, as one definition.</td></tr>
 <tr><td><code>static planEnabledSkills(array $enabledSkills, \SugarCraft\Code\Context\CompactorConfig $budget): array</code></td><td>What each enabled skill contributes to one prompt build, in enabled order — its body, or, over budget, its heading and a pointer — and why a deferred one was deferred.</td></tr>
 <tr><td><code>skillDeferrals(): array</code></td><td>The enabled skills whose bodies the most recent prompt build deferred for budget, keyed by skill name, mapped to why.</td></tr>
-<tr><td><code>turnContext(App $app): Context\TurnContextBlock</code></td><td>The volatile per-step context (step 1.A-1): the git section of this Runtime&#039;s environment snapshot — so the write signal markWriteSinceLastRender() sets still decides whether the diffs render — plus the files this conversation&#039;s Edit/Write calls touched, and the files changed on disk since the turn&#039;s tools read them (step 3.I-2, from the Tools\ReadLedger those tools share).</td></tr>
+<tr><td><code>turnContext(App $app): Context\TurnContextBlock</code></td><td>The volatile per-step context (step 1.A-1): the git section of this Runtime&#039;s environment snapshot — so the write signal markWriteSinceLastRender() sets still decides whether the diffs render, limited to this session&#039;s own changes while background agents share the working tree (Context\OwnChangesScope) — plus the files this conversation&#039;s Edit/Write calls touched, and the files changed on disk since the turn&#039;s tools read them (step 3.I-2, from the Tools\ReadLedger those tools share).</td></tr>
 <tr><td><code>primeInstructionDiff(App $app): void</code></td><td>Fill the instruction-diff slot in the process that OUTLIVES the turn — the parent-side sibling of primeSessionPrompt(), called by EngineBackend right after that prime, before a turn&#039;s fork and before a summary&#039;s.</td></tr>
 <tr><td><code>withSessionPromptMemo(Context\SessionPromptMemo $memo): self</code></td><td>Share one Context\SessionPromptMemo with this Runtime, so its PerSession layers (static <code>&lt;env&gt;</code>, repo map, project memory, standing instruction slab) are read from — and filled into — a memo that outlives the turn. Without one the Runtime keeps a private memo, which is the pre-1.A-1 per-Runtime memoisation exactly.</td></tr>
 <tr><td><code>primeSessionPrompt(App $app): void</code></td><td>Fill the session memo&#039;s PerSession layers for $app without sending anything — the parent-side prime of step 1.A-2. EngineBackend calls it before forking a turn&#039;s child, so the static <code>&lt;env&gt;</code>, repo map, project memory and standing instruction slab are read ONCE, in the process that outlives the turn, and every child inherits them warm. Builds exactly the section list run() would, so the slots it fills are the ones the child reads.</td></tr>
@@ -1078,16 +1078,16 @@
 <li><code>SugarCraft\Code\Acp</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Agents</code>: 54 public types</li>
 <li><code>SugarCraft\Code\Agents\Board</code>: 7 public types</li>
-<li><code>SugarCraft\Code\Agents\Live</code>: 19 public types</li>
+<li><code>SugarCraft\Code\Agents\Live</code>: 20 public types</li>
 <li><code>SugarCraft\Code\App</code>: 66 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\App\Tabs</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Backend</code>: 32 public types, 1 of them with a row above</li>
-<li><code>SugarCraft\Code\Background</code>: 17 public types</li>
+<li><code>SugarCraft\Code\Background</code>: 18 public types</li>
 <li><code>SugarCraft\Code\Bundles</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Channels</code>: 6 public types</li>
-<li><code>SugarCraft\Code\Chat</code>: 4 public types</li>
+<li><code>SugarCraft\Code\Chat</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Chat\Handlers</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Cli</code>: 33 public types, 2 of them with a row above</li>
 <li><code>SugarCraft\Code\Cli\Serve</code>: 3 public types</li>
@@ -1098,7 +1098,7 @@
 <li><code>SugarCraft\Code\Config\Settings\Definitions</code>: 14 public types</li>
 <li><code>SugarCraft\Code\Config\Settings\Validator</code>: 11 public types</li>
 <li><code>SugarCraft\Code\Config\Trust</code>: 2 public types</li>
-<li><code>SugarCraft\Code\Context</code>: 38 public types</li>
+<li><code>SugarCraft\Code\Context</code>: 39 public types</li>
 <li><code>SugarCraft\Code\Context\Compaction</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Context\Pruning</code>: 24 public types</li>
 <li><code>SugarCraft\Code\Context\Pruning\Strategies</code>: 6 public types</li>
@@ -1132,7 +1132,7 @@
 <li><code>SugarCraft\Code\Protocol</code>: 17 public types</li>
 <li><code>SugarCraft\Code\Protocol\Methods</code>: 23 public types</li>
 <li><code>SugarCraft\Code\Protocol\Schema</code>: 6 public types</li>
-<li><code>SugarCraft\Code\Providers</code>: 47 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Providers</code>: 48 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Providers\Concerns</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Providers\ToolCallParser</code>: 10 public types</li>
 <li><code>SugarCraft\Code\RepoMap</code>: 8 public types</li>
@@ -1148,10 +1148,10 @@
 <li><code>SugarCraft\Code\Session\Import</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Share</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Skills</code>: 23 public types</li>
-<li><code>SugarCraft\Code\Support</code>: 55 public types</li>
+<li><code>SugarCraft\Code\Support</code>: 56 public types</li>
 <li><code>SugarCraft\Code\Support\Directories</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Todo</code>: 4 public types</li>
-<li><code>SugarCraft\Code\Tools</code>: 32 public types</li>
+<li><code>SugarCraft\Code\Tools</code>: 33 public types</li>
 <li><code>SugarCraft\Code\Tools\BuiltIn</code>: 44 public types</li>
 <li><code>SugarCraft\Code\Tools\Catalog</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Tools\Concerns</code>: 6 public types</li>
