@@ -25,13 +25,13 @@ use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
  * tool calls ("let me check the config first") used to be streamed, wiped at
  * the next ToolStarted, and gone - only the last step's words came back, so
  * the next turn's model had no idea why it had called anything. Now the
- * settled turn keeps each step's narration in the history, hidden from the
- * transcript the user reads (which is unchanged) and replayed to the model
- * with the calls it introduced.
+ * settled turn keeps each step's narration in the history on the step's
+ * hidden record, replayed to the model with the calls it introduced, and
+ * painted once in the transcript above the call it led to (StepNarration).
  */
 final class InterimNarrationKeptTest extends TestCase
 {
-    public function testTheNarrationIsKeptForTheModelAndOffTheScreen(): void
+    public function testTheNarrationIsKeptForTheModelAndPaintedOnceAboveItsCall(): void
     {
         $chat = $this->settled($this->engineReply());
 
@@ -42,7 +42,8 @@ final class InterimNarrationKeptTest extends TestCase
         $this->assertSame('call_1', $hidden[0]->toolCalls[0]->id);
 
         $frame = Renderer::render($chat);
-        $this->assertStringNotContainsString('NARRATION', $frame, 'the transcript the user reads does not change');
+        $this->assertSame(1, substr_count($frame, 'NARRATION-checking the config'), 'the person reads the words they watched stream, once');
+        $this->assertLessThan(strpos($frame, 'tool: cat'), strpos($frame, 'NARRATION'), 'above the call it introduced');
         $this->assertStringContainsString('FINAL-all done', $frame);
     }
 
