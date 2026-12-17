@@ -285,9 +285,11 @@ final class RendererTest extends TestCase
         $viewer = DiffViewer::fromRawDiff('src/A.php', $lines)->withScrollOffset(6);
         // CG-30 disclosed re-pin: the contextual strip's second row pays a
         // chrome row on screens >= 16, so the same window that fit at h=20
-        // needs h=21 now. The windowing contract itself is unchanged
-        // (precedent: CG-16/CG-36 stash-overlay footer re-pins).
-        $app = new App($this->git(), diffViewer: $viewer, height: 21);
+        // needs h=21 now. CG-STEP-02 disclosed re-pin again: the pane frame's
+        // title row is now billed (it ships), so the honest box is one row
+        // smaller and the same window needs h=22. The windowing contract
+        // itself is unchanged (precedent: CG-16/CG-36 footer re-pins).
+        $app = new App($this->git(), diffViewer: $viewer, height: 22);
         $plain = preg_replace('/\x1b\[[0-9;]*m/', '', Renderer::render($app));
 
         // candy-git-045/122: the visible slice derives from scrollOffset (the

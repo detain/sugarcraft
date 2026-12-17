@@ -272,8 +272,11 @@ final class ViewportTest extends TestCase
         // '+n below' indicator survives rowWindow's no-budget special cases.
         // CG-36 disclosed re-pin again: the '/' filter row took a fourth
         // footer slot (budget 12 -> 13), so the same indicator now needs a
-        // 28-row screen. The windowing contract itself is unchanged.
-        $app = new App($git, stashManager: new StashManager($entries, 0), width: 80, height: 28);
+        // 28-row screen. CG-STEP-02 disclosed re-pin once more: the pane
+        // frame's title row and the notice lane are now billed where they
+        // ship, so the honest box is smaller and the same indicator needs a
+        // 31-row screen. The windowing contract itself is unchanged.
+        $app = new App($git, stashManager: new StashManager($entries, 0), width: 80, height: 31);
         $view = $app->view();
 
         self::assertStringContainsString('stash@{0}', $view);

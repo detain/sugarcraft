@@ -342,6 +342,80 @@ final class HeightBudgetTest extends TestCase
     }
 
     /**
+     * candy-git-STEP-02 (candy-git-002): the capacity chain must bill the
+     * rows the joined frame actually SHIPS. Every rendered pane frame costs
+     * its body budget plus three chrome rows (top border, title row, bottom
+     * border), but overlayBodyRows() subtracted only paneArea() — the
+     * uncounted title row(s) (one while only the status frame paints, two
+     * more once the stacked column joins the horizontal) pushed the help
+     * box's bottom border under the hard ceiling at every height where the
+     * panes render (h>=12 probed): the frame's last shipped row was a
+     * content line or a scroll cue, never the ╰. These pins hold the
+     * boundary class — chrome budget + card exactly = h — and assert the
+     * last painted row is the card's own border, nothing under-painted.
+     */
+    #[DataProvider('heightsWherePanesPaintUnderHelp')]
+    public function testTheHelpBoxesBottomBorderIsTheLastPaintedRow(int $height): void
+    {
+        $app   = $this->helpApp($height);
+        $lines = explode("\n", rtrim($app->view(), "\n"));
+        self::assertLessThanOrEqual($height, self::frameRows($app->view()), 'the frame ships no more rows than the terminal has at h=' . $height);
+        self::assertStringContainsString('╰', (string) end($lines), 'h=' . $height . ': the card must close with its own border, not a clipped content row');
+    }
+
+    /**
+     * The amber notice lane ships a physical row whenever $a->notice is set
+     * (armConfirm's warning, the hooks announcement) or a text buffer owns
+     * the keyboard — listRows() never billed it, so help open beside one
+     * notice row overran by exactly that row and the ceiling ate the card's
+     * border (candy-git-STEP-02, candy-git-002).
+     */
+    #[DataProvider('heightsWherePanesPaintUnderHelp')]
+    public function testTheNoticeLaneIsBilledWhileHelpIsOpen(int $height): void
+    {
+        $git = new FixtureGit(self::statusRows(20), self::branchRows(15), self::logRows(15));
+        $app = new App($git, status: self::statusRows(20), branches: self::branchRows(15),
+            log: self::logRows(15), width: 80, height: $height, showHelp: true,
+            notice: 'armed: D delete branch');
+        $view  = $app->view();
+        $lines = explode("\n", rtrim($view, "\n"));
+        self::assertStringContainsString('armed: D delete branch', $view, 'the notice row ships');
+        self::assertLessThanOrEqual($height, self::frameRows($view), 'the frame honors the ceiling at h=' . $height);
+        self::assertStringContainsString('╰', (string) end($lines), 'h=' . $height . ': the card still closes inside the terminal');
+    }
+
+    /**
+     * Above the boundary class the card fits whole and the page keys are
+     * view no-ops: at h=70 the porcelain legend is on screen with no
+     * windowing cues, and PageDown changes no byte of the frame — the
+     * capacity re-derivation must not move what was already fully visible.
+     */
+    public function testPageDownIsAViewNoOpWhenTheWholeCardFits(): void
+    {
+        // Three-row lists: the panes render without their own '+N below'
+        // cues, so any 'below' in the frame could only come from the card.
+        $git = new FixtureGit(self::statusRows(3), self::branchRows(3), self::logRows(3));
+        $app = new App($git, status: self::statusRows(3), branches: self::branchRows(3),
+            log: self::logRows(3), width: 80, height: 70);
+        [$app, ] = $app->update(new KeyMsg(KeyType::Char, '?'));
+        [$scrolled, ] = $app->update(new KeyMsg(KeyType::PageDown, ''));
+        self::assertGreaterThan($app->helpScroll, $scrolled->helpScroll, 'the raw scroll still moves');
+        self::assertSame($app->view(), $scrolled->view(), 'a fully-visible card pages to the same bytes');
+        self::assertStringNotContainsString('below', $scrolled->view(), 'no windowing cue when nothing is hidden');
+        self::assertStringContainsString('X=index Y=worktree', $scrolled->view(), 'the last card row renders');
+    }
+
+    /** @return array<string, array{int}> */
+    public static function heightsWherePanesPaintUnderHelp(): array
+    {
+        $out = [];
+        foreach ([12, 13, 15, 16, 18, 19, 22, 23, 24, 30] as $h) {
+            $out['h=' . $h] = [$h];
+        }
+        return $out;
+    }
+
+    /**
      * The unreported-size legacy path (height null) keeps showing the whole
      * manual unwindowed — byte-stable first-frame contract.
      */

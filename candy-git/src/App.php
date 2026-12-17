@@ -978,6 +978,12 @@ final class App implements Model
         }
         $used = 3; // header row, help line, trailing row
         if ($this->hintRows() === 2) { $used++; } // contextual strip overflow (candy-git-032)
+        // The amber notice lane (candy-git-STEP-02, candy-git-002): Renderer's
+        // armNotice ships $a->notice, or the collector hint while any text
+        // buffer owns the keyboard — one physical row the frame pays but the
+        // old budget never billed, so every bar it co-exists with pushed the
+        // help box's bottom border under the hard ceiling.
+        if ($this->notice !== null || $this->isTyping()) { $used++; }
         if ($this->error !== null)          { $used++; }
         if ($this->successMessage !== null) { $used++; }
         if ($this->collectingCommit)        { $used++; }
@@ -1087,6 +1093,29 @@ final class App implements Model
         return $inner <= 1 ? 0 : $inner - max(1, intdiv($inner, 2));
     }
 
+    /**
+     * Rows the joined pane region actually SHIPS: each rendered frame costs
+     * its body budget plus three chrome rows (top border, title row, bottom
+     * border), and the two columns join horizontally at TOP, so the region is
+     * the taller side. paneArea() alone under-bills by one row when only the
+     * status frame renders and two when the stacked right column does — the
+     * uncounted title rows pushed every overlay's bottom border under the
+     * hard ceiling at all sized heights (candy-git-STEP-02, candy-git-002).
+     */
+    private function bodyRegionRows(): int
+    {
+        $left = $this->statusBodyRows();
+        $left = $left > 0 ? $left + 3 : 0;
+        $right = 0;
+        if ($this->branchesBodyRows() > 0) {
+            $right += $this->branchesBodyRows() + 3;
+        }
+        if ($this->logBodyRows() > 0) {
+            $right += $this->logBodyRows() + 3;
+        }
+        return max($left, $right);
+    }
+
     /** Rows an open overlay gets; a tiny floor so short screens still show a frame. */
     public function overlayBodyRows(): int
     {
@@ -1094,7 +1123,7 @@ final class App implements Model
         if ($rows === null) {
             return PHP_INT_MAX;
         }
-        return max(1, $rows - $this->paneArea());
+        return max(1, $rows - $this->bodyRegionRows());
     }
 
     /**
