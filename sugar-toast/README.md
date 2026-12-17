@@ -23,7 +23,8 @@ sugar-toast — a floating alert notification component for terminal UIs on PHP 
   the rounded box-drawing frame (`╭ ─ ╮ │ ╰ ╯`) and block bar (`█ ░`).
 - **Auto-dismiss**: time-based expiry, pruned by the host tick
 - **Multiple alerts**: queue of toasts rendered in order
-- **Progress toasts**: inline progress bar (0–100%) beneath the message body
+- **Progress toasts**: inline progress bar (renders 0–100%; pass 0.0–1.0)
+  beneath the message body
 - **Accessible text mode**: `withAccessibleText()` names the severity in words and prints progress percentages — a text channel beside the frame's colour/glyph language (WCAG 1.4.1) — recommended for any host whose output may be read as plain text (screen readers, copy-paste, log extraction); see Accessibility
 - **Action buttons**: `[Label]` buttons attached to an alert with closure callbacks
 - **Styled alerts**: per-alert background/foreground/border colour overrides
@@ -233,16 +234,18 @@ $alert = Alert::new(ToastType::Info, 'Connected')->withCancelledExpiry();
 $toast = $toast->push($alert);
 ```
 
-Note the trap the recipe sidesteps: its first line keeps the toast's duration
-unset. On a toast that has `withDuration()` armed, a plain `alert()` inherits
-an expiry the moment it queues — the sticky box quietly self-destructs on the
-inherited timer unless you take the sentinel path above or release the
-duration with `withDuration(null)`.
+Note the trap the recipe sidesteps: its first line arms `withDuration(5.0)`,
+so the pinned boxes survive through the sentinel path, not through a quiet
+duration. On a toast that has `withDuration()` armed, a plain `alert()`
+inherits an expiry the moment it queues — a sticky box quietly self-destructs
+on the inherited timer unless you take the sentinel path above (`push()`
+exempts a `withCancelledExpiry()` alert from duration inheritance) or release
+the duration with `withDuration(null)`.
 
 **The queueing doors take two expiry knobs.** `$expiresAt` is an *absolute*
 epoch instant (`microtime(true)` space): a duration-shaped (sub-epoch) value
-is born expired and NAN/INF never expire — both are thrown away rather than
-honoured in silence. `$ttlSeconds` is the *relative* form: the door resolves
+is born expired and NAN/INF never expire — the duration-shaped instant and
+the non-finite values are each refused outright, not honoured in silence. `$ttlSeconds` is the *relative* form: the door resolves
 it against the current clock itself, and the two knobs are mutually exclusive
 — passing both throws, naming both parameters. With neither, the door
 inherits `withDuration()`; with one, the alert carries exactly what you gave
@@ -424,6 +427,9 @@ without it, every tick appends another box, and on the default unlimited
 concurrency the queue leaks a fresh toast per frame:
 
 ```php
+use SugarCraft\Toast\{Toast, ToastType};
+
+$toast = Toast::new();
 $toast = $toast->progressToast(ToastType::Info, 'Downloading...', 0.65, id: 'download');
 // Re-render as progress updates — same id, same box, replaced at its slot:
 $toast = $toast->progressToast(ToastType::Info, 'Downloading...', 0.80, id: 'download');
@@ -451,6 +457,7 @@ with `push()`, or pass `actions:` to `alert()` directly:
 ```php
 use SugarCraft\Toast\{Action, Alert, Toast, ToastType};
 
+$toast = Toast::new();
 $action = Action::new('Retry', function (): void {
     // reconnect logic here
 });
@@ -506,6 +513,9 @@ if ($action !== null) {
 // or draw a focus ring at {row, col, width} and activate on Enter.
 $hotkeys = [];
 foreach ($toast->actionRects($background, $cols, $rows) as $n => $rect) {
+    if ($rect['fold'] > 0) {
+        continue;  // skip the [+N more] row: it is not a button
+    }
     $hotkeys['alt+' . ($n + 1)] = $rect['action'];
 }
 ```
@@ -553,6 +563,7 @@ $alert = Alert::new(ToastType::Success, 'Deployed')
     ->withForegroundColor(Color::hex('#9ece6a'))
     ->withBorderColor(Color::hex('#9ece6a'));
 
+$toast = Toast::new();
 $toast = $toast->push($alert);
 ```
 
@@ -626,8 +637,11 @@ Concurrency).
 overflow-EVICTED alert via `HistoryLog`:
 
 ```php
+use SugarCraft\Toast\Toast;
+
 // Dismiss live alerts: they move into the history log and rendering stops
 // until clear()
+$toast = Toast::new();
 $toast = $toast->dismiss();
 
 // Retrieve the log
@@ -727,7 +741,7 @@ already over the new cap survive until the next push evicts them.
 | `Alert` | `withIcon(?string)` | Per-alert glyph override at header paint (`null` = inherit the type/definition icon) — see Titles & Icons |
 | `Alert` | `->title: ?string` | Title row text (`null` = no title row; public readonly) |
 | `Alert` | `->icon: ?string` | Per-alert icon override (`null` = inherit; public readonly) |
-| `->withTypeRegistry(?AlertTypeRegistry)` | Register custom alert types; string types resolve registry-first, then built-ins |
+| `Toast` | `withTypeRegistry(?AlertTypeRegistry)` | Register custom alert types; string types resolve registry-first, then built-ins |
 | `AlertTypeRegistry` | `new(): self` | Empty immutable registry |
 | `AlertTypeRegistry` | `with(AlertTypeDefinition): self` | A registry with the definition added (same key replaces) |
 | `AlertTypeRegistry` | `resolve(string $key): ?AlertTypeDefinition` | Case-insensitive lookup |
@@ -787,10 +801,10 @@ are.
 
 - **Control bytes can't escape**: raw ESC payloads, OSC hyperlinks (`\e]8;;…\e\\`)
   and BEL in a message are never forwarded — the output carries no OSC, no BEL,
-  and no escape sequence the library did not build from a parsed style **from
-  message or label content** (a host OSC-8 run living in the background frame is
-  a different channel and IS re-emitted intact — see the hyperlink bullet below). A
-  forged `\e[2J` inside a message survives only as styled cells.
+  and no escape sequence the library itself did not build — from parsed message
+  or label styling — and nothing else (a host OSC-8 run living in the background
+  frame is a different channel and IS re-emitted intact — see the hyperlink
+  bullet below). A forged `\e[2J` inside a message survives only as styled cells.
 - **Inline SGR in a message is honoured as styling** (bold/colour etc. are
   re-encoded through the grid). Treat that as a feature boundary: if the text
   is attacker-authored, sanitise before enqueueing —
