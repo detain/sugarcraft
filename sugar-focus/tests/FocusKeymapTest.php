@@ -425,11 +425,21 @@ final class FocusKeymapTest extends TestCase
 
         // Open the dialog: the ring traps, the keymap routes by region —
         // editor's esc was never touched, so closing needs no restoration.
-        $trapped = $ring->disable('editor', 'preview')->register('dialog')->focus('dialog');
+        // disable()/enable() take ONE id (surplus positional args are silently
+        // dropped, never an error), so the wall is built one call at a time.
+        $trapped = $ring->disable('editor')->disable('preview')->register('dialog')->focus('dialog');
+        self::assertFalse($trapped->isEnabled('editor'), 'the wall holds editor off traversal');
+        self::assertFalse($trapped->isEnabled('preview'), 'the wall holds preview off traversal');
+        self::assertSame(['dialog'], $trapped->enabledIds(), 'only the dialog remains traversable');
         self::assertSame('close', $keys->actionFor((string) $trapped->current(), 'esc'));
         self::assertSame('quit', $keys->actionFor('editor', 'esc'));
 
-        $closed = $trapped->enable('editor', 'preview')->unregister('dialog')->focus('editor');
+        // Tab against the trapped ring must not carry focus past the wall.
+        self::assertSame('dialog', $trapped->next()->current(), 'traversal stays inside the dialog');
+
+        $closed = $trapped->enable('editor')->enable('preview')->unregister('dialog')->focus('editor');
+        self::assertTrue($closed->isEnabled('editor'), 'closing lifts the wall off editor');
+        self::assertTrue($closed->isEnabled('preview'), 'closing lifts the wall off preview');
         self::assertSame('quit', $keys->actionFor((string) $closed->current(), 'esc'));
     }
 
