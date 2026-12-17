@@ -79,6 +79,27 @@ final class Slide
     }
 
     /**
+     * One-slot text→geometry memo (sugar-overlay-057): a slide's foreground
+     * is by definition STATIC for the whole animation, so the split + width
+     * walk runs once per distinct text instead of once per tick. Mirrors the
+     * {@see \SugarCraft\Overlay\SegmentMemo} discipline — byte-equality key,
+     * single slot, instance-local — and the measurement is a pure function
+     * of the string, so no frame's offsets can observe the difference.
+     *
+     * Deliberately NOT the Veil segment memo's (width,height): that slot is
+     * keyed on the BORDER-CHROMED foreground (resolvePlacement applies
+     * chrome before segmenting), while the travel distance measures the raw
+     * text composite() later wraps — sharing it would slide a bordered
+     * overlay by the chrome-inflated distance, a behavior change.
+     */
+    private ?string $memoKey = null;
+    private int $memoHeight = 0;
+    private int $memoWidth = 0;
+
+    /** Full measurement walks performed — diagnostic pinned by SlideTest. */
+    private int $measureWalks = 0;
+
+    /**
      * The typed per-frame result: the foreground plus the anchor-relative
      * travel offsets to add to the composite() call (sugar-overlay-013 —
      * the shape the untyped array form used to hide).
@@ -97,10 +118,17 @@ final class Slide
         $eased = $this->easing()->ease($progress);
 
         // Measure exactly as Veil::composite() does, so a trailing "\n"
-        // does not add a phantom row to the travel distance.
-        $lines = Lines::split($foreground);
-        $fgHeight = \count($lines);
-        $fgWidth = $this->maxWidth($lines);
+        // does not add a phantom row to the travel distance — but once per
+        // distinct text, not once per tick (sugar-overlay-057).
+        if ($foreground !== $this->memoKey) {
+            $lines = Lines::split($foreground);
+            $this->memoHeight = \count($lines);
+            $this->memoWidth = $this->maxWidth($lines);
+            $this->memoKey = $foreground;
+            $this->measureWalks++;
+        }
+        $fgHeight = $this->memoHeight;
+        $fgWidth = $this->memoWidth;
 
         $factor = 1.0 - $eased;
 

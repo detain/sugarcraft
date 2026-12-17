@@ -9,6 +9,7 @@ use SugarCraft\Spring\Easing\CubicBezier;
 use SugarCraft\Overlay\AnimationFrame;
 use SugarCraft\Overlay\Animation\Slide;
 use SugarCraft\Overlay\Position;
+use SugarCraft\Overlay\Veil;
 
 final class SlideTest extends TestCase
 {
@@ -154,5 +155,47 @@ final class SlideTest extends TestCase
 
         $this->assertSame(-2, $withNewline['verticalOffset']);
         $this->assertSame($without['verticalOffset'], $withNewline['verticalOffset']);
+    }
+
+    /**
+     * sugar-overlay-057: the slide's foreground is static for the whole
+     * animation, so the (height,width) walk must run ONCE per geometry,
+     * not once per tick. Driven through Veil::animate() the way hosts run
+     * a slide; $measureWalks counts Slide's full measurement passes (each
+     * pass is one MarkedFrame::measure call per line), the SegmentMemoTest
+     * reflection seam being the house pattern for pinning a memo.
+     */
+    public function testForegroundIsMeasuredOnceAcrossTicks(): void
+    {
+        $slide = new Slide();
+        $veil = Veil::new()->withAnimation($slide);
+        $bg = "backdrop\nline\nrows\nhere\n";
+        $walks = (new \ReflectionProperty(Slide::class, 'measureWalks'));
+
+        for ($p = 0.0; $p < 1.0; $p += 0.1) {
+            $out = $veil->animate("ABC", $bg, Position::TOP, Position::LEFT, $p);
+            $this->assertIsString($out);
+        }
+
+        $this->assertSame(
+            1,
+            $walks->getValue($slide),
+            'a multi-tick slide over one static fg must measure once, not once per tick'
+        );
+
+        // A geometry change re-walks exactly once — the memo is a one-slot
+        // cache keyed on the text, never a permanent pin on the first one.
+        $slide->applyFrame("A\nB\nC", 0.5, Position::TOP, Position::LEFT);
+        $this->assertSame(2, $walks->getValue($slide));
+        $slide->applyFrame("A\nB\nC", 0.2, Position::TOP, Position::LEFT);
+        $this->assertSame(2, $walks->getValue($slide), 'same geometry, later tick: no new walk');
+
+        // And the memo never lies about the travel: the offsets for the
+        // re-measured geometry match a fresh instance's.
+        $fresh = new Slide();
+        $this->assertSame(
+            $fresh->applyFrame("A\nB\nC", 0.5, Position::BOTTOM, Position::RIGHT)->verticalOffset,
+            $slide->applyFrame("A\nB\nC", 0.5, Position::BOTTOM, Position::RIGHT)->verticalOffset
+        );
     }
 }
