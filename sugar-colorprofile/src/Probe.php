@@ -11,7 +11,8 @@ use SugarCraft\ColorProfile\Probe\TerminfoParser;
  * Static probe for terminal color profile and environment-based color detection.
  *
  * The environment answer comes from the canonical 14-step ladder in
- * {@see DetectionChain} (steps 1-13: CLICOLOR_FORCE, FORCE_COLOR, NO_COLOR,
+ * {@see DetectionChain} (steps 1-14, the multiplexer and TERM-depth legs
+ * each spanning two steps: CLICOLOR_FORCE, FORCE_COLOR, NO_COLOR,
  * CLICOLOR=0, TERM=dumb, COLORTERM, TERM_PROGRAM, WT_SESSION,
  * GOOGLE_CLOUD_SHELL, TMUX/STY, TERM depth rungs, default) — Probe adds the
  * optional terminfo phase on top:
@@ -58,6 +59,18 @@ final class Probe
         // color rung below TrueColor — the old gate ran it only from Ansi,
         // so an xterm-kitty/ghostty/256color TERM could never reach
         // TrueColor through Probe although TerminalProbe could.
+        //
+        // Dated divergence ruling (cp-S17, 2026-12-17, finding -015):
+        // upstream Detect/Terminfo answer max(env, terminfo, tmux) and ask
+        // the database whatever the env chain said. This fork gates the
+        // child on the chain rung instead: suppression-first (NO_COLOR /
+        // CLICOLOR=0 / TERM=dumb / falsy FORCE_COLOR → Ascii floor)
+        // short-circuits the exec by design, and an unknown TERM family
+        // (chain step 14) accepts that floor without a lookup — so an
+        // unknown-but-capable TERM can reach TrueColor upstream and cannot
+        // here. Adjudicated: suppression is a decision, not one input
+        // among many, and the floor is the honest answer for a terminal
+        // type this library does not recognize.
         if ($profile === ColorProfile::Ansi || $profile === ColorProfile::Ansi256) {
             if (self::terminfoHasTrueColor($chain->term())) {
                 return ColorProfile::TrueColor;

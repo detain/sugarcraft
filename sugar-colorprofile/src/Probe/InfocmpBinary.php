@@ -34,6 +34,14 @@ use SugarCraft\Core\Util\Proc\WindowsPipes;
  * the per-TERM verdict table every synchronous surface shares — so "how
  * long may infocmp take, and how much of it may we keep" cannot drift
  * between callers either.
+ *
+ * The door answers the lookup; it never decides whether the lookup is
+ * worth asking. Every caller gates the exec on its own env-chain verdict
+ * first — suppression-first short-circuits the child by design, and an
+ * unknown TERM family accepts the chain's floor without a database query
+ * (dated divergence ruling, cp-S17, 2026-12-17, finding -015: upstream
+ * Detect/Terminfo answer max(env, terminfo, tmux) and query whatever the
+ * env chain said; this fork gates instead — adjudicated).
  */
 final class InfocmpBinary
 {

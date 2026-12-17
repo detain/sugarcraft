@@ -146,9 +146,10 @@ can still arrive at different final answers, because each one may add phases
 after the ladder: `Probe` layers an opt-in terminfo phase (Phase 2) on top,
 and `TerminalProbe` layers the terminfo and `TERM_PROGRAM` upgrade phases
 (Phases 2-3). The chain's answer is the floor those phases can raise, never
-the ceiling. Measured: `{TERM_PROGRAM: WezTerm, TERM: xterm}`
-answers Ansi on `Palette` but TrueColor on `TerminalProbe` (Phase-3 upgrade) —
-quoted on an interactive stream: on a piped `Palette` the step-0 stream gate
+the ceiling. Measured on an interactive stream:
+`{TERM_PROGRAM: WezTerm, TERM: xterm}` answers Ansi on `Palette` but
+TrueColor on `TerminalProbe` (its Phase-3 upgrade). The same input on a
+piped stream answers differently for `Palette`: the step-0 stream gate
 floors the answer before any rung gets to speak.
 `README`, the `DetectionChain` docblock and the tests follow this one numbering
 (the chain levels `truecolor`/`ansi256`/`ansi`/`ascii`/`none` map to the enum
@@ -218,9 +219,9 @@ Measured: piped STDOUT with `FORCE_COLOR=3` now gives `Palette::detect(STDOUT)`
 environment answered `NoTTY` — a fork-only divergence from the env-anchored
 surfaces). `ProfileWriter::wrap($stream, …)`
 inherits the gate because it delegates to `Palette::detect($stream, …)`, and a
-`NoTTY` answer makes `ProfileWriter::write()` strip the ANSI. Every claim
-below that a force variable outranks all the color-suppressing ones therefore
-holds literally: the force legs outrank the gate too. Surfaces that gate: `Palette::detect($stream, …)` and `ProfileWriter`
+`NoTTY` answer makes `ProfileWriter::write()` strip the ANSI. The claims
+below, that a force variable outranks every color-suppressing variable,
+therefore hold literally: the force legs outrank the gate too. Surfaces that gate: `Palette::detect($stream, …)` and `ProfileWriter`
 with a non-TTY stream. Surfaces that never gate: `Probe`, `AsyncProbe` and
 `Probe\TerminalProbe` — they report what the environment *can* do, not where
 the bytes are about to land.
@@ -447,15 +448,16 @@ $acc  = [0.0, 0.0, 0.0];                                    // start of the scan
 $d1   = $matcher->withError(new Color(90, 90, 90), $acc);    // dither chain step 1
 $d2   = $matcher->withError(new Color(91, 90, 89), $acc);    // ... inherits the push
 $none = null;
-$plain = $matcher->withError(new Color(12, 34, 56), $none);  // null accumulator = plain ansi256() behaviour
+$plain = $matcher->withError(new Color(12, 34, 56), $none);  // null accumulator = plain ansi256() behavior
 ```
 
-The 256-entry and 16-entry palette Lab tables are memoized statically (fingerprint-guarded
-against `StandardColors` reassignments, so the cache can never freeze a stale table), so a warm
-CIEDE2000 search costs ~1 ms on a stock laptop; recomputing the 256 sRGB→Lab
-conversions per search would add an estimated 40 % on top — the figure comes from the
-`NearestColor` header note, while `NearestColorTest` pins the absolute warm-search
-cost and the memoization itself, not the ratio.
+The 256-entry and 16-entry palette Lab tables are memoized statically, and the
+memo is fingerprint-guarded against `StandardColors` reassignments, so the cache
+can never freeze a stale table. A warm CIEDE2000 search costs ~1 ms on a stock
+laptop. Recomputing the 256 sRGB→Lab conversions per search would add an
+estimated 40 % on top; that figure comes from the `NearestColor` header note,
+while `NearestColorTest` pins the absolute warm-search cost and the
+memoization itself, not the ratio.
 
 The matcher's 256-entry table is the canonical xterm palette, slot for slot:
 
@@ -602,10 +604,15 @@ SugarCraft\ColorProfile\
 ├── ColorDistance   — distance strategy enum (Euclidean/Cie76/Cie94/Cie2000)
 ├── NearestColor    — nearest-palette matcher (key-guarded memoized Lab, error-compensation carrier)
 ├── PaletteIndex    — PCA-bucketed exact accelerator for repeated lookups
-├── StandardColors  — the 16 ANSI colors (mutable statics deprecated in favour of all()/fromIndex()/catalog(); see the deprecation window below)
+├── StandardColors  — the 16 ANSI colors (mutable statics deprecated in favor of all()/fromIndex()/catalog(); see the deprecation window below)
 ├── ProfileWriter   — stream wrapper for automatic color degradation (write() and printf() both emit at the stream's level)
 └── Lang            — i18n strings
 ```
+
+Phase-2 terminfo gating is an adjudicated fork divergence (cp-S17, 2026-12-17)
+from upstream's `max(env, terminfo, tmux)`: suppression-first short-circuits the
+`infocmp` child by design, and an unknown TERM family accepts the chain's floor
+without a database lookup.
 
 ## Terminal capability probes
 

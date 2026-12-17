@@ -33,7 +33,7 @@ use SugarCraft\ColorProfile\Probe\TerminfoReplayProbe;
  *
  * A chain-only fallback resolves WITHOUT spawning when:
  * - Environment suppression (NO_COLOR / CLICOLOR=0 / TERM=dumb) is in force —
- *   the async leg must not outrun the env gate the sync path honours
+ *   the async leg must not outrun the env gate the sync path honors
  * - {@see self::MAX_CONCURRENT_PROBES} children are already in flight
  * - The infocmp binary is not present
  * - TERM is unset or empty — the probe does not fabricate a terminal type
@@ -64,7 +64,7 @@ use SugarCraft\ColorProfile\Probe\TerminfoReplayProbe;
  *
  * Probe results are ADVISORY ONLY: the terminfo snapshot answers "what could
  * this terminal type advertise", not "what will the renderer emit" — callers
- * that must honour user suppression should read DetectionChain themselves.
+ * that must honor user suppression should read DetectionChain themselves.
  *
  * The returned promise carries no cancellation handler — cancelling it
  * does not fall back, it only detaches the caller from the result.
@@ -243,7 +243,7 @@ final class AsyncProbe
      * re-derived from the CURRENT chain per call, so env drift after the
      * first probe can never be served stale. A completed child (any exit code)
      * is memoized. A child the deadline ladder or a signal killed, and a failed
-     * launch, mint no entry (CP-13, per the UPSTREAM-PLAN P1-15 behaviour map):
+     * launch, mint no entry (CP-13, per the UPSTREAM-PLAN P1-15 behavior map):
      * each is transient (load, fork or fd pressure) and must not demote a TERM
      * that advertises TrueColor for the life of the process. The sync door
      * ({@see InfocmpBinary::runBounded()}) still records overruns and signal
@@ -291,6 +291,13 @@ final class AsyncProbe
         // FORCE_COLOR spellings all answer the Ascii floor since CP-05 —
         // the chain answer is final: spawning the child there let a TERM
         // cap-claim upgrade past a declared floor.
+        //
+        // Dated divergence ruling (cp-S17, 2026-12-17, finding -015):
+        // upstream max(env, terminfo, tmux) would spawn the lookup even
+        // for an unknown TERM the chain floors at Ascii; here
+        // suppression-first short-circuits the child by design and
+        // unknown families accept the floor — adjudicated, the same
+        // ruling as the sync gate in Probe.
         $profile = $chain->toColorProfile();
         if ($profile !== ColorProfile::Ansi && $profile !== ColorProfile::Ansi256) {
             return \React\Promise\resolve($profile);

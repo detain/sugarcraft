@@ -167,6 +167,15 @@ class TerminalProbe
             // is a decision, not one input among many. A FORCE_COLOR falsy
             // (ascii floor) verdict gates the same way: its whole point is
             // "no color beyond decoration".
+            //
+            // Dated divergence ruling (cp-S17, 2026-12-17, finding -015):
+            // upstream Detect/Terminfo answer max(env, terminfo, tmux) and
+            // query the database whatever the env said; here this
+            // suppression-first short-circuit skips phases 2-3 by design,
+            // so a floor verdict accepts without a lookup — adjudicated,
+            // the same ruling as the rung gate in Probe/AsyncProbe. On a
+            // color rung this door still queries even for an unknown TERM
+            // family: its report covers capabilities beyond color depth.
             $gated = $this->asciiAnswered
                 || isset($caps[Capability::key(Capability::NoColor)]);
 
