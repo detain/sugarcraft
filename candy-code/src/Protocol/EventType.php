@@ -79,7 +79,7 @@ final class EventType
         self::PERMISSION_SETTLED => [false, self::SCOPE_SERVER, 'A question was answered or cancelled (permission.resolved for every client) — a background session\'s relayed question included, cancelled when its session settled unanswered.'],
         BackgroundEvents::STARTED => [false, self::SCOPE_SERVER, 'A background session started, or one an earlier server or TUI left running was re-adopted.'],
         BackgroundEvents::STATUS => [false, self::SCOPE_SERVER, 'A background session\'s status changed (running, stalled, …).'],
-        BackgroundEvents::COMPLETED => [false, self::SCOPE_SERVER, 'A background session settled; bg.output reads its answer, bg.inject sends it to a session.'],
+        BackgroundEvents::COMPLETED => [false, self::SCOPE_SERVER, 'A background session settled; the session that started it gets its result on its own unless bg.autoDeliver turned that off, bg.output reads it, bg.inject sends it to a session.'],
         self::SERVER_TICK => [false, self::SCOPE_SERVER, 'Liveness, every tickIntervalMs.'],
         self::SERVER_SHUTDOWN => [false, self::SCOPE_SERVER, 'The server is stopping.'],
         self::SERVER_OVERFLOW => [false, self::SCOPE_SERVER, 'This client fell behind; ephemeral events were dropped — resubscribe.'],

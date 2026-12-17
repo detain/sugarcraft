@@ -94,7 +94,7 @@ final class BackgroundCommand implements HostCommand
         $supervisor = $context->backgroundSupervisor ?? throw new \LogicException('A background spawn needs a supervisor.');
 
         return CommandEffect::async(
-            self::spawnThunk($supervisor, $context->agentManager, $context->projectRoot(), $command, $name, $task, $forkedSessionId),
+            self::spawnThunk($supervisor, $context->agentManager, $context->projectRoot(), $command, $name, $task, $forkedSessionId, $context->sessionId),
             self::spawnRow(...),
             armsBackgroundPoll: true,
         );
@@ -130,6 +130,10 @@ final class BackgroundCommand implements HostCommand
      * as sugar-core's generic `ExceptionMsg` and lose the command context the
      * answer needs.
      *
+     * $parentSessionId is the conversation the command was typed in: the
+     * session carries it as a tag ({@see BackgroundSession::parentSessionId()})
+     * so a server hosting many conversations hands the result to that one.
+     *
      * @return \Closure(): PromiseInterface<BackgroundSessionSpawnedMsg>
      */
     public static function spawnThunk(
@@ -140,10 +144,15 @@ final class BackgroundCommand implements HostCommand
         string $name,
         string $task,
         ?string $forkedSessionId,
+        ?string $parentSessionId = null,
     ): \Closure {
         $agent = self::rosterAgent($agentManager);
         $workingDirectory = $root !== '' ? $root : '.';
-        $tags = $forkedSessionId === null ? null : ['fork', 'session:' . $forkedSessionId];
+        $tags = [
+            ...($forkedSessionId === null ? [] : ['fork', 'session:' . $forkedSessionId]),
+            ...($parentSessionId === null || $parentSessionId === '' ? [] : [BackgroundSession::PARENT_TAG_PREFIX . $parentSessionId]),
+        ];
+        $tags = $tags === [] ? null : $tags;
 
         return static function () use ($supervisor, $command, $name, $task, $agent, $workingDirectory, $tags, $forkedSessionId): PromiseInterface {
             $worktrees = null;

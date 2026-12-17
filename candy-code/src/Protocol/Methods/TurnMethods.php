@@ -18,6 +18,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Protocol\SessionFeed;
 use SugarCraft\Code\Server\ServerConfig;
 
@@ -304,13 +305,29 @@ final class TurnMethods
      */
     public static function admit(CallContext $call, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = []): array
     {
-        $limit = $call->server->config()->maxConcurrentTurns;
-        if (!$host->isBusy() && $call->server->turnsRunning() >= $limit) {
+        return self::admitOn($call->server, $host, $text, $delivery, $key, $resolveMentions, $attachments);
+    }
+
+    /**
+     * {@see admit()} for a submission no client call carries: the server
+     * handing a background session's result to a conversation's agent on its
+     * own ({@see \SugarCraft\Code\Host\BackgroundEvents}).
+     *
+     * @param list<Attachment> $attachments
+     *
+     * @return array<string, mixed>
+     *
+     * @throws RpcError busy past the concurrent-turn cap; conflict / refused
+     */
+    public static function admitOn(ServerContext $server, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = []): array
+    {
+        $limit = $server->config()->maxConcurrentTurns;
+        if (!$host->isBusy() && $server->turnsRunning() >= $limit) {
             throw RpcError::of(ErrorCode::Busy, \sprintf('%d turns are already running', $limit), 'too_many_turns', ['retryAfterMs' => 1000]);
         }
 
         $ticket = $host->submit($text, SubmitOptions::new()->withDelivery($delivery)->withIdempotencyKey($key)->withResolveMentions($resolveMentions)->withAttachments($attachments));
-        $feed = $call->feed($host);
+        $feed = $server->feedFor($host);
 
         return match ($ticket->admitted) {
             TurnTicket::STARTED => \array_filter([

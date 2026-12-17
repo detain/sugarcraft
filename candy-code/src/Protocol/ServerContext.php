@@ -258,11 +258,44 @@ final class ServerContext
                     // `webhooksOut` subscribers through the same dispatcher
                     // the TUI's pump uses — one queue per launch.
                     $workspace->service(\SugarCraft\Code\Automation\WebhookDispatcher::class),
+                    $this->deliverBackgroundResult(...),
                 );
             }
         }
 
         return $this->background;
+    }
+
+    /**
+     * Hand settled $session's result to the agent of open conversation
+     * $sessionId, the way the TUI hands it to its own: steered into the
+     * running turn, read at its next step boundary and held as a follow-up
+     * until then, or sent as a new turn when none runs — admitted like
+     * `bg.inject` with `delivery: "steer"`, `@path` tokens left as text.
+     *
+     * @return bool|null true once admitted, false when the conversation
+     *         refused it (a spend cap, a hook), null when it cannot be tried
+     *         now: the conversation is not open, the server is draining, or
+     *         it is at its concurrent-turn limit
+     */
+    private function deliverBackgroundResult(\SugarCraft\Code\Background\BackgroundSession $session, string $sessionId): ?bool
+    {
+        $host = $this->hub->get($sessionId);
+        if ($host === null || $this->draining) {
+            return null;
+        }
+        try {
+            \SugarCraft\Code\Protocol\Methods\TurnMethods::admitOn($this, $host, $session->announcement(), \SugarCraft\Code\Backend\QueueMode::Steer, null, false);
+        } catch (RpcError $e) {
+            return $e->kind === 'too_many_turns' ? null : false;
+        } catch (\Throwable $e) {
+            // Refused for good: a submission that throws now throws next poll too.
+            $this->logError($e, 'background result delivery failed');
+
+            return false;
+        }
+
+        return true;
     }
 
     // ── lifecycle ──────────────────────────────────────────────────────

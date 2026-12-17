@@ -1348,7 +1348,13 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             agent: trim($engine->model()) === '' ? $agent : $agent->withModel($engine->model()),
             task: $prompt,
             workingDirectory: $this->backgroundDirectory !== '' ? $this->backgroundDirectory : (getcwd() ?: '.'),
-            tags: ['task', \SugarCraft\Code\Background\BackgroundSupervisor::AGENT_TAG_PREFIX . $agentName],
+            // The parent tag names the conversation whose agent the result
+            // is for: a server hosting many delivers it there.
+            tags: [
+                'task',
+                \SugarCraft\Code\Background\BackgroundSupervisor::AGENT_TAG_PREFIX . $agentName,
+                ...(($engine->sessionId() ?? '') !== '' ? [\SugarCraft\Code\Background\BackgroundSession::PARENT_TAG_PREFIX . $engine->sessionId()] : []),
+            ],
             delegation: $delegation,
         );
     }

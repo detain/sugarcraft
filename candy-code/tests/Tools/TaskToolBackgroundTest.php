@@ -96,6 +96,7 @@ final class TaskToolBackgroundTest extends TestCase
         $this->assertSame(getmypid(), $record['owner']['pid'], 'the session is the host\'s, not the turn child\'s');
         $this->assertTrue($record['handoff'], 'and marked for the host to adopt');
         $this->assertContains('agent:coder', $record['tags']);
+        $this->assertContains('parent:conv-parent', $record['tags'], 'the conversation whose agent the result is for');
         $this->assertSame('Audit the parser (@coder)', $record['name']);
         $this->trackDaemon($record);
 
@@ -351,7 +352,7 @@ final class TaskToolBackgroundTest extends TestCase
         ));
 
         $task = (new TaskTool($manager))
-            ->withEngine(EngineBackend::new(new ScriptedProvider($script), 'm')->withoutHooks()->withTools([]))
+            ->withEngine(EngineBackend::new(new ScriptedProvider($script), 'm')->withoutHooks()->withTools([])->withSessionId('conv-parent'))
             ->withTranscriptRoot($this->fixtureHome . '/subagents');
 
         return $supervisor === null ? $task : $task->withBackgroundSupervisor($supervisor, $this->fixtureHome);

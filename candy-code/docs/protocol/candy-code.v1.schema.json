@@ -1966,6 +1966,41 @@
                 ]
             }
         },
+        "bg.autoDeliver": {
+            "description": "Whether the results of the background work a session started reach its agent on their own; enabled sets it.",
+            "scope": "write",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "enabled": {
+                        "type": "boolean",
+                        "description": "Turns the automatic delivery on or off; omitted, the setting is only read. On unless turned off, for as long as the server runs."
+                    }
+                },
+                "required": [
+                    "sessionId"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "enabled": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "enabled"
+                ]
+            }
+        },
         "bg.inject": {
             "description": "Send a settled background session's result into a session as a prompt.",
             "scope": "write",
@@ -7018,7 +7053,7 @@
             }
         },
         "bg.completed": {
-            "description": "A background session settled; bg.output reads its answer, bg.inject sends it to a session.",
+            "description": "A background session settled; the session that started it gets its result on its own unless bg.autoDeliver turned that off, bg.output reads it, bg.inject sends it to a session.",
             "durable": false,
             "scope": "server",
             "data": {

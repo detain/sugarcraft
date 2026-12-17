@@ -509,6 +509,18 @@ export interface Methods {
       jobId: string
     }
   }
+  /** Whether the results of the background work a session started reach its agent on their own; enabled sets it. */
+  "bg.autoDeliver": {
+    params: {
+      sessionId: SessionId
+      /** Turns the automatic delivery on or off; omitted, the setting is only read. On unless turned off, for as long as the server runs. */
+      enabled?: boolean
+    }
+    result: {
+      sessionId: SessionId
+      enabled: boolean
+    }
+  }
   /** Send a settled background session's result into a session as a prompt. */
   "bg.inject": {
     params: {
@@ -1947,6 +1959,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "agents.transcript": "read",
   "audio.status": "read",
   "audio.transcribe": "write",
+  "bg.autoDeliver": "write",
   "bg.inject": "write",
   "bg.list": "read",
   "bg.output": "read",
@@ -2110,7 +2123,7 @@ export interface Events {
     /** Byte offset into the part where the tail starts; the next delta continues at offset + its byte length. */
     offset?: number
   }
-  /** A background session settled; bg.output reads its answer, bg.inject sends it to a session. */
+  /** A background session settled; the session that started it gets its result on its own unless bg.autoDeliver turned that off, bg.output reads it, bg.inject sends it to a session. */
   "bg.completed": BackgroundSession
   /** A background session started, or one an earlier server or TUI left running was re-adopted. */
   "bg.started": BackgroundSession

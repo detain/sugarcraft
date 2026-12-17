@@ -512,6 +512,7 @@ it and the two tables below are generated from the code
 | `agents.transcript` | read |  | `sessionId`, `agentId` | A delegated run's own transcript, read from a byte offset. |
 | `audio.status` | read |  | `sessionId`, `jobId` | A transcription job's state and text, from its ledger. |
 | `audio.transcribe` | write | yes | `sessionId`, `audioBase64`, `mime` | Transcribe a base64 audio take through the configured voice endpoint; answers with its job id. |
+| `bg.autoDeliver` | write |  | `sessionId` | Whether the results of the background work a session started reach its agent on their own; enabled sets it. |
 | `bg.inject` | write | yes | `bgId`, `sessionId` | Send a settled background session's result into a session as a prompt. |
 | `bg.list` | read |  | — | The background sessions this server supervises, running and settled. |
 | `bg.output` | read |  | `bgId` | A background session's output from an offset. |
@@ -642,7 +643,7 @@ TUI alone drains.
 | `assistant.completed` | session | durable | The reply, complete; repairs any delta a client dropped. |
 | `assistant.delta` | session | live | Streamed reply text. |
 | `assistant.narration` | session | live | The tail of the reply so far, at most every 2 s, for narration subscriptions. |
-| `bg.completed` | server | live | A background session settled; bg.output reads its answer, bg.inject sends it to a session. |
+| `bg.completed` | server | live | A background session settled; the session that started it gets its result on its own unless bg.autoDeliver turned that off, bg.output reads it, bg.inject sends it to a session. |
 | `bg.started` | server | live | A background session started, or one an earlier server or TUI left running was re-adopted. |
 | `bg.status` | server | live | A background session's status changed (running, stalled, …). |
 | `compaction.completed` | session | durable | The history was compacted before a turn. |
@@ -932,7 +933,29 @@ its task, outcome, answer and stats, the same report the TUI hands its agent —
 into a session as a prompt, admitted like `session.send` (`delivery` included);
 the report's `@path` tokens stay text, because they are the background model's
 words, not a request to attach a file. A session that has not settled is
-refused `bg_not_settled`.
+refused `bg_not_settled`, and a result that already reached that session is
+refused `bg_already_delivered`.
+
+**A result goes to the agent that asked for it, on its own.** A background
+session a conversation started — a background `Task` call, or `/bg` / `/fork`
+typed in it — carries that conversation's id, and when it settles the server
+hands its report to that conversation's agent right after `bg.completed`, as
+the TUI does: steered into the running turn, which reads it at its next step
+boundary (and holds it as a queued follow-up until then, `turn.steered` and
+`turn.queued` included), or sent as a new turn when none is running. That is
+`bg.inject` with `delivery: "steer"`, done by the server. A conversation that
+is not open, or a server at its `server.maxConcurrentTurns`, is tried again on every
+poll until the conversation can take it; a refusal (a spend cap, a hook) is
+not retried, and `bg.inject` can still send it. Each result reaches its
+conversation once: the background session's index record keeps the result
+until it has been handed over, so a server that stops first leaves it for the
+next one to deliver, and `bg.inject` refuses to send it there again. A run
+that was stopped is not delivered. Sessions no conversation started — a
+client's `bg.spawn`, a schedule, a webhook — wait for `bg.inject` as before.
+`bg.autoDeliver` with `sessionId` and `enabled: false` turns the delivery off
+for one session (its results then wait for `bg.inject`), `enabled: true` turns
+it back on, and without `enabled` it only answers whether it is on; it is on
+unless turned off, and the setting lasts as long as the server runs.
 
 **A spawned daemon runs in the server's mode.** A `bg.spawn` — and the
 host-side `/bg` it mirrors — starts its daemon in this server's admitted
@@ -986,8 +1009,8 @@ exactly as a relaunched TUI does; one whose owner is still running stays that
 owner's. From then on it polls them every 2 s and broadcasts what moved, as
 server-scope events: `bg.started` when one starts or is re-adopted
 (`adopted: true`), `bg.status` when one's status changes, and `bg.completed`
-when one settles, after which `bg.output` reads its answer and `bg.inject`
-delivers it. A daemon that finished while no server was running is reported on
+when one settles, after which its result goes to the session that started
+it, `bg.output` reads its answer and `bg.inject` delivers it elsewhere. A daemon that finished while no server was running is reported on
 the first poll. A client that connects later reads `bg.list`.
 
 ### Sub-agents, workflows, memory and todos

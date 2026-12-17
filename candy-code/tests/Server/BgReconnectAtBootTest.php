@@ -236,6 +236,165 @@ final class BgReconnectAtBootTest extends TestCase
         self::assertSame([], $fixture->backend->sent);
     }
 
+    // ── automatic delivery ─────────────────────────────────────────────
+
+    /**
+     * A result a conversation's background work produced reaches that
+     * conversation's agent with no client asking — a new turn when none runs —
+     * right after `bg.completed`, and only once: `bg.inject` refuses to send it
+     * there again, while another conversation may still have it.
+     */
+    public function testASettledResultStartsATurnInTheSessionThatStartedItOnce(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->tempRoot);
+        $fixture = $this->fixture($supervisor);
+        $client = $fixture->client();
+        $sessionId = $fixture->session($client);
+        $events = $fixture->context->background();
+        self::assertNotNull($events);
+        $id = 'sess_20261004120000_0000a001';
+
+        $supervisor->addSession($this->session($id, BackgroundSessionStatus::Running, [BackgroundSession::PARENT_TAG_PREFIX . $sessionId]));
+        $events->poll();
+        self::assertSame([], $fixture->backend->sent, 'nothing is told while it runs');
+
+        $supervisor->addSession($this->session($id, BackgroundSessionStatus::Completed, [BackgroundSession::PARENT_TAG_PREFIX . $sessionId]));
+        $events->poll();
+
+        self::assertCount(1, $client->events('bg.completed'), 'the event is still emitted');
+        self::assertCount(1, $fixture->backend->sent, 'the result went to the agent on its own');
+        self::assertTrue(BackgroundSession::isAnnouncement($fixture->backend->sent[0]));
+        self::assertTrue($events->wasDelivered($id, $sessionId));
+
+        $events->poll();
+        self::assertCount(1, $fixture->backend->sent, 'a later poll does not send it again');
+        $again = $client->request('bg.inject', ['bgId' => $id, 'sessionId' => $sessionId]);
+        self::assertSame(-32009, $again['error']['code']);
+        self::assertSame('bg_already_delivered', $again['error']['data']['kind']);
+
+        $fixture->backend->settle(Message::assistant('noted'));
+        $fixture->run(0.08);
+        $other = $fixture->session($client);
+        self::assertSame('started', $this->checked($client, 'bg.inject', ['bgId' => $id, 'sessionId' => $other])['admitted'], 'another session may still be sent it');
+        $fixture->backend->settle(Message::assistant('noted too'));
+        $fixture->run(0.08);
+    }
+
+    /** While the conversation's turn runs, the result is steered into it, read at its next step. */
+    public function testASettledResultIsSteeredIntoTheRunningTurn(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->tempRoot);
+        $fixture = $this->fixture($supervisor);
+        $client = $fixture->client();
+        $sessionId = $fixture->session($client);
+        $events = $fixture->context->background();
+        self::assertNotNull($events);
+        $id = 'sess_20261004120000_0000a002';
+        $tags = [BackgroundSession::PARENT_TAG_PREFIX . $sessionId];
+        $supervisor->addSession($this->session($id, BackgroundSessionStatus::Running, $tags));
+        $events->poll();
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'keep working']);
+
+        $supervisor->addSession($this->session($id, BackgroundSessionStatus::Completed, $tags));
+        $events->poll();
+
+        self::assertSame(['keep working'], $fixture->backend->sent, 'no second turn while one runs');
+        self::assertCount(1, $client->events('turn.steered'), 'steered into the running turn');
+        $queued = \array_column($client->call('session.queue', ['sessionId' => $sessionId])['items'], 'text');
+        self::assertCount(1, $queued, 'and held as a follow-up until the turn reads it');
+        self::assertTrue(BackgroundSession::isAnnouncement($queued[0]));
+        self::assertTrue($events->wasDelivered($id, $sessionId));
+
+        $fixture->backend->settle(Message::assistant('done'));
+        $fixture->run(0.08);
+    }
+
+    /**
+     * Turned off for a session, its results wait for `bg.inject`; a session
+     * that is not open gets its result once it is; and a run the person
+     * stopped is not delivered at all.
+     */
+    public function testDeliveryCanBeTurnedOffWaitsForAClosedSessionAndSkipsAStoppedRun(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->tempRoot);
+        $fixture = $this->fixture($supervisor);
+        $client = $fixture->client();
+        $events = $fixture->context->background();
+        self::assertNotNull($events);
+
+        $manual = $fixture->session($client);
+        self::assertSame(['sessionId' => $manual, 'enabled' => true], $this->checked($client, 'bg.autoDeliver', ['sessionId' => $manual]), 'on unless turned off');
+        self::assertSame(['sessionId' => $manual, 'enabled' => false], $this->checked($client, 'bg.autoDeliver', ['sessionId' => $manual, 'enabled' => false]));
+        $off = 'sess_20261004120000_0000a003';
+        $supervisor->addSession($this->session($off, BackgroundSessionStatus::Running, [BackgroundSession::PARENT_TAG_PREFIX . $manual]));
+        $events->poll();
+        $supervisor->addSession($this->session($off, BackgroundSessionStatus::Completed, [BackgroundSession::PARENT_TAG_PREFIX . $manual]));
+        $events->poll();
+        self::assertSame([], $fixture->backend->sent, 'turned off: nothing is sent');
+        self::assertSame('started', $this->checked($client, 'bg.inject', ['bgId' => $off, 'sessionId' => $manual])['admitted'], 'bg.inject still sends it');
+        $fixture->backend->settle(Message::assistant('ok'));
+        $fixture->run(0.08);
+        $fixture->backend->sent = [];
+
+        $stopped = 'sess_20261004120000_0000a004';
+        $supervisor->addSession($this->session($stopped, BackgroundSessionStatus::Running, [BackgroundSession::PARENT_TAG_PREFIX . 'conv-other']));
+        $events->poll();
+        $supervisor->addSession($this->session($stopped, BackgroundSessionStatus::Stopped, [BackgroundSession::PARENT_TAG_PREFIX . 'conv-other']));
+        $events->poll();
+
+        $closed = $fixture->session($client);
+        self::assertTrue($client->call('session.close', ['sessionId' => $closed])['closed'] ?? true);
+        self::assertFalse($fixture->hub->isOpen($closed));
+        $late = 'sess_20261004120000_0000a005';
+        $supervisor->addSession($this->session($late, BackgroundSessionStatus::Running, [BackgroundSession::PARENT_TAG_PREFIX . $closed]));
+        $events->poll();
+        $supervisor->addSession($this->session($late, BackgroundSessionStatus::Completed, [BackgroundSession::PARENT_TAG_PREFIX . $closed]));
+        $events->poll();
+        $events->poll();
+        self::assertSame([], $fixture->backend->sent, 'a closed session cannot take it yet');
+        self::assertFalse($events->wasDelivered($late, $closed));
+
+        $fixture->hub->open($closed);
+        $events->poll();
+        self::assertCount(1, $fixture->backend->sent, 'it arrives once the session is open again');
+        self::assertStringContainsString($late, $fixture->backend->sent[0]);
+        self::assertTrue($events->wasDelivered($late, $closed));
+        $fixture->backend->settle(Message::assistant('ok'));
+        $fixture->run(0.08);
+    }
+
+    /**
+     * The index record keeps a result until its conversation's agent has it,
+     * so a server that stops before it could deliver leaves it for the next.
+     */
+    public function testTheRecordKeepsAnUndeliveredResultAndIsReleasedOnDelivery(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->tempRoot);
+        $fixture = $this->fixture($supervisor);
+        $sessionId = 'conv-' . \bin2hex(\random_bytes(4));
+        $id = 'sess_20261004120000_0000a006';
+        $record = $this->plantRecord($id, $fixture->root, "the answer is 42\n[session:task:completed]\n", [BackgroundSession::PARENT_TAG_PREFIX . $sessionId]);
+        $fixture->dispatcher->start();
+        $client = $fixture->client();
+        $events = $fixture->context->background();
+        self::assertNotNull($events);
+
+        $events->poll();
+        self::assertCount(1, $client->events('bg.completed'));
+        self::assertSame([], $fixture->backend->sent);
+        self::assertFileExists($record, 'not delivered yet: the record keeps the result');
+
+        self::assertSame($sessionId, $fixture->hub->create($sessionId)->sessionId(), 'the session opens');
+        $events->poll();
+        self::assertCount(1, $fixture->backend->sent);
+        self::assertStringContainsString('the answer is 42', $fixture->backend->sent[0]);
+        self::assertFileDoesNotExist($record, 'delivered: the record is released');
+        $fixture->backend->settle(Message::assistant('ok'));
+        $fixture->run(0.08);
+    }
+
     // ── bg.spawn ───────────────────────────────────────────────────────
 
     public function testSpawnStartsADaemonAnnouncesItAndItsAnswerComesBack(): void
@@ -316,7 +475,7 @@ final class BgReconnectAtBootTest extends TestCase
         $flat = (string) \preg_replace('/\s+/', ' ', $section);
 
         self::assertStringContainsString('every ' . (int) BackgroundEvents::POLL_SECONDS . ' s', $flat);
-        foreach ([BackgroundEvents::STARTED, BackgroundEvents::STATUS, BackgroundEvents::COMPLETED, 'bg.spawn', 'bg.inject'] as $name) {
+        foreach ([BackgroundEvents::STARTED, BackgroundEvents::STATUS, BackgroundEvents::COMPLETED, 'bg.spawn', 'bg.inject', 'bg.autoDeliver'] as $name) {
             self::assertStringContainsString('`' . $name . '`', $flat, $name);
         }
         foreach ([BackgroundEvents::STARTED, BackgroundEvents::STATUS, BackgroundEvents::COMPLETED] as $type) {
@@ -336,7 +495,11 @@ final class BgReconnectAtBootTest extends TestCase
      * directory holding the session's files (its daemon already gone), and
      * the session's index record.
      */
-    private function plantRecord(string $id, string $workingDirectory, string $buffer): void
+    /**
+     * @param list<string> $tags
+     * @return string the index record's path
+     */
+    private function plantRecord(string $id, string $workingDirectory, string $buffer, array $tags = []): string
     {
         $uid = \posix_getuid();
         $dir = $this->tempRoot . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . $uid . '_' . \bin2hex(\random_bytes(8));
@@ -356,7 +519,7 @@ final class BgReconnectAtBootTest extends TestCase
             'task' => 'do the planted work',
             'workingDirectory' => $workingDirectory,
             'timeoutSeconds' => 120,
-            'tags' => [],
+            'tags' => $tags,
             'createdAt' => \time() - 60,
             'agent' => $this->agent()->toArray(),
             'socketPath' => $dir . '/' . $id . '.sock',
@@ -367,9 +530,12 @@ final class BgReconnectAtBootTest extends TestCase
             'owner' => ['pid' => $dead, 'startTime' => 1],
         ]));
         \chmod($record, 0o600);
+
+        return $record;
     }
 
-    private function session(string $id, BackgroundSessionStatus $status): BackgroundSession
+    /** @param list<string> $tags */
+    private function session(string $id, BackgroundSessionStatus $status, array $tags = []): BackgroundSession
     {
         return new BackgroundSession(
             id: $id,
@@ -377,6 +543,7 @@ final class BgReconnectAtBootTest extends TestCase
             agent: $this->agent(),
             task: 'stay in memory',
             workingDirectory: $this->tempRoot,
+            tags: $tags,
             status: $status,
         );
     }

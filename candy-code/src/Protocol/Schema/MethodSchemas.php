@@ -675,6 +675,10 @@ final class MethodSchemas
                     'queueId' => Schema::string(32),
                 ], ['bgId', 'sessionId', 'admitted']),
             ],
+            'bg.autoDeliver' => [
+                Schema::object([...$sid, 'enabled' => Schema::boolean()->describe('Turns the automatic delivery on or off; omitted, the setting is only read. On unless turned off, for as long as the server runs.')], ['sessionId']),
+                Schema::object(['sessionId' => Schema::ref(D::SESSION_ID), 'enabled' => Schema::boolean()], ['sessionId', 'enabled']),
+            ],
             'bg.output' => [
                 Schema::object(['bgId' => Schema::string(128), 'offset' => Schema::integer(0), 'limit' => Schema::integer(1)], ['bgId']),
                 Schema::object(['bgId' => Schema::string(), 'offset' => Schema::integer(0), 'text' => Schema::string(), 'total' => Schema::integer(0), 'status' => Schema::string()], ['bgId', 'offset', 'text', 'total', 'status']),

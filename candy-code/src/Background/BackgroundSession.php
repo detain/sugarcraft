@@ -48,6 +48,14 @@ final class BackgroundSession
     /** The tag prefix `/fork` marks a session's stored transcript copy with. */
     private const FORK_TAG_PREFIX = 'session:';
 
+    /**
+     * The tag prefix naming the conversation that started the session — a
+     * background `Task` call's session, or the one `/bg` was typed in — so a
+     * host serving many conversations knows which agent its result is for
+     * ({@see parentSessionId()}).
+     */
+    public const PARENT_TAG_PREFIX = 'parent:';
+
     /** @var list<string> User-defined labels for organization */
     public readonly array $tags;
 
@@ -273,6 +281,22 @@ final class BackgroundSession
         foreach ($this->tags as $tag) {
             if (is_string($tag) && str_starts_with($tag, self::FORK_TAG_PREFIX) && strlen($tag) > strlen(self::FORK_TAG_PREFIX)) {
                 return substr($tag, strlen(self::FORK_TAG_PREFIX));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The conversation that started this session ({@see PARENT_TAG_PREFIX}),
+     * or null for one no conversation started — a client's `bg.spawn`, a
+     * schedule, a webhook — or one spawned before the tag existed.
+     */
+    public function parentSessionId(): ?string
+    {
+        foreach ($this->tags as $tag) {
+            if (is_string($tag) && str_starts_with($tag, self::PARENT_TAG_PREFIX) && strlen($tag) > strlen(self::PARENT_TAG_PREFIX)) {
+                return substr($tag, strlen(self::PARENT_TAG_PREFIX));
             }
         }
 

@@ -8,6 +8,7 @@ use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Background\BackgroundPermissionRelay;
 use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Background\ScheduleSpawner;
@@ -43,6 +44,19 @@ use SugarCraft\Code\Automation\WebhookEvent;
  * A session stays known after it settles, so `bg.list` still lists it and
  * `bg.output` / `bg.inject` can reach its answer; the supervisor itself only
  * enumerates active ones.
+ *
+ * THE RESULT GOES TO ITS AGENT, LIKE THE TUI'S. A settled session a
+ * conversation started ({@see BackgroundSession::parentSessionId()}) is
+ * handed to that conversation's agent by the host's delivery closure
+ * ({@see new()}'s $deliver) right after `bg.completed`: into the running
+ * turn at its next step boundary, or as a new turn when none runs. A
+ * conversation that is not open, or a server at its turn limit, is tried
+ * again on every poll. Each result is delivered once: the record that kept
+ * it for a later launch is released only once it was handed over
+ * ({@see BackgroundSupervisor::markAnnounced()}), and `bg.inject` refuses to
+ * send it to a conversation it already reached. A conversation can turn the
+ * delivery off ({@see setAutoDelivery()}); its results then wait for
+ * `bg.inject`, as every result did before.
  *
  * MUTABLE ON PURPOSE, like the server context that holds it: it is the live
  * record of what one host has already told its clients.
@@ -102,8 +116,18 @@ final class BackgroundEvents
 
     private bool $booted = false;
 
+    /** @var array<string, string> bgId => the conversation its result waits to be delivered into */
+    private array $pendingDelivery = [];
+
+    /** @var array<string, array<string, true>> bgId => the conversations its result reached */
+    private array $delivered = [];
+
+    /** @var array<string, true> the conversations that turned automatic delivery off */
+    private array $manualDelivery = [];
+
     /**
      * @param \Closure(string, array<string, mixed>): void $emit
+     * @param (\Closure(BackgroundSession, string): ?bool)|null $deliver
      */
     private function __construct(
         private readonly BackgroundSupervisor $supervisor,
@@ -112,6 +136,7 @@ final class BackgroundEvents
         private readonly ?ScheduleRegistry $schedules = null,
         private readonly ?AgentManager $agentManager = null,
         private readonly ?WebhookDispatcher $webhooks = null,
+        private readonly ?\Closure $deliver = null,
     ) {
     }
 
@@ -124,6 +149,12 @@ final class BackgroundEvents
      * @param WebhookDispatcher|null $webhooks C-AGT-5.f's launch-time
      *        `webhooksOut` dispatcher (a WorkspaceContext service); null
      *        keeps schedule verdicts off the wire to the outside
+     * @param (\Closure(BackgroundSession, string): ?bool)|null $deliver hands a
+     *        settled session's result to the agent of the conversation named:
+     *        true when it was handed over, false when it was refused and will
+     *        not be tried again, null when it cannot be tried now (the
+     *        conversation is not open, no turn may start yet) and should be
+     *        tried at the next poll. Null delivers nothing on its own.
      */
     public static function new(
         BackgroundSupervisor $supervisor,
@@ -132,8 +163,9 @@ final class BackgroundEvents
         ?ScheduleRegistry $schedules = null,
         ?AgentManager $agentManager = null,
         ?WebhookDispatcher $webhooks = null,
+        ?\Closure $deliver = null,
     ): self {
-        return new self($supervisor, $root, $emit, $schedules, $agentManager, $webhooks);
+        return new self($supervisor, $root, $emit, $schedules, $agentManager, $webhooks, $deliver);
     }
 
     public function supervisor(): BackgroundSupervisor
@@ -212,8 +244,90 @@ final class BackgroundEvents
             }
         }
         $emitted += $this->pollAsks();
+        // Results whose conversation could not take them at the settle.
+        foreach (\array_keys($this->pendingDelivery) as $bgId) {
+            $this->deliverPending((string) $bgId);
+        }
 
         return $emitted;
+    }
+
+    /**
+     * Turn the automatic delivery of background results into conversation
+     * $sessionId on or off (on unless turned off). Held for as long as this
+     * host runs. Turning it off leaves a result already waiting for the
+     * conversation to `bg.inject`; turning it back on delivers what settles
+     * from then on.
+     */
+    public function setAutoDelivery(string $sessionId, bool $enabled): void
+    {
+        if ($enabled) {
+            unset($this->manualDelivery[$sessionId]);
+
+            return;
+        }
+        $this->manualDelivery[$sessionId] = true;
+        foreach ($this->pendingDelivery as $bgId => $target) {
+            if ($target === $sessionId) {
+                $this->release((string) $bgId);
+            }
+        }
+    }
+
+    /** Whether background results go to conversation $sessionId's agent on their own. */
+    public function autoDelivers(string $sessionId): bool
+    {
+        return !isset($this->manualDelivery[$sessionId]);
+    }
+
+    /** Whether $bgId's result already reached conversation $sessionId. */
+    public function wasDelivered(string $bgId, string $sessionId): bool
+    {
+        return isset($this->delivered[$bgId][$sessionId]);
+    }
+
+    /**
+     * Record that $bgId's result reached conversation $sessionId by hand
+     * (`bg.inject`): an automatic delivery still waiting for it is dropped,
+     * so the agent does not read it twice.
+     */
+    public function recordDelivery(string $bgId, string $sessionId): void
+    {
+        $this->delivered[$bgId][$sessionId] = true;
+        if (($this->pendingDelivery[$bgId] ?? null) === $sessionId) {
+            $this->release($bgId);
+        }
+    }
+
+    /**
+     * Try once to hand $bgId's waiting result to its conversation. Left
+     * waiting when the closure cannot try now; otherwise the record that
+     * kept the result is released, whether it was handed over or refused.
+     */
+    private function deliverPending(string $bgId): void
+    {
+        $target = $this->pendingDelivery[$bgId] ?? null;
+        $session = $this->supervisor->session($bgId);
+        if ($target === null || $session === null || $this->deliver === null) {
+            $this->release($bgId);
+
+            return;
+        }
+        $delivered = ($this->deliver)($session, $target);
+        if ($delivered === null) {
+            return;
+        }
+        if ($delivered) {
+            $this->delivered[$bgId][$target] = true;
+        }
+        $this->release($bgId);
+    }
+
+    /** Stop waiting to deliver $bgId and release the record that kept its result. */
+    private function release(string $bgId): void
+    {
+        unset($this->pendingDelivery[$bgId]);
+        $this->supervisor->markAnnounced($bgId);
     }
 
     /**
@@ -359,9 +473,21 @@ final class BackgroundEvents
             return 1;
         }
         ($this->emit)(self::COMPLETED, $this->summary($session));
-        // The event is this host's hand-off: the record that kept the result
-        // for a later launch is no longer needed ({@see \SugarCraft\Code\Background\SettledRecord}).
-        $this->supervisor->markAnnounced($session->id);
+        $target = $session->parentSessionId();
+        if ($this->deliver !== null && $target !== null && $this->autoDelivers($target)
+            // A run the person stopped is not announced, as in the TUI.
+            && $session->status !== BackgroundSessionStatus::Stopped
+        ) {
+            // The record keeps the result ({@see \SugarCraft\Code\Background\SettledRecord})
+            // until the conversation's agent has it, so a host that dies first
+            // leaves it for the next launch to announce.
+            $this->pendingDelivery[$session->id] = $target;
+            $this->deliverPending($session->id);
+        } else {
+            // The event is this host's hand-off: the record that kept the
+            // result for a later launch is no longer needed.
+            $this->supervisor->markAnnounced($session->id);
+        }
         $emitted = 2 + $this->cancelAsksFor($session->id);
 
         return $emitted;

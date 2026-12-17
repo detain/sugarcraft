@@ -28,6 +28,8 @@ const DORMANT_REASONS: Record<string, string> = {
   // C-SES-7.e shipped session.import and CW-EU-01 wired its browser seat (the
   // sidebar's Import affordance); that roster row came out in the same commit
   // as the caller, per this spec's own rule.
+  'bg.autoDeliver':
+    'automatic delivery of background results is on by default and needs no browser action; the off switch is for API clients until the background panel grows a per-session toggle',
 }
 
 /** Every module that ships to the browser: src minus the generated schema, tests and fixtures. */

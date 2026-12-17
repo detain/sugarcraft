@@ -40,7 +40,12 @@ use SugarCraft\Code\Background\BackgroundStopOutcome;
  * queues for its agent ({@see BackgroundSession::announcement()}) — is sent to
  * a session like any prompt, through `session.send`'s admission, with its
  * `@path` tokens left as text: they are the background model's, not a request
- * to attach a file.
+ * to attach a file. A result that already reached that session — on its own
+ * ({@see BackgroundEvents}) or by an earlier `bg.inject` — is refused
+ * `bg_already_delivered`, so its agent never reads it twice.
+ *
+ * `bg.autoDeliver` turns that automatic delivery off (or back on) for one
+ * session, or reads whether it is on.
  */
 final class BgMethods
 {
@@ -57,6 +62,7 @@ final class BgMethods
         $registry->add(MethodSpec::new('bg.output', Scope::Read, 'A background session\'s output from an offset.', self::output(...)));
         $registry->add(MethodSpec::new('bg.stop', Scope::Write, 'Stop a background session.', self::stop(...), true));
         $registry->add(MethodSpec::new('bg.inject', Scope::Write, 'Send a settled background session\'s result into a session as a prompt.', self::inject(...), true));
+        $registry->add(MethodSpec::new('bg.autoDeliver', Scope::Write, 'Whether the results of the background work a session started reach its agent on their own; enabled sets it.', self::autoDeliver(...)));
     }
 
     /** @return array<string, mixed> */
@@ -192,9 +198,27 @@ final class BgMethods
         $host = $call->host(SessionMethods::sessionId($params));
         $delivery = TurnMethods::DELIVERY[$params->enum('delivery', \array_keys(TurnMethods::DELIVERY), 'queue')];
         $key = $params->optionalString('idempotencyKey', 64);
+        $events = self::events($call);
+        if ($events->wasDelivered($session->id, $host->sessionId())) {
+            throw RpcError::of(ErrorCode::Conflict, \sprintf('background session %s\'s result already reached session %s', $session->id, $host->sessionId()), 'bg_already_delivered');
+        }
 
-        return ['bgId' => $session->id, 'sessionId' => $host->sessionId()]
-            + TurnMethods::admit($call, $host, $session->announcement(), $delivery, $key, false);
+        $admitted = TurnMethods::admit($call, $host, $session->announcement(), $delivery, $key, false);
+        $events->recordDelivery($session->id, $host->sessionId());
+
+        return ['bgId' => $session->id, 'sessionId' => $host->sessionId()] + $admitted;
+    }
+
+    /** @return array{sessionId: string, enabled: bool} */
+    private static function autoDeliver(CallContext $call, Params $params): array
+    {
+        $sessionId = $call->host(SessionMethods::sessionId($params))->sessionId();
+        $events = self::events($call);
+        if ($params->has('enabled')) {
+            $events->setAutoDelivery($sessionId, $params->bool('enabled'));
+        }
+
+        return ['sessionId' => $sessionId, 'enabled' => $events->autoDelivers($sessionId)];
     }
 
     /**
