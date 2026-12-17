@@ -416,6 +416,21 @@ row intact instead of collecting half a rule across the padding, and in a
 borderless layout the divider appears where a column or row is genuinely free —
 which means a zero-gap layout can legitimately show no divider at all.
 
+**Leaf addressing (recorded 2026-12):** upstream treilik/bubbleboxer also maps
+each leaf to its content model through an `address` string, and that leaf↔model
+routing is deliberately unported: sugar-panels renders a tree of values to a
+plain ANSI string and leaves model ownership to the host, so no `Node` carries
+an id and there is no public paint-rect accessor either — a host cannot ask
+where (row, column, size) each leaf was painted. The near-relative is
+`paintedLeaves(): int`, which counts how many leaves the last `render()`
+painted (see *Buffer diffing*) and says nothing about where they landed.
+
+**DEFER (recorded 2026-12):** a public `renderRects()` accessor over the
+internal op list would close the hit-testing gap, and is deferred rather than
+rejected — the planned refactor of that op list into typed display-list records
+makes it nearly free. Re-scope it then, if a real consumer needs per-pane mouse
+routing or click-to-focus.
+
 ## Buffer diffing
 
 The renderer keeps the previous frame's cell grid and `Buffer` across renders
