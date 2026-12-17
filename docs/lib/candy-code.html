@@ -993,6 +993,7 @@ You said:
 <tr><td><code>withChunkUsageObserver(?\Closure $observer): self</code></td><td>The same engine, reporting each streamed chunk&#039;s usage to $observer as it arrives — see $chunkUsageObserver. Null takes it off.</td></tr>
 <tr><td><code>withMaxConcurrentDelegations(?int $slots): self</code></td><td>The same engine, capping each turn&#039;s concurrent delegated runs at $slots (clamped to at least 1) — see $maxConcurrentDelegations. Null caps nothing — the \SugarCraft\Code\Agents\AgentPoolConfig default is itself uncapped.</td></tr>
 <tr><td><code>mainMailbox(): ?MailboxTurnInbox</code></td><td>The session&#039;s own agent&#039;s mailbox (roadmap 4.4), drained at the main turn&#039;s step boundaries so a sub-agent&#039;s <code>SendMessage</code> reply reaches it without a <code>Subagents list|wait</code> — or null with no session, no owned home, or a session id no mailbox can be named by.</td></tr>
+<tr><td><code>backgroundResultInbox(): ?BackgroundResultInbox</code></td><td>The session&#039;s settled background results, drained at the main turn&#039;s step boundaries so a result that settles mid-turn reaches the running turn instead of waiting for it to end — or null with no session or no owned home. Chat posts to and withdraws from the same inbox.</td></tr>
 <tr><td><code>withSessionId(?string $sessionId): self</code></td><td>The same engine, running its turns as session $sessionId — see $sessionId. A blank id is no session.</td></tr>
 <tr><td><code>withContextLedger(?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger): self</code></td><td>The same engine, running its next turn over the session ledger $ledger (roadmap 2.2-2) — see $contextLedger. Null runs without one.</td></tr>
 <tr><td><code>contextLedger(): ?\SugarCraft\Code\Context\Pruning\ContextLedger</code></td><td>The session ledger the next turn starts from, or null — see $contextLedger.</td></tr>
@@ -1276,7 +1277,7 @@ You said:
 <li><code>SugarCraft\Code\App\Tabs</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
-<li><code>SugarCraft\Code\Backend</code>: 31 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Backend</code>: 32 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Background</code>: 17 public types</li>
 <li><code>SugarCraft\Code\Bundles</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Channels</code>: 6 public types</li>
