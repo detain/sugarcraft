@@ -13,13 +13,13 @@
 # If you have a Blackwell card and torch 2.4 wheels error out, install the
 # nightly that ships sm_100 kernels:  pip install --pre torch --index-url https://download.pytorch.org/whl/nightly/cu124
 
-torch==2.4.1
-diffusers==0.32.2
-transformers==4.45.2
-accelerate==0.34.2
+torch==2.13.0
+diffusers==0.38.0
+transformers==5.10.1
+accelerate==1.15.0
 safetensors==0.4.5
 sentencepiece==0.2.3
-protobuf==4.25.9
+protobuf==5.29.6
 huggingface_hub==0.25.2
-Pillow==10.4.0
+Pillow==13.0.0
 tqdm==4.66.6
