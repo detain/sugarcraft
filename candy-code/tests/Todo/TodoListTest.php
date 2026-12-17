@@ -68,7 +68,6 @@ final class TodoListTest extends TestCase
         yield 'content missing' => [['todos' => [['status' => 'pending']]], 'item 1 needs a string `content`'];
         yield 'status unknown' => [['todos' => [['content' => 'x', 'status' => 'done']]], 'item 1 needs a `status` of pending, in_progress, completed, cancelled'];
         yield 'content blank' => [['todos' => [['content' => 'ok', 'status' => 'pending'], ['content' => " \n ", 'status' => 'pending']]], 'item 2: a todo item needs non-empty content'];
-        yield 'content too long' => [['todos' => [['content' => str_repeat('x', TodoItem::MAX_CONTENT + 1), 'status' => 'pending']]], 'at most 500 characters'];
     }
 
     /**

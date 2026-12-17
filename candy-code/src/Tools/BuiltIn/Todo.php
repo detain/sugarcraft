@@ -76,7 +76,7 @@ final readonly class Todo implements Tool, BuildsFromCatalog
                         'properties' => [
                             'content' => [
                                 'type' => 'string',
-                                'description' => sprintf('What to do, one line (at most %d characters)', TodoItem::MAX_CONTENT),
+                                'description' => sprintf('What to do, one line (at most %d characters; longer text is clipped)', TodoItem::MAX_CONTENT),
                             ],
                             'status' => [
                                 'type' => 'string',
@@ -101,6 +101,33 @@ final readonly class Todo implements Tool, BuildsFromCatalog
             return new ToolResult('', 'Error: ' . $e->getMessage() . '. The list was not changed.', true);
         }
 
-        return new ToolResult('', self::UPDATED . "\n\n" . $list->render());
+        return new ToolResult('', self::UPDATED . "\n\n" . $list->render() . self::clippedNote($args));
+    }
+
+    /**
+     * The line naming each item {@see TodoItem::new()} clipped, or '' — the
+     * list itself was kept, so the model learns which lines lost their tails
+     * without re-sending anything.
+     *
+     * @param array<array-key, mixed> $args
+     */
+    private static function clippedNote(array $args): string
+    {
+        $clipped = [];
+        foreach (\is_array($args['todos'] ?? null) ? array_values($args['todos']) : [] as $i => $todo) {
+            if (\is_array($todo) && \is_string($todo['content'] ?? null) && TodoItem::isOverLong($todo['content'])) {
+                $clipped[] = (string) ($i + 1);
+            }
+        }
+        if ($clipped === []) {
+            return '';
+        }
+
+        return sprintf(
+            "\n\n%s %s clipped to %d characters; keep each item to one short line.",
+            \count($clipped) === 1 ? 'Item' : 'Items',
+            implode(', ', $clipped),
+            TodoItem::MAX_CONTENT,
+        );
     }
 }

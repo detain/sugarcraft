@@ -66,6 +66,18 @@ final readonly class OpenAiArrayToolCallParser implements ToolCallParserInterfac
             // anything.
             $name = (string) ($tc['function']['name'] ?? '');
 
+            // Several whole objects back to back are several calls of this
+            // tool run together: split, not refused as broken JSON.
+            if (ToolCall::concatenatedObjects($tc['function']['arguments'] ?? null) !== null) {
+                array_push($calls, ...ToolCall::fromWire([
+                    'id' => (string) ($tc['id'] ?? ''),
+                    'name' => $name,
+                    'rawArguments' => $tc['function']['arguments'],
+                ]));
+
+                continue;
+            }
+
             $calls[] = ToolCall::fromArray([
                 'id' => (string) ($tc['id'] ?? ''),
                 'name' => $name,

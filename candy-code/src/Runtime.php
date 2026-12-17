@@ -2574,7 +2574,7 @@ final class Runtime
         // Find the tool
         $tool = $this->findTool($toolCall->name(), $app);
         if ($tool === null) {
-            return $this->failure($toolCall, "Tool not found: {$toolCall->name()}", $onEvent);
+            return $this->failure($toolCall, self::notFound($toolCall), $onEvent);
         }
 
         // A nested-dispatch tool's bridge calls run through THIS
@@ -2600,6 +2600,7 @@ final class Runtime
             );
         }
 
+        [$toolCall, $shapeNote] = self::coercedCall($toolCall, $tool);
         $malformed = self::malformedArguments($toolCall, $tool);
         if ($malformed !== null) {
             return $this->failure($toolCall, $malformed, $onEvent);
@@ -2614,6 +2615,7 @@ final class Runtime
         if ($denial !== null) {
             return $this->failure($toolCall, $denial, $onEvent, $denialKind);
         }
+        $preContext = self::withShapeNote($shapeNote, $preContext);
 
         // A throwing tool must cost its own call, not the whole turn.
         // Without this catch the \Throwable escapes this generator, out
@@ -2747,7 +2749,7 @@ final class Runtime
                     'tool' => null,
                     'context' => null,
                     'args' => [],
-                    'denied' => "Tool not found: {$toolCall->name()}",
+                    'denied' => self::notFound($toolCall),
                     'preContext' => '',
                     'pid' => null,
                     'file' => null,
@@ -2760,6 +2762,7 @@ final class Runtime
 
             // Audit A11: the sequential path's malformed-arguments refusal,
             // in the not-found job's shape - settled, never gated or forked.
+            [$toolCall, $shapeNote] = self::coercedCall($toolCall, $tool);
             $malformed = self::malformedArguments($toolCall, $tool);
             if ($malformed !== null) {
                 $jobs[] = [
@@ -2809,7 +2812,7 @@ final class Runtime
                 'args' => $args ?? [],
                 'denied' => $denial,
                 'denialKind' => $denialKind,
-                'preContext' => $preContext,
+                'preContext' => self::withShapeNote($shapeNote, $preContext),
                 'pid' => null,
                 // Reserved HERE, not next to the fork that uses it, so that
                 // every child inherits the whole group's ledger rather than
@@ -4281,6 +4284,7 @@ final class Runtime
             );
         }
 
+        [$toolCall, $shapeNote] = self::coercedCall($toolCall, $tool);
         $malformed = self::malformedArguments($toolCall, $tool);
         if ($malformed !== null) {
             return new ToolResult(toolCallId: $toolCall->id(), content: $malformed, isError: true);
@@ -4311,7 +4315,7 @@ final class Runtime
         // The same PostToolUse and withholding arms settle it, and the
         // settled message (pre/post annotations included) is exactly what
         // the script's tool() call sees. No $onEvent: silence is the design.
-        $message = $this->settle($toolCall, $context, $result, null, $preContext);
+        $message = $this->settle($toolCall, $context, $result, null, self::withShapeNote($shapeNote, $preContext));
 
         return new ToolResult(
             toolCallId: $toolCall->id(),
@@ -4850,6 +4854,7 @@ final class Runtime
      */
     private static function malformedArguments(ToolCall $toolCall, Tool $tool): ?string
     {
+
         $error = $toolCall->argumentsError();
         if ($error === null) {
             // Decodable, but a built-in's required parameter may still be
@@ -4863,6 +4868,57 @@ final class Runtime
         // rendering) must not claim one did.
         return "The tool was not run because its {$error}. "
             . 'Send the call again with its arguments as one complete JSON object.';
+    }
+
+    /**
+     * The refusal for a call naming no tool this run has. A name carrying
+     * tool-call markup (`B\n\n<tool_call`) is two calls the model ran
+     * together, not an unknown tool, so it is told that instead of being
+     * handed a name it never meant to send.
+     */
+    private static function notFound(ToolCall $toolCall): string
+    {
+        $nameError = ToolCall::nameErrorFor($toolCall->name());
+        if ($nameError !== null) {
+            return "The tool was not run because its {$nameError}. Send each tool call on its own.";
+        }
+
+        return "Tool not found: {$toolCall->name()}";
+    }
+
+    /**
+     * $toolCall with the shape slips {@see \SugarCraft\Code\Tools\ArgumentCheck::coerce()}
+     * undoes applied, and the note the result carries about them ('' for
+     * none). A call whose arguments did not decode is returned as it came:
+     * there is nothing to reshape, and its refusal names the JSON problem.
+     *
+     * Applied before the gate, so hooks and the permission prompt judge the
+     * arguments the tool will run with. The stored assistant row keeps what
+     * the model sent; the note tells it what was read instead.
+     *
+     * @return array{0: ToolCall, 1: string}
+     */
+    private static function coercedCall(ToolCall $toolCall, Tool $tool): array
+    {
+        if ($toolCall->argumentsError() !== null) {
+            return [$toolCall, ''];
+        }
+        [$args, $notes] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($tool, $toolCall->arguments());
+        if ($args === $toolCall->arguments()) {
+            return [$toolCall, ''];
+        }
+
+        return [$toolCall->withArguments($args), \SugarCraft\Code\Tools\ArgumentCheck::noteText($notes)];
+    }
+
+    /** $preContext with a shape note ahead of it, joined as settle()'s annotate() joins notes. */
+    private static function withShapeNote(string $shapeNote, string $preContext): string
+    {
+        if ($shapeNote === '') {
+            return $preContext;
+        }
+
+        return $preContext === '' ? $shapeNote : $shapeNote . "\n\n" . $preContext;
     }
 
     /**

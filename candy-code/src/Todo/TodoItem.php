@@ -26,8 +26,15 @@ final readonly class TodoItem
     }
 
     /**
+     * An item with $content normalised, and clipped to {@see MAX_CONTENT}
+     * characters with a closing `…` when it runs longer.
+     *
+     * CLIPPED, NOT REFUSED. Each call replaces the whole list, so a throw here
+     * used to reject every item over one long line, and the model re-sent the
+     * list again and again. One clipped item costs a few words of one line;
+     * {@see isOverLong()} lets the caller say which item lost them.
+     *
      * @throws \InvalidArgumentException when $content is empty once normalised
-     *                                   or longer than {@see MAX_CONTENT}
      */
     public static function new(string $content, TodoStatus $status = TodoStatus::Pending): self
     {
@@ -36,10 +43,16 @@ final readonly class TodoItem
             throw new \InvalidArgumentException('a todo item needs non-empty content');
         }
         if (mb_strlen($content) > self::MAX_CONTENT) {
-            throw new \InvalidArgumentException(sprintf('a todo item is at most %d characters', self::MAX_CONTENT));
+            $content = rtrim(mb_substr($content, 0, self::MAX_CONTENT - 1)) . '…';
         }
 
         return new self($content, $status);
+    }
+
+    /** Whether {@see new()} clips $content: it is longer than {@see MAX_CONTENT} once normalised. */
+    public static function isOverLong(string $content): bool
+    {
+        return mb_strlen(self::normalise($content)) > self::MAX_CONTENT;
     }
 
     public function withStatus(TodoStatus $status): self

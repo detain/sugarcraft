@@ -73,16 +73,27 @@ trait ReassemblesStreamedToolCalls
             return null;
         }
 
-        $toolCalls = array_values(array_map(
-            static fn (array $tc): ToolCall => ToolCall::fromArray([
+        // A payload of several whole objects back to back is several calls
+        // of the tool run together ({@see ToolCall::fromWire()}): split,
+        // rather than refused as one call with broken JSON.
+        $toolCalls = [];
+        foreach ($toolCallBuffer as $tc) {
+            if (ToolCall::concatenatedObjects($tc['arguments'] ?? null) !== null) {
+                array_push($toolCalls, ...ToolCall::fromWire([
+                    'id' => $tc['id'] ?? '',
+                    'name' => $tc['name'] ?? '',
+                    'rawArguments' => $tc['arguments'],
+                ]));
+                continue;
+            }
+            $toolCalls[] = ToolCall::fromArray([
                 'id' => $tc['id'] ?? '',
                 'name' => $tc['name'] ?? '',
                 'arguments' => \is_array($decoded = json_decode($tc['arguments'] ?? '{}', true)) ? $decoded : [],
                 'argumentsError' => ToolCall::argumentsErrorFor($tc['arguments'] ?? null),
                 'rawArguments' => $tc['arguments'] ?? null,
-            ]),
-            $toolCallBuffer,
-        ));
+            ]);
+        }
         $toolCallBuffer = [];
 
         return $toolCalls;

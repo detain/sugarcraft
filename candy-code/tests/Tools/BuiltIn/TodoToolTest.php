@@ -14,6 +14,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SafetyClassifier;
+use SugarCraft\Code\Todo\TodoItem;
 use SugarCraft\Code\Todo\TodoList;
 use SugarCraft\Code\Todo\TodoStatus;
 use SugarCraft\Code\ToolCall;
@@ -70,6 +71,29 @@ final class TodoToolTest extends TestCase
         $parsed = TodoList::parse($result->content());
         self::assertNotNull($parsed);
         self::assertSame('Wire the pane', $parsed->inProgress()?->content);
+    }
+
+    /**
+     * Each call replaces the whole list, so one over-long item used to reject
+     * every item; the session review counted six such refusals in a row. The
+     * item is now clipped, the list kept, and the result names the item.
+     */
+    public function testAnOverLongItemIsClippedAndTheWholeListKept(): void
+    {
+        $result = (new Todo())->execute(['todos' => [
+            ['content' => 'Short one', 'status' => 'pending'],
+            ['content' => str_repeat('word ', 200), 'status' => 'in_progress'],
+        ]]);
+
+        self::assertFalse($result->isError(), $result->content());
+        $parsed = TodoList::parse($result->content());
+        self::assertNotNull($parsed);
+        self::assertCount(2, $parsed->items());
+        $clipped = $parsed->inProgress()?->content ?? '';
+        self::assertSame(TodoItem::MAX_CONTENT, mb_strlen($clipped));
+        self::assertStringEndsWith('…', $clipped);
+        self::assertStringEndsWith("Item 2 clipped to 500 characters; keep each item to one short line.", $result->content());
+        self::assertStringContainsString('longer text is clipped', (new Todo())->inputSchema()['properties']['todos']['items']['properties']['content']['description']);
     }
 
     public function testAnEmptyListClears(): void

@@ -17,6 +17,7 @@ use SugarCraft\Diff\Edit\EditMatcher;
 use SugarCraft\Diff\Edit\IndentShift;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
+use SugarCraft\Code\Tools\NormalizesArguments;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Tool;
@@ -29,7 +30,7 @@ use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 
 #[BuiltInTool(name: 'Edit', permission: ToolPermissionClass::Write, position: 3)]
-final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructionLoader, BuildsFromCatalog
+final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructionLoader, BuildsFromCatalog, NormalizesArguments
 {
     // The unified-diff builder below used to live here; it moved out verbatim
     // so {@see Write} could produce the SAME diff for a new file (a write whose
@@ -157,7 +158,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             'replace_all' => ['type' => 'boolean', 'description' => 'Replace every exact occurrence instead of requiring old_string to be unique.'],
             'edits' => [
                 'type' => 'array',
-                'description' => 'Further replacements in the same file, applied in order after old_string/new_string, each to the text the previous ones produced. All or nothing: if any fails to match, none is written.',
+                'description' => 'Further replacements in the same file, applied in order after old_string/new_string, each to the text the previous ones produced. All or nothing: if any fails to match, none is written. A call that sends only edits runs its first entry as old_string/new_string.',
                 'items' => [
                     'type' => 'object',
                     'properties' => [
@@ -177,8 +178,46 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         ];
     }
 
+    /**
+     * An `edits`-only call — the shape a model trained on a multi-edit tool
+     * sends — has its first entry promoted to the top-level pair, so it runs
+     * as the same edit list instead of being refused as missing old_string.
+     * Applied only when old_string is absent: a call that sends both keeps
+     * its top-level pair as edit 1, as the description says.
+     */
+    public function normalizeArguments(array $args): array
+    {
+        return self::promotedEdits($args);
+    }
+
+    /**
+     * @param array<array-key, mixed> $args
+     * @return array<array-key, mixed>
+     */
+    private static function promotedEdits(array $args): array
+    {
+        $edits = $args['edits'] ?? null;
+        if (($args['old_string'] ?? null) !== null || !\is_array($edits) || $edits === [] || !array_is_list($edits)) {
+            return $args;
+        }
+        $first = $edits[0];
+        if (!\is_array($first) || !\is_string($first['old_string'] ?? null) || !\is_string($first['new_string'] ?? null)) {
+            return $args;
+        }
+
+        $args['old_string'] = $first['old_string'];
+        $args['new_string'] = $first['new_string'];
+        if (\array_key_exists('replace_all', $first)) {
+            $args['replace_all'] = $first['replace_all'];
+        }
+        $args['edits'] = \array_slice($edits, 1);
+
+        return $args;
+    }
+
     public function execute(array $args): ToolResult
     {
+        $args = self::promotedEdits($args);
         $path = $args['file_path'] ?? '';
         $oldString = $args['old_string'] ?? '';
         $newString = $args['new_string'] ?? '';
@@ -631,6 +670,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             return null;
         }
 
+        $args = self::promotedEdits($args);
         $edits = self::editList($args['old_string'] ?? '', $args['new_string'] ?? '', $args['replace_all'] ?? false, $args['edits'] ?? null);
         if (\is_string($edits) || $edits === []) {
             return null;
