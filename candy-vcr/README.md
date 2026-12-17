@@ -596,7 +596,7 @@ skips the roster.
 
 ```tape
 Set Shell "bash"
-Type "php examples/spinner.php"
+Type "php examples/inspect.php examples/cassettes/counter.cas"
 Enter
 Sleep 3s
 ```
@@ -1078,7 +1078,10 @@ php examples/replay.php examples/cassettes/counter.cas
 
 To record your own run, point `record.php` at a scratch path — it opens its target through
 `Recorder::open`, which locks the file and replaces an existing unlocked one, so never let it
-write over the tracked fixture (with no argument it defaults to `examples/cassettes/recorded.cas`):
+write over the tracked `counter.cas` fixture. With no argument it defaults to
+`candy-vcr-example-recorded.cas` in your system temp dir (`examples/record.php`,
+`$argv[1] ?? sys_get_temp_dir() . '/candy-vcr-example-recorded.cas'`) — never a path under
+`examples/cassettes/`, and `tests/ExamplesSmokeTest.php` pins that no `recorded.cas` lands there:
 
 ```sh
 php examples/record.php /tmp/session.cas
@@ -1338,6 +1341,8 @@ vendor/bin/php-cs-fixer fix --config=../.php-cs-fixer.dist.php  # lint + auto-fi
 ```
 
 Code style is enforced by `php-cs-fixer` via the root `.php-cs-fixer.dist.php` (PSR-12 + `declare_strict_types` + `strict_param` + short array syntax). Append `--dry-run --diff` to preview without writing.
+
+The suite is honest about its environment floors: tests that need a working PTY (the `record` command, exec-mode renders), `ext-gd`, `ffmpeg` on `PATH`, `pcntl`/`posix` or GNU `diff`/`patch` call `markTestSkipped` when the host lacks them. A green run on a minimal host therefore ends `OK, but some tests were skipped` — the skip count says what the machine is missing, not what the code broke.
 
 ### Fonts
 
