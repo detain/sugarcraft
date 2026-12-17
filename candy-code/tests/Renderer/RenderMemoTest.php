@@ -1200,6 +1200,42 @@ final class RenderMemoTest extends TestCase
     }
 
     /**
+     * The band's width moves and comes back all day (the live-agent column
+     * opens and closes, a pane docks and undocks, a divider is dragged back),
+     * and each move used to refit the whole session. A width seen lately
+     * keeps its layout: coming back to it visits and refits no block, and a
+     * row appended meanwhile is the only work. The window guard checks every
+     * frame against the whole render, so the kept layout cannot drift.
+     */
+    public function testAWidthSeenLatelyRefitsNoBlockWhenTheBandComesBack(): void
+    {
+        Renderer::setTranscriptWindowCheck(true);
+        $chat = self::longChat(400);
+        $at = static function (Chat $chat, int $cols): array {
+            Renderer::render($chat->withSize($cols, 60));
+
+            return Renderer::transcriptWindowStats();
+        };
+
+        $at($chat, 240);
+        $narrow = $at($chat, 200);
+        self::assertGreaterThan(100, $narrow['visited'], 'a width never seen walks every block');
+        $back = $at($chat, 240);
+        self::assertSame([0, 0, 0], [$back['visited'], $back['refitted'], $back['rendered']], 'back to a width seen lately: nothing is visited, fitted or painted');
+
+        $grown = (new Chat(history: [...$chat->history, Message::assistant('a reply that landed while narrow')]))->withSize(240, 60);
+        $at($grown, 200);
+        $back = $at($grown, 240);
+        self::assertSame(1, $back['visited'], 'only the row that landed meanwhile is new to the wide layout');
+        self::assertLessThanOrEqual(1, $back['refitted']);
+
+        foreach ([200, 180, 160] as $cols) {
+            $at($grown, $cols);
+        }
+        self::assertGreaterThan(100, $at($grown, 240)['visited'], 'a width pushed out by ' . TranscriptBlockCache::LAYOUTS_KEPT . ' others is walked afresh');
+    }
+
+    /**
      * The click-zone search is global: a label missing from its own block
      * runs on into later blocks, and the zones after it start where the last
      * claim left off, possibly above their own block. Here two rows share a

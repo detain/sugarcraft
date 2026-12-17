@@ -5998,6 +5998,7 @@ final class Renderer
             ['runOf' => $runOf, 'ctrlOGroup' => $ctrlOGroup] = $plan;
         }
         $context = $cache === null ? '' : self::blockContext($theme, $width, $agents);
+        $cache?->useContext($context);
         $toolDefault = $cache !== null && self::toolOutputExpandedByDefault();
         $blocks = [];
         // With a cache, each block's kind, the visible key it was painted

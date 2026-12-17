@@ -30,13 +30,27 @@ namespace SugarCraft\Code\Tui\Transcript;
  * An entry also keeps the layout writes the block made to the frame (tool
  * row heads and click zones, see {@see \SugarCraft\Code\RenderFrame::replay()}),
  * so a served block leaves the frame's registries as a render would.
+ *
+ * The last frame's layout is kept per frame context, for the last
+ * {@see LAYOUTS_KEPT} contexts ({@see useContext()}). A layout holds only
+ * while the frame-wide inputs stand, and the band's width moves all day: the
+ * live-agent column opens and closes, a pane docks, a divider is dragged and
+ * dragged back. With one layout every such move refitted the whole session,
+ * about 0.3 s back to a width already seen on a long one. A context seen
+ * lately now finds its own layout and catches up from where it left off.
  */
 final class TranscriptBlockCache
 {
+    /** How many frame contexts keep their last layout, the current one included. */
+    public const LAYOUTS_KEPT = 3;
+
     /** @var \WeakMap<object, array<string, TranscriptBlockRecord>> */
     private \WeakMap $records;
 
     private TranscriptLayout $layout;
+
+    /** @var array<string, TranscriptLayout> frame context => its last layout, least recently used first */
+    private array $layouts = [];
 
     public function __construct()
     {
@@ -45,13 +59,29 @@ final class TranscriptBlockCache
     }
 
     /**
-     * The last frame painted from this cache, block by block: the windowed
-     * transcript takes the blocks above the first changed one from it. Kept
-     * here so that a fresh cache starts from a fresh walk.
+     * The last frame painted from this cache under the context last given to
+     * {@see useContext()}, block by block: the windowed transcript takes the
+     * blocks above the first changed one from it. Kept here so that a fresh
+     * cache starts from a fresh walk.
      */
     public function layout(): TranscriptLayout
     {
         return $this->layout;
+    }
+
+    /**
+     * Make $context's layout the one {@see layout()} answers with: the one
+     * last painted under it while it is among the {@see LAYOUTS_KEPT} most
+     * recent, else a fresh one, dropping the least recently used.
+     */
+    public function useContext(string $context): void
+    {
+        $layout = $this->layouts[$context] ?? null;
+        unset($this->layouts[$context]);
+        $this->layouts[$context] = $this->layout = $layout ?? new TranscriptLayout();
+        while (\count($this->layouts) > self::LAYOUTS_KEPT) {
+            unset($this->layouts[array_key_first($this->layouts)]);
+        }
     }
 
     /** The record for $owner's block in $slot, or null when none was kept. */
