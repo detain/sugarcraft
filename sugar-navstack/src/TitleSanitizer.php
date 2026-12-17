@@ -18,7 +18,7 @@ use SugarCraft\Core\Util\Sanitize;
  *  - {@see Sanitize::untrustedForMarkedFrames()} strips ANSI escapes, C0/C1
  *    controls, private-use bytes AND the sugar-mouse zone sentinels
  *    (U+E000/U+E001). Without the sentinel sweep an untrusted title forged
- *    as `\x{E000}crumb-0\x{E001}` (Shell::pushDirectory / Url::parse
+ *    as `\x{E000}crumb-0\x{E001}` (Shell::withDirectory / Url::parse
  *    segments are user-controlled) would open a fake zone that shadows the
  *    legitimate `crumb-0` — the scanner registers earliest-first, so a
  *    forged crumb hijacks (or, on a duplicate id, permanently crashes)

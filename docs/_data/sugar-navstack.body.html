@@ -54,7 +54,7 @@ echo $stack->viewHtml(
     <pre class="code"><code class="language-php">use SugarCraft\Mouse\{Scan, Scanner};
 use SugarCraft\NavStack\Breadcrumb;
 
-$bc = Breadcrumb::new()->withScanner(Scanner::new())->setMaxWidth(40);
+$bc = Breadcrumb::new()->withScanner(Scanner::new())->withMaxWidth(40);
 
 $rendered = $bc->render($stack);
 $bc->scan($rendered, viewportWidth: 80, row: 1);   // scan the untouched output
@@ -69,14 +69,14 @@ if ($item !== null) {
 
     <h3 style="margin-top: 24px;">Keep a deep trail readable in a narrow bar</h3>
     <pre class="code"><code class="language-php">$bc = Breadcrumb::new()
-    ->setMaxWidth(24)
-    ->setTruncator('[more] ')
+    ->withMaxWidth(24)
+    ->withTruncator('[more] ')
     ->setItemRenderer(static fn ($item, int $i, bool $focused = false): ?string
         => $focused ? '[' . $item->title . ']' : null);   // null keeps the default
 
-$bc->setFocusedIndex($selected);
+$bc = $bc->withFocusedIndex($selected);
 echo $bc->render($stack);</code></pre>
-    <p><code>setMaxWidth()</code> elides the oldest crumbs first. <code>setTruncator()</code> replaces the default <code>…</code>, which helps screen readers. A custom item renderer returns <code>null</code> for crumbs it does not style, and its strings are emitted raw, so do not put untrusted text in them. <code>setFocusedIndex()</code> is intent only. Read <code>focusedIndex()</code> afterwards to see whether the selected crumb survived the width math.</p>
+    <p><code>withMaxWidth()</code> elides the oldest crumbs first. <code>withTruncator()</code> replaces the default <code>…</code>, which helps screen readers. A custom item renderer returns <code>null</code> for crumbs it does not style, and its strings are emitted raw, so do not put untrusted text in them. <code>withFocusedIndex()</code> is intent only. Read <code>focusedIndex()</code> afterwards to see whether the selected crumb survived the width math. The in-place <code>set*()</code> twins still work for pre-P2-5 hosts that ignore the return (deprecated since P2-5; dated note 2026-12-17).</p>
 
     <h3 style="margin-top: 24px;">Track a directory trail</h3>
     <pre class="code"><code class="language-php">use SugarCraft\NavStack\Shell;
@@ -108,10 +108,10 @@ echo $shell->renderBreadcrumb();</code></pre>
 <tr><th>Method</th><th>Description</th></tr>
 <tr><td><code>new()</code> / <code>render(NavStack $stack): string</code></td><td>Create the renderer / paint the stack as one row</td></tr>
 <tr><td><code>renderTitles(array $titles): string</code></td><td>Render a pre-filtered title list instead of a stack. Each title is capped the same way a constructed item is</td></tr>
-<tr><td><code>setSeparator(string)</code> / <code>setTruncator(string)</code> / <code>setEmptyLabel(string)</code></td><td>Between-crumb separator (CR and LF refused) / elision marker (default <code>…</code>) / label painted at depth 0</td></tr>
-<tr><td><code>setMaxWidth(int)</code></td><td>Width cap. Oldest crumbs elide first. <code>0</code> disables the cap, and a negative value throws</td></tr>
+<tr><td><code>withSeparator(string)</code> / <code>withTruncator(string)</code> / <code>withEmptyLabel(string)</code></td><td>Between-crumb separator (CR and LF refused) / elision marker (default <code>…</code>) / label painted at depth 0</td></tr>
+<tr><td><code>withMaxWidth(int)</code></td><td>Width cap. Oldest crumbs elide first. <code>0</code> disables the cap, and a negative value throws</td></tr>
 <tr><td><code>setItemRenderer(\Closure)</code></td><td><code>fn(NavigationItem, int $index, bool $focused): ?string</code>. <code>null</code> falls back to the default</td></tr>
-<tr><td><code>setFocusedIndex(?int)</code> / <code>focusedIndex(): ?int</code></td><td>Mark a crumb as selected / the index the last render actually reflected</td></tr>
+<tr><td><code>withFocusedIndex(?int)</code> / <code>focusedIndex(): ?int</code></td><td>Mark a crumb as selected / the index the last render actually reflected</td></tr>
 <tr><td><code>setZonePrefix(string)</code></td><td>Rename the <code>crumb-</code> zone id prefix, so merged dispatch tables stay unambiguous</td></tr>
 <tr><td><code>withScanner(?Scanner)</code> / <code>scanner(): ?Scanner</code></td><td>Attach a sugar-mouse scanner for click zones / read it back</td></tr>
 <tr><td><code>scan(string $rendered, int $viewportWidth, int $row = 1): self</code></td><td>Record zones for a rendered row. The viewport width is required, and zones clamp to it</td></tr>
@@ -139,7 +139,7 @@ echo $shell->renderBreadcrumb();</code></pre>
 <tr><td><code>NavStack::TRUNCATOR</code></td><td>string</td><td><code>'… '</code></td><td>Elision marker used by the breadcrumb default</td></tr>
 <tr><td><code>NavStack::MAX_STACK_DEPTH</code></td><td>int</td><td>10000</td><td>Refuses <code>push()</code> past this depth</td></tr>
 <tr><td><code>NavigationItem::MAX_TITLE_BYTES</code></td><td>int</td><td>65536</td><td>Refuses titles longer than this in raw bytes</td></tr>
-<tr><td><code>Breadcrumb::setMaxWidth()</code></td><td>int</td><td>0</td><td>Width cap in cells. <code>0</code> means no cap</td></tr>
+<tr><td><code>Breadcrumb::withMaxWidth()</code></td><td>int</td><td>0</td><td>Width cap in cells. <code>0</code> means no cap</td></tr>
 </table>
     <p style="margin-top: 12px;">Filtering and payload walking refuse payloads nested deeper than 64 levels. Guards throw <code>\InvalidArgumentException</code> rather than truncating silently.</p>
 
@@ -148,7 +148,7 @@ echo $shell->renderBreadcrumb();</code></pre>
 
     <h2 style="margin-top: 40px;">Theme and styling</h2>
     <p>The library emits no ANSI and no motion. The default output is plain text, so styling belongs to the host. Wrap the item renderer's return value with your own <code>Style</code> to color the current crumb, and keep the separator and truncator plain so they stay legible in monochrome terminals.</p>
-    <p style="margin-top: 12px;">The glyphs <code>›</code> and <code>…</code> assume a UTF-8 terminal. Under <code>LANG=C</code> or <code>TERM=dumb</code>, switch to ASCII with <code>setSeparator(' > ')->setTruncator('... ')</code>.</p>
+    <p style="margin-top: 12px;">The glyphs <code>›</code> and <code>…</code> assume a UTF-8 terminal. Under <code>LANG=C</code> or <code>TERM=dumb</code>, switch to ASCII with <code>withSeparator(' > ')->withTruncator('... ')</code>.</p>
 
     <h2 style="margin-top: 40px;">Examples</h2>
     <ul>
@@ -175,10 +175,10 @@ vendor/bin/phpunit</code></pre>
     <p>A title that is empty after trimming and sanitizing is refused. Sanitizing removes escapes and control bytes, so a title made only of those is refused too. A title over 65536 raw bytes is refused by <code>NavigationItem</code>. Trim and cap titles before pushing them, or call <code>NavStack::safeTitle()</code> to see what the sweep produces.</p>
 
     <h3 style="margin-top: 24px;">The separator throws</h3>
-    <p><code>view()</code> and <code>Breadcrumb::setSeparator()</code> refuse separators that contain CR or LF, and <code>view()</code> refuses terminal escapes. Use a single-line separator.</p>
+    <p><code>view()</code> and <code>Breadcrumb::withSeparator()</code> refuse separators that contain CR or LF, and <code>view()</code> refuses terminal escapes. Use a single-line separator.</p>
 
     <h3 style="margin-top: 24px;">The focused crumb does not render as focused</h3>
-    <p><code>setFocusedIndex()</code> is intent. An index beyond the stack, a negative index, or a crumb elided off the left edge reads back as <code>null</code>. Check <code>focusedIndex()</code> after <code>render()</code>, and compare <code>visibleIndices()</code> to confirm the crumb survived the width cap.</p>
+    <p><code>withFocusedIndex()</code> is intent. An index beyond the stack, a negative index, or a crumb elided off the left edge reads back as <code>null</code>. Check <code>focusedIndex()</code> after <code>render()</code>, and compare <code>visibleIndices()</code> to confirm the crumb survived the width cap.</p>
 
     <h2 style="margin-top: 40px;">Upstream mapping</h2>
 <table class="api-table">

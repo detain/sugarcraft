@@ -22,7 +22,7 @@ namespace SugarCraft\NavStack;
  *    holds across Shells).
  *
  * Each derived Shell gets its OWN copy of the Breadcrumb (the bar carries
- * typed state its in-place `setSeparator()`-style and focus families
+ * typed state its in-place `set*` family and focus twins
  * retune; sharing one instance between Shells would leak that
  * configuration sideways; proven hazard). A host
  * that deliberately wants one bar shared across Shells says so through

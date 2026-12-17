@@ -75,7 +75,7 @@ final class NavStack
 
     /**
      * Hard ceiling on stack depth — navigation stacks grow from user
-     * input ({@see Shell::pushDirectory}, {@see Url::parse}), so an
+     * input ({@see Shell::withDirectory}, {@see Url::parse}), so an
      * unbounded push chain is an unbounded-memory door. Pushing past it
      * throws loudly rather than silently truncating.
      */
@@ -374,7 +374,7 @@ final class NavStack
     {
         $separator = Sanitize::stripZoneSentinels($separator);
         if (\preg_match('/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]/', $separator) === 1) {
-            throw new \InvalidArgumentException('view() separator must be control-free (CR/LF, terminal escapes and UTF-8-encoded C1 controls throw; zone sentinels are stripped; empty is legal — unlike Breadcrumb::setSeparator(), which must render a gutter)');
+            throw new \InvalidArgumentException('view() separator must be control-free (CR/LF, terminal escapes and UTF-8-encoded C1 controls throw; zone sentinels are stripped; empty is legal — unlike Breadcrumb::withSeparator(), which must render a gutter)');
         }
         if ($this->items === []) {
             return '';
@@ -560,7 +560,7 @@ final class NavStack
 
     /**
      * Payload nesting the search walk descends into at most. Recursive data
-     * is user-supplied ({@see Shell::pushDirectory}-built stacks are plain,
+     * is user-supplied ({@see Shell::withDirectory}-built stacks are plain,
      * but anything the host carries is fair game), and a self-referencing
      * array would otherwise recurse until the stack dies (measured:
      * SIGSEGV). 64 levels is far beyond any sane payload shape; past it the

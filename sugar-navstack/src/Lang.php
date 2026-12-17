@@ -16,7 +16,7 @@ use SugarCraft\Core\I18n\Lang as BaseLang;
  * SCOPE: this library currently renders no translatable PROSE — its
  * only user-visible strings are the breadcrumb separator and the
  * truncation ellipsis, which are punctuation glyphs chosen per
- * {@see Breadcrumb::setSeparator()}/{@see setTruncator()}, not text to
+ * {@see Breadcrumb::withSeparator()}/{@see withTruncator()}, not text to
  * translate, plus the `aria-label` on {@see NavStack::viewHtml()}'s
  * `<nav>` element: the ONLY string assistive technology ever utters
  * from this package. Its default (`Breadcrumb`) is a plain API constant

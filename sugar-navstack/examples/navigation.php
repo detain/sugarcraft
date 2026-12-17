@@ -48,9 +48,9 @@ $nav2 = (new NavStack())
 echo "Filter 'dis': " . $nav2->filtered('dis')->view() . "\n";
 echo "Total items: " . $nav2->depth() . ", Filtered: " . $nav2->filtered('dis')->depth() . "\n\n";
 
-echo "--- Shell integration (explicit pushDirectory — nothing auto-detects; watching for directory changes is the host app's job) ---\n";
+echo "--- Shell integration (explicit withDirectory — nothing auto-detects; watching for directory changes is the host app's job) ---\n";
 $shell = \SugarCraft\NavStack\Shell::new();
-$shell = $shell->pushDirectory('/home/user/projects/sugarcraft/src');
+$shell = $shell->withDirectory('/home/user/projects/sugarcraft/src');
 echo "Shell crumb: " . $shell->renderBreadcrumb() . "\n";
 
 echo "\n--- Focus: the renderer is told which crumb is selected ---\n";

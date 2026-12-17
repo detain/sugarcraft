@@ -108,7 +108,7 @@ final class Breadcrumb
     private ?Mark $marker = null;
 
     /**
-     * Focus INTENT from setFocusedIndex()/withFocusedIndex() (NS-16);
+     * Focus INTENT from withFocusedIndex() or its deprecated in-place twin (NS-16);
      * resolved against the visible set at each render — a stale field
      * here never reaches a host.
      */
@@ -439,7 +439,7 @@ final class Breadcrumb
      * can fail the probe; a closure that THROWS during the probe is
      * rejected with its own exception, uncaught and unmodified.
      *
-     * The third argument is the focus flag from {@see setFocusedIndex()}
+     * The third argument is the focus flag from {@see withFocusedIndex()}
      * (NS-16) — true for exactly the one crumb whose stack index matches
      * the intent at call time; 2-arg closures keep working, PHP ignores
      * the extra positional argument (pinned).
@@ -684,7 +684,7 @@ final class Breadcrumb
     /**
      * Stack indices made visible by the most recent render (empty before
      * the first render, and after a render of an empty stack). When
-     * {@see setMaxWidth()} elides older crumbs, these are the survivors'
+     * {@see withMaxWidth()} elides older crumbs, these are the survivors'
      * true positions — exactly the indices zone ids carry. Positions are
      * meaningful ONLY for the stack that render() consumed — `filtered()`
      * renumbers, and {@see hitItem()} refuses dispatches against a
@@ -720,7 +720,7 @@ final class Breadcrumb
 
     /**
      * New bar carrying $index as its focus intent; this bar untouched
-     * (NS-16). Same intent-not-resolution law as {@see setFocusedIndex()}:
+     * (NS-16). Same intent-not-resolution law as the deprecated in-place twin:
      * the flag reaches a host only after the next render reflects it.
      */
     public function withFocusedIndex(?int $index): self
@@ -732,7 +732,7 @@ final class Breadcrumb
 
     /**
      * Move the focus intent to the FIRST visible crumb (key-handling
-     * companion of {@see setFocusedIndex()} — intent, resolved at the
+     * companion of {@see withFocusedIndex()} — intent, resolved at the
      * next render, NS-16). No-ops on an empty visible set; returns
      * `$this` in the retune-in-place style of the `set*` family.
      */
@@ -1141,7 +1141,7 @@ final class Breadcrumb
      * Each item is individually wrapped so click coordinates map back
      * to the correct crumb. Zone names carry the crumb's position in the
      * FULL stack (`{prefix}-$stackOffset`, incremented per visible crumb),
-     * not its position among the survivors — after setMaxWidth() elides
+     * not its position among the survivors — after withMaxWidth() elides
      * the oldest crumbs, a hit on the leftmost visible crumb still
      * reports its true stack index, so the caller's popTo($index)
      * dispatch cannot silently misroute.

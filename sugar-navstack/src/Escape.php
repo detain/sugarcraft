@@ -11,7 +11,7 @@ namespace SugarCraft\NavStack;
  * A caller that wants a title containing the separator to render as a single
  * crumb escapes it here before pushing, then {@see unescape()}s on the way
  * back out. Because the separator is configurable
- * ({@see Breadcrumb::setSeparator()}), both methods take a $separator so the
+ * ({@see Breadcrumb::withSeparator()}), both methods take a $separator so the
  * caller can pass the SAME one they gave the breadcrumb; the default matches
  * {@see Breadcrumb}'s (and {@see NavStack::view()}'s) default separator,
  * {@see NavStack::SEPARATOR} — one source, no byte-duplicate to drift (NS-13).
