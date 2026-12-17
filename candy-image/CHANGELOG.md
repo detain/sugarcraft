@@ -4,11 +4,14 @@ All notable changes to candy-image are documented here. Dates are the day the
 change landed in the monorepo.
 
 **This is a human-readable companion, not a release record.** candy-image has
-no released version: Packagist serves `dev-master` only, the sole tag is the
-non-semver `candy-image/latest`, and CI rebuilds and republishes the rolling
-prerelease phar on every push to master that touches this package or its
-dependency closure (see the Install section of [README.md](README.md)). The
-byte-level provenance for any given download stays what it always was — the
+no released version: Packagist serves `dev-master` only, the only candy-image
+GitHub release is the rolling `candy-image/latest` prerelease, and the tags
+are that non-semver channel anchor plus `candy-image/v0.1.0` — a 2026-12-15
+release attempt that failed and published nothing (recorded below). CI
+rebuilds and republishes the rolling prerelease phar on every push to master
+that touches this package or its dependency closure (see the Install section
+of [README.md](README.md)). The byte-level provenance for any given download
+stays what it always was — the
 `.phar.commit` and `.phar.pins.json` sidecars beside the asset, and the
 `dev-<shortsha>` stamp `--version` prints. What this file adds is the
 consumer-visible summary those SHAs do not carry: when a flag, an exit
@@ -55,8 +58,19 @@ contract, or a refusal boundary moved, and to what.
 - In-archive locale loading proven against a real minted phar: the bundled
   catalogue answers `--help` from inside the archive.
 
+## 2026-12-15 — v0.1.0 release attempt failed and published nothing
+
+- `candy-image/v0.1.0` — an annotated tag (tagged 2026-12-15 17:54:10 -0500,
+  peeling to `a46aedc18c`) — exists in the tree and on origin. Its push
+  triggered four `release-app-phar.yml` runs, all completed in failure, and
+  no GitHub release was created for the tag: the attempt published no
+  versioned artifact anywhere. Recorded here as the release-history event it
+  is — an attempt that produced nothing. The rolling `candy-image/latest`
+  prerelease remains the only published build.
+
 ## 2026-12-15 — Rolling channel anchor named in the release row
 
 - README no longer says "there is no tag" without qualification: there is no
-  *release* tag, and the only tag, `candy-image/latest`, is named as the
-  rolling phar's channel anchor.
+  *release* tag, and `candy-image/latest` — the only tag at that landing — is
+  named as the rolling phar's channel anchor. (`candy-image/v0.1.0` was
+  tagged later the same day; see the entry above.)
