@@ -632,6 +632,7 @@ final class AgentPresetRegistry
             mode: self::parseAgentMode(self::stringField($data, 'mode', $filePath), $filePath),
             initialPrompt: self::resolveInitialPrompt($data['initialPrompt'] ?? null, $body),
             sourcePath: $filePath,
+            timeout: isset($data['timeout']) ? (int) $data['timeout'] : null,
         );
     }
 

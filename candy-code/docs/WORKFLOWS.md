@@ -85,7 +85,7 @@ description: >                   # optional
 
 config:                          # optional
   maxConcurrent: 3               # whole number >= 1, or 0 for no cap; unset = min(16, CPUs - 2)
-  timeout: 900                   # positive int; per-stage seconds
+  timeout: 900                   # positive int; per-stage seconds (unset = no stage budget)
   maxAgents: 200                 # whole number >= 1; run-wide dispatch ceiling (default 1000)
   maxTokens: 2000000             # whole number >= 1; hard run-wide token ceiling (unset = none)
   maxCost: 5.00                  # positive number of USD; hard run-wide cost ceiling (unset = none)
@@ -113,6 +113,7 @@ stages:                          # a LIST, never a map
     resource: gpu                  # optional; exclusive host lock held for this task's stage
     lockWaitSeconds: 60            # optional; seconds to wait for that lock before the stage fails
     timeout: 60                    # optional; positive int, this ONE task's wall-clock budget
+    maxTurns: 80                   # optional; positive int, this task's step cap (unset: the preset's, then subagentMaxTurns, then none)
     stallTimeout: 120              # optional; whole number >= 1; seconds a forked worker may go silent before it expires
     restarts: 1                    # optional; whole number >= 0; re-dispatch budget for stall expiries — its own, apart from retries:
     capture: true                  # optional; publish this stage's full output to a file (downstream sees path + preview)
@@ -129,8 +130,11 @@ stages:                          # a LIST, never a map
 ```
 
 Defaults are `Workflow`'s own: `maxConcurrent` unset (the default width, below
-— never "no cap" unless you write `0`), `timeout: 3600`, `maxAgents: 1000`,
-no `maxTokens`/`maxCost` ceiling, and `stopOnFirstFailure: false`.
+— never "no cap" unless you write `0`), `timeout` unset (no stage budget), `maxAgents: 1000`,
+no `maxTokens`/`maxCost` ceiling, and `stopOnFirstFailure: false`. An agent
+carries no default timeout and no default step cap: a stage runs until its
+agents finish unless the plan, a preset or a setting (`subagentTimeoutSeconds`,
+`subagentMaxTurns`) bounds it.
 
 **Both maps have a closed roster.** The top-level keys are exactly `name`,
 `description`, `config`, `schemas`, `stages`
@@ -267,8 +271,10 @@ exit 3 is reserved for an escalation or a signal pause.
 
 ### `timeout` is a per-stage wall-clock budget
 
-`config.timeout` bounds each **stage** as a whole, measured from the moment the
-stage starts. When it runs out, the agent still working is killed together with
+`config.timeout`, when it is set, bounds each **stage** as a whole, measured from the moment the
+stage starts. Unset, a stage has no budget: each agent is bounded only by its
+own `timeout` (the task's, else its preset's, else `subagentTimeoutSeconds`),
+and with none of those it runs until it finishes. When it runs out, the agent still working is killed together with
 every process it started (a Bash command that never exits included — the kill
 walks the whole process tree), it settles `timed_out`, and the stage fails like
 any other failed stage, so the run stops there.
@@ -279,8 +285,12 @@ any other failed stage, so the run stops there.
 - A **parallel** stage's agents all run against the same budget, queue time
   included: an agent still waiting for one of the stage's width slots when
   the budget runs out never starts. A **map** stage's item chains share one
-  budget the same way.
-- A PHP task's own `timeout()` (below) bounds that one agent from its dispatch;
+  budget the same way, so with many items and sequential steps a late item can
+  be stopped by the shared budget even though each step has its own `timeout`;
+  size `config.timeout` for the whole fan-out, or leave it unset and bound the
+  steps.
+- A PHP task's own `timeout()` (below) bounds that one agent from its dispatch
+  (a `preset:`'s `timeout:` fills it when the task sets none);
   the stage's budget still applies, and whichever expires first wins. The same
   bound is spellable in YAML: `timeout: 60` on a single-task stage, on an entry
   of a `tasks:` list, on a `parallel:` agent, on a pipeline step and on either
@@ -785,9 +795,9 @@ pipeline or map step, either slot of a verification stage — or
   |---|---|
   | `tools` | the task's `tools:` is absent (an explicit `tools: []` means no tools and wins) |
   | `model` | the task's `model:` is absent or `inherit` |
-  | `effort`, `isolation` | the task leaves them unset |
+  | `effort`, `isolation`, `maxTurns`, `timeout` | the task leaves them unset |
   | system prompt (the preset body) | always — the stage agent runs under it |
-  | `disallowedTools`, `maxTurns` | always — the grant hook and the step loop honour them |
+  | `disallowedTools` | always — the grant hook honours it |
   | `permissionMode` | only when **stricter** than the session's mode |
 
   The permission mode can only tighten: the stage agent's calls are judged
@@ -1790,7 +1800,8 @@ with a provider the pool's forked executor is `Agents\EngineExecutor`, bound by
 `Chat` to the chat's own engine, and every stage agent runs that engine's tool
 loop in the forked child — the hook chain and the session `PermissionGate` see
 each tool call as it is made, the stage's `tools:` is its tool list (`Task`
-withheld), and the step cap is 200 (an agent's own `maxTurns` overrides it). Sequential, pipeline and verification stages
+withheld), and the step cap is the task's `maxTurns`, else its preset's, else
+`subagentMaxTurns`, else none — an agent carries no default step cap. Sequential, pipeline and verification stages
 fork too now (`AgentWorkerPool::executeOne()` takes the forking path whenever a
 forked executor is configured), so no stage type blocks the TUI for its
 duration. *WHY THE RULE STILL HOLDS:* a launch with no provider keeps the
@@ -1838,7 +1849,7 @@ from every process, so a second `resume` of one live run is refused rather
 than silently stealing it. A recycled pid cannot masquerade: a recorded start
 time that does not match the process now holding the pid settles it exactly,
 and where no start time is readable at all a stale heartbeat past
-`ORPHAN_HEARTBEAT_STALE_SECONDS` (two hours — twice the default stage timeout)
+`ORPHAN_HEARTBEAT_STALE_SECONDS` (two hours)
 decides for the dead. Records written before the stamps existed carry none and
 keep behaving as they always did.
 
@@ -2329,7 +2340,7 @@ may hold several tasks — a list in PHP, `->stage('work', [Tasks::agent('archit
 or a `tasks:` list in YAML, whose entries take the one-task stage's keys
 (every key of `WorkflowRegistry::YAML_TASK_KEYS`: `agent`, `name`, `prompt`,
 `tools`, `retries`, `outputSchema`, `isolation`, `model`, `resource`,
-`lockWaitSeconds`, `timeout`, `reject`, `rejectMinOccurrences`, `stallTimeout`,
+`lockWaitSeconds`, `timeout`, `maxTurns`, `reject`, `rejectMinOccurrences`, `stallTimeout`,
 `restarts`, `input`, `votes`, `lenses`, `quorum`, `preset`, `effort`);
 `capture`, `cache`, `when`, `loop`, `minSuccess` and `announce` are the
 stage's own keys, not task keys, so they live on the stage map even when the
@@ -2421,7 +2432,7 @@ return (new WorkflowBuilder())
     ->build();
 ```
 
-`TaskBuilder` carries `agent()`, `prompt()`, `tools()`, `timeout()`,
+`TaskBuilder` carries `agent()`, `prompt()`, `tools()`, `timeout()`, `maxTurns()`,
 `retries()`, `isolation()`, `name()`, `outputSchema()`, `model()`, `reject()`,
 `resource()`, `lockWaitSeconds()`, `stallTimeout()`, `restarts()`, `input()`,
 `votes()`, `lenses()`, `quorum()`, `preset()` and `effort()`. Every one has a YAML spelling — the keys of
@@ -2438,13 +2449,13 @@ from `mapStep()`/`mapVerification()` entries; `maxConcurrent()`,
 `maxAgents()`, `maxTokens()` and `maxCost()` set the rails. Only `schemas:` has no builder spelling — share a
 PHP variable instead. `WorkflowEngine` substitutes defaults for whatever a task
 leaves unset when it builds the `SubAgent`:
-`$task->timeout ?? config.timeout` seconds, `$task->retries ?? 0`,
+`$task->timeout ?? config.timeout ?? subagentTimeoutSeconds` seconds (0, no bound, when all three are unset), `$task->retries ?? 0`,
 `$task->isolation ?? Isolation::None`, `$task->stallTimeout ?? 0` and
 `$task->restarts ?? 0` — the last two carry their own YAML spellings
 (`stallTimeout:`, `restarts:`) and reach the forked worker as written: zero is
-"inert", not a bound. A task without its own `timeout()` is
-therefore bounded only by its stage's budget (`config.timeout`, default of 3600
-seconds); see [`timeout` is a per-stage wall-clock budget](#timeout-is-a-per-stage-wall-clock-budget).
+"inert", not a bound. A task without its own `timeout()` (or a preset's) is
+therefore bounded only by its stage's budget (`config.timeout`, no default:
+unset is no budget); see [`timeout` is a per-stage wall-clock budget](#timeout-is-a-per-stage-wall-clock-budget).
 
 `retries()` reaches `SubAgent::$maxRetries`, and the pool re-runs the agent as
 [`retries` re-runs a failed agent](#retries-re-runs-a-failed-agent) describes.

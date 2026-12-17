@@ -117,7 +117,7 @@ final class ServerConfig
      * @param bool         $dirBrowse      whether `fs.listDirs` and the browse-rooted `workspace.open` answer
      * @param bool $clientTools whether `tools.client.*` answers at all — off means every client-hosted tool call is refused with kind `client_tools_disabled`
      * @param string|null  $browseRoot     the directory they are confined to (resolved by {@see \SugarCraft\Code\Cli\Serve::config()}; null = the user's home)
-     * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $webhooks
+     * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,timeoutSeconds:int|null,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $webhooks
      *                                     AUT-6 inbound webhook hooks, validated at launch ({@see self::webhooksValue()}); empty = the route is not mounted at all
      * @param string|null  $tlsCert        C-WEB-5.a: the PEM certificate the public listener serves with; null (with null {@see $tlsKey}) = plain HTTP ({@see self::withTls()})
      * @param string|null  $tlsKey         the PEM private key paired with {@see $tlsCert}; validated together at launch
@@ -464,7 +464,7 @@ final class ServerConfig
      * answers its 404 like any unknown path, so the feature is default-off by
      * construction rather than by a flag.
      *
-     * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $webhooks
+     * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,timeoutSeconds:int|null,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $webhooks
      */
     public function withWebhooks(array $webhooks): self
     {
@@ -863,7 +863,7 @@ final class ServerConfig
      * server-side text. A message that DOES reach an end user is keyed through
      * `Lang::t` at its own seat (see `serve.browse_root.*`).
      *
-     * @return array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}>
+     * @return array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,timeoutSeconds:int|null,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}>
      *
      * @throws ServerConfigException
      */
@@ -925,6 +925,12 @@ final class ServerConfig
                     self::MAX_HOOK_RATE_PER_MINUTE,
                 ));
             }
+            // Optional: a webhook run, like every agent, carries no default
+            // timeout; a hook that names one bounds its own runs.
+            $timeoutSeconds = $hook['timeoutSeconds'] ?? null;
+            if ($timeoutSeconds !== null && (!\is_int($timeoutSeconds) || $timeoutSeconds < 1)) {
+                throw new ServerConfigException(\sprintf('webhook "%s": timeoutSeconds must be a whole number of seconds of at least 1 (omit it for no limit)', $name));
+            }
             $signatureSettings = $hook['signature'] ?? null;
             if ($signatureSettings === null) {
                 $signature = null;
@@ -951,12 +957,12 @@ final class ServerConfig
                     'deliveryHeader' => self::hookSignatureHeader($name, 'deliveryHeader', $signatureSettings['deliveryHeader'] ?? null, $defaults['deliveryHeader']),
                 ];
             }
-            $unknown = \array_values(\array_diff(\array_keys($hook), ['secret', 'prompt', 'permissionMode', 'rate', 'signature']));
+            $unknown = \array_values(\array_diff(\array_keys($hook), ['secret', 'prompt', 'permissionMode', 'rate', 'timeoutSeconds', 'signature']));
             if ($unknown !== []) {
                 throw new ServerConfigException(\sprintf('webhook "%s": unknown setting "%s"', $name, (string) $unknown[0]));
             }
 
-            $hooks[$name] = ['secret' => $secret, 'prompt' => $prompt, 'permissionMode' => $mode, 'rate' => $rate, 'signature' => $signature];
+            $hooks[$name] = ['secret' => $secret, 'prompt' => $prompt, 'permissionMode' => $mode, 'rate' => $rate, 'timeoutSeconds' => $timeoutSeconds, 'signature' => $signature];
         }
 
         return $hooks;

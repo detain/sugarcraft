@@ -29,6 +29,7 @@ final readonly class StagePreset
      * @param ?Isolation    $isolation       declared isolation; null when none
      * @param list<string>  $skills          declared skill names
      * @param ?int          $maxTurns        declared step cap; null when none
+     * @param ?int          $timeout         declared wall-clock bound in seconds; null when none
      * @param PermissionMode $permissionMode the preset's mode (already provenance-gated by {@see Agent::fromPreset()})
      * @param Agent         $agent           the roster Agent itself, for a caller that builds a SubAgent from it
      */
@@ -44,6 +45,7 @@ final readonly class StagePreset
         public ?int $maxTurns,
         public PermissionMode $permissionMode,
         public Agent $agent,
+        public ?int $timeout = null,
     ) {}
 
     public static function fromAgent(Agent $agent): self
@@ -60,6 +62,7 @@ final readonly class StagePreset
             maxTurns: $agent->maxTurns,
             permissionMode: $agent->permissionMode,
             agent: $agent,
+            timeout: $agent->timeout,
         );
     }
 

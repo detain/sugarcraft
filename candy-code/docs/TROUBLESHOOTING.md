@@ -567,8 +567,12 @@ compactor must keep), so clear or start over. Moving the tiers is
   told not to retry at once.
 - **The agent has no `Task`** — it is at the deepest level
   (`subagentMaxDepth`, 3), or its preset's `tools:` list leaves `Task` out.
-- **Stopped at its step cap** — `subagentMaxTurns` (200) or the preset's
-  `maxTurns`; the result carries a resume id that continues it.
+- **Stopped at its step cap** — the call's `max_turns`, the preset's
+  `maxTurns` or `subagentMaxTurns` (an agent has no default cap); the result
+  carries a resume id that continues it.
+- **Timed out** — the call's `timeout`, the preset's `timeout` or
+  `subagentTimeoutSeconds` (an agent has no default timeout); the run stopped
+  at its next step and its result carries a resume id.
 - **Stopped at 90% of its window** — its own context filled; the result
   carries the partial output and a resume id.
 - **An `isolation: worktree` run is refused** — the project is not a git

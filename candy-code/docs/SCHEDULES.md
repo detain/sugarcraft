@@ -63,7 +63,7 @@ relaunch.
 | `permissionMode` | no | One of the [permission modes](PERMISSIONS.md) (`default`, `accept-edits`, `plan`, `auto`, `dont-ask`, `bypass-permissions`) — minus the two the ceiling refuses: a row that SPELLS `dont-ask` or `bypass-permissions` is skipped by name, because a schedule fires unattended and those modes answer a permission ask with no human in the loop. Absent — or spelled unrecognisably — means the floor; see [The permission floor](#the-permission-floor). |
 | `nextDue` | no | Unix seconds at which the row next becomes due. A row without it is armed one interval out, so a file you write at midnight does not fire immediately at midnight. |
 | `enabled` | no | `false` parks the row without deleting it. Defaults to `true`. |
-| `timeoutSeconds` | no | Wall-clock ceiling on one fired run, 60 up to 31,622,400 seconds. Absent means the background session's default of 3600. This bounds the daemon's whole run; no timeout anywhere on the schedule path bounds a model request. |
+| `timeoutSeconds` | no | Wall-clock ceiling on one fired run, 60 up to 31,622,400 seconds. Absent means no limit: a scheduled run, like every agent, carries no default timeout, and a run still going keeps its row busy (each due fire is skipped; `/schedules list` shows `busy since`) until it settles or `/bg stop` ends it. This bounds the daemon's whole run; no timeout anywhere on the schedule path bounds a model request. |
 | `createdBy` | no | The creation tag. The only spelling a row may carry is `model`, written by the `Schedule` tool; absence means the row arrived by a human hand. The tool's delete guard reads the tag and the binding: it removes its own rows from this project freely, and refuses an untagged row — or its own row bound to another project root — unless the call opts in. A forged or misspelled tag is refused at load by name — the field exists precisely to police that forgery. |
 | `kind` | no | `task` or `heartbeat`. Absent means `task`: every settled result is announced, as always. A `heartbeat` row watches instead of answers — its fired prompt carries one appended instruction, and the single reply `HEARTBEAT_OK` means silence: no announcement turn, no ring. Anything else it settles with is announced AND rings the `notify` setting. Any other spelling is refused by name, at create and at load. See [The heartbeat kind](#the-heartbeat-kind). |
 
@@ -199,9 +199,10 @@ Missed slots collapse. A host that was down for a week fires **once** when it
 comes back and re-arms for the next live slot; the number of runs is bounded by
 the number of due slots and never by a timer on the firing path, and a slow
 daemon cannot make a row fire twice. What does bound a fire is the ordinary
-background-session ceiling on the daemon itself: 3600 seconds unless the row
-raises its own with `timeoutSeconds` — a wall-clock cap on the whole run, never
-a timeout on any individual model request.
+row's own `timeoutSeconds`, when it sets one — a wall-clock cap on the whole
+run, never a timeout on any individual model request. Without it the run has no
+time limit, and only the busy row (and `/bg stop`) stands between a wedged run
+and the next fire.
 
 ## The `Schedule` tool
 

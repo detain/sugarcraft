@@ -493,13 +493,15 @@ through the hook gate, yield the results. It has no step counter — every
 `Runtime::__construct` takes no such parameter.
 
 **The multi-step ceiling belongs to the caller, not to `Runtime`.**
-`private readonly int $maxSteps = 1000` is a constructor parameter of
+`private readonly ?int $maxSteps = 1000` is a constructor parameter of
 `src/Backend/EngineBackend.php`, and the bound it arms is the loop
-`for ($step = 0; $step < $this->maxSteps; $step++)`
+`for ($step = 0; $this->maxSteps === null || $step < $this->maxSteps; $step++)`
 — the loop that feeds each turn's tool results back and re-runs the `Runtime`
 until the model answers without tools. `EngineBackend::withMaxSteps()` clamps
 its argument with `max(1, $maxSteps)`, so the ceiling can be raised or lowered
-but never set to zero, which would make a turn produce nothing at all.
+but never set to zero, which would make a turn produce nothing at all; null
+lifts it, which is how a delegated run with no `maxTurns` anywhere runs (an
+agent carries no default step cap). The main session keeps its 1000.
 
 Two brakes ship with that ceiling, both in `EngineBackend` and neither in
 `Runtime`. The **repeat-call loop guard** (`Backend\ToolCallLoopGuard`) keeps a

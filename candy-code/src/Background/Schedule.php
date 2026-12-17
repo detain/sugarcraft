@@ -81,12 +81,12 @@ use SugarCraft\Code\Server\ServerConfig;
  * belongs to THIS kind, not to {@see BackgroundSession}'s liveness heartbeat
  * (recordHeartbeat/isStalled), which is a different clock on a different thing.
  *
- * THE RUN BOUND. Every fire spawns an ordinary background session, so the
- * run is bounded by that contract's timeout — 3600 seconds by default,
- * per-row raisable via {@see self::$timeoutSeconds}. This is the daemon's
- * wall-clock ceiling on the whole run, not a request timeout on any model
- * call (the E646 law untouched), and it exists for the same reason `/bg`
- * has it: a wedged daemon must not run forever unseen.
+ * THE RUN BOUND. Every fire spawns an ordinary background session, which
+ * carries no default timeout: a row bounds its runs only through
+ * {@see self::$timeoutSeconds}. That is the daemon's wall-clock ceiling on the
+ * whole run, not a request timeout on any model call (the E646 law
+ * untouched). Without it a wedged daemon is not unseen: its row stays busy,
+ * every due fire is skipped, and `/schedules list` says since when.
  *
  * THE ROOT BINDING (C-AGT-1). Every host on this machine reads the SAME
  * home-global file, so a row has to say which project it belongs to:
@@ -527,9 +527,9 @@ final class Schedule
      * and reschedules for the next live slot — the overrun skip is this
      * arithmetic, not a queue, so missed counts cannot burst (the bound on
      * this path is due-COUNTS; no timer bounds the act of firing itself. The
-     * run a fire spawns does carry the ordinary background-session wall-clock
-     * bound — default 3600s, per-row raisable, {@see self::$timeoutSeconds} —
-     * which is a daemon ceiling, not a timeout on any model request; 
+     * run a fire spawns carries a wall-clock bound only when the row sets
+     * {@see self::$timeoutSeconds} — a daemon ceiling, not a timeout on any
+     * model request; 
      * untouched).
      */
     public function nextDueAfter(int $now): int

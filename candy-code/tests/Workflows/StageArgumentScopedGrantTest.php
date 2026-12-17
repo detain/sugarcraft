@@ -63,6 +63,26 @@ final class StageArgumentScopedGrantTest extends TestCase
         }
     }
 
+    public function testTwoArgumentScopesOfOneToolBothResolveAndPutTheToolOnTheWireOnce(): void
+    {
+        $bash = self::probe('Bash');
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [
+                new ToolCall('c1', 'Bash', ['command' => 'git status']),
+                new ToolCall('c2', 'Bash', ['command' => 'awk 1 f']),
+                new ToolCall('c3', 'Bash', ['command' => 'rm x']),
+            ]),
+            new CompleteResponse(content: 'booked'),
+        ]);
+        $engine = EngineBackend::new($provider, 'm')->withTools([$bash]);
+
+        $result = self::workflows($engine, [$bash])->runFromPhp(self::oneStage(['Bash(git *)', 'Bash(awk *)']));
+
+        $this->assertSame(WorkflowStatus::Completed, $result->status, (string) ($result->stageResults[0]->error ?? ''));
+        $this->assertSame(['Bash'], array_map(static fn (Tool $t): string => $t->name(), $provider->requests[0]->tools ?? []), 'one Bash on the wire');
+        $this->assertSame([['command' => 'git status'], ['command' => 'awk 1 f']], $bash->calls, 'both scopes admit their own commands, and only those');
+    }
+
     public function testTheGrantBindsOnAWithoutHooksEngine(): void
     {
         $bash = self::probe('Bash');

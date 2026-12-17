@@ -45,9 +45,25 @@ final class ServerConfigWebhooksTest extends TestCase
         ]);
 
         self::assertSame([
-            'deploy' => ['secret' => \str_repeat(self::SECRET, 40), 'prompt' => 'Look at {{payload}}', 'permissionMode' => null, 'rate' => ServerConfig::DEFAULT_HOOK_RATE_PER_MINUTE, 'signature' => null],
-            'nightly' => ['secret' => \str_repeat('t', 32), 'prompt' => 'Run the nightly review', 'permissionMode' => PermissionMode::Plan, 'rate' => 2, 'signature' => null],
+            'deploy' => ['secret' => \str_repeat(self::SECRET, 40), 'prompt' => 'Look at {{payload}}', 'permissionMode' => null, 'rate' => ServerConfig::DEFAULT_HOOK_RATE_PER_MINUTE, 'timeoutSeconds' => null, 'signature' => null],
+            'nightly' => ['secret' => \str_repeat('t', 32), 'prompt' => 'Run the nightly review', 'permissionMode' => PermissionMode::Plan, 'rate' => 2, 'timeoutSeconds' => null, 'signature' => null],
         ], $config->webhooks);
+    }
+
+    /** A webhook run carries no default time limit; a row bounds its runs with a whole number of seconds. */
+    public function testATimeoutSecondsRowBoundsItsRunsAndABadOneIsRefused(): void
+    {
+        $config = self::resolve(['webhooks' => ['deploy' => ['secret' => \str_repeat(self::SECRET, 40), 'prompt' => 'p', 'timeoutSeconds' => 900]]]);
+        self::assertSame(900, $config->webhooks['deploy']['timeoutSeconds']);
+
+        foreach ([0, '900', 1.5] as $bad) {
+            try {
+                self::resolve(['webhooks' => ['deploy' => ['secret' => \str_repeat(self::SECRET, 40), 'prompt' => 'p', 'timeoutSeconds' => $bad]]]);
+                self::fail('timeoutSeconds ' . var_export($bad, true) . ' was accepted');
+            } catch (\SugarCraft\Code\Server\ServerConfigException $e) {
+                self::assertStringContainsString('timeoutSeconds', $e->getMessage());
+            }
+        }
     }
 
     public function testTheSecretLowerBoundIsInclusiveAndNamed(): void

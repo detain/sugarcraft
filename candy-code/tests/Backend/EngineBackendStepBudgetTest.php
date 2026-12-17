@@ -32,13 +32,40 @@ use SugarCraft\Code\Tools\ToolResult;
  */
 final class EngineBackendStepBudgetTest extends TestCase
 {
-    public function testTheShippedCeilingsAreOneThousandStepsAndTwoHundredForSubAgents(): void
+    public function testTheShippedCeilingIsOneThousandStepsAndSubAgentsHaveNone(): void
     {
         $maxSteps = (new \ReflectionProperty(EngineBackend::class, 'maxSteps'))
             ->getValue(EngineBackend::new(new ScriptedProvider([]), 'm'));
 
-        $this->assertSame(1000, $maxSteps);
-        $this->assertSame(200, TaskTool::DEFAULT_MAX_TURNS);
+        $this->assertSame(1000, $maxSteps, 'the main session keeps its per-turn ceiling');
+        $this->assertFalse(\defined(TaskTool::class . '::DEFAULT_MAX_TURNS'), 'a sub-agent carries no default step cap');
+    }
+
+    /**
+     * A null ceiling is no ceiling: a delegated run (stepBudgetReminder on)
+     * runs until the model stops calling tools, is never shown a step budget
+     * and never asked for an exhausted-budget summary.
+     */
+    public function testANullCeilingRunsUntilTheModelStopsAndNeverNudges(): void
+    {
+        $script = [];
+        for ($step = 1; $step <= 25; $step++) {
+            $script[] = new CompleteResponse(content: '', toolCalls: [new ToolCall("call_{$step}", 'probe', ['n' => $step])], tokensUsed: 10);
+        }
+        $script[] = new CompleteResponse(content: 'all done', tokensUsed: 10);
+        $provider = new ScriptedProvider($script);
+        $probe = self::probe();
+
+        $turn = EngineBackend::new($provider, 'm')->withTools([$probe])->withMaxSteps(null)->completeTranscript([new UserMessage('go')]);
+
+        $this->assertSame(25, $probe->runs);
+        $this->assertSame('all done', $turn->reply->content);
+        $this->assertFalse($turn->reply->stepsTruncated);
+        foreach ($provider->requests as $request) {
+            foreach ($request->messages as $message) {
+                $this->assertStringNotContainsString('tool steps', $message->content(), 'no step-budget row on an uncapped run');
+            }
+        }
     }
 
     public function testAnExhaustedBudgetEndsInOneNoToolsSummaryRequest(): void

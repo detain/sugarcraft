@@ -27,7 +27,7 @@ final class AgentPoolConfigTest extends TestCase
     public function testDefaultTimeoutSeconds(): void
     {
         $config = new AgentPoolConfig();
-        $this->assertSame(300, $config->defaultTimeoutSeconds);
+        $this->assertNull($config->defaultTimeoutSeconds, 'an agent carries no default timeout');
     }
 
     public function testDefaultMaxRetries(): void

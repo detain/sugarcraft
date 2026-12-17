@@ -827,7 +827,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         Agent $agent,
         string $task,
         string $workingDirectory,
-        int $timeoutSeconds = 3600,
+        ?int $timeoutSeconds = null,
         ?array $tags = null,
         ?string $forkedSessionId = null,
         ?array $delegation = null,
@@ -888,7 +888,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         Agent $agent,
         string $task,
         string $workingDirectory,
-        int $timeoutSeconds = 3600,
+        ?int $timeoutSeconds = null,
         ?array $tags = null,
         ?string $forkedSessionId = null,
         ?array $delegation = null,
@@ -1413,7 +1413,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         string $workingDirectory,
         string $provider,
         string $model,
-        int $timeoutSeconds,
+        ?int $timeoutSeconds,
         ?string $forkedSessionId = null,
         ?array $delegation = null,
         ?string $permissionMode = null,
@@ -1429,8 +1429,12 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             'workingDirectory' => $workingDirectory,
             'provider' => $provider,
             'model' => $model,
-            'timeoutSeconds' => $timeoutSeconds,
         ];
+        // Absent is no bound: a background session carries no default
+        // timeout, so the daemon arms a deadline only when one was set.
+        if ($timeoutSeconds !== null && $timeoutSeconds > 0) {
+            $config['timeoutSeconds'] = $timeoutSeconds;
+        }
         if ($forkedSessionId !== null && $forkedSessionId !== '') {
             $config['forkedSessionId'] = $forkedSessionId;
         }
@@ -2074,7 +2078,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             default => BackgroundSessionStatus::Completed,
         });
         if ($timedOut) {
-            $session = $session->withError(sprintf('ran past its %d s limit and was stopped', $session->timeoutSeconds));
+            $session = $session->withError(sprintf('ran past its %d s limit and was stopped', (int) $session->timeoutSeconds));
         } elseif ($failed) {
             // The reason the worker gave, so the announcement can say WHY
             // rather than only that it failed.
@@ -2240,7 +2244,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * Stop a running background session — `/bg stop <id>`.
      *
      * The daemon has always understood `STOP`, but nothing sent it: a `/bg`
-     * task ran to its timeout (an hour by default, in whatever permission mode
+     * task ran to its timeout (an hour by default then; none now, in whatever permission mode
      * the daemon resolved) and, being setsid'd and double-forked, outlived the
      * TUI that started it. This is the sender.
      *
@@ -3134,7 +3138,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             agent: self::recordAgent($record['agent'] ?? null),
             task: is_string($record['task'] ?? null) ? $record['task'] : '',
             workingDirectory: $want,
-            timeoutSeconds: is_int($record['timeoutSeconds'] ?? null) ? $record['timeoutSeconds'] : 3600,
+            timeoutSeconds: is_int($record['timeoutSeconds'] ?? null) && $record['timeoutSeconds'] > 0 ? $record['timeoutSeconds'] : null,
             tags: is_array($record['tags'] ?? null) ? array_values(array_filter($record['tags'], 'is_string')) : null,
             createdAt: (new \DateTimeImmutable())->setTimestamp(is_int($record['createdAt'] ?? null) ? $record['createdAt'] : time()),
         ));

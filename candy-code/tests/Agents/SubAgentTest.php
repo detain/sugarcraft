@@ -86,7 +86,7 @@ final class SubAgentTest extends TestCase
         $this->assertSame('', $subAgent->output);
         $this->assertNull($subAgent->completedAt);
         $this->assertNull($subAgent->error);
-        $this->assertSame(300, $subAgent->timeout);
+        $this->assertSame(0, $subAgent->timeout, 'no default timeout');
         $this->assertSame(0, $subAgent->maxRetries);
         $this->assertSame(Isolation::None, $subAgent->isolation);
         $this->assertNull($subAgent->outputSchema, 'G3: no task declared a schema — the free-text shape is the default');
@@ -322,7 +322,7 @@ final class SubAgentTest extends TestCase
         $this->assertSame('2024-01-15T10:00:00+00:00', $array['created_at']);
         $this->assertSame('2024-01-15T10:00:05+00:00', $array['completed_at']);
         $this->assertNull($array['error']);
-        $this->assertSame(300, $array['timeout']);
+        $this->assertSame(0, $array['timeout']);
         $this->assertSame(0, $array['max_retries']);
         $this->assertSame('none', $array['isolation']);
         $this->assertNull($array['output_schema']);

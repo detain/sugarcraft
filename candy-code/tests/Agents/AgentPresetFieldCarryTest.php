@@ -54,12 +54,12 @@ final class AgentPresetFieldCarryTest extends TestCase
      * {@see testEveryPresetFieldHasAnAgentCounterpart()} carries that excuse
      * by name so the next field still fails.)
      */
-    public function testAgentPresetStillDeclaresEighteenFields(): void
+    public function testAgentPresetStillDeclaresNineteenFields(): void
     {
         $constructor = (new \ReflectionClass(AgentPreset::class))->getConstructor();
         self::assertNotNull($constructor);
 
-        $this->assertCount(18, $constructor->getParameters());
+        $this->assertCount(19, $constructor->getParameters());
     }
 
     /**
@@ -74,7 +74,7 @@ final class AgentPresetFieldCarryTest extends TestCase
      * It says which presets the primary-agent cycle PRESENTS, not how a
      * running agent behaves, so it stops at the preset row — the Agent it
      * would otherwise land on is constructed after the filter has already
-     * chosen. The excuse is by name, so a nineteenth field still reddens.
+     * chosen. The excuse is by name, so a twentieth field still reddens.
      */
     public function testEveryPresetFieldHasAnAgentCounterpart(): void
     {

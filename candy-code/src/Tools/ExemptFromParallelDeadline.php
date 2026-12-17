@@ -15,9 +15,11 @@ namespace SugarCraft\Code\Tools;
  * the same group keep their deadline; only the exempt job waits it out.
  *
  * Declaring this is a promise the tool bounds ITSELF: an exempt child that
- * never exits holds its turn open forever. `TaskTool` keeps it by capping its
- * run at the preset's `maxTurns` and exiting once the process that forked it
- * is gone (see {@see DelegatesToEngine}'s heartbeat).
+ * never exits holds its turn open forever. `TaskTool` keeps it by honouring
+ * whatever bound the call, the preset or the settings set (an agent carries
+ * no default one), by stopping at the user's Esc or a `Subagents cancel`, and
+ * by exiting once the process that forked it is gone (see
+ * {@see DelegatesToEngine}'s heartbeat).
  */
 interface ExemptFromParallelDeadline
 {

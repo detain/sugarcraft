@@ -615,23 +615,23 @@ final class DocFigureProseDriftTest extends TestCase
         // P0-3: null still defaults, but it now means UNSET (the computed
         // default width), with an explicit 0 as the no-cap spelling.
         self::assertNull($defaults['maxConcurrent'], 'Workflow::$maxConcurrent no longer defaults to unset (null)');
-        self::assertSame(3600, $defaults['timeout'] ?? null, 'Workflow::$timeout default moved');
+        // An agent carries no default timeout: an unset stage budget is null.
+        self::assertArrayHasKey('timeout', $defaults, 'Workflow::$timeout no longer defaults at all');
+        self::assertNull($defaults['timeout'], 'Workflow::$timeout default moved off "no stage budget" (null)');
 
         $workflowDoc = (string) $constructor->getDocComment();
         self::assertSame(
             1,
-            preg_match('/0 is the explicit "no cap"[^\n]*\n\s*\*\s*@param int\s+\$timeout\s+Per-stage timeout in seconds \(default (\d+) = 1 hour\)/s', $workflowDoc, $m),
-            'the @param block no longer spells the explicit no-cap 0 next to the timeout default and its hour gloss',
+            preg_match('/0 is the explicit "no cap"[^\n]*\n\s*\*\s*@param \?int\s+\$timeout\s+Per-stage timeout in seconds; null \(the default\) is no stage budget\./s', $workflowDoc),
+            'the @param block no longer spells the explicit no-cap 0 next to the timeout\'s "null is no stage budget" gloss',
         );
-        self::assertSame((int) $m[1], $defaults['timeout'], '@param default drifted from the signature');
 
         $workflowsDoc = (string) file_get_contents(\dirname(__DIR__, 2) . '/docs/WORKFLOWS.md');
         self::assertSame(
             1,
-            preg_match('/Defaults are `Workflow`\'s own: `maxConcurrent` unset \(the default width[^)]*\), `timeout: (\d+)`,/', $workflowsDoc, $m),
-            'docs/WORKFLOWS.md no longer mirrors Workflow\'s own defaults — the width must read as unset (the default width)',
+            preg_match('/Defaults are `Workflow`\'s own: `maxConcurrent` unset \(the default width[^)]*\), `timeout` unset \(no stage budget\),/', $workflowsDoc),
+            'docs/WORKFLOWS.md no longer mirrors Workflow\'s own defaults — the width and the stage budget must read as unset',
         );
-        self::assertSame((int) $m[1], $defaults['timeout'], 'docs timeout figure drifted from the signature');
 
         // WF-1: the engine's per-task fallback is no longer a literal of its
         // own (the old 300, which no bound ever read) but the workflow's
@@ -639,12 +639,12 @@ final class DocFigureProseDriftTest extends TestCase
         // every engine call site falls back to that figure.
         self::assertSame(
             1,
-            preg_match('/`\$task->timeout \?\? config\.timeout` seconds, `\$(?:task|verifier)->retries \?\? (\d+)`/', $workflowsDoc, $m),
+            preg_match('/`\$task->timeout \?\? config\.timeout \?\? subagentTimeoutSeconds` seconds \(0, no bound, when all three are unset\), `\$(?:task|verifier)->retries \?\? (\d+)`/', $workflowsDoc, $m),
             'the per-task fallback sentence moved',
         );
 
         $engine = self::sourceOf('Workflows/WorkflowEngine.php');
-        preg_match_all('/timeout: \$(?:task|verifier)->timeout \?\? ([^,]+),/', $engine, $engineTimeouts);
+        preg_match_all('/timeout: \$this->agentTimeout\(\$(?:task|verifier)->timeout, ([^)]+)\),/', $engine, $engineTimeouts);
         // P1-4 (verifier panels) added the sixth site: each panel vote is
         // dispatched with the verifier's own timeout fallback.
         self::assertCount(6, $engineTimeouts[1], 'the engine no longer has six SubAgent dispatch sites carrying the $task->timeout fallback the docs describe');
@@ -673,9 +673,9 @@ final class DocFigureProseDriftTest extends TestCase
         self::assertNotEmpty($engineRetries[1], 'no engine call site carries the retries fallback');
         self::assertSame([(int) $m[1]], array_values(array_unique(array_map('intval', $engineRetries[1]))), 'engine retry fallbacks are no longer uniformly the documented figure');
         self::assertStringContainsString(
-            "default of {$defaults['timeout']}",
+            '(`config.timeout`, no default:' . "\n" . 'unset is no budget)',
             $workflowsDoc,
-            'the per-stage default in the domain note is no longer the signature value',
+            'the per-stage default in the domain note no longer says an unset budget is none',
         );
     }
 
@@ -2745,7 +2745,7 @@ final class DocFigureProseDriftTest extends TestCase
 
         self::assertSame(
             1,
-            preg_match('/`private readonly int \$maxSteps = (\d+)` is a constructor parameter of\s+`src\/Backend\/EngineBackend\.php`, and the bound it arms is the loop\s+`for \(\$step = 0; \$step < \$this->maxSteps; \$step\+\+\)`/', $arch, $owner),
+            preg_match('/`private readonly \?int \$maxSteps = (\d+)` is a constructor parameter of\s+`src\/Backend\/EngineBackend\.php`, and the bound it arms is the loop\s+`for \(\$step = 0; \$this->maxSteps === null \|\| \$step < \$this->maxSteps; \$step\+\+\)`/', $arch, $owner),
             'the ownership sentence no longer quotes the promoted parameter and its loop verbatim in one breath',
         );
         self::assertSame(
@@ -2755,7 +2755,7 @@ final class DocFigureProseDriftTest extends TestCase
         );
 
         $engine = self::sourceOf('Backend/EngineBackend.php');
-        self::assertStringContainsString('for ($step = 0; $step < $this->maxSteps; $step++)', $engine, 'the quoted armed loop is no longer EngineBackend code — ownership moved back to Runtime?');
+        self::assertStringContainsString('for ($step = 0; $this->maxSteps === null || $step < $this->maxSteps; $step++)', $engine, 'the quoted armed loop is no longer EngineBackend code — ownership moved back to Runtime?');
         self::assertStringContainsString('max(1, $maxSteps)', self::bodyExcerpt($engine, 'withMaxSteps'), 'withMaxSteps() no longer clamps with the literal the page quotes');
         self::assertStringContainsString('clamps its argument with `max(1, $maxSteps)`', $arch, 'the clamp sentence moved — its quoted literal and the code are pinned above');
 
@@ -5807,7 +5807,7 @@ final class DocFigureProseDriftTest extends TestCase
     {
         $root = \dirname(__DIR__, 2);
         $flat = self::markdownProse((string) file_get_contents($root . '/docs/AGENTS_AUTHORING.md'));
-        $words = ['six' => 6, 'seven' => 7, 'sixteen' => 16, 'seventeen' => 17, 'eighteen' => 18];
+        $words = ['six' => 6, 'seven' => 7, 'sixteen' => 16, 'seventeen' => 17, 'eighteen' => 18, 'nineteen' => 19];
 
         self::assertSame(1, preg_match('/carries (\w+) fields and the path/', $flat, $w1), 'the intro no longer spells what AgentPreset carries');
         self::assertArrayHasKey($w1[1], $words, "spelled count '{$w1[1]}' outside the pinned map — extend it deliberately");
@@ -7983,16 +7983,15 @@ final class DocFigureProseDriftTest extends TestCase
         $timeoutMin = (int) (new \ReflectionClass(\SugarCraft\Code\Background\Schedule::class))->getConstant('MIN_TIMEOUT_SECONDS');
         $timeoutMax = (int) (new \ReflectionClass(\SugarCraft\Code\Background\Schedule::class))->getConstant('MAX_TIMEOUT_SECONDS');
         $sessionSource = self::sourceOf('Background/BackgroundSession.php');
-        self::assertSame(
-            1,
-            \preg_match('/timeoutSeconds = ([0-9]+)/', $sessionSource, $defaultMatch),
-            'BackgroundSession no longer carries the literal timeout default the doc points at'
+        self::assertStringContainsString(
+            '?int $timeoutSeconds = null',
+            $sessionSource,
+            'BackgroundSession gained a timeout default again — the doc says an absent timeoutSeconds is no limit'
         );
-        $absentTimeout = (int) $defaultMatch[1];
         self::assertMatchesRegularExpression(
-            '/' . $timeoutMin . ' up to ' . \number_format($timeoutMax) . ' seconds\. Absent means the background session\x27s default of ' . $absentTimeout . '/',
+            '/' . $timeoutMin . ' up to ' . \number_format($timeoutMax) . ' seconds\. Absent means no limit/',
             $page,
-            "the timeout row's bounds sentence drifted (live: {$timeoutMin}..{$timeoutMax}, absent = {$absentTimeout})"
+            "the timeout row's bounds sentence drifted (live: {$timeoutMin}..{$timeoutMax}, absent = no limit)"
         );
 
         $chat = self::sourceOf('Chat.php');

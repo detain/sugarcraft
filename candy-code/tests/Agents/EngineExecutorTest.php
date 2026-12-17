@@ -385,16 +385,16 @@ final class EngineExecutorTest extends TestCase
     }
 
     /**
-     * The 2026-10-02 step-budget decision: an agent that declares no
-     * `maxTurns` gets 200 steps, the same figure as TaskTool's sub-agents.
-     * Sixty tool steps then an answer is an ordinary stage, and under the old
-     * cap of 50 it ended with no report at all. Each step's arguments differ,
+     * An agent that declares no `maxTurns` (and no `subagentMaxTurns` is
+     * set) runs uncapped: an agent carries no default step cap. Sixty tool
+     * steps then an answer is an ordinary stage, and under the old cap of 50
+     * it ended with no report at all. Each step's arguments differ,
      * because sixty IDENTICAL calls are a loop: the repeat-call guard
      * (`ToolCallLoopGuard`) ends that turn at the eighth.
      */
-    public function testAnUndeclaredStepCapIsTwoHundredSteps(): void
+    public function testAnUndeclaredStepCapIsNoCap(): void
     {
-        $this->assertSame(200, EngineExecutor::DEFAULT_MAX_TURNS);
+        $this->assertNull(\SugarCraft\Code\Agents\AgentLimits::maxTurns([]));
 
         $script = [];
         for ($step = 1; $step <= 60; $step++) {

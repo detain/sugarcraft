@@ -570,7 +570,7 @@ final class WorkflowLinter
      * @param array<array-key, mixed> $stage
      * @param list<array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string}> $planRows
      */
-    private static function notePlanRow(string $type, string $stageName, array $stage, int $workflowTimeout, array &$planRows): void
+    private static function notePlanRow(string $type, string $stageName, array $stage, ?int $workflowTimeout, array &$planRows): void
     {
         if ($type === 'pipeline') {
             foreach (is_array($stage['stages'] ?? null) ? $stage['stages'] : [] as $stepIndex => $step) {
@@ -627,7 +627,7 @@ final class WorkflowLinter
      *
      * @return array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string}
      */
-    private static function planRowCells(string $stage, string $type, array $tasks, int $workflowTimeout): array
+    private static function planRowCells(string $stage, string $type, array $tasks, ?int $workflowTimeout): array
     {
         $agents = [];
         $tools = 0;
@@ -645,12 +645,13 @@ final class WorkflowLinter
             }
         }
 
-        return [$stage, $type, implode(', ', $agents), (string) $tools, $model, (string) ($timeout ?? $workflowTimeout)];
+        return [$stage, $type, implode(', ', $agents), (string) $tools, $model, (string) ($timeout ?? $workflowTimeout ?? 'none')];
     }
 
     private static function checkWorkflowLevel(Workflow $workflow, array &$findings): void
     {
-        if ($workflow->timeout <= 0) {
+        // Null is no stage budget (an agent carries no default timeout).
+        if ($workflow->timeout !== null && $workflow->timeout <= 0) {
             self::add($findings, 'error', 'workflow', "Workflow timeout {$workflow->timeout} is not positive; the engine arms the budget as-is.");
         }
         // P0-3: null is UNSET (the CPU-derived default width), 0 the

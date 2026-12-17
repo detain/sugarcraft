@@ -656,6 +656,10 @@ final class AgentManagerWiringTest extends TestCase
         $reviewerFrontmatter = (string) file_get_contents(\dirname(__DIR__, 3) . '/.candy-code/agents/reviewer.md');
         $this->assertMatchesRegularExpression('/^model: inherit$/m', $reviewerFrontmatter);
         $this->assertSame('m', $reviewer->model);
+        // The tracked preset says `model: inherit` so it runs on whatever the
+        // session serves (a tier name breaks a self-hosted server): the row says
+        // so even though the -m override above masks the NAME it inherits to.
+        $this->assertTrue($reviewer->inheritsModel);
     }
 
     /**

@@ -523,8 +523,11 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
          * and the no-tools summary request ({@see summariseStoppedTurn()})
          * that makes an exhausted budget end in an answer rather than a
          * half-finished step. `maxToolSteps` in config.json overrides it.
+         * Null is no ceiling at all: a delegated run whose caller set no
+         * `maxTurns` (agents carry no default step cap) loops until the
+         * model stops calling tools, a brake fires, or someone stops it.
          */
-        private readonly int $maxSteps = 1000,
+        private readonly ?int $maxSteps = 1000,
         private readonly bool $hooksDisabled = false,
         private readonly ?SkillRegistry $skillRegistry = null,
         private readonly ?InstructionFileLoader $instructionLoader = null,
@@ -1632,9 +1635,16 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             ->forModel($this->model, $this->provider->name());
     }
 
-    public function withMaxSteps(int $maxSteps): self
+    /** Null lifts the ceiling: the turn runs until the model stops calling tools. */
+    public function withMaxSteps(?int $maxSteps): self
     {
-        return $this->mutate(['maxSteps' => max(1, $maxSteps)]);
+        return $this->mutate(['maxSteps' => $maxSteps === null ? null : max(1, $maxSteps)]);
+    }
+
+    /** Whether a step follows step index $step under the ceiling (always, with none). */
+    private function hasStepAfter(int $step): bool
+    {
+        return $this->maxSteps === null || $step + 1 < $this->maxSteps;
     }
 
     /**
@@ -2299,7 +2309,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // we feed the results back and re-run until the model answers without
         // tools — or we hit the step ceiling (guards against runaway loops,
         // which neither candy-code nor candy-crush had).
-        for ($step = 0; $step < $this->maxSteps; $step++) {
+        for ($step = 0; $this->maxSteps === null || $step < $this->maxSteps; $step++) {
             // @region step-top
             $assistant = null;
             $toolResults = [];
@@ -2403,7 +2413,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // carries it so every request — this step's, a step summary's,
             // the stopped-turn summary's — is projected through it.
             $contextLedger ??= $app->contextLedger ?? \SugarCraft\Code\Context\Pruning\ContextLedger::new();
-            $maxSteps = $this->maxSteps;
+            // 0 on the wire means "no ceiling" (StepStarted's reader shows no max).
+            $maxSteps = $this->maxSteps ?? 0;
             // Roadmap 3.B-3 (DCP §13.2 G): every change to the turn's ledger —
             // a `Prune` call's, an over-budget relief's — is shown to the host
             // as it happens (the live `ledger` frame on the forked path), so
@@ -2879,7 +2890,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 $recover = $replyText === '' && ($reasoningOnly ? $reasoningOnlyNudges < 1 : $emptyReplyRetries < 2);
 
                 if ($recover
-                    && $step + 1 < $this->maxSteps
+                    && $this->hasStepAfter($step)
                     && ($this->spendCapUsd === null || $spentSoFarUsd() < $this->spendCapUsd)
                 ) {
                     if ($reasoningOnly) {
@@ -2966,7 +2977,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     // at most MAX_STOP_CONTINUATIONS a turn.
                     if (!$verdict->permitsExecution()
                         && $stopContinuations < HookManager::MAX_STOP_CONTINUATIONS
-                        && $step + 1 < $this->maxSteps
+                        && $this->hasStepAfter($step)
                         && ($this->spendCapUsd === null || $spentSoFarUsd() < $this->spendCapUsd)
                         && ($stopRequested === null || !$stopRequested())
                     ) {
@@ -3115,7 +3126,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
 
             // A delegated run is shown its step budget near the end, at the
             // tail like the wrap-up row so the cached prefix holds.
-            $stepBudgetRow = $stepBudgetReminder ? self::stepBudgetNudge($this->maxSteps - ($step + 1), $this->maxSteps) : null;
+            // An uncapped run has no budget to be reminded of.
+            $stepBudgetRow = $stepBudgetReminder && $this->maxSteps !== null
+                ? self::stepBudgetNudge($this->maxSteps - ($step + 1), $this->maxSteps)
+                : null;
             if ($stepBudgetRow !== null) {
                 $app = $app->withMessages([...$app->messages, new UserMessage($stepBudgetRow)]);
             }
@@ -3520,7 +3534,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         array &$stepUsages,
     ): ?AssistantMessage {
         $request = new UserMessage($loopedTool === null
-            ? sprintf(self::BUDGET_EXHAUSTED_SUMMARY_PROMPT, $this->maxSteps)
+            ? sprintf(self::BUDGET_EXHAUSTED_SUMMARY_PROMPT, $this->maxSteps ?? 0)
             : sprintf(self::LOOP_GUARD_SUMMARY_PROMPT, $loopedTool, ToolCallLoopGuard::END_TURN_AT));
 
         $assistant = \SugarCraft\Code\Context\Compaction\StepSummarizer::summaryStep(

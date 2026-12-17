@@ -65,7 +65,9 @@ final readonly class Workflow
      * @param ?int                  $maxConcurrent       Maximum number of agents a parallel stage runs at once. Null (the
      *                                                    default) means UNSET: the engine runs {@see defaultConcurrency()}
      *                                                    of the host's CPU count. 0 is the explicit "no cap" (P0-3).
-     * @param int                   $timeout             Per-stage timeout in seconds (default 3600 = 1 hour).
+     * @param ?int                  $timeout             Per-stage timeout in seconds; null (the default) is no stage budget.
+     *                                                    An agent carries no default timeout, so a stage runs until
+     *                                                    its agents finish unless the plan or a setting bounds it.
      * @param WorkflowStatus        $workflowStatus      Current lifecycle status (default Draft).
      * @param bool                  $stopOnFirstFailure When true, a parallel stage stops on first agent failure.
      * @param int                   $maxAgents           Run-wide agent-dispatch ceiling (P0-3, `config.maxAgents`).
@@ -77,7 +79,7 @@ final readonly class Workflow
         public string         $description,
         public array          $stages = [],
         public ?int           $maxConcurrent = null,
-        public int            $timeout = 3600,
+        public ?int           $timeout = null,
         public WorkflowStatus $workflowStatus = WorkflowStatus::Draft,
         public bool           $stopOnFirstFailure = false,
         public int            $maxAgents = self::DEFAULT_MAX_AGENTS,

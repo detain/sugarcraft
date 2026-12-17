@@ -182,7 +182,9 @@ final class StagePresetEffortTest extends TestCase
         self::assertTrue($result->isSuccess(), (string) $result->firstFailure()?->error);
         self::assertSame('medium', $provider->requests[0]->reasoningEffort);
         self::assertNull($provider->requests[1]->reasoningEffort);
-        self::assertStringNotContainsString('reviewer', self::systemTurn($provider, 1));
+        // The preset body, not the bare word: the system turn's env block quotes
+        // recent commit subjects, which may say anything.
+        self::assertStringNotContainsString('You are the reviewer.', self::systemTurn($provider, 1));
     }
 
     public function testParallelAgentsEachSpeakWithTheirOwnPresetBody(): void
@@ -307,6 +309,73 @@ final class StagePresetEffortTest extends TestCase
         self::assertSame('Plan only.', $a->agent->prompt);
         self::assertSame($gate, $b->permissionGate, 'a stage without a preset carries the session gate itself');
         self::assertSame('', $b->agent->prompt);
+    }
+
+    /**
+     * An agent carries no default bound: a stage with no `config.timeout`, no
+     * task bound and no preset bound dispatches an unbounded agent, a preset's
+     * `maxTurns`/`timeout` fill a task that sets none, and the task's own win.
+     */
+    public function testStepCapAndTimeoutComeFromTheTaskThenThePresetAndDefaultToNone(): void
+    {
+        $seen = new \ArrayObject();
+        $executor = new class ($seen) implements \SugarCraft\Code\Agents\ExecutorInterface {
+            public function __construct(private \ArrayObject $seen)
+            {
+            }
+
+            public function execute(\SugarCraft\Code\Agents\SubAgent $agent, \SugarCraft\Code\Providers\CompleteRequest $request): \SugarCraft\Code\Agents\AgentResult
+            {
+                $this->seen[] = $agent;
+
+                return new \SugarCraft\Code\Agents\AgentResult(agentId: $agent->id, status: \SugarCraft\Code\Agents\AgentStatus::Completed, output: 'ok', completedAt: new \DateTimeImmutable());
+            }
+
+            public function executeStream(\SugarCraft\Code\Agents\SubAgent $agent, \SugarCraft\Code\Providers\CompleteRequest $request): \Generator
+            {
+                yield $this->execute($agent, $request);
+            }
+
+            public function cancel(string $agentId): void
+            {
+            }
+
+            public function cancelAll(): void
+            {
+            }
+        };
+        $workflows = new WorkflowEngine(new WorkflowRegistry(), new AgentWorkerPool(executor: $executor));
+        $bounded = new Agent(
+            name: 'bounded',
+            description: 'bounded',
+            prompt: 'Be brief.',
+            model: '',
+            provider: 'x',
+            tools: [],
+            skillNames: [],
+            hooks: [],
+            isActive: false,
+            maxTurns: 4,
+            inheritsModel: true,
+            timeout: 50,
+        );
+        $workflows->setAgentRoster([$bounded]);
+
+        $workflow = (new WorkflowRegistry())->fromYamlString(<<<'YAML'
+            name: bounds
+            stages:
+              - {name: plain, prompt: p}
+              - {name: preset, preset: bounded, prompt: p}
+              - {name: own, preset: bounded, prompt: p, maxTurns: 7, timeout: 9}
+            YAML);
+        self::assertNull($workflow->timeout, 'no config.timeout is no stage budget');
+        self::assertSame(7, $workflow->stages[2]['tasks'][0]->maxTurns, 'the YAML maxTurns key reaches the task');
+
+        $result = $workflows->runFromPhp(static fn () => $workflow);
+
+        self::assertTrue($result->isSuccess(), (string) $result->firstFailure()?->error);
+        $bounds = array_map(static fn (\SugarCraft\Code\Agents\SubAgent $a): array => [$a->agent->maxTurns, $a->timeout], iterator_to_array($seen));
+        self::assertSame([[null, 0], [4, 50], [7, 9]], $bounds, 'none, then the preset, then the task over the preset');
     }
 
     // ------------------------------------------------------------------ helpers

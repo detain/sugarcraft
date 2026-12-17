@@ -31,7 +31,7 @@ final class WorkflowBuilderTest extends TestCase
             ->build();
 
         $this->assertNull($workflow->maxConcurrent, 'a built workflow has no width cap');
-        $this->assertSame(3600, $workflow->timeout);
+        $this->assertNull($workflow->timeout, 'no stage budget unless the plan sets one');
     }
 
     public function testFluentInterfaceReturnsSameBuilder(): void

@@ -330,7 +330,8 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 | `enabledSkills` | `Bootstrap::backend()`, `backendFor()` → `promptEnabledSkills()` | **no** |
 | `pluginPaths` | `BundleDiscovery::discover()` — fed by `Bootstrap::bundles()` at launch | **no** |
 | `subagentModel` | `Bootstrap::agentManager()` | **no** |
-| `subagentMaxTurns` | `TaskTool` (engine path) and `EngineExecutor::execute()` → `EngineExecutor::defaultMaxTurns()`, as each run starts | **no** |
+| `subagentMaxTurns` | `TaskTool` (engine path) and `EngineExecutor::execute()` → `AgentLimits::maxTurns()`, as each run starts | **no** |
+| `subagentTimeoutSeconds` | `TaskTool` (foreground and background), `WorkflowEngine` stage dispatch and `AgentPoolConfig::withSettings()` → `AgentLimits::timeoutSeconds()`, as each run starts | **no** |
 | `subagentMaxConcurrent` | `Bootstrap::agentPoolConfig()` → `AgentPoolConfig::withSettings()` | **no** |
 | `subagentMaxDepth` | `EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `TaskTool::withDelegationLimits()` | **no** |
 | `subagentMaxActive` | `EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `TaskTool::withDelegationLimits()` | **no** |
@@ -383,7 +384,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 <!-- settings:layered:end -->
 
 Every key in that table has a real reader named beside it, and the table is
-COMPLETE — `LayeredSettings::LAYERED_KEYS` is exactly these one hundred and fifty-eight, and the
+COMPLETE — `LayeredSettings::LAYERED_KEYS` is exactly these one hundred and fifty-nine, and the
 "Project may set" column is exactly `PROJECT_TIER_KEYS`. Both halves are
 asserted by `TrustKeyDocumentationDriftTest`, so a key added to either constant
 without a row here reds rather than drifting. The table and that count are
@@ -482,8 +483,9 @@ it by construction.
 
 `maxToolSteps` is the same axis counted in CALLS rather than tokens: how many
 provider round-trips ONE agentic turn may take before the harness stops it
-(F2). Unset keeps the shipped ceiling of 1000 (sub-agents spawned by `Task`
-default to 200 unless their preset declares `maxTurns`, see
+(F2). Unset keeps the shipped ceiling of 1000 for the main session (sub-agents
+carry no default step cap: a `Task` delegation or workflow stage is bounded only
+by the call's `max_turns`, its preset's `maxTurns` or `subagentMaxTurns`, see
 [AGENTS_AUTHORING.md](AGENTS_AUTHORING.md)). A turn that exhausts
 the ceiling without the model finishing gets one more request with tools
 disabled, asking the model to summarise what is done, what remains and what
@@ -1416,7 +1418,8 @@ project-settable.
 | `pluginPaths` | Skills | list | `[]` | U C | — | restart | prompt |
 | `skills.listingMaxBytes` | Skills | int | `8192` | C | — | next turn | prompt |
 | `subagentModel` | Sub-agents | string | unset | U C | — | restart | spend |
-| `subagentMaxTurns` | Sub-agents | int | `200` | U C | — | next turn | spend |
+| `subagentMaxTurns` | Sub-agents | int | no cap | U C | — | next turn | spend |
+| `subagentTimeoutSeconds` | Sub-agents | int | no limit | U C | — | next turn | spend |
 | `subagentMaxConcurrent` | Sub-agents | int | no cap | U C | — | restart | spend |
 | `subagentMaxDepth` | Sub-agents | int | `3` | U C | — | next turn | spend |
 | `subagentMaxActive` | Sub-agents | int | no cap | U C | — | next turn | spend |
@@ -1616,12 +1619,12 @@ Saved is not applied: see the next section for when each key takes effect.
 | Applies | When a saved change takes effect | Keys |
 |---|---|---|
 | live | At once, in the running session (`Chat::applySettings()`); a key that rebuilds the engine waits for a running turn to end | `provider`, `reasoningEffort`, `maxToolSteps`, `maxCostUsd`, `agentStallSeconds`, `compaction.reminderPercent`, `compaction.autoPercent`, `compaction.blockPercent`, `compaction.keepRecent`, `compaction.summaryUserChars`, `compaction.summaryAssistantChars`, `compaction.toolOutputChars`, `compaction.reminderTokens`, `compaction.autoTokens`, `compaction.blockTokens`, `compaction.modelTokenCaps`, `compaction.idleOfferSeconds`, `compaction.mode`, `compaction.refillLimit`, `compaction.idleAuto`, `history.maxUserTurns`, `contextPruning.toolResultKeepTurns`, `contextPruning.toolResultMinChars`, `contextPruning.toolResultPlaceholderChars`, `autoReviewScope`, `memory.projectNoteMaxBytes`, `theme`, `statusLine`, `layout`, `queueMode`, `terminalBackground`, `mouse`, `mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `agentListLingerSeconds`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`, `sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `vimMode`, `screenReader` |
-| next turn | From the next turn: the engine re-reads the merged settings at every turn start | `maxOutputTokens`, `parallelToolCalls`, `parallelToolDeadlineSeconds`, `contextPruning.minContextTokens`, `contextPruning.maxContextTokens`, `contextPruning.nudgeFrequency`, `contextPruning.iterationNudgeThreshold`, `contextPruning.compress`, `repoMap.enabled`, `repoMap.maxBytes`, `env.gitDiffAfterWrites`, `env.diffMaxBytes`, `contextPruning.mode`, `permissions.autoStrikeLimit`, `permissions.autoTotalLimit`, `permissions.autoAllowReadOnly`, `redactToolOutput`, `toolOutputCapBytes`, `mcpResultCapBytes`, `readMaxBytes`, `readPageLines`, `readPageBytes`, `toolSpillWindowPercent`, `toolInstructionCapBytes`, `toolSpillCaptureBytes`, `toolSpillMinCapBytes`, `globMaxMatches`, `webFetchMaxBytes`, `webFetchTimeoutSeconds`, `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`, `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`, `grepTimeoutSeconds`, `requireReadBeforeWrite`, `sd.timeoutSeconds`, `rules.standingMaxBytes`, `skills.pathNudges`, `memory.promptMaxEntries`, `memory.promptMaxBytes`, `memory.entryMaxBytes`, `memory.userMaxEntries`, `memory.userMaxBytes`, `memory.autoConsolidate`, `memory.dreamIntervalSeconds`, `memory.dreamProposeSkills`, `embeddingModel`, `skills.listingMaxBytes`, `subagentMaxTurns`, `subagentMaxDepth`, `subagentMaxActive`, `turnIdleTimeoutSeconds`, `streamIdleTimeoutSeconds`, `streamHeaderTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`, `temperature` |
+| next turn | From the next turn: the engine re-reads the merged settings at every turn start | `maxOutputTokens`, `parallelToolCalls`, `parallelToolDeadlineSeconds`, `contextPruning.minContextTokens`, `contextPruning.maxContextTokens`, `contextPruning.nudgeFrequency`, `contextPruning.iterationNudgeThreshold`, `contextPruning.compress`, `repoMap.enabled`, `repoMap.maxBytes`, `env.gitDiffAfterWrites`, `env.diffMaxBytes`, `contextPruning.mode`, `permissions.autoStrikeLimit`, `permissions.autoTotalLimit`, `permissions.autoAllowReadOnly`, `redactToolOutput`, `toolOutputCapBytes`, `mcpResultCapBytes`, `readMaxBytes`, `readPageLines`, `readPageBytes`, `toolSpillWindowPercent`, `toolInstructionCapBytes`, `toolSpillCaptureBytes`, `toolSpillMinCapBytes`, `globMaxMatches`, `webFetchMaxBytes`, `webFetchTimeoutSeconds`, `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`, `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`, `grepTimeoutSeconds`, `requireReadBeforeWrite`, `sd.timeoutSeconds`, `rules.standingMaxBytes`, `skills.pathNudges`, `memory.promptMaxEntries`, `memory.promptMaxBytes`, `memory.entryMaxBytes`, `memory.userMaxEntries`, `memory.userMaxBytes`, `memory.autoConsolidate`, `memory.dreamIntervalSeconds`, `memory.dreamProposeSkills`, `embeddingModel`, `skills.listingMaxBytes`, `subagentMaxTurns`, `subagentTimeoutSeconds`, `subagentMaxDepth`, `subagentMaxActive`, `turnIdleTimeoutSeconds`, `streamIdleTimeoutSeconds`, `streamHeaderTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`, `temperature` |
 | reload | On `/keys reload`, or at the next launch: the saved file is re-read and re-applied when you say the word | `keybindings` |
 | restart | At the next launch: read once while the session is built | `models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`, `modelPrices`, `extraBody`, `thinkingBudget`, `serviceTier`, `promptCache`, `promptCache.keepWarm`, `symbolMap.enabled`, `notices.transcriptLimit`, `contextWindow`, `permissionMode`, `permissionRules`, `autoReview`, `autoReviewModel`, `secretEnvAllowlist`, `allowedTools`, `disabledTools`, `references`, `bashSandbox`, `bashSandboxNestedUserns`, `sandboxScope`, `sandboxAllowedDomains`, `testCommand`, `autoTest`, `webSearchMaxResults`, `webSearchTimeoutSeconds`, `webSearchEndpoint`, `webSearchBackend`, `sd.baseUrl`, `sd.apiKey`, `sd.defaultModel`, `ui.imageRenderMode`, `sd.presets`, `ui.mediaDisplayOverrides`, `sd.savePattern`, `voice.baseUrl`, `voice.apiKey`, `voice.model`, `voice.language`, `voice.maxSeconds`, `instructions`, `instructions.walkToRoot`, `instructionsExclude`, `disabledRules`, `disabledSkills`, `enabledSkills`, `pluginPaths`, `subagentModel`, `subagentMaxConcurrent`, `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `notify`, `watchFiles`, `sessionRetentionDays`, `transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`, `hooksDefaultTimeoutSeconds`, `disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`, `server.host`, `server.port`, `server.allowedOrigins`, `server.allowedHosts`, `server.allowedIps`, `server.trustedProxies`, `server.maxOpenSessions`, `server.maxConcurrentTurns`, `server.askTimeoutSeconds`, `server.drainSeconds`, `server.allowBypass`, `server.dirBrowse`, `server.clientTools`, `server.browseRoot`, `webhooks`, `webhooksOut`, `channels.discord`, `channels.msteams`, `connectTimeoutSeconds`, `debug.skills`, `debug.commands`, `debug.rules`, `debug.stream` |
 | next launch | At the next launch, and only then: frozen for the life of the process | `trustedProjectHooks`, `trustedProjectMcp`, `trustedProjectCommands`, `trustedProjectSettings`, `trustedBundleCommands`, `trustedBundleChannels`, `mcpPromptShell`, `claudeMcpBinary`, `claudeMcpArgs`, `claudeMcpEnv` |
 
-**In numbers:** fifty live, fifty-seven next turn, one reload, ninety-two
+**In numbers:** fifty live, fifty-eight next turn, one reload, ninety-two
 restart and ten next launch.
 
 **This session only** accepts `maxOutputTokens`, `reasoningEffort`,
@@ -1646,14 +1649,14 @@ restart and ten next launch.
 `webFetchTimeoutSeconds`, `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`,
 `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`, `grepTimeoutSeconds`,
 `requireReadBeforeWrite`, `sd.timeoutSeconds`, `skills.pathNudges`,
-`embeddingModel`, `subagentMaxTurns`, `subagentMaxDepth`, `subagentMaxActive`,
-`theme`, `statusLine`, `queueMode`, `terminalBackground`, `mouse`,
-`mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`,
-`resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`, `diffStyle`,
-`toolOutputPreviewLines`, `sessions.autoTitle`, `promptSuggestions`,
-`promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`,
-`maxCheckpoints`, `vimMode`, `screenReader`, `providerRetryAttempts` and
-`providerRetryBaseBackoffMs`.
+`embeddingModel`, `subagentMaxTurns`, `subagentTimeoutSeconds`,
+`subagentMaxDepth`, `subagentMaxActive`, `theme`, `statusLine`, `queueMode`,
+`terminalBackground`, `mouse`, `mouseClicks`, `mouseHover`, `scrollWheelLines`,
+`doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`,
+`diffStyle`, `toolOutputPreviewLines`, `sessions.autoTitle`,
+`promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`,
+`expandToolOutput`, `maxCheckpoints`, `vimMode`, `screenReader`,
+`providerRetryAttempts` and `providerRetryBaseBackoffMs`.
 <!-- settings:apply:end -->
 
 `provider` and `layout` are live through their own doors — `/model` and the
@@ -1947,7 +1950,7 @@ outranks the session but never the environment or a flag
 - [`ENVIRONMENT.md`](ENVIRONMENT.md) — the environment variables that sit above
   this stack.
   <!-- settings:env-split:begin -->
-  They do not cover it: only twenty-seven of the one hundred and fifty-eight
+  They do not cover it: only twenty-seven of the one hundred and fifty-nine
   layered keys have an env override (`provider`, `models`, `titleModel`,
   `summaryModel`, `advisorModel`, `serviceTier`, `promptCache`,
   `parallelToolCalls`, `parallelToolDeadlineSeconds`, `maxCostUsd`, `autoReview`,
@@ -1986,16 +1989,16 @@ outranks the session but never the environment or a flag
   `voice.model`, `voice.language`, `voice.maxSeconds`, `skills.pathNudges`,
   `instructions`, `instructions.walkToRoot`, `instructionsExclude`,
   `disabledRules`, `embeddingModel`, `disabledSkills`, `enabledSkills`,
-  `pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentMaxConcurrent`,
-  `subagentMaxDepth`, `subagentMaxActive`, `includeGitInstructions`,
-  `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `theme`, `statusLine`,
-  `layout`, `notify`, `watchFiles`, `queueMode`, `mouseHover`, `scrollWheelLines`,
-  `doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`,
-  `diffStyle`, `toolOutputPreviewLines`, `promptSuggestionHistory`,
-  `expandToolOutput`, `maxCheckpoints`, `keybindings`, `vimMode`, `screenReader`,
-  `transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`,
-  `disabledMcpServers`, `mcp.lazySchemaTokens`, `providerRetryAttempts` and
-  `providerRetryBaseBackoffMs` have none.
+  `pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentTimeoutSeconds`,
+  `subagentMaxConcurrent`, `subagentMaxDepth`, `subagentMaxActive`,
+  `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`,
+  `theme`, `statusLine`, `layout`, `notify`, `watchFiles`, `queueMode`,
+  `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`,
+  `paletteMru`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`,
+  `promptSuggestionHistory`, `expandToolOutput`, `maxCheckpoints`, `keybindings`,
+  `vimMode`, `screenReader`, `transcriptJsonl`, `lintCommands`, `formatCommands`,
+  `formatAuto`, `disabledMcpServers`, `mcp.lazySchemaTokens`,
+  `providerRetryAttempts` and `providerRetryBaseBackoffMs` have none.
   <!-- settings:env-split:end -->
   (`statusLine` was missing from this list when it joined the stack; counting
   the keys rather than copying the sentence is what found it.

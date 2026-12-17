@@ -71,6 +71,8 @@ The model delegates by calling `Task`:
 | `prompt` | The whole task. The sub-agent never sees the parent conversation, so the prompt must stand on its own |
 | `agent` | The roster name (`subagent_type` is accepted as an alias). An unknown name is refused with the roster listed |
 | `model` | Optional. Overrides the agent's model and the session's; a model the provider cannot serve runs on the session's model instead, and the result says so |
+| `max_turns` | Optional. The run's step cap, overriding the preset's `maxTurns`; omitted, the preset's, else `subagentMaxTurns`, else none |
+| `timeout` | Optional. The run's wall-clock bound in seconds, overriding the preset's `timeout`; omitted, the preset's, else `subagentTimeoutSeconds`, else none. A run past it stops at its next step, timed out and resumable |
 | `resume` | Optional. A resume id from an earlier result: continues that run's conversation with `prompt` as the next instruction |
 | `background` | Optional. `true` runs it in the background; `false` keeps it in the foreground even when the preset says `background: true` |
 | `fork` | Optional. `true` starts the child with the tail of this conversation (the last 30 persisted messages, text turns only) inherited into its context — billed as input tokens to the child; the `prompt` must still stand on its own. Not available to background launches, and ignored when resuming |
@@ -94,8 +96,16 @@ a fresh step budget. A run that failed part-way returns the tail of its output
 (up to 12 KiB) beside the reason. The sub-agent's spend counts as the
 caller's, so the spend cap and `/budget` see it.
 
-**Limits.** A run stops after `subagentMaxTurns` steps (200) unless its preset
-sets `maxTurns`. Three steps before the cap, and again before its last step,
+**Limits.** An agent carries **no default step cap and no default timeout**:
+a run is bounded only by what is set — the call's `max_turns`/`timeout`, else
+the preset's `maxTurns`/`timeout`, else the `subagentMaxTurns` /
+`subagentTimeoutSeconds` settings. With none of them it runs until it reports,
+hits a brake (the repeat-call loop guard, the context wrap-up below, ten blank
+returns in a row) or someone stops it (the Agents pane, `Subagents cancel`,
+`/bg stop`, Esc). A run past its timeout stops at its next step, is recorded
+failed ("timed out") and keeps its resume id; a resume gets a fresh bound. The
+main session keeps its own per-turn ceiling (`maxToolSteps`, 1000).
+When a step cap is set, three steps before it, and again before its last step,
 the run is told how many steps remain and to finish with its report. At the
 cap it writes a no-tools summary, keeps its resume id, and is recorded as
 stopped at its step cap (`step_cap`) rather than done, which the Agents pane

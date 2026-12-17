@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Config\Settings\Definitions;
 
+use SugarCraft\Code\Agents\AgentLimits;
 use SugarCraft\Code\Agents\AgentPoolConfig;
-use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\Settings\ApplyMode;
 use SugarCraft\Code\Config\Settings\RiskClass;
@@ -23,7 +23,8 @@ use SugarCraft\Code\Tools\ToolLimits;
  * collects every set.
  *
  * THE DELEGATION BOUNDS (roadmap N-P4f, design Appendix N §2.2). Each default
- * is the constant it replaced, cited rather than restated. All four are
+ * is the constant it replaced, cited rather than restated; the step cap and
+ * the timeout have none, because an agent carries no default bound. All are
  * Spend and user tier only: every one of them multiplies the provider calls a
  * turn may fan out on the operator's credential, so a checked-out repository
  * cannot raise them.
@@ -48,16 +49,31 @@ final class SubagentSettings implements SettingDefinitionSet
                 ->withLabel(Lang::t('settings.subagentModel.label'))
                 ->withHelp(Lang::t('settings.subagentModel.help'))
                 ->withReaderSymbol(Bootstrap::class . '::agentManager'),
-            SettingDefinition::new(EngineExecutor::MAX_TURNS_SETTINGS_KEY, SettingType::Int, EngineExecutor::DEFAULT_MAX_TURNS)
+            // No default: an agent runs uncapped unless something sets a
+            // cap (AgentLimits names the precedence). 0 lifts a cap a lower
+            // tier set, the subagentMaxConcurrent idiom.
+            SettingDefinition::new(AgentLimits::MAX_TURNS_SETTINGS_KEY, SettingType::Int)
                 ->withCategory(SettingCategory::Subagents)
                 ->withRiskClass(RiskClass::Spend)
                 ->withLayered()
                 ->withApplyMode(ApplyMode::NextTurn)
-                ->withRange(1)
+                ->withRange(0)
                 ->withLabel(Lang::t('settings.subagentMaxTurns.label'))
                 ->withHelp(Lang::t('settings.subagentMaxTurns.help'))
-                ->withReaderSymbol(EngineExecutor::class . '::defaultMaxTurns')
-                ->withReadBy('`TaskTool` (engine path) and `EngineExecutor::execute()` → `EngineExecutor::defaultMaxTurns()`, as each run starts'),
+                ->withDefaultText('no cap')
+                ->withReaderSymbol(AgentLimits::class . '::maxTurns')
+                ->withReadBy('`TaskTool` (engine path) and `EngineExecutor::execute()` → `AgentLimits::maxTurns()`, as each run starts'),
+            SettingDefinition::new(AgentLimits::TIMEOUT_SETTINGS_KEY, SettingType::Int)
+                ->withCategory(SettingCategory::Subagents)
+                ->withRiskClass(RiskClass::Spend)
+                ->withLayered()
+                ->withApplyMode(ApplyMode::NextTurn)
+                ->withRange(0)
+                ->withLabel(Lang::t('settings.subagentTimeoutSeconds.label'))
+                ->withHelp(Lang::t('settings.subagentTimeoutSeconds.help'))
+                ->withDefaultText('no limit')
+                ->withReaderSymbol(AgentLimits::class . '::timeoutSeconds')
+                ->withReadBy('`TaskTool` (foreground and background), `WorkflowEngine` stage dispatch and `AgentPoolConfig::withSettings()` → `AgentLimits::timeoutSeconds()`, as each run starts'),
             SettingDefinition::new(AgentPoolConfig::MAX_CONCURRENT_SETTINGS_KEY, SettingType::Int)
                 ->withCategory(SettingCategory::Subagents)
                 ->withRiskClass(RiskClass::Spend)

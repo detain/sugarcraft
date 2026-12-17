@@ -219,6 +219,14 @@ final class SchedulesCommand implements HostCommand
                 if ($outcome !== null) {
                     $line .= Lang::t('host.schedules.row_outcome', ['outcome' => self::outcomeLabel($outcome)]);
                 }
+                // A scheduled run carries no default timeout, so a wedged one
+                // keeps its row busy (every fire skipped) until it is stopped:
+                // say since when, and which session to stop.
+                $busy = $registry->busySession($row->name);
+                $since = $registry->busySince($row->name);
+                if ($busy !== null && $since !== null) {
+                    $line .= Lang::t('host.schedules.row_busy', ['since' => date('Y-m-d H:i:s', $since), 'session' => $busy]);
+                }
                 $lines[] = $line;
             }
             $head = implode("\n", $lines);

@@ -121,6 +121,8 @@ final readonly class Agent
          * that made it.
          */
         public ?string $sourcePath = null,
+        /** The preset's wall-clock bound in seconds; null for none (agents carry no default). */
+        public ?int $timeout = null,
     ) {}
 
     /**
@@ -175,6 +177,7 @@ final readonly class Agent
                 ? (PermissionMode::tryFrom((string) ($data['permission_mode'] ?? '')) ?? PermissionMode::Default)
                 : PermissionMode::Default,
             maxTurns: isset($data['max_turns']) ? (int) $data['max_turns'] : null,
+            timeout: isset($data['timeout']) ? (int) $data['timeout'] : null,
             mcpServers: $data['mcp_servers'] ?? [],
             // Null, not User, for an absent or unknown value: no agent store
             // is a real state. Frames written by earlier builds
@@ -325,6 +328,7 @@ final readonly class Agent
                 ? $preset->permissionMode
                 : PermissionMode::Default,
             maxTurns: $preset->maxTurns,
+            timeout: $preset->timeout,
             mcpServers: $preset->mcpServers,
             memory: $preset->memory,
             background: $preset->background,
@@ -370,6 +374,7 @@ final readonly class Agent
             'disallowed_tools' => $this->disallowedTools,
             'permission_mode' => $this->permissionMode->value,
             'max_turns' => $this->maxTurns,
+            'timeout' => $this->timeout,
             'mcp_servers' => $this->mcpServers,
             'memory' => $this->memory?->value,
             'background' => $this->background,

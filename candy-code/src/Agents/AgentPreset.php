@@ -69,5 +69,11 @@ final class AgentPreset
          * {@see Agent::$environmentRoot} keeps.
          */
         public readonly ?string $sourcePath = null,
+        /**
+         * The wall-clock bound, in seconds, a run of this preset gets when
+         * the call that starts it sets none; null for no bound. Agents carry
+         * no default timeout ({@see \SugarCraft\Code\Agents\AgentLimits}).
+         */
+        public readonly ?int $timeout = null,
     ) {}
 }

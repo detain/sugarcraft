@@ -110,8 +110,11 @@ use SugarCraft\Code\Usage;
  * trusted project hooks), permission gate, approver, spend cap and root as
  * the turn that called it, with the tool list narrowed to the preset's grant
  * ({@see AgentManager::grantedToolsFor()}), its prompt and skills as a system
- * turn ({@see AgentManager::systemPromptFor()}), and `maxTurns` as the step
- * cap. The pool path stays as the unbound fallback.
+ * turn ({@see AgentManager::systemPromptFor()}), and the call's `max_turns`,
+ * else the preset's `maxTurns`, else `subagentMaxTurns`, as the step cap —
+ * with none of them the run is uncapped, since an agent carries no default
+ * step cap ({@see \SugarCraft\Code\Agents\AgentLimits}). The pool path stays
+ * as the unbound fallback.
  *
  * DELEGATION NESTS, TO A FIXED DEPTH AND AN OPT-IN WIDTH (roadmap 4.7-3). A
  * sub-agent that inherits the whole tool set keeps `Task`, so it can delegate
@@ -164,7 +167,8 @@ use SugarCraft\Code\Usage;
  * for parallel workers and owns keeping them off each other's files. The two
  * hazards that rule guards are closed here instead. The 90s group deadline
  * would kill every run, so the tool is {@see ExemptFromParallelDeadline} and
- * bounds itself by `maxTurns`; and a forked run that outlives a cancelled turn
+ * bounds itself by its own step cap and timeout, when it was given any; and a
+ * forked run that outlives a cancelled turn
  * would keep editing the tree, so every chunk and tool event checks the
  * parent pid it started under and abandons the run once that process is gone.
  *
@@ -175,7 +179,7 @@ use SugarCraft\Code\Usage;
  * {@see SuspendedDelegations} and the result names a `resume` id. Calling
  * Task again with that id continues the SAME conversation — every tool call
  * and result it already made — with `prompt` as the next instruction, and
- * another full `maxTurns` of steps: a follow-up to a finished agent, or a
+ * a fresh step cap and timeout (when it has either): a follow-up to a finished agent, or a
  * retry of a failed one. The id is stable across repeated resumes, and the
  * result counts them, so a caller can apply its own retry budget. A run that
  * fails also hands back the last 3 x {@see ACTIVITY_TAIL_BYTES} bytes of what
@@ -215,18 +219,6 @@ use SugarCraft\Code\Usage;
  */
 final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelDeadline, DelegatesToEngine, PromptGuidance, SharesSiblingSpend, \SugarCraft\Code\Tools\SharesBoard, StreamsActivity, \SugarCraft\Code\Tools\RelaysPermissionAsks, \SugarCraft\Code\Tools\TakesToolCallId
 {
-    /**
-     * Step cap for a preset that declares no `maxTurns`. 200 since
-     * WAVE_PLAN_2 §5 (was 50), alongside the main loop's 1000. It IS
-     * {@see \SugarCraft\Code\Agents\EngineExecutor::DEFAULT_MAX_TURNS}, the
-     * workflow path's default, by reference rather than by a second literal,
-     * so the two cannot drift. The `subagentMaxTurns` setting (roadmap N-P4f)
-     * is resolved over that default by
-     * {@see \SugarCraft\Code\Agents\EngineExecutor::defaultMaxTurns()}, which
-     * both paths read as each run starts.
-     */
-    public const DEFAULT_MAX_TURNS = \SugarCraft\Code\Agents\EngineExecutor::DEFAULT_MAX_TURNS;
-
     /**
      * The tool's wire name — also how a display surface recognises a
      * delegation (the tools sidebar leaves them to the Agents pane).
@@ -956,6 +948,20 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         . ' that inherits). A model this session\'s provider cannot serve runs on the session\'s'
                         . ' model instead, and the result says so',
                 ],
+                'max_turns' => [
+                    'type' => 'integer',
+                    'minimum' => 1,
+                    'description' => 'Optional. The most tool steps this run may take before it stops and summarises'
+                        . ' where it got to; overrides the agent\'s own `maxTurns`. Omit it for the agent\'s cap,'
+                        . ' or none: an agent has no default step cap',
+                ],
+                'timeout' => [
+                    'type' => 'integer',
+                    'minimum' => 1,
+                    'description' => 'Optional. Wall-clock seconds this run may take before it is stopped (resumable);'
+                        . ' overrides the agent\'s own `timeout`. Omit it for the agent\'s bound, or none: an agent'
+                        . ' has no default timeout',
+                ],
                 'resume' => [
                     'type' => 'string',
                     'description' => 'Optional. The resume id an earlier Task result named — a finished report,'
@@ -1055,6 +1061,23 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             }
         }
 
+        // The call's own bounds, when it sets any; each wins over the preset's.
+        $limits = [];
+        foreach (['max_turns' => $args['max_turns'] ?? null, 'timeout' => $args['timeout'] ?? null] as $key => $value) {
+            if ($value === null) {
+                continue;
+            }
+            if (!\is_int($value) || $value < 1) {
+                return $this->refusal($toolCallId, sprintf(
+                    'the Task tool\'s "%s" must be a whole number of at least 1 (omit it for the agent\'s own bound, or none)',
+                    $key,
+                ));
+            }
+            $limits[$key] = $value;
+        }
+        $callMaxTurns = $limits['max_turns'] ?? null;
+        $callTimeout = $limits['timeout'] ?? null;
+
         // Roadmap 4.3-2: the call's `background` wins; without one, the
         // preset's. A launch with nowhere to spawn a session runs it in the
         // foreground and says so, rather than refusing work it can do.
@@ -1077,7 +1100,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                     . ' session runs detached from this conversation and cannot inherit it, so the'
                     . ' sub-agent was started in the foreground instead]';
             } elseif ($this->backgroundSupervisor !== null && $this->engine !== null && $this->delegationDepth === 0) {
-                return $this->startInBackground($toolCallId, $agentName, $prompt, $args, $resumeId, $startedAt);
+                return $this->startInBackground($toolCallId, $agentName, $prompt, $args, $resumeId, $startedAt, $callMaxTurns, $callTimeout);
             } else {
                 $backgroundNote = '[background was requested, but this launch cannot start background sessions,'
                     . ' so the sub-agent ran in the foreground and this is its result]';
@@ -1130,6 +1153,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 is_string($args['description'] ?? null) ? $args['description'] : '',
                 $requestedModel,
                 onSettle: $onSettle,
+                callMaxTurns: $callMaxTurns,
+                callTimeout: $callTimeout,
             ));
 
             $lead = array_values(array_filter([$backgroundNote, $forkNote], static fn (?string $note): bool => $note !== null));
@@ -1223,13 +1248,13 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      *
      * @param array<string, mixed> $args
      */
-    private function startInBackground(string $toolCallId, string $agentName, string $prompt, array $args, string $resumeId, float $startedAt): ToolResult
+    private function startInBackground(string $toolCallId, string $agentName, string $prompt, array $args, string $resumeId, float $startedAt, ?int $callMaxTurns = null, ?int $callTimeout = null): ToolResult
     {
         $description = is_string($args['description'] ?? null) ? trim($args['description']) : '';
         $model = is_string($args['model'] ?? null) ? trim($args['model']) : '';
 
         try {
-            $session = $this->spawnDelegation($agentName, $prompt, $description, $model, $resumeId);
+            $session = $this->spawnDelegation($agentName, $prompt, $description, $model, $resumeId, null, $callMaxTurns, $callTimeout);
         } catch (\Throwable $e) {
             return $this->refusal($toolCallId, sprintf(
                 'agent "%s" could not be started in the background (%s); run it in the foreground instead (omit `background`)',
@@ -1290,6 +1315,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         \Closure $finish,
         string $notes,
         ?string $affinityKey = null,
+        ?int $callMaxTurns = null,
+        ?int $callTimeout = null,
     ): ToolResult {
         $stopped = sprintf('sub-agent "%s" was stopped to move it to the background', $agentName);
         $session = null;
@@ -1305,6 +1332,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                     $model,
                     $resumeId,
                     $affinityKey,
+                    $callMaxTurns,
+                    $callTimeout,
                 );
             } catch (\Throwable $e) {
                 $why = sprintf('%s, but no background session could be started (%s)', $stopped, $e->getMessage());
@@ -1352,7 +1381,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      *
      * @throws \Throwable when the session cannot be started
      */
-    private function spawnDelegation(string $agentName, string $prompt, string $description, string $model, string $resumeId, ?string $affinityKey = null): \SugarCraft\Code\Background\BackgroundSession
+    private function spawnDelegation(string $agentName, string $prompt, string $description, string $model, string $resumeId, ?string $affinityKey = null, ?int $callMaxTurns = null, ?int $callTimeout = null): \SugarCraft\Code\Background\BackgroundSession
     {
         $agent = $this->agentManager?->get($agentName);
         $engine = $this->engine;
@@ -1369,6 +1398,10 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
             'scope' => $this->delegationScope ?? $engine->sessionId() ?? '',
             'affinity' => $affinityKey ?? '',
+            // The call's own bounds ride to the daemon's Task, which resolves
+            // them over the preset's exactly as the foreground does.
+            'maxTurns' => $callMaxTurns === null ? '' : (string) $callMaxTurns,
+            'timeout' => $callTimeout === null ? '' : (string) $callTimeout,
         ], static fn (string $value): bool => $value !== '');
 
         // No-fork exception (P4-12 CC-1, verdict cc1-ss). This is the one
@@ -1397,6 +1430,11 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 ...(($engine->sessionId() ?? '') !== '' ? [\SugarCraft\Code\Background\BackgroundSession::PARENT_TAG_PREFIX . $engine->sessionId()] : []),
             ],
             delegation: $delegation,
+            // The daemon's own kill bound: the call's, else the preset's, else
+            // `subagentTimeoutSeconds`, else none — an agent carries no
+            // default timeout. The daemon's Task stops itself cooperatively
+            // at the same bound; this kill is the backstop.
+            timeoutSeconds: $callTimeout ?? $agent->timeout ?? \SugarCraft\Code\Agents\AgentLimits::timeoutSeconds(),
         );
     }
 
@@ -1607,6 +1645,11 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // Told the card settle $finish meant to write, before it writes it,
         // so settlingOnThrow() can repeat it when that write was lost.
         ?\Closure $onSettle = null,
+        // The Task call's own `max_turns` / `timeout`; each wins over the
+        // preset's, which wins over the settings. Null with nothing else set
+        // is no bound at all.
+        ?int $callMaxTurns = null,
+        ?int $callTimeout = null,
     ): ToolResult {
         // @region setup
         $agentName = $subAgent->agent->name;
@@ -1735,7 +1778,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // emitted on the VIEW and the parent keeps its own on-touch delivery
         // for the rest of the turn.
         $tools = self::repointedAtDelegationLoader($tools, $engine);
-        $maxTurns = max(1, $subAgent->agent->maxTurns ?? \SugarCraft\Code\Agents\EngineExecutor::defaultMaxTurns());
+        // Null is uncapped: an agent carries no default step cap.
+        $maxTurns = $callMaxTurns ?? $subAgent->agent->maxTurns ?? \SugarCraft\Code\Agents\AgentLimits::maxTurns();
+        $maxTurns = $maxTurns === null ? null : max(1, $maxTurns);
 
         // Roadmap 3.B-5 (DCP §13.2 I): the run manages its OWN context — an
         // EPHEMERAL ledger, private to this delegation: its refs number only
@@ -1991,10 +2036,17 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // and the failure boundary below settles it cancelled and resumable.
         // In a concurrent member this never fires: the turn child kills the
         // member's process instead (ToolCancelRequests answers only there).
-        $stopIfCancelled = static function () use ($toolCallId): void {
+        // The run's own wall-clock bound, when anything set one: checked at
+        // the same safe points, it stops the run timed out and resumable.
+        $deadline = \SugarCraft\Code\Agents\RunDeadline::after(
+            $callTimeout ?? $subAgent->agent->timeout ?? \SugarCraft\Code\Agents\AgentLimits::timeoutSeconds(),
+            $this->activityClock,
+        );
+        $stopIfCancelled = static function () use ($toolCallId, $deadline): void {
             if (\SugarCraft\Code\Support\ToolCancelRequests::isRequested($toolCallId)) {
                 throw new \SugarCraft\Code\Support\ToolCallCancelled();
             }
+            $deadline->check();
         };
 
         $emit = $this->subAgentEmitter === null ? null : self::chargedToParent($phases, $this->subAgentEmitter);
@@ -2043,7 +2095,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         $buffer = SubAgentActivityBuffer::new($this->activityClock);
         $stats = [
             'step' => 0,
-            'maxSteps' => $maxTurns,
+            'maxSteps' => $maxTurns ?? 0,
             'tools' => 0,
             'tokensIn' => 0,
             'tokensOut' => 0,
@@ -2631,10 +2683,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         $finish,
                         ($inboxTrailer === '' ? '' : "\n\n" . $inboxTrailer) . $worktreeNote . $runNote,
                         $affinityKey,
+                        $callMaxTurns,
+                        $callTimeout,
                     );
                 }
                 $cancelled = $failure->getPrevious() instanceof \SugarCraft\Code\Support\ToolCallCancelled;
+                $timedOut = $failure->getPrevious() instanceof \SugarCraft\Code\Support\RunTimedOut;
                 $why = match (true) {
+                    $timedOut => sprintf('sub-agent "%s" timed out: %s', $agentName, $failure->getMessage()),
                     !$cancelled => sprintf('sub-agent "%s" failed: %s', $agentName, $failure->getMessage()),
                     $control['cancel'] && $control['cancelledBy'] !== null && $control['cancelledBy'] !== \SugarCraft\Code\Agents\Live\AgentMessage::FROM_USER
                         => sprintf('sub-agent "%s" was cancelled by the agent that launched it (Subagents cancel)', $agentName),
@@ -2758,10 +2814,10 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             // Reached only when the blank policy gave up: the run went silent
             // ten times in a row and the continue-resumes did not wake it.
             return $this->refusal($toolCallId, sprintf(
-                'sub-agent "%s" ended without a final report (step cap %d); any work it did is in the tree'
+                'sub-agent "%s" ended without a final report%s; any work it did is in the tree'
                 . ' but was not summarised. %s',
                 $agentName,
-                $maxTurns,
+                $maxTurns === null ? '' : sprintf(' (step cap %d)', $maxTurns),
                 $resume,
             ) . $blankResume->stallNote() . $failureTail($turn->transcript) . $inboxNote, self::elapsedMs($startedAt), $spent);
         }
@@ -2792,7 +2848,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $content .= sprintf(
                 "\n\n[sub-agent \"%s\" stopped at its step cap (%d); the above is its own summary of where it stopped. %s.]",
                 $agentName,
-                $maxTurns,
+                (int) $maxTurns,
                 $resume,
             );
         } else {

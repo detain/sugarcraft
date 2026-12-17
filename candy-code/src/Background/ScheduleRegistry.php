@@ -112,10 +112,9 @@ final class ScheduleRegistry
      * 2s of 10ms polls is orders of magnitude more patient than that needs.
      * This is a lock backoff, not a request ceiling (the E646 law stands: no
      * timeout bounds the ACT of firing — claim, advance, spawn). What bounds
-     * a fired run is the ordinary background-session cap on the daemon it
-     * spawns — default 3600s, per-row raisable via `timeoutSeconds`
-     * (C-AGT-7.a P4) — which is the house contract for every background
-     * session, not a schedule-path invention.
+     * a fired run is the row's own `timeoutSeconds`, when it sets one, on
+     * the daemon it spawns (C-AGT-7.a P4) — a background session carries no
+     * default cap, the house contract for every agent.
      */
     private const FILE_LOCK_RETRIES = 200;
 
@@ -130,6 +129,15 @@ final class ScheduleRegistry
 
     /** schedule name => background session id of the run still in flight. */
     private array $fired = [];
+
+    /**
+     * schedule name => Unix time its in-flight run was fired. A scheduled
+     * run carries no default timeout, so a wedged one holds its row busy
+     * until someone stops it; `/schedules list` shows since when.
+     *
+     * @var array<string, int>
+     */
+    private array $firedAt = [];
 
     /**
      * schedule name => the launch token of a spawn still waiting on the daemon's
@@ -375,7 +383,7 @@ final class ScheduleRegistry
     public function remove(string $name): bool
     {
         $existed = isset($this->rows[$name]) || isset($this->ephemeral[$name]);
-        unset($this->rows[$name], $this->ephemeral[$name], $this->fired[$name], $this->spawning[$name]);
+        unset($this->rows[$name], $this->ephemeral[$name], $this->fired[$name], $this->firedAt[$name], $this->spawning[$name]);
 
         return $existed;
     }
@@ -625,6 +633,7 @@ final class ScheduleRegistry
                         $sessionId = \is_string($sessionId) && $sessionId !== '' ? $sessionId : null;
                         if ($live && $sessionId !== null) {
                             $this->fired[$name] = $sessionId;
+                            $this->firedAt[$name] = $now;
                         }
                         $results[$index] = ['name' => $name, 'action' => 'fired']
                             + ($sessionId === null ? [] : ['sessionId' => $sessionId]);
@@ -746,9 +755,10 @@ final class ScheduleRegistry
     }
 
     /** Mark the row busy with the session that is running it. */
-    public function noteFired(string $name, string $sessionId): void
+    public function noteFired(string $name, string $sessionId, ?int $at = null): void
     {
         $this->fired[$name] = $sessionId;
+        $this->firedAt[$name] = $at ?? time();
     }
 
     /** The daemon whose run still counts as this row's current fire, if any. */
@@ -760,7 +770,13 @@ final class ScheduleRegistry
     /** Called by the pump when the named row's session settles (or vanishes). */
     public function clearFired(string $name): void
     {
-        unset($this->fired[$name]);
+        unset($this->fired[$name], $this->firedAt[$name]);
+    }
+
+    /** When the row's in-flight run was fired (Unix time), or null when none is. */
+    public function busySince(string $name): ?int
+    {
+        return isset($this->fired[$name]) ? ($this->firedAt[$name] ?? null) : null;
     }
 
     /** @return list<string> names with a run still in flight */

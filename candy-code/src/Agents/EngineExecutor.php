@@ -36,7 +36,8 @@ use SugarCraft\Code\Usage;
  * chain, permission gate, approver and root as the session, narrowed to the
  * tools the stage's request carries (WorkflowEngine resolves each task's grant
  * into `$request->tools`), with the request's system prompt as a system turn
- * and the agent's `maxTurns` (default {@see DEFAULT_MAX_TURNS}) as the step cap.
+ * and the agent's `maxTurns` (else {@see AgentLimits::maxTurns()}, else none) as
+ * the step cap.
  * `Task` is withheld, so a stage cannot fan out further.
  *
  * IT IS A FORKED EXECUTOR. {@see AgentWorkerPool} runs it inside the child it
@@ -54,55 +55,11 @@ use SugarCraft\Code\Usage;
  */
 final class EngineExecutor implements ForksAskFreeAgents
 {
-    /**
-     * Step cap for an agent that declares no `maxTurns`.
-     *
-     * 200, matching {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool::DEFAULT_MAX_TURNS}
-     * (the 2026-10-02 step-budget decision): a real stage — read, edit, run
-     * the tests, fix, re-run — routinely needs more than the old 50 tool
-     * steps, and running out mid-task ends the stage with no final report.
-     * The cap is a runaway bound, not a budget; the stage's wall-clock
-     * `timeout` is what bounds its time.
-     *
-     * The default of the `subagentMaxTurns` setting (roadmap N-P4f), which
-     * {@see defaultMaxTurns()} resolves.
-     */
-    public const DEFAULT_MAX_TURNS = 200;
-
-    /** The settings key that replaces {@see DEFAULT_MAX_TURNS} (roadmap N-P4f). */
-    public const MAX_TURNS_SETTINGS_KEY = 'subagentMaxTurns';
-
     /** At most one streamed append per this many seconds; a tool call flushes at once. */
     public const STREAM_FLUSH_SECONDS = 0.25;
 
     /** A tool line in the live stream is one line, capped here. */
     private const TOOL_LINE_MAX = 120;
-
-    /**
-     * The step cap for a delegated run whose preset declares no `maxTurns`:
-     * the `subagentMaxTurns` setting when the merged config sets a value its
-     * schema definition accepts, else {@see DEFAULT_MAX_TURNS}. Read when the
-     * run starts, so a save applies to the next delegation. A preset's own
-     * `maxTurns` still wins; this is only the default.
-     *
-     * @param ?array<string, mixed> $config the already-read merged config;
-     *                                      null reads it (and an unreadable
-     *                                      one costs the default, never the run)
-     */
-    public static function defaultMaxTurns(?array $config = null): int
-    {
-        if ($config === null) {
-            try {
-                $config = \SugarCraft\Code\Cli\Bootstrap::readUserConfig();
-            } catch (\Throwable) {
-                $config = [];
-            }
-        }
-
-        $turns = \SugarCraft\Code\Tools\ToolLimits::honoured($config, self::MAX_TURNS_SETTINGS_KEY);
-
-        return \is_int($turns) ? $turns : self::DEFAULT_MAX_TURNS;
-    }
 
     /**
      * @param ?AgentManager $grantManager the manager whose
@@ -392,7 +349,9 @@ final class EngineExecutor implements ForksAskFreeAgents
                 static fn (Tool $tool): bool => $tool->name() !== StructuredOutputTool::NAME,
             ));
         }
-        $maxTurns = max(1, $agent->agent->maxTurns ?? self::defaultMaxTurns());
+        // Null is uncapped: an agent carries no default step cap.
+        $maxTurns = $agent->agent->maxTurns ?? AgentLimits::maxTurns();
+        $maxTurns = $maxTurns === null ? null : max(1, $maxTurns);
 
         $guard = ParentProcessGuard::capture('workflow that dispatched it');
 
@@ -405,13 +364,12 @@ final class EngineExecutor implements ForksAskFreeAgents
         // blocking provider call or tool runs to its own bound first; the run
         // stops at the next chunk or tool event after the deadline, before the
         // next tool starts. A non-positive timeout means no per-agent bound.
-        $deadlineNs = $agent->timeout > 0 ? hrtime(true) + $agent->timeout * 1_000_000_000 : null;
+        $deadline = RunDeadline::after($agent->timeout > 0 ? $agent->timeout : null);
         $expired = false;
-        $checkDeadline = static function () use ($deadlineNs, &$expired, $agent): void {
-            if ($deadlineNs !== null && hrtime(true) >= $deadlineNs) {
+        $checkDeadline = static function () use ($deadline, &$expired): void {
+            if ($deadline->expired()) {
                 $expired = true;
-
-                throw new \RuntimeException(sprintf('the agent ran past its %d s timeout and was stopped', $agent->timeout));
+                $deadline->check();
             }
         };
 
@@ -657,7 +615,9 @@ final class EngineExecutor implements ForksAskFreeAgents
                 // The SAME budget, not a fresh one: what the first attempt
                 // left. At least one step, so a run that spent its whole
                 // budget can still deliver the answer it has.
-                $engine = $engine->withMaxSteps(max(1, $maxTurns - $stepsUsed));
+                if ($maxTurns !== null) {
+                    $engine = $engine->withMaxSteps(max(1, $maxTurns - $stepsUsed));
+                }
                 $attemptMessages = [...$turn->transcript, new UserMessage(StructuredOutputTool::NUDGE)];
 
                 continue;
@@ -679,10 +639,12 @@ final class EngineExecutor implements ForksAskFreeAgents
                 return self::failed(
                     $agent,
                     $startedAt,
-                    sprintf(
-                        'the agent ended without a final report (step cap %d); any work it did is in the tree but was not summarised',
-                        $maxTurns,
-                    ) . $treeNote . $blankResume->stallNote(),
+                    ($maxTurns === null
+                        ? 'the agent ended without a final report; any work it did is in the tree but was not summarised'
+                        : sprintf(
+                            'the agent ended without a final report (step cap %d); any work it did is in the tree but was not summarised',
+                            $maxTurns,
+                        )) . $treeNote . $blankResume->stallNote(),
                     Usage::sum([...$blankUsages, $turn->reply->usage]),
                 );
             }

@@ -33,7 +33,7 @@ final class WorkflowGrammarGlossary
         'name' => 'the plan\'s name (defaults to "plan" in the tool)',
         'description' => 'one line of intent',
         'stages' => 'the ordered stage list (required)',
-        'config' => '`{timeout: seconds per stage (default 3600), maxConcurrent: in-flight agent width (unset = min(16, CPUs-2), 0 = no cap), maxAgents: run-wide dispatch ceiling counting retries and loop rounds (default ' . Workflow::DEFAULT_MAX_AGENTS . '), maxTokens: hard run-wide token ceiling, maxCost: hard run-wide USD ceiling, stopOnFirstFailure: true|false (default false) — a parallel stage cancels its remaining agents on the first failure and a map admits no item after its first casualty; a `minSuccess` stage is exempt}`; any other `config:` key, like any unknown top-level key, is refused at load; a dispatch (stage, item, vote, retry, loop round, include) that would start at or past a ceiling does not start: its stage fails "budget exhausted (spent X of Y tokens|USD)" and the run PAUSES, so resume with a raised ceiling continues',
+        'config' => '`{timeout: seconds per stage (unset = no budget), maxConcurrent: in-flight agent width (unset = min(16, CPUs-2), 0 = no cap), maxAgents: run-wide dispatch ceiling counting retries and loop rounds (default ' . Workflow::DEFAULT_MAX_AGENTS . '), maxTokens: hard run-wide token ceiling, maxCost: hard run-wide USD ceiling, stopOnFirstFailure: true|false (default false) — a parallel stage cancels its remaining agents on the first failure and a map admits no item after its first casualty; a `minSuccess` stage is exempt}`; any other `config:` key, like any unknown top-level key, is refused at load; a dispatch (stage, item, vote, retry, loop round, include) that would start at or past a ceiling does not start: its stage fails "budget exhausted (spent X of Y tokens|USD)" and the run PAUSES, so resume with a raised ceiling continues',
         'schemas' => 'a map of name => object-rooted JSON Schema; any task\'s `outputSchema: {$ref: name}` resolves to it at load',
     ];
 
@@ -80,7 +80,8 @@ final class WorkflowGrammarGlossary
         'model' => 'run this task on a named model instead of the session\'s',
         'resource' => 'an exclusive host lock name held for the whole stage (one GPU, one display)',
         'lockWaitSeconds' => 'seconds to wait for that `resource` lock before the stage fails (default 60)',
-        'timeout' => 'this task\'s own seconds; the smaller of it and the stage budget wins',
+        'timeout' => 'this task\'s own seconds (unset: the preset\'s, then the stage budget, then `subagentTimeoutSeconds`, then none); the smaller of it and the stage budget wins',
+        'maxTurns' => 'this task\'s step cap (unset: the preset\'s, then `subagentMaxTurns`, then none)',
         'reject' => 'verifier only: a PCRE whose match in the verdict fails the stage',
         'rejectMinOccurrences' => 'verifier only: how many `reject` matches make a rejection (default 1)',
         'stallTimeout' => 'expire a worker that publishes no progress for N seconds',
@@ -89,7 +90,7 @@ final class WorkflowGrammarGlossary
         'votes' => 'verifier only: N independent verifier dispatches run concurrently on the stage budget (default 1); a vote rejects when its output matches `reject` or it fails/times out, an `ESCALATE:` line in any vote stops the run, and `retries` re-runs the whole panel',
         'lenses' => 'verifier only: one lens name per vote (length must equal `votes`), interpolated as `{{lens}}` into that vote\'s prompt',
         'quorum' => 'verifier only: how many votes must NOT reject for the verdict to pass, 1..votes (default the majority, floor(votes/2)+1)',
-        'preset' => 'run as the named agent preset (`.candy-code/agents/<name>.md`, the roster `Task` uses): its system prompt, tools, disallowed tools, model, effort, isolation, step cap and permission mode; this task\'s own keys win; an unknown preset refuses the run before anything is dispatched',
+        'preset' => 'run as the named agent preset (`.candy-code/agents/<name>.md`, the roster `Task` uses): its system prompt, tools, disallowed tools, model, effort, isolation, step cap, timeout and permission mode; this task\'s own keys win; an unknown preset refuses the run before anything is dispatched',
         'effort' => '`low` | `medium` | `high` | `xhigh` | `max`: the reasoning effort the agent asks for (`low` for mechanical stages, high tiers only for the hardest judges); usually leave it unset',
     ];
 

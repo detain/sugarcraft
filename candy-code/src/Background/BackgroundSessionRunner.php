@@ -235,7 +235,7 @@ final class BackgroundSessionRunner
         public readonly string $workingDirectory = '',
         public readonly string $provider = '',
         public readonly string $model = '',
-        public readonly int $timeoutSeconds = 3600,
+        public readonly ?int $timeoutSeconds = null,
         public readonly string $tokenPath = '',
         public readonly string $forkedSessionId = '',
         /**
@@ -295,7 +295,9 @@ final class BackgroundSessionRunner
             workingDirectory: (string) ($config['workingDirectory'] ?? ''),
             provider: (string) ($config['provider'] ?? ''),
             model: (string) ($config['model'] ?? ''),
-            timeoutSeconds: (int) ($config['timeoutSeconds'] ?? 3600),
+            // Absent (or not a positive whole number) is no bound: a
+            // background session carries no default timeout.
+            timeoutSeconds: \is_int($config['timeoutSeconds'] ?? null) && $config['timeoutSeconds'] > 0 ? $config['timeoutSeconds'] : null,
             tokenPath: (string) ($config['tokenPath'] ?? ''),
             forkedSessionId: (string) ($config['forkedSessionId'] ?? ''),
             delegation: self::delegationFrom($config['delegation'] ?? null),
@@ -333,6 +335,12 @@ final class BackgroundSessionRunner
         $clean = [];
         foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'scope', 'affinity'] as $key) {
             if (\is_string($delegation[$key] ?? null) && $delegation[$key] !== '') {
+                $clean[$key] = $delegation[$key];
+            }
+        }
+        // The Task call's own bounds: digit strings only, anything else dropped.
+        foreach (['maxTurns', 'timeout'] as $key) {
+            if (\is_string($delegation[$key] ?? null) && preg_match('/^[1-9][0-9]{0,8}$/', $delegation[$key]) === 1) {
                 $clean[$key] = $delegation[$key];
             }
         }
@@ -791,6 +799,8 @@ final class BackgroundSessionRunner
             'model' => $this->delegation['model'] ?? '',
             'resume' => $this->delegation['resume'] ?? '',
             'background' => false,
+            'max_turns' => isset($this->delegation['maxTurns']) ? (int) $this->delegation['maxTurns'] : '',
+            'timeout' => isset($this->delegation['timeout']) ? (int) $this->delegation['timeout'] : '',
         ], static fn (mixed $value): bool => $value !== ''));
 
         $content = \rtrim($result->content(), "\n");
@@ -1329,7 +1339,9 @@ final class BackgroundSessionRunner
         @\unlink($this->socketPath);
         $server = @\stream_socket_server('unix://' . $this->socketPath, $errno, $errstr);
 
-        $deadline = \time() + $this->timeoutSeconds;
+        // No bound, no deadline: a background session runs until it settles
+        // or someone stops it.
+        $deadline = $this->timeoutSeconds === null ? null : \time() + $this->timeoutSeconds;
         $lastHeartbeat = \time();
         $result = null;
         $stopped = false;
@@ -1345,7 +1357,7 @@ final class BackgroundSessionRunner
                 break;
             }
 
-            if (\time() > $deadline) {
+            if ($deadline !== null && \time() > $deadline) {
                 $this->stopWorker($worker);
                 $result = 'timeout';
                 $this->log('[session:task:timeout]');

@@ -950,9 +950,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * P1-6: resolve every `preset:` the workflow names and merge each preset
      * into its task, before the run dispatches anything. A field the task
      * sets itself wins: `tools` (when the task declares any), `model` (unless
-     * the task leaves it unset or `inherit`), `effort`, `isolation`. The
-     * preset's system prompt, `disallowedTools`, `maxTurns` and permission
-     * mode have no task spelling and are applied where the agent is built
+     * the task leaves it unset or `inherit`), `effort`, `isolation`,
+     * `maxTurns`, `timeout`. The preset's system prompt, `disallowedTools`
+     * and permission mode have no task spelling and are applied where the
+     * agent is built
      * ({@see stageAgent()}, {@see stageGate()}).
      *
      * @return Workflow|array{0: string, 1: string} the merged workflow, or
@@ -1049,6 +1050,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($task->isolation === null && $preset->isolation !== null) {
             $changes['isolation'] = $preset->isolation;
         }
+        if ($task->maxTurns === null && $preset->maxTurns !== null) {
+            $changes['maxTurns'] = $preset->maxTurns;
+        }
+        if ($task->timeout === null && $preset->timeout !== null) {
+            $changes['timeout'] = $preset->timeout;
+        }
 
         return $changes === [] ? $task : $task->with($changes);
     }
@@ -1082,7 +1089,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             isActive: true,
             disallowedTools: $preset->disallowedTools ?? [],
             permissionMode: $preset->permissionMode ?? PermissionMode::Default,
-            maxTurns: $preset?->maxTurns,
+            maxTurns: $task->maxTurns ?? $preset?->maxTurns,
             environmentRoot: $this->environmentRoot,
         );
     }
@@ -2697,9 +2704,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * O1 write) may be before a crash-class record whose writer we cannot
      * positively identify is judged orphaned rather than live.
      *
-     * Sized at twice the default per-stage timeout (3600s — {@see
-     * \SugarCraft\Code\Workflows\Workflow::$timeout}), because a live run
-     * legitimately writes nothing between stage boundaries. This window
+     * Two hours, because a live run legitimately writes nothing between stage
+     * boundaries (a stage has no budget unless {@see
+     * \SugarCraft\Code\Workflows\Workflow::$timeout} sets one). This window
      * governs ONLY the fallback where the writer's process start time could
      * not be compared (no procfs start-time answer); when `pidStartedAt` was
      * recorded and procfs answers, the comparison is exact and the window
@@ -4481,10 +4488,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array $stage        Stage array from Workflow::$stages.
      * @param array $context      Current workflow context for interpolation.
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched Out: each agent this stage ran, as it settles.
-     * @param int   $stageTimeout Workflow::$timeout — this stage's wall-clock budget, in seconds.
+     * @param ?int  $stageTimeout Workflow::$timeout — this stage's wall-clock budget, in seconds.
      * @return StageResult
      */
-    private function executeStage(array $stage, array $context, array &$dispatched, int $stageTimeout, ?int $stageClock = null): StageResult
+    private function executeStage(array $stage, array $context, array &$dispatched, ?int $stageTimeout, ?int $stageClock = null): StageResult
     {
         $stageName = $stage['name'] ?? 'unknown';
         $stageStartedAt = new \DateTimeImmutable();
@@ -4545,7 +4552,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 id: $stageName . ($multi ? '-' . ($i + 1) : '') . '-' . uniqid(getmypid() . '_', true),
                 agent: $agent,
                 task: $interpolatedPrompt,
-                timeout: $task->timeout ?? $stageTimeout,
+                timeout: $this->agentTimeout($task->timeout, $stageTimeout),
                 maxRetries: $task->retries ?? 0,
                 stallTimeout: $task->stallTimeout ?? 0,
                 stallRestarts: $task->restarts,
@@ -4630,12 +4637,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *                             at a time by definition, so nothing here reads
      *                             it (the parallel executor resolves the
      *                             width through {@see concurrencyFor()}).
-     * @param int   $stageTimeout  Workflow::$timeout — the budget for the whole
+     * @param ?int  $stageTimeout  Workflow::$timeout — the budget for the whole
      *                             pipeline: each step gets what the steps
      *                             before it left, not a fresh allowance.
      * @return StageResult
      */
-    private function executePipelineStage(array $stage, array $context, array &$dispatched, ?int $maxConcurrent, int $stageTimeout): StageResult
+    private function executePipelineStage(array $stage, array $context, array &$dispatched, ?int $maxConcurrent, ?int $stageTimeout): StageResult
     {
         $stageName = $stage['name'] ?? 'unknown';
         $stageStartedAt = new \DateTimeImmutable();
@@ -4699,7 +4706,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 id: $stageName . '-' . $nestedStageName . '-' . uniqid(getmypid() . '_', true),
                 agent: $agent,
                 task: $interpolatedPrompt,
-                timeout: $task->timeout ?? $stageTimeout,
+                timeout: $this->agentTimeout($task->timeout, $stageTimeout),
                 maxRetries: $task->retries ?? 0,
                 stallTimeout: $task->stallTimeout ?? 0,
                 stallRestarts: $task->restarts,
@@ -4784,11 +4791,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array $stage        Stage array from Workflow::$stages.
      * @param array $context      Current workflow context for interpolation.
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched Out: the task's and the verifier's agents, as each settles.
-     * @param int   $stageTimeout Workflow::$timeout — one budget shared by the
+     * @param ?int  $stageTimeout Workflow::$timeout — one budget shared by the
      *                            task and its verifier.
      * @return StageResult
      */
-    private function executeVerificationStage(array $stage, array $context, array &$dispatched, int $stageTimeout, ?int $stageClock = null, ?array &$votesOut = null): StageResult
+    private function executeVerificationStage(array $stage, array $context, array &$dispatched, ?int $stageTimeout, ?int $stageClock = null, ?array &$votesOut = null): StageResult
     {
         $stageName = $stage['name'] ?? 'unknown';
         $stageStartedAt = new \DateTimeImmutable();
@@ -4848,7 +4855,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             id: $stageName . '-task-' . uniqid(getmypid() . '_', true),
             agent: $taskAgent,
             task: $taskPrompt,
-            timeout: $task->timeout ?? $stageTimeout,
+            timeout: $this->agentTimeout($task->timeout, $stageTimeout),
             maxRetries: $task->retries ?? 0,
             stallTimeout: $task->stallTimeout ?? 0,
             stallRestarts: $task->restarts,
@@ -4933,7 +4940,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 id: $stageName . '-verifier-' . uniqid(getmypid() . '_', true),
                 agent: $verifierAgent,
                 task: $verifierPrompt,
-                timeout: $verifier->timeout ?? $stageTimeout,
+                timeout: $this->agentTimeout($verifier->timeout, $stageTimeout),
                 maxRetries: $maxRetriesForAttempt,
                 stallTimeout: $verifier->stallTimeout ?? 0,
                 stallRestarts: $verifier->restarts,
@@ -5088,7 +5095,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         WorkflowTask $verifier,
         array $verifierContext,
         array &$dispatched,
-        int $stageTimeout,
+        ?int $stageTimeout,
         int $stageClock,
         \DateTimeImmutable $stageStartedAt,
         ?array &$votesOut,
@@ -5121,7 +5128,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     id: $stageName . '-vote' . ($k + 1) . '-' . uniqid(getmypid() . '_', true),
                     agent: $agent,
                     task: $prompt,
-                    timeout: $verifier->timeout ?? $stageTimeout,
+                    timeout: $this->agentTimeout($verifier->timeout, $stageTimeout),
                     // The panel is the retry unit: `retries` re-runs all of it.
                     maxRetries: 0,
                     stallTimeout: $verifier->stallTimeout ?? 0,
@@ -5239,7 +5246,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
      * @return list<array{0: string, 1: ?AgentResult}>
      */
-    private function dispatchWave(array $subAgents, array $resultKeys, CompleteRequest $defaultRequest, ?int $width, int $stageTimeout, int $stageClock, array &$dispatched): array
+    private function dispatchWave(array $subAgents, array $resultKeys, CompleteRequest $defaultRequest, ?int $width, ?int $stageTimeout, int $stageClock, array &$dispatched): array
     {
         $pool = new AgentWorkerPool(
             maxConcurrent: $width,
@@ -5531,15 +5538,30 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * let it run N times over. A budget that is already spent makes the pool
      * settle the next agent TimedOut without starting it.
      */
-    private function stagePool(int $stageTimeout, int $stageClock): AgentWorkerPool
+    private function stagePool(?int $stageTimeout, int $stageClock): AgentWorkerPool
     {
         return $this->dispatching($this->pool->withTimeBudget(self::remainingBudget($stageTimeout, $stageClock)));
     }
 
-    /** Seconds left of $stageTimeout since the hrtime(true) reading $stageClock. */
-    private static function remainingBudget(int $stageTimeout, int $stageClock): float
+    /**
+     * Seconds left of $stageTimeout since the hrtime(true) reading
+     * $stageClock; null when the stage has no budget, which
+     * {@see AgentWorkerPool::withTimeBudget()} reads as unbounded.
+     */
+    private static function remainingBudget(?int $stageTimeout, int $stageClock): ?float
     {
-        return $stageTimeout - (hrtime(true) - $stageClock) / 1_000_000_000;
+        return $stageTimeout === null ? null : $stageTimeout - (hrtime(true) - $stageClock) / 1_000_000_000;
+    }
+
+    /**
+     * The wall-clock bound one stage agent carries, in seconds, 0 for none:
+     * the task's own `timeout` (a preset's is merged into it), else the
+     * stage budget, else `subagentTimeoutSeconds`. An agent carries no
+     * default timeout, so with none of the three it runs unbounded.
+     */
+    private function agentTimeout(?int $taskTimeout, ?int $stageTimeout): int
+    {
+        return $taskTimeout ?? $stageTimeout ?? \SugarCraft\Code\Agents\AgentLimits::timeoutSeconds() ?? 0;
     }
 
     /**
@@ -5762,7 +5784,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 id: $stageName . '-' . $agentIndex . '-' . uniqid(getmypid() . '_', true),
                 agent: $agent,
                 task: $interpolatedPrompt,
-                timeout: $task->timeout ?? $workflow->timeout,
+                timeout: $this->agentTimeout($task->timeout, $workflow->timeout),
                 maxRetries: $task->retries ?? 0,
                 stallTimeout: $task->stallTimeout ?? 0,
                 stallRestarts: $task->restarts,
@@ -6274,7 +6296,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<mixed> $items
      * @return array{row: array<string, mixed>, agents: list<AgentResult>, ceiling: ?string}
      */
-    private function runMapItem(array $steps, array $context, array $items, ?string $key, int $index, bool $isGlob, int $stageTimeout, int $stageClock, bool &$halt): array
+    private function runMapItem(array $steps, array $context, array $items, ?string $key, int $index, bool $isGlob, ?int $stageTimeout, int $stageClock, bool &$halt): array
     {
         $itemContext = self::fanOutItemContext($context, $isGlob, $isGlob ? $key : null, $items, $index);
         $prevResult = '';
@@ -7026,12 +7048,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 ));
             }
 
+            // Every declaration that names this tool is marked, not only the
+            // first: `["Bash(git *)", "Bash(awk *)"]` are two argument scopes
+            // of one tool, and stopping at the first left the second
+            // "unmatched" and refused a grant the linter had passed. The tool
+            // itself goes on the wire once.
+            $hit = false;
             foreach ($declared as $declaration => $namePattern) {
                 if (PermissionRule::matchesToolName($namePattern, $tool->name())) {
-                    $resolved[] = $tool;
                     $matched[$declaration] = true;
-                    break;
+                    $hit = true;
                 }
+            }
+            if ($hit) {
+                $resolved[] = $tool;
             }
         }
 

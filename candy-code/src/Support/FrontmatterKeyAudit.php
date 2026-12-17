@@ -84,7 +84,7 @@ final class FrontmatterKeyAudit
         self::AGENT => [
             'name', 'description', 'tools', 'disallowedTools', 'model', 'permissionMode', 'maxTurns',
             'skills', 'mcpServers', 'memory', 'background', 'effort', 'isolation', 'color', 'initialPrompt',
-            'mode',
+            'mode', 'timeout',
         ],
         self::SKILL => [
             'name', 'description', 'license', 'compatibility', 'metadata', 'user-invocable',

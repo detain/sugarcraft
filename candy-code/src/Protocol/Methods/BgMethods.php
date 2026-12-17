@@ -116,6 +116,8 @@ final class BgMethods
                 agent: $agent,
                 task: $task,
                 workingDirectory: $root !== null && $root !== '' ? $root : '.',
+                // Optional: no bound unless the caller names one.
+                timeoutSeconds: $params->optionalInt('timeoutSeconds', 1),
                 permissionMode: $permissionMode,
                 permissionAskTimeout: $call->server->config()->askTimeoutSeconds,
             );

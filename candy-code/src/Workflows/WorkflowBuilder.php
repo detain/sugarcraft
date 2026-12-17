@@ -50,7 +50,7 @@ final class WorkflowBuilder
     private int $maxAgents = Workflow::DEFAULT_MAX_AGENTS;
     private ?int $maxTokens = null;
     private ?float $maxCost = null;
-    private int $timeout = 3600;
+    private ?int $timeout = null;
     private bool $stopOnFirstFailure = false;
 
     /**

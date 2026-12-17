@@ -652,6 +652,7 @@ final class LayeredSettings
         'pluginPaths',
         'subagentModel',
         'subagentMaxTurns',
+        'subagentTimeoutSeconds',
         'subagentMaxConcurrent',
         'subagentMaxDepth',
         'subagentMaxActive',

@@ -115,6 +115,24 @@ final class LoopSchedulesCommandTest extends TestCase
         self::assertStringContainsString('unbound', $listing, 'a row with no binding says unbound, not nothing');
     }
 
+    /** A scheduled run has no default time limit, so a wedged one shows on its row with the session to stop. */
+    public function testABusyRowSaysSinceWhenAndWhichSessionToStop(): void
+    {
+        $registry = ScheduleRegistry::atPath($this->root . '/schedules.json', $this->root);
+        $registry->add(new Schedule(name: 'nightly', everySeconds: 3600, prompt: 'run notes', nextDue: time() + 3600, root: $this->root));
+        $registry->persist();
+        $firedAt = mktime(4, 5, 6, 12, 1, 2026);
+        $registry->noteFired('nightly', 'bg-wedged', $firedAt);
+
+        $listing = self::lastRow((new SchedulesCommand())->run($this->context($registry), '/schedules list'));
+        self::assertStringContainsString('busy since ' . date('Y-m-d H:i:s', $firedAt), $listing);
+        self::assertStringContainsString('/bg stop bg-wedged', $listing);
+
+        $registry->clearFired('nightly');
+        self::assertNull($registry->busySince('nightly'));
+        self::assertStringNotContainsString('busy since', self::lastRow((new SchedulesCommand())->run($this->context($registry), '/schedules list')));
+    }
+
     public function testUnknownVerbIsUsageAndUnknownNameIsLoud(): void
     {
         $registry = ScheduleRegistry::atPath($this->root . '/schedules.json');

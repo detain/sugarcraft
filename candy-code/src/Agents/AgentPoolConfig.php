@@ -42,10 +42,12 @@ final readonly class AgentPoolConfig
         public ?int $maxConcurrent = null,
 
         /**
-         * Default timeout in seconds for each agent execution.
-         * Agents exceeding this limit are marked TimedOut.
+         * Default timeout in seconds for each agent execution; agents
+         * exceeding it are marked TimedOut. Null, the default, is no bound:
+         * an agent carries no default timeout. `subagentTimeoutSeconds`
+         * sets one ({@see withSettings()}).
          */
-        public int $defaultTimeoutSeconds = 300,
+        public ?int $defaultTimeoutSeconds = null,
 
         /**
          * Pool-wide retry floor: every agent a pool built from this config
@@ -111,9 +113,10 @@ final readonly class AgentPoolConfig
 
     /**
      * This config with the settings that shape it applied (roadmap N-P4f):
-     * `subagentMaxConcurrent` replaces {@see $maxConcurrent} when $config
+     * `subagentMaxConcurrent` replaces {@see $maxConcurrent}, and
+     * `subagentTimeoutSeconds` {@see $defaultTimeoutSeconds}, when $config
      * sets a value its schema definition accepts; anything else leaves the
-     * config as it is. `Bootstrap::agentPoolConfig()` passes the merged
+     * field as it is. `Bootstrap::agentPoolConfig()` passes the merged
      * config, so every pool a launch builds — and the engine's per-batch
      * `Task` cap — honours it.
      *
@@ -125,13 +128,19 @@ final readonly class AgentPoolConfig
      */
     public function withSettings(array $config): self
     {
+        $self = $this;
+        $timeout = \SugarCraft\Code\Tools\ToolLimits::honoured($config, AgentLimits::TIMEOUT_SETTINGS_KEY);
+        if (\is_int($timeout)) {
+            $self = $self->withDefaultTimeoutSeconds($timeout < 1 ? null : $timeout);
+        }
+
         $maxConcurrent = \SugarCraft\Code\Tools\ToolLimits::honoured($config, self::MAX_CONCURRENT_SETTINGS_KEY);
 
         if (!\is_int($maxConcurrent)) {
-            return $this;
+            return $self;
         }
 
-        return $this->withMaxConcurrent($maxConcurrent < 1 ? null : $maxConcurrent);
+        return $self->withMaxConcurrent($maxConcurrent < 1 ? null : $maxConcurrent);
     }
 
     /**
@@ -151,9 +160,10 @@ final readonly class AgentPoolConfig
     }
 
     /**
-     * Create a new config with a different defaultTimeoutSeconds value.
+     * Create a new config with a different defaultTimeoutSeconds value;
+     * null is no bound.
      */
-    public function withDefaultTimeoutSeconds(int $defaultTimeoutSeconds): self
+    public function withDefaultTimeoutSeconds(?int $defaultTimeoutSeconds): self
     {
         return new self(
             maxConcurrent: $this->maxConcurrent,

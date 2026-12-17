@@ -35,7 +35,7 @@ final class WorkflowLinterTest extends TestCase
         self::assertSame(0, $report->exitStatus());
         self::assertSame('clean — no findings', $report->verdictLine());
         self::assertStringContainsString('gather | stage', $report->renderPlanTable());
-        self::assertStringContainsString('3600', $report->renderPlanTable());
+        self::assertStringContainsString('| none', $report->renderPlanTable(), 'an unset stage budget reads as none');
     }
 
     public function testAPlanWithNoStagesIsALintErrorNotAWarning(): void

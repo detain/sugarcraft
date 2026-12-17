@@ -131,7 +131,8 @@ final class SubAgent
      *                        forked worker and every process it started are
      *                        killed when it expires, and the agent settles
      *                        {@see AgentStatus::TimedOut} (audit WF-1). Zero or
-     *                        less means no per-agent bound. The pool cannot
+     *                        less — the default, since an agent carries no
+     *                        default timeout — means no per-agent bound. The pool cannot
      *                        interrupt its synchronous dispatch paths, so
      *                        there the executor enforces it:
      *                        {@see ProcessExecutor} kills its worker at the
@@ -172,7 +173,7 @@ final class SubAgent
         public readonly Agent $agent,
         public readonly string $task,
         public readonly \DateTimeImmutable $createdAt = new \DateTimeImmutable(),
-        public readonly int $timeout = 300,
+        public readonly int $timeout = 0,
         public readonly int $maxRetries = 0,
         ?Isolation $isolation = null,
         public readonly ?PermissionGate $permissionGate = null,

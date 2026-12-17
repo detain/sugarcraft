@@ -102,8 +102,8 @@ final class HookWebhooks
     private array $launching = [];
 
     /**
-     * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $hooks validated hook map ({@see \SugarCraft\Code\Server\ServerConfig::webhooksValue()})
-     * @param \Closure(string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}},string):(array<string,mixed>|PromiseInterface<array<string,mixed>>) $run admits the turn through the server context's bg.spawn door; throws when it cannot, and a promise rejects when the launch is refused
+     * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,timeoutSeconds:int|null,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $hooks validated hook map ({@see \SugarCraft\Code\Server\ServerConfig::webhooksValue()})
+     * @param \Closure(string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,timeoutSeconds:int|null,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}},string):(array<string,mixed>|PromiseInterface<array<string,mixed>>) $run admits the turn through the server context's bg.spawn door; throws when it cannot, and a promise rejects when the launch is refused
      * @param \Closure(): float $clock
      */
     public function __construct(

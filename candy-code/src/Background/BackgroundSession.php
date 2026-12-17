@@ -68,7 +68,7 @@ final class BackgroundSession
         public readonly Agent $agent,
         public readonly string $task,
         public readonly string $workingDirectory,
-        public readonly int $timeoutSeconds = 3600,
+        public readonly ?int $timeoutSeconds = null,
         ?array $tags = null,
         public readonly \DateTimeImmutable $createdAt = new \DateTimeImmutable(),
         public readonly BackgroundSessionStatus $status = BackgroundSessionStatus::Pending,

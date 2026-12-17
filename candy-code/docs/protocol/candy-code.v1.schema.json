@@ -2171,6 +2171,11 @@
                         "type": "string",
                         "maxLength": 256
                     },
+                    "timeoutSeconds": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "Wall-clock seconds before the session is stopped; omitted, it runs until it settles or is stopped."
+                    },
                     "idempotencyKey": {
                         "type": "string",
                         "maxLength": 64,

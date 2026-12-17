@@ -36,7 +36,7 @@ final class WorkflowRegistry
      * silently and quietly do less. An arm added here without its refusal
      * update is caught by {@see \SugarCraft\Code\Tests\Workflows\WorkflowYamlKeyRosterTest}.
      */
-    public const YAML_TASK_KEYS = ['agent', 'name', 'prompt', 'tools', 'retries', 'outputSchema', 'isolation', 'model', 'resource', 'lockWaitSeconds', 'timeout', 'reject', 'rejectMinOccurrences', 'stallTimeout', 'restarts', 'input', 'votes', 'lenses', 'quorum', 'preset', 'effort'];
+    public const YAML_TASK_KEYS = ['agent', 'name', 'prompt', 'tools', 'retries', 'outputSchema', 'isolation', 'model', 'resource', 'lockWaitSeconds', 'timeout', 'maxTurns', 'reject', 'rejectMinOccurrences', 'stallTimeout', 'restarts', 'input', 'votes', 'lenses', 'quorum', 'preset', 'effort'];
 
     /**
      * The stage-shape vocabulary (names, flags and the nested containers the
@@ -2412,6 +2412,12 @@ final class WorkflowRegistry
     {
         if (array_key_exists('timeout', $map)) {
             $b = $b->timeout($this->requireTaskPositiveInt($map['timeout'], 'timeout', $at));
+        }
+
+        // The step cap rides the same whole-number law as `timeout`: an
+        // uncapped agent omits the key, never writes 0.
+        if (array_key_exists('maxTurns', $map)) {
+            $b = $b->maxTurns($this->requireTaskPositiveInt($map['maxTurns'], 'maxTurns', $at));
         }
 
         // C7 (Option A): the idle-stall window rides the same whole-number

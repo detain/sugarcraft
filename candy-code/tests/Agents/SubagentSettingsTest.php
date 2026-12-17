@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Agents;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\AgentLimits;
 use SugarCraft\Code\Agents\AgentPoolConfig;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\BlankReturnResume;
@@ -30,12 +31,14 @@ use SugarCraft\Code\Tools\ToolResult;
 /**
  * Roadmap N-P4f: the sub-agent constants are settings.
  *
- * `subagentMaxTurns` is the step cap for a run whose preset declares none.
+ * `subagentMaxTurns` and `subagentTimeoutSeconds` are the step cap and the
+ * wall-clock bound for a run whose call and preset set none; neither has a
+ * default, because an agent carries no default bound.
  * `subagentMaxConcurrent` is the per-batch `Task` cap and the pool width, fed
  * by `Bootstrap::agentPoolConfig()`. `subagentMaxDepth` and
  * `subagentMaxActive` are the session `Task`'s delegation caps, handed over
  * per turn through `ToolLimits::applyTo()` → `TaskTool::withDelegationLimits()`.
- * All four are Spend, so no project file can raise them, and each default IS
+ * All are Spend, so no project file can set them, and each default IS
  * the constant it replaced.
  */
 final class SubagentSettingsTest extends TestCase
@@ -43,7 +46,8 @@ final class SubagentSettingsTest extends TestCase
     use HomeSandboxTrait;
 
     private const KEYS = [
-        EngineExecutor::MAX_TURNS_SETTINGS_KEY,
+        AgentLimits::MAX_TURNS_SETTINGS_KEY,
+        AgentLimits::TIMEOUT_SETTINGS_KEY,
         AgentPoolConfig::MAX_CONCURRENT_SETTINGS_KEY,
         ToolLimits::SUBAGENT_MAX_DEPTH_KEY,
         ToolLimits::SUBAGENT_MAX_ACTIVE_KEY,
@@ -69,21 +73,27 @@ final class SubagentSettingsTest extends TestCase
 
     public function testEveryDefaultIsTheConstantItReplaced(): void
     {
-        self::assertSame(EngineExecutor::DEFAULT_MAX_TURNS, TaskTool::DEFAULT_MAX_TURNS, 'one default for both delegation paths');
-        self::assertSame(200, EngineExecutor::DEFAULT_MAX_TURNS);
+        self::assertFalse(\defined(TaskTool::class . '::DEFAULT_MAX_TURNS'), 'an agent carries no default step cap');
+        self::assertFalse(\defined(EngineExecutor::class . '::DEFAULT_MAX_TURNS'), 'an agent carries no default step cap');
         self::assertNull((new AgentPoolConfig())->maxConcurrent, 'the pool ships uncapped');
+        self::assertNull((new AgentPoolConfig())->defaultTimeoutSeconds, 'the pool ships unbounded in time');
         self::assertNull(TaskTool::MAX_CONCURRENT_AGENTS, 'the session ships uncapped');
 
-        self::assertSame(EngineExecutor::DEFAULT_MAX_TURNS, SettingsSchema::byKey(EngineExecutor::MAX_TURNS_SETTINGS_KEY)?->default);
         self::assertSame(TaskTool::MAX_DELEGATION_DEPTH, SettingsSchema::byKey(ToolLimits::SUBAGENT_MAX_DEPTH_KEY)?->default);
 
-        // The two width keys deliberately have NO default: unset caps nothing,
-        // and the table says so rather than printing a number nobody chose.
-        foreach ([AgentPoolConfig::MAX_CONCURRENT_SETTINGS_KEY, ToolLimits::SUBAGENT_MAX_ACTIVE_KEY] as $key) {
+        // These keys deliberately have NO default: unset bounds nothing, and
+        // the table says so rather than printing a number nobody chose.
+        $noDefault = [
+            AgentPoolConfig::MAX_CONCURRENT_SETTINGS_KEY => 'no cap',
+            ToolLimits::SUBAGENT_MAX_ACTIVE_KEY => 'no cap',
+            AgentLimits::MAX_TURNS_SETTINGS_KEY => 'no cap',
+            AgentLimits::TIMEOUT_SETTINGS_KEY => 'no limit',
+        ];
+        foreach ($noDefault as $key => $text) {
             $definition = SettingsSchema::byKey($key);
             self::assertNull($definition?->default, $key);
-            self::assertSame('no cap', $definition?->defaultText, $key);
-            self::assertSame(0, $definition?->min, $key . ' accepts 0 as the no-cap spelling');
+            self::assertSame($text, $definition?->defaultText, $key);
+            self::assertSame(0, $definition?->min, $key . ' accepts 0 as the no-bound spelling');
         }
     }
 
@@ -99,31 +109,126 @@ final class SubagentSettingsTest extends TestCase
         }
     }
 
-    #[DataProvider('maxTurns')]
-    public function testTheDefaultStepCapHonoursOnlyAValidSetting(mixed $value, int $expected): void
+    #[DataProvider('bounds')]
+    public function testTheFallbackBoundsHonourOnlyAValidPositiveSetting(mixed $value, ?int $expected): void
     {
-        self::assertSame($expected, EngineExecutor::defaultMaxTurns([EngineExecutor::MAX_TURNS_SETTINGS_KEY => $value]));
+        self::assertSame($expected, AgentLimits::maxTurns([AgentLimits::MAX_TURNS_SETTINGS_KEY => $value]));
+        self::assertSame($expected, AgentLimits::timeoutSeconds([AgentLimits::TIMEOUT_SETTINGS_KEY => $value]));
     }
 
-    /** @return array<string, array{0: mixed, 1: int}> */
-    public static function maxTurns(): array
+    /** @return array<string, array{0: mixed, 1: ?int}> */
+    public static function bounds(): array
     {
         return [
             'set' => [40, 40],
             'one' => [1, 1],
             'integral float' => [12.0, 12],
-            'zero' => [0, EngineExecutor::DEFAULT_MAX_TURNS],
-            'negative' => [-5, EngineExecutor::DEFAULT_MAX_TURNS],
-            'numeric string' => ['40', EngineExecutor::DEFAULT_MAX_TURNS],
-            'unset' => [null, EngineExecutor::DEFAULT_MAX_TURNS],
+            'zero is no bound' => [0, null],
+            'negative' => [-5, null],
+            'numeric string' => ['40', null],
+            'unset is no bound' => [null, null],
         ];
+    }
+
+    /** An agent with no cap anywhere runs past the old 200-step default. */
+    public function testAStageRunWithNoCapAnywhereIsNotStoppedAtTwoHundredSteps(): void
+    {
+        $script = [];
+        for ($step = 1; $step <= 205; $step++) {
+            $script[] = new CompleteResponse(content: '', toolCalls: [new ToolCall('call_' . $step, 'probe', ['step' => $step])]);
+        }
+        $script[] = new CompleteResponse(content: 'done after 205 steps');
+        $provider = new ScriptedProvider($script);
+        $executor = new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([self::probe()]));
+
+        $agent = new SubAgent(id: 'uncapped', agent: RosterAgent::named('coder'), task: 'loop');
+        $result = $executor->execute($agent, new CompleteRequest(model: 'm', messages: [['role' => 'user', 'content' => 'loop']]));
+
+        self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
+        self::assertSame('done after 205 steps', $result->output);
+        self::assertCount(206, $provider->requests, 'every step ran, and no step-budget summary was asked for');
+    }
+
+    /** The Task call's own `max_turns` wins over the preset's, which wins over the setting. */
+    public function testATaskCallsOwnStepCapWinsOverThePresetAndTheSetting(): void
+    {
+        Bootstrap::writeUserConfig([AgentLimits::MAX_TURNS_SETTINGS_KEY => 5]);
+
+        $caps = [];
+        foreach ([[null, null], [null, 4], [2, 4]] as [$call, $preset]) {
+            $tools = [self::probe()];
+            $manager = new \SugarCraft\Code\Agents\AgentManager(new ScriptedProvider([]), new \SugarCraft\Code\Skills\SkillRegistry(), toolRegistry: $tools, toolUniverse: $tools);
+            $manager->register(RosterAgent::named('coder', ['probe'], maxTurns: $preset));
+            $frames = [];
+            $task = (new TaskTool($manager, suspended: new \SugarCraft\Code\Agents\SuspendedDelegations($this->dir . '/suspended')))
+                ->withEngine(EngineBackend::new(new ScriptedProvider([new CompleteResponse(content: 'ok')]), 'm')->withTools($tools))
+                ->withSubAgentEmitter(static function (\SugarCraft\Code\Events\SubAgentActivity $activity) use (&$frames): void {
+                    $frames[] = $activity->stats['maxSteps'] ?? null;
+                });
+
+            $task->execute(['description' => 'Cap', 'prompt' => 'go', 'agent' => 'coder'] + ($call === null ? [] : ['max_turns' => $call]));
+            $caps[] = max(array_filter($frames, 'is_int'));
+        }
+        self::assertSame([5, 4, 2], $caps, 'setting, then preset over setting, then call over preset');
+    }
+
+    /** A Task call's `timeout` stops the run at its next step, failed as timed out and resumable. */
+    public function testATaskCallsTimeoutStopsTheRunResumably(): void
+    {
+        $tools = [self::probe()];
+        $manager = new \SugarCraft\Code\Agents\AgentManager(new ScriptedProvider([]), new \SugarCraft\Code\Skills\SkillRegistry(), toolRegistry: $tools, toolUniverse: $tools);
+        $manager->register(RosterAgent::named('coder', ['probe']));
+        $script = [];
+        for ($step = 1; $step <= 5; $step++) {
+            $script[] = new CompleteResponse(content: '', toolCalls: [new ToolCall('call_' . $step, 'probe', ['step' => $step])]);
+        }
+        $script[] = new CompleteResponse(content: 'never reached');
+        $provider = new ScriptedProvider($script);
+        // Each read of the clock moves it ten seconds: the bound is crossed
+        // within a step or two, with no real waiting.
+        $now = 0.0;
+        $task = (new TaskTool($manager, suspended: new \SugarCraft\Code\Agents\SuspendedDelegations($this->dir . '/suspended')))
+            ->withEngine(EngineBackend::new($provider, 'm')->withTools($tools))
+            ->withActivityClock(static function () use (&$now): float {
+                return $now += 10.0;
+            });
+
+        $result = $task->execute(['description' => 'Slow', 'prompt' => 'go', 'agent' => 'coder', 'timeout' => 30]);
+
+        self::assertTrue($result->isError(), $result->content());
+        self::assertStringContainsString('sub-agent "coder" timed out', $result->content());
+        self::assertStringContainsString('30 s timeout', $result->content());
+        self::assertMatchesRegularExpression('/resume/i', $result->content(), 'a timed-out run keeps its resume id');
+        self::assertLessThan(6, \count($provider->requests), 'the run stopped before its script ran out');
+    }
+
+    public function testATaskCallRefusesANonPositiveBound(): void
+    {
+        $manager = new \SugarCraft\Code\Agents\AgentManager(new ScriptedProvider([]), new \SugarCraft\Code\Skills\SkillRegistry());
+        $manager->register(RosterAgent::named('coder'));
+        $task = (new TaskTool($manager))->withEngine(EngineBackend::new(new ScriptedProvider([]), 'm'));
+
+        foreach (['max_turns' => 0, 'timeout' => -1] as $key => $value) {
+            $result = $task->execute(['description' => 'Bad', 'prompt' => 'go', 'agent' => 'coder', $key => $value]);
+            self::assertTrue($result->isError(), $key);
+            self::assertStringContainsString('"' . $key . '" must be a whole number of at least 1', $result->content());
+        }
+    }
+
+    public function testThePoolConfigTakesTheTimeoutSetting(): void
+    {
+        $config = new AgentPoolConfig();
+
+        self::assertSame(90, $config->withSettings([AgentLimits::TIMEOUT_SETTINGS_KEY => 90])->defaultTimeoutSeconds);
+        self::assertNull($config->withDefaultTimeoutSeconds(30)->withSettings([AgentLimits::TIMEOUT_SETTINGS_KEY => 0])->defaultTimeoutSeconds, '0 lifts a bound');
+        self::assertNull($config->withSettings([])->defaultTimeoutSeconds);
     }
 
     /** A workflow-stage run with no `maxTurns` stops at the saved cap, not at 200. */
     public function testAStageRunWithNoPresetCapStopsAtTheSavedOne(): void
     {
-        Bootstrap::writeUserConfig([EngineExecutor::MAX_TURNS_SETTINGS_KEY => 2]);
-        self::assertSame(2, EngineExecutor::defaultMaxTurns());
+        Bootstrap::writeUserConfig([AgentLimits::MAX_TURNS_SETTINGS_KEY => 2]);
+        self::assertSame(2, AgentLimits::maxTurns());
 
         $script = [];
         for ($step = 1; $step <= 6; $step++) {
@@ -147,7 +252,7 @@ final class SubagentSettingsTest extends TestCase
     /** W9 integration: a `Task` delegation with no `maxTurns` stops at the saved cap too. */
     public function testATaskRunWithNoPresetCapStopsAtTheSavedOne(): void
     {
-        Bootstrap::writeUserConfig([EngineExecutor::MAX_TURNS_SETTINGS_KEY => 2]);
+        Bootstrap::writeUserConfig([AgentLimits::MAX_TURNS_SETTINGS_KEY => 2]);
 
         $script = [];
         for ($step = 1; $step <= 6; $step++) {

@@ -5,7 +5,7 @@ delegation target and tunes it. Presets are discovered at launch, merged into a
 roster, and shown by `/agents`.
 
 This page documents what the frontmatter *does* on this checkout, which is
-narrower than what it declares. `AgentPreset` carries eighteen fields and the path that puts a preset onto
+narrower than what it declares. `AgentPreset` carries nineteen fields and the path that puts a preset onto
 the roster reads every one of them onto the `Agent` row except the presenting
 filter `mode`, which stops at the preset itself (see the table below). The per-field
 account is below rather than implied, because a preset whose
@@ -164,7 +164,8 @@ tools: [Read, Grep, Glob, Bash]
 disallowedTools: [Write, Edit]
 model: inherit                  # or a model id the session's provider serves
 permissionMode: plan
-maxTurns: 12
+maxTurns: 12                    # optional step cap; unset = the subagentMaxTurns setting, else none
+timeout: 1800                   # optional wall-clock seconds; unset = subagentTimeoutSeconds, else none
 skills: [php-best-practices]
 mcpServers: [git]
 memory: project                 # user | project | local
@@ -202,11 +203,11 @@ carrying both is asking for the declared one.
 ### Which fields reach the roster
 
 `Bootstrap::agentRoster()` maps each preset through `Agent::fromPreset()`; across
-that path **every one of the eighteen** `AgentPreset` fields is accounted for —
-seventeen carried onto the `Agent` row, `mode` read and stopped at the preset
+that path **every one of the nineteen** `AgentPreset` fields is accounted for —
+eighteen carried onto the `Agent` row, `mode` read and stopped at the preset
 (below):
 `name`, `description`, `initialPrompt`, `model` (`inherit`/empty → the
-launch's model), `tools`, `skills`, `disallowedTools`, `maxTurns`,
+launch's model), `tools`, `skills`, `disallowedTools`, `maxTurns`, `timeout`,
 `mcpServers`, `memory`, `background`, `effort`, `isolation`, `color`,
 `source`, `sourcePath`, `mode`, and — gated on provenance, alone among them —
 `permissionMode`. `mode` sits inside the count but outside the crossing: the
@@ -248,7 +249,8 @@ reaches a live path:
 |---|---|
 | `name`, `description`, `initialPrompt` | Live: the roster entry and the sub-agent's prompt. |
 | `tools`, `disallowedTools` | Live: see [How a grant is enforced](#how-a-grant-is-enforced). |
-| `skills`, `mcpServers`, `maxTurns` | Live on the delegated run. With no `maxTurns` a run stops at 200 steps; the `subagentMaxTurns` setting moves that default for `Task` delegations and workflow-stage agents alike. Three steps before the cap and again before the last step, the run is told how many steps remain. |
+| `skills`, `mcpServers`, `maxTurns` | Live on the delegated run. With no `maxTurns` (and no `max_turns` on the `Task` call) a run has no step cap unless the `subagentMaxTurns` setting sets one, for `Task` delegations and workflow-stage agents alike. Three steps before a cap and again before the last step, the run is told how many steps remain. |
+| `timeout` | Live on the delegated run: its wall-clock bound in seconds (a `Task` call's `timeout` overrides it; a workflow task's own `timeout` wins over it). Without it a run has no time limit unless `subagentTimeoutSeconds` sets one; a run past it stops at its next step, timed out and resumable. |
 | `model` | Live: see [Which model a delegation runs on](#which-model-a-delegation-runs-on). |
 | `effort` | Live: sent with every request of the run as its reasoning effort (`sglang` only; ignored with a note elsewhere). |
 | `permissionMode` | Live, narrow-only: when stricter than the session's mode, a second gate judges every call ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)). |

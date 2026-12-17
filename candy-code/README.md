@@ -1439,13 +1439,12 @@ them, and says when every other key a save changes applies.
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
 <!-- settings:layered:begin -->
-Only these one hundred and fifty-eight keys are layered — `provider`,
-`models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`,
-`maxOutputTokens`, `modelPrices`, `extraBody`, `thinkingBudget`,
-`reasoningEffort`, `serviceTier`, `promptCache`, `parallelToolCalls`,
-`parallelToolDeadlineSeconds`, `maxToolSteps`, `maxCostUsd`,
-`compaction.reminderPercent`, `compaction.autoPercent`,
-`compaction.blockPercent`, `compaction.keepRecent`,
+Only these one hundred and fifty-nine keys are layered — `provider`, `models`,
+`providers`, `titleModel`, `summaryModel`, `advisorModel`, `maxOutputTokens`,
+`modelPrices`, `extraBody`, `thinkingBudget`, `reasoningEffort`, `serviceTier`,
+`promptCache`, `parallelToolCalls`, `parallelToolDeadlineSeconds`,
+`maxToolSteps`, `maxCostUsd`, `compaction.reminderPercent`,
+`compaction.autoPercent`, `compaction.blockPercent`, `compaction.keepRecent`,
 `compaction.summaryUserChars`, `compaction.summaryAssistantChars`,
 `compaction.toolOutputChars`, `compaction.reminderTokens`,
 `compaction.autoTokens`, `compaction.blockTokens`, `compaction.modelTokenCaps`,
@@ -1474,17 +1473,17 @@ Only these one hundred and fifty-eight keys are layered — `provider`,
 `voice.model`, `voice.language`, `voice.maxSeconds`, `skills.pathNudges`,
 `instructions`, `instructions.walkToRoot`, `instructionsExclude`,
 `disabledRules`, `embeddingModel`, `disabledSkills`, `enabledSkills`,
-`pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentMaxConcurrent`,
-`subagentMaxDepth`, `subagentMaxActive`, `includeGitInstructions`,
-`attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `theme`, `statusLine`,
-`layout`, `notify`, `watchFiles`, `queueMode`, `terminalBackground`, `mouse`,
-`mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`,
-`resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`, `diffStyle`,
-`toolOutputPreviewLines`, `sessionRetentionDays`, `sessions.autoTitle`,
-`promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`,
-`expandToolOutput`, `maxCheckpoints`, `keybindings`, `vimMode`, `screenReader`,
-`transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`,
-`disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`,
+`pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentTimeoutSeconds`,
+`subagentMaxConcurrent`, `subagentMaxDepth`, `subagentMaxActive`,
+`includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`,
+`theme`, `statusLine`, `layout`, `notify`, `watchFiles`, `queueMode`,
+`terminalBackground`, `mouse`, `mouseClicks`, `mouseHover`, `scrollWheelLines`,
+`doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`,
+`diffStyle`, `toolOutputPreviewLines`, `sessionRetentionDays`,
+`sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`,
+`sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `keybindings`,
+`vimMode`, `screenReader`, `transcriptJsonl`, `lintCommands`, `formatCommands`,
+`formatAuto`, `disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`,
 `connectTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`,
 `debug.skills`, `debug.commands`, `debug.rules`, `debug.stream`.
 <!-- settings:layered:end -->
@@ -1535,7 +1534,7 @@ in precedence only.
 > user-tier only. Details per key in
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
-Even for a trusted project, ninety-four keys are **never** taken from a project file:
+Even for a trusted project, ninety-five keys are **never** taken from a project file:
 `statusLine`, because its value is a shell command this app runs on a timer —
 a project-tier one would be arbitrary code execution on clone-and-launch, with
 no tool call and no permission gate anywhere in the path; `lintCommands`, for
@@ -1639,7 +1638,7 @@ carries the operator's spoken words, often code or secrets read aloud;
 transcription; `voice.language`, because a checkout forcing the wrong language
 silently corrupts what lands in the composer; `voice.maxSeconds`, because it
 bounds how long a single take — and its upload and transcription bill — may
-run; `subagentMaxTurns`, `subagentMaxConcurrent`, `subagentMaxDepth`
+run; `subagentMaxTurns`, `subagentTimeoutSeconds`, `subagentMaxConcurrent`, `subagentMaxDepth`
 and `subagentMaxActive`, because each multiplies the provider calls one turn
 may fan out through delegated runs — the `maxToolSteps` argument applied to
 sub-agents;

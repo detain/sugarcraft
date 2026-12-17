@@ -44,6 +44,7 @@ final class TaskBuilder
     private ?string $preset = null;
     private ?Effort $effort = null;
     private bool $toolsSet = false;
+    private ?int $maxTurns = null;
 
     /**
      * Set the agent type (e.g. 'architect', 'coder', 'reviewer').
@@ -83,6 +84,16 @@ final class TaskBuilder
     public function timeout(int $timeout): self
     {
         $this->timeout = $timeout;
+        return $this;
+    }
+
+    /**
+     * Set the step cap of this task's agent (unset: the preset's, then the
+     * `subagentMaxTurns` setting, then none).
+     */
+    public function maxTurns(int $maxTurns): self
+    {
+        $this->maxTurns = $maxTurns;
         return $this;
     }
 
@@ -544,6 +555,7 @@ final class TaskBuilder
             preset: $this->preset,
             effort: $this->effort,
             toolsSet: $this->toolsSet,
+            maxTurns: $this->maxTurns,
         );
     }
 

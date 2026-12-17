@@ -659,7 +659,7 @@ final class MethodSchemas
 
             'bg.list' => [$empty, $items(Schema::ref(D::BACKGROUND_SESSION))],
             'bg.spawn' => [
-                Schema::object(['task' => Schema::string(ServerConfig::MAX_CLIENT_MESSAGE_BYTES), 'agent' => Schema::string(128), 'name' => Schema::string(256)], ['task']),
+                Schema::object(['task' => Schema::string(ServerConfig::MAX_CLIENT_MESSAGE_BYTES), 'agent' => Schema::string(128), 'name' => Schema::string(256), 'timeoutSeconds' => Schema::integer(1)->describe('Wall-clock seconds before the session is stopped; omitted, it runs until it settles or is stopped.')], ['task']),
                 Schema::ref(D::BACKGROUND_SESSION),
             ],
             'bg.inject' => [

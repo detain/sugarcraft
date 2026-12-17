@@ -132,6 +132,12 @@ final readonly class WorkflowTask
          * the default, keeps every hand-built task's meaning.
          */
         public bool $toolsSet = false,
+        /**
+         * The step cap this task's agent runs under; null takes the preset's,
+         * then `subagentMaxTurns`, then none — an agent carries no default
+         * step cap.
+         */
+        public ?int $maxTurns = null,
     ) {}
 
     /**

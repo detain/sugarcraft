@@ -599,6 +599,7 @@ final class ForeignAgentPresetRegistry
             model: isset($data['model']) ? (string) $data['model'] : 'inherit',
             permissionMode: $this->enum(PermissionMode::class, $data['permissionMode'] ?? null) ?? PermissionMode::Default,
             maxTurns: isset($data['maxTurns']) ? (int) $data['maxTurns'] : null,
+            timeout: isset($data['timeout']) ? (int) $data['timeout'] : null,
             skills: $this->importNameList($data['skills'] ?? null, 'claude', $agentName, 'skills'),
             mcpServers: $this->importNameList($data['mcpServers'] ?? null, 'claude', $agentName, 'mcpServers'),
             // Lenient like every other foreign field: an absent or unknown

@@ -86,16 +86,12 @@ final class ScheduleSpawner
                 'tags' => self::tagsFor($row),
                 'permissionMode' => $row->permissionMode,
             ];
-            // C-AGT-7.a P4: null adds NO key, so the default keeps living
-            // exactly where it always has — the supervisor's own signature —
-            // and a row that names a bound raises only its own runs. Omitting
-            // the key rather than passing null is deliberate: the parameter is
-            // `int`, and re-spelling 3600 here would mint a second source of
-            // truth for it. (Whole-array spread because PHP forbids unpacking
-            // after named arguments.)
-            if ($row->timeoutSeconds !== null) {
-                $spawn['timeoutSeconds'] = $row->timeoutSeconds;
-            }
+            // Null is no bound: a scheduled run, like every agent, carries
+            // no default timeout; a row that names one bounds only its own
+            // runs. (Whole-array spread because PHP forbids unpacking after
+            // named arguments.) A wedged unbounded run holds its row busy —
+            // `/schedule list` shows it — until someone stops it.
+            $spawn['timeoutSeconds'] = $row->timeoutSeconds;
 
             // The launch returns at once; the daemon's handshake is accepted by the
             // supervisor's loop, so a fire never blocks the pump that makes it.

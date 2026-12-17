@@ -1046,6 +1046,16 @@ final class BackgroundSessionRunnerTest extends TestCase
         $this->assertSame('accept-edits', $runner->permissionMode);
     }
 
+    /** A background session carries no default time limit: an absent or non-positive bound is none. */
+    public function testFromConfigWithoutATimeoutArmsNoDeadline(): void
+    {
+        $base = ['sessionId' => 's1', 'socketPath' => '/tmp/s1.sock', 'bufferPath' => '/tmp/s1.buffer', 'task' => 'do it'];
+
+        $this->assertNull(BackgroundSessionRunner::fromConfig($base)->timeoutSeconds);
+        $this->assertNull(BackgroundSessionRunner::fromConfig($base + ['timeoutSeconds' => 0])->timeoutSeconds);
+        $this->assertNull(BackgroundSessionRunner::fromConfig($base + ['timeoutSeconds' => '60'])->timeoutSeconds, 'only an int is a bound');
+    }
+
     public function testMainRejectsAnIncompleteConfig(): void
     {
         $this->assertSame(1, BackgroundSessionRunner::main(null));

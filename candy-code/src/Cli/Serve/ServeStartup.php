@@ -367,6 +367,7 @@ trait ServeStartup
                         agent: $agent,
                         task: $prompt,
                         workingDirectory: $root !== null && $root !== '' ? $root : '.',
+                        timeoutSeconds: $hook['timeoutSeconds'] ?? null,
                         permissionMode: $modeValue,
                         permissionAskTimeout: $config->askTimeoutSeconds,
                     );
