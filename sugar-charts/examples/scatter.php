@@ -11,6 +11,15 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 use SugarCraft\Charts\Scatter\Scatter;
+use SugarCraft\Charts\Support\ColorLadder;
+use SugarCraft\Core\Util\Color;
+use SugarCraft\Style\Style;
+
+// Headers go through sugar-style + the ColorLadder guard so NO_COLOR=1
+// emits plain text, not raw SGR (sugar-charts-041).
+$heading = static fn (string $text): string => ColorLadder::guard(
+    Style::new()->fg(Color::parse('cyan'))->render($text)
+);
 
 mt_srand(42);  // deterministic — same demo every run
 
@@ -21,7 +30,7 @@ for ($i = 0; $i < 30; $i++) {
     $points[] = [mt_rand(70, 90) / 10.0, mt_rand(60, 90) / 10.0];
 }
 
-echo "\x1b[36mTwo clusters\x1b[0m\n";
+echo $heading('Two clusters') . "\n";
 echo Scatter::new($points, width: 50, height: 12)
     ->withXRange(0, 10)
     ->withYRange(0, 10)
@@ -32,5 +41,5 @@ $curve = [];
 for ($x = 0; $x <= 20; $x++) {
     $curve[] = [$x, ($x - 10) * ($x - 10) / 5.0];
 }
-echo "\x1b[36mQuadratic curve\x1b[0m\n";
+echo $heading('Quadratic curve') . "\n";
 echo Scatter::new($curve, width: 50, height: 12)->withRune('●')->view() . "\n";

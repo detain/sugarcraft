@@ -75,7 +75,11 @@ $spark = Sparkline::new(width: 40);
 $spark->pushAll($data);
 echo "line:  " . str_replace("\n", "\n       ", rtrim($spark->render())) . "\n";
 
-$bar = SparklineBar::new([4, 7, 2, 9, 6, 12, 8, 14, 10, 16, 9, 18, 13, 20])->withWidth(40);
+// SparklineBar's showBarGaps separator doubles the paint: width w renders
+// 2w-1 cells, so withWidth(40) overflowed the 7-cell "bar:   " label to
+// 86 cells at COLUMNS=80 (sugar-charts-016). 37 renders 73 and every row
+// lands exactly on the 80-cell budget.
+$bar = SparklineBar::new([4, 7, 2, 9, 6, 12, 8, 14, 10, 16, 9, 18, 13, 20])->withWidth(37);
 echo "bar:   " . str_replace("\n", "\n       ", rtrim($bar->render())) . "\n";
 
 $area = SparklineArea::new($data)->withWidth(40);

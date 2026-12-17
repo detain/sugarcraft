@@ -12,6 +12,19 @@ require __DIR__ . '/../vendor/autoload.php';
 
 use SugarCraft\Charts\BarChart\Bar;
 use SugarCraft\Charts\BarChart\BarChart;
+use SugarCraft\Charts\Support\ColorLadder;
+use SugarCraft\Core\Util\Color;
+use SugarCraft\Style\Style;
+
+/**
+ * Section headers route through sugar-style wrapped in the lib's own
+ * ColorLadder guard, so NO_COLOR=1 (or CLICOLOR=0) emits them as plain
+ * text instead of raw SGR — the ladder the README documents governs
+ * every emitter, examples included (sugar-charts-041).
+ */
+$heading = static fn (string $text): string => ColorLadder::guard(
+    Style::new()->fg(Color::parse('cyan'))->render($text)
+);
 
 $bars = [
     new Bar('Mon', 12),
@@ -23,8 +36,11 @@ $bars = [
     new Bar('Sun',  7),
 ];
 
-echo "\x1b[36mVertical (default)\x1b[0m\n";
+echo $heading('Vertical (default)') . "\n";
 echo BarChart::new($bars, 30, 10)->withShowLabels(true)->view() . "\n\n";
 
-echo "\x1b[36mHorizontal\x1b[0m\n";
-echo BarChart::new($bars, 30, 10)->withHorizontal(true)->withShowLabels(true)->view() . "\n";
+echo $heading('Horizontal') . "\n";
+echo BarChart::new($bars, 30, 10)
+    ->withHorizontal(true)
+    ->withShowLabels(true)
+    ->view() . "\n";
