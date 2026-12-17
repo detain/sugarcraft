@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Gallery;
 
 use InvalidArgumentException;
+use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Layout;
 use SugarCraft\Mouse\Zones\Manager as ZoneManager;
@@ -772,6 +773,12 @@ final class PosterGrid
             // and a focus-blind skeleton silently swallowed the marker.
             $body = $this->skeletonCell($focused);
         } else {
+            // sugar-gallery-003: key first, consult the memo, render only on
+            // the miss. The old shape passed $card->render(...) inside box()'s
+            // argument list, where PHP evaluates it before any cache is ever
+            // consulted — a warm frame paid the full per-cell render (COW body
+            // rows, strip-then-truncate title) for a box it then discarded.
+            //
             // M8/m19: the untrusted-for-marked-frames law enforced at the choke
             // point where text becomes a click-target. VERBATIM poster/styled-
             // title bytes may carry forged U+E000/U+E001 zone sentinels; box()
@@ -780,11 +787,16 @@ final class PosterGrid
             // the sweep rides the cached block (sugar-gallery-047) — which
             // means a hostile card can neither mint a phantom `cell:` zone nor
             // spoof another cell's id into a duplicate-zone throw on the app's
-            // click path.
-            $body = $this->box(
-                $card->render($focused, $this->cardWidth, $this->posterHeight),
-                $card->renderMemoKey($focused, $this->cardWidth, $this->posterHeight),
-            );
+            // click path. The hit path returns that already-swept block.
+            $contentKey = $card->renderMemoKey($focused, $this->cardWidth, $this->posterHeight)
+                ?? $this->failedCellKey($card, $focused);
+            $boxed = $this->cachedBox($this->boxKey($contentKey));
+            if ($boxed === null) {
+                $block = $card->render($focused, $this->cardWidth, $this->posterHeight);
+                $boxed = $this->box($block, $contentKey);
+            }
+
+            $body = $boxed;
         }
 
         return $zones !== null ? $zones->mark('cell:' . $idx, $body) : $body;
@@ -805,27 +817,41 @@ final class PosterGrid
      */
     /**
      * Full memo key of a boxed cell: the content identity (a card's
-     * {@see PosterCard::renderMemoKey()}, a skeleton's dimension-only key,
+     * {@see PosterCard::renderMemoKey()}, a failed card's
+     * {@see failedCellKey()}, a skeleton's or blank's dimension-only key,
      * or box()'s length+hash fallback) plus the geometry the box pads or
-     * truncates to. ONE construction site — skeletonCell's consult-before-
-     * generate fast path and box()'s own consult must not drift apart, or
-     * the fast path would lookup keys nothing ever stores.
+     * truncates to. ONE construction site, and every consult-before-work
+     * fast path runs it through {@see cachedBox()} — a fast path that
+     * looked up keys nothing ever stores is worse than no fast path.
      */
     private function boxKey(string $contentKey): string
     {
         return $contentKey . '|' . $this->cardWidth . '|' . $this->cellHeight();
     }
 
+    /**
+     * The two-door memo consult: the injected store when one is wired, else
+     * the process-wide static (P3-13b's law — injection REPLACES the static
+     * path, it never layers under it). ONE spelling shared by box(),
+     * skeletonCell()'s consult-before-generate route, blankCell()'s and
+     * renderCell()'s render-on-miss route (sugar-gallery-003), so no consult
+     * site can drift from what the store sites write.
+     */
+    private function cachedBox(string $fullKey): ?string
+    {
+        if ($this->cache !== null) {
+            return $this->cache->get($fullKey);
+        }
+
+        return self::$boxCache[$fullKey] ?? null;
+    }
+
     private function box(string $block, ?string $contentKey = null): string
     {
         $key = $this->boxKey($contentKey ?? 'h|' . strlen($block) . '|' . md5($block));
-        if ($this->cache !== null) {
-            $injected = $this->cache->get($key);
-            if ($injected !== null) {
-                return $injected;
-            }
-        } elseif (isset(self::$boxCache[$key])) {
-            return self::$boxCache[$key];
+        $boxed = $this->cachedBox($key);
+        if ($boxed !== null) {
+            return $boxed;
         }
 
         $width = $this->cardWidth;
@@ -889,14 +915,9 @@ final class PosterGrid
         // implode and a full-content md5 per cell per frame. Generation runs
         // only on the miss path, so the bytes are unchanged by construction.
         $contentKey = 'k|' . ($focused ? 'f' : '-');
-        $fullKey = $this->boxKey($contentKey);
-        if ($this->cache !== null) {
-            $injected = $this->cache->get($fullKey);
-            if ($injected !== null) {
-                return $injected;
-            }
-        } elseif (isset(self::$boxCache[$fullKey])) {
-            return self::$boxCache[$fullKey];
+        $boxed = $this->cachedBox($this->boxKey($contentKey));
+        if ($boxed !== null) {
+            return $boxed;
         }
 
         // The focus marker replaces the first skeleton cell rather than adding
@@ -909,9 +930,44 @@ final class PosterGrid
         return $this->box(implode("\n", $rows), $contentKey);
     }
 
+    /**
+     * The stable box-memo key for a FAILED cell. {@see PosterCard::renderMemoKey()}
+     * answers null for these by design — the notice line resolves through Lang
+     * at draw time and must stay locale-live — but "live" means the key names
+     * the locale, not that the whole rendered block is re-hashed every frame
+     * (sugar-gallery-063). Geometry rides the {@see boxKey()} suffix like every
+     * other cell; focus, the discriminated title field and the progress leg
+     * mirror renderMemoKey()'s own composition so the partition over failed
+     * cells matches the bytes render() emits — two identical failures share
+     * one entry, two distinct titles never do. Deliberately NOT the finding's
+     * literal `'f|w|h|' + locale` sketch: that collides same-geometry failed
+     * cards with different titles, and a key that moves a rendered byte is
+     * out of the question.
+     */
+    private function failedCellKey(PosterCard $card, bool $focused): string
+    {
+        $titleField = $card->styledTitle !== null ? 'S' . $card->styledTitle : 'P' . $card->title;
+
+        return 'f|' . T::locale() . '|' . ($focused ? 'f' : '-')
+            . '|t' . md5($titleField)
+            . ($card->progress !== null ? '|p' . $card->progress : '');
+    }
+
     private function blankCell(): string
     {
-        return implode("\n", array_fill(0, $this->cellHeight(), str_repeat(' ', $this->cardWidth)));
+        // sugar-gallery-061: the one per-cell branch that never touched the
+        // memo — a trailing slot of a partial last row is pure dimensions, so
+        // it rides box() under a dimension-only key (boxKey() appends
+        // cardWidth/cellHeight) and the blank block is constructed only on
+        // the miss path. The block box() fits is already exactly
+        // cardWidth × cellHeight spaces, so the memo stores and returns the
+        // same bytes the old per-frame rebuild emitted.
+        $boxed = $this->cachedBox($this->boxKey('b'));
+        if ($boxed !== null) {
+            return $boxed;
+        }
+
+        return $this->box(implode("\n", array_fill(0, $this->cellHeight(), str_repeat(' ', $this->cardWidth))), 'b');
     }
 
     // ---- internals -----------------------------------------------------

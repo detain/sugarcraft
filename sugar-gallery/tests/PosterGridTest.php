@@ -815,4 +815,108 @@ final class PosterGridTest extends TestCase
         self::assertSame($first, $second, 'the fast path changes no bytes');
         self::assertStringContainsString('▸', $first, 'the focus twin is really in play');
     }
+
+    public function testTheBoxMemoIsConsultedBeforeTheCardRenders(): void
+    {
+        // sugar-gallery-003: the old shape passed $card->render(...) INSIDE
+        // box()'s argument list, where PHP evaluates the argument before any
+        // memo is consulted — a warm frame paid the full per-cell render for
+        // a box it then discarded. PosterCard is final readonly, so there is
+        // no counting subclass; the fit memo IS the counter. render() is the
+        // only route that repopulates PosterCard's fitted-body memo, so after
+        // clearing it between frames, an EMPTY memo at frame two proves the
+        // warm frame never reached render().
+        $card = (new PosterCard('0', 'Item 0'))->withPoster(str_repeat('x', 10));
+        $g = PosterGrid::new(10, 3, 2, 1)->withViewport(10, 18)->withReset(1)->withItems([0 => $card]);
+        PosterGrid::clearBoxCache();
+        PosterCard::clearFitCache();
+
+        $first = $g->render(false);
+        self::assertGreaterThan(0, PosterCard::clearFitCache(), 'the cold frame ran the card render and filled the fit memo');
+
+        $second = $g->render(false);
+        self::assertSame(0, PosterCard::clearFitCache(), 'the warm frame answered from the box memo without evaluating render()');
+        self::assertSame($first, $second, 'skipping the render on a hit moves no bytes');
+    }
+
+    public function testBlankCellsRideTheMemoUnderADimensionOnlyKey(): void
+    {
+        // sugar-gallery-061: the trailing slots of a partial last row are pure
+        // dimensions, yet blankCell() rebuilt the space block every call — the
+        // one per-cell branch outside the memo. Four columns with five items
+        // leaves three blanks in the second row; they must share ONE
+        // dimension-only key, a warm frame must add nothing, and the emitted
+        // tail must be exactly the blank box the old rebuild produced.
+        $g = PosterGrid::new(10, 3, 2, 1)->withViewport(48, 18)->withReset(5);
+        PosterGrid::clearBoxCache();
+        $cacheRef = new \ReflectionClass(PosterGrid::class);
+        $blankKeys = static function () use ($cacheRef): array {
+            $k = array_values(array_filter(
+                array_keys($cacheRef->getStaticPropertyValue('boxCache')),
+                static fn (string $key): bool => str_starts_with($key, 'b|'),
+            ));
+            sort($k);
+
+            return $k;
+        };
+
+        $first = $g->render(false);
+        self::assertSame(['b|10|5'], $blankKeys(), 'the three trailing blanks memoize under one dimension-only key');
+
+        $second = $g->render(false);
+        self::assertSame(['b|10|5'], $blankKeys(), 'a warm frame stores no new blank');
+        self::assertSame($first, $second, 'routing the blank through the memo changes no bytes');
+
+        // Geometry: cellHeight 5, vSpacing 1 → the second row's lines start at
+        // index 6 (5 cell lines + 1 gutter line). Its first poster line is
+        // item 4's skeleton, the 2-wide gutter, then the three memoized
+        // blanks: 10 + (2+10)*3 = 46 visual columns.
+        $lines = explode("\n", $second);
+        self::assertSame(
+            str_repeat('░', 10) . str_repeat(' ', 36),
+            $lines[6],
+            'the memoized blank tail is exactly the space block the old per-frame rebuild emitted',
+        );
+    }
+
+    public function testFailedCellsShareAStableLocaleKeyWithoutTheBlockHash(): void
+    {
+        // sugar-gallery-063: renderMemoKey() answers null for a failed card by
+        // design (locale-live notice), so the old route fell through to box()'s
+        // length+md5(block) fallback — a full-block hash per failed cell per
+        // frame. The stable 'f|locale|focus|t<field>' key must replace it: no
+        // h| key is ever born for a failed cell, two identical failures share
+        // one entry, a warm frame re-keys nothing, and distinct titles never
+        // collide (the literal 'f|w|h|locale' sketch from the finding WOULD
+        // collide them — the failed card still draws its title row).
+        $a = new PosterCard('0', 'Same Title');
+        $b = new PosterCard('1', 'Same Title');
+        $g = PosterGrid::new(10, 3, 2, 1)->withViewport(48, 18)->withReset(2)
+            ->withItems([0 => $a->withFailed(), 1 => $b->withFailed()]);
+        PosterGrid::clearBoxCache();
+        $cacheRef = new \ReflectionClass(PosterGrid::class);
+        $memoKeys = static function () use ($cacheRef): array {
+            $k = array_keys($cacheRef->getStaticPropertyValue('boxCache'));
+            sort($k);
+
+            return $k;
+        };
+
+        $first = $g->render(false);
+        $keys = $memoKeys();
+        self::assertSame([], array_values(array_filter($keys, static fn (string $k): bool => str_starts_with($k, 'h|'))), 'no failed cell rides the length+hash fallback');
+        self::assertSame(1, count(array_filter($keys, static fn (string $k): bool => str_starts_with($k, 'f|en|-|t'))), 'two identical failures memoize as one entry');
+
+        $second = $g->render(false);
+        self::assertSame($keys, $memoKeys(), 'a warm frame hashes nothing new and stores nothing new');
+        self::assertSame($first, $second, 'the stable key changes no bytes');
+
+        // The collision arm the finding's literal sketch would have shipped:
+        // same geometry, same focus, a DIFFERENT title — two keys, two boxes.
+        PosterGrid::clearBoxCache();
+        $g2 = PosterGrid::new(10, 3, 2, 1)->withViewport(48, 18)->withReset(2)
+            ->withItems([0 => $a->withFailed(), 1 => (new PosterCard('1', 'Other Title'))->withFailed()]);
+        $g2->render(false);
+        self::assertSame(2, count(array_filter($memoKeys(), static fn (string $k): bool => str_starts_with($k, 'f|'))), 'distinct titles never share the failed-cell key');
+    }
 }
