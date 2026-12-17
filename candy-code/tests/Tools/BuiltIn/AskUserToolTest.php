@@ -100,7 +100,7 @@ final class AskUserToolTest extends TestCase
         self::assertStringContainsString('`dont-ask`', $result->content());
     }
 
-    public function testTheApproverIsShownTheQuestionWithTheKeysFirstAndTheCallsOwnId(): void
+    public function testTheApproverIsShownTheQuestionAndItsOptionsWithTheCallsOwnId(): void
     {
         $seen = null;
         $tool = AskUserTool::new()->withPermissionApprover(static function (ToolCall $call, HookResult $ask) use (&$seen): ApprovalVerdict {
@@ -122,7 +122,8 @@ final class AskUserToolTest extends TestCase
         self::assertSame([], $ask->askedBy, 'a tool question offers no session-wide "always"');
 
         $lines = explode("\n", $ask->message);
-        self::assertStringContainsString('y = option 1', $lines[0], 'the keys lead, so a clipped prompt keeps them');
+        self::assertSame('Which store?[31m', $lines[0], 'the question leads; the modal prints its own keys');
+        self::assertStringNotContainsString('y = ', $ask->message, 'no TUI key text reaches the web card or a screen reader');
         self::assertContains('1. SQLite (recommended)', $lines);
         self::assertContains('2. Postgres', $lines);
     }

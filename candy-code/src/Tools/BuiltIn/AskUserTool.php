@@ -255,9 +255,15 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
     }
 
     /**
-     * The modal's question text. The keys come first: the modal shows only
-     * the first rows of a long prompt, and a question whose keys were cut off
-     * could not be answered on purpose.
+     * The question as one text: the question, then its options numbered, the
+     * recommended one marked. What the web card shows, what a screen reader
+     * announces and what an MCP elicitation reuses.
+     *
+     * No answer keys: the TUI modal lays the question out from the call's own
+     * `question` / `options` and prints its keys in its own footer
+     * ({@see \SugarCraft\Code\Tui\PermissionModal\QuestionFormLayout}), and
+     * a key line here was TUI text that the web card printed and a screen
+     * reader announced in place of the question.
      *
      * PUBLIC since C-MCP-3.b: an MCP elicitation is put to the same modal,
      * and reusing this shape (not imitating it) is what keeps the TUI modal
@@ -267,11 +273,7 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
      */
     public static function prompt(string $question, array $options): string
     {
-        $keys = $options === []
-            ? 'y = yes · n = no / decline · r = type an answer'
-            : 'y = option 1 · r = type an answer or an option number · n = decline';
-
-        $lines = [$keys, '', $question];
+        $lines = [$question];
         if ($options !== []) {
             $lines[] = '';
             foreach ($options as $i => $option) {
