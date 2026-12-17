@@ -285,6 +285,9 @@ command:
   only (`filter` has no such flag).
 - `--strict` / `--fuzzy` / `--no-fuzzy` — matching mode on `filter`.
   Substring matching is the default; fuzzy Smith-Waterman is opt-in.
+- `--value "ban"` seeds `filter`'s live text-match buffer: the session opens
+  with the filter already typed, so the list starts pre-narrowed — exactly
+  the state typing the value character-by-character reaches.
 - `--header "Email:"` / `--prompt "> "` / `--value "$LAST"` /
   `--char-limit N` / `--width N` on `input` and `write`; `--max-lines N`
   exists on `write` only, while `--show-line-numbers` exists on both `write`
