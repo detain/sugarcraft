@@ -896,6 +896,108 @@ final class DetectTest extends TestCase
         @fclose($pair['write']);
     }
 
+    /**
+     * sugar-image-003: the `!is_resource($proc)` arm of
+     * runTmuxFeatureQuery() must release every pipe handle proc_open
+     * populated before it returns null — the foreach-fclose sweep the
+     * runTmux twin (TmuxPassthrough::runTmux) already carried.
+     *
+     * Trigger for the forced failure: SUGAR_IMAGE_TMUX points at a file
+     * that passes the ResolvedBinary gate (is_file && is_executable) but
+     * is not a valid executable image, so proc_open() itself refuses the
+     * spawn. Measured on PHP 8.3.37/Linux: the bad-argv shapes leave
+     * $pipes empty (PHP releases the visible handles itself), so this
+     * pin guards the platform variance and the future spec shapes, not
+     * a live leak on this build.
+     */
+    public function testFailedTmuxSpawnLeaksNoDescriptors(): void
+    {
+        if (!is_dir('/proc/self/fd')) {
+            $this->markTestSkipped('fd census requires /proc/self/fd (Linux)');
+        }
+
+        $bogus = tempnam(sys_get_temp_dir(), 'si15-bogus-');
+        $this->assertIsString($bogus);
+        file_put_contents($bogus, "not-an-executable-image\n");
+        chmod($bogus, 0755);
+        putenv('SUGAR_IMAGE_TMUX=' . $bogus);
+
+        $query = new \ReflectionMethod(Detect::class, 'runTmuxFeatureQuery');
+        $before = $this->openDescriptorCount();
+        $answer = $query->invoke(null);
+        $after  = $this->openDescriptorCount();
+
+        putenv('SUGAR_IMAGE_TMUX');
+        unlink($bogus);
+
+        $this->assertNull($answer, 'a refused spawn must read back as AUTO (null)');
+        $this->assertSame($before, $after, 'a failed proc_open must not leak descriptors');
+    }
+
+    /**
+     * sugar-image-086: the select-budget normalizer splits whole
+     * milliseconds into the (sec, usec) pair select(2) demands — a
+     * 1500 ms slice is 1 s + 500 000 µs, never 0 s + 1 500 000 µs.
+     */
+    public function testSelectTimeoutSplitsMillisecondBudgets(): void
+    {
+        $split = new \ReflectionMethod(Detect::class, 'selectTimeout');
+
+        $this->assertSame([1, 500_000], $split->invoke(null, 1500));
+        $this->assertSame([0, 300_000], $split->invoke(null, 300));
+        $this->assertSame([1, 0], $split->invoke(null, 1000));
+        $this->assertSame([0, 0], $split->invoke(null, 0));
+        $this->assertSame([0, 0], $split->invoke(null, -5), 'a spent budget clamps, never a negative usec');
+    }
+
+    /**
+     * sugar-image-086 behaviour leg: a synthetic 1500 ms budget answers
+     * a preloaded reply through the real select loop — the normalized
+     * slice waits, it does not EINVAL or overshoot the early exit.
+     */
+    public function testAFifteenHundredMillisecondBudgetAnswersItsReply(): void
+    {
+        $read = new \ReflectionMethod(Detect::class, 'readStdinTimed');
+
+        $pair = $this->createStreamPair();
+        @fwrite($pair['write'], "\x1b[?62;4;0c");
+        @fflush($pair['write']);
+        usleep(20_000);
+
+        $start  = hrtime(true);
+        $buf    = $read->invoke(null, 1500, $pair['read'], Detect::DA1_REPLY_TERMINATOR);
+        $tookMs = (hrtime(true) - $start) / 1_000_000;
+
+        $this->assertSame("\x1b[?62;4;0c", $buf);
+        $this->assertLessThan(1000, $tookMs, "a 1500 ms budget with a waiting reply must still end on the reply ({$tookMs} ms)");
+
+        @fclose($pair['write']);
+    }
+
+    /**
+     * sugar-image-086 source pin: all four select loops route through
+     * selectTimeout() and no call site hands a raw `$remaining * 1000`
+     * microsecond count to stream_select() any more.
+     */
+    public function testEverySelectLoopRoutesThroughTheNormalizer(): void
+    {
+        $src = file_get_contents((new \ReflectionClass(Detect::class))->getFileName());
+        $this->assertIsString($src);
+
+        $this->assertSame(4, substr_count($src, 'self::selectTimeout($remaining)'), 'a select loop bypassed the normalizer');
+        $this->assertSame(0, substr_count($src, '$remaining * 1000'), 'a raw millisecond-to-microsecond product reached stream_select');
+    }
+
+    /**
+     * House fd-census idiom (candy-vcr PlayerPrologueLeakTest shape).
+     */
+    private function openDescriptorCount(): int
+    {
+        $fds = scandir('/proc/self/fd');
+
+        return is_array($fds) ? count($fds) : -1;
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------

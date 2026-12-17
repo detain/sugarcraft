@@ -822,6 +822,17 @@ final class Detect
             $pipes
         );
         if (!is_resource($proc)) {
+            // sugar-image-003: a failed spawn can leave already-created
+            // pipe handles behind on some platforms; the runTmux twin
+            // (TmuxPassthrough::runTmux) closes whatever $pipes holds
+            // before returning, and this arm must not be the one site in
+            // the file that skips the sweep.
+            foreach ($pipes ?? [] as $pipe) {
+                if (is_resource($pipe)) {
+                    fclose($pipe);
+                }
+            }
+
             return null;
         }
 
@@ -843,8 +854,9 @@ final class Detect
             }
             $read  = [$pipes[1]];
             $write = $except = null;
+            [$sec, $usec] = self::selectTimeout($remaining);
             /** @var int|false */
-            $ready = @stream_select($read, $write, $except, 0, $remaining * 1000);
+            $ready = @stream_select($read, $write, $except, $sec, $usec);
             if ($ready === false) {
                 break; // signal-interrupted select: the query is blown
             }
@@ -928,6 +940,32 @@ final class Detect
         } while (hrtime(true) / 1_000_000_000 < $end);
 
         return !proc_get_status($proc)['running'];
+    }
+
+    /**
+     * Split a whole-millisecond budget into the (sec, usec) pair
+     * `stream_select()` demands (sugar-image-086).
+     *
+     * The four select loops here used to pass zero seconds and a raw
+     * millisecond count widened by one thousand as the microsecond
+     * argument:
+     * correct only while the slice is under one second, and select(2)
+     * rejects a tv_usec of 1,000,000 or more outright (EINVAL) on the
+     * platforms that do not normalize it. No budget constant in this
+     * class reaches that width today, which makes the raw form a latent
+     * contract violation rather than a live hang — every caller of
+     * `Deadline::remainingMs()` that could grow its budget (a host
+     * raising a window, a future constant) would trip it. The split is
+     * the POSIX shape itself: intdiv for whole seconds, the modulo for
+     * the sub-second remainder.
+     *
+     * @return array{0: int, 1: int} [sec, usec] with usec < 1_000_000
+     */
+    private static function selectTimeout(int $remainingMs): array
+    {
+        $ms = max(0, $remainingMs);
+
+        return [intdiv($ms, 1000), ($ms % 1000) * 1000];
     }
 
     /**
@@ -1069,8 +1107,9 @@ final class Detect
                 break;
             }
             $w = $e = null;
+            [$sec, $usec] = self::selectTimeout($remaining);
             /** @var int|false */
-            $changed = @stream_select($read, $w, $e, 0, $remaining * 1000);
+            $changed = @stream_select($read, $w, $e, $sec, $usec);
             if ($changed === false || $changed === 0) {
                 break;
             }
@@ -1108,8 +1147,9 @@ final class Detect
             }
             $r = [$fd];
             $w = $e = null;
+            [$sec, $usec] = self::selectTimeout($remaining);
             /** @var int|false */
-            $changed = @stream_select($r, $w, $e, 0, $remaining * 1000);
+            $changed = @stream_select($r, $w, $e, $sec, $usec);
             if ($changed === false || $changed === 0) {
                 break; // timeout
             }
@@ -1449,8 +1489,9 @@ final class Detect
             }
             $r = [$fd];
             $w = $e = null;
+            [$sec, $usec] = self::selectTimeout($remaining);
             /** @var int|false */
-            $changed = @stream_select($r, $w, $e, 0, $remaining * 1000);
+            $changed = @stream_select($r, $w, $e, $sec, $usec);
             if ($changed === false) {
                 break; // signal-interrupted select: no safe window left (probeDa1 law)
             }
