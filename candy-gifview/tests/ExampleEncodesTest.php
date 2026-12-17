@@ -105,6 +105,115 @@ final class ExampleEncodesTest extends TestCase
     }
 
     /**
+     * candy-gifview-007: `examples/refusals.php` drives the live four-argument
+     * `Cli::main()` seam (argv, stdout, stderr, play) and was never run by
+     * anything — a signature migration could rot it silently. Run it as a
+     * bounded child (timeout(1) wrapper, stdin /dev/null, no tty anywhere, so
+     * the tour takes the burst path and the play seam is never needed for
+     * real playback) and pin exit 0 plus one refusal line from each of the
+     * two live refusal arms. The source-shape assert pins the 4-arg call
+     * itself: dropping or retyping the play parameter reddens here (a
+     * removed positional parameter alone would still run, so the runtime arm
+     * cannot see it — the shape pin can).
+     */
+    public function testTheRefusalsTourRunsBoundedOffTtyAndPrintsEveryRefusal(): void
+    {
+        $source = (string) file_get_contents(__DIR__ . '/../examples/refusals.php');
+        $this->assertStringContainsString(
+            'Cli::main($argv, $stdout, $stderr, static fn (): int => 0)',
+            $source,
+            'the example must keep driving the four-argument play seam the tour is built on',
+        );
+
+        [$code, $out, $err] = $this->runBoundedExample('refusals.php');
+
+        $this->assertSame(0, $code, 'the refusal tour must exit 0 off-tty; stderr: ' . $err);
+        $this->assertStringContainsString(
+            "unknown preset 'densiy'",
+            $out,
+            'the preset refusal line of the tour is missing from its output',
+        );
+        $this->assertStringContainsString(
+            "could not play '/nonexistent/clip.gif'",
+            $out,
+            'the missing-file refusal line of the tour is missing from its output',
+        );
+    }
+
+    /**
+     * candy-gifview-007: `examples/version-stamp.php` exercises
+     * `PharVersion::normalizeStamp`/`isStampable` against `Cli::TAG_PREFIX`
+     * and prints the running-version pair; nothing ran it. Same bounded-child
+     * shape as the refusals arm — exit 0, and the stamp table must still show
+     * the refusal row (`stampable=no`) and the running-version line. The
+     * printed version value itself is deliberately unpinned: `Cli::CURRENT`
+     * bumps on release and VersionTest owns that number.
+     */
+    public function testTheVersionStampTourRunsBoundedAndPrintsItsStampTable(): void
+    {
+        [$code, $out, $err] = $this->runBoundedExample('version-stamp.php');
+
+        $this->assertSame(0, $code, 'the stamp tour must exit 0; stderr: ' . $err);
+        $this->assertStringContainsString(
+            'stampable=no',
+            $out,
+            'the not-a-version refusal row is missing from the stamp table',
+        );
+        $this->assertStringContainsString(
+            'running version:',
+            $out,
+            'the running-version line is missing from the stamp tour',
+        );
+    }
+
+    /**
+     * Run one example file as a bounded child: `timeout 15 php <abs path>`,
+     * stdin from /dev/null, stdout/stderr captured through pipes drained
+     * before the close (a full 64 KiB stderr pipe would deadlock it
+     * otherwise — same law as VersionTest::stampArchive). The locale
+     * variables are nulled for the child so the refusal strings the needles
+     * pin stay the `lang/en.php` bytes regardless of the host language.
+     *
+     * @return array{0:int,1:string,2:string} [exit code, stdout, stderr]
+     */
+    private function runBoundedExample(string $name): array
+    {
+        if (\PHP_OS_FAMILY === 'Windows' || \DIRECTORY_SEPARATOR !== '/') {
+            $this->markTestSkipped('the timeout(1) wrapper is a POSIX tool here.');
+        }
+        if (!\function_exists('proc_open') || !is_executable('/usr/bin/timeout')) {
+            $this->markTestSkipped('proc_open() or the timeout(1) wrapper is unavailable.');
+        }
+
+        $script = realpath(__DIR__ . '/../examples/' . $name);
+        $this->assertIsString($script, "examples/{$name} must exist to run under the suite");
+
+        $process = proc_open(
+            ['timeout', '15', \PHP_BINARY, $script],
+            [
+                0 => ['file', '/dev/null', 'r'],
+                1 => ['pipe', 'w'],
+                2 => ['pipe', 'w'],
+            ],
+            $pipes,
+            null,
+            ['LANG' => null, 'LC_ALL' => null, 'LC_MESSAGES' => null],
+        );
+        $this->assertIsResource($process, "could not start the examples/{$name} child");
+
+        $out = stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        $err = stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $code = proc_close($process);
+
+        $this->assertIsString($out);
+        $this->assertIsString($err);
+
+        return [$code, $out, $err];
+    }
+
+    /**
      * @return list<GifFrame>
      */
     private function demoFrames(int $delayMs = 100): array

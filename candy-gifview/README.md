@@ -305,6 +305,10 @@ vendor/bin/phpunit
 `php examples/view.php` is a self-contained hands-on demo: it builds a
 synthetic animated GIF in a temporary file (removed on exit) and plays it
 through the same CLI entry point, so there is nothing to download.
+Two more hands-on tours: `php examples/refusals.php` (every refusal + exit
+code, no terminal needed) and `php examples/version-stamp.php` (how a build
+stamp becomes the printed version). All three run as bounded children of
+`ExampleEncodesTest`, so an example that rots reddens the suite.
 
 ## Credits & inspiration
 
