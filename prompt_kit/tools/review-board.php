@@ -2050,11 +2050,14 @@ final class Migrator
                 if (preg_match('/^\*\*(' . '[a-z][a-z0-9-]*-STEP-\d+' . ')\*\* \(annotation/', $line, $m)) {
                     $key = $m[1];
                     $step = $m[1];
-                } elseif (preg_match('/^(?:- )?\*\*(D-\d+)\b/', $line, $m)) {
+                } elseif (preg_match('/^(?:- )?(?:\*\*)?(D-\d+)\b/', $line, $m)) {
                     $key = $m[1];
                     if (preg_match('/\bSTEP-(\d+)\b/', $line, $s) || preg_match('/\(S(\d+)\s*\//', $line, $s)) {
                         $step = sprintf('%s-STEP-%02d', $target, (int) $s[1]);
                     }
+                } elseif (preg_match('/^- ([a-z]{1,5}-S(\d+)) \(/', $line, $m)) {
+                    $key = $m[1];
+                    $step = sprintf('%s-STEP-%02d', $target, (int) $m[2]);
                 } elseif (preg_match('/^\d+\. \*\*STEP-(\d+)\b/', $line, $m)) {
                     $step = sprintf('%s-STEP-%02d', $target, (int) $m[1]);
                     $key = $step;
