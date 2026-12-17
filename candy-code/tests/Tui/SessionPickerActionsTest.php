@@ -379,6 +379,9 @@ final class SessionPickerActionsTest extends TestCase
             $store->saveTranscript('old', [
                 ['role' => 'user', 'content' => "first\nquestion"],
                 ['role' => 'user', 'content' => "<turn-context>\nbranch: main\n</turn-context>", 'userVisible' => false],
+                // The model's prose before a tool call, on its hidden step
+                // record: part of the conversation, so it previews.
+                ['role' => 'assistant', 'content' => 'Reading it first.', 'userVisible' => false, 'stepId' => 's_p_1'],
                 ['role' => 'assistant', 'content' => "an \x1b[31manswer"],
             ]);
             $store->createSession('now', 'p', 'm', null, 'Now');
@@ -389,7 +392,7 @@ final class SessionPickerActionsTest extends TestCase
 
             $previewed = $this->press($open, ['space']);
 
-            $this->assertSame(['you: first question', 'ai:  an answer'], $previewed->sessionPicker()?->preview()['lines'] ?? null);
+            $this->assertSame(['you: first question', 'ai:  Reading it first.', 'ai:  an answer'], $previewed->sessionPicker()?->preview()['lines'] ?? null);
             $plain = (string) preg_replace('/\x1b\[[0-9;:]*[A-Za-z]/', '', $previewed->sessionPicker()->render(76, 24, Theme::byName('dark')));
             $this->assertStringContainsString('you: first question', $plain);
 

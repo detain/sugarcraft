@@ -7,12 +7,14 @@ namespace SugarCraft\Code\Tests\Tui\Transcript;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Config\Settings\SessionSettings;
 use SugarCraft\Code\Config\Settings\UiSettings;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Tui\Transcript\ActivityRun;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 
 /**
  * The one grouping law the painter, Chat's Ctrl+O and the shell's row walk
@@ -106,6 +108,54 @@ final class ActivityRunsTest extends TestCase
 
         self::assertCount(1, $runs);
         self::assertSame([0, 2], $runs[0]->members);
+    }
+
+    public function testTheModelsHiddenStepProseSplitsARun(): void
+    {
+        // The engine's real shape: the step's prose lives on its hidden step
+        // record. It is painted, so the run on either side of it splits.
+        $prose = Message::assistant('Config written. Now the two sources.')
+            ->withToolCalls([new ToolCall('Write', [], 'w3')])
+            ->withStepId('s_t_2')
+            ->withUserVisible(false);
+        $runs = ActivityRuns::runs([
+            self::toolTurn('a1'), self::toolTurn('a2'),
+            $prose,
+            self::toolTurn('b1'), self::toolTurn('b2'),
+        ]);
+
+        self::assertCount(2, $runs);
+        self::assertSame([0, 1], $runs[0]->members);
+        self::assertSame([3, 4], $runs[1]->members);
+    }
+
+    public function testLiveStepProseSplitsARun(): void
+    {
+        $runs = ActivityRuns::runs([
+            self::toolTurn('a1'), self::toolTurn('a2'),
+            StepNarration::liveRow('Now the sources.'),
+            self::toolTurn('b1'), self::toolTurn('b2'),
+        ]);
+
+        self::assertSame([[0, 1], [3, 4]], array_map(static fn(ActivityRun $run): array => $run->members, $runs));
+    }
+
+    public function testSteersNoticesAndBackgroundDeliveriesAreNeverFoldedAndSplitARun(): void
+    {
+        foreach ([
+            // The rows HandlesPromptQueue writes, from the same strings.
+            'steer' => Message::user(Lang::t('host.turn.steered', ['step' => 3, 'text' => 'also check the tests']))->withUiOnly(),
+            'notice' => Message::notice('Instruction file loaded'),
+            'background delivery' => Message::user(Lang::t('chat.background.delivered', ['step' => 4]))->withUiOnly(),
+        ] as $label => $row) {
+            self::assertFalse(ActivityRuns::isMember($row), $label . ' is never folded into a group');
+            $runs = ActivityRuns::runs([
+                self::toolTurn('a1'), self::toolTurn('a2'),
+                $row,
+                self::toolTurn('b1'), self::toolTurn('b2'),
+            ]);
+            self::assertSame([[0, 1], [3, 4]], array_map(static fn(ActivityRun $run): array => $run->members, $runs), $label . ' splits the run');
+        }
     }
 
     public function testACompressedSectionMarkerBreaksARun(): void

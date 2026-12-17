@@ -88,6 +88,7 @@ use SugarCraft\Code\Tui\Window\WindowList;
 use SugarCraft\Code\Tui\Window\WindowRef;
 use SugarCraft\Code\Tui\Window\WindowStrip;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Code\Tui\Window\WindowViewport;
 use SugarCraft\Code\Tui\Window\WindowViewports;
 use SugarCraft\Code\Media\MediaRequest;
@@ -6344,9 +6345,9 @@ final class App implements Model, RevisionCapable
     }
 
     /**
-     * The transcript's expandable row units, newest first: one per history
-     * message carrying a settled thought, a running placeholder, or tool
-     * results. The keys are the same ones `Chat::$expanded` is keyed by (see
+     * The transcript's expandable row units, newest first: one per painted
+     * history message ({@see StepNarration::paintedRows()}) carrying a
+     * settled thought, a running placeholder, or tool results. The keys are the same ones `Chat::$expanded` is keyed by (see
      * {@see Renderer::thoughtKey()} and Chat's `latestToolResultIds()` — the
      * identical `$result->id ?? $result->name` ladder), so the click zones,
      * Chat's own `Ctrl+O` and this walk drive ONE expansion state.
@@ -6369,7 +6370,9 @@ final class App implements Model, RevisionCapable
         $runOf = ActivityRuns::byMember(ActivityRuns::forChat($chat));
         $seen = [];
 
-        foreach (array_reverse($chat->history, true) as $index => $message) {
+        // Only the rows the transcript paints: a hidden row's thought is
+        // already painted, or folded, on its step's tool row.
+        foreach (array_reverse(StepNarration::paintedRows($chat->history), true) as $index => $message) {
             $run = $runOf[$index] ?? null;
             if ($run !== null) {
                 if (!isset($seen[$run->key])) {
@@ -6385,7 +6388,8 @@ final class App implements Model, RevisionCapable
                 }
             }
             $keys = [];
-            if ($message->reasoning !== null && trim($message->reasoning) !== '') {
+            // A narration is painted without its thought (see StepNarration).
+            if ($message->reasoning !== null && trim($message->reasoning) !== '' && !StepNarration::isSettled($message)) {
                 $keys[] = Renderer::thoughtKey($message->reasoning);
             }
             if ($message->pendingToolCallId !== null) {

@@ -31,6 +31,8 @@ use SugarCraft\Code\Runtime;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
+use SugarCraft\Core\Util\Ansi;
 
 /**
  * Phase 0 item 13: streaming was fake end to end while still
@@ -284,7 +286,9 @@ final class StreamingWiringTest extends TestCase
         $this->assertSame([], $after->liveToolEvents());
         $this->assertSame('call-1', $after->history[count($after->history) - 1]->pendingToolCallId, 'the running placeholder must have been appended');
         // The tool call started: the model stopped talking and started doing,
-        // so its introduction belonged to the step that ended.
+        // so its introduction is kept as a live row ABOVE the call it led to.
+        $this->assertTrue(StepNarration::isLive($after->history[count($after->history) - 2]));
+        $this->assertSame('Let me look. ', $after->history[count($after->history) - 2]->content);
         $this->assertSame('Found it.', $after->streamingText(), 'the next step streams from a blank partial');
     }
 
@@ -332,8 +336,9 @@ final class StreamingWiringTest extends TestCase
         }
         $this->assertNull($more, 'the run, the call and the delta behind it all fold');
         $this->assertSame([], $after->liveToolEvents());
-        $this->assertCount(1, $after->history, 'the entry after the folded run was the ToolStarted, applied once');
-        $this->assertSame('call-1', $after->history[0]->pendingToolCallId);
+        $this->assertCount(2, $after->history, 'the entry after the folded run was the ToolStarted, applied once, behind the run\'s prose');
+        $this->assertSame($expected, $after->history[0]->content, 'the whole run is the step\'s prose, kept above its call');
+        $this->assertSame('call-1', $after->history[1]->pendingToolCallId);
         $this->assertSame('after the call', $after->streamingText(), 'nothing may be dropped past the boundary');
 
         $this->assertCount(2002, $sink->seen, 'every entry folded exactly once');
@@ -553,7 +558,43 @@ final class StreamingWiringTest extends TestCase
         $this->assertFalse($failed->inFlight);
     }
 
-    public function testToolCallArrivingMidStreamKeepsBothTheProseAndThePlaceholderInOrder(): void
+    public function testToolCallArrivingMidStreamKeepsBothTheProseAndTheCallInOrder(): void
+    {
+        $current = $this->clockTurnMidStream();
+
+        $this->assertSame('It is noon.', $current->streamingText(), 'the next step streams from a blank partial');
+        $this->assertCount(2, $current->history, 'the prose row, then the finished call in its placeholder\'s place');
+        $this->assertTrue(StepNarration::isLive($current->history[0]), 'the prose the person watched stream stays on screen');
+        $this->assertSame('Checking the clock. ', $current->history[0]->content);
+        $this->assertSame([], Message::agentVisible([$current->history[0]]), 'display-only: the settled step record carries it to the model');
+        $this->assertNotSame([], $current->history[1]->toolResults);
+        $this->assertStringContainsString('Checking the clock.', Ansi::strip(Renderer::render($current)));
+    }
+
+    public function testTheSettledTurnReplacesTheLiveProseWithItsStepRecordPaintedOnce(): void
+    {
+        $current = $this->clockTurnMidStream();
+        $reply = Message::assistant('It is noon.')->withStepId('s_t_2')->withTurnTranscript([
+            Message::assistant('Checking the clock. ')
+                ->withToolCalls([new \SugarCraft\Code\ToolCall('clock', [], 'call-9')])
+                ->withStepId('s_t_1')
+                ->withUserVisible(false),
+            Message::assistant('12:00')
+                ->withToolResults([\SugarCraft\Code\ToolResult::ok('clock', '12:00', 'call-9')])
+                ->withStepId('s_t_1'),
+        ]);
+
+        [$done] = $current->update(new AssistantMsg($reply));
+
+        $this->assertSame([], array_values(array_filter($done->history, StepNarration::isLive(...))), 'the live row gives way to the settled step record');
+        $frame = Ansi::strip(Renderer::render($done));
+        $this->assertSame(1, substr_count($frame, 'Checking the clock.'), 'the prose is painted exactly once');
+        $this->assertSame(1, substr_count($frame, 'It is noon.'));
+        $this->assertLessThan(strpos($frame, 'It is noon.'), strpos($frame, 'Checking the clock.'));
+    }
+
+    /** A turn that said a sentence, ran a clock call, and is streaming its answer. */
+    private function clockTurnMidStream(): Chat
     {
         $chat = new Chat(inFlight: true, streaming: true);
         $chat->enqueueToken('Checking the clock. ');
@@ -566,9 +607,7 @@ final class StreamingWiringTest extends TestCase
             [$current] = $current->update(new ToolEventPumpMsg());
         }
 
-        $this->assertSame('It is noon.', $current->streamingText());
-        $this->assertCount(1, $current->history, 'the finished call replaces its placeholder rather than stacking');
-        $this->assertNotSame([], $current->history[0]->toolResults);
+        return $current;
     }
 
     /**

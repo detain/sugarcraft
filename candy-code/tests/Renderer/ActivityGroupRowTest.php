@@ -9,11 +9,14 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Config\Settings\SessionSettings;
 use SugarCraft\Code\Config\Settings\UiSettings;
+use SugarCraft\Code\Host\TranscriptProjector;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Ansi;
@@ -22,8 +25,9 @@ use SugarCraft\Core\Util\Width;
 /**
  * A finished run of thoughts and tool calls is painted as ONE summary row
  * (`▸ 💭 3 thoughts, 🔧 5 tool calls (Bash ×3, Read ×2), ✗ 1 error`); model
- * prose separates the runs, still-running calls stay visible below it, and
- * the existing expansion map (click, Ctrl+O) opens it.
+ * prose separates the runs (including the prose an engine turn keeps on its
+ * hidden step records), still-running calls stay visible below it, and the
+ * existing expansion map (click, Ctrl+O) opens it.
  *
  * @internal
  */
@@ -240,5 +244,106 @@ final class ActivityGroupRowTest extends TestCase
         $frame = self::plain(Renderer::render(self::chat([Message::user('parent')])));
         self::assertStringContainsString('🔧 2 tool calls (Glob, Read)', $frame);
         self::assertStringNotContainsString('ctrl+o', $frame, 'the parent\'s Ctrl+O does not reach the view\'s rows');
+    }
+
+    private static function stepRecord(string $prose, string $stepId, string $thought, string ...$callIds): Message
+    {
+        return Message::assistant($prose, null, $thought)
+            ->withToolCalls(array_map(static fn(string $id): ToolCall => new ToolCall('Write', [], $id), $callIds))
+            ->withStepId($stepId)
+            ->withUserVisible(false);
+    }
+
+    private static function stepResult(string $id, string $stepId): Message
+    {
+        return Message::assistant('File created: ' . $id)->withToolResults([ToolResult::ok('Write', 'File created: ' . $id, $id)])->withStepId($stepId);
+    }
+
+    /**
+     * The history an engine turn leaves, built the way the app builds it:
+     * the tool rows its live events drew (each with the thought that led to
+     * it), folded with the turn's transcript by the settle. The model wrote
+     * prose before its first and second steps, none before its third, then
+     * a tool-free reply; or, $stopped, the step ceiling ended it after the
+     * third step, whose prose comes back as the reply.
+     *
+     * @return list<Message>
+     */
+    private static function engineTurn(bool $stopped = false): array
+    {
+        $shown = [
+            Message::user('write the files'),
+            TranscriptProjector::resultRow(ToolResult::ok('Write', 'File created: w1', 'w1'), 'plan the config'),
+            TranscriptProjector::resultRow(ToolResult::ok('Write', 'File created: w2', 'w2'), 'the first source'),
+            TranscriptProjector::resultRow(ToolResult::ok('Write', 'File created: w3', 'w3'), 'the second source'),
+        ];
+        $rows = [
+            self::stepRecord('First I will create the config file.', 's_e_1', 'plan the config', 'w1'),
+            self::stepResult('w1', 's_e_1'),
+            self::stepRecord('Config written. Now the two sources.', 's_e_2', 'the first source', 'w2'),
+            self::stepResult('w2', 's_e_2'),
+            self::stepRecord($stopped ? 'One more write.' : '', 's_e_3', 'the second source', 'w3'),
+            self::stepResult('w3', 's_e_3'),
+        ];
+        $reply = $stopped
+            ? Message::assistant('One more write.')->withTurnTranscript($rows)->withStepsTruncated(true)
+            : Message::assistant('All three files are written.')->withStepId('s_e_4')->withTurnTranscript($rows);
+
+        [$history, $settled] = StepNarration::settle($shown, $reply);
+
+        return [...$history, $settled];
+    }
+
+    public function testAnEngineTurnPaintsItsProseBetweenTheGroupsItSplits(): void
+    {
+        $frame = self::plain(Renderer::render(self::chat(self::engineTurn())));
+
+        $first = strpos($frame, 'First I will create the config file.');
+        $lone = strpos($frame, '💭 1 thought, 🔧 1 tool call (Write)');
+        $second = strpos($frame, 'Config written. Now the two sources.');
+        $group = strpos($frame, '💭 2 thoughts, 🔧 2 tool calls (Write ×2)');
+        $reply = strpos($frame, 'All three files are written.');
+        self::assertNotFalse($first, 'the first step\'s prose is painted');
+        self::assertNotFalse($second, 'the second step\'s prose is painted');
+        self::assertNotFalse($group, 'the prose splits the run: only the last two calls fold');
+        self::assertNotFalse($lone, 'the first step\'s thought and call fold on their own');
+        self::assertTrue($first < $lone && $lone < $second && $second < $group && $group < $reply, 'prose, group, prose, group, reply');
+        self::assertStringNotContainsString('💭 Thought', $frame, 'a narration is painted without the thought its tool row folds');
+        self::assertSame(3, substr_count($frame, Lang::t('tui.chat.assistant_label') . "\n"), 'each narration and the reply wear the model\'s label');
+    }
+
+    public function testAnOpenGroupHoldsTheCallsAndTheProseStaysOutside(): void
+    {
+        $chat = self::chat(self::engineTurn())->toggleToolOutput('group.' . Renderer::thoughtKey('the first source'));
+        $frame = self::plain(Renderer::render($chat));
+
+        self::assertStringContainsString('click to collapse', $frame);
+        self::assertSame(1, substr_count($frame, 'Config written. Now the two sources.'));
+        self::assertLessThan(strpos($frame, 'click to collapse'), strpos($frame, 'Config written. Now the two sources.'), 'the prose sits above the group, not inside it');
+        self::assertSame(2, substr_count($frame, '🔧 tool: Write'), 'the open group\'s two calls; the first group stays folded');
+    }
+
+    public function testVerboseOutputPaintsTheProseInline(): void
+    {
+        SessionSettings::apply(['expandToolOutput' => true]);
+        UiSettings::forget();
+
+        $frame = self::plain(Renderer::render(self::chat(self::engineTurn())));
+
+        self::assertStringNotContainsString('tool calls', $frame);
+        self::assertSame(1, substr_count($frame, 'First I will create the config file.'));
+        self::assertSame(1, substr_count($frame, 'Config written. Now the two sources.'));
+        self::assertLessThan(strpos($frame, 'File created: w2'), strpos($frame, 'Config written. Now the two sources.'));
+        self::assertSame(3, substr_count($frame, '💭 Thought'), 'one thought per call: the narrations do not paint theirs again');
+    }
+
+    public function testAStoppedTurnPaintsItsLastStepsProseOnceAsTheModels(): void
+    {
+        $history = self::engineTurn(stopped: true);
+        $frame = self::plain(Renderer::render(self::chat($history)));
+
+        self::assertSame(1, substr_count($frame, 'One more write.'), 'the reply copy and the narration are one sentence');
+        self::assertSame(1, substr_count($frame, 'Config written. Now the two sources.'));
+        self::assertStringNotContainsString(Lang::t('tui.chat.local_label') . "\n", $frame, 'the model wrote the reply: it is not a local row');
     }
 }

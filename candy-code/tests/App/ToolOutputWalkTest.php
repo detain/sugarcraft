@@ -15,6 +15,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Tests\Commands\ResetsDerivedRuneSets;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
 
 /**
@@ -340,6 +341,34 @@ final class ToolOutputWalkTest extends TestCase
         $this->assertTrue($b->chat->isToolOutputExpanded(Renderer::thoughtKey($olderThought)), 'the older thought row opens on the walk');
         $this->assertTrue($b->chat->isToolOutputExpanded('call_old'), 'as one unit with its tool body');
         $this->assertTrue($b->chat->isToolOutputExpanded('call_new'), 'the newest unit stays where press 2 left it');
+    }
+
+    public function testHiddenRowsAndStepNarrationYieldNoWalkUnit(): void
+    {
+        // A step record carries the same thought its tool row shows, and a
+        // hidden harness row may carry one the person never sees: neither
+        // is a row the walk can land on, or a Ctrl+F press would light
+        // nothing on screen.
+        $app = $this->groupedApp([
+            Message::user('go'),
+            Message::assistant('Reading it.', null, 'step thought')
+                ->withToolCalls([new ToolCall('grep', [], 'call_a')])
+                ->withStepId('s_w_1')
+                ->withUserVisible(false),
+            Message::assistant('', null, 'step thought')->withToolResults([ToolResult::ok('grep', 'a', 'call_a')])->withStepId('s_w_1'),
+            Message::assistant('', null, 'hidden thought')->withUserVisible(false),
+            Message::assistant('Done.')->withStepId('s_w_2'),
+        ]);
+
+        $seen = [];
+        for ($i = 0, $a = $app; $i < 4; $i++) {
+            [$a] = $this->pressF($a);
+            $seen[] = $a->focusedToolRowKeys();
+        }
+
+        $this->assertContains(['group.' . Renderer::thoughtKey('step thought')], $seen, 'the painted group is a unit');
+        $this->assertNotContains([Renderer::thoughtKey('hidden thought')], $seen, 'a hidden row is never a unit');
+        $this->assertNotContains([Renderer::thoughtKey('step thought')], $seen, 'the narration takes no unit of its own for its tool row\'s thought');
     }
 
     public function testAnIdleShellWithoutToolRowsIsANoOp(): void

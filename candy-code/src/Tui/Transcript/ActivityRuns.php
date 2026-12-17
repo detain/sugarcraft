@@ -22,12 +22,15 @@ use SugarCraft\Code\ToolResult;
  * the law lives here, once, as pure functions of the history. Grouping is a
  * view concern only: history, persistence and the provider wire never see it.
  *
- * A run is a maximal sequence of consecutive VISIBLE rows where each row is a
- * tool-result row, a running placeholder, or a thought-only assistant turn.
- * Everything else ends it — user rows, assistant prose (the model's real
- * output separates the runs), error turns, notices, compaction boundaries and
- * compressed-section markers. A turn with a thought AND prose keeps its
- * thought inline with its prose.
+ * A run is a maximal sequence of consecutive PAINTED rows
+ * ({@see StepNarration::paintedRows()}) where each row is a tool-result row,
+ * a running placeholder, or a thought-only assistant turn. Everything else
+ * ends it — user rows, steers, error turns, notices, background-delivery
+ * rows, compaction boundaries, compressed-section markers and the model's
+ * prose. That includes the prose it writes between tool calls (a turn's step
+ * narration, settled or still live): it is always painted in full and never
+ * folded, so it splits the run around it. A turn with a thought AND prose
+ * keeps its thought inline with its prose.
  *
  * `expandToolOutput` (Alt+O, "verbose") turns grouping off entirely, so the
  * one existing switch is also the opt-out.
@@ -61,7 +64,8 @@ final class ActivityRuns
 
     /**
      * Every run of at least two settled items ({@see ActivityRun::grouped()}).
-     * Hidden rows (`userVisible` false) are skipped — they neither join nor
+     * Rows the person does not read (hidden harness rows, see
+     * {@see StepNarration::paintedRows()}) are skipped — they neither join nor
      * break a run, because the reader never sees them between two members.
      *
      * @param array<int, Message> $history       keyed by history index
@@ -76,10 +80,7 @@ final class ActivityRuns
         $current = [];
         $previous = null;
 
-        foreach ($history as $index => $msg) {
-            if (!$msg instanceof Message || !$msg->userVisible) {
-                continue;
-            }
+        foreach (StepNarration::paintedRows($history) as $index => $msg) {
             // A section marker painted above this row separates it from the
             // row before, whichever hidden row the section actually opens at.
             foreach ($sectionStarts as $start) {

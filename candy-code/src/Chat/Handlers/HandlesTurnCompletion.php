@@ -205,7 +205,9 @@ trait HandlesTurnCompletion
             // hidden beside them - so the next request replays the turn as
             // calls and results instead of tool output read back as prose.
             // Every other reply carries none and passes through untouched.
-            [$turnHistory, $message] = Message::settleTurnTranscript($this->history, $msg->message);
+            // The live narration rows the turn kept give way to the settled
+            // step records that now paint the same words (StepNarration).
+            [$turnHistory, $message] = \SugarCraft\Code\Tui\Transcript\StepNarration::settle($this->history, $msg->message);
 
             // The settled Message supersedes whatever was streamed: it is what
             // the provider actually committed to, and on the failure path

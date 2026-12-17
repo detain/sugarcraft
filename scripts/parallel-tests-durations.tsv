@@ -1265,6 +1265,7 @@ candy-code/tests/Agents/AgentPresetHomeRootTest.php	0.051	16
 candy-code/tests/Tui/Settings/SettingsTabStripBytesTest.php	0.050	5
 candy-code/tests/Permissions/ReadOnlyAwkTest.php	0.050	41
 candy-code/tests/Tui/Transcript/ActivityRunsTest.php	0.050	12
+candy-code/tests/Tui/Transcript/StepNarrationTest.php	0.050	16
 candy-code/tests/Chat/IdleAutoCompactionTest.php	0.049	20
 candy-code/tests/Hooks/RuntimePostToolUseBlockTest.php	0.049	7
 candy-code/tests/App/VideoPlayerWiringTest.php	0.049	12

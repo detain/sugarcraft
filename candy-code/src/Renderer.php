@@ -28,6 +28,7 @@ use SugarCraft\Code\Tui\Transcript\ActivityRun;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
 use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockRecord;
 use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
@@ -5057,7 +5058,7 @@ final class Renderer
             return $kept['plan'];
         }
 
-        $visible = array_filter($history, static fn(Message $msg): bool => $msg->userVisible);
+        $visible = StepNarration::paintedRows($history);
         $runs = ActivityRuns::forDisplay($visible, $sectionStarts);
         $plan = [
             'visible' => $visible,
@@ -5896,12 +5897,14 @@ final class Renderer
         $draft = null;
         $fullHistory = $history;
         // Roadmap 1.B-2: a row the model reads but the user does not - a
-        // turn's step record ({@see Message::$userVisible}) - is not painted.
+        // harness prompt, a compaction summary - is not painted. A turn's step
+        // record is, for its prose: the person watched those words stream
+        // ({@see StepNarration}, the law the walk and Ctrl+O share).
         // Roadmap 3.B-4: where each section the model compressed starts, read
         // off the WHOLE history — a step's opening row is a hidden one.
         $sections = $ledger === null ? [] : self::compressedSectionStarts($history, $ledger);
         $plan = $cache === null ? null : self::historyPlan($history, array_keys($sections), $chat !== null);
-        $history = $plan['visible'] ?? array_filter($history, static fn(Message $msg): bool => $msg->userVisible);
+        $history = $plan['visible'] ?? StepNarration::paintedRows($history);
         if ($history === []) {
             // VIS-1 (plan_comparison 6.2): a fresh launch used to paint one
             // faint line and nothing else; it now opens with the startup
@@ -6073,11 +6076,22 @@ final class Renderer
 
                 return;
             }
+            // The model's prose between tool calls, from its hidden step
+            // record: painted as the model's, without the thought its first
+            // tool row already shows.
+            if (StepNarration::isSettled($msg)) {
+                $put('k', $msg, 'x' . ($condensed ? '1' : '0'), static fn(): string => self::renderAssistantTurn($msg->withReasoning(null), $theme, $md, $width, $condensed ? $condensedAssistantLabel : $assistantLabel, $expanded, $frame));
+
+                return;
+            }
+            // A UI-only row the model wrote (a live narration, a stopped
+            // turn's reply) is not the app talking: it keeps the model's label.
+            $local = $msg->uiOnly && !StepNarration::isModelWords($msg);
             $slot = match ($msg->role) {
                 Role::User => 'u' . ($condensed ? '1' : '0'),
                 Role::Assistant => match (true) {
                     $msg->error => 'e',
-                    $msg->uiOnly => 'l',
+                    $local => 'l',
                     default => 'm' . ($condensed ? '1' : '0'),
                 },
                 Role::System => $msg->uiOnly
@@ -6093,7 +6107,7 @@ final class Renderer
                     // Flag-driven (withError at the producer), never text-sniffed:
                     // an assistant reply that merely discusses errors is not one.
                     $msg->error => self::renderErrorTurn($msg, $theme, $md, $width, $errorLabel, $expanded),
-                    $msg->uiOnly => self::renderAssistantTurn($msg, $theme, $md, $width, $localLabel, $expanded, $frame),
+                    $local => self::renderAssistantTurn($msg, $theme, $md, $width, $localLabel, $expanded, $frame),
                     default => self::renderAssistantTurn($msg, $theme, $md, $width, $condensed ? $condensedAssistantLabel : $assistantLabel, $expanded, $frame),
                 },
                 Role::System    => $msg->uiOnly

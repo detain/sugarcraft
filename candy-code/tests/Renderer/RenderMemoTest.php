@@ -10,6 +10,7 @@ use ReflectionMethod;
 use ReflectionProperty;
 use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\SgrState;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Parser;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Code\Attachment;
@@ -26,6 +27,7 @@ use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Usage;
 use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
+use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
 use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
 use SugarCraft\Code\Tui\Transcript\ZoneLabelSearch;
@@ -228,6 +230,44 @@ final class RenderMemoTest extends TestCase
 
         self::clearMemos();
         self::assertSame(Renderer::render($narrow), $afterWide);
+    }
+
+    public function testAFrameAppendedBelowStepNarrationMatchesAColdOne(): void
+    {
+        // The windowed walk reads positions off the painted rows. A turn's
+        // prose sits on hidden step records the painter shows, so the frame
+        // after an append must reuse exactly the blocks a cold frame paints.
+        $step = static fn(string $prose, string $id, string $call): Message => Message::assistant($prose, null, 'why ' . $call)
+            ->withToolCalls([new ToolCall('Write', [], $call)])
+            ->withStepId($id)
+            ->withUserVisible(false);
+        $tool = static fn(string $call, string $id): Message => Message::assistant('')
+            ->withToolResults([ToolResult::ok('Write', 'wrote ' . $call, $call)])
+            ->withReasoning('why ' . $call)
+            ->withStepId($id);
+        $history = [
+            Message::user('write the files'),
+            $step('First the config.', 's_m_1', 'w1'),
+            $tool('w1', 's_m_1'),
+            $tool('w1b', 's_m_1'),
+            $step('Now the sources.', 's_m_2', 'w2'),
+            $tool('w2', 's_m_2'),
+            Message::assistant('Done.')->withStepId('s_m_3'),
+        ];
+        $before = (new Chat(history: $history))->withSize(120, 40);
+        $grown = (new Chat(history: [
+            ...$history,
+            Message::user('one more'),
+            StepNarration::liveRow('Looking again.'),
+            Message::assistant('')->withToolResults([ToolResult::ok('Read', 'read', 'r1')]),
+        ]))->withSize(120, 40);
+
+        Renderer::render($before);
+        $warm = Renderer::render($grown);
+
+        self::clearMemos();
+        self::assertSame(Renderer::render($grown), $warm);
+        self::assertStringContainsString('Now the sources.', Ansi::strip($warm));
     }
 
     // =====================================================================

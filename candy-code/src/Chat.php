@@ -1144,23 +1144,11 @@ final class Chat implements Model
          * what the provider actually committed to — clears it as it appends
          * the real message.
          *
-         * Reset on {@see ToolStarted} as well, so each step of an agentic turn
-         * shows its OWN prose: {@see Backend\EngineBackend::complete()} returns
-         * only the final step's content, so an accumulation spanning steps
-         * would visibly shrink when the turn settled.
-         *
-         * KNOWN LOSS, not a rendering detail: on a multi-step turn every
-         * intermediate step's prose is painted and then DISCARDED. "Let me
-         * check the clock. " streams, the reset blanks it when the tool
-         * starts, and only the last step's "It is noon." survives into the
-         * transcript — the earlier sentence reaches no message and no
-         * checkpoint. The reset is not the cause; `complete()` collapsing a
-         * multi-step turn down to its last step is, which leaves the reset as
-         * the only honest option (the alternative is prose that shrinks on
-         * settle). The real fix is to commit each step's assistant message as
-         * that step ends, so the partial has a settled message to be
-         * superseded by; that is tracked as its own follow-up and is
-         * deliberately out of scope here.
+         * Moved into history on {@see ToolStarted}, so each step of an
+         * agentic turn streams its OWN prose: the step's words become a live
+         * narration row ({@see Tui\Transcript\StepNarration::liveRow()}) above
+         * the call they introduced, and the settled turn replaces those rows
+         * with its step records, which keep painting the same words.
          */
         private readonly string $streamingText = '',
     /**
@@ -4545,8 +4533,10 @@ final class Chat implements Model
         $next = $event instanceof ToolStarted
             // The step's thinking is parked on the placeholder rather than
             // dropped with the reset below: it is what led to this call, and
-            // it becomes the finished row's collapsible "💭 Thought".
-            ? $this->appendToolRunningPlaceholder($event, $this->reasoningText, $this->liveTurn($generation))
+            // it becomes the finished row's collapsible "💭 Thought". Its
+            // prose stays on screen as a live narration row above the call.
+            ? (trim($this->streamingText) === '' ? $this : $this->mutate(['history' => Tui\Transcript\StepNarration::withLive($this->history, $this->streamingText)]))
+                ->appendToolRunningPlaceholder($event, $this->reasoningText, $this->liveTurn($generation))
             // A ToolFinished deliberately does NOT reset the partial: the
             // model has not spoken since the reset its ToolStarted already
             // did, so there is nothing to clear and clearing would be
@@ -4554,10 +4544,8 @@ final class Chat implements Model
             : $this->replaceToolRunningPlaceholder($event, $this->liveTurn($generation));
 
         // The model stopped talking and started doing. Whatever prose
-        // introduced this call belongs to the step that is now over, and the
-        // next step's deltas are a new utterance - see $streamingText's
-        // docblock for why an accumulation spanning steps would visibly
-        // shrink when the turn settles.
+        // introduced this call is a live row now, and the next step's deltas
+        // are a new utterance.
         if ($event instanceof ToolStarted) {
             $next = $next->mutate([
                 'streamingText' => '',
@@ -15717,8 +15705,9 @@ final class Chat implements Model
         $lines = [];
         foreach (self::loadTranscript($this->sessionStore, $selected['sessionId']) as $message) {
             // A row hidden from the user — the per-turn `<turn-context>` block,
-            // a nudge — is the model's, not a line of the conversation.
-            if ($message->uiOnly || !$message->userVisible || ($message->role !== Role::User && $message->role !== Role::Assistant)) {
+            // a nudge — is the model's, not a line of the conversation; its
+            // prose between tool calls is, and shows like any reply.
+            if ($message->uiOnly || !Tui\Transcript\StepNarration::painted($message) || ($message->role !== Role::User && $message->role !== Role::Assistant)) {
                 continue;
             }
             $text = trim((string) preg_replace('/\s+/u', ' ', self::sanitizeSessionField($message->content)));
