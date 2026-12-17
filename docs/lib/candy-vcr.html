@@ -409,7 +409,7 @@ php bin/candy-vcr render-batch -r -j 4 -o out/ demos/</code></pre>
 <tr><td>Recorder</td><td>open(path, header)</td><td>Opens a cassette for recording. The file is created with mode <code>0600</code>.</td></tr>
 <tr><td>Recorder</td><td>withFormat(format)</td><td>Confirms the timestamp encoding the header chose. It throws on a mismatch and never switches.</td></tr>
 <tr><td>Recorder</td><td>withHook(hook) / withIdleTrim(threshold)</td><td>Adds a recording hook, or compresses long idle gaps while recording.</td></tr>
-<tr><td>Recorder</td><td>close()</td><td>Closes and finalises the cassette.</td></tr>
+<tr><td>Recorder</td><td>close()</td><td>Closes and finalizes the cassette.</td></tr>
 <tr><td>Player</td><td>open(path)</td><td>Opens a cassette for replay. It sniffs the first event for the timestamp mode, and a <code>.gz</code> name selects the gzip codec.</td></tr>
 <tr><td>Player</td><td>loadAny(path)</td><td>Loads by extension: <code>.cast</code>, <code>.yaml</code>, <code>.tape</code>, <code>.gz</code>, <code>.cas</code>, <code>.jsonl</code> or <code>.cassette</code>. Unknown extensions are content-sniffed.</td></tr>
 <tr><td>Player</td><td>withIdleTrim(?float)</td><td>Sets the idle-gap threshold for realtime playback.</td></tr>

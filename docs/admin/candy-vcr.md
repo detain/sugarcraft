@@ -23,7 +23,7 @@ lose previously written events.
 | Signal | Behavior |
 |--------|-----------|
 | `SIGTERM` / `SIGHUP` | `RecordCommand` restores the host TTY termios then re-raises with the default handler so the process exits with the expected status. |
-| `SIGINT` | Reaches the recorded child when `--no-ctty` is NOT set. The recorder still finalises the cassette cleanly on the way out. |
+| `SIGINT` | Reaches the recorded child when `--no-ctty` is NOT set. The recorder still finalizes the cassette cleanly on the way out. |
 | `SIGKILL` | **Cannot be intercepted.** A rescue marker file is dropped at `sys_get_temp_dir() / 'candy-vcr-rescue.<pid>'` containing the host TTY device path. If a hard kill leaves your terminal stuck in raw mode, run `stty sane < /dev/pts/X` using the path in that file. |
 
 ### Files written
@@ -81,7 +81,7 @@ The rescue marker file is cleaned up automatically on every clean exit
 
 | Failure | Result |
 |---------|--------|
-| Recorded child exits non-zero | Cassette is finalised; exit code is propagated to the caller |
+| Recorded child exits non-zero | Cassette is finalized; exit code is propagated to the caller |
 | `SIGKILL` on the parent | Host TTY may be left in raw mode — use the rescue marker to recover |
 | Invalid `--env-regex` | `InvalidArgumentException` thrown before recording starts |
 | `--cols` / `--rows` ≤ 0 | `InvalidArgumentException` thrown before recording starts |

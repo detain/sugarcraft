@@ -188,7 +188,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
     <h3 style="margin-top: 24px;">Easing and CubicBezier</h3>
     <table class="api-table">
     <tr><th>Class</th><th>Member</th><th>Description</th></tr>
-    <tr><td>Easing</td><td>Enum of 16 cases: <code>Linear</code>, <code>QuadraticIn/Out/InOut</code>, <code>CubicIn/Out/InOut</code>, <code>ElasticIn/Out/InOut</code>, <code>BounceIn/Out/InOut</code>, <code>BackIn/Out/InOut</code></td><td>Implements <code>EasingFunction</code>. <code>ease(t): float</code> takes a normalised time <code>t</code>; Elastic and Back cases may overshoot</td></tr>
+    <tr><td>Easing</td><td>Enum of 16 cases: <code>Linear</code>, <code>QuadraticIn/Out/InOut</code>, <code>CubicIn/Out/InOut</code>, <code>ElasticIn/Out/InOut</code>, <code>BounceIn/Out/InOut</code>, <code>BackIn/Out/InOut</code></td><td>Implements <code>EasingFunction</code>. <code>ease(t): float</code> takes a normalized time <code>t</code>; Elastic and Back cases may overshoot</td></tr>
     <tr><td>CubicBezier</td><td><code>__construct(x1, y1, x2, y2)</code> and <code>new(...)</code></td><td>CSS <code>cubic-bezier()</code> control points. The x values must lie in [0, 1]; y may overshoot</td></tr>
     <tr><td>CubicBezier</td><td><code>ease(t): float</code></td><td>Evaluates the curve. Refuses non-finite <code>t</code></td></tr>
     <tr><td>CubicBezier</td><td>26 static presets such as <code>cssEase()</code>, <code>easeIn()</code>, <code>easeOutCubic()</code>, <code>easeInOutExpo()</code></td><td>Memoised. The five CSS keywords plus 21 Penner-style families (Sine, Quad, Cubic, Quart, Quint, Expo, Circ)</td></tr>

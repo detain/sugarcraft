@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SugarCraft — SugarServeProtocol</title>
-<meta name="description" content="SugarServeProtocol: the wire contract for the candy-code.v1 serve protocol — WebSocket subprotocol names, frame cap, discovery-record and token readers, and address-to-WebSocket URL normalisation. Original work; first-party.">
+<meta name="description" content="SugarServeProtocol: the wire contract for the candy-code.v1 serve protocol — WebSocket subprotocol names, frame cap, discovery-record and token readers, and address-to-WebSocket URL normalization. Original work; first-party.">
 <meta property="og:title" content="SugarCraft — SugarServeProtocol">
 <meta property="og:description" content="The candy-code.v1 serve protocol's wire constants and read-side helpers in one small package, so every client reads the same discovery record, token file and WebSocket URL.">
 <meta property="og:image" content="https://sugarcraft.github.io/img/icons/sugar-serve-protocol.png">
@@ -211,7 +211,7 @@ ftp://127.0.0.1                refused</code></pre>
 
     <h3 id="the-laws" style="margin-top: 32px;">The laws</h3>
     <div class="feature-grid">
-      <div class="feature"><strong>Read side only</strong><span>Discovery, token and URL helpers read and normalise. A missing file answers null; an unreadable state directory or token file throws, so a token is never silently replaced. An unreadable discovery record answers null.</span></div>
+      <div class="feature"><strong>Read side only</strong><span>Discovery, token and URL helpers read and normalize. A missing file answers null; an unreadable state directory or token file throws, so a token is never silently replaced. An unreadable discovery record answers null.</span></div>
       <div class="feature"><strong>Private state</strong><span>A state directory that is a symbolic link, a file, the wrong owner or a mode other than 0700 is refused, not followed.</span></div>
       <div class="feature"><strong>Bounded parsing</strong><span>Discovery records are decoded to a bounded depth and returned raw, so field-level checks stay with the host.</span></div>
       <div class="feature"><strong>Pinned, not shared</strong><span>The package ships no JSON-RPC codec. Its tests pin the envelope against the codec of <code>sugar-mcp-client</code>, a dev-only requirement. The running <code>candy-code serve</code> builds and reads its frames with that same codec (<code>SugarCraft\McpClient\Protocol\JsonRpc</code>), so a fix made there reaches both. Install <code>sugarcraft/sugar-mcp-client</code> yourself to use its <code>JsonRpc</code> class from your own code.</span></div>
@@ -234,7 +234,7 @@ try {
     exit(1);
 }</code></pre>
 
-    <p><strong>Normalise an address the user typed.</strong> <code>WebsocketUrl::from()</code> accepts <code>http(s)://</code> and <code>ws(s)://</code> addresses and returns the <code>/ws</code> URL. Anything else returns null, and so does a malformed IPv6 host. The candy-code host's <code>Attach::websocketUrl</code> delegates here, so both refuse the same inputs.</p>
+    <p><strong>Normalize an address the user typed.</strong> <code>WebsocketUrl::from()</code> accepts <code>http(s)://</code> and <code>ws(s)://</code> addresses and returns the <code>/ws</code> URL. Anything else returns null, and so does a malformed IPv6 host. The candy-code host's <code>Attach::websocketUrl</code> delegates here, so both refuse the same inputs.</p>
     <pre class="code"><code class="language-php">use SugarCraft\ServeProtocol\Url\WebsocketUrl;
 
 $url = WebsocketUrl::from('https://[2001:db8::1]:7420'); // "wss://[2001:db8::1]:7420/ws"
@@ -337,7 +337,7 @@ $record = DiscoveryRecordReader::read($stateDir . '/' . LiveRecord::FILE); // ?a
 
     <h3 id="use-it-for" style="margin-top: 40px;">Use it for</h3>
     <ul>
-      <li><strong>Attaching to a running server</strong> — the <code>attach</code> command (<code>candy-code/src/Cli/Attach.php</code>) and the remote session push (<code>candy-code/src/Session/Import/RemoteSessionPush.php</code>), which both normalise addresses through <code>WebsocketUrl</code>.</li>
+      <li><strong>Attaching to a running server</strong> — the <code>attach</code> command (<code>candy-code/src/Cli/Attach.php</code>) and the remote session push (<code>candy-code/src/Session/Import/RemoteSessionPush.php</code>), which both normalize addresses through <code>WebsocketUrl</code>.</li>
       <li><strong>Discovery tooling</strong> — anything that needs the server's URL or token without starting it.</li>
     </ul>
 
@@ -365,7 +365,7 @@ vendor/bin/phpunit</code></pre>
     </ul>
 
     <h3 id="upstream" style="margin-top: 40px;">Upstream</h3>
-    <p>There is no Charmbracelet upstream for this package. The serve protocol is specific to SugarCraft's <code>candy-code</code> agent, so there is no port to map class by class. The host-side code that shares this contract lives in <code>candy-code/src/Server/</code> and <code>candy-code/src/Cli/Attach.php</code>. Those files delegate here: <code>Cli/Attach.php</code> normalises addresses with <code>WebsocketUrl</code>, <code>Server/StateDir.php</code> and <code>Server/DiscoveryFile.php</code> use the readers, <code>Server/Auth/TokenStore.php</code> uses <code>TokenFile</code>, and <code>Server/ServerConfig.php</code> takes its constants from <code>Protocol</code>.</p>
+    <p>There is no Charmbracelet upstream for this package. The serve protocol is specific to SugarCraft's <code>candy-code</code> agent, so there is no port to map class by class. The host-side code that shares this contract lives in <code>candy-code/src/Server/</code> and <code>candy-code/src/Cli/Attach.php</code>. Those files delegate here: <code>Cli/Attach.php</code> normalizes addresses with <code>WebsocketUrl</code>, <code>Server/StateDir.php</code> and <code>Server/DiscoveryFile.php</code> use the readers, <code>Server/Auth/TokenStore.php</code> uses <code>TokenFile</code>, and <code>Server/ServerConfig.php</code> takes its constants from <code>Protocol</code>.</p>
 
     <h3 id="changelog-and-versioning" style="margin-top: 40px;">Changelog and versioning</h3>
     <p><code>Protocol::MAJOR</code> (1) is the wire version a client negotiates, and the subprotocol string <code>candy-code.v1</code> carries it. This tree keeps no separate changelog for the package; its history is the git log of <code>sugar-serve-protocol/</code>.</p>

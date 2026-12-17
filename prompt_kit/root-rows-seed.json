@@ -831,13 +831,13 @@
         "sugar-serve-protocol": {
             "readme": {
                 "needles": [
-                    "Wire contract for the `candy-code.v1` serve protocol — WebSocket subprotocol names, frame cap, discovery and token readers, and address-to-WebSocket URL normalisation. Original work; no upstream port."
+                    "Wire contract for the `candy-code.v1` serve protocol — WebSocket subprotocol names, frame cap, discovery and token readers, and address-to-WebSocket URL normalization. Original work; no upstream port."
                 ],
                 "dead": []
             },
             "matchups": {
                 "needles": [
-                    "Wire contract for the `candy-code.v1` serve protocol — subprotocol names, frame cap, discovery and token readers, WebSocket URL normalisation. Original work: no upstream port."
+                    "Wire contract for the `candy-code.v1` serve protocol — subprotocol names, frame cap, discovery and token readers, WebSocket URL normalization. Original work: no upstream port."
                 ],
                 "dead": []
             },
