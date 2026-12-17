@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 /**
- * Rename one SugarCraft library end-to-end per plan_rename.md (Step 0.3).
+ * Rename one SugarCraft library end-to-end per the rename campaign plan,
+ * tracked at docs/old/plan_rename.md (Step 0.3; the root plan_rename.md this
+ * citation originally named is not tracked at the root — it was archived to
+ * docs/old/, where every "Step 0.3"/"Part B.4"/"Part C.n" section cited
+ * below lives).
  *
  * WHY THIS EXISTS. The 52-lib rename is one mechanical transformation
  * repeated 45+ times, and every manual miss is a brand reference that

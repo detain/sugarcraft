@@ -3,9 +3,17 @@
 declare(strict_types=1);
 
 /**
- * Resolved-SHA sibling pinning for release builds (OD-14, lane G6-P of the
- * reviews-1103 program; ruling: review.md 6.1 OD-14 / OD-8 "pinned to the
- * tested tree's SHAs").
+ * Resolved-SHA sibling pinning for release builds. The operative ruling,
+ * inlined: a release must ship the sibling bytes CI tested — every
+ * sugarcraft/* sibling resolves from the tested checkout through injected
+ * path repositories, "pinned to the tested tree's SHAs", and the build
+ * aborts when a locked sibling still resolves from the network.
+ * Provenance: OD-14 / OD-8, lane G6-P of the reviews-1103 program (dated
+ * 2026-11-05, landing commit 9d20681def). The source the original cite
+ * pointed at (review.md 6.1) is untracked owner scratch — no such document
+ * exists in this repository's history; the quoted phrase above is recovered
+ * verbatim from tools/tests/ReleaseSiblingPinsTest.php's own doc-block and
+ * the rest is what this script's code does, described below.
  *
  * WHY THIS SCRIPT EXISTS. A release workflow checks the monorepo out at one
  * explicit commit — the commit CI tested — and then `composer install` inside
