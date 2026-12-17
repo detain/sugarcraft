@@ -953,19 +953,56 @@ final class Sftp implements SubsystemHandler
         return $anchor . ($missing === [] ? '' : '/' . implode('/', array_reverse($missing)));
     }
 
-    /** @param array<string,mixed> $stat */
+    /**
+     * ls(1)-style longname for a directory entry, per draft-03: a 10-char
+     * mode string, link count, numeric uid and gid, size, date and name.
+     *
+     * The numbers come from the entry's own stat (lstat on the READDIR
+     * snapshot); when lstat failed the entry carries emptyStat(), so every
+     * numeric field honestly reads 0 with a link count of 1 rather than a
+     * fabricated owner name.
+     *
+     * @param array<string,mixed> $stat
+     */
     private function longName(string $name, array $stat): string
     {
         $mode = (int) ($stat['mode'] ?? 0);
         $type = match ($mode & 0o170000) {
             0o040000 => 'd',
             0o120000 => 'l',
+            0o020000 => 'c',
+            0o060000 => 'b',
+            0o010000 => 'p',
+            0o140000 => 's',
             default => '-',
         };
-        $perms = \sprintf('%03o', $mode & 0o7777);
+        // Three rwx triples; setuid/setgid/sticky replace the matching
+        // execute slot the way ls renders them (s/S, s/S, t/T).
+        $rwx = '';
+        $slots = [[$mode >> 6, ($mode & 0o4000) !== 0], [$mode >> 3, ($mode & 0o2000) !== 0], [$mode, ($mode & 0o1000) !== 0]];
+        foreach ($slots as $slot => [$bits, $special]) {
+            $rwx .= ($bits & 4) !== 0 ? 'r' : '-';
+            $rwx .= ($bits & 2) !== 0 ? 'w' : '-';
+            $exec = ($bits & 1) !== 0;
+            if ($special) {
+                $rwx .= $slot === 2 ? ($exec ? 't' : 'T') : ($exec ? 's' : 'S');
+            } else {
+                $rwx .= $exec ? 'x' : '-';
+            }
+        }
         $size = (int) ($stat['size'] ?? 0);
         $date = \date('M j H:i', (int) ($stat['mtime'] ?? 0));
-        return \sprintf('%s%s 1 0 0 %10d %s %s', $type, $perms, $size, $date, $name);
+        return \sprintf(
+            '%s%s %d %d %d %10d %s %s',
+            $type,
+            $rwx,
+            (int) ($stat['nlink'] ?? 1),
+            (int) ($stat['uid'] ?? 0),
+            (int) ($stat['gid'] ?? 0),
+            $size,
+            $date,
+            $name,
+        );
     }
 
     /** @return array<string,int> */

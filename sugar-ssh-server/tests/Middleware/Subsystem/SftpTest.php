@@ -378,6 +378,92 @@ final class SftpTest extends TestCase
         $this->assertSame(Sftp::FX_OK, $this->statusOf($replies[3])['code']);
     }
 
+    public function testLongNameCarriesTheTenCharModeAndTheRealNumericOwnerOnTheWire(): void
+    {
+        $file = $this->dir . '/plain';
+        file_put_contents($file, '12345');
+        chmod($file, 0o644);
+        $sub = $this->dir . '/made';
+        mkdir($sub);
+        chmod($sub, 0o755);
+
+        $replies = $this->drive([
+            $this->req(Sftp::OPENDIR, 1, $this->str($this->dir)),
+            $this->req(Sftp::READDIR, 2, $this->str(pack('N', 0))),
+        ]);
+        $longs = $this->longNames($replies[1]);
+
+        // The ls-style field is the attrs permission bits rendered as a
+        // 10-char mode, followed by the link count and NUMERIC uid/gid
+        // straight off the entry's lstat — not a hardcoded owner.
+        clearstatcache(true, $file);
+        $st = stat($file);
+        $this->assertSame(
+            \sprintf('-rw-r--r-- %d %d %d %10d %s plain', $st['nlink'], $st['uid'], $st['gid'], $st['size'], \date('M j H:i', $st['mtime'])),
+            $longs['plain'],
+        );
+        clearstatcache(true, $sub);
+        $dst = stat($sub);
+        $this->assertSame(
+            \sprintf('drwxr-xr-x %d %d %d %10d %s made', $dst['nlink'], $dst['uid'], $dst['gid'], $dst['size'], \date('M j H:i', $dst['mtime'])),
+            $longs['made'],
+        );
+    }
+
+    public function testLongNameRendersNonZeroUidNumericallyInsteadOfAHardcodedOwner(): void
+    {
+        $longName = new \ReflectionMethod(Sftp::class, 'longName');
+        $in = fopen('php://temp', 'rb+');
+        $out = fopen('php://temp', 'wb+');
+        $handler = new Sftp($in, $out);
+
+        $rendered = $longName->invoke($handler, 'report', [
+            'mode' => 0o100664, 'nlink' => 3, 'uid' => 1000, 'gid' => 1001,
+            'size' => 42, 'mtime' => 0,
+        ]);
+        $this->assertStringStartsWith('-rw-rw-r-- 3 1000 1001 ', $rendered);
+        $this->assertStringNotContainsString('root root', $rendered);
+
+        // setuid/setgid/sticky swap the execute slot exactly as ls does.
+        $this->assertStringStartsWith('-rwsr--r-- 1 0 0 ', $longName->invoke($handler, 'x', $this->statFixture(0o4744)));
+        $this->assertStringStartsWith('---Sr----t 1 0 0 ', $longName->invoke($handler, 'x', $this->statFixture(0o5041)));
+
+        // The honest fallback: an entry whose lstat failed carries
+        // emptyStat(), so the numerics read 0 with link count 1.
+        $this->assertStringStartsWith('---------- 1 0 0 ', $longName->invoke($handler, 'gone', $this->invokeEmptyStat($handler)));
+    }
+
+    /** @return array<string,int> a stat-shaped fixture with a fixed mode */
+    private function statFixture(int $mode): array
+    {
+        return ['mode' => $mode, 'nlink' => 1, 'uid' => 0, 'gid' => 0, 'size' => 0, 'mtime' => 0];
+    }
+
+    /** @return array<string,mixed> */
+    private function invokeEmptyStat(Sftp $handler): array
+    {
+        $emptyStat = new \ReflectionMethod(Sftp::class, 'emptyStat');
+        return $emptyStat->invoke($handler);
+    }
+
+    /** @return array<string,string> entry name => longname of a NAME reply */
+    private function longNames(array $reply): array
+    {
+        $this->assertSame(Sftp::NAME, $reply['type']);
+        $count = unpack('N', substr($reply['body'], 0, 4))[1];
+        $longs = [];
+        $cursor = 4;
+        for ($i = 0; $i < $count; $i++) {
+            $nameLen = unpack('N', substr($reply['body'], $cursor, 4))[1];
+            $name = substr($reply['body'], $cursor + 4, $nameLen);
+            $longLen = unpack('N', substr($reply['body'], $cursor + 4 + $nameLen, 4))[1];
+            $longs[$name] = substr($reply['body'], $cursor + 8 + $nameLen, $longLen);
+            // attrs follow the longname; skip them with their fixed size.
+            $cursor += 4 + $nameLen + 4 + $longLen + 32;
+        }
+        return $longs;
+    }
+
     public function testMkDirRemoveDirAndRemoveRoundTripFailureModes(): void
     {
         $sub = $this->dir . '/made';
