@@ -40,6 +40,29 @@ final class ReadlinePaintDefaultTest extends TestCase
         $param = (new \ReflectionMethod(Readline::class, 'run'))->getParameters()[1];
         self::assertTrue($param->isDefaultValueAvailable());
         self::assertSame(Readline::PAINT_DEFAULT, $param->getDefaultValue());
+
+        // sugar-readline-002: the canonical entry point carries the same
+        // sentinel, so omitting the output on interactive() paints too.
+        $iparam = (new \ReflectionMethod(Readline::class, 'interactive'))->getParameters()[1];
+        self::assertTrue($iparam->isDefaultValueAvailable());
+        self::assertSame(Readline::PAINT_DEFAULT, $iparam->getDefaultValue());
+    }
+
+    public function testInteractiveOmittedOutputPaintsToStdoutAndNotices(): void
+    {
+        $output = $this->runChild('interactive-omitted');
+        self::assertStringContainsString('DONE|one', $output);
+        self::assertLessThan(\strpos($output, 'DONE'), \strpos($output, "\x1b[0J"), 'the frame precedes the DONE marker');
+        self::assertGreaterThanOrEqual(1, \substr_count($output, "\x1b[0J"), 'the run painted a frame');
+        self::assertSame(1, \substr_count($output, 'paints to STDOUT'), 'the steering notice fires for interactive() too');
+    }
+
+    public function testInteractiveExplicitNullStaysHeadless(): void
+    {
+        $output = $this->runChild('interactive-null');
+        self::assertStringContainsString('DONE|one', $output, 'state still advances');
+        self::assertStringNotContainsString("\x1b[0J", $output);
+        self::assertStringNotContainsString('paints to STDOUT', $output);
     }
 
     public function testExplicitNullPromptDrivesInProcess(): void

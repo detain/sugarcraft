@@ -139,7 +139,7 @@
 <tbody>
 <tr><td><code>__construct(?InputDriver $input = null, ?callable $idleSleeper = null, $idlePollStream = null)</code></td><td></td></tr>
 <tr><td><code>static fromStdin(): self</code></td><td>Factory: build a Readline that reads from STDIN.</td></tr>
-<tr><td><code>static interactive(object $prompt, $output = null, ?self $readline = null): ReadlineResult</code></td><td>Run a prompt interactively: flip the terminal into raw mode for the duration of run(), then restore whatever settings it had.</td></tr>
+<tr><td><code>static interactive(object $prompt, $output = self::PAINT_DEFAULT, ?self $readline = null): ReadlineResult</code></td><td>Run a prompt interactively: flip the terminal into raw mode for the duration of run(), then restore whatever settings it had.</td></tr>
 <tr><td><code>onKey(string $key, callable $handler): self</code></td><td>Register a handler for a symbolic key name.</td></tr>
 <tr><td><code>onMouse(callable $handler): self</code></td><td>Register a handler for mouse events.</td></tr>
 <tr><td><code>withMouseFrameTop(?int $row): self</code></td><td>Opt the prompt&#039;s own mouse arms into pump routing by declaring where the frame starts: pass the absolute 1-based terminal row the prompt&#039;s first painted row occupies (or null — the default — to leave routing off, which is the byte-for-byte pre-existing behavior: the pump only hands MouseEvent to the self::onMouse() handler). Hosts embed the pump in surfaces whose geometry they own; the pump never guesses.</td></tr>

@@ -50,9 +50,11 @@ new prompt. `Readline` is the terminal loop that does the feeding — it reads
 keypresses through `sugar-input`'s `InputDriver`, repaints the prompt's
 `view()` after every change, and returns a typed `ReadlineResult` once the prompt
 is submitted or aborted: `submitted`, `aborted`, `stopped` (the one-shot `stop()`
-latch), `value` (the answer) and `prompt` (the final state machine). `run()` paints to STDOUT when the output argument is omitted;
-pass your own stream handle to paint elsewhere, or an explicit `null` to advance
-state without writing anything (the headless shape the tests use). Each `run()`
+latch), `value` (the answer) and `prompt` (the final state machine). `run()`
+and `interactive()` share one output polarity: omitting the output argument
+paints to STDOUT, pass your own stream handle to paint elsewhere, or an
+explicit `null` to advance state without writing anything (the headless shape
+the tests use). Each `run()`
 starts its repaint series from row 0 of the display — never write to the output
 stream while a run is in flight; between `run()`s you own the lines freely.
 On a live
@@ -64,7 +66,7 @@ the loop with the raw-mode flip and restore the key chords need (see
 use SugarCraft\Readline\Readline;
 use SugarCraft\Readline\TextPrompt;
 
-$result = Readline::interactive(TextPrompt::new('Enter your name: '), STDOUT);
+$result = Readline::interactive(TextPrompt::new('Enter your name: '));
 
 if ($result->submitted) {
     echo $result->value . "\n";
@@ -873,7 +875,7 @@ goes red.
 | --- | --- |
 | `__construct()` | `(?SugarCraft\Input\InputDriver $input = null, ?callable $idleSleeper = null, $idlePollStream = null)` — inject a driver for headless use; the sleeper is the idle-backoff test seam (used only when no selectable stream is named); the stream parks the idle wait in `stream_select()` (the owned STDIN pump sets its own) |
 | `fromStdin()` | the ordinary-interactive factory |
-| `interactive()` | canonical recipe: guarded `Tty` raw-mode flip, run, restore |
+| `interactive()` | canonical recipe: guarded `Tty` raw-mode flip, run, restore; `$output` carries the same `self::PAINT_DEFAULT` polarity as `run()` — omitted paints STDOUT with a one-time notice, explicit `null` stays headless |
 | `run()` | drives one prompt to submit/abort/EOF; `mixed $output = self::PAINT_DEFAULT` (omitted paints STDOUT with a one-time notice, explicit `null` stays headless); returns a `ReadlineResult` |
 | `onKey()` / `onMouse()` / `onFocus()` / `onPaste()` | extra event handlers, additive, latest registration wins |
 | `withMouseFrameTop()` | absolute terminal row of the frame's top; opts the list prompts' own mouse arms into pump routing (null = handler-only, the default) |

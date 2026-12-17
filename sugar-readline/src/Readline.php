@@ -22,10 +22,12 @@ use SugarCraft\Core\Util\Tty;
  * 1. Construct with an InputDriver, or leave it null for a pump that owns
  *    php://stdin (that is also what fromStdin() builds).
  * 2. Register handlers via onKey(), onMouse(), onFocus(), onPaste().
- * 3. Call run() with a prompt that has a handleKey(string) method, passing
- *    an output stream (e.g. STDOUT) whenever the prompt should repaint. For
- *    an interactive TTY run, prefer {@see Readline::interactive()} — it wraps
- *    run() with the raw-mode flip and restore the loop needs.
+ * 3. Call run() with a prompt that has a handleKey(string) method: omitting
+ *    the output argument paints STDOUT, pass your own stream to paint
+ *    elsewhere, an explicit null drives headless. For an interactive TTY run,
+ *    prefer {@see Readline::interactive()} — it wraps run() with the same
+ *    paint-by-default polarity plus the raw-mode flip and restore the loop
+ *    needs.
  *
  * The decode loop reads bytes from the InputDriver, emits typed Events, and
  * routes KeyEvents to the symbolic key handler map. Key names reaching
@@ -207,7 +209,7 @@ final class Readline
      * output). interactive() carries the README's recipe so the simplest
      * possible program gets working chords on day one:
      *
-     *     $prompt = Readline::interactive(TextPrompt::new('> '), STDOUT);
+     *     $prompt = Readline::interactive(TextPrompt::new('> '));
      *
      * The recipe, and why each part is load-bearing — all of it now lives
      * behind sugar-core's {@see Tty} façade, the in-process termios flip
@@ -231,7 +233,14 @@ final class Readline
      * 094) is closed.
      *
      * @param object    $prompt   Object with a handleKey(string): object method.
-     * @param resource|null $output Paint stream (e.g. STDOUT); null paints nothing.
+     * @param resource|null $output Paint stream (e.g. STDOUT). Omitting it now
+     *                            paints to STDOUT — the same
+     *                            {@see self::PAINT_DEFAULT} sentinel, one-time
+     *                            steering notice and headless-escape-hatch
+     *                            polarity as run() (finding 002: the two entry
+     *                            points used to invert the meaning of an
+     *                            omitted argument); an explicit null paints
+     *                            nothing.
      * @param self|null $readline Optional configured pump — pass an instance
      *                            carrying onKey()/onPaste() handlers, or reuse
      *                            one across a host loop so the owned STDIN pump
@@ -240,7 +249,7 @@ final class Readline
      *                            builds a fromStdin().
      * @return ReadlineResult The final outcome, exactly as run() returns it.
      */
-    public static function interactive(object $prompt, $output = null, ?self $readline = null): ReadlineResult
+    public static function interactive(object $prompt, $output = self::PAINT_DEFAULT, ?self $readline = null): ReadlineResult
     {
         self::enterRawMode();
         try {

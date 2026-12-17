@@ -51,7 +51,8 @@ $readline = Readline::fromStdin()
     });
 
 // Simple interactive loop. run() paints the prompt's view() as it changes;
-// pass STDOUT or nothing is drawn.
+// omitting the output argument paints STDOUT — STDOUT is spelled here only
+// because the configured pump rides the third positional parameter.
 $prompt = TextPrompt::new('> ')->withHistory($history);
 
 while (true) {
