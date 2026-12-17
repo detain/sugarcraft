@@ -7,10 +7,12 @@ namespace SugarCraft\Overlay\Tests;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Overlay\KeyStep;
 use SugarCraft\Overlay\Modal;
 use SugarCraft\Overlay\ModalStack;
 use SugarCraft\Overlay\Placement;
 use SugarCraft\Overlay\Position;
+use SugarCraft\Overlay\StackStep;
 use SugarCraft\Overlay\Veil;
 
 /**
@@ -35,13 +37,13 @@ final class ModalStackTest extends TestCase
                 return $this->label . $this->typed;
             }
 
-            public function handleKey(KeyMsg $msg): array
+            public function handleKey(KeyMsg $msg): KeyStep
             {
                 if ($msg->type === KeyType::Escape) {
-                    return [null, null];
+                    return KeyStep::close();
                 }
 
-                return [new self($this->label, $this->typed . $msg->rune), static fn () => null];
+                return KeyStep::keep(new self($this->label, $this->typed . $msg->rune), static fn () => null);
             }
         };
     }
@@ -89,32 +91,32 @@ final class ModalStackTest extends TestCase
         $a = self::modal('A');
         $stack = ModalStack::new()->push($a)->push(self::modal('B'));
 
-        [$stack, $cmd] = $stack->handleKey(self::key('x'));
+        $step = $stack->handleKey(self::key('x'));
 
-        $this->assertInstanceOf(\Closure::class, $cmd);
-        $this->assertSame('Bx', $stack->top()?->render(10, 3));
-        $this->assertSame($a, $stack->all()[0], 'the modal beneath never sees the key');
+        $this->assertInstanceOf(\Closure::class, $step->cmd);
+        $this->assertSame('Bx', $step->stack->top()?->render(10, 3));
+        $this->assertSame($a, $step->stack->all()[0], 'the modal beneath never sees the key');
     }
 
-    public function testAModalReturningNullClosesItself(): void
+    public function testAModalAnsweringClosePopsItself(): void
     {
         $stack = ModalStack::new()->push(self::modal('A'))->push(self::modal('B'));
 
-        [$stack, $cmd] = $stack->handleKey(new KeyMsg(KeyType::Escape));
+        $step = $stack->handleKey(new KeyMsg(KeyType::Escape));
 
-        $this->assertNull($cmd);
-        $this->assertCount(1, $stack);
-        $this->assertSame('A', $stack->top()?->render(10, 3));
+        $this->assertNull($step->cmd);
+        $this->assertCount(1, $step->stack);
+        $this->assertSame('A', $step->stack->top()?->render(10, 3));
     }
 
     public function testAnEmptyStackIgnoresKeys(): void
     {
         $stack = ModalStack::new();
 
-        [$same, $cmd] = $stack->handleKey(self::key('x'));
+        $step = $stack->handleKey(self::key('x'));
 
-        $this->assertSame($stack, $same);
-        $this->assertNull($cmd);
+        $this->assertSame($stack, $step->stack);
+        $this->assertNull($step->cmd);
     }
 
     public function testRenderPaintsLayersBottomToTopAtTheirPlacements(): void
@@ -146,9 +148,9 @@ final class ModalStackTest extends TestCase
                 return "{$cols}x{$rows}";
             }
 
-            public function handleKey(KeyMsg $msg): array
+            public function handleKey(KeyMsg $msg): KeyStep
             {
-                return [$this, null];
+                return KeyStep::keep($this);
             }
         };
         $out = ModalStack::new()->push($sized, Veil::new()->withPlacement(Placement::new(Position::TOP, Position::LEFT)))->render(self::BG, 80, 24);
@@ -166,5 +168,35 @@ final class ModalStackTest extends TestCase
 
         $this->expectException(\OverflowException::class);
         $stack->push($modal);
+    }
+
+    public function testKeyStepNamesItsTwoStates(): void
+    {
+        $modal = self::modal('A');
+        $cmd = static fn () => null;
+
+        $keep = KeyStep::keep($modal, $cmd);
+        $this->assertFalse($keep->closed());
+        $this->assertSame($modal, $keep->next);
+        $this->assertSame($cmd, $keep->cmd);
+
+        $close = KeyStep::close($cmd);
+        $this->assertTrue($close->closed());
+        $this->assertNull($close->next);
+        $this->assertSame($cmd, $close->cmd);
+
+        $this->assertNull(KeyStep::close()->cmd, 'close() carries no command by default');
+        $this->assertNull(KeyStep::keep($modal)->cmd, 'keep() carries no command by default');
+    }
+
+    public function testStackStepCarriesTheReplacementStack(): void
+    {
+        $stack = ModalStack::new();
+        $cmd = static fn () => null;
+
+        $step = StackStep::new($stack, $cmd);
+        $this->assertSame($stack, $step->stack);
+        $this->assertSame($cmd, $step->cmd);
+        $this->assertNull(StackStep::new($stack)->cmd, 'the carrier defaults to no command');
     }
 }

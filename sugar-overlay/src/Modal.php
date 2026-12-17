@@ -9,8 +9,9 @@ use SugarCraft\Core\Msg\KeyMsg;
 /**
  * One modal layer a {@see ModalStack} paints and routes keys to.
  *
- * A modal is a value: handleKey() returns the next modal (or null to close)
- * rather than mutating itself, the same shape as a TEA update().
+ * A modal is a value: handleKey() answers with a {@see KeyStep} (keep the
+ * next modal, or close) rather than mutating itself, the same shape as a
+ * TEA update().
  */
 interface Modal
 {
@@ -24,8 +25,8 @@ interface Modal
     /**
      * React to a key while this modal is on top.
      *
-     * @return array{0: ?Modal, 1: ?\Closure} the next modal (null closes this
-     *         one) and an optional command for the host to run
+     * @return KeyStep keep($next) replaces this layer, close() pops it;
+     *         either arm may carry a command for the host to run
      */
-    public function handleKey(KeyMsg $msg): array;
+    public function handleKey(KeyMsg $msg): KeyStep;
 }

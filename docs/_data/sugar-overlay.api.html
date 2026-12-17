@@ -10,13 +10,23 @@
 <tr><td><code>static fromArray(array $frame): self</code></td><td>Compatibility adapter for the legacy array shape returned by Animation\Slide::apply() (public since 1.x — the shape stays until the 2.0 flip, this wraps it at the consumer).</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-overlay-keystep"><code>KeyStep</code> <small>final readonly class</small></h4>
+<p>What one keystroke did to a modal: keep it (replaced by <code>$next</code>) or close it, plus an optional command for the host to run.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static keep(Modal $modal, ?\Closure $cmd = null): self</code></td><td>Keep the modal on top, replacing it with $modal; $cmd runs on the host.</td></tr>
+<tr><td><code>static close(?\Closure $cmd = null): self</code></td><td>Close this modal (the stack pops it); $cmd still reaches the host.</td></tr>
+<tr><td><code>closed(): bool</code></td><td>True when the modal asked to be popped — the named state of close().</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-overlay-modal"><code>Modal</code> <small>interface</small></h4>
 <p>One modal layer a ModalStack paints and routes keys to.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>render(int $cols, int $rows): string</code></td><td>The modal&#039;s body for a canvas of $cols x $rows cells. The stack places it with the layer&#039;s Placement and veil (dim, border); the modal only decides what it shows and may size itself to the canvas.</td></tr>
-<tr><td><code>handleKey(KeyMsg $msg): array</code></td><td>React to a key while this modal is on top.</td></tr>
+<tr><td><code>handleKey(KeyMsg $msg): KeyStep</code></td><td>React to a key while this modal is on top.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-overlay-modalstack"><code>ModalStack</code> <small>final class</small></h4>
@@ -28,7 +38,7 @@
 <tr><td><code>push(Modal $modal, ?Veil $veil = null): self</code></td><td>Push a modal on top.</td></tr>
 <tr><td><code>pop(): self</code></td><td>Drop the top modal (a no-op on an empty stack).</td></tr>
 <tr><td><code>top(): ?Modal</code></td><td>The modal on top, or null when the stack is empty.</td></tr>
-<tr><td><code>handleKey(KeyMsg $msg): array</code></td><td>Route a key to the top modal. The modal it returns replaces it; null closes it. An empty stack ignores the key (the host routes it on).</td></tr>
+<tr><td><code>handleKey(KeyMsg $msg): StackStep</code></td><td>Route a key to the top modal. The KeyStep it returns keeps the modal (its <code>next</code> replaces the top layer) or closes it (<code>closed()</code>); an empty stack ignores the key (the host routes it on).</td></tr>
 <tr><td><code>render(string $background, int $cols, int $rows): string</code></td><td>Paint every modal, bottom to top, over $background.</td></tr>
 <tr><td><code>all(): array</code></td><td></td></tr>
 <tr><td><code>isEmpty(): bool</code></td><td></td></tr>
@@ -82,6 +92,14 @@
 <tr><td><code>static channel(int $component): int</code></td><td>Clamp one 38;2 / 48;2 color component into 0–255, the way terminals saturate an out-of-range value — <code>300</code> paints as 255, never as the <code>300 &amp; 0xFF = 44</code> a bit-mask would produce.</td></tr>
 <tr><td><code>static ansiColorToHex(int $idx, bool $bright = false): int</code></td><td></td></tr>
 <tr><td><code>static xterm256ToHex(int $n): int</code></td><td>Standard xterm 256-color palette index → 0xRRGGBB: 0-7 and 8-15 map through ansiColorToHex(), 16-231 the 6×6×6 cube, 232-255 the grayscale ramp. The index is clamped into 0-255 first (channel(), as sugar-cellbuffer does): unclamped, <code>38;5;300</code> ran the gray-ramp formula to 688 per channel and returned 0x2b2b2b0, a value outside 0xRRGGBB.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-overlay-stackstep"><code>StackStep</code> <small>final readonly class</small></h4>
+<p>What one keystroke did to the stack: the replacement stack, plus an optional command for the host to run.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static new(ModalStack $stack, ?\Closure $cmd = null): self</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-overlay-veil"><code>Veil</code> <small>final class</small></h4>

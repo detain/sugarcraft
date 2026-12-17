@@ -441,16 +441,22 @@ A host with several dialogs needs one answer to "which one is live?":
 `ModalStack` keeps modals in push order, routes keys to the top one, and
 paints them bottom to top over the host's frame. A modal implements
 `Modal` — `render(int $cols, int $rows): string` and
-`handleKey(KeyMsg $msg): array{?Modal, ?Closure}`, returning the next modal or
-`null` to close itself. Each layer's look and placement is a `Veil` (default:
-the `Veil::centered()` preset, a 50% backdrop at CENTER/CENTER). The order is
-push order; `withZIndex()` is not consulted here.
+`handleKey(KeyMsg $msg): KeyStep`, answering `KeyStep::keep($next)` to
+replace itself or `KeyStep::close()` to close itself. Each layer's look and
+placement is a `Veil` (default: the `Veil::centered()` preset, a 50%
+backdrop at CENTER/CENTER). The order is push order; `withZIndex()` is not
+consulted here.
+
+> Shape change (pre-1.0): `handleKey()` no longer returns a positional
+> tuple. `Modal::handleKey()` answers a `KeyStep` and
+> `ModalStack::handleKey()` a `StackStep` — two types where one array shape
+> was destructured with opposite leading-null meanings (sugar-overlay-047).
 
 ```php
 <?php
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
-use SugarCraft\Overlay\{Modal, ModalStack};
+use SugarCraft\Overlay\{KeyStep, Modal, ModalStack};
 
 final class Confirm implements Modal
 {
@@ -459,9 +465,9 @@ final class Confirm implements Modal
         return "[ delete? y/n ]";
     }
 
-    public function handleKey(KeyMsg $msg): array
+    public function handleKey(KeyMsg $msg): KeyStep
     {
-        return $msg->type === KeyType::Escape ? [null, null] : [$this, null];
+        return $msg->type === KeyType::Escape ? KeyStep::close() : KeyStep::keep($this);
     }
 }
 
@@ -469,7 +475,7 @@ $stack = ModalStack::new()->push(new Confirm());
 echo $stack->top() !== null ? "a modal is live\n" : "no modal\n";
 echo $stack->render(str_repeat("host frame ............\n", 5), 24, 5) . "\n";
 
-[$stack] = $stack->handleKey(new KeyMsg(KeyType::Escape));   // Escape closes it
+$stack = $stack->handleKey(new KeyMsg(KeyType::Escape))->stack;   // Escape closes it
 echo count($stack) . " modals\n";
 ```
 
@@ -882,9 +888,9 @@ Immutable anchor pair plus offset, shared by every placement door.
 | `ModalStack::new(): self` | empty stack |
 | `push(Modal $modal, ?Veil $veil = null): self` | put a modal on top (default veil: 50% backdrop, centered); throws `OverflowException` past `MAX_LAYERS` |
 | `pop(): self` / `top(): ?Modal` / `all(): list<Modal>` / `isEmpty(): bool` / `count(): int` | stack access, bottom to top |
-| `handleKey(KeyMsg $msg): array{ModalStack, ?Closure}` | route a key to the top modal; a `null` modal back closes it |
+| `handleKey(KeyMsg $msg): StackStep` | route a key to the top modal; `->stack` is the replacement, `->cmd` the host command |
 | `render(string $background, int $cols, int $rows): string` | paint every layer bottom to top (full frames) |
-| `Modal::render(int $cols, int $rows): string` / `Modal::handleKey(KeyMsg $msg): array{?Modal, ?Closure}` | the modal contract |
+| `Modal::render(int $cols, int $rows): string` / `Modal::handleKey(KeyMsg $msg): KeyStep` | the modal contract: `KeyStep::keep($next)` / `KeyStep::close()`, `closed()` reads the state |
 
 ### Position
 

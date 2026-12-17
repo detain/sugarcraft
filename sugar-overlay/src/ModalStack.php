@@ -19,7 +19,8 @@ use SugarCraft\Core\Msg\KeyMsg;
  * (backdrop dim, border) and its placement, and {@see Veil::zIndex()} is not
  * consulted here (that ordering belongs to {@see VeilStack}).
  *
- * Immutable: push(), pop() and handleKey() return a new stack.
+ * Immutable: push() and pop() return a new stack; handleKey() returns a
+ * {@see StackStep} carrying one.
  */
 final class ModalStack implements \Countable
 {
@@ -78,27 +79,28 @@ final class ModalStack implements \Countable
     }
 
     /**
-     * Route a key to the top modal. The modal it returns replaces it; null
-     * closes it. An empty stack ignores the key (the host routes it on).
+     * Route a key to the top modal. The {@see KeyStep} it returns keeps the
+     * modal (its `next` replaces the top layer) or closes it (`closed()`);
+     * an empty stack ignores the key (the host routes it on).
      *
-     * @return array{0: self, 1: ?\Closure}
+     * @return StackStep the replacement stack plus any command the modal sent
      */
-    public function handleKey(KeyMsg $msg): array
+    public function handleKey(KeyMsg $msg): StackStep
     {
         $last = \array_key_last($this->layers);
         if ($last === null) {
-            return [$this, null];
+            return StackStep::new($this);
         }
 
-        [$next, $cmd] = $this->layers[$last]['modal']->handleKey($msg);
+        $step = $this->layers[$last]['modal']->handleKey($msg);
         $layers = $this->layers;
-        if ($next === null) {
+        if ($step->closed()) {
             \array_pop($layers);
         } else {
-            $layers[$last]['modal'] = $next;
+            $layers[$last]['modal'] = $step->next;
         }
 
-        return [new self($layers), $cmd];
+        return StackStep::new(new self($layers), $step->cmd);
     }
 
     /**
