@@ -23,9 +23,10 @@ use SugarCraft\Code\Tui\LoopHealth;
  * CLI it shells out to.
  *
  * Every install row comes from {@see DoctorChecks::run()}, so the two surfaces
- * cannot disagree: this method only formats. Two rows follow that only a
+ * cannot disagree: this method only formats. Three rows follow that only a
  * running session can answer ({@see loopChecks()}): how long the terminal
- * UI's last frame took and how late its loop is running. Arguments are IGNORED, for the reason
+ * UI's last frame took, how late its loop is running, and when the loop last
+ * stalled and on what. Arguments are IGNORED, for the reason
  * `/status` states — the report is already total, and an operand that asked for
  * LESS would read as a different answer from the same command rather than a
  * narrower one. A FAIL changes the verdict line, not the result: a command that
@@ -40,6 +41,9 @@ final class DoctorHostCommand implements HostCommand
 
     /** Row label of the loop lag. */
     public const LAG_CHECK = 'tui loop lag';
+
+    /** Row label of the last slow frame and what held the loop. */
+    public const STALL_CHECK = 'tui last stall';
 
     /**
      * Column ids are ENGLISH and never localised — the keys of
@@ -98,7 +102,8 @@ final class DoctorHostCommand implements HostCommand
 
     /**
      * The terminal loop's two figures ({@see LoopHealth}), each WARN above
-     * {@see LoopHealth::WARN_SECONDS}. Never FAIL: a slow UI is a diagnosis,
+     * {@see LoopHealth::WARN_SECONDS}, and its last stall with what held it,
+     * WARN while the status bar still warns. Never FAIL: a slow UI is a diagnosis,
      * not a broken install, so the verdict line stays the install's. A
      * process with no terminal loop (serve, a headless host) says so instead
      * of reporting a zero it never measured.
@@ -114,6 +119,7 @@ final class DoctorHostCommand implements HostCommand
             return [
                 ['label' => self::FRAME_CHECK, 'status' => 'OK', 'detail' => $detail],
                 ['label' => self::LAG_CHECK, 'status' => 'OK', 'detail' => $detail],
+                ['label' => self::STALL_CHECK, 'status' => 'OK', 'detail' => $detail],
             ];
         }
 
@@ -123,9 +129,24 @@ final class DoctorHostCommand implements HostCommand
             'detail' => Lang::t($key, ['ms' => (int) round($seconds * 1000)]),
         ];
 
+        $stall = LoopHealth::lastSlow();
+
         return [
             $row(self::FRAME_CHECK, $sample['frame'], 'host.doctor.loop_frame'),
             $row(self::LAG_CHECK, $sample['lag'], 'host.doctor.loop_lag'),
+            [
+                'label' => self::STALL_CHECK,
+                // The last stall is history: it informs, and only a stall the
+                // bar is still warning about counts against the loop now.
+                'status' => LoopHealth::warning() !== null ? 'WARN' : 'OK',
+                'detail' => $stall === null
+                    ? Lang::t('host.doctor.loop_no_stall', ['ms' => (int) round(LoopHealth::WARN_SECONDS * 1000)])
+                    : Lang::t('host.doctor.loop_stall', [
+                        'ms' => (int) round($stall['seconds'] * 1000),
+                        'ago' => (int) round($stall['ago']),
+                        'cause' => LoopHealth::describe($stall['cause']),
+                    ]),
+            ],
         ];
     }
 

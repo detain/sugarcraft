@@ -18,6 +18,7 @@ use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tui\LoopBlame;
 use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Core\Util\Width;
 
@@ -45,6 +46,7 @@ final class DoctorHostCommandTest extends TestCase
     protected function tearDown(): void
     {
         LoopHealth::attach(null);
+        LoopHealth::useClockForTesting(null);
         foreach (glob($this->scratch . '/*') ?: [] as $leftover) {
             @unlink((string) $leftover);
         }
@@ -196,7 +198,55 @@ final class DoctorHostCommandTest extends TestCase
 
         self::assertStringContainsString(DoctorHostCommand::FRAME_CHECK, $report);
         self::assertStringContainsString(DoctorHostCommand::LAG_CHECK, $report);
-        self::assertSame(2, substr_count(self::unwrapped($report), Lang::t('host.doctor.loop_unmeasured')));
+        self::assertStringContainsString(DoctorHostCommand::STALL_CHECK, $report);
+        self::assertSame(3, substr_count(self::unwrapped($report), Lang::t('host.doctor.loop_unmeasured')));
+    }
+
+    /**
+     * The stall row names the last frame over the line and what held the
+     * loop, and says so plainly when there has been none.
+     */
+    public function testTheStallRowNamesTheLastSlowFrameAndItsCause(): void
+    {
+        $now = 50.0;
+        LoopHealth::useClockForTesting(static function () use (&$now): float {
+            return $now;
+        });
+        LoopBlame::useClockForTesting(static function () use (&$now): float {
+            return $now;
+        });
+        $reading = ['frame' => 0.01, 'lag' => 0.0, 'frames' => 1];
+        LoopHealth::attach(static function () use (&$reading): array {
+            return $reading;
+        });
+        LoopHealth::observe();
+        $quiet = $this->doctorReport();
+        self::assertStringContainsString(Lang::t('host.doctor.loop_no_stall', ['ms' => 250]), self::unwrapped($quiet));
+
+        LoopBlame::during(LoopBlame::TRANSCRIPT_SAVE, static function () use (&$now): void {
+            $now += 0.6;
+        });
+        $reading = ['frame' => 0.01, 'lag' => 0.6, 'frames' => 2];
+        LoopHealth::observe();
+        $now += 12.0;
+        $report = $this->doctorReport();
+        LoopBlame::useClockForTesting(null);
+
+        self::assertStringContainsString(
+            Lang::t('host.doctor.loop_stall', ['ms' => 600, 'ago' => 12, 'cause' => LoopHealth::describe(LoopBlame::TRANSCRIPT_SAVE)]),
+            self::unwrapped($report),
+        );
+        self::assertStringContainsString('OK', self::rowOf($report, DoctorHostCommand::STALL_CHECK), 'a stall the bar no longer warns about is history');
+    }
+
+    private function doctorReport(): string
+    {
+        $host = $this->doctorHost();
+        $host->submit('/doctor');
+        $report = (string) $host->history()[1]->content;
+        $host->release();
+
+        return $report;
     }
 
     private static function rowOf(string $report, string $label): string

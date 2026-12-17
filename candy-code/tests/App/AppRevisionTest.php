@@ -59,6 +59,7 @@ final class AppRevisionTest extends TestCase
     protected function tearDown(): void
     {
         LoopHealth::attach(null);
+        LoopHealth::useClockForTesting(null);
         foreach ($this->held as $stream) {
             if (\is_resource($stream)) {
                 fclose($stream);
@@ -286,18 +287,24 @@ final class AppRevisionTest extends TestCase
 
     public function testAnInertTickClearsAPaintedSlowWarningOnceThenSkipsAgain(): void
     {
-        $figures = ['frame' => 0.3, 'lag' => 0.0];
+        $now = 100.0;
+        LoopHealth::useClockForTesting(static function () use (&$now): float {
+            return $now;
+        });
+        $figures = ['frame' => 1.3, 'lag' => 0.0];
         LoopHealth::attach(static function () use (&$figures): array {
             return $figures;
         });
-        $warning = Lang::t('tui.status.slow_ui', ['ms' => 300]);
+        $warning = Lang::t('tui.status.slow_ui', ['ms' => 1300, 'cause' => LoopHealth::describe(LoopHealth::CAUSE_RENDER)]);
         $app = $this->idleApp(220);
         $program = $this->program($app);
         self::assertStringContainsString($warning, self::plain($this->frame($program, $app)->body));
         $revision = $app->revision();
 
-        // The loop recovers while the session sits idle: only inert ticks arrive.
+        // The loop recovers while the session sits idle: only inert ticks
+        // arrive, and the lone spike's hold runs out.
         $figures = ['frame' => 0.01, 'lag' => 0.0];
+        $now += LoopHealth::SPIKE_HOLD_SECONDS + 1.0;
         [$next] = $app->update(new TranscriptFlushMsg());
         self::assertSame($app, $next);
         self::assertNotSame($revision, $next->revision(), 'the painted warning is stale, so the inert tick repaints');
@@ -312,6 +319,10 @@ final class AppRevisionTest extends TestCase
 
     public function testAnInertTickSkipsViewWhileTheWarningStateIsUnchanged(): void
     {
+        $now = 100.0;
+        LoopHealth::useClockForTesting(static function () use (&$now): float {
+            return $now;
+        });
         $figures = ['frame' => 0.01, 'lag' => 0.0];
         LoopHealth::attach(static function () use (&$figures): array {
             return $figures;
@@ -327,11 +338,13 @@ final class AppRevisionTest extends TestCase
         self::assertSame($first, $this->frame($program, $next));
 
         // A loop that stays slow keeps its painted warning, so the warning
-        // alone never turns every inert tick into a frame.
-        $figures = ['frame' => 0.4, 'lag' => 0.0];
+        // alone never turns every inert tick into a frame. A frame that
+        // finished slow is seen by the next inert tick, not only by a next
+        // frame an idle session may never paint.
+        $figures = ['frame' => 1.4, 'lag' => 0.0];
         [$next] = $next->update(new TranscriptFlushMsg());
         self::assertNotSame($revision, $next->revision(), 'the warning turning on is a change too');
-        self::assertStringContainsString(Lang::t('tui.status.slow_ui', ['ms' => 400]), self::plain($this->frame($program, $next)->body));
+        self::assertStringContainsString(Lang::t('tui.status.slow_ui', ['ms' => 1400, 'cause' => LoopHealth::describe(LoopHealth::CAUSE_RENDER)]), self::plain($this->frame($program, $next)->body));
         $revision = $next->revision();
 
         [$next] = $next->update(new TranscriptFlushMsg());
@@ -340,7 +353,7 @@ final class AppRevisionTest extends TestCase
 
     public function testAWarningTheBarHadNoRoomForDoesNotRepaintEveryInertTick(): void
     {
-        LoopHealth::attach(static fn (): array => ['frame' => 0.5, 'lag' => 0.0]);
+        LoopHealth::attach(static fn (): array => ['frame' => 1.5, 'lag' => 0.0]);
         $app = $this->idleApp();
         $program = $this->program($app);
         $first = $this->frame($program, $app);

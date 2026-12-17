@@ -108,6 +108,22 @@ final class Program
     private int $renderDueAt = 0;
     /** How late, in seconds, the last render timer fired; see {@see lastLoopLag()}. */
     private float $lastLoopLag = 0.0;
+    /** Seconds the last frame's view() call took, out of {@see $lastFrameDuration}; see {@see lastViewDuration()}. */
+    private float $lastViewDuration = 0.0;
+    /** The view() seconds of the frame being rendered, published at its end. */
+    private float $frameViewDuration = 0.0;
+    /** Frames finished since construction; see {@see renderedFrames()}. */
+    private int $renderedFrames = 0;
+    /**
+     * The slowest update() or Cmd the loop has run since the last frame timer
+     * fired, and the record {@see lastBlockingWork()} reports — the one taken
+     * when that timer fired, which is the work that made it late.
+     *
+     * @var array{kind: string, label: string, seconds: float}|null
+     */
+    private ?array $slowestWork = null;
+    /** @var array{kind: string, label: string, seconds: float}|null */
+    private ?array $frameWork = null;
     /** True only while run() owns the loop, so a stopped program arms no timers. */
     private bool $renderLive = false;
     private bool $escapeFlushPending = false;
@@ -495,6 +511,67 @@ final class Program
     }
 
     /**
+     * Return the duration in seconds of the last frame's view() call, the
+     * part of {@see lastFrameDuration()} the model spent building the frame;
+     * the rest went to painting it. 0.0 before the first frame, and for a
+     * frame whose view() the revision memo skipped. Like the frame's
+     * duration it is published when the frame ends, so a view() reading it
+     * sees the frame before its own.
+     */
+    public function lastViewDuration(): float
+    {
+        return $this->lastViewDuration;
+    }
+
+    /**
+     * Return how many frames this program has finished rendering. It moves
+     * when {@see lastFrameDuration()} and the other frame figures do, so a
+     * reader polling them can tell a new frame's figures from a second look
+     * at the last one's.
+     */
+    public function renderedFrames(): int
+    {
+        return $this->renderedFrames;
+    }
+
+    /**
+     * Return the slowest piece of work the loop ran between the two frame
+     * timers before the last one fired: a model update() (`kind` `update`,
+     * `label` the message's short class name) or a Cmd (`kind` `command`,
+     * `label` the short name of the class whose code built it, or empty).
+     * With {@see lastLoopLag()} it names what held the loop when the frame
+     * timer fired late; null when nothing ran in between.
+     *
+     * @return array{kind: string, label: string, seconds: float}|null
+     */
+    public function lastBlockingWork(): ?array
+    {
+        return $this->frameWork;
+    }
+
+    /**
+     * Keep $seconds of $kind work as the slowest since the last frame timer
+     * when it is. The label is worked out only then: naming a closure costs
+     * a reflection, which the common fast callback never pays.
+     *
+     * @param \Closure(): string $label
+     */
+    private function noteWork(string $kind, \Closure $label, float $seconds): void
+    {
+        if ($this->slowestWork !== null && $this->slowestWork['seconds'] >= $seconds) {
+            return;
+        }
+        $this->slowestWork = ['kind' => $kind, 'label' => $label(), 'seconds' => $seconds];
+    }
+
+    private static function shortName(string $class): string
+    {
+        $at = strrpos($class, '\\');
+
+        return $at === false ? $class : substr($class, $at + 1);
+    }
+
+    /**
      * Force a full repaint on the next update cycle: reset the
      * renderer's diff state and drop the frame caches WITHOUT writing
      * any extra bytes, so the next frame re-emits the whole body even
@@ -849,6 +926,8 @@ final class Program
         $this->renderTimer = $this->loop->addTimer($delay, function (): void {
             $this->renderTimer = null;
             $this->lastLoopLag = max(0.0, (hrtime(true) - $this->renderDueAt) / 1e9);
+            $this->frameWork = $this->slowestWork;
+            $this->slowestWork = null;
             $this->onRenderDue();
         });
     }
@@ -1264,11 +1343,14 @@ final class Program
      */
     private function userUpdate(Model $model, Msg $msg): ?array
     {
+        $start = hrtime(true);
         try {
             return $model->update($msg);
         } catch (\Throwable $t) {
             $this->routeThrowable($t);
             return null;
+        } finally {
+            $this->noteWork('update', static fn (): string => self::shortName($msg::class), (hrtime(true) - $start) / 1e9);
         }
     }
 
@@ -1280,11 +1362,14 @@ final class Program
      */
     private function userView(Model $model): string|View|null
     {
+        $start = hrtime(true);
         try {
             return $model->view();
         } catch (\Throwable $t) {
             $this->routeThrowable($t);
             return null;
+        } finally {
+            $this->frameViewDuration = (hrtime(true) - $start) / 1e9;
         }
     }
 
@@ -2608,11 +2693,18 @@ final class Program
     private function scheduleCmd(\Closure $cmd): void
     {
         $this->deferTick(function () use ($cmd): void {
+            $start = hrtime(true);
             try {
                 $msg = $cmd();
             } catch (\Throwable $t) {
                 $this->routeThrowable($t);
                 return; // handler absorbed: this cmd produced no message
+            } finally {
+                $this->noteWork('command', static function () use ($cmd): string {
+                    $scope = (new \ReflectionFunction($cmd))->getClosureScopeClass();
+
+                    return $scope === null ? '' : self::shortName($scope->getName());
+                }, (hrtime(true) - $start) / 1e9);
             }
             if ($msg !== null) {
                 $this->dispatch($msg);
@@ -2891,6 +2983,7 @@ final class Program
     private function renderFrame(): void
     {
         $frameStart = hrtime(true);
+        $this->frameViewDuration = 0.0;
         try {
             $this->paintFrame();
         } finally {
@@ -2898,6 +2991,10 @@ final class Program
             // pacing in nextFrameDelay() always sees the frame that just ran.
             $this->lastRenderAt = hrtime(true);
             $this->lastFrameDuration = ($this->lastRenderAt - $frameStart) / 1e9;
+            // Published with the frame's duration, so a reader inside the
+            // next view() sees both figures of the same frame.
+            $this->lastViewDuration = $this->frameViewDuration;
+            $this->renderedFrames++;
         }
     }
 

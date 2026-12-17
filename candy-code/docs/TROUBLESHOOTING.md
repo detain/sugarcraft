@@ -13,10 +13,17 @@ candy-code doctor --output-format json  # the same, machine-readable
 
 Typing `/doctor` in a session prints the same rows as a table: the roster lives
 in one place, `Cli/DoctorChecks.php`, and the two readers cannot drift from each
-other. Two rows follow them that only a running session has: `tui frame` (the
-last frame's duration) and `tui loop lag` (how late the last frame timer
-fired). Either above 250 ms is a `WARN`, and the status bar then shows
-`⚠ slow UI <ms> ms` until a frame is fast again. In the Agent View, the header
+other. Three rows follow them that only a running session has: `tui frame` (the
+last frame's duration), `tui loop lag` (how late the last frame timer
+fired), and `tui last stall` (the last frame over 250 ms, how long ago, and
+what held the loop: the render, the screen paint, a transcript save, a session
+open, the background poll, or the update or command that ran longest). Either
+figure above 250 ms is a `WARN`. The status bar shows
+`⚠ slow UI <ms> ms (<cause>)` once the slowness is sustained (three slow
+frames inside five seconds, or a median over 250 ms), or for three seconds
+after a single frame over a second; one slow frame alone does not flash it.
+Slow frames are also written to the log, at most one line a minute, with how
+many there were, the worst and its cause, and the session's size. In the Agent View, the header
 row of a delegated run adds where its time went: waiting for a first byte,
 streaming, tools, hooks, and blocked on the parent. It is read-only, so it answers in a read-only window too — the box where
 most other commands are refused.

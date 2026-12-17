@@ -2936,17 +2936,20 @@ final class Renderer
                 $processing .= $segment;
             }
         }
-        // The slow-UI warning: the last frame, or the loop's lateness, above
-        // LoopHealth::WARN_SECONDS. Read at paint time and nowhere else, so it
-        // shows only while the frames that paint it are slow and clears at
-        // the next frame the loop paints anyway; no timer is armed for it,
-        // because a frame spent only on the warning would be the cost it
-        // reports. Absent in any process without a terminal loop (and in
-        // every test that attaches no probe), so the bar is byte-unchanged
-        // there. Held to the queue segment's fit rule.
-        $slow = \SugarCraft\Code\Tui\LoopHealth::slowSeconds();
+        // The slow-UI warning: frames, or the loop's lateness, staying above
+        // LoopHealth::WARN_SECONDS (or one spike far above it), with what
+        // the time went on. Read at paint time and nowhere else, so it shows
+        // only while the frames that paint it are slow; no timer is armed
+        // for it, because a frame spent only on the warning would be the
+        // cost it reports. Absent in any process without a terminal loop
+        // (and in every test that attaches no probe), so the bar is
+        // byte-unchanged there. Held to the queue segment's fit rule.
+        $slow = \SugarCraft\Code\Tui\LoopHealth::warning();
         if ($slow !== null) {
-            $segment = ' · ' . Lang::t('tui.status.slow_ui', ['ms' => (int) round($slow * 1000)]);
+            $segment = ' · ' . Lang::t('tui.status.slow_ui', [
+                'ms' => (int) round($slow['seconds'] * 1000),
+                'cause' => \SugarCraft\Code\Tui\LoopHealth::describe($slow['cause']),
+            ]);
             $floor = Width::of(self::stripZoneMarkers($processing)) + Width::of($segment) + 3 + 2;
             if ($floor <= $cols) {
                 $processing .= $segment;

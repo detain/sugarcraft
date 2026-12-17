@@ -482,4 +482,106 @@ final class ProgramRenderSchedulingTest extends TestCase
         self::assertGreaterThanOrEqual(0.15, $lagSeen, 'the frame timer fired late by about the blocked time');
         self::assertGreaterThan(0.0, $program->lastFrameDuration());
     }
+
+    /**
+     * A late frame timer names what held the loop: the slowest update() or
+     * Cmd that ran since the timer before it. Only the attribution is
+     * asserted — which work, never how long it took.
+     */
+    public function testTheLastBlockingWorkNamesTheSlowUpdateAndTheSlowCommand(): void
+    {
+        [$input] = $this->pair();
+        $output = fopen('php://memory', 'w+');
+        $this->held[] = $output;
+        $loop = new StreamSelectLoop();
+        $model = $this->blockingModel();
+        $class = $model::class;
+        $program = $this->program($model, $output, $input, $loop);
+        self::assertNull($program->lastBlockingWork(), 'nothing has run yet');
+        self::assertSame(0, $program->renderedFrames());
+
+        $seen = [];
+        $class::$command = static function (): ?Msg {
+            usleep(30_000);
+
+            return null;
+        };
+        $class::$onView = static function (int $n) use ($program, &$seen): void {
+            $seen[$n] = [$program->lastBlockingWork(), $program->renderedFrames()];
+            if ($n === 1) {
+                $program->send(new BumpMsg());
+            } elseif ($n === 2) {
+                $program->quit();
+            }
+        };
+        $loop->addTimer(0.05, static function () use ($program): void {
+            $program->send(new BumpMsg());
+        });
+        $loop->addTimer(10.0, static function () use ($program): void {
+            $program->quit();
+        });
+
+        $program->run();
+        $class::$onView = null;
+        $class::$command = null;
+
+        self::assertArrayHasKey(1, $seen, 'the slow update painted');
+        self::assertSame('update', $seen[1][0]['kind'] ?? null);
+        self::assertSame('BumpMsg', $seen[1][0]['label'] ?? null);
+        self::assertGreaterThan(0.0, $seen[1][0]['seconds'] ?? 0.0);
+        self::assertArrayHasKey(2, $seen, 'the slow command painted');
+        self::assertSame('command', $seen[2][0]['kind'] ?? null);
+        self::assertSame('ProgramRenderSchedulingTest', $seen[2][0]['label'] ?? null, 'a command is named by the class whose code built it');
+        self::assertGreaterThan($seen[1][1], $seen[2][1], 'each frame counts');
+        self::assertGreaterThan(0.0, $program->lastViewDuration());
+        self::assertLessThanOrEqual($program->lastFrameDuration(), $program->lastViewDuration(), 'the view is part of the frame');
+    }
+
+    /**
+     * A model whose first BumpMsg blocks in update(), and whose second answers
+     * with the test's `$command`, which blocks in its turn.
+     */
+    private function blockingModel(): Model
+    {
+        return new class (0) implements Model {
+            use SubscriptionCapable;
+
+            /** @var (\Closure(int): void)|null */
+            public static ?\Closure $onView = null;
+            /** @var (\Closure(): ?Msg)|null */
+            public static ?\Closure $command = null;
+
+            public function __construct(private readonly int $n)
+            {
+            }
+
+            public function init(): ?\Closure
+            {
+                return null;
+            }
+
+            public function update(Msg $msg): array
+            {
+                if (!$msg instanceof BumpMsg) {
+                    return [$this, null];
+                }
+                if ($this->n === 0) {
+                    usleep(30_000);
+
+                    return [new self(1), null];
+                }
+
+                return [new self($this->n + 1), $this->n === 1 ? self::$command : null];
+            }
+
+            public function view(): string
+            {
+                if (self::$onView !== null) {
+                    (self::$onView)($this->n);
+                }
+
+                return 'n ' . $this->n;
+            }
+        };
+    }
 }

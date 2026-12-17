@@ -14,6 +14,7 @@ use SugarCraft\Code\Session\SessionMeta;
 use SugarCraft\Code\Session\SessionStore;
 use SugarCraft\Code\Todo\TodoList;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\LoopBlame;
 
 /**
  * A session's transcript on disk: saving it (debounced or now), loading it
@@ -153,7 +154,8 @@ final class TranscriptStore
         }
 
         $this->writer->flush();
-        $this->store->saveTranscript($sessionId, $history);
+        $store = $this->store;
+        LoopBlame::during(LoopBlame::TRANSCRIPT_SAVE, static fn () => $store->saveTranscript($sessionId, $history));
     }
 
     /** Write any snapshot still waiting on its debounce tick, now. */
@@ -181,13 +183,17 @@ final class TranscriptStore
             return [];
         }
 
-        try {
-            $rows = $this->store->loadTranscript($sessionId) ?? [];
-        } catch (\Throwable) {
-            return [];
-        }
+        $store = $this->store;
 
-        return array_map(static fn (array $row): Message => self::reviveRow($row), $rows);
+        return LoopBlame::during(LoopBlame::SESSION_OPEN, static function () use ($store, $sessionId): array {
+            try {
+                $rows = $store->loadTranscript($sessionId) ?? [];
+            } catch (\Throwable) {
+                return [];
+            }
+
+            return array_map(static fn (array $row): Message => self::reviveRow($row), $rows);
+        });
     }
 
     /**

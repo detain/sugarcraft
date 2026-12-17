@@ -2574,10 +2574,12 @@ no operands and reject one at exit `2` rather than ignoring it. The roster of
 checks and each row's individual catch live in `Cli\DoctorChecks`; the
 subcommand only formats them and turns a `FAIL` into exit `1`, and the in-session
 `/doctor` prints the same rows as a table, which is why the two can never
-drift apart. It adds two rows only a running session can answer: `tui frame`,
-how long the terminal UI's last frame took, and `tui loop lag`, how late its
-last frame timer fired. Each turns `WARN` above 250 ms, and the status bar
-shows a `⚠ slow UI` segment while either is above that line.
+drift apart. It adds three rows only a running session can answer: `tui frame`,
+how long the terminal UI's last frame took, `tui loop lag`, how late its
+last frame timer fired, and `tui last stall`, the last frame over 250 ms and
+what held the loop. Each figure turns `WARN` above 250 ms, and the status bar
+shows a `⚠ slow UI` segment naming the cause while the slowness is sustained,
+or briefly after a single frame over a second.
 
 `candy-code doctor` is **not** the model-callable `doctor` tool. That one is
 registered in `Bootstrap::tools()`, advertised to the LLM, and answers a

@@ -17,7 +17,7 @@ use SugarCraft\Code\Tui\LoopHealth;
  * The status bar's background-jobs segment (#16): "N bg" appears while jobs
  * run, is absent at zero, and is dropped rather than cut when the row is too
  * narrow to hold it. The slow-UI warning rides the same fit rule, and shows
- * only while the loop's last figures are above {@see LoopHealth::WARN_SECONDS}.
+ * only while {@see LoopHealth::warning()} has one: how slow, and on what.
  */
 final class StatusBarBgJobsTest extends TestCase
 {
@@ -25,6 +25,7 @@ final class StatusBarBgJobsTest extends TestCase
     {
         Renderer::setBackgroundJobCount(0);
         LoopHealth::attach(null);
+        LoopHealth::useClockForTesting(null);
         parent::tearDown();
     }
 
@@ -68,27 +69,38 @@ final class StatusBarBgJobsTest extends TestCase
         $this->assertLessThanOrEqual(20, Width::of($bar));
     }
 
-    public function testASlowFrameShowsTheWarningAndAFastOneClearsIt(): void
+    public function testSustainedSlowFramesShowTheWarningWithItsCauseAndFastOnesClearIt(): void
     {
+        $now = 100.0;
+        LoopHealth::useClockForTesting(static function () use (&$now): float {
+            return $now;
+        });
         $figures = ['frame' => 0.3, 'lag' => 0.0];
         LoopHealth::attach(static function () use (&$figures): array {
             return $figures;
         });
         $chat = $this->chat(100);
 
-        $this->assertStringContainsString(Lang::t('tui.status.slow_ui', ['ms' => 300]), $this->bar($chat));
-
+        LoopHealth::observe();
+        $this->assertStringNotContainsString('⚠', $this->bar($chat), 'one slow frame does not warn');
+        LoopHealth::observe();
         $figures = ['frame' => 0.02, 'lag' => 0.6];
-        $this->assertStringContainsString(Lang::t('tui.status.slow_ui', ['ms' => 600]), $this->bar($chat), 'a late loop warns like a slow frame');
+        LoopHealth::observe();
+        $this->assertStringContainsString(Lang::t('tui.status.slow_ui', ['ms' => 600, 'cause' => LoopHealth::describe(LoopHealth::CAUSE_BUSY)]), $this->bar($chat), 'a late loop warns like a slow frame, and names nothing it cannot');
 
         $figures = ['frame' => 0.02, 'lag' => 0.01];
-        $this->assertStringNotContainsString(Lang::t('tui.status.slow_ui', ['ms' => 20]), $this->bar($chat));
+        foreach (range(1, LoopHealth::WINDOW) as $ignored) {
+            LoopHealth::observe();
+        }
         $this->assertStringNotContainsString('⚠', $this->bar($chat), 'below the line the warning is gone');
     }
 
     public function testExactlyAtTheLineIsNotSlowAndNoProbeMeansNoWarning(): void
     {
         LoopHealth::attach(static fn (): array => ['frame' => LoopHealth::WARN_SECONDS, 'lag' => LoopHealth::WARN_SECONDS]);
+        foreach (range(1, LoopHealth::WINDOW) as $ignored) {
+            LoopHealth::observe();
+        }
         $this->assertStringNotContainsString('⚠', $this->bar($this->chat(100)));
 
         LoopHealth::attach(null);
@@ -99,6 +111,8 @@ final class StatusBarBgJobsTest extends TestCase
     public function testTheWarningIsDroppedAtANarrowWidthAndTheBarStillFits(): void
     {
         LoopHealth::attach(static fn (): array => ['frame' => 3.0, 'lag' => 0.0]);
+        LoopHealth::observe();
+        $this->assertNotNull(LoopHealth::warning());
 
         $bar = $this->bar($this->chat(20));
 

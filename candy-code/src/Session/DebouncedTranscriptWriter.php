@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Session;
 
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
+use SugarCraft\Code\Tui\LoopBlame;
 
 /**
  * Coalesces {@see \SugarCraft\Code\Chat}'s transcript saves.
@@ -157,7 +158,7 @@ final class DebouncedTranscriptWriter
         $this->history = null;
 
         try {
-            $store->saveTranscript($sessionId, $history);
+            LoopBlame::during(LoopBlame::TRANSCRIPT_SAVE, static fn () => $store->saveTranscript($sessionId, $history));
         } catch (\Throwable) {
             // Best effort - see the doc-block.
         }

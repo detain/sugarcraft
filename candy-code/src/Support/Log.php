@@ -88,6 +88,9 @@ final class Log
     /** The foreign memory importer's sub-channel label. */
     public const FOREIGN_MEMORY_IMPORTER = 'ForeignMemoryImporter';
 
+    /** The terminal loop's slow-frame reports' sub-channel label. */
+    public const LOOP_HEALTH = 'LoopHealth';
+
     /**
      * Log on a named channel: writes `"<channel>: <message>"`. Pass
      * {@see APP} for the envelope-only shape; pass a family name like
