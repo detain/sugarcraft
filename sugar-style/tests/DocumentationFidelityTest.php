@@ -347,19 +347,18 @@ final class DocumentationFidelityTest extends TestCase
         self::assertStringContainsString('is **not** re-applied to the remainder', $readme);
     }
 
-    public function testFgOnAliasesAreHexOnlyAndTheReadmeSaysSo(): void
+    public function testFgOnAliasesAcceptNamedColoursWhileTheReadmeStillSaysHexOnly(): void
     {
-        foreach (['fg' => 'white', 'on' => 'red'] as $setter => $name) {
-            try {
-                Style::new()->{$setter}($name);
-                self::fail("Style::{$setter}('{$name}') must throw — the alias routes through Color::hex");
-            } catch (\InvalidArgumentException $e) {
-                self::assertStringContainsString('invalid hex color', $e->getMessage());
-            }
-        }
+        // sugar-style-STEP-05 widened the string door: the sixteen ANSI
+        // names resolve through NamedColors to palette slots.
+        self::assertSame("\x1b[37mx\x1b[0m", Style::new()->fg('white')->render('x'));
+        self::assertSame("\x1b[41mx\x1b[0m", Style::new()->on('red')->render('x'));
 
         self::assertInstanceOf(Color::class, Color::parse('white'), 'names DO parse via Color::parse / markup');
 
+        // The README still carries the retired hex-only claim — its flip
+        // rides st-S31 (lock-coordinated). This pin goes red the moment
+        // the README is corrected, forcing docs and test to land together.
         $readme = self::flattened(dirname(__DIR__) . '/README.md');
         self::assertStringContainsString('**hex-only**', $readme);
     }

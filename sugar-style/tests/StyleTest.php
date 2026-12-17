@@ -635,9 +635,14 @@ final class StyleTest extends TestCase
         Style::new()->foregroundComplete(0, 1, 2);
     }
 
-    public function testColourNamesAreStillNotAcceptedAsStrings(): void
+    public function testAdaptiveStringLegsAcceptNamesAndRejectWiderCss(): void
     {
-        // Consistent with the ruled fg()/on() hex-only contract.
+        // STEP-05 widened the shared asColor door, so the adaptive legs
+        // take the sixteen ANSI names too...
+        $s = Style::new()->foregroundAdaptive('white', 'black');
+        $this->assertInstanceOf(Style::class, $s);
+
+        // ...while 'navy' stays outside that vocabulary and still throws.
         $this->expectException(\InvalidArgumentException::class);
         Style::new()->foregroundAdaptive('navy', '#ffffff');
     }
@@ -2336,15 +2341,47 @@ final class StyleTest extends TestCase
         $this->assertSame([false, true, false, true], $child->getBorderSides());
     }
 
-    // ─── docblock example (fg/bg/on accept hex, not names) ─────────────
+    // ─── string door: hex + the sixteen ANSI names (sugar-style-STEP-05) ──
 
-    public function testOnAcceptsHexAndRejectsColourNames(): void
+    public function testOnAcceptsHexAndNamedColours(): void
     {
         $this->assertSame(
             "\x1b[48;2;0;0;128mx\x1b[0m",
             Style::new()->on('#000080')->render('x'),
         );
-        $this->expectException(\InvalidArgumentException::class);
-        Style::new()->on('navy');
+        // Named strings land on palette SLOTS (finding-023 ruling), not
+        // absolute RGB — SGR 44 survives every colour profile.
+        $this->assertSame(
+            "\x1b[44mx\x1b[0m",
+            Style::new()->on('blue')->render('x'),
+        );
+        $this->assertSame(
+            "\x1b[101mx\x1b[0m",
+            Style::new()->on('bright-red')->render('x'),
+        );
+    }
+
+    public function testFgAcceptsNamedColourAndEmitsSlotSgr(): void
+    {
+        // The base-red capture: fg('white') used to throw
+        // "invalid hex color: white"; it now renders SGR 37.
+        $this->assertSame(
+            "\x1b[37mx\x1b[0m",
+            Style::new()->fg('white')->render('x'),
+        );
+    }
+
+    public function testNonHexNonAnsiNameStringsThrowWithARemedy(): void
+    {
+        // Wider CSS names ('navy') and nonsense still refuse — but the
+        // throw now names both accepted forms instead of only hex.
+        try {
+            Style::new()->on('navy');
+            $this->fail('on("navy") must throw — navy is outside the sixteen ANSI names');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString("invalid colour 'navy'", $e->getMessage());
+            $this->assertStringContainsString('hex string', $e->getMessage());
+            $this->assertStringContainsString('ANSI colour names', $e->getMessage());
+        }
     }
 }

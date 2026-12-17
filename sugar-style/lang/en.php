@@ -25,5 +25,6 @@ return [
     'style.label_nonneg'    => '{label} values must be >= 0',
     'style.border_toggles_count' => 'border() side toggles take 0, 2, or 4 bools; got {count}',
     'style.expand_sides_count'   => '{label}() takes 1, 2, or 4 ints; got {count}',
-    'style.border_rune_width' => 'border rune {rune} must be exactly one cell wide, got {value}'
+    'style.border_rune_width' => 'border rune {rune} must be exactly one cell wide, got {value}',
+    'style.color_string_invalid' => "invalid colour '{value}': pass a 3- or 6-digit hex string (e.g. '#ff5f87') or one of the sixteen ANSI colour names (black, red, green, yellow, blue, magenta, cyan, white, and their bright- variants)"
 ];

@@ -220,8 +220,8 @@ final class Style
      * Coloured underline, separate from the foreground colour. Mirrors
      * lipgloss's `UnderlineColor`. Emits SGR `58;...` (xterm-256
      * extension) when underlining is active. Accepts the same input
-     * shape as {@see fg()} — a `Color`, a 3- or 6-digit hex string, or
-     * `null` to clear; a bad string refuses with the shared
+     * shape as {@see fg()} — a `Color`, a 3-/6-digit hex string, an ANSI
+     * colour name, or `null` to clear; a bad string refuses with the shared
      * `InvalidArgumentException` path, not a TypeError.
      * Tier caveat: SGR 58 has no 4-bit form, so at the Ansi profile the
      * colour falls back to the FOREGROUND slot and recolours the glyphs
@@ -314,19 +314,23 @@ final class Style
 
     // ---------------------------------------------------------------------
     // Short-form ergonomic aliases (DX sugar — same semantics as the long
-    // upstream-mirroring names above, but accept hex strings directly so
-    // you can write $s->fg('#ff5')->on('#000080') without wrapping in
-    // Color::hex(). Only hex strings are accepted: a colour NAME such as
-    // 'navy' throws InvalidArgumentException — pass a Color (e.g.
-    // Color::ansi(4)) for palette colours. Pass null to clear.
+    // upstream-mirroring names above, but accept colour strings directly
+    // so you can write $s->fg('#ff5')->on('blue') without wrapping in
+    // Color::hex(). The string leg takes a 3-/6-digit hex colour or a
+    // colour name: the sixteen ANSI names resolve through the shared
+    // NamedColors table to a palette SLOT (the finding-023 ruling both
+    // markup parsers follow); wider CSS names such as 'navy' throw
+    // InvalidArgumentException with a remedy naming the accepted forms.
+    // Pass null to clear.
     // ---------------------------------------------------------------------
 
     /**
-     * Short alias for {@see foreground()}. Accepts a {@see Color}, hex
-     * string (e.g. `'#ff5'`), or null to clear.
+     * Short alias for {@see foreground()}. Accepts a {@see Color}, a hex
+     * string (e.g. `'#ff5'`), one of the sixteen ANSI colour names (e.g.
+     * `'white'`, `'bright-red'`), or null to clear.
      *
-     * @throws \InvalidArgumentException when a string is not a 3- or
-     *         6-digit hex colour (colour names are not accepted).
+     * @throws \InvalidArgumentException when a string is neither a 3- or
+     *         6-digit hex colour nor one of the sixteen ANSI colour names.
      */
     public function fg(Color|string|null $c): self { return $this->foreground(self::asColor($c)); }
 
@@ -335,7 +339,8 @@ final class Style
 
     /**
      * Reads naturally in chains: `$s->fg('#ffffff')->on('#0000ff')`. Same
-     * as {@see bg()} (hex string, {@see Color} or null) but English-shaped.
+     * as {@see bg()} (hex string, colour name, {@see Color} or null) but
+     * English-shaped.
      */
     public function on(Color|string|null $c): self { return $this->background(self::asColor($c)); }
 
@@ -346,13 +351,29 @@ final class Style
      */
     public function of(string $content): self { return $this->setString($content); }
 
-    /** Coerce a Color | hex string | null into a `?Color` for the long-form setters. */
+    /**
+     * Coerce a Color | colour string | null into a `?Color` for the
+     * long-form setters. Hex first (`'#ff5'`, `'ff5500'`), then the
+     * sixteen ANSI names through {@see NamedColors} — as palette SLOTS,
+     * so `fg('white')` emits SGR 37 and defers to the user's own theme
+     * instead of baking an absolute RGB (the finding-023 ruling both
+     * markup parsers already follow). A string that is neither form
+     * throws with a remedy naming both accepted shapes.
+     */
     private static function asColor(Color|string|null $c): ?Color
     {
         if ($c === null || $c instanceof Color) {
             return $c;
         }
-        return Color::hex($c);
+        $hex = ltrim($c, '#');
+        if ((strlen($hex) === 3 || strlen($hex) === 6) && ctype_xdigit($hex)) {
+            return Color::hex($c);
+        }
+        $named = NamedColors::color($c);
+        if ($named !== null) {
+            return $named;
+        }
+        throw new \InvalidArgumentException(Lang::t('style.color_string_invalid', ['value' => $c]));
     }
 
     /**
@@ -364,8 +385,8 @@ final class Style
      * `LogicException`. Until the ritual runs, an explicit
      * `foreground` slot wins.
      *
-     * Accepts a {@see Color} or a hex string per operand, coerced through
-     * the same {@see fg()} door. Mirrors lipgloss v2's `AdaptiveColor`
+     * Accepts a {@see Color} or a hex/colour-name string per operand,
+     * coerced through the same {@see fg()} door. Mirrors lipgloss v2's `AdaptiveColor`
      * field; assign a pre-built pair through
      * {@see withAdaptiveForeground()} instead.
      */
@@ -399,8 +420,8 @@ final class Style
      * instead (named arguments there keep the tier semantics attached to
      * each value, which is what makes positional misorder invisible).
      *
-     * Accepts a {@see Color} or a hex string per tier through the same
-     * {@see fg()} door — a mis-ordered int leg is refused by the type.
+     * Accepts a {@see Color} or a hex/colour-name string per tier through
+     * the same {@see fg()} door — a mis-ordered int leg is refused by the type.
      */
     public function foregroundComplete(Color|string $trueColor, Color|string $ansi256, Color|string $ansi): self
     {
@@ -899,8 +920,9 @@ final class Style
      * picks four points along the gradient (t=0 / 0.33 / 0.66 / 1.0)
      * to seed the four sides — terminals see flat colour per side, but
      * the eye reads it as a gradient. Both endpoints accept the same
-     * input shape as {@see fg()} — a `Color` or a 3-/6-digit hex string,
-     * bad strings refusing with `InvalidArgumentException`. Pair with
+     * input shape as {@see fg()} — a `Color`, a 3-/6-digit hex string or
+     * an ANSI colour name, bad strings refusing with
+     * `InvalidArgumentException`. Pair with
      * {@see borderTopForeground()} et al. when you need finer control.
      */
     public function borderForegroundBlend(Color|string $start, Color|string $end): self
