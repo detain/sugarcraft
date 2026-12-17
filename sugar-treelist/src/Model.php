@@ -921,14 +921,32 @@ final class Model
      * was on — removing a row above the cursor no longer silently renames the
      * selected item.
      *
-     * Returns a new model instance in all cases — including no-op on
-     * out-of-bounds index — so callers can always assume a new instance.
+     * An out-of-range index throws (sugar-treelist-009): the old silent no-op
+     * let an off-by-one after post-filter projection math delete nothing
+     * invisibly, against the library's own throwing convention — this door
+     * now refuses with the exact same OutOfBoundsException and message shape
+     * as itemAt() (pinned by the parity test). {@see tryRemoveItem()} is the
+     * non-throwing sibling for a legitimate miss.
+     *
+     * COST NOTE (sugar-treelist-014 shape, sugar-treelist-033): under an
+     * active filter each call pays an O(n) id scan of the pristine list plus
+     * a full re-derivation of the projection, so removing k rows one at a
+     * time is Θ(k·n). Batch a subtree reconciliation with
+     * {@see withItemsRemoved()}: it collects the target ids once, filters the
+     * pristine list once and re-applies the filter once.
+     *
+     * @throws \OutOfBoundsException if $index is out of range
      */
     public function removeItem(int $index): self
     {
         if ($index < 0 || $index >= \count($this->items)) {
-            // Return a no-op clone to maintain referential transparency
-            return $this->mutate(fn($m) => null);
+            // Identical refusal to itemAt() — one message shape for the whole
+            // out-of-range family (sugar-treelist-009).
+            throw new \OutOfBoundsException(\sprintf(
+                'Index %d is out of bounds (list has %d items)',
+                $index,
+                \count($this->items)
+            ));
         }
         $cursorId = $this->items[$this->cursorIndex]->id;
         $preferred = $this->cursorIndex;
@@ -944,6 +962,91 @@ final class Model
                 \array_splice($m->items, $index, 1);
             }
             $m->cursorIndex = self::relocateCursor($m->items, $cursorId, $preferred);
+        });
+    }
+
+    /**
+     * Remove an item by its VISIBLE index, or return null when the index is
+     * out of range.
+     *
+     * The non-throwing sibling of {@see removeItem()} — mirrors tryItemAt()'s
+     * relationship to itemAt() (sugar-treelist-009): a legitimate miss (the
+     * row the host meant to delete is already gone) reads as null, while the
+     * throwing door stays the right default for programmer errors. Hit and
+     * miss share the exact range test with removeItem()/itemAt(), so
+     * `tryRemoveItem($i) === null` iff `removeItem($i)` throws.
+     */
+    public function tryRemoveItem(int $index): ?self
+    {
+        if ($index < 0 || $index >= \count($this->items)) {
+            return null;
+        }
+        return $this->removeItem($index);
+    }
+
+    /**
+     * Remove several items by their VISIBLE indices in one call (sugar-treelist-033).
+     *
+     * The batch cure for the {@see removeItem()} COST NOTE: one pass collects
+     * the target ids, one pass filters the authoritative list, and while a
+     * filter is active the projection is re-derived exactly ONCE — at most
+     * four full walks regardless of how many rows go. Removing k rows one at
+     * a time under a live filter is Θ(k·n) with ~4 n-walks each; a host
+     * reconciling a changed subtree hands the whole index set here instead.
+     *
+     * Indices address the visible projection, like every other index door.
+     * Duplicates are idempotent (ids are collected into a set); an empty
+     * array removes nothing and returns a fresh clone, the same shape as
+     * withItemsFromArray([]). The cursor re-anchors by identity exactly as
+     * {@see removeItem()} does: it stays on the item it was on when that
+     * item survives the batch, and clamps by position when it does not.
+     *
+     * @param array<array-key, int> $indices
+     * @throws \InvalidArgumentException if an element is not an int
+     * @throws \OutOfBoundsException if an index is out of range — the same
+     *         refusal as {@see removeItem()}/itemAt(), so a bad batch aborts
+     *         loudly before anything is removed
+     */
+    public function withItemsRemoved(array $indices): self
+    {
+        $count = \count($this->items);
+        $targetIds = [];
+        foreach ($indices as $k => $index) {
+            if (!\is_int($index)) {
+                throw new \InvalidArgumentException(\sprintf(
+                    'Model::withItemsRemoved(): %s must be an int, %s given.',
+                    \is_int($k) ? "element $k" : "element '$k'",
+                    \get_debug_type($index),
+                ));
+            }
+            if ($index < 0 || $index >= $count) {
+                throw new \OutOfBoundsException(\sprintf(
+                    'Index %d is out of bounds (list has %d items)',
+                    $index,
+                    $count
+                ));
+            }
+            $targetIds[$this->items[$index]->id] = true;
+        }
+        $cursorId = $this->items[$this->cursorIndex]->id ?? null;
+        $preferred = $this->cursorIndex;
+
+        return $this->mutate(function ($m) use ($targetIds, $cursorId, $preferred) {
+            if ($targetIds !== []) {
+                if ($m->filterFn !== null) {
+                    $m->originalItems = \array_values(\array_filter(
+                        $m->originalItems,
+                        static fn(Item $item): bool => !isset($targetIds[$item->id]),
+                    ));
+                    $m->reapplyFilter();
+                } else {
+                    $m->items = \array_values(\array_filter(
+                        $m->items,
+                        static fn(Item $item): bool => !isset($targetIds[$item->id]),
+                    ));
+                    $m->cursorIndex = self::relocateCursor($m->items, $cursorId, $preferred);
+                }
+            }
         });
     }
 

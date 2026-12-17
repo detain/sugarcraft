@@ -527,26 +527,164 @@ final class ModelTest extends TestCase
         $this->assertSame($this->model, $result);
     }
 
-    public function testRemoveItemAtInvalidIndexReturnsNewInstance(): void
+    public function testRemoveItemThrowsOutOfBoundsInParityWithItemAt(): void
     {
-        $m = $this->model->withItem(new StringItem('item'));
-        $result = $m->removeItem(99);
-        // Returns a new instance (no-op clone) for referential transparency
-        $this->assertNotSame($m, $result);
-        // Content unchanged since index was invalid
-        $this->assertSame(1, $result->length());
-        $this->assertSame(1, $m->length());
+        // sugar-treelist-009: the silent no-op clone is dead — an off-by-one
+        // after post-filter projection math must not delete nothing invisibly.
+        // Parity law pinned EXPLICITLY: both doors refuse with the same
+        // OutOfBoundsException AND the same message bytes for the same index.
+        $m = $this->model->withItemsFromArray(['a', 'b', 'c']);
+        foreach ([-1, 3, 99] as $index) {
+            try {
+                $m->removeItem($index);
+                $this->fail("removeItem($index) accepted an out-of-range index");
+            } catch (\OutOfBoundsException $e) {
+                try {
+                    $m->itemAt($index);
+                    $this->fail("itemAt($index) accepted an out-of-range index");
+                } catch (\OutOfBoundsException $other) {
+                    $this->assertSame(
+                        $other->getMessage(),
+                        $e->getMessage(),
+                        "removeItem()/itemAt() parity broken at index $index",
+                    );
+                }
+            }
+            $this->assertSame(3, $m->length(), 'the receiver is never bent by a refused removal');
+        }
     }
 
-    public function testRemoveItemAtNegativeIndexReturnsNewInstance(): void
+    public function testTryRemoveItemHitAndMiss(): void
     {
-        $m = $this->model->withItem(new StringItem('item'));
-        $result = $m->removeItem(-1);
-        // Returns a new instance (no-op clone) for referential transparency
-        $this->assertNotSame($m, $result);
-        // Content unchanged since index was invalid
-        $this->assertSame(1, $result->length());
-        $this->assertSame(1, $m->length());
+        // The try* family pairing (sugar-treelist-009): hit removes, miss is
+        // null — and the miss is EXACTLY where removeItem() throws.
+        $m = $this->model->withItemsFromArray(['a', 'b', 'c']);
+
+        $hit = $m->tryRemoveItem(1);
+        $this->assertInstanceOf(Model::class, $hit);
+        $this->assertNotSame($m, $hit);
+        $this->assertSame(2, $hit->length());
+        $this->assertSame(3, $m->length(), 'the receiver is never bent');
+
+        $this->assertNull($m->tryRemoveItem(99), 'miss above the end returns null');
+        $this->assertNull($m->tryRemoveItem(-1), 'miss below the head returns null');
+
+        // Pairing law, boundary included: tryRemoveItem($i) === null iff
+        // removeItem($i) throws — one range test behind both doors.
+        for ($i = -2; $i <= 4; $i++) {
+            $throws = false;
+            try {
+                $m->removeItem($i);
+            } catch (\OutOfBoundsException) {
+                $throws = true;
+            }
+            $this->assertSame($throws, $m->tryRemoveItem($i) === null, "pairing law broken at index $i");
+        }
+    }
+
+    public function testWithItemsRemovedBatchDoor(): void
+    {
+        // sugar-treelist-033: the batch removal door. Indices address the
+        // visible projection; duplicates are idempotent; the empty batch is
+        // a fresh clone that changed nothing.
+        $m = $this->model->withItemsFromArray(['a', 'b', 'c', 'd', 'e']);
+
+        $removed = $m->withItemsRemoved([0, 2]);
+        $this->assertNotSame($m, $removed);
+        $this->assertSame(['b', 'd', 'e'], \array_map('strval', $this->valuesOf($removed)));
+        $this->assertSame(5, $m->length(), 'the receiver is never bent');
+
+        $deduped = $m->withItemsRemoved([1, 1, 1]);
+        $this->assertSame(['a', 'c', 'd', 'e'], \array_map('strval', $this->valuesOf($deduped)));
+
+        $empty = $m->withItemsRemoved([]);
+        $this->assertNotSame($m, $empty, 'the empty batch still returns a new instance');
+        $this->assertSame(5, $empty->length());
+    }
+
+    public function testWithItemsRemovedRefusesBadIndicesBeforeRemovingAnything(): void
+    {
+        // Fail loud, fail first: the batch validates the whole index set
+        // against the same range test as removeItem()/itemAt() (message
+        // bytes identical) and against non-int elements (position named,
+        // house array-door rule) before a single row goes.
+        $m = $this->model->withItemsFromArray(['a', 'b', 'c']);
+        try {
+            $m->withItemsRemoved([0, 5]);
+            $this->fail('an out-of-range batch index must throw');
+        } catch (\OutOfBoundsException $e) {
+            $this->assertSame('Index 5 is out of bounds (list has 3 items)', $e->getMessage());
+            $this->assertSame(3, $m->length(), 'a refused batch removes nothing');
+        }
+        try {
+            $m->withItemsRemoved(['b']);
+            $this->fail('a non-int batch element must be refused');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('Model::withItemsRemoved()', $e->getMessage());
+            $this->assertStringContainsString('element 0', $e->getMessage());
+            $this->assertStringContainsString('string', $e->getMessage());
+        }
+    }
+
+    public function testWithItemsRemovedUnderFilterIsLinearAndSticksInPristineList(): void
+    {
+        // Complexity pin (sugar-treelist-033), measured through the
+        // work-count seam the host already owns: the filterFn predicate.
+        // One batch call re-derives the projection exactly ONCE — predicate
+        // walks = surviving pristine size — no matter how many rows go.
+        // Removing the same 200 rows one at a time pays ~200 walks.
+        $n = 5000;
+        $k = 200;
+        $items = [];
+        for ($i = 0; $i < $n; $i++) {
+            $items[] = "item-$i";
+        }
+        $walks = 0;
+        $base = $this->model->withItemsFromArray($items)->withFilterFn(
+            static function (\Stringable $v) use (&$walks): bool {
+                $walks++;
+                return str_contains((string) $v, '-');
+            }
+        );
+        $this->assertSame($n, $walks, 'setup walk');
+
+        $indices = [];
+        for ($i = 0; $i < $k; $i++) {
+            $indices[] = $i;
+        }
+        $walks = 0;
+        $batched = $base->withItemsRemoved($indices);
+        $this->assertSame(
+            $n - $k,
+            $walks,
+            'the batch door must re-apply the filter exactly once (one full walk)',
+        );
+        $this->assertSame($n - $k, $batched->length());
+        $this->assertSame($n - $k, $batched->withoutFilter()->length(), 'removals stick in the pristine list');
+
+        // The loop shape the batch door exists to replace: same work, ~k×
+        // the walks. Asserting the ratio (not wall time) keeps it stable.
+        $walks = 0;
+        $looped = $base;
+        foreach ($indices as $index) {
+            $looped = $looped->removeItem(0);
+        }
+        $this->assertSame($n - $k, $looped->length());
+        $this->assertGreaterThan(10 * ($n - $k), $walks, 'the one-at-a-time loop is the quadratic shape the batch door cures');
+    }
+
+    public function testWithItemsRemovedReanchorsCursorByIdentity(): void
+    {
+        // Cursor law mirrors removeItem(): stays on the item it was on when
+        // that item survives the batch; clamps by position when it goes.
+        $m = $this->model->withItemsFromArray(['a', 'b', 'c', 'd'])->withCursor(2); // on 'c'
+        $survivor = $m->withItemsRemoved([0, 3]); // a and d go; 'c' slides to index 1
+        $this->assertSame(1, $survivor->cursorIndex());
+        $this->assertSame('c', (string) $survivor->cursorItem());
+
+        $gone = $m->withItemsRemoved([1, 2]); // removes the cursor's 'c'
+        $this->assertSame(1, $gone->cursorIndex(), 'position kept, now holding the following item');
+        $this->assertSame('d', (string) $gone->cursorItem());
     }
 
     public function testMultilineItemRendersMultipleLines(): void

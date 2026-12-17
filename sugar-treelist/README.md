@@ -388,20 +388,33 @@ behavior. `withoutFilter()` therefore restores the complete pristine list —
 including any items appended, removed, or re-sorted while filtering.
 
 A filter is a **live view**, not a one-time snapshot: while filtering,
-`withItem()`/`withItems()`/`withItemsFromArray()`/`removeItem()`/`clear()`/`sort()`
+`withItem()`/`withItems()`/`withItemsFromArray()`/`removeItem()`/`withItemsRemoved()`/`clear()`/`sort()`
 all act on the authoritative list and the projection is re-derived immediately
 — added items appear when (and only when) the predicate accepts them, removals
 stick, and lifting the filter with `withoutFilter()` reveals exactly the
 mutations that happened underneath. `removeItem()` re-anchors the cursor by
 item **identity**: it stays on the same logical item it was on (clamping only
-when that item was itself removed). Narrowing or lifting the filter does the
-same — `withFilterFn()` and `withoutFilter()` keep the selection on the item
-it was resting on whenever that item survives (stays visible, or comes back);
-the cursor only falls back to position-clamping when the selected item itself
-is filtered out. Appending into a live filter with one `withItem()` call per
-item re-derives the whole projection every time (quadratic for a streaming
-result set) — batch with `withItemsFromArray()`/`withItems()`, which re-apply
-once per call.
+when that item was itself removed), and an out-of-range index throws
+`OutOfBoundsException` with the same message bytes as `itemAt()` —
+`tryRemoveItem()` is the `try*` sibling returning `null` on a legitimate miss
+(sugar-treelist-009: the silent no-op let an off-by-one after post-filter
+projection math delete nothing invisibly). Narrowing or lifting the filter
+does the same — `withFilterFn()` and `withoutFilter()` keep the selection on
+the item it was resting on whenever that item survives (stays visible, or
+comes back); the cursor only falls back to position-clamping when the selected
+item itself is filtered out. Appending into a live filter with one `withItem()`
+call per item re-derives the whole projection every time (quadratic for a
+streaming result set) — batch with `withItemsFromArray()`/`withItems()`, which
+re-apply once per call. Removals carry the identical COST NOTE
+(sugar-treelist-033): each `removeItem()` under an active filter pays an id
+scan of the pristine list plus a full projection re-derivation, so removing k
+rows one at a time is Θ(k·n). The shape that needs the batch door is a subtree
+reconciliation — the tree redrew under a filtered view and 200 of the 5000
+visible rows are gone — where a host hands the whole visible-index set to
+`withItemsRemoved()` in one call: ids are collected once, the pristine list is
+filtered once, the projection re-derives once (at most four full walks no
+matter how many rows go, pinned through the predicate-walk seam). Out-of-range
+or non-int indices in a batch throw before anything is removed.
 
 Fuzzy search as the user types is one door — no hand-wired matcher, no
 capture closure to re-wrap per keystroke:
