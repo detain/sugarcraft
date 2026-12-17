@@ -4,7 +4,9 @@
 
 Form library (port of [charmbracelet/huh](https://github.com/charmbracelet/huh))
 and foundation lib for form and input primitives; the raw component
-implementations are what `sugar-widgets` re-exports. The former standalone
+implementations were what `sugar-widgets` re-exported until that class_alias
+façade surface was deleted without backward compatibility (sugar-widgets
+6ee1ed5c5e, P2-6, 2026-12-09 — see Role). The former standalone
 prompt façade has been folded in here, so the full interactive form engine
 and its primitives ship as a single standalone dependency.
 
@@ -28,7 +30,8 @@ SugarForms owns the full primitive + form surface:
 - **Form engine** — `Field` interface + `Field\{Input,Text,Confirm,Select,
   MultiSelect,Note,FilePicker,Date,Slider,Color,NumberField,RadioPills}`,
   `Form`, `Group`, `FormKeyMap`, `Theme`,
-  `Fuzzy\FuzzyMatcher`, and `Validator\{Required,Email,MinLength,MaxLength,Pattern}`.
+  `Fuzzy\FuzzyMatcher`, and `Validator\{Required,Email,MinLength,MaxLength,
+  Pattern,Range,OneOf,Url,AbsolutePath,Glob}` (all ten — see Built-in validators).
 
 `sugar-widgets` (`SugarCraft\Widgets\*`) once re-exported these classes as
 thin `class_alias` shims; that façade surface was deleted without backward
@@ -188,9 +191,10 @@ locale, the keys column stays the physical spelling.
 
 #### Keyboard & wire shapes
 
-- **Form-level chords** come from the active FormKeyMap (defaults: tab,
-  shift+tab — with alt+tab kept as a legacy alias entry — enter, esc and
-  ctrl+c; `keyBinds()` renders the live set, see `Form::withKeyMap()`).
+- **Form-level chords** come from the active FormKeyMap (defaults: tab and
+  down for next, shift+tab — with alt+tab kept as a legacy alias entry — and
+  up for prev, enter for submit, esc and ctrl+c for abort; `keyBinds()`
+  renders the live set, see `Form::withKeyMap()`).
 - **Submit and abort gates:** `FormKeyMap::withSubmitPredicate()` and
   `withAbortPredicate()` attach a `?\Closure(KeyMsg):bool` consulted only
   *after* the chord matched — a gate returning anything but literal `true`
@@ -208,7 +212,8 @@ locale, the keys column stays the physical spelling.
   Select filter claim Enter; Date, Color, MultiSelect, NumberField, Select,
   Text and FilePicker claim the arrows). A field with `consumes() === false` — Input,
   Confirm, Slider, RadioPills, Note — can never see a default-bound key:
-  tab, enter, esc, ctrl+c and the arrows stop at the form door. Pass a
+  tab, enter, esc, ctrl+c, up and down stop at the form door (left/right
+  always reach the focused field unless the field claims a chord). Pass a
   custom map via `withKeyMap()` to free a key for the field; the
   field-types table above marks which arms need that.
   `tests/FormKeyDispatchTest.php` verifies both directions.
@@ -254,9 +259,7 @@ Form::groups(
 | `withShowErrors(bool)` | False suppresses the inline `! error` row (and its `? ` help line) that every field with an active verdict prints in its `view()` — since that covers the whole selectable roster, not just the text surfaces, and the same row in the accessible view; the error summary block from `withErrorSummary()` is a separate composer and stays rendered. |
 | `withWidth(int)`, `withHeight(int)` | Pin the rendered geometry. Width is a ceiling: it threads into the width-aware fields (Input/Text/NumberField/Select/MultiSelect/Slider/RadioPills — each keeps its own narrower budget where set) and clips the form's own chrome; Confirm, Note, Date, Color and FilePicker render at natural width. Height stays advisory. |
 | `withTimeout(int $ms)` | Stores a wall-clock budget (ms) for the host runtime to consult; the `Form` model itself starts no timer. |
-| `withKeyMap(?FormKeyMap)` | Override the bindings for `Next` / `Prev` / `Submit` / `Abort` on a single form. |
-| `withSubmitPredicate(?\Closure)` | Gate matched `submit` chords: consulted only after the chord matched; literal `true` required to admit, anything else vetoes. `null` clears. |
-| `withAbortPredicate(?\Closure)` | The same gate on matched `abort` chords. |
+| `withKeyMap(?FormKeyMap)` | Override the bindings for `Next` / `Prev` / `Submit` / `Abort` on a single form; the submit/abort gates live on the map itself (see Keyboard & wire shapes). |
 | `validateAll(): array<string,string>` | Run all field validators and return `[fieldKey => errorMessage]` for fields that failed. Use at the Program-run boundary (once the `Program` ends) to collect cross-field validation failures that cannot be expressed per-field. |
 
 ### Reading values after submit
@@ -281,7 +284,11 @@ if ($form->isSubmitted()) {
 call `string()`, `int()`, `bool()`, `array()`, or the keyed lookup
 `get(string $key, mixed $default = null)` — the only accessor that returns the raw untyped value with
 a fallback. For inspecting state during a run use `errors()`, `hasErrors()`,
-`focusedField()`, `keyBinds()`, `help()`.
+`focusedField()`, `keyBinds()`, `help()` — non-exhaustive: `result()` answers
+the terminal `FormResult`, `isSubmitted()` / `isAborted()` the run outcome,
+`timeoutMs()` the stored budget, `withFocus(string $key)` moves focus, and
+the group API (`activeGroup()`, `activeGroupIndex()`, `totalGroups()`,
+`nextGroup()`, `prevGroup()`) answers paging state.
 (`getString()` and friends are deprecated forwarders, to be removed in 2.0.0.)
 
 ### Save/restore
@@ -386,7 +393,7 @@ selection is within bounds.
 | `Pattern(string $pattern, ?string $message = null, ?int $backtrackLimit = null, ?int $recursionLimit = null)` | `$message`, else the `validator.pattern` locale text | Skipped when empty. Uses `preg_match` under a bounded PCRE budget (see below) |
 | `Range(?int\|float $min = null, ?int\|float $max = null, ?int $length = null)` | numeric: `Must be a number`, `Must be at least {min}`, `Must be no more than {max}`; length mode: `Must contain only digits`, `Must be exactly {length} digits` | Skipped when empty. With bounds, checks a numeric interval (either side may stand alone; bounds inclusive). With no bounds, checks a digit string of exactly `length` characters. Contradictory doors (reversed bounds, mixed modes, `length < 1`) throw at construction |
 | `OneOf(array $allowed)` | `Must be one of: {values}` | Skipped when empty. Membership is strict: exact, case-sensitive, untrimmed (`in_array` with `true`). An empty set or a non-string entry throws at the door |
-| `Url` | `Must be a valid URL (http, https only)` | Skipped when empty. Absolute forms need an `http`/`https` scheme (case-insensitive on the wire — `Url::ALLOWED_SCHEMES`) and a host carrying a dot (`http://localhost` is refused); relative forms (`/path`, `./rel`, `../up`) pass, protocol-relative `//host` does not |
+| `Url` | `Must be a valid URL (http, https only)` | Skipped when empty. Absolute forms need an `http`/`https` scheme (case-insensitive on the wire — `Url::ALLOWED_SCHEMES`) and a host carrying a dot (`http://localhost` and bracketed IPv6 literals are refused); relative forms pass — `/path`, `./rel`, `../up`, and protocol-relative `//host` with them, since a leading `//` reads as a root-anchored path, not a scheme-less URL (both legs pinned in `tests/Validator/UrlTest.php`) |
 | `AbsolutePath` | `Path must not be empty`, `Path must be absolute (start with /)`, `Path must not start with a double slash`, `Path does not exist`, `Path is not a readable file or directory` | Unlike the others, empty FAILS — an absent absolute path is a real error, so no `Required` composition is needed. Checks shape, then `realpath()`, then file-or-dir readability |
 | `Glob` | `Input does not match the pattern {pattern}` | Skipped when empty. Judges the basename only (directory parts are stripped). `*` any run, `?` one character, `[...]` classes pass through; regex specials outside classes are escaped; translated once at construction and end-anchored. Unbalanced `[]` throws at the door |
 
@@ -590,7 +597,7 @@ Viewport sanitisation for externally-sourced content.
 
 ## Shared foundations
 
-sugar-forms is built on six shared sibling packages:
+sugar-forms is built on seven shared sibling packages:
 
 - **[sugar-core](https://github.com/sugarcraft/sugar-core)** — the Model–Update–View
   runtime and message vocabulary (`Msg`, `Cmd`, `AsyncCmd`) that `Form` and every
@@ -624,6 +631,16 @@ sugar-forms is built on six shared sibling packages:
   each armed timer fires at most once into a cancellation check, so rapid
   keystrokes collapse to one live request. An already-started fetch runs to
   completion; pass `fetchTimeoutSeconds` to bound it.
+- **[sugar-colorprofile](https://github.com/sugarcraft/sugar-colorprofile)** —
+  terminal color-capability detection, reached only through sugar-core's
+  soft delegation: `ColorProfile::detect()` hands the env ladder to this
+  package's `DetectionChain` behind a `class_exists` guard (sugar-core cannot
+  hard-require it — colorprofile sits below it in the dependency order). With
+  sugar-colorprofile installed the chain owns the TERM / COLORTERM / NO_COLOR
+  / FORCE_COLOR negotiation as the fleet SSOT; without it sugar-core's
+  fallback does no env negotiation at all and a terminal answers `Ascii`.
+  sugar-forms carries the require so consumers get the full chain, and
+  `examples/no-color.php` shows the negotiation a host runs before styling.
 
 The lib also ships a shared **vim keybinding** layer: `VimKeyHandler` provides a
 shared vim mode handler (`VimState`: Insert/Normal/Visual/VisualLine; `VimAction`:
@@ -631,8 +648,9 @@ CursorLeft, CursorRight, CursorUp, CursorDown, DeleteChar, YankLine, …). Vim m
 is an opt-in on the inner text widgets themselves — each runs on it when you arm
 `TextInput::withVimMode(true)` (single-line) or the TextArea equivalent (`j`/`k`
 rows, `v` visual selection) — and sugar-readline's vi mode delegates to this same
-handler; sugar-widgets re-exports the fields unchanged and carries no vim layer of
-its own. New bindings reach `TextInput`, `TextArea` and sugar-readline at once. In `VisualLine` mode, however,
+handler; sugar-widgets re-exported the fields unchanged until that class_alias
+façade surface was deleted (6ee1ed5c5e, P2-6, 2026-12-09 — see Role), and never
+carried a vim layer of its own. New bindings reach `TextInput`, `TextArea` and sugar-readline at once. In `VisualLine` mode, however,
 `j`/`k` step between ENTRIES (the pinned horizontal CursorLeft/CursorRight
 vocabulary), not rows, and `V` currently aliases `v` into character-wise
 selection. Text objects (`ci"`, `da{`, `yiw`, …) resolve through
@@ -738,6 +756,7 @@ Runtime requires (see `composer.json`):
 - `sugarcraft/sugar-cellbuffer` — cell-grid rendering for the raw widgets
 - `sugarcraft/sugar-constraints` — constraint types stored by `Form::withConstraints()` (solver routing reserved, not yet wired)
 - `sugarcraft/sugar-fuzzy` — Smith-Waterman suggestion scoring
+- `sugarcraft/sugar-colorprofile` — color-capability detection, soft-delegated through sugar-core's `ColorProfile::detect()` (`class_exists` guard): with the package installed its `DetectionChain` owns the env ladder; without it sugar-core's fallback skips env negotiation and a terminal answers `Ascii`
 
 (`sugarcraft/sugar-testing` is a dev-only require, used by the golden
 snapshot tests.)
