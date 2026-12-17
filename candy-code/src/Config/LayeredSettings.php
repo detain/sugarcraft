@@ -657,6 +657,7 @@ final class LayeredSettings
         'subagentMaxConcurrent',
         'subagentMaxDepth',
         'subagentMaxActive',
+        'task.backgroundDefault',
         'includeGitInstructions',
         'attribution',
         'lsp',

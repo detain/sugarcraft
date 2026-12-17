@@ -147,6 +147,13 @@ final readonly class ToolLimits
     public const SUBAGENT_MAX_ACTIVE_KEY = 'subagentMaxActive';
 
     /**
+     * Whether a `Task` call that names no `background` runs in the background
+     * when its agent's preset does not ask for it either — the session-wide
+     * form of a preset's `background: true`.
+     */
+    public const TASK_BACKGROUND_DEFAULT_KEY = 'task.backgroundDefault';
+
+    /**
      * Refuse Edit, Write and ApplyPatch touches of an EXISTING file the
      * session has never read. Off by default: the shared
      * ledger already refuses out-of-date edits, and a scripted flow that
@@ -188,12 +195,17 @@ final readonly class ToolLimits
      */
     public const BOOL_KEYS = [
         self::REQUIRE_READ_BEFORE_WRITE_KEY,
+        self::TASK_BACKGROUND_DEFAULT_KEY,
     ];
 
-    /** The delegation caps {@see applyTo()} hands the session's `Task` (roadmap N-P4f). */
+    /**
+     * The delegation settings {@see applyTo()} hands the session's `Task`:
+     * its caps (roadmap N-P4f) and its background default.
+     */
     public const DELEGATION_KEYS = [
         self::SUBAGENT_MAX_DEPTH_KEY,
         self::SUBAGENT_MAX_ACTIVE_KEY,
+        self::TASK_BACKGROUND_DEFAULT_KEY,
     ];
 
     /** @param array<string, int|float|string|bool> $values every key that is set and honoured */
@@ -325,15 +337,19 @@ final readonly class ToolLimits
         if ($tool instanceof TaskTool) {
             $depth = $this->int(self::SUBAGENT_MAX_DEPTH_KEY);
             $active = $this->int(self::SUBAGENT_MAX_ACTIVE_KEY);
+            $background = $this->bool(self::TASK_BACKGROUND_DEFAULT_KEY);
 
-            if ($tool->delegationDepth() > 0 || ($depth === null && $active === null)) {
+            if ($tool->delegationDepth() > 0) {
                 return $tool;
             }
+            if ($depth !== null || $active !== null) {
+                $tool = $tool->withDelegationLimits(
+                    $depth ?? TaskTool::MAX_DELEGATION_DEPTH,
+                    $active === null ? TaskTool::MAX_CONCURRENT_AGENTS : ($active < 1 ? null : $active),
+                );
+            }
 
-            return $tool->withDelegationLimits(
-                $depth ?? TaskTool::MAX_DELEGATION_DEPTH,
-                $active === null ? TaskTool::MAX_CONCURRENT_AGENTS : ($active < 1 ? null : $active),
-            );
+            return $background === null ? $tool : $tool->withBackgroundDefault($background);
         }
 
         if ($tool instanceof McpToolBridge) {

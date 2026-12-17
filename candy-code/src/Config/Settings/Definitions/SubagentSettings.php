@@ -27,7 +27,8 @@ use SugarCraft\Code\Tools\ToolLimits;
  * the timeout have none, because an agent carries no default bound. All are
  * Spend and user tier only: every one of them multiplies the provider calls a
  * turn may fan out on the operator's credential, so a checked-out repository
- * cannot raise them.
+ * cannot raise them. `task.backgroundDefault` is the one Tuning key here: it
+ * moves a run to the background, which changes when its result arrives.
  */
 final class SubagentSettings implements SettingDefinitionSet
 {
@@ -105,6 +106,17 @@ final class SubagentSettings implements SettingDefinitionSet
                 ->withDefaultText('no cap')
                 ->withReaderSymbol(ToolLimits::class . '::applyTo')
                 ->withReadBy('`EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `TaskTool::withDelegationLimits()`'),
+            // Tuning, not Spend: where a run executes changes when its result
+            // arrives, not what it bills.
+            SettingDefinition::new(ToolLimits::TASK_BACKGROUND_DEFAULT_KEY, SettingType::Bool, false)
+                ->withCategory(SettingCategory::Subagents)
+                ->withRiskClass(RiskClass::Tuning)
+                ->withLayered()
+                ->withApplyMode(ApplyMode::NextTurn)
+                ->withLabel(Lang::t('settings.task.backgroundDefault.label'))
+                ->withHelp(Lang::t('settings.task.backgroundDefault.help'))
+                ->withReaderSymbol(ToolLimits::class . '::applyTo')
+                ->withReadBy('`EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `TaskTool::withBackgroundDefault()`'),
         ];
     }
 }

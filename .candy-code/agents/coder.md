@@ -9,6 +9,7 @@ skills: [php-pro, phpunit-best-practices, code-philosophy]
 mcpServers: [git]
 memory: project
 effort: medium
+background: true
 isolation: none
 color: blue
 ---

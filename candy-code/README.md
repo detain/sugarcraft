@@ -1474,8 +1474,9 @@ Only these one hundred and sixty keys are layered — `provider`, `models`,
 `voice.model`, `voice.language`, `voice.maxSeconds`, `skills.pathNudges`,
 `instructions`, `instructions.walkToRoot`, `instructionsExclude`,
 `disabledRules`, `embeddingModel`, `disabledSkills`, `enabledSkills`,
+
 `pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentTimeoutSeconds`,
-`subagentMaxConcurrent`, `subagentMaxDepth`, `subagentMaxActive`,
+`subagentMaxConcurrent`, `subagentMaxDepth`, `subagentMaxActive`, `task.backgroundDefault`,
 `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`,
 `theme`, `statusLine`, `layout`, `notify`, `watchFiles`, `queueMode`,
 `terminalBackground`, `mouse`, `mouseClicks`, `mouseHover`, `scrollWheelLines`,
@@ -1642,7 +1643,10 @@ bounds how long a single take — and its upload and transcription bill — may
 run; `subagentMaxTurns`, `subagentTimeoutSeconds`, `subagentMaxConcurrent`, `subagentMaxDepth`
 and `subagentMaxActive`, because each multiplies the provider calls one turn
 may fan out through delegated runs — the `maxToolSteps` argument applied to
-sub-agents;
+sub-agents; `task.backgroundDefault`, because it decides whether the agent's
+delegated runs leave the operator's foreground — a checkout switching it on
+would move every `Task` the agent starts out of sight until it reports, and how
+the operator watches their own agents is theirs to choose;
 `secretEnvAllowlist`, because it names which of the operator's credentials
 Bash, Grep and script hooks may still inherit after the scrub that keeps them
 out of model-visible output — a project-tier `["*"]` would read every key in

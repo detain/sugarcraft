@@ -10,6 +10,7 @@ skills: [code-review, php-best-practices, security-audit]
 mcpServers: [git]
 memory: project
 effort: high
+background: true
 isolation: worktree
 color: green
 ---

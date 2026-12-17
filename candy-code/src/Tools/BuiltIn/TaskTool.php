@@ -350,6 +350,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * @param string|null $affinityKey the session-affinity seed the run this
      *        tool starts sends instead of its own ({@see withAffinityKey()});
      *        null derives one per run ({@see subAgentAffinityKey()})
+     * @param bool $backgroundDefault whether a call that names no `background`
+     *        runs in the background when its preset does not ask for it
+     *        either (`task.backgroundDefault`, {@see withBackgroundDefault()})
      */
     public function __construct(
         private ?AgentManager $agentManager = null,
@@ -372,6 +375,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         private ?\SugarCraft\Code\Agents\WorktreeManager $worktreeManager = null,
         private ?\SugarCraft\Code\Agents\Board\Board $board = null,
         private ?string $affinityKey = null,
+        private bool $backgroundDefault = false,
     ) {}
 
     /**
@@ -422,6 +426,33 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     public function withWorktreeManager(?\SugarCraft\Code\Agents\WorktreeManager $manager): self
     {
         return $this->mutate(['worktreeManager' => $manager]);
+    }
+
+    /**
+     * The same tool, running a call that names no `background` in the
+     * background when $default is true, even for an agent whose preset does
+     * not say `background: true` (`task.backgroundDefault`). A call's own
+     * `background: false` still runs in the foreground.
+     */
+    public function withBackgroundDefault(bool $default): self
+    {
+        return $this->mutate(['backgroundDefault' => $default]);
+    }
+
+    /**
+     * Whether a call asks for the background: its `background` when it names
+     * one, else the preset's `background: true`, else the session's
+     * {@see withBackgroundDefault()}.
+     *
+     * @param array<string, mixed> $args
+     */
+    private function wantsBackground(array $args, string $agentName): bool
+    {
+        if (\is_bool($args['background'] ?? null)) {
+            return $args['background'];
+        }
+
+        return ($this->agentManager?->get($agentName)?->background ?? false) || $this->backgroundDefault;
     }
 
     /** What a background run is spawned through, or null when none is bound. */
@@ -534,9 +565,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         }
         $agent = trim($agent);
 
-        $background = \is_bool($args['background'] ?? null)
-            ? $args['background']
-            : ($this->agentManager?->get($agent)->background ?? false);
+        $background = $this->wantsBackground($args, $agent);
         if ($background && $this->backgroundSupervisor !== null && $this->engine !== null && $this->delegationDepth === 0) {
             return null;
         }
@@ -967,7 +996,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                     'description' => 'Optional. true runs the sub-agent in the background: the call returns'
                         . ' `{"agent_id": ...}` at once and the sub-agent\'s status, report and stats arrive later as a'
                         . ' new message, so do NOT sleep or poll for it. false runs it in the foreground even when'
-                        . ' the agent\'s preset says `background: true`; omit it to follow the preset',
+                        . ' the agent\'s preset says `background: true`; omit it to follow the preset (or, when the preset'
+                        . ' does not ask for it, the session\'s `task.backgroundDefault` setting)',
                 ],
                 'fork' => [
                     'type' => 'boolean',
@@ -1071,12 +1101,11 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         $callTimeout = $limits['timeout'] ?? null;
 
         // Roadmap 4.3-2: the call's `background` wins; without one, the
-        // preset's. A launch with nowhere to spawn a session runs it in the
-        // foreground and says so, rather than refusing work it can do.
+        // preset's, then the session's default. A launch with nowhere to
+        // spawn a session runs it in the foreground and says so, rather than
+        // refusing work it can do.
         $backgroundNote = null;
-        $wantsBackground = is_bool($args['background'] ?? null)
-            ? $args['background']
-            : ($this->agentManager->get($agentName)?->background ?? false);
+        $wantsBackground = $this->wantsBackground($args, $agentName);
         // The fork inherits the parent conversation (ConversationFork); it
         // is launch-only by design — no preset sets it, because a preset
         // silently widening every child's input bill is a cost trap, not

@@ -167,9 +167,11 @@ billed calls a turn can fan out, so a project file cannot raise them
 ### Background runs
 
 `Task` with `background: true` — or for an agent whose preset says
-`background: true` — returns `{"agent_id": "sess_…", "status": "running"}` at
-once and the agent runs as a **background session**, the same daemon `/bg`
-uses. The turn goes on (or ends); the model is told not to poll. While the run
+`background: true`, or for any agent once the user-tier setting
+`task.backgroundDefault` is `true` — returns
+`{"agent_id": "sess_…", "status": "running"}` at once and the agent runs as a
+**background session**, the same daemon `/bg` uses. A call's own
+`background: false` always keeps it in the foreground. The turn goes on (or ends); the model is told not to poll. While the run
 is out, every turn's request carries an `<active-subagents>` row naming it.
 When it settles, its result — status, task, output, runtime, tokens, cost and
 the resume id — arrives as a new message and starts a turn if none is
