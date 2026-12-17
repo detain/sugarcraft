@@ -162,4 +162,45 @@ final class BindingTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         Binding::chords([42]);
     }
+
+    // sugar-widgets-034: the arrow glyphs a help screen renders are accepted
+    // spellings that normalize to the word KeyMsg::string() emits, so the
+    // label doubles as a live binding instead of a rune that matches nothing.
+    public function testUpArrowGlyphNormalizesToUp(): void
+    {
+        $b = Binding::new(['↑']);
+        $this->assertSame(['up'], $b->keys);
+        $this->assertTrue($b->matches(new KeyMsg(KeyType::Up)));
+    }
+
+    public function testDownArrowGlyphNormalizesToDown(): void
+    {
+        $b = Binding::new(['↓']);
+        $this->assertSame(['down'], $b->keys);
+        $this->assertTrue($b->matches(new KeyMsg(KeyType::Down)));
+    }
+
+    public function testLeftArrowGlyphNormalizesToLeft(): void
+    {
+        $b = Binding::new(['←']);
+        $this->assertSame(['left'], $b->keys);
+        $this->assertTrue($b->matches(new KeyMsg(KeyType::Left)));
+    }
+
+    public function testRightArrowGlyphNormalizesToRight(): void
+    {
+        $b = Binding::new(['→']);
+        $this->assertSame(['right'], $b->keys);
+        $this->assertTrue($b->matches(new KeyMsg(KeyType::Right)));
+    }
+
+    // sugar-widgets-054: a bare space is the spacebar, not stray whitespace —
+    // it used to trim() into the empty string and reject with a hint naming
+    // printable characters.
+    public function testBareSpaceNormalizesToSpace(): void
+    {
+        $b = Binding::new([' ']);
+        $this->assertSame(['space'], $b->keys);
+        $this->assertTrue($b->matches(new KeyMsg(KeyType::Space)));
+    }
 }

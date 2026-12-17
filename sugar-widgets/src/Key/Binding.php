@@ -53,6 +53,14 @@ final class Binding
         'pgdn' => 'pagedown',
         'pgup' => 'pageup',
         'esc'  => 'escape',
+        // The arrow glyphs are the spellings users read off a help screen;
+        // accepting them here means the label that renders is also a key
+        // that binds, instead of a single printable rune that matches
+        // nothing (sugar-widgets-034).
+        '↑' => 'up',
+        '↓' => 'down',
+        '←' => 'left',
+        '→' => 'right',
     ];
 
     /** Modifier prefixes in the exact order KeyMsg::string() emits them. */
@@ -314,6 +322,11 @@ final class Binding
 
     private static function normalize(string $key): string
     {
+        // A bare space is the spacebar, not stray whitespace: the trim()
+        // below would erase it into the empty string (sugar-widgets-054).
+        if ($key === ' ') {
+            return 'space';
+        }
         $key = \strtolower(\trim($key));
         return self::ALIASES[$key] ?? $key;
     }

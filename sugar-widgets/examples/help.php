@@ -13,10 +13,11 @@ require __DIR__ . '/../vendor/autoload.php';
 
 use SugarCraft\Widgets\Help\Help;
 use SugarCraft\Widgets\Key\Binding;
+use SugarCraft\Widgets\Key\Help as HelpLabel;
 use SugarCraft\Widgets\Key\KeyMap;
 
-$bind = static fn(string $key, string $desc) =>
-    (new Binding([$key]))->withHelp($key, $desc);
+$bind = static fn(array $keys, string $label, string $desc) =>
+    Binding::new($keys, new HelpLabel($label, $desc));
 
 $keymap = new class($bind) implements KeyMap {
     public function __construct(private \Closure $bind) {}
@@ -25,11 +26,11 @@ $keymap = new class($bind) implements KeyMap {
     {
         $b = $this->bind;
         return [
-            $b('↑/k',   'up'),
-            $b('↓/j',   'down'),
-            $b('enter', 'select'),
-            $b('?',     'help'),
-            $b('q',     'quit'),
+            $b(['up', 'k'],    '↑/k',   'up'),
+            $b(['down', 'j'],  '↓/j',   'down'),
+            $b(['enter'],      'enter', 'select'),
+            $b(['?'],          '?',     'help'),
+            $b(['q'],          'q',     'quit'),
         ];
     }
 
@@ -37,10 +38,15 @@ $keymap = new class($bind) implements KeyMap {
     {
         $b = $this->bind;
         return [
-            [$b('↑/k', 'move up'),  $b('↓/j', 'move down'),
-             $b('g',   'top'),     $b('G',   'bottom')],
-            [$b('/',   'filter'),  $b('enter', 'select'), $b('esc', 'cancel')],
-            [$b('?',   'toggle help'), $b('q', 'quit')],
+            [$b(['up', 'k'],   '↑/k',   'move up'),
+             $b(['down', 'j'], '↓/j',   'move down'),
+             $b(['g'],         'g',     'top'),
+             $b(['G'],         'G',     'bottom')],
+            [$b(['/'],         '/',     'filter'),
+             $b(['enter'],     'enter', 'select'),
+             $b(['esc'],       'esc',   'cancel')],
+            [$b(['?'],         '?',     'toggle help'),
+             $b(['q'],         'q',     'quit')],
         ];
     }
 };
