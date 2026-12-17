@@ -97,13 +97,13 @@ final class InteractiveDemo implements CoreModel
         $this->script = $script ?? self::buildScript();
     }
 
-    public static function create(): self
+    public static function new(): self
     {
         $store = EventStore::new(clock: static fn (): int => self::FIXED_CLOCK);
         $picker = DatePicker::new(new DateTimeImmutable(self::SEED_DATE))
             ->withToday(new DateTimeImmutable(self::SEED_DATE));
 
-        return new self(new DatePickerModel($picker, $store), $store);
+        return new self(DatePickerModel::new(picker: $picker, store: $store), $store);
     }
 
     /**
@@ -240,7 +240,7 @@ final class InteractiveDemo implements CoreModel
     }
 }
 
-$demo = InteractiveDemo::create();
+$demo = InteractiveDemo::new();
 
 // Silent, never-EOF input stream (see docblock): one end feeds Program, the
 // other end is held open by the demo so the watcher never sees EOF and the
