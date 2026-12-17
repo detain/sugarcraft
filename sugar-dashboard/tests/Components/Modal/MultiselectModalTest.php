@@ -32,6 +32,18 @@ final class MultiselectModalTest extends TestCase
         );
     }
 
+    /**
+     * sugar-dashboard-006: an empty modal (no options, no title, no width
+     * allocation) reaches max() over an empty row list and PHP 8 throws
+     * ValueError — the SizedItem channel a layout host measures must answer
+     * the empty state, not crash it.
+     */
+    public function testEmptyModalMeasuresZeroWithoutThrowing(): void
+    {
+        $modal = MultiselectModal::new([]);
+        $this->assertSame([0, 0], $modal->innerSize(), 'an unallocated empty modal measures zero by zero');
+    }
+
     public function testSetSizeIsHonoredByInnerSize(): void
     {
         $modal = MultiselectModal::new(['One', 'Two'], 'Pick')->setSize(20, 6);

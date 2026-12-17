@@ -78,8 +78,14 @@ final class MultiselectModal implements Item, SizedItem
     public function innerSize(): array
     {
         $rows = $this->naturalRows();
+        // An empty modal (no options, no title) has no row to take the max
+        // of and PHP 8's max() throws ValueError on the empty list; the
+        // sibling ListModal::innerSize() guard (its :118) answers zero
+        // instead — same SizedItem contract, same empty-state posture
+        // (sugar-dashboard-006).
+        $naturalWidth = $rows === [] ? 0 : max(array_map(static fn(string $r): int => Width::string($r), $rows));
         return [
-            $this->width ?? max(array_map(static fn(string $r): int => Width::string($r), $rows)),
+            $this->width ?? $naturalWidth,
             $this->height ?? count($rows),
         ];
     }
