@@ -21,6 +21,10 @@ Minesweeper on the [SugarCraft stack](https://sugarcraft.github.io) — the PHP 
 
 **Win**: reveal every cell that is not a mine. Flags are survival notes — the win check counts revealed safe cells only, so a board can be won with zero flags and flagging every mine is neither required nor sufficient on its own.
 
+**Lose**: revealing a mine ends the game on the spot — the board is graded, disclosing the mine you hit and the flags that were wrong. What remains is recovery: `r` to restart the same shape, `n` to pick a new board, or `L` to step back to your last save.
+
+**Flags block reveal**: a flagged cell never opens — `Space`/`Enter` on one is a deliberate no-op, and a cascade stops in front of it too. Clear the marker first: `f` walks flag → `?` → clear, so a flag left on a safe cell costs you nothing but the extra press.
+
 Difficulty presets are available via `Game::withDifficulty()` by passing a `Difficulty` case — `Difficulty::Easy` (9×9, 10 mines), `Difficulty::Standard` (10×10, 12 mines — the shape the CLI defaults to), `Difficulty::Medium` (16×16, 40 mines), `Difficulty::Expert` (30×16, 99 mines). This package is `candy-minesweeper/` inside the [detain/sugarcraft](https://github.com/detain/sugarcraft) monorepo — the badges above and every issue link point at that canonical copy.
 
 > Formerly published as `sugarcraft/candy-mines` (renamed 2026-10); namespace `SugarCraft\Mines\` → `SugarCraft\Minesweeper\`. <!-- @rename-keep -->
@@ -70,7 +74,7 @@ The phar is published under the `candy-minesweeper/latest` release tag; its real
 
 ## Arguments
 
-`--pick` (or `-p`) opens the same board picker `n` shows mid-game as the very first frame: `1`–`4` start a preset, `c` opens the custom form, and `q`/`Esc` walk back to the plain 10×10 board underneath. It is opt-in — a bare launch is unchanged — and it is refused (exit 1) together with a preset flag or positional dimensions, since the picker is itself the choice of board.
+`--pick` (or `-p`) opens the board picker — the same one `n` shows mid-game — as the first frame of the session: `1`–`4` start a preset, `c` opens the custom form, and `q`/`Esc` walk back to the plain 10×10 board underneath. It is opt-in — a bare launch is unchanged — and combining it with a preset flag or positional dimensions is refused (exit 1), because the picker is itself the choice of board.
 
 A preset flag and positional dimensions are mutually exclusive: giving both is refused with exit 1 rather than silently dropping one of them, and giving two preset flags is likewise refused instead of letting the last one win. Any unknown option is refused with exit 1 and the usage text printed on stderr, rather than being ignored.
 
@@ -80,7 +84,13 @@ The board renders in full — there is no scrolling viewport — and the help fo
 
 ## Stats persistence
 
-Stats persistence is opt-in. Set `CANDY_MINESWEEPER_STATS=/path/to/stats.json` and each completed game's outcome (games, wins, best time per preset) is recorded there via `DifficultyStats`, and the record survives across sessions. The default 10×10/12 board is the `Standard` preset, so default games tally too. Whether a game tallies keys off the board's *shape*, not how you got it: `16 16 40` on the command line matches `Medium` and tallies just like `--medium` would; only boards whose shape matches no preset are played without recording — best-times are per-preset, and a mixed-size bucket would make them meaningless (unmatched games still freeze the end-of-game clock so `elapsed()` reports the real time). Best times are earned only on live clocks: a session that restores a save (`L`) re-anchors its timer from the file, so restored games record games and wins but never a best time and never the `NEW BEST` badge — the brand is monotonic per session, so `L` cannot be laundered into a record run by restarting. The live clock itself is wall-clock and there is no pause: an AFK spell or a suspended laptop inflates a game in progress, and because a best time is a minimum, one dishonestly slow first entry shadows a preset's bucket until a genuinely faster run beats it. Without the env var the game stays entirely in-memory. Concurrent instances sharing one file resolve to last-writer-wins: each save is flock-guarded and whole, but an earlier instance's tally can be overwritten — point parallel sessions at separate paths. The pre-rename variable `CANDY_MINES_STATS` is still read, with a deprecation warning. <!-- @rename-keep -->
+Stats persistence is opt-in. Set `CANDY_MINESWEEPER_STATS=/path/to/stats.json` and each completed game records its outcome — games, wins, best time — per preset through `DifficultyStats`, surviving across sessions; without the variable the game stays entirely in-memory. Three laws hold of the recorded numbers:
+
+- **The tally follows the board's shape, not how you reached it.** `16 16 40` on the command line matches `Medium` and tallies just like `--medium` would, and the default 10×10/12 board is the `Standard` preset, so default games count too. Only boards whose shape matches no preset are played without recording — best times are per-preset, and a mixed-size bucket would make them meaningless (unmatched games still freeze the end-of-game clock, so `elapsed()` reports the real time).
+- **A restored game never sets a best time.** `L` re-anchors the timer from the save file, so restored sessions record games and wins but are ineligible for best times and the `NEW BEST` badge — restarting from a save cannot launder a record run.
+- **The clock is wall-clock and there is no pause.** An AFK spell or a suspended laptop inflates a game in progress, and because a best time is a minimum, one inflated first entry shadows a preset's bucket until a genuinely faster run beats it. Parallel instances sharing one file resolve to last-writer-wins: each save is flock-guarded and whole, but an earlier instance's tally can be overwritten — point them at separate paths.
+
+The pre-rename variable `CANDY_MINES_STATS` is still read, with a deprecation warning. <!-- @rename-keep -->
 
 ## Keys
 
@@ -112,7 +122,7 @@ suspect a mine here but I don't want to commit a flag". Memos are free and
 uncapped: they never count as flags for the mine-count cap, and the `F → ?`
 step hands its flag slot back the moment it lands (only the plain→flag step
 is ever refused). A `?` never participates in chording — flags are what the
-number reads — and opening a questioned cell retires the memo with the reveal.
+number reads — and revealing a questioned cell retires the memo with it.
 On a lost board a questioned *safe* cell keeps its `?` (it spoiled nothing),
 while a questioned *mine* is overpainted by the red `*` disclosure: the board's
 final grade outranks your notes.
@@ -165,7 +175,7 @@ plus drag also reports motion rows, not just button presses. Terminals or
 multiplexers that do not honor the mode simply never deliver mouse rows —
 the game stays fully playable on the keyboard, and the absence is silent.
 
-Flagged cells render as a bold gold `F`. Once the board is blown, a wrong flag shows as `✗` and missed mines light up in red. The cursor rides reverse video, and the counts ride on the digit glyphs themselves — never on color: the number palette is reinforcement, so board semantics survive even where adjacent-count hues are hard to distinguish. Hidden cells wear a width-safe colon `:`, which is why an East-Asian-ambiguous-double-width configuration (e.g. `--ambigwidth=2`) no longer doubles the playfield itself. What those terminals still widen to two cells: the footer separator `·`, the arrow hints, and the rounded border — so the footer's 80-column fit (measured under the renderer's own width model, which counts every glyph one cell — sugar-core `Width::of` deliberately does not apply ambiguous width) can wrap on such configurations; a narrow-ambiguous terminal setting is the advised fix. The color-downgrade boot (NO_COLOR / CLICOLOR=0 / TERM=dumb) additionally switches to the narrow glyph set — wrong-flag `x` and an ASCII `+` border — and the post-mortem legend then teaches exactly the marks that bin paints; a full-color terminal keeps the `✗` dingbat and the rounded border.
+Flagged cells render as a bold gold `F`. Once the board is blown, a wrong flag shows as `✗` and missed mines light up in red. The cursor rides reverse video, and the counts ride on the digit glyphs themselves — never on color: the number palette is reinforcement, so board semantics survive even where adjacent-count hues are hard to distinguish. Hidden cells wear a width-safe colon `:`, which is why an East-Asian-ambiguous-double-width terminal configuration no longer doubles the playfield itself. What those terminals still widen to two cells: the footer separator `·`, the arrow hints, and the rounded border — so the footer's 80-column fit (measured under the renderer's own width model, which counts every glyph one cell — sugar-core `Width::of` deliberately does not apply ambiguous width) can wrap on such configurations; a narrow-ambiguous terminal setting is the advised fix. The color-downgrade boot (NO_COLOR / CLICOLOR=0 / TERM=dumb) additionally switches to the narrow glyph set — wrong-flag `x` and an ASCII `+` border — and the post-mortem legend then teaches exactly the marks that bin paints; a full-color terminal keeps the `✗` dingbat and the rounded border.
 
 ## Save / resume
 
