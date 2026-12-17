@@ -348,7 +348,7 @@ Tea). The words, per <a href="https://github.com/detain/sugarcraft/blob/master/s
 </tr>
 <tr>
 <td><strong>ColorProfile</strong></td>
-<td>The terminal's color <em>depth</em> — the five enum cases <code>NoTty</code>/<code>Ascii</code>/<code>Ansi</code>/<code>Ansi256</code>/<code>TrueColor</code> (<a href="https://github.com/detain/sugarcraft/blob/master/sugar-core/src/Util/ColorProfile.php"><code>sugar-core/src/Util/ColorProfile.php:12-16</code></a>) — detected once at startup from TERM/<code>COLORTERM</code>/<code>NO_COLOR</code>/CI env by <code>Util\ColorProfile::detect()</code> and dispatched as a <a href="https://github.com/detain/sugarcraft/blob/master/sugar-core/src/Msg/ColorProfileMsg.php"><code>ColorProfileMsg</code></a>; apps may then pick different palettes per tier. sugar-colorprofile resolves colors down the longer eight-rung degradation ladder (TrueColor→Ansi256→Ansi240→Ansi→Ansi8→Fgbg→Ascii→NoTTY; see its row in <a href="https://github.com/detain/sugarcraft/blob/master/docs/MATCHUPS.md">docs/MATCHUPS.md</a>).</td>
+<td>The terminal's color <em>depth</em> — detected once at startup from TERM/<code>COLORTERM</code>/<code>NO_COLOR</code>/CI env by <code>Util\ColorProfile::detect()</code> and dispatched as a <a href="https://github.com/detain/sugarcraft/blob/master/sugar-core/src/Msg/ColorProfileMsg.php"><code>ColorProfileMsg</code></a>; apps may then pick different palettes per tier. Two enums share the name: <code>sugar-core</code>'s deprecated five-case projection <code>NoTty</code>/<code>Ascii</code>/<code>Ansi</code>/<code>Ansi256</code>/<code>TrueColor</code> (<a href="https://github.com/detain/sugarcraft/blob/master/sugar-core/src/Util/ColorProfile.php"><code>sugar-core/src/Util/ColorProfile.php:16-22</code></a>) and sugar-colorprofile's canonical vocabulary (<a href="https://github.com/detain/sugarcraft/blob/master/sugar-colorprofile/src/ColorProfile.php"><code>sugar-colorprofile/src/ColorProfile.php:51-80</code></a>), whose simplest case is spelled <code>NoTTY</code> — the <code>NoTty</code>/<code>NoTTY</code> difference is real, each spelling matching its own enum byte-for-byte. sugar-colorprofile resolves colors down its eight-rung degradation ladder (TrueColor→Ansi256→Ansi240→Ansi→Ansi8→Fgbg→Ascii→NoTTY); those are the canonical enum's rungs, not extra cases of the core five (see its row in <a href="https://github.com/detain/sugarcraft/blob/master/docs/MATCHUPS.md">docs/MATCHUPS.md</a>).</td>
 </tr>
 <tr>
 <td><strong>NO_COLOR</strong></td>
@@ -439,8 +439,28 @@ Tea). The words, per <a href="https://github.com/detain/sugarcraft/blob/master/s
 <td>A composer <code>repositories[]</code> entry pointing at a sibling checkout. Never committed to a published lib manifest (it is a fatal for split-repo clones); CI injects the closure at build time — <a href="https://github.com/detain/sugarcraft/blob/master/tools/check-path-repos.php">tools/check-path-repos.php</a>.</td>
 </tr>
 <tr>
+<td><strong>dev-master</strong></td>
+<td>The Composer constraint naming a branch instead of a tag. The fleet's siblings require each other this way (<a href="https://github.com/detain/sugarcraft/blob/master/composer.json">root composer.json</a>), so consuming the packages from source needs the stability posture below or an <code>@dev</code> suffix on each require.</td>
+</tr>
+<tr>
+<td><strong>minimum-stability</strong></td>
+<td>The root <code>composer.json</code> field deciding which version kinds Composer may select. The fleet ships <code>&quot;minimum-stability&quot;: &quot;dev&quot;</code> with <code>&quot;prefer-stable&quot;: true</code> (<a href="https://github.com/detain/sugarcraft/blob/master/composer.json">root composer.json</a>); a project left on the default <code>stable</code> cannot resolve <code>dev-master</code> sibling requires — the fix is stated once in <a href="/GETTING-STARTED.html">GETTING-STARTED.md</a>.</td>
+</tr>
+<tr>
 <td><strong>phar</strong></td>
 <td>PHP Archive — a single self-contained executable file (<code>php candy-top.phar</code>), built and signed for <code>candy-code/v*</code> and <code>candy-top/v*</code> tags (<a href="https://github.com/detain/sugarcraft/blob/master/SECURITY.md">SECURITY.md</a>).</td>
+</tr>
+<tr>
+<td><strong>self-update</strong></td>
+<td>The phar maintenance verb — <code>php candy-code.phar self-update</code> (<code>--check</code> asks without swapping, <code>--rollback</code> is the one-shot swap back) replaces the running archive with the newest release, but only after signature verification; the engine is <a href="https://github.com/detain/sugarcraft/blob/master/sugar-releases/src/SelfUpdate.php"><code>sugar-releases/src/SelfUpdate.php</code></a> behind each app's <code>Cli/SelfUpdate.php</code>.</td>
+</tr>
+<tr>
+<td><strong>sidecar</strong></td>
+<td>The small companion file a release publishes beside its phar — <code>candy-code.phar.sha256</code> carries the artifact's SHA-256 so <code>sha256sum -c</code> can bound transport corruption and asset mix-ups (<a href="https://github.com/detain/sugarcraft/blob/master/SECURITY.md">SECURITY.md</a>). A checksum alone is not authenticity: the <strong>minisig</strong> below is the signature half of the trio.</td>
+</tr>
+<tr>
+<td><strong>minisig</strong></td>
+<td>The minisign-named Ed25519 detached-signature asset (<code>candy-code.phar.minisig</code>) every published phar ships from 2026-10-20 onward. <code>self-update</code> verifies it against the key pinned in the shipped binary (<code>Cli/SelfUpdate.php::PUBLIC_KEY_BASE64</code>) and loudly refuses an absent or mismatched one, so a compromised release stream cannot sign its own poisoned bytes (<a href="https://github.com/detain/sugarcraft/blob/master/SECURITY.md">SECURITY.md</a>; the check is <a href="https://github.com/detain/sugarcraft/blob/master/sugar-releases/src/Signature.php"><code>sugar-releases/src/Signature.php</code></a>).</td>
 </tr>
 <tr>
 <td><strong>umbrella</strong></td>
