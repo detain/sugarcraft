@@ -1094,9 +1094,13 @@ $program = (new Program(new Counter()))
     });
 ```
 
-### lastFrameDuration
+### lastFrameDuration and lastLoopLag
 
-Seconds elapsed for the most recent render cycle — useful for adaptive framerate:
+`lastFrameDuration()` is the seconds the most recent frame took, `view()` plus
+the paint. `lastLoopLag()` is how late the most recent frame timer fired: other
+work holding the event loop, such as a long `update()` or a blocking callback.
+Read together they tell a slow view apart from a busy loop. Both are 0.0 before
+the first frame:
 
 ```php
 use SugarCraft\Core\Program;
@@ -1104,7 +1108,13 @@ use SugarCraft\Core\Program;
 $program = new Program(new Counter());
 $program->run();
 echo $program->lastFrameDuration();  // 0.0 before first render, >0 after
+echo $program->lastLoopLag();        // 0.0 until a frame timer fires
 ```
+
+A frame slower than half the frame interval paces the next one: it waits at
+least `Program::FRAME_BACKOFF_FACTOR` (1.0) times the slow frame's duration
+after it ends, so input, timers and queued messages get loop time between
+paints. Faster views keep the configured framerate.
 
 ## ProgressReporter
 

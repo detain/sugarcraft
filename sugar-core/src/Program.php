@@ -73,6 +73,15 @@ final class Program
      */
     private const ASYNC_SIGNAL_WATCH_SECONDS = 1.0;
 
+    /**
+     * After a frame, the next one waits at least this many times the last
+     * frame's duration ({@see nextFrameDelay()}). At 1.0 a slow view gets at
+     * most half of the loop's time and input, timers and queued messages
+     * get the rest. Views faster than half the frame interval never reach
+     * it, so their framerate is unchanged.
+     */
+    public const FRAME_BACKOFF_FACTOR = 1.0;
+
     private Model $model;
     private readonly LoopInterface $loop;
     /** @var resource */
@@ -86,8 +95,19 @@ final class Program
     private bool $dirty = true;
     /** Pending one-shot render timer ({@see markDirty()}); null when no frame is due. */
     private ?TimerInterface $renderTimer = null;
-    /** hrtime() of the last frame; caps frames at the framerate. */
+    /**
+     * hrtime() at the END of the last frame. Stamped after the paint, not
+     * before it, so the pause {@see nextFrameDelay()} leaves for the loop is
+     * counted from when the loop got control back: a start stamp let a frame
+     * that outlasted the frame interval arm the next one at once, and a slow
+     * view then painted back to back with one chained Msg handled between
+     * frames.
+     */
     private int $lastRenderAt = 0;
+    /** hrtime() the pending render timer is due at, for {@see lastLoopLag()}. */
+    private int $renderDueAt = 0;
+    /** How late, in seconds, the last render timer fired; see {@see lastLoopLag()}. */
+    private float $lastLoopLag = 0.0;
     /** True only while run() owns the loop, so a stopped program arms no timers. */
     private bool $renderLive = false;
     private bool $escapeFlushPending = false;
@@ -266,6 +286,7 @@ final class Program
     private int $runtimeGeneration = 0;
     /** @var \Closure(\Throwable): void */
     private \Closure $exceptionHandler;
+    /** Seconds the last renderFrame() took, view() plus paint; see {@see lastFrameDuration()}. */
     private float $lastFrameDuration = 0.0;
     private ?object $logger = null;
 
@@ -448,11 +469,29 @@ final class Program
     }
 
     /**
-     * Return the duration in seconds of the last rendered frame.
+     * Return the duration in seconds of the last rendered frame: the view()
+     * call plus the paint. It is 0.0 before the first frame. A frame that
+     * outlasts the frame interval pushes the next one back by
+     * {@see FRAME_BACKOFF_FACTOR} times this duration, so a slow view leaves
+     * the loop time for input and queued messages between paints.
      */
     public function lastFrameDuration(): float
     {
         return $this->lastFrameDuration;
+    }
+
+    /**
+     * Return how late, in seconds, the last frame timer fired after the time
+     * it was armed for. Other work holding the event loop (a long update(),
+     * a blocking callback, a burst of queued messages) shows up here, so
+     * together with {@see lastFrameDuration()} it tells a slow view apart
+     * from a busy loop. It is 0.0 before the first timed frame, and it is
+     * only measured when a frame timer fires, so an idle program keeps the
+     * last value. Never negative: a timer that fires early counts as on time.
+     */
+    public function lastLoopLag(): float
+    {
+        return $this->lastLoopLag;
     }
 
     /**
@@ -805,12 +844,34 @@ final class Program
 
     private function armRender(): void
     {
-        $interval = 1.0 / max(1.0, $this->options->framerate);
-        $elapsed = (hrtime(true) - $this->lastRenderAt) / 1e9;
-        $this->renderTimer = $this->loop->addTimer(max(0.0, $interval - $elapsed), function (): void {
+        $delay = $this->nextFrameDelay();
+        $this->renderDueAt = hrtime(true) + (int) ($delay * 1e9);
+        $this->renderTimer = $this->loop->addTimer($delay, function (): void {
             $this->renderTimer = null;
+            $this->lastLoopLag = max(0.0, (hrtime(true) - $this->renderDueAt) / 1e9);
             $this->onRenderDue();
         });
+    }
+
+    /**
+     * Seconds from now until the next frame may paint. Two floors, both
+     * measured from the end of the last frame:
+     *
+     * - the framerate cap, `1/framerate - lastFrameDuration`, which puts the
+     *   next frame one interval after the last one STARTED, so a view faster
+     *   than the interval keeps exactly the cadence it always had;
+     * - the backoff, `FRAME_BACKOFF_FACTOR * lastFrameDuration`, so a frame
+     *   slower than the interval is followed by at least as much loop time
+     *   again. Without it a 3 s view painted back to back: each loop
+     *   iteration handled one queued Msg and then repainted, and input and
+     *   event backlogs grew faster than they drained.
+     */
+    private function nextFrameDelay(): float
+    {
+        $interval = 1.0 / max(1.0, $this->options->framerate);
+        $wait = max($interval - $this->lastFrameDuration, self::FRAME_BACKOFF_FACTOR * $this->lastFrameDuration);
+        $sinceLastFrame = (hrtime(true) - $this->lastRenderAt) / 1e9;
+        return max(0.0, $wait - $sinceLastFrame);
     }
 
     /**
@@ -2829,16 +2890,26 @@ final class Program
      */
     private function renderFrame(): void
     {
-        $frameStart = microtime(true);
-        $this->lastRenderAt = hrtime(true);
+        $frameStart = hrtime(true);
+        try {
+            $this->paintFrame();
+        } finally {
+            // Stamped on every exit, a throwing view() included, so the
+            // pacing in nextFrameDelay() always sees the frame that just ran.
+            $this->lastRenderAt = hrtime(true);
+            $this->lastFrameDuration = ($this->lastRenderAt - $frameStart) / 1e9;
+        }
+    }
 
+    /** The body of {@see renderFrame()}, which owns the frame timing. */
+    private function paintFrame(): void
+    {
         if ($this->options->withoutRenderer) {
             // Headless mode: still run the view seat so the model's
             // computation runs (and any errors surface) but skip
             // emitting any output. The revision memo applies here too:
             // no paint is needed, so an unchanged revision skips view().
             $this->renderedFrame($this->activeModel());
-            $this->lastFrameDuration = microtime(true) - $frameStart;
             return;
         }
         $rendered = $this->renderedFrame($this->activeModel());
@@ -2846,7 +2917,6 @@ final class Program
             // handler absorbed the view() throw: skip this frame. The
             // caller clears dirty for this pass, so the screen keeps the
             // previous paint until the next update() marks it dirty again.
-            $this->lastFrameDuration = microtime(true) - $frameStart;
             return;
         }
         $images = [];
@@ -2911,8 +2981,6 @@ final class Program
                 $this->routeThrowable($t);
             }
         }
-
-        $this->lastFrameDuration = microtime(true) - $frameStart;
     }
 
     /**

@@ -8,12 +8,14 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\StreamSelectLoop;
 use React\EventLoop\TimerInterface;
 use SugarCraft\Core\Model;
+use SugarCraft\Core\Msg;
 use SugarCraft\Core\Program;
 use SugarCraft\Core\ProgramOptions;
 use SugarCraft\Core\Tests\Support\BigFrameModel;
 use SugarCraft\Core\Tests\Support\BumpMsg;
 use SugarCraft\Core\Tests\Support\SaturatingFrameModel;
 use SugarCraft\Core\Tests\Support\CountingModel;
+use SugarCraft\Core\SubscriptionCapable;
 use SugarCraft\Core\Writer;
 
 /**
@@ -330,5 +332,154 @@ final class ProgramRenderSchedulingTest extends TestCase
         self::assertSame($stalledViews, $heldViews, 'a saturated writer holds the frame: no paint while stalled');
         self::assertGreaterThan($heldViews, SaturatingFrameModel::$views, 'the held frame paints once the backlog drains');
         self::assertGreaterThan(0, $drained, 'the reader drained the queued output');
+    }
+
+    /**
+     * A model whose view sleeps {@see SLOW_VIEW_SECONDS} when its count is 1,
+     * records every paint, and runs a hook from view() so a test can act at
+     * a known point of a frame. A BumpMsg that takes the count to 2..5
+     * returns a Cmd producing the next BumpMsg: each link of that chain is
+     * its own loop tick.
+     */
+    private function pacedModel(): Model
+    {
+        return new class (0) implements Model {
+            use SubscriptionCapable;
+
+            public const SLOW_VIEW_SECONDS = 0.25;
+
+            /** @var list<array{start: int, end: int, n: int}> */
+            public static array $views = [];
+            /** @var (\Closure(int): void)|null */
+            public static ?\Closure $onView = null;
+
+            public function __construct(private readonly int $n)
+            {
+            }
+
+            public function init(): ?\Closure
+            {
+                return null;
+            }
+
+            public function update(Msg $msg): array
+            {
+                if (!$msg instanceof BumpMsg) {
+                    return [$this, null];
+                }
+                $n = $this->n + 1;
+                $cmd = $n >= 2 && $n < 6 ? static fn(): Msg => new BumpMsg() : null;
+                return [new self($n), $cmd];
+            }
+
+            public function view(): string
+            {
+                $start = hrtime(true);
+                if ($this->n === 1) {
+                    usleep((int) (self::SLOW_VIEW_SECONDS * 1e6));
+                }
+                if (self::$onView !== null) {
+                    (self::$onView)($this->n);
+                }
+                self::$views[] = ['start' => $start, 'end' => hrtime(true), 'n' => $this->n];
+                return 'count ' . $this->n;
+            }
+        };
+    }
+
+    public function testASlowFrameDelaysTheNextOneAndTheQueuedMessagesDispatchFirst(): void
+    {
+        [$input] = $this->pair();
+        $output = fopen('php://memory', 'w+');
+        $this->held[] = $output;
+        $loop = new StreamSelectLoop();
+        $model = $this->pacedModel();
+        $class = $model::class;
+        $slow = $model::SLOW_VIEW_SECONDS;
+        $class::$views = [];
+        $program = $this->program($model, $output, $input, $loop);
+        $durationSeenAfterSlowFrame = -1.0;
+        $class::$onView = static function (int $n) use ($program, &$durationSeenAfterSlowFrame): void {
+            if ($n === 1) {
+                // Queued while the slow frame paints: this message and the
+                // four its Cmd chain produces must all land before the next frame.
+                $program->send(new BumpMsg());
+            } elseif ($n === 6) {
+                // renderFrame() stamps the duration after the paint, so the
+                // value read here is still the slow frame's.
+                $durationSeenAfterSlowFrame = $program->lastFrameDuration();
+                $program->quit();
+            }
+        };
+        $loop->addTimer(0.1, static function () use ($program): void {
+            $program->send(new BumpMsg());
+        });
+        $loop->addTimer(10.0, static function () use ($program): void {
+            $program->quit();
+        });
+
+        $program->run();
+        $class::$onView = null;
+
+        $views = $class::$views;
+        $slowAt = null;
+        foreach ($views as $i => $view) {
+            if ($view['n'] === 1) {
+                $slowAt = $i;
+                break;
+            }
+        }
+        self::assertNotNull($slowAt, 'the slow frame painted');
+        self::assertArrayHasKey($slowAt + 1, $views, 'a frame followed the slow one');
+        $next = $views[$slowAt + 1];
+        self::assertSame(6, $next['n'], 'every message queued during the pause, chained Cmds included, dispatched before the next frame');
+        $gap = ($next['start'] - $views[$slowAt]['end']) / 1e9;
+        // Lower bound only: the frame runs a little past view()'s end, and a
+        // loaded host only lengthens the gap.
+        self::assertGreaterThanOrEqual(
+            0.9 * Program::FRAME_BACKOFF_FACTOR * $slow,
+            $gap,
+            'the next frame waits at least the backoff factor times the slow frame',
+        );
+        self::assertGreaterThanOrEqual($slow, $durationSeenAfterSlowFrame, 'lastFrameDuration() reports the slow frame');
+    }
+
+    public function testFrameTimingAccessorsStartAtZeroAndLoopLagCountsALateFrameTimer(): void
+    {
+        [$input] = $this->pair();
+        $output = fopen('php://memory', 'w+');
+        $this->held[] = $output;
+        $loop = new StreamSelectLoop();
+        $model = $this->pacedModel();
+        $class = $model::class;
+        $class::$views = [];
+        $program = $this->program($model, $output, $input, $loop);
+        self::assertSame(0.0, $program->lastFrameDuration());
+        self::assertSame(0.0, $program->lastLoopLag());
+
+        $lagSeen = -1.0;
+        $class::$onView = static function (int $n) use ($program, &$lagSeen): void {
+            if ($n === 1) {
+                $lagSeen = $program->lastLoopLag();
+                $program->quit();
+            }
+        };
+        $loop->addTimer(0.1, static function () use ($program, $loop): void {
+            $program->send(new BumpMsg());
+            // Queued behind the send: the update arms the frame timer, then
+            // this tick holds the loop well past the timer's due time.
+            $loop->futureTick(static function (): void {
+                usleep(200_000);
+            });
+        });
+        $loop->addTimer(10.0, static function () use ($program): void {
+            $program->quit();
+        });
+
+        $program->run();
+        $class::$onView = null;
+
+        self::assertGreaterThanOrEqual(0.15, $lagSeen, 'the frame timer fired late by about the blocked time');
+        self::assertGreaterThan(0.0, $program->lastFrameDuration());
     }
 }
