@@ -67,6 +67,28 @@ final readonly class LogReader
         return new self($path, $format, $partsOrder ?? PartsOrder::new());
     }
 
+    /**
+     * A reader over $path that parses lines as JSON — the named-preset form
+     * of `LogReader::new($path, LogFormat::Json)` (in-repo precedent:
+     * {@see PartsOrder::syslog()}). No parts order is taken: it steers only
+     * where a text line's level is looked for, and a JSON line needs no
+     * looking.
+     */
+    public static function json(string $path): self
+    {
+        return self::new($path, LogFormat::Json);
+    }
+
+    /**
+     * A reader over $path that parses lines as `key=value` pairs — the
+     * named-preset form of `LogReader::new($path, LogFormat::Logfmt)`. Like
+     * {@see json()}, it takes no parts order: logfmt lines are self-describing.
+     */
+    public static function logfmt(string $path): self
+    {
+        return self::new($path, LogFormat::Logfmt);
+    }
+
     public function withPath(string $path): self
     {
         return $this->mutate(['path' => $path]);

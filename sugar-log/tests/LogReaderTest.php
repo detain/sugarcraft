@@ -176,6 +176,61 @@ final class LogReaderTest extends TestCase
         $this->assertSame(['path' => 'C:\\tmp dir', 'n' => '42', 'ok' => 'true'], $record->fields);
     }
 
+    public function testInferFromPathNamesTheFormatsWhoseExtensionIsTheShape(): void
+    {
+        $this->assertSame(LogFormat::Json, LogFormat::inferFromPath('/var/log/app.json'));
+        $this->assertSame(LogFormat::Json, LogFormat::inferFromPath('APP.JSON'), 'the match is case-insensitive');
+        $this->assertSame(LogFormat::Logfmt, LogFormat::inferFromPath('app.logfmt'));
+    }
+
+    public function testInferFromPathStaysSilentWhereTheExtensionVouchesForNothing(): void
+    {
+        // .log/.txt carry any formatter's bytes, so guessing there would
+        // silently degrade every record to a null level; a rotated
+        // generation's pathinfo extension is the generation number, not the
+        // shape. All of them answer null and the caller keeps its default.
+        $this->assertNull(LogFormat::inferFromPath('/var/log/app.log'));
+        $this->assertNull(LogFormat::inferFromPath('notes.txt'));
+        $this->assertNull(LogFormat::inferFromPath('no-extension'));
+        $this->assertNull(LogFormat::inferFromPath(''));
+        $this->assertNull(LogFormat::inferFromPath('app.json.1'));
+        $this->assertNull(LogFormat::inferFromPath('app.ndjson'));
+    }
+
+    public function testJsonPresetRoundTripsWriterProducedRecords(): void
+    {
+        $path = $this->dir . '/app.json';
+        $logger = Logger::new(formatter: new JsonFormatter(), level: Level::Debug, stream: $path);
+        $logger->debug('booting', ['n' => 1]);
+        $logger->warn('slow', ['ms' => 950]);
+
+        $reader = LogReader::json($path);
+        $this->assertSame(LogFormat::Json, $reader->format);
+
+        $records = $reader->tail(10);
+        $this->assertCount(2, $records);
+        $this->assertSame(Level::Debug, $records[0]->level);
+        $this->assertSame('booting', $records[0]->message);
+        $this->assertSame(['n' => 1], $records[0]->fields);
+        $this->assertSame(Level::Warn, $records[1]->level);
+        $this->assertSame(['ms' => 950], $records[1]->fields);
+    }
+
+    public function testLogfmtPresetRoundTripsWriterProducedRecords(): void
+    {
+        $path = $this->dir . '/app.logfmt';
+        $logger = Logger::new(formatter: new LogfmtFormatter(false), level: Level::Debug, stream: $path);
+        $logger->error('crash', ['n' => 42]);
+
+        $reader = LogReader::logfmt($path);
+        $this->assertSame(LogFormat::Logfmt, $reader->format);
+
+        [$record] = $reader->tail(1);
+        $this->assertSame(Level::Error, $record->level);
+        $this->assertSame('crash', $record->message);
+        $this->assertSame(['n' => '42'], $record->fields);
+    }
+
     public function testTextRecordsKeepTheLineAndLiftTheLevel(): void
     {
         $path = $this->dir . '/app.txt';

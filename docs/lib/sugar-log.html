@@ -408,12 +408,20 @@ $log-&gt;info('where am I');</code></pre>
 <p>The on-disk shape a LogReader parses, one per writing formatter.</p>
 <p>Cases: <code>Json</code> · <code>Logfmt</code> · <code>Text</code></p>
 <p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static inferFromPath(string $path): ?self</code></td><td>The format a file&#039;s extension vouches for, or null when it vouches for none.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-log-logreader"><code>LogReader</code> <small>final readonly class</small></h4>
 <p>Read side of a log file: <code>LogReader::new($path, LogFormat::Json)-&gt;tail(50)</code>.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(string $path, LogFormat $format = LogFormat::Text, ?PartsOrder $partsOrder = null): self</code></td><td>A reader over $path that parses lines as $format. $partsOrder is the writer&#039;s text layout (TextFormatter::withPartsOrder()); it only steers where a text line&#039;s level is looked for, and defaults to PartsOrder::new(), the layout a TextFormatter writes unless told otherwise.</td></tr>
+<tr><td><code>static json(string $path): self</code></td><td>A reader over $path that parses lines as JSON — the named-preset form of <code>LogReader::new($path, LogFormat::Json)</code> (in-repo precedent: PartsOrder::syslog()). No parts order is taken: it steers only where a text line&#039;s level is looked for, and a JSON line needs no looking.</td></tr>
+<tr><td><code>static logfmt(string $path): self</code></td><td>A reader over $path that parses lines as <code>key=value</code> pairs — the named-preset form of <code>LogReader::new($path, LogFormat::Logfmt)</code>. Like json(), it takes no parts order: logfmt lines are self-describing.</td></tr>
 <tr><td><code>withPath(string $path): self</code></td><td></td></tr>
 <tr><td><code>withFormat(LogFormat $format): self</code></td><td></td></tr>
 <tr><td><code>withPartsOrder(PartsOrder $partsOrder): self</code></td><td>The PartsOrder the text lines were written with; JSON and logfmt ignore it.</td></tr>
