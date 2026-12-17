@@ -11,7 +11,7 @@ namespace SugarCraft\Vterm\Mode;
  * save-state sequence on entry and the matching restore sequence on exit:
  * CSI ? 1049 s (SCO, save DEC private mode settings - the DEC 1049 family's
  * save half, complementary to the DECSET 1049 h/l swap) and CSI ? 1049 u
- * (restore them). The restored-state bracket appends cursor-show (DECNOP 25 h)
+ * (restore them). The restored-state bracket appends cursor-show (DECTCEM 25 h)
  * and SGR reset so a stream that was interrupted mid-attribute hands back a
  * clean prompt; {@see self::RESTORE_GUARD} fixes that order.
  *
@@ -39,7 +39,7 @@ final class AltScreen
     /** CSI Ps ? 1049 u - SCO: restore DEC private mode settings (DEC 1049 family). */
     public const string RESTORE = "\x1b[?1049u";
 
-    /** DECNOP CSI ? 25 h - show the cursor (a guarded stream may have hidden it). */
+    /** DECTCEM CSI ? 25 h - show the cursor (a guarded stream may have hidden it). */
     public const string CURSOR_SHOW = "\x1b[?25h";
 
     /** SGR reset CSI 0 m - every rendition attribute back to default. */

@@ -492,7 +492,7 @@ a replay guard handing recorded output to a terminal. It is a lookup table of
 fixed sequences, not machinery the library runs: nothing in the parser or the
 alt-screen swap emits these bytes for you. `Mode\AltScreen` carries the
 DECSCO save/restore pair (`CSI ? 1049 s` saves the DEC private mode settings
-the 1049 family owns, `CSI ? 1049 u` restores them), cursor-show (DECNOP
+the 1049 family owns, `CSI ? 1049 u` restores them), cursor-show (DECTCEM
 `CSI ? 25 h`), the bare SGR reset, and `RESTORE_GUARD` composing
 restore → cursor-show → reset in that order.
 
