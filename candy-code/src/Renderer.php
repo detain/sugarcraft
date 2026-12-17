@@ -29,6 +29,8 @@ use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockRecord;
+use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
+use SugarCraft\Code\Tui\Transcript\ZoneLabelSearch;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Core\View;
 use SugarCraft\Image\ImageLayer;
@@ -768,7 +770,7 @@ final class Renderer
     /**
      * The last {@see historyPlan()} and the inputs it was made from.
      *
-     * @var array{history: array<int, Message>, sectionStarts: list<int>, forChat: bool, expand: bool, plan: array{visible: array<int, Message>, lastBoundary: int|null, runOf: array<int, ActivityRun>, ctrlOGroup: string|null}}|null
+     * @var array{history: array<int, Message>, sectionStarts: list<int>, forChat: bool, expand: bool, plan: array{visible: array<int, Message>, positions: array<int, int>, lastBoundary: int|null, runOf: array<int, ActivityRun>, ctrlOGroup: string|null}}|null
      */
     private static ?array $historyPlan = null;
 
@@ -806,9 +808,9 @@ final class Renderer
     /**
      * What the last frame's transcript cost, see {@see transcriptWindowStats()}.
      *
-     * @var array{rendered: int, served: int, blocks: int, skippedLines: int, windowLines: int}
+     * @var array{rendered: int, served: int, blocks: int, skippedLines: int, windowLines: int, visited: int, reused: int, refitted: int, scannedRows: int}
      */
-    private static array $windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0];
+    private static array $windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0];
 
     /**
      * Inner width of the permission modal, in cells. Wider than the palette's
@@ -2004,24 +2006,35 @@ final class Renderer
 
         // The guard: the whole render first, then the windowed one, which is
         // the frame that stays published. Everything a frame hands on is
-        // compared: the bytes, the picture layer, the click zones, the scroll
-        // ceiling and the selectable text.
-        $whole = self::paintView($chat, $agentStripFocus, $agentStripDismissed, false);
-        $wholeFrame = self::publishedFrame();
-        $wholeZones = self::scanner()->all();
-        $windowed = self::paintView($chat, $agentStripFocus, $agentStripDismissed, true);
-        $frame = self::publishedFrame();
-        $differs = match (true) {
-            $whole->body !== $windowed->body => 'body',
-            $whole->images != $windowed->images => 'images',
-            $wholeZones != self::scanner()->all() => 'zones',
-            $wholeFrame->maxScrollOffset() !== $frame->maxScrollOffset() => 'maxScrollOffset',
-            $wholeFrame->selectableRegion() !== $frame->selectableRegion() => 'selectableRegion',
-            $wholeFrame->selectableLines() !== $frame->selectableLines() => 'selectableLines',
-            default => null,
-        };
-        if ($differs !== null) {
-            throw new \LogicException("the windowed transcript frame differs from the whole render: {$differs}");
+        // compared: the bytes, the picture layer, the click zones, the
+        // frame's head and zone registries, the scroll ceiling and the
+        // selectable text. A frame reads the clock (a live run's elapsed
+        // seconds), so the two paints can straddle a tick: a difference
+        // counts only when the pair painted again still shows it.
+        for ($attempt = 1; ; $attempt++) {
+            $whole = self::paintView($chat, $agentStripFocus, $agentStripDismissed, false);
+            $wholeFrame = self::publishedFrame();
+            $wholeZones = self::scanner()->all();
+            $windowed = self::paintView($chat, $agentStripFocus, $agentStripDismissed, true);
+            $frame = self::publishedFrame();
+            $differs = match (true) {
+                $whole->body !== $windowed->body => 'body',
+                $whole->images != $windowed->images => 'images',
+                $wholeZones != self::scanner()->all() => 'zones',
+                $wholeFrame->toolRowHeads() !== $frame->toolRowHeads() => 'toolRowHeads',
+                $wholeFrame->toolCallZones() !== $frame->toolCallZones() => 'toolCallZones',
+                $wholeFrame->agentLineZones() !== $frame->agentLineZones() => 'agentLineZones',
+                $wholeFrame->maxScrollOffset() !== $frame->maxScrollOffset() => 'maxScrollOffset',
+                $wholeFrame->selectableRegion() !== $frame->selectableRegion() => 'selectableRegion',
+                $wholeFrame->selectableLines() !== $frame->selectableLines() => 'selectableLines',
+                default => null,
+            };
+            if ($differs === null) {
+                break;
+            }
+            if ($attempt === 3) {
+                throw new \LogicException("the windowed transcript frame differs from the whole render: {$differs}");
+            }
         }
 
         return $windowed;
@@ -2077,8 +2090,9 @@ final class Renderer
         // parent's settled blocks from the block cache. An Agent View's rows
         // are projected afresh each frame, so no record would ever match.
         $cache = $window && $openView === null ? (self::$blockCache ??= new TranscriptBlockCache()) : null;
-        self::$windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0];
+        self::$windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0];
         $zoneMarks = null;
+        $draft = null;
         $blocks = self::renderHistory(
             $openView === null ? $chat->history : $openView['rows'],
             $theme,
@@ -2108,11 +2122,19 @@ final class Renderer
             $drawing,
             $cache,
             $zoneMarks,
+            $draft,
         );
         // Only the settled transcript is worth memoizing once fitted; the
         // live blocks appended below change from one frame to the next.
         $settledBlocks = self::noBlocks($blocks) ? 0 : \count($blocks);
         self::$windowStats['blocks'] = $settledBlocks;
+        $layout = $cache?->layout();
+        if ($layout !== null && ($draft === null || $settledBlocks !== \count($blocks))) {
+            // An empty transcript (the startup summary, one empty block):
+            // nothing to lay out, and the next frame walks every block.
+            $draft = null;
+            $layout->invalidate();
+        }
         if ($openView !== null) {
             if (self::noBlocks($blocks) && $openView['attach'] === null) {
                 $blocks = [self::dim($theme)->render(
@@ -2182,11 +2204,14 @@ final class Renderer
         }
         // Everything above wrote into $blocks; this is the single choke point
         // where the pane-width invariant is enforced over all of it.
+        $changedPiece = 0;
         if ($cache === null) {
             $pieces = [self::fitToPane($blocks, $contentWidth, $drawing, $settledBlocks)];
             $pieceLines = [substr_count($pieces[0], "\n") + 1];
-        } else {
+        } elseif ($draft === null || $layout === null) {
             [$pieces, $pieceLines] = self::fitPieces($blocks, $contentWidth, $drawing, $settledBlocks);
+        } else {
+            [$pieces, $pieceLines, $changedPiece] = self::fitLayout($blocks, $contentWidth, $drawing, $settledBlocks, $layout, $draft);
         }
         // The transcript window: the rows above it are counted, never joined
         // or scanned. It starts at a block, far enough up to fill the
@@ -2194,14 +2219,12 @@ final class Renderer
         // below checks that it did, and falls back to the whole body if not.
         $skipped = 0;
         $firstPiece = 0;
-        if ($cache !== null && $zoneMarks !== null && \count($zoneMarks) === $settledBlocks && $settledBlocks > 1) {
+        if ($draft !== null && $zoneMarks !== null && \count($zoneMarks) === $settledBlocks && $settledBlocks > 1) {
             [$firstPiece, $skipped] = self::transcriptWindow($pieceLines, $settledBlocks, 2 * $chat->rows() + max(0, $chat->scrollOffset()));
         }
         $bodyLines = array_sum($pieceLines);
         $bodyFirstLine = $pieces === [] ? '' : explode("\n", $pieces[0], 2)[0];
         $body = implode("\n", $firstPiece === 0 ? $pieces : \array_slice($pieces, $firstPiece));
-        $zoneStart = $firstPiece === 0 ? [0, 0] : $zoneMarks[intdiv($firstPiece, 2)];
-
         $input = self::renderInput($chat, $theme, $drawing);
         $rows = $chat->rows();
         // ISS-046: the "/" popup used to paint every match — `filter('')` is
@@ -2219,9 +2242,28 @@ final class Renderer
         // ruling kills. Upstream crush renders borderless too, so the
         // standalone path stays consistent; SHELL_CHROME_COLS documents the
         // now-zero chrome every width derivation below still reads through.
-        $shell = $body;
-        $shell = self::markToolCalls($shell, $drawing, $zoneStart[0]);
-        $shell = self::markAgentLines($shell, $drawing, $zoneStart[1]);
+        // The click zones: with a layout, the rows a search over the whole
+        // body claims, found without reading the unchanged rows above the
+        // window again (searchTranscriptZones()); otherwise the body is the
+        // whole body and is searched as it stands.
+        $zoned = $draft !== null && $layout !== null;
+        if ($zoned) {
+            $reuse = $draft['reuse'];
+            self::searchTranscriptZones(
+                $layout,
+                $drawing,
+                $pieces,
+                $pieceLines,
+                $bodyLines,
+                $reuse === 0 ? 0 : $layout->zoneMarks[$reuse][0],
+                $reuse === 0 ? 0 : $layout->zoneMarks[$reuse][1],
+                array_sum(\array_slice($pieceLines, 0, $changedPiece)),
+            );
+        }
+
+        $shell = $zoned
+            ? self::applyZoneClaims($body, $skipped, $layout, $drawing)
+            : self::markAgentLines(self::markToolCalls($body, $drawing), $drawing);
         // P-C2: a worker the view opened that keeps no transcript of its own
         // (a workflow stage, a background session) is its live output buffer,
         // in AgentOutputPane's Attach mode — the full-focus pane the dashboard
@@ -2371,12 +2413,17 @@ final class Renderer
         if ($skipped > 0 && $sliceStart - $skipped < $aboveRows) {
             // The slice reaches rows the window left out: paint the whole body.
             $skipped = 0;
-            $shell = self::markAgentLines(self::markToolCalls(implode("\n", $pieces), $drawing), $drawing);
+            $shell = $zoned
+                ? self::applyZoneClaims(implode("\n", $pieces), 0, $layout, $drawing)
+                : self::markAgentLines(self::markToolCalls(implode("\n", $pieces), $drawing), $drawing);
             $content = $above . $shell . $below;
             $contentLines = explode("\n", $content);
         }
         self::$windowStats['skippedLines'] = $skipped;
         self::$windowStats['windowLines'] = $bodyLines - $skipped;
+        if ($zoned && $zoneMarks !== null) {
+            self::commitLayout($layout, $draft, \array_slice($blocks, 0, $settledBlocks), $drawing, $zoneMarks, $bodyLines);
+        }
         $drawing->noteMaxScrollOffset($overflow);
         if ($overflow > 0) {
             $contentLines = array_slice($contentLines, $sliceStart - $skipped, $available);
@@ -4266,11 +4313,9 @@ final class Renderer
      * {@see markPaneHeader()} for what a multi-row zone does when
      * {@see render()} slices the frame to the terminal's height.
      */
-    private static function markToolCalls(string $shell, RenderFrame $frame, int $fromZone = 0): string
+    private static function markToolCalls(string $shell, RenderFrame $frame): string
     {
-        // A windowed shell starts at a block: the zones its rows carry are
-        // the ones recorded from that block on.
-        $zones = $fromZone === 0 ? $frame->toolCallZones() : \array_slice($frame->toolCallZones(), $fromZone, null, true);
+        $zones = $frame->toolCallZones();
         if ($zones === []) {
             return $shell;
         }
@@ -4284,6 +4329,113 @@ final class Renderer
                     $from      = $i + 1;
 
                     break;
+                }
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Find the rows of the fitted body that {@see markToolCalls()} and
+     * {@see markAgentLines()} would mark over the WHOLE body, with $layout's
+     * incremental searches ({@see ZoneLabelSearch}), which do not read the
+     * rows above the first one that changed; {@see applyZoneClaims()} then
+     * marks the ones inside the painted rows, so a windowed frame's zones
+     * are the whole render's.
+     *
+     * @param list<string> $pieces     the fitted body, see {@see fitPieces()}
+     * @param list<int>    $pieceLines
+     */
+    private static function searchTranscriptZones(TranscriptLayout $layout, RenderFrame $frame, array $pieces, array $pieceLines, int $rows, int $sameToolZones, int $sameAgentZones, int $sameRows): void
+    {
+        $read = self::bodyRowReader($pieces, $pieceLines, $rows);
+        $zones = $frame->toolCallZones();
+        $tools = $layout->toolSearch;
+        $tools->run(
+            array_column($zones, 'label'),
+            null,
+            static fn(int $row, string $label): bool => str_contains($read($row), $label),
+            $rows,
+            $sameToolZones,
+            $sameRows,
+        );
+
+        // The agent-line pass reads the rows as markToolCalls() left them.
+        $lines = $frame->agentLineZones();
+        $ids = array_column($zones, 'id');
+        $plain = [];
+        $layout->agentSearch->run(
+            array_column($lines, 'label'),
+            array_column($lines, 'id'),
+            static function (int $row, string $label) use ($read, $tools, $ids, &$plain): bool {
+                if (!isset($plain[$row])) {
+                    $zone = $tools->claimant($row);
+                    $plain[$row] = \SugarCraft\Core\Util\Ansi::strip(
+                        $zone === null ? $read($row) : Mark::zone(self::TOOL_CALL_ZONE_PREFIX . $ids[$zone], $read($row)),
+                    );
+                }
+
+                return str_contains($plain[$row], $label);
+            },
+            $rows,
+            $sameAgentZones,
+            min($sameRows, $tools->firstChangedClaim()),
+        );
+        self::$windowStats['scannedRows'] = $tools->scanned() + $layout->agentSearch->scanned();
+    }
+
+    /**
+     * Row $i of the body the pieces join to, split out of its piece on
+     * first use. The searches read rows mostly in order, near where the
+     * last read was, so the reader keeps its place rather than a prefix
+     * sum over every piece.
+     *
+     * @param  list<string> $pieces
+     * @param  list<int>    $pieceLines
+     * @return \Closure(int): string
+     */
+    private static function bodyRowReader(array $pieces, array $pieceLines, int $rows): \Closure
+    {
+        $piece = \count($pieces);
+        $start = $rows;
+        $split = [];
+
+        return static function (int $row) use ($pieces, $pieceLines, &$piece, &$start, &$split): string {
+            while ($row < $start) {
+                $piece--;
+                $start -= $pieceLines[$piece];
+            }
+            while ($row >= $start + $pieceLines[$piece]) {
+                $start += $pieceLines[$piece];
+                $piece++;
+            }
+            $split[$piece] ??= explode("\n", $pieces[$piece]);
+
+            return $split[$piece][$row - $start];
+        };
+    }
+
+    /**
+     * $shell, which holds the body from row $firstRow down, with the rows
+     * {@see searchTranscriptZones()} claimed inside it wrapped in their
+     * zones: the tool-call zone first, as {@see markToolCalls()} runs first,
+     * then the agent-line zone.
+     */
+    private static function applyZoneClaims(string $shell, int $firstRow, TranscriptLayout $layout, RenderFrame $frame): string
+    {
+        $marks = [
+            [self::TOOL_CALL_ZONE_PREFIX, array_column($frame->toolCallZones(), 'id'), $layout->toolSearch->claims($firstRow)],
+            [self::AGENT_LINE_ZONE_PREFIX, array_column($frame->agentLineZones(), 'id'), $layout->agentSearch->claims($firstRow)],
+        ];
+        if ($marks[0][2] === [] && $marks[1][2] === []) {
+            return $shell;
+        }
+        $lines = explode("\n", $shell);
+        foreach ($marks as [$prefix, $ids, $claims]) {
+            foreach ($claims as $row => $zone) {
+                if (isset($lines[$row - $firstRow])) {
+                    $lines[$row - $firstRow] = Mark::zone($prefix . $ids[$zone], $lines[$row - $firstRow]);
                 }
             }
         }
@@ -4461,51 +4613,227 @@ final class Renderer
         $lines = [];
         foreach ($blocks as $i => $block) {
             if ($i > 0) {
-                // The blank row between two blocks inherits the open state too.
-                if ($parser === null && $state == $initial) {
-                    $out[] = '';
-                } else {
-                    [$gap, $state, $parser] = self::balanceSgr([''], $state, $parser);
-                    $out[] = $gap[0];
-                }
+                [$out[], $state, $parser] = self::fitGap($state, $parser, $initial);
                 $lines[] = 1;
             }
-            if ($i >= $settled || $parser !== null || $state != $initial) {
-                [$rows, $state, $parser] = self::balanceSgr(
-                    self::fitRows($block, $width, static fn(string $row): bool => self::isToolCallRow($row, $frame)),
-                    $state,
-                    $parser,
-                );
-                $out[] = implode("\n", $rows);
-                $lines[] = \count($rows);
-
-                continue;
-            }
-
-            $fitted = $memo->lookup($block, $width);
-            if ($fitted === null) {
-                $overWide = [];
-                $rows = self::fitRows($block, $width, static function (string $row) use ($memo, &$overWide): bool {
-                    $matches = $memo->headMatches($row);
-                    $overWide[] = [$row, $matches];
-
-                    return $memo->live($matches);
-                });
-                [$rows, $exit, $parser] = self::balanceSgr($rows);
-                $fitted = new FittedBlock(implode("\n", $rows), \count($rows), $exit);
-                // A block that ends inside an unfinished escape hands the
-                // next one a Parser holding those bytes: not state an entry
-                // can carry, so it is never kept.
-                if ($parser === null) {
-                    $memo->store($block, $width, $fitted, $overWide);
-                }
-            }
-            $out[] = $fitted->text;
-            $lines[] = $fitted->lines;
-            $state = $fitted->exit;
+            [$out[], $lines[], $state, $parser] = self::fitBlock($block, $width, $frame, $memo, $i < $settled, $state, $parser, $initial);
         }
 
         return [$out, $lines];
+    }
+
+    /**
+     * {@see fitPieces()} for the windowed walk, written into $layout in
+     * place: the pieces of the blocks above the walk's reuse point are last
+     * frame's, fitted again only for a block whose bytes changed in place or,
+     * when the frame's set of tool-row heads changed, a block with an
+     * over-wide row. A changed block's new end state is carried down until a
+     * block ends in the state it ended in before. The blocks from the reuse
+     * point on, and the live blocks after the settled ones, are fitted as
+     * every frame fitted them.
+     *
+     * @param  list<string>         $blocks
+     * @param  array<string, mixed> $draft  {@see renderHistory()}'s
+     * @return array{0: list<string>, 1: list<int>, 2: int} the pieces, their
+     *         row counts, and the first piece whose rows may differ from last
+     *         frame's
+     */
+    private static function fitLayout(array $blocks, int $width, RenderFrame $frame, int $settled, TranscriptLayout $layout, array $draft): array
+    {
+        // Half-written until commitLayout(): a throw on the way leaves the
+        // next frame to walk every block.
+        $layout->valid = false;
+        $memo = self::$fittedBlockMemo ??= new FittedBlockMemo();
+        $heads = $frame->toolRowHeads();
+        $memo->beginFrame($heads);
+        $initial = self::initialSgrState();
+        $reuse = $draft['reuse'];
+        $refit = $draft['patched'];
+        if ($reuse > 0 && !self::sameHeadSet($heads, $layout->heads)) {
+            foreach ($layout->headSensitive as $i => $_) {
+                if ($i < $reuse) {
+                    $refit[$i] = true;
+                }
+            }
+        }
+        ksort($refit);
+        $changed = PHP_INT_MAX;
+        $i = -1;
+        foreach (array_keys($refit) as $from) {
+            if ($from <= $i) {
+                continue;
+            }
+            [$state, $parser] = self::layoutExit($layout, $from - 1, $initial);
+            for ($i = $from; $i < $reuse; $i++) {
+                if ($i > 0) {
+                    [$gap, $state, $parser] = self::fitGap($state, $parser, $initial);
+                    if ($gap !== $layout->pieces[2 * $i - 1]) {
+                        $layout->pieces[2 * $i - 1] = $gap;
+                        $changed = min($changed, 2 * $i - 1);
+                    }
+                }
+                [$text, $rows, $state, $parser, $sensitive] = self::fitBlock($blocks[$i], $width, $frame, $memo, true, $state, $parser, $initial);
+                self::$windowStats['refitted']++;
+                if ($text !== $layout->pieces[2 * $i]) {
+                    $layout->pieces[2 * $i] = $text;
+                    $layout->pieceLines[2 * $i] = $rows;
+                    $changed = min($changed, 2 * $i);
+                }
+                $settles = $parser === null && !isset($layout->exitParsers[$i]) && $state == $layout->exits[$i];
+                self::noteLayoutExit($layout, $i, $state, $parser, $sensitive);
+                if ($settles) {
+                    break;
+                }
+            }
+        }
+
+        $keep = max(0, 2 * $reuse - 1);
+        // array_splice() rebuilds the whole list even when it cuts nothing.
+        if (\count($layout->pieces) > $keep) {
+            array_splice($layout->pieces, $keep);
+            array_splice($layout->pieceLines, $keep);
+        }
+        if (\count($layout->exits) > $reuse) {
+            array_splice($layout->exits, $reuse);
+        }
+        $changed = min($changed, $keep);
+        [$state, $parser] = self::layoutExit($layout, $reuse - 1, $initial);
+        for ($i = $reuse; $i < $settled; $i++) {
+            if ($i > 0) {
+                [$layout->pieces[], $state, $parser] = self::fitGap($state, $parser, $initial);
+                $layout->pieceLines[] = 1;
+            }
+            [$text, $rows, $state, $parser, $sensitive] = self::fitBlock($blocks[$i], $width, $frame, $memo, true, $state, $parser, $initial);
+            $layout->pieces[] = $text;
+            $layout->pieceLines[] = $rows;
+            self::noteLayoutExit($layout, $i, $state, $parser, $sensitive);
+        }
+        $pieces = $layout->pieces;
+        $lines = $layout->pieceLines;
+        for ($i = $settled, $n = \count($blocks); $i < $n; $i++) {
+            if ($i > 0) {
+                [$pieces[], $state, $parser] = self::fitGap($state, $parser, $initial);
+                $lines[] = 1;
+            }
+            [$pieces[], $lines[], $state, $parser] = self::fitBlock($blocks[$i], $width, $frame, $memo, false, $state, $parser, $initial);
+        }
+
+        return [$pieces, $lines, $changed];
+    }
+
+    /**
+     * The style state, and the parser holding an unfinished escape if any,
+     * that block $block of $layout left for the next one; the initial state
+     * before the first block.
+     *
+     * @return array{0: SgrState, 1: Parser|null}
+     */
+    private static function layoutExit(TranscriptLayout $layout, int $block, SgrState $initial): array
+    {
+        if ($block < 0) {
+            return [$initial, null];
+        }
+        $parser = $layout->exitParsers[$block] ?? null;
+
+        // A parser is consumed as it parses: the kept one is a template.
+        return [$layout->exits[$block], $parser === null ? null : clone $parser];
+    }
+
+    private static function noteLayoutExit(TranscriptLayout $layout, int $block, SgrState $state, ?Parser $parser, bool $sensitive): void
+    {
+        $layout->exits[$block] = $state;
+        if ($parser === null) {
+            unset($layout->exitParsers[$block]);
+        } else {
+            $layout->exitParsers[$block] = clone $parser;
+        }
+        if ($sensitive) {
+            $layout->headSensitive[$block] = true;
+        } else {
+            unset($layout->headSensitive[$block]);
+        }
+    }
+
+    /**
+     * Whether two lists of tool-row heads hold the same heads, in any order
+     * and count: the fitter only asks whether a row contains any of them.
+     *
+     * @param list<string> $a
+     * @param list<string> $b
+     */
+    private static function sameHeadSet(array $a, array $b): bool
+    {
+        if ($a === $b) {
+            return true;
+        }
+        $a = array_flip($a);
+        $b = array_flip($b);
+
+        return \count($a) === \count($b) && array_diff_key($a, $b) === [];
+    }
+
+    /**
+     * The blank row between two blocks, which inherits the open state too.
+     *
+     * @return array{0: string, 1: SgrState, 2: Parser|null}
+     */
+    private static function fitGap(SgrState $state, ?Parser $parser, SgrState $initial): array
+    {
+        if ($parser === null && $state == $initial) {
+            return ['', $state, null];
+        }
+        [$gap, $state, $parser] = self::balanceSgr([''], $state, $parser);
+
+        return [$gap[0], $state, $parser];
+    }
+
+    /**
+     * One block fitted to $width from the style state the block above left:
+     * its rows, their count, the state and parser it leaves, and whether a
+     * row was over-wide (so its fit reads the frame's tool-row heads). A
+     * settled block that starts in the default state goes through
+     * {@see FittedBlockMemo}; any other is fitted the slow way.
+     *
+     * @return array{0: string, 1: int, 2: SgrState, 3: Parser|null, 4: bool}
+     */
+    private static function fitBlock(string $block, int $width, RenderFrame $frame, FittedBlockMemo $memo, bool $settled, SgrState $state, ?Parser $parser, SgrState $initial): array
+    {
+        if (!$settled || $parser !== null || $state != $initial) {
+            $sensitive = false;
+            [$rows, $state, $parser] = self::balanceSgr(
+                self::fitRows($block, $width, static function (string $row) use ($frame, &$sensitive): bool {
+                    $sensitive = true;
+
+                    return self::isToolCallRow($row, $frame);
+                }),
+                $state,
+                $parser,
+            );
+
+            return [implode("\n", $rows), \count($rows), $state, $parser, $sensitive];
+        }
+
+        $fitted = $memo->lookup($block, $width);
+        if ($fitted !== null) {
+            return [$fitted->text, $fitted->lines, $fitted->exit, null, $fitted->headSensitive];
+        }
+        $overWide = [];
+        $rows = self::fitRows($block, $width, static function (string $row) use ($memo, &$overWide): bool {
+            $matches = $memo->headMatches($row);
+            $overWide[] = [$row, $matches];
+
+            return $memo->live($matches);
+        });
+        [$rows, $exit, $parser] = self::balanceSgr($rows);
+        $fitted = new FittedBlock(implode("\n", $rows), \count($rows), $exit, $overWide !== []);
+        // A block that ends inside an unfinished escape hands the next one a
+        // Parser holding those bytes: not state an entry can carry, so it is
+        // never kept.
+        if ($parser === null) {
+            $memo->store($block, $width, $fitted, $overWide);
+        }
+
+        return [$fitted->text, $fitted->lines, $exit, $parser, $fitted->headSensitive];
     }
 
     /**
@@ -4551,7 +4879,9 @@ final class Renderer
 
     /**
      * While on, every frame {@see renderView()} paints is painted twice, once
-     * windowed and once whole, and a difference throws a \LogicException.
+     * windowed and once whole, and a difference in the bytes, pictures, click
+     * zones, head and zone registries, scroll ceiling or selectable text
+     * throws a \LogicException.
      * A guard for tests: it doubles the cost of a frame.
      *
      * @internal
@@ -4563,12 +4893,15 @@ final class Renderer
 
     /**
      * What the last frame's transcript cost: blocks rendered, blocks served
-     * from the block cache, blocks in all, and the rows of the fitted body
-     * left above the painted window and inside it. Work counters for tests,
-     * which can compare them across session sizes where a time would flake.
+     * from the block cache, blocks in all, the rows of the fitted body left
+     * above the painted window and inside it, the blocks the walk visited
+     * (painted or asked again), the blocks taken from the last frame's
+     * layout without a visit, the kept blocks fitted again, and the body
+     * rows the click-zone searches read. Work counters for tests, which can
+     * compare them across session sizes where a time would flake.
      *
      * @internal
-     * @return array{rendered: int, served: int, blocks: int, skippedLines: int, windowLines: int}
+     * @return array{rendered: int, served: int, blocks: int, skippedLines: int, windowLines: int, visited: int, reused: int, refitted: int, scannedRows: int}
      */
     public static function transcriptWindowStats(): array
     {
@@ -4709,7 +5042,7 @@ final class Renderer
      *
      * @param  array<int, Message> $history
      * @param  list<int>           $sectionStarts
-     * @return array{visible: array<int, Message>, lastBoundary: int|null, runOf: array<int, ActivityRun>, ctrlOGroup: string|null}
+     * @return array{visible: array<int, Message>, positions: array<int, int>, lastBoundary: int|null, runOf: array<int, ActivityRun>, ctrlOGroup: string|null}
      */
     private static function historyPlan(array $history, array $sectionStarts, bool $forChat): array
     {
@@ -4724,6 +5057,7 @@ final class Renderer
         $runs = ActivityRuns::forDisplay($visible, $sectionStarts);
         $plan = [
             'visible' => $visible,
+            'positions' => array_flip(array_keys($visible)),
             'lastBoundary' => self::lastCompactionBoundary($visible),
             'runOf' => ActivityRuns::byMember($runs),
             'ctrlOGroup' => $forChat ? ActivityRuns::newestResultRun($visible, $runs)?->key : null,
@@ -4731,6 +5065,320 @@ final class Renderer
         self::$historyPlan = ['history' => $history, 'sectionStarts' => $sectionStarts, 'forChat' => $forChat, 'expand' => $expand, 'plan' => $plan];
 
         return $plan;
+    }
+
+    /**
+     * How many leading blocks of $layout, last frame's transcript, this frame
+     * takes as they are, and which blocks above that point have to be asked
+     * again because an input their render read has changed.
+     *
+     * A frame-wide input that differs (the context string, the compaction
+     * boundary, the compressed sections, the registry or the chat) takes
+     * nothing. A changed history takes the blocks above the first changed
+     * row, and above the activity run around it, whose summary row sits at
+     * the run's first member and changes when a member is appended. A live
+     * block (a running call or group) is painted again with everything below
+     * it. The rest is per block, through the layout's indexes: a changed
+     * expansion, row cursor, Ctrl+O target, ledger badge or run under a Task
+     * row names the blocks that asked about it, and every picture is painted
+     * again for the frame's image layer.
+     *
+     * @param array<int, Message>   $history the whole history, hidden rows included
+     * @param array{visible: array<int, Message>, positions: array<int, int>, lastBoundary: int|null, runOf: array<int, ActivityRun>, ctrlOGroup: string|null} $plan
+     * @param array<int, list<\SugarCraft\Code\Context\Pruning\CompressionBlock>> $sections
+     * @param array<string, bool>   $expanded
+     * @return array{0: int, 1: list<int>}
+     */
+    private static function layoutReuse(TranscriptLayout $layout, array $history, array $plan, array $sections, string $context, bool $forChat, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, array $expanded, RenderFrame $frame): array
+    {
+        $count = $layout->count();
+        if (!$layout->valid || $count === 0 || $layout->context !== $context || $layout->forChat !== $forChat
+            || $layout->lastBoundary !== $plan['lastBoundary'] || $layout->sections != $sections
+            || !array_is_list($history) || !array_is_list($layout->history)) {
+            return [0, []];
+        }
+
+        $reuse = $count;
+        if ($layout->history !== $history) {
+            $changed = self::firstDifference($layout->history, $history);
+            $from = $changed;
+            $before = $changed - 1;
+            while ($before >= 0 && !isset($plan['positions'][$before])) {
+                $before--;
+            }
+            if ($before >= 0) {
+                foreach ([$layout->runOf[$before] ?? null, $plan['runOf'][$before] ?? null] as $run) {
+                    if ($run !== null) {
+                        $from = min($from, $run->first());
+                    }
+                }
+            }
+            $reuse = self::firstBlockFrom($layout->keys, $from);
+        }
+        $reuse = min($reuse, $layout->firstLive);
+        // A row's blocks are painted together: start at its first one.
+        while ($reuse > 0 && $reuse < $count && $layout->keys[$reuse - 1] === $layout->keys[$reuse]) {
+            $reuse--;
+        }
+
+        $recheck = $layout->pictures;
+        if ($layout->ctrlOGroup !== $plan['ctrlOGroup']) {
+            foreach ([$layout->ctrlOGroup, $plan['ctrlOGroup']] as $group) {
+                if ($group !== null) {
+                    $recheck += $layout->groupIndex[$group] ?? [];
+                }
+            }
+        }
+        if ($layout->expanded !== $expanded) {
+            foreach (self::changedKeys($layout->expanded, $expanded) as $id) {
+                $recheck += $layout->expandIndex[$id] ?? [];
+                $recheck += $layout->groupIndex[$id] ?? [];
+            }
+        }
+        $focused = $frame->focusedToolRowKeys();
+        if ($layout->focused !== $focused) {
+            foreach ([...array_diff($layout->focused, $focused), ...array_diff($focused, $layout->focused)] as $key) {
+                $recheck += $layout->focusIndex[$key] ?? [];
+            }
+        }
+        $ctrlOKey = $frame->ctrlOThoughtKey();
+        if ($layout->ctrlOKey !== $ctrlOKey) {
+            foreach ([$layout->ctrlOKey, $ctrlOKey] as $key) {
+                if ($key !== null) {
+                    $recheck += $layout->ctrlOIndex[$key] ?? [];
+                }
+            }
+        }
+        if ($layout->ledger !== $ledger) {
+            foreach ($layout->badgeIndex as $i => $badges) {
+                foreach ($badges as [$result, $badge]) {
+                    if (self::pruneBadge($ledger, $result) !== $badge) {
+                        $recheck[$i] = true;
+
+                        break;
+                    }
+                }
+            }
+        }
+        if ($agents !== null) {
+            // Only calls with a run under them now or last frame can answer
+            // differently: every other call's row read "no runs" and still
+            // does. Another registry (another chat's) can answer anything.
+            $calls = $layout->agents === $agents ? $layout->runsRead : $layout->runIndex;
+            foreach ($agents->all() as $state) {
+                $calls[$state->parentCallId] ??= [];
+            }
+            foreach ($calls as $call => $_) {
+                $call = (string) $call;
+                if (isset($layout->runIndex[$call]) && $agents->forCall($call) !== ($layout->runsRead[$call] ?? [])) {
+                    $recheck += $layout->runIndex[$call];
+                }
+            }
+        }
+        ksort($recheck);
+
+        return [$reuse, array_keys($recheck)];
+    }
+
+    /**
+     * Where two lists first differ: the length of their longest common
+     * prefix, found by halving with whole-slice comparisons (a C loop each)
+     * rather than one PHP step per row.
+     *
+     * @param list<Message> $a
+     * @param list<Message> $b
+     */
+    private static function firstDifference(array $a, array $b): int
+    {
+        $high = min(\count($a), \count($b));
+        if (\array_slice($a, 0, $high) === \array_slice($b, 0, $high)) {
+            return $high;
+        }
+        $low = 0;
+        while ($high - $low > 1) {
+            $mid = ($low + $high) >> 1;
+            if (\array_slice($a, 0, $mid) === \array_slice($b, 0, $mid)) {
+                $low = $mid;
+            } else {
+                $high = $mid;
+            }
+        }
+
+        return $low;
+    }
+
+    /**
+     * The first block painted for a visible key at or after $key.
+     *
+     * @param list<int> $keys each block's visible key, never decreasing
+     */
+    private static function firstBlockFrom(array $keys, int $key): int
+    {
+        $low = 0;
+        $high = \count($keys);
+        while ($low < $high) {
+            $mid = ($low + $high) >> 1;
+            if ($keys[$mid] < $key) {
+                $low = $mid + 1;
+            } else {
+                $high = $mid;
+            }
+        }
+
+        return $low;
+    }
+
+    /**
+     * The keys whose entry differs between two expansion maps.
+     *
+     * @param array<array-key, bool> $a
+     * @param array<array-key, bool> $b
+     * @return list<array-key>
+     */
+    private static function changedKeys(array $a, array $b): array
+    {
+        $changed = [];
+        foreach ($a as $key => $value) {
+            if (!\array_key_exists($key, $b) || $b[$key] !== $value) {
+                $changed[] = $key;
+            }
+        }
+        foreach ($b as $key => $_) {
+            if (!\array_key_exists($key, $a)) {
+                $changed[] = $key;
+            }
+        }
+
+        return $changed;
+    }
+
+    /**
+     * Set the frame's transcript registries to what they held before block
+     * $block of $layout's frame.
+     */
+    private static function restoreLayoutRegistries(RenderFrame $frame, TranscriptLayout $layout, int $block): void
+    {
+        [$zones, $lines] = $layout->zoneMarks[$block] ?? [0, 0];
+        $frame->restoreTranscriptRegistries(
+            \array_slice($layout->heads, 0, $layout->headMarks[$block] ?? 0),
+            \array_slice($layout->toolZones, 0, $zones, true),
+            \array_slice($layout->agentZones, 0, $lines),
+        );
+    }
+
+    /**
+     * Whether a row painted again as blocks $first..$last of $layout ($metas)
+     * left the layout as it was: the same number and kinds of blocks, and the
+     * same heads and click zones written to the frame. Its bytes may differ;
+     * the caller fits those again in place.
+     *
+     * @param list<array{0: string, 1: int, 2: TranscriptBlockRecord|null, 3: string|null}> $metas
+     */
+    private static function recheckHolds(TranscriptLayout $layout, RenderFrame $frame, int $first, int $last, array $metas): bool
+    {
+        if (\count($metas) !== $last - $first + 1) {
+            return false;
+        }
+        foreach ($metas as $o => $meta) {
+            if ($meta[0] !== $layout->kinds[$first + $o]) {
+                return false;
+            }
+        }
+        $heads = $layout->headMarks[$first];
+        [$zones, $lines] = $layout->zoneMarks[$first];
+        [$zonesAfter, $linesAfter] = $layout->zoneMarks[$last + 1];
+
+        return \array_slice($frame->toolRowHeads(), $heads) === \array_slice($layout->heads, $heads, $layout->headMarks[$last + 1] - $heads)
+            && \array_slice($frame->toolCallZones(), $zones, null, true) === \array_slice($layout->toolZones, $zones, $zonesAfter - $zones, true)
+            && \array_slice($frame->agentLineZones(), $lines) === \array_slice($layout->agentZones, $lines, $linesAfter - $lines);
+    }
+
+    /**
+     * Keep this frame's transcript as the layout the next frame starts from:
+     * the blocks renderHistory() painted ($draft), the frame's registries,
+     * and the indexes of what each block's render read. The fitted pieces
+     * were written in place by {@see fitLayout()}.
+     *
+     * @param array<string, mixed> $draft
+     * @param list<string>         $blocks the settled blocks
+     * @param list<array{0: int, 1: int}> $zoneMarks
+     */
+    private static function commitLayout(TranscriptLayout $layout, array $draft, array $blocks, RenderFrame $frame, array $zoneMarks, int $bodyRows): void
+    {
+        $reuse = $draft['reuse'];
+        if ($reuse === 0) {
+            $layout->expandIndex = [];
+            $layout->focusIndex = [];
+            $layout->ctrlOIndex = [];
+            $layout->badgeIndex = [];
+            $layout->runIndex = [];
+            $layout->runsRead = [];
+            $layout->groupIndex = [];
+            $layout->pictures = [];
+        }
+        $firstLive = $layout->firstLive < $reuse ? $layout->firstLive : null;
+        if (\count($layout->keys) > $reuse) {
+            array_splice($layout->keys, $reuse);
+            array_splice($layout->kinds, $reuse);
+        }
+        foreach ($draft['metas'] as $i => [$kind, $key, $record, $group]) {
+            $layout->keys[$i] = $key;
+            $layout->kinds[$i] = $kind;
+            unset($layout->pictures[$i], $layout->badgeIndex[$i]);
+            if ($kind === 'i') {
+                $layout->pictures[$i] = true;
+            } elseif ($kind === 'l' && $firstLive === null) {
+                $firstLive = $i;
+            }
+            if ($group !== null) {
+                $layout->groupIndex[$group][$i] = true;
+            }
+            foreach ($record === null ? [] : $record->deps as $dep) {
+                match ($dep[0]) {
+                    'x' => $layout->expandIndex[$dep[1]][$i] = true,
+                    'f' => $layout->focusIndex[$dep[1]][$i] = true,
+                    'o' => $layout->ctrlOIndex[$dep[1]][$i] = true,
+                    'b' => $layout->badgeIndex[$i][] = [$dep[1], $dep[2]],
+                    'a' => self::noteRunsRead($layout, $dep[1], $dep[2], $i),
+                    default => null,
+                };
+            }
+        }
+        $layout->texts = $blocks;
+        $layout->firstLive = $firstLive ?? \count($blocks);
+        $layout->zoneMarks = $zoneMarks;
+        $layout->zoneMarks[] = [$draft['end'][0], $draft['end'][1]];
+        $layout->headMarks = $draft['headMarks'];
+        $layout->headMarks[] = $draft['end'][2];
+        $layout->heads = $frame->toolRowHeads();
+        $layout->toolZones = $frame->toolCallZones();
+        $layout->agentZones = $frame->agentLineZones();
+        $layout->history = $draft['history'];
+        $layout->positions = $draft['plan']['positions'];
+        $layout->runOf = $draft['plan']['runOf'];
+        $layout->ctrlOGroup = $draft['plan']['ctrlOGroup'];
+        $layout->lastBoundary = $draft['plan']['lastBoundary'];
+        $layout->sections = $draft['sections'];
+        $layout->forChat = $draft['forChat'];
+        $layout->context = $draft['context'];
+        $layout->ledger = $draft['ledger'];
+        $layout->agents = $draft['agents'];
+        $layout->expanded = $draft['expanded'];
+        $layout->focused = $frame->focusedToolRowKeys();
+        $layout->ctrlOKey = $frame->ctrlOThoughtKey();
+        $layout->bodyRows = $bodyRows;
+        $layout->valid = true;
+    }
+
+    /** @param list<object> $runs */
+    private static function noteRunsRead(TranscriptLayout $layout, string $call, array $runs, int $block): void
+    {
+        $layout->runIndex[$call][$block] = true;
+        if ($runs === []) {
+            unset($layout->runsRead[$call]);
+        } else {
+            $layout->runsRead[$call] = $runs;
+        }
     }
 
     /**
@@ -5231,12 +5879,18 @@ final class Renderer
      *                                       the frame's {@see RenderFrame::zoneCounts()}
      *                                       before each returned block
      * @param-out list<array{0: int, 1: int}> $zoneMarks
+     * @param array<string, mixed>|null $draft set, when $cache is given and the
+     *                                       history has rows, to what the walk took
+     *                                       from the last frame's layout and what it
+     *                                       painted, for {@see commitLayout()}
      * @return list<string> the transcript's blocks in order; the frame shows
      *                      them separated by one blank row
      */
-    private static function renderHistory(array $history, Theme $theme, int $width, array $expanded, ImageLayer $images, ?Mosaic $mosaic, int $imageRows, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?Chat $chat, RenderFrame $frame, ?TranscriptBlockCache $cache = null, ?array &$zoneMarks = null): array
+    private static function renderHistory(array $history, Theme $theme, int $width, array $expanded, ImageLayer $images, ?Mosaic $mosaic, int $imageRows, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?Chat $chat, RenderFrame $frame, ?TranscriptBlockCache $cache = null, ?array &$zoneMarks = null, ?array &$draft = null): array
     {
         $zoneMarks = [];
+        $draft = null;
+        $fullHistory = $history;
         // Roadmap 1.B-2: a row the model reads but the user does not - a
         // turn's step record ({@see Message::$userVisible}) - is not painted.
         // Roadmap 3.B-4: where each section the model compressed starts, read
@@ -5312,46 +5966,66 @@ final class Renderer
         }
         $context = $cache === null ? '' : self::blockContext($theme, $width, $agents);
         $toolDefault = $cache !== null && self::toolOutputExpandedByDefault();
-        // Every block goes through $serve and then, when it is not served,
-        // $block, so $zoneMarks lines up with $blocks. $serve answers a
-        // settled block kept in $cache for $owner in $slot that still holds
-        // under this frame, null otherwise; $block renders through $render,
-        // keeping the result for $owner when one is given. A block with no
-        // owner is one rendered on every frame. The render closure is only
-        // built when $serve has no answer: a served block costs no closure.
-        $serve = static function (?object $owner, string $slot) use ($cache, $context, $toolDefault, $frame, $expanded, $ledger, $agents, &$zoneMarks): ?string {
+        $blocks = [];
+        // With a cache, each block's kind, the visible key it was painted
+        // for, its record and (for a group's summary row) its run key; and
+        // the frame's head count before it. See TranscriptLayout.
+        $metas = [];
+        $headMarks = [];
+        $current = 0;
+        // Every block goes through $put: served from $cache when the record
+        // kept for $owner in $slot still holds, rendered through $render and
+        // kept for $owner otherwise, or, with no owner, rendered on every
+        // frame. The render closure is only called when nothing is served.
+        $put = static function (string $kind, ?object $owner, string $slot, \Closure $render, ?string $group = null) use ($cache, $context, $toolDefault, $frame, $expanded, $ledger, $agents, &$blocks, &$metas, &$zoneMarks, &$headMarks, &$current): void {
             if ($cache === null) {
-                return null;
+                $blocks[] = $render();
+
+                return;
             }
             $zoneMarks[] = $frame->zoneCounts();
-
-            return $owner === null ? null : self::servedBlock($cache, $owner, $slot, $context, $toolDefault, $frame, $expanded, $ledger, $agents)?->bytes;
-        };
-        $block = static function (?object $owner, string $slot, \Closure $render) use ($cache, $context, $frame): string {
-            if ($cache === null) {
-                return $render();
+            $headMarks[] = \count($frame->toolRowHeads());
+            $record = $owner === null ? null : self::servedBlock($cache, $owner, $slot, $context, $toolDefault, $frame, $expanded, $ledger, $agents);
+            if ($record !== null) {
+                $bytes = $record->bytes;
+            } elseif ($owner === null) {
+                $bytes = self::volatileBlock($render);
+            } else {
+                [$bytes, $record] = self::keptBlock($cache, $owner, $slot, $context, $frame, $render);
+                // A render that read the clock is a live block after all.
+                $kind = $record === null ? 'l' : $kind;
             }
-
-            return $owner === null ? self::volatileBlock($render) : self::keptBlock($cache, $owner, $slot, $context, $frame, $render)[0];
+            $blocks[] = $bytes;
+            $metas[] = [$kind, $current, $record, $group];
         };
-        $blocks = [];
-        foreach ($history as $key => $msg) {
+        // What $put appended since the last call, handed over and cleared.
+        $take = static function () use (&$blocks, &$metas): array {
+            $taken = [$blocks, $metas];
+            $blocks = [];
+            $metas = [];
+
+            return $taken;
+        };
+        // The blocks one visible row paints, with the compressed-section
+        // markers that open above it when $withSections.
+        $emit = static function (int $key, Message $msg, bool $withSections) use ($put, &$current, &$sections, $runOf, $ctrlOGroup, $lastBoundary, $expanded, $theme, $width, $frame, $agents, $ledger, $images, $mosaic, $imageRows, $boundaryRule, $md, $userLabel, $condensedUserLabel, $assistantLabel, $condensedAssistantLabel, $localLabel, $errorLabel): void {
+            $current = $key;
             // Roadmap 3.B-4: a section the model compressed is marked above
             // its first row — the person still reads every row; the model
             // reads the block's summary in their place.
-            foreach ($sections as $start => $starting) {
+            foreach ($withSections ? $sections : [] as $start => $starting) {
                 if ($start > $key) {
                     break;
                 }
                 foreach ($starting as $section) {
-                    $blocks[] = $serve(null, '') ?? $block(null, '', static fn(): string => self::compressedSectionRow($section, $theme, $width));
+                    $put('s', null, '', static fn(): string => self::compressedSectionRow($section, $theme, $width));
                 }
                 unset($sections[$start]);
             }
             if (Chat::isCompactionBoundary($msg)) {
-                $blocks[] = $serve(null, '') ?? $block(null, '', static fn(): string => $boundaryRule);
+                $put('p', null, '', static fn(): string => $boundaryRule);
 
-                continue;
+                return;
             }
             $condensed = $lastBoundary !== null && $key < $lastBoundary;
             $run = $runOf[$key] ?? null;
@@ -5363,15 +6037,14 @@ final class Renderer
                     // function of its counts, which the slot spells out.
                     $owner = $run->running === [] ? $msg : null;
                     $slot = $owner === null ? '' : 'g:' . ($open ? '1' : '0') . ($ctrlO ? '1' : '0') . ':' . self::activityRunSignature($run);
-                    $blocks[] = $serve($owner, $slot)
-                        ?? $block($owner, $slot, static fn(): string => self::renderActivityGroup($run, $open, $ctrlO, $theme, $width, $agents, $frame));
+                    $put($owner === null ? 'l' : 'k', $owner, $slot, static fn(): string => self::renderActivityGroup($run, $open, $ctrlO, $theme, $width, $agents, $frame), $run->key);
                 }
                 if (!$open) {
                     if (\in_array($key, $run->running, true)) {
-                        $blocks[] = $serve(null, '') ?? $block(null, '', static fn(): string => self::renderPendingToolCall($msg, $theme, $frame, $expanded, $width, $agents, $images, $mosaic, $imageRows, withThought: false));
+                        $put('l', null, '', static fn(): string => self::renderPendingToolCall($msg, $theme, $frame, $expanded, $width, $agents, $images, $mosaic, $imageRows, withThought: false));
                     }
 
-                    continue;
+                    return;
                 }
             }
             // Defense-in-depth (sugar-cellbuffer #1362): User and System content is
@@ -5386,16 +6059,15 @@ final class Renderer
                 // A picture's marker carries an id the frame's image layer
                 // hands out in order, so its bytes depend on every picture
                 // above it: never kept.
-                $owner = self::hasPicture($msg) ? null : $msg;
-                $blocks[] = $serve($owner, 't')
-                    ?? $block($owner, 't', static fn(): string => self::renderToolResults($msg, $theme, $width, $expanded, $images, $mosaic, $imageRows, $frame, $agents, $ledger));
+                $picture = self::hasPicture($msg);
+                $put($picture ? 'i' : 'k', $picture ? null : $msg, 't', static fn(): string => self::renderToolResults($msg, $theme, $width, $expanded, $images, $mosaic, $imageRows, $frame, $agents, $ledger));
 
-                continue;
+                return;
             }
             if ($msg->pendingToolCallId !== null) {
-                $blocks[] = $serve(null, '') ?? $block(null, '', static fn(): string => self::renderPendingToolCall($msg, $theme, $frame, $expanded, $width, $agents, $images, $mosaic, $imageRows));
+                $put('l', null, '', static fn(): string => self::renderPendingToolCall($msg, $theme, $frame, $expanded, $width, $agents, $images, $mosaic, $imageRows));
 
-                continue;
+                return;
             }
             $slot = match ($msg->role) {
                 Role::User => 'u' . ($condensed ? '1' : '0'),
@@ -5408,7 +6080,7 @@ final class Renderer
                     ? ($msg->recallTitles !== [] ? 'r' : 'n' . ($condensed ? '1' : '0'))
                     : 's' . ($condensed ? '1' : '0'),
             };
-            $blocks[] = $serve($msg, $slot) ?? $block($msg, $slot, static fn(): string => match ($msg->role) {
+            $put('k', $msg, $slot, static fn(): string => match ($msg->role) {
                 Role::User      => self::settledHistoryBlock(
                     self::HISTORY_KIND_USER, $msg, $theme, $width, $condensed,
                     $condensed ? $condensedUserLabel : $userLabel
@@ -5430,7 +6102,115 @@ final class Renderer
                         : self::settledHistoryBlock(self::HISTORY_KIND_NOTICE, $msg, $theme, $width, $condensed))
                     : self::settledHistoryBlock(self::HISTORY_KIND_SYSTEM, $msg, $theme, $width, $condensed),
             });
+        };
+
+        if ($cache === null || $plan === null) {
+            foreach ($history as $key => $msg) {
+                $emit($key, $msg, true);
+            }
+
+            return $blocks;
         }
+
+        // The windowed walk: take every block above the first one this frame
+        // can change from the last frame's layout, re-ask only the blocks
+        // whose own inputs changed, and paint from the first changed block on.
+        $layout = $cache->layout();
+        $allSections = $sections;
+        [$reuse, $recheck] = self::layoutReuse($layout, $fullHistory, $plan, $sections, $context, $chat !== null, $ledger, $agents, $expanded, $frame);
+        $patched = [];
+        $redone = [];
+        $visited = 0;
+        $done = -1;
+        foreach ($recheck as $c) {
+            if ($c >= $reuse) {
+                break;
+            }
+            if ($c <= $done) {
+                continue;
+            }
+            // Every block the row at $c's key paints (its section markers
+            // aside, which read nothing of their own), painted again from the
+            // registries as they stood before the first of them.
+            $key = $layout->keys[$c];
+            $first = $c;
+            while ($first > 0 && $layout->keys[$first - 1] === $key && $layout->kinds[$first - 1] !== 's') {
+                $first--;
+            }
+            $last = $c;
+            while ($last + 1 < $layout->count() && $layout->keys[$last + 1] === $key) {
+                $last++;
+            }
+            $done = $last;
+            self::restoreLayoutRegistries($frame, $layout, $first);
+            $take();
+            $emit($key, $history[$key], false);
+            [$painted, $paintedMetas] = $take();
+            $visited += \count($painted);
+            if (!self::recheckHolds($layout, $frame, $first, $last, $paintedMetas)) {
+                // A row whose block count, kind or frame writes changed
+                // moves everything below it: paint from its first block.
+                $reuse = $first;
+                while ($reuse > 0 && $layout->keys[$reuse - 1] === $key) {
+                    $reuse--;
+                }
+
+                break;
+            }
+            foreach ($painted as $o => $bytes) {
+                $redone[$first + $o] = $paintedMetas[$o];
+                if ($bytes !== $layout->texts[$first + $o]) {
+                    $patched[$first + $o] = $bytes;
+                }
+            }
+        }
+
+        self::restoreLayoutRegistries($frame, $layout, $reuse);
+        $take();
+        $zoneMarks = \array_slice($layout->zoneMarks, 0, $reuse);
+        $headMarks = \array_slice($layout->headMarks, 0, $reuse);
+        $start = 0;
+        if ($reuse > 0) {
+            $above = $layout->keys[$reuse - 1];
+            $start = $plan['positions'][$above] + 1;
+            foreach ($sections as $at => $_) {
+                if ($at > $above) {
+                    break;
+                }
+                unset($sections[$at]);
+            }
+        }
+        foreach (\array_slice($history, $start, null, true) as $key => $msg) {
+            $emit($key, $msg, true);
+        }
+        [$painted, $paintedMetas] = $take();
+        $visited += \count($painted);
+        foreach ($paintedMetas as $o => $meta) {
+            $redone[$reuse + $o] = $meta;
+        }
+        $blocks = \array_slice($layout->texts, 0, $reuse);
+        foreach ($patched as $i => $bytes) {
+            $blocks[$i] = $bytes;
+        }
+        array_push($blocks, ...$painted);
+        self::$windowStats['visited'] = $visited;
+        self::$windowStats['reused'] = $reuse - \count($patched);
+        $draft = [
+            'reuse' => $reuse,
+            'patched' => $patched,
+            'metas' => $redone,
+            'headMarks' => $headMarks,
+            'end' => [...$frame->zoneCounts(), \count($frame->toolRowHeads())],
+            'history' => $fullHistory,
+            'plan' => $plan,
+            'sections' => $allSections,
+            'context' => $context,
+            'forChat' => $chat !== null,
+            'ledger' => $ledger,
+            'agents' => $agents,
+            'expanded' => $expanded,
+        ];
+
         return $blocks;
     }
 
@@ -7780,25 +8560,17 @@ final class Renderer
      * rows. A run drawn under two rows (never, today) keeps its first: a
      * duplicate zone id would cost the whole frame its zones.
      */
-    private static function markAgentLines(string $shell, RenderFrame $frame, int $fromZone = 0): string
+    private static function markAgentLines(string $shell, RenderFrame $frame): string
     {
         $zones = $frame->agentLineZones();
-        if (\count($zones) <= $fromZone) {
+        if ($zones === []) {
             return $shell;
         }
 
         $lines = explode("\n", $shell);
         $from = 0;
         $marked = [];
-        // A windowed shell starts at a block: the runs marked above it keep
-        // their first row, as they would on the whole shell.
-        foreach ($zones as $i => $zone) {
-            if ($i >= $fromZone) {
-                break;
-            }
-            $marked[$zone['id']] = true;
-        }
-        foreach (\array_slice($zones, $fromZone) as $zone) {
+        foreach ($zones as $zone) {
             if (isset($marked[$zone['id']])) {
                 continue;
             }

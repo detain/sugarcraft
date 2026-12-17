@@ -308,6 +308,24 @@ final class RenderFrame
         $this->toolRowHeads = [];
     }
 
+    /**
+     * Set the three transcript-layout registries (tool-row heads, tool-call
+     * zones, agent-line zones) to what they held at some earlier point of a
+     * frame. The windowed transcript calls this with last frame's
+     * registries cut back to the first block it paints again, so the frame
+     * ends up with exactly the entries a walk of every block makes.
+     *
+     * @param list<string>                                      $heads
+     * @param array<array-key, array{id: string, label: string}> $toolCallZones
+     * @param list<array{id: string, label: string}>             $agentLineZones
+     */
+    public function restoreTranscriptRegistries(array $heads, array $toolCallZones, array $agentLineZones): void
+    {
+        $this->toolRowHeads = $heads;
+        $this->toolCallZones = $toolCallZones;
+        $this->agentLineZones = $agentLineZones;
+    }
+
     public function noteCtrlOThoughtKey(?string $key): void
     {
         $this->ctrlOThoughtKey = $key;

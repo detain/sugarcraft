@@ -22,11 +22,15 @@ final class FittedBlock
      * @param int      $lines how many rows $text holds (at least 1)
      * @param SgrState $exit  the style state after the last row, which the
      *                        next block's rows inherit; shared, never changed
+     * @param bool     $headSensitive whether a row was over-wide, so that its
+     *                        fit (cut or wrapped) depends on the frame's set of
+     *                        tool-row heads
      */
     public function __construct(
         public readonly string $text,
         public readonly int $lines,
         public readonly SgrState $exit,
+        public readonly bool $headSensitive = false,
     ) {
     }
 }

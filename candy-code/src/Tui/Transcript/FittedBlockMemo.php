@@ -86,6 +86,9 @@ final class FittedBlockMemo
 
     private string $frameSignature = '';
 
+    /** @var list<string>|null the heads {@see beginFrame()} was last given */
+    private ?array $frameHeads = null;
+
     /** Bumped whenever the frame's set of heads differs from the last frame's. */
     private int $generation = 0;
 
@@ -101,6 +104,12 @@ final class FittedBlockMemo
      */
     public function beginFrame(array $heads): void
     {
+        // A frame with the very heads of the frame before (every warm frame
+        // of a settled transcript) registers nothing and changes nothing.
+        if ($this->frameHeads === $heads) {
+            return;
+        }
+        $this->frameHeads = $heads;
         $ids = $this->register($heads);
         if (\count($this->heads) > max(self::HEAD_REGISTRY_FLOOR, 4 * \count($ids))) {
             $this->headIds = [];

@@ -137,7 +137,7 @@ final class TranscriptLayout
     /** @var array<string, list<object>> Task call id => the runs under it as last read */
     public array $runsRead = [];
 
-    /** @var array<string, int> activity run key => its summary block */
+    /** @var array<string, array<int, true>> activity run key => its summary blocks (a key can repeat) */
     public array $groupIndex = [];
 
     /** @var array<int, true> blocks of kind `i` */

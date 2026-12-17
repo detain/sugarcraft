@@ -869,3 +869,17 @@ unset($_ENV['COLUMNS'], $_SERVER['COLUMNS']);
  * drives a real spawn against a stub binary.
  */
 \SugarCraft\Code\Support\SystemClipboard::useRunnerForTesting(static fn (): bool => false);
+
+/*
+ * The windowed transcript's parity guard, for a whole run on demand:
+ * CANDY_CODE_TRANSCRIPT_WINDOW_CHECK=1 paints every frame both windowed and
+ * whole and throws on any difference in bytes, pictures, click zones, the
+ * head and zone registries, scroll ceiling or selectable text (see
+ * Renderer::setTranscriptWindowCheck()). Off by default: it doubles the cost
+ * of every frame, which the suite's timing comparisons would notice.
+ * Tests that switch the guard restore it to this default
+ * (RenderMemoTest::windowCheckDefault()).
+ */
+if (getenv('CANDY_CODE_TRANSCRIPT_WINDOW_CHECK') === '1') {
+    \SugarCraft\Code\Renderer::setTranscriptWindowCheck(true);
+}

@@ -21,10 +21,13 @@ use SugarCraft\Code\Renderer;
 use SugarCraft\Code\RenderFrame;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Theme;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
+use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
+use SugarCraft\Code\Tui\Transcript\ZoneLabelSearch;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\PruneAuthor;
@@ -74,7 +77,7 @@ final class RenderMemoTest extends TestCase
     protected function tearDown(): void
     {
         Renderer::setTranscriptWindow(true);
-        Renderer::setTranscriptWindowCheck(false);
+        Renderer::setTranscriptWindowCheck(self::windowCheckDefault());
         Renderer::setFocusedToolRowKeys([]);
         self::clearMemos();
         Renderer::clearZones();
@@ -116,6 +119,8 @@ final class RenderMemoTest extends TestCase
 
     public function testAWarmFrameIsMuchCheaperThanAColdOne(): void
     {
+        // The window guard paints each frame whole as well: not what is timed.
+        Renderer::setTranscriptWindowCheck(false);
         $chat = self::markdownChat(300);
 
         $start = hrtime(true);
@@ -863,6 +868,9 @@ final class RenderMemoTest extends TestCase
             $poisoned[$key] = $entry;
         }
         $entries->setValue($memo, $poisoned);
+        // The block cache's layout sits above this memo; without it the next
+        // frame walks every block and reads the memo.
+        self::dropBlockCache();
 
         $warm = Renderer::render($chat);
         self::assertStringContainsString('FIT-HIT', $warm);
@@ -1088,32 +1096,48 @@ final class RenderMemoTest extends TestCase
     }
 
     /**
-     * The point of the window: a warm frame of a long session renders no
-     * block and fits, joins and scans no more rows than a short one. Work
-     * counters, not milliseconds, plus one generous time comparison against
-     * the whole render of the same session.
+     * The point of the window: a frame of a long session does no more work
+     * than a frame of a short one. A warm frame visits no block at all; a
+     * frame with a running call at the end visits only that row; a frame
+     * that appends a row visits the new row and the run it joins. Work
+     * counters, not milliseconds (blocks visited, blocks fitted again, rows
+     * the click-zone search read), plus one generous time comparison
+     * against the whole render of the same session.
      */
     public function testAWarmWindowedFrameDoesTheSameWorkAtAnySessionLength(): void
     {
+        // The guard paints each frame whole as well, which this test times.
+        Renderer::setTranscriptWindowCheck(false);
+        $work = static function (Chat $chat, ?Chat $next = null): array {
+            Renderer::render($chat);
+            Renderer::render($next ?? $chat);
+            $stats = Renderer::transcriptWindowStats();
+
+            return $stats + ['work' => $stats['visited'] + $stats['refitted'] + $stats['scannedRows']];
+        };
         $stats = [];
         foreach ([200, 4000] as $rows) {
-            $chat = self::longChat($rows);
-            Renderer::render($chat);
-            Renderer::render($chat);
-            $stats[$rows] = Renderer::transcriptWindowStats();
+            foreach (['long' => self::longChat($rows), 'tools' => self::toolChat($rows)] as $kind => $chat) {
+                $stats["{$kind} warm"][$rows] = $work($chat);
+                $with = static fn(array $tail): Chat => (new Chat(history: [...$chat->history, ...$tail]))->withSize(240, 60);
+                $running = $with([Message::toolRunning(new ToolCall('Bash', ['command' => 'sleep 9'], 'run1'))]);
+                $stats["{$kind} running"][$rows] = $work($running);
+                $stats["{$kind} append"][$rows] = $work($chat, $with([Message::assistant('a fresh reply')]));
+                $stats["{$kind} settle"][$rows] = $work($running, $with([Message::assistant('')->withToolResults([ToolResult::ok('Bash', 'done', 'run1')])]));
+            }
         }
 
-        foreach ($stats as $rows => $warm) {
-            self::assertSame(0, $warm['rendered'], "{$rows} rows: a warm frame renders no block");
-            self::assertSame($warm['blocks'], $warm['served'], "{$rows} rows: every block is served");
-            self::assertGreaterThan(0, $warm['skippedLines'], "{$rows} rows: rows above the window are left out");
+        foreach ($stats as $frame => [200 => $short, 4000 => $long]) {
+            self::assertSame(0, $long['rendered'] - $short['rendered'], "{$frame}: the same blocks are painted");
+            self::assertLessThanOrEqual(2 * max(1, $short['work']), $long['work'], "{$frame}: " . json_encode([$short, $long]));
+            self::assertGreaterThan(10 * $short['skippedLines'], $long['skippedLines'], "{$frame}: rows above the window are left out");
+            self::assertLessThanOrEqual(2 * $short['windowLines'], $long['windowLines'], "{$frame}: the window is as tall at 4,000 rows as at 200");
+            self::assertGreaterThan(0.9 * $long['blocks'], $long['reused'], "{$frame}: the blocks above are taken from the last frame");
         }
-        self::assertLessThanOrEqual(2 * $stats[200]['windowLines'], $stats[4000]['windowLines'], 'the window is as tall at 4,000 rows as at 200');
-        self::assertGreaterThan(10 * $stats[200]['skippedLines'], $stats[4000]['skippedLines']);
+        self::assertSame(0, $stats['long warm'][4000]['visited'], 'a warm frame visits no block');
 
-        // MEASURED on the 8.3 dev host at 240x60: 4,000 rows warm 25 ms
-        // windowed against 134 ms whole (200 rows: 3.6 ms). The windowed
-        // frame still visits every block, cheaply, to know the body's height.
+        // MEASURED on the 8.3 dev host at 240x60: 4,000 rows warm 1.4 ms
+        // windowed against 134 ms whole (200 rows: 1.2 ms).
         $chat = self::longChat(4000);
         $time = static function (bool $window) use ($chat): int {
             Renderer::setTranscriptWindow($window);
@@ -1130,6 +1154,204 @@ final class RenderMemoTest extends TestCase
         $whole = $time(false);
         $windowed = $time(true);
         self::assertLessThan($whole / 2, $windowed, sprintf('windowed %.1f ms vs whole %.1f ms', $windowed / 1e6, $whole / 1e6));
+    }
+
+    /**
+     * The click-zone search is global: a label missing from its own block
+     * runs on into later blocks, and the zones after it start where the last
+     * claim left off, possibly above their own block. Here two rows share a
+     * call key (no id, the same tool), so the second records no zone and its
+     * row, identical to the first, is claimed by the next zone with the same
+     * label, which sits in the window far below. And at a narrow width the
+     * heads are cut, so their labels are found nowhere. A search that starts
+     * at the window claims other rows; the guard compares the zones and the
+     * three registries with the whole render at every scroll offset.
+     */
+    public function testAWindowedFrameClaimsTheRowsAWholeSearchClaims(): void
+    {
+        Renderer::setTranscriptWindowCheck(true);
+        $history = [Message::user('go')];
+        $history[] = Message::assistant('')->withToolResults([ToolResult::ok('Read', 'body one')]);
+        $history[] = Message::assistant('text between');
+        $history[] = Message::assistant('')->withToolResults([ToolResult::ok('Read', 'body two')]);
+        for ($i = 0; $i < 60; $i++) {
+            $history[] = Message::assistant("filler reply {$i}\n\nmore text");
+            if ($i % 7 === 0) {
+                $history[] = Message::assistant('')->withToolResults([ToolResult::ok('Grep', "hit {$i}", "g{$i}")->withDescription(str_repeat('a long description ', 6))]);
+            }
+        }
+        $history[] = Message::assistant('')->withToolResults([ToolResult::ok('Read', 'body three', 'r3')]);
+        $history[] = Message::assistant('end');
+
+        foreach ([100, 30, 16] as $cols) {
+            $chat = (new Chat(history: $history))->withSize($cols, 20);
+            foreach ([0, 5, 40, 1_000_000] as $offset) {
+                $scrolled = $chat->withScrollOffset($offset);
+                Renderer::render($scrolled);
+                self::assertSame(self::wholeFrame($scrolled), Renderer::render($scrolled), "{$cols} cols, offset {$offset}");
+            }
+        }
+    }
+
+    /**
+     * Each way a frame can change what lies above the window, painted with
+     * the guard on after a frame that laid the transcript out: a row
+     * appended to the activity run whose summary sits far above, a pending
+     * call settling into that run, a new run taking the Ctrl+O group, a
+     * ledger badge, a run settling under a Task row, a row cursor and a
+     * picture above the window.
+     */
+    public function testALaidOutFrameFollowsEveryChangeAboveTheWindow(): void
+    {
+        Renderer::setTranscriptWindowCheck(true);
+        $base = self::windowChat(80)->history;
+        $run = [
+            Message::assistant('')->withToolResults([ToolResult::ok('Read', 'a', 'ra')]),
+            Message::assistant('')->withToolResults([ToolResult::ok('Read', 'b', 'rb')]),
+        ];
+        $pending = Message::toolRunning(new ToolCall('Bash', ['command' => 'make'], 'rc'));
+        $settled = Message::assistant('')->withToolResults([ToolResult::ok('Bash', 'built', 'rc')]);
+        $task = Message::assistant('')->withToolResults([ToolResult::ok('Task', 'report', 'task9')]);
+        $chat = static fn(array $history): Chat => new Chat(history: $history, rows: 30, cols: 80, expanded: ['img1' => true, 'img2' => true], mosaic: Mosaic::sixel());
+        $ledger = ContextLedger::new()->withPrune(new PruneEntry('t2', PruneKind::Output, PruneReason::Done, PruneAuthor::Model, 10));
+        $agents = AgentLiveRegistry::new(static fn(): float => 1000.0);
+
+        $frames = [
+            'a run above' => [...$base, ...$run, $task],
+            'a call starts in it' => [...$base, ...$run, $pending, $task],
+            'the call settles' => [...$base, ...$run, $settled, $task],
+            'a reply below' => [...$base, ...$run, $settled, $task, Message::assistant('more')],
+            'a new run takes Ctrl+O' => [...$base, ...$run, $settled, $task, Message::assistant('more'), ...$run],
+        ];
+        foreach ($frames as $step => $history) {
+            Renderer::render($chat($history));
+            self::assertSame(self::wholeFrame($chat($history)), Renderer::render($chat($history)), $step);
+        }
+
+        $history = end($frames);
+        foreach ([['t1', 'group.t1'], ['t3'], []] as $keys) {
+            Renderer::setFocusedToolRowKeys($keys);
+            Renderer::render($chat($history));
+            self::assertSame(self::wholeFrame($chat($history)), Renderer::render($chat($history)), 'focus ' . implode(',', $keys));
+        }
+        Renderer::setFocusedToolRowKeys([]);
+
+        // The ledger and the live runs, through the block renderer the frame
+        // uses, against a whole render of the same rows.
+        $cache = new TranscriptBlockCache();
+        foreach ([[null, null], [$ledger, null], [$ledger, $agents], [null, $agents]] as $i => [$withLedger, $withAgents]) {
+            if ($i === 2) {
+                $agents->apply(new SubAgentActivity('finished', 'run_t', 'explore', '', 2, 'the report', parentCallId: 'task9', stats: ['tools' => 1, 'startedAt' => 990.0], outcome: 'complete'));
+            }
+            $kept = self::historyBlocks($history, $withLedger, $withAgents, $cache);
+            self::assertSame(self::historyBlocks($history, $withLedger, $withAgents, null), $kept, "ledger/agents step {$i}");
+        }
+    }
+
+    /**
+     * The incremental zone search against a plain one over many edits: rows
+     * appended, rows changed at the end and in the middle, zones appended and
+     * dropped, labels that match nothing, repeat, or sit in other rows.
+     */
+    public function testTheZoneSearchMatchesAPlainSearchAfterEveryEdit(): void
+    {
+        mt_srand(7);
+        $search = new ZoneLabelSearch();
+        $agents = new ZoneLabelSearch();
+        $rows = [];
+        $labels = [];
+        $ids = [];
+        $sameRows = 0;
+        $sameZones = 0;
+        for ($step = 0; $step < 300; $step++) {
+            $edit = mt_rand(0, 5);
+            if ($edit <= 2 || $rows === []) {
+                for ($k = mt_rand(1, 6); $k > 0; $k--) {
+                    $rows[] = 'row ' . mt_rand(0, 9) . (mt_rand(0, 3) === 0 ? ' L' . mt_rand(0, 4) : '');
+                }
+                if (mt_rand(0, 1) === 1) {
+                    $labels[] = 'L' . mt_rand(0, 5);
+                    $ids[] = 'id' . mt_rand(0, 3);
+                }
+            } elseif ($edit === 3) {
+                $at = mt_rand(0, \count($rows) - 1);
+                $rows[$at] = 'changed ' . mt_rand(0, 9) . ' L' . mt_rand(0, 5);
+                $sameRows = min($sameRows, $at);
+            } elseif ($edit === 4 && $labels !== []) {
+                array_pop($labels);
+                array_pop($ids);
+                $sameZones = min($sameZones, \count($labels));
+            } else {
+                $rows = \array_slice($rows, 0, max(0, \count($rows) - mt_rand(1, 3)));
+                $sameRows = min($sameRows, \count($rows));
+            }
+            $sameRows = min($sameRows, \count($rows));
+            $matches = static fn(int $row, string $label): bool => str_contains($rows[$row], $label);
+            $search->run($labels, null, $matches, \count($rows), $sameZones, $sameRows);
+            $agents->run($labels, $ids, $matches, \count($rows), $sameZones, $sameRows);
+            self::assertSame(self::plainZoneSearch($rows, $labels, null), $search->claims(), "step {$step}");
+            self::assertSame(self::plainZoneSearch($rows, $labels, $ids), $agents->claims(), "step {$step}, with ids");
+            $window = intdiv(\count($rows), 2);
+            self::assertSame(array_filter(self::plainZoneSearch($rows, $labels, null), static fn(int $row): bool => $row >= $window, ARRAY_FILTER_USE_KEY), $search->claims($window));
+            foreach (self::plainZoneSearch($rows, $labels, null) as $row => $zone) {
+                self::assertSame($zone, $search->claimant($row));
+            }
+            $sameRows = \count($rows);
+            $sameZones = \count($labels);
+        }
+
+        $search->reset();
+        $search->run(['L1'], null, static fn(int $row, string $label): bool => $row === 3, 5, 1, 5);
+        self::assertSame([3 => 0], $search->claims(), 'a reset search reads every row again');
+        self::assertSame(4, $search->scanned());
+        self::assertSame(3, $search->firstChangedClaim());
+    }
+
+    public function testTheBlockCacheOwnsOneLayout(): void
+    {
+        $cache = new TranscriptBlockCache();
+        $layout = $cache->layout();
+        self::assertSame($layout, $cache->layout());
+        self::assertNotSame($layout, (new TranscriptBlockCache())->layout(), 'a fresh cache starts from a fresh walk');
+        self::assertSame(0, $layout->count());
+
+        $chat = self::longChat(200);
+        Renderer::render($chat);
+        $layout = self::blockCache()->layout();
+        self::assertInstanceOf(TranscriptLayout::class, $layout);
+        self::assertTrue($layout->valid);
+        self::assertSame(Renderer::transcriptWindowStats()['blocks'], $layout->count());
+        $layout->invalidate();
+        self::assertFalse($layout->valid);
+        Renderer::render($chat);
+        self::assertSame($layout->count(), Renderer::transcriptWindowStats()['visited'], 'an invalid layout walks every block');
+    }
+
+    public function testAFrameRestoresItsTranscriptRegistries(): void
+    {
+        $frame = RenderFrame::new();
+        $frame->recordToolRowHead('later');
+        $frame->recordToolCallZone('z', 'later');
+        $frame->restoreTranscriptRegistries(['h1', 'h2'], ['a' => ['id' => 'a', 'label' => 'A']], [['id' => 'run', 'label' => 'R']]);
+        self::assertSame(['h1', 'h2'], $frame->toolRowHeads());
+        self::assertSame(['a' => ['id' => 'a', 'label' => 'A']], $frame->toolCallZones());
+        self::assertSame([['id' => 'run', 'label' => 'R']], $frame->agentLineZones());
+        $frame->recordToolCallZone('a', 'again');
+        self::assertSame([1, 1], $frame->zoneCounts(), 'a restored zone still wins over a later one');
+    }
+
+    public function testTheFittedMemoSkipsAFrameWithTheSameHeads(): void
+    {
+        $memo = new FittedBlockMemo();
+        $memo->beginFrame(['H1', 'H2']);
+        $generation = new ReflectionProperty(FittedBlockMemo::class, 'generation');
+        $before = $generation->getValue($memo);
+        $memo->beginFrame(['H1', 'H2']);
+        self::assertSame($before, $generation->getValue($memo));
+        $memo->beginFrame(['H2']);
+        self::assertSame($before + 1, $generation->getValue($memo));
+        self::assertFalse($memo->live($memo->headMatches('row with H1')));
+        self::assertTrue((new FittedBlock('x', 1, SgrState::initial(), true))->headSensitive);
     }
 
     public function testAFrameReplaysTheWritesItCaptured(): void
@@ -1221,6 +1443,62 @@ final class RenderMemoTest extends TestCase
         return (new Chat(history: \array_slice($history, 0, $rows)))->withSize(240, 60);
     }
 
+    /** A session of $rows rows, two thirds of them error and diff tool rows, at 240x60. */
+    private static function toolChat(int $rows): Chat
+    {
+        $history = [];
+        for ($i = 0; \count($history) < $rows; $i++) {
+            $history[] = Message::user("q {$i}");
+            $history[] = Message::assistant('')->withToolResults([ToolResult::error('Bash', "boom {$i}\nline two", "e{$i}")]);
+            $history[] = Message::assistant('')->withToolResults([new ToolResult(name: 'Edit', result: 'edited', id: "d{$i}", diff: "--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-old {$i}\n+new {$i}\n same\n")]);
+            $history[] = Message::assistant("reply {$i}");
+        }
+
+        return (new Chat(history: \array_slice($history, 0, $rows)))->withSize(240, 60);
+    }
+
+    /**
+     * {@see \SugarCraft\Code\Renderer::markToolCalls()}'s search over every row, as row => zone index.
+     *
+     * @param list<string>      $rows
+     * @param list<string>      $labels
+     * @param list<string>|null $ids
+     * @return array<int, int>
+     */
+    private static function plainZoneSearch(array $rows, array $labels, ?array $ids): array
+    {
+        $claims = [];
+        $from = 0;
+        $claimed = [];
+        foreach ($labels as $j => $label) {
+            if ($ids !== null && isset($claimed[$ids[$j]])) {
+                continue;
+            }
+            for ($i = $from, $n = \count($rows); $i < $n; $i++) {
+                if (str_contains($rows[$i], $label)) {
+                    $claims[$i] = $j;
+                    $from = $i + 1;
+                    if ($ids !== null) {
+                        $claimed[$ids[$j]] = true;
+                    }
+
+                    break;
+                }
+            }
+        }
+        krsort($claims);
+
+        return $claims;
+    }
+
+    private static function blockCache(): TranscriptBlockCache
+    {
+        $cache = (new ReflectionProperty(Renderer::class, 'blockCache'))->getValue();
+        self::assertInstanceOf(TranscriptBlockCache::class, $cache);
+
+        return $cache;
+    }
+
     private static function fittedMemo(): FittedBlockMemo
     {
         $memo = (new ReflectionProperty(Renderer::class, 'fittedBlockMemo'))->getValue();
@@ -1232,6 +1510,12 @@ final class RenderMemoTest extends TestCase
     // =====================================================================
     // Helpers
     // =====================================================================
+
+    /** Whether the bootstrap switched the window guard on for the whole run. */
+    private static function windowCheckDefault(): bool
+    {
+        return getenv('CANDY_CODE_TRANSCRIPT_WINDOW_CHECK') === '1';
+    }
 
     private static function clearMemos(): void
     {
