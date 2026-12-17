@@ -104,7 +104,8 @@ LayoutSolver (interface)         one method: solve(Region, Direction, list<Const
   └─ CassowarySolver (final)     real two-phase simplex — the alternative solver option
 Constraint (abstract class)      lives in the Constraint\ namespace, factories on Constraint
   └─ Length / Min / Max / Fill / Percentage / Ratio
-Region                           x/y/width/height box — solver input AND output
+Region                           x/y/width/height box — solver input AND output;
+                                 withOrigin(int, int): Region translates without resizing
 Dock\* (DockLayout/DockGeometry/DockSlot/Side)   standalone IDE-dock surface, no solver call
 ```
 
@@ -216,11 +217,21 @@ objective encodes Min floors and Max caps as REQUIRED-cost rows, Length /
 Percentage / Ratio targets as PREFERENCE-cost soft rows, Fill as a shared
 free splitter, and the untiled gap as the cheapest variable — so every
 constraint family the interface documents is now solved by real linear
-programming. It stays a deliberate OPT-IN: GreedySolver remains the default,
-and recorded policy divergences (degenerate all-Min slack settling at a
-simplex vertex instead of the greedy proportional split, over-constrained sets
-degrading via the cheapest-deviation vertex, no Max-reclaim inflation ladder)
-are pinned in `tests/CassowarySolverTest.php`.
+programming — at real cost: probe-measured 2026-12-17 (PHP 8.3, CLI), one
+solve of the two-constraint quickstart runs ~0.07 ms against
+`GreedySolver`'s ~0.004 ms, and a ~210-constraint frame ~64 ms against
+~0.17 ms, so re-solving every `WindowSizeMsg` through this route is a
+deliberate trade. It stays a deliberate OPT-IN: GreedySolver remains the
+default. Recorded policy divergences:
+
+- degenerate all-Min slack settling at a simplex vertex instead of the greedy
+  proportional split (pinned in `tests/CassowarySolverTest.php`);
+- over-constrained sets degrading via the cheapest-deviation vertex (pinned);
+- no Max-reclaim inflation ladder (pinned);
+- `[percentage(33), percentage(33), percentage(33)]@100` splits `[34, 33, 33]`
+  under greedy — the first region takes the rounding remainder — and
+  `[33, 33, 33]` under cassowary, leaving one column untiled (both routes
+  measured 2026-12-17).
 
 ## Tiling guarantee — and its five carve-outs
 
@@ -297,10 +308,12 @@ and names the miss instead of trusting `0..count-1`.
 - **One constraint per region, no combination API.** "30% but never under
   20" and "grow with slack, floor 10, cap 50" cannot be expressed — there is
   no `andThen`/pairing between the six factories.
-- **No strength or priority vocabulary.** This port has no `REQUIRED`/`WEAK`
-  or edit-constant concept; the Badros & Borning machinery died with the
-  simplex and nothing replaced it. Constraints are all equal-rank inputs to
-  one deterministic walk.
+- **No caller-facing strength or priority vocabulary.** This port has no
+  `REQUIRED`/`WEAK` or edit-constant concept on the public surface: every
+  `Constraint` is an equal-rank input to one deterministic walk. The
+  `CassowarySolver` route does carry an internal two-tier cost hierarchy —
+  Min/Max encoded as REQUIRED-cost rows, Length/Percentage/Ratio as
+  PREFERENCE-cost soft rows — but hosts cannot set strengths through it.
 - **Floors are soft.** `Min` clamps proportionally under demand; `Length`
   truncates; the reclaim ladder can inflate "fixed" types (above).
 - **No aspect-ratio lock** — `Ratio` is single-axis (above).
@@ -313,6 +326,11 @@ and names the miss instead of trusting `0..count-1`.
   of the layout.
 - **Half-height dock panes vanish on one-row frames** (the stack gap is a
   fixed row).
+- **Non-goals (2026-12-17).** margin, a spacing `Spacer`, `Flex`, and
+  `Constraint::Segment` are absent and unplanned — ratatui's frame-level
+  margin/spacing/fill vocabulary has no counterpart here: the dock divider is
+  the only gap primitive, the fixed stack row the only spacing, and the six
+  factories above are the whole constraint type roster.
 
 ## Shared foundations
 
@@ -324,11 +342,12 @@ split through it, env-selectable via `SolverFactory`), `sugar-panels`
 `Form::withConstraints()`, but that knob is currently dormant — stored, never
 solved. `sugar-widgets` does not consume it. The stable surface is the
 `LayoutSolver::solve()` contract, the `Constraint` factories, and the
-`Dock\*` API; `Expression` (a leftover of the retired simplex) is
-`@internal` and fully immutable — the 2026-11 freeze made `constant()` the
+`Dock\*` API; `Expression` is live inside `CassowarySolver`'s simplex encode
+path — every LP row is one Expression before tableau assembly — and still
+`@internal`: fully immutable, never part of the supported surface, so no
+downstream lib should depend on it. The 2026-11 freeze made `constant()` the
 bare reader, moved the factory to `ofConstant()`, and made `withConstant()`
-the fluent door — shipped dead, kept for a future
-relational engine.
+the fluent door.
 
 `Region` here is deliberately distinct from `SugarCraft\CellBuffer\Region` in
 sugar-cellbuffer (a leaf-package name collision that keeps sugar-constraints
@@ -343,6 +362,17 @@ split vertically by rational weights. Everything is immutable — the solver's
 flag mutators and the dock mutators alike return new instances via a
 hand-rolled `mutate()` (the package is dependency-free, so no sugar-core
 `Mutable` trait).
+
+**Construction doors.** `DockSlot::new(string $paneId, int $weightNum = 1,
+int $weightDenom = 1)` and `DockSlot::withWeight(int $num, int $denom)` both
+run the same guard: a non-empty id and a weight numerator **and** denominator
+of at least 1 — a value below that throws `InvalidArgumentException`.
+`DockGeometry::new()` is the validating door for untrusted payloads (every
+region must be a `Region`, every divider column an `[x => int, side => Side]`
+row); the paint path's `@internal` `solved()` skips that scan because
+`DockLayout::resolve()` built the bytes itself. `DockLayout::new()`'s default
+column shares are the public consts `DEFAULT_SHARE_NUM = 1` /
+`DEFAULT_SHARE_DENOM = 3` — thirds left and right.
 
 ```php
 use SugarCraft\Constraints\Dock\{DockLayout, Side};
@@ -460,6 +490,7 @@ cannot rot.
 
 Originally inspired by the [ratatui](https://github.com/ratatui/ratatui)
 layout constraint system and Badros & Borning 2001, "The Cassowary Linear
-Arithmetic Constraint Solving Algorithm" — though this port implements neither
-the simplex nor the strength/priority vocabulary (see Expressivity limits);
+Arithmetic Constraint Solving Algorithm" — this port now ships a real
+two-phase simplex as the opt-in `CassowarySolver`, but still implements
+neither the strength/priority vocabulary (see Expressivity limits);
 SugarCraft is developed as a native PHP project.
