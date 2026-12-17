@@ -82,6 +82,13 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
 
     private const ACTIONS = ['view', 'save', 'str_replace', 'delete', 'recall'];
 
+    /**
+     * The actions that change the notes. A caller counting what a run of
+     * Memory calls wrote counts these and nothing else: `view` and `recall`
+     * succeed too, and read.
+     */
+    public const WRITE_ACTIONS = ['save', 'str_replace', 'delete'];
+
     /** What `recall` may search; the first entry is the default. */
     private const RECALL_SOURCES = ['notes', 'sessions', 'journal'];
 

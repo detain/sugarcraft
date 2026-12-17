@@ -289,6 +289,40 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
         self::assertMatchesRegularExpression('/^Saved note [0-9a-f]{32} \(scope: user, /', $saved[0], 'the row is what the Memory tool answered');
     }
 
+    /**
+     * The saved count is the notes the flush WROTE: a `recall` or `view` it
+     * made to check what memory already holds succeeds as well, and used to
+     * be counted as a saved note. A save, an edit and a delete each count.
+     */
+    public function testOnlyTheMemoryCallsThatWriteAreCountedAsSaved(): void
+    {
+        $kept = $this->store->add('tabs are four spaces wide');
+        $gone = $this->store->add('an outdated note');
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [
+                new ToolCall('r1', 'Memory', ['action' => 'recall', 'query' => 'build']),
+                new ToolCall('v1', 'Memory', ['action' => 'view', 'id' => '']),
+                new ToolCall('s1', 'Memory', ['action' => 'save', 'content' => 'the build runs through make ci', 'scope' => 'user', 'type' => 'convention']),
+                new ToolCall('e1', 'Memory', ['action' => 'str_replace', 'id' => $kept, 'old_str' => 'four', 'new_str' => 'two']),
+                new ToolCall('d1', 'Memory', ['action' => 'delete', 'id' => $gone]),
+            ]),
+            new CompleteResponse(content: 'flushed'),
+        ]);
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(MemoryFlush::new());
+        $app = App::new($provider, 'm')
+            ->withRoot($this->dir . '/repo')
+            ->withTools([$this->memoryTool()])
+            ->withMessages([new UserMessage('map the project')]);
+
+        $saved = MemoryFlush::run(new Runtime($provider, $hooks), $app, static function (AssistantMessage $reply): void {
+        });
+
+        self::assertCount(3, $saved, 'the save, the edit and the delete; not the recall or the view');
+        self::assertMatchesRegularExpression('/^Saved note /', $saved[0]);
+        self::assertSame(["Updated note {$kept}.", "Deleted note {$gone}."], \array_slice($saved, 1));
+    }
+
     private static function provider(?string $summary, int $steps = 3): ScriptedProvider
     {
         $step = 0;
