@@ -100,7 +100,8 @@ The terminal contracts, each pinned by its own suite:
   terminal is big enough again — widening only the *columns* does not
   restore a short frame; rows are what the notice waits for.
 - **The duel.** The VS board has one posture (the house word for the frame
-  layout a terminal's size and capabilities select): 54x33, exact. There is no
+  layout a terminal's size and capabilities select — and, in `color postures`,
+  the color/ascii/unicode ladder): 54x33, exact. There is no
   compact versus frame — the match strip, both boards and the banners all
   need every row: at or above 54x33 the match plays, below it the resize
   notice paints (`tests/VsRendererTest.php`).
