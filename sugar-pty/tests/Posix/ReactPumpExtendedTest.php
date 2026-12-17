@@ -9,6 +9,7 @@ use React\EventLoop\StreamSelectLoop;
 use SugarCraft\Pty\Posix\PosixPtySystem;
 use SugarCraft\Pty\Posix\ReactPump;
 use SugarCraft\Pty\PumpOptions;
+use SugarCraft\Pty\PtyException;
 
 /**
  * Extended ReactPump tests covering:
@@ -52,6 +53,90 @@ final class ReactPumpExtendedTest extends TestCase
             $this->expectExceptionMessageMatches('#already running#');
 
             $pump->start($pair->master(), child: $child);
+        } finally {
+            $pair->master()->close();
+        }
+    }
+    // ─────────────────────────────────────────────────────────────
+    // start() on a closed master: acquire-before-latch keeps the pump
+    // restartable (sugar-pty-028)
+    // ─────────────────────────────────────────────────────────────
+
+    public function testStartOnClosedMasterLeavesPumpRestartable(): void
+    {
+        $this->requirePtySyscalls();
+
+        $loop = new StreamSelectLoop();
+        $system = new PosixPtySystem();
+        $pair = $system->open(80, 24);
+
+        $pump = new ReactPump($loop);
+        $pair->master()->close();
+
+        // The first attempt must throw from stream() — the closed-master
+        // PtyException, not some later guard — and leave the latch down.
+        try {
+            $pump->start($pair->master());
+            $this->fail('start() on a closed master must throw');
+        } catch (PtyException) {
+            // expected
+        }
+        $this->assertFalse($pump->isRunning());
+
+        // A retry behaves identically: had start() latched running before
+        // acquiring the stream, this second call would surface the plain
+        // "already running" RuntimeException instead of PtyException.
+        try {
+            $pump->start($pair->master());
+            $this->fail('a retry of start() on a closed master must throw identically');
+        } catch (PtyException) {
+            // expected
+        }
+        $this->assertFalse($pump->isRunning());
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // onMasterReadable(): null-timeout read — a spurious readiness must
+    // not park the shared loop for the 0.05s select default
+    // (sugar-pty-004)
+    // ─────────────────────────────────────────────────────────────
+
+    public function testOnMasterReadableOnQuietMasterReturnsImmediately(): void
+    {
+        $this->requirePtySyscalls();
+
+        $loop = new StreamSelectLoop();
+        $system = new PosixPtySystem();
+        $pair = $system->open(80, 24);
+
+        try {
+            $child = $pair->slave()->spawn(['/bin/bash', '-c', 'sleep 10']);
+
+            $pump = new ReactPump($loop);
+            // start() forces the master non-blocking; the loop is never
+            // run, so the only way data could be read is this direct
+            // invocation standing in for a spurious readiness.
+            $pump->start($pair->master(), child: $child);
+            $this->assertTrue($pump->isRunning());
+
+            $read = new \ReflectionMethod(ReactPump::class, 'onMasterReadable');
+            $read->setAccessible(true);
+
+            $start = \microtime(true);
+            for ($i = 0; $i < 10; $i++) {
+                $read->invoke($pump);
+            }
+            $elapsed = \microtime(true) - $start;
+
+            // Master is quiet (sleep 10 writes nothing): each call takes
+            // the null-timeout path — a non-blocking fread returning null
+            // at once. The previous read($len) default armed a 0.05s
+            // select per call, so ten calls would exceed 0.5s.
+            $this->assertLessThan(
+                0.05,
+                $elapsed,
+                'onMasterReadable() on a quiet master must not park the loop for the select default'
+            );
         } finally {
             $pair->master()->close();
         }

@@ -257,11 +257,15 @@ final class ReactPump
         $opts ??= new PumpOptions();
         $this->loop ??= Loop::get();
 
+        // Acquire the master stream BEFORE latching running: stream()
+        // throws on a closed master, and a pump that latched running
+        // first would stay un-restartable for its whole lifetime.
+        $this->masterStream = $master->stream();
+
         $this->running = true;
         $this->master = $master;
         $this->child = $child;
         $this->opts = $opts;
-        $this->masterStream = $master->stream();
         $this->stdinStream = $stdinStream;
         $this->stdoutStream = $stdoutStream;
         $this->onData = $onData;
@@ -365,7 +369,12 @@ final class ReactPump
         if (!$this->running) {
             return;
         }
-        $bytes = $this->master->read($this->opts->chunkBytes);
+        // Null timeout: start() forced the master non-blocking, so the
+        // mode-governed read returns at once on a would-block. The 0.05s
+        // select default would park the shared loop 50 ms on every
+        // spurious readiness; Expect's pull loop pairs the same two
+        // (src/Expect.php:801).
+        $bytes = $this->master->read($this->opts->chunkBytes, null);
         if ($bytes === null) {
             // Transient (would-block / EIO while flushing). During the
             // post-child-exit flush the sync pump breaks on the first
