@@ -669,7 +669,7 @@ final class WorktreeJailRoutingTest extends TestCase
         $scratch = dirname($this->worktreeRoot) . '/scratch';
         mkdir($scratch);
         $jail = $this->jailWithParentAndScratch($scratch);
-        $elsewhere = sys_get_temp_dir() . '/nowhere-' . uniqid() . '/x.txt';
+        $elsewhere = sys_get_temp_dir() . '/nowhere-' . uniqid((string) getmypid(), true) . '/x.txt';
 
         $result = (new Read(null, worktreeJail: $jail))->execute(['id' => 'r', 'file_path' => $elsewhere]);
 
