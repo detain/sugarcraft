@@ -41,6 +41,15 @@ UI machinery this renderer deliberately leaves to the host:
 - **`SetFilterText` and the filter input line** — filtering here is a live
   view through `withFilterFn()` / `withFuzzyFilter()`; the host owns the text
   box whose keystrokes feed those doors.
+- **`FilterValue()` on `Item`** — upstream items can carry searchable text
+  that differs from their display text (match-on-path, show-label). That
+  indirection is not ported: filters here see the item's display string.
+  Field-search is a `withFilterFn()` projection — match the predicate
+  against the searchable fields (sugar-treelist-048).
+- **Multi-select (`Select`/`Deselect`/`SelectAll`/`ToggleSelected`,
+  `SelectedItems()`, `Multiselect(bool)`)** — none of it is ported: this is a
+  single-cursor model. Hosts wanting checked lists keep the selection beside
+  the renderer, as a set keyed on `itemIds()`/`find()` (sugar-treelist-049).
 - **`Reverse()`** — one sort door instead of two mutually-contradicting
   states: pass your own `LessFunc`, or reverse the array before
   `withItemsFromArray()`.
@@ -411,7 +420,10 @@ and an empty query clears the filter. Like `withFilterFn()` it is a live view:
 each call re-derives the projection from the whole original list, which is
 what makes typing and backspacing behave correctly. Matching is not ranking —
 survivors keep list order; use `FuzzyMatch::match()` directly when
-score-descending order is the product requirement.
+score-descending order is the product requirement. Upstream's `FilterValue()`
+indirection is not ported: filters here see the item's display string — for
+field-search parity, project the searchable text in a `withFilterFn()`
+predicate.
 
 ## Fuzzy Matching
 

@@ -1,5 +1,24 @@
 # sugar-treelist: List/Filter TUI Components Research
 
+> **Status (2026-12-17): superseded in part.** This is a research
+> snapshot dated 2026-05-13, written before the filter machinery shipped.
+> The "Gaps" list below no longer describes reality: filtering
+> (`withFilterFn()`/`withoutFilter()` with `FilterState` tracking), fuzzy
+> search (`withFuzzyFilter()` over the `FuzzyMatch` shim) and score-based
+> ranking (`FuzzyMatch::match()`) have all shipped. Still accurate as
+> deliberate scope: highlighting, the upstream `FilterValue()` item
+> indirection and the multi-select surface (`SelectedItems()`/
+> `Multiselect(bool)`) are not ported — see "What this lib does NOT port"
+> in `sugar-treelist/README.md`. The antecedent chain is dual where this
+> note names one: `charmbracelet/bubbles/list` is the primary design
+> source for the ported cursor/filter/render surface, with
+> `treilik/bubblelister` contributing naming and tree-gutter context. And
+> the recommended PHP names below (`FilterFunc`, `FilterMatch`,
+> `visibleItems()`, `matchedIndexes()`) are proposals, not shipped API —
+> the doors are `withFilterFn()`, `withFuzzyFilter()` and
+> `FuzzyMatch::match()`; there is no `matchedIndexes()` door.
+> (sugar-treelist-002)
+
 **Context:** Research for SugarCraft/sugar-treelist list filtering functionality  
 **Upstream:** treilik/bubblelister  
 **Date:** 2026-05-13

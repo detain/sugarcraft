@@ -629,6 +629,10 @@ final class Model
      * the strict rule rather than layering under it. Passing $profile
      * alongside $matcher is a contradiction and refused.
      *
+     * Upstream's FilterValue() indirection is not ported: filters here see
+     * the item's display string — for field-search parity, project the
+     * searchable text in a withFilterFn() predicate.
+     *
      * @param string                    $query   The search query (empty clears the filter)
      * @param ScoringProfile|null       $profile Scoring weights for the default matcher (null = canonical); the type is the canonical sugar-fuzzy class — the local ScoringProfile alias names the same one
      * @param FuzzyMatch|null           $matcher Pre-configured matcher to filter with (null = build a strict-mode matcher from $profile)
