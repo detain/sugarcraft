@@ -694,18 +694,6 @@ final class AgentDashboardPane
     }
 
     /**
-     * A background session's display state, with a byte-bounded output tail.
-     *
-     * $stall is the session's entry from {@see
-     * \SugarCraft\Code\Background\BackgroundSupervisor::stallWarnings()},
-     * or null when it is not stalling. Passing it is what makes
-     * {@see AgentOutputPane}'s stall branch reachable at all: that pane has
-     * always rendered an amber border and a warning line for a non-null
-     * `stallWarning`, and this builder has always defaulted the parameter,
-     * so the producer and the renderer were both complete while nothing
-     * joined them (Phase 8 item 3).
-     */
-    /**
      * The recent activity lines of $session when it is a background `Task`
      * run the live registry follows ({@see \SugarCraft\Code\Agents\Live\BackgroundRunProjection}),
      * else null. In memory: the lines were read on the background poll.
@@ -723,6 +711,17 @@ final class AgentDashboardPane
     }
 
     /**
+     * A background session's display state, with a byte-bounded output tail.
+     *
+     * $stall is the session's entry from {@see
+     * \SugarCraft\Code\Background\BackgroundSupervisor::stallWarnings()},
+     * or null when it is not stalling. Passing it is what makes
+     * {@see AgentOutputPane}'s stall branch reachable at all: that pane has
+     * always rendered an amber border and a warning line for a non-null
+     * `stallWarning`, and this builder has always defaulted the parameter,
+     * so the producer and the renderer were both complete while nothing
+     * joined them (Phase 8 item 3).
+     *
      * @param list<string>|null $projected a followed background Task run's
      *        recent activity, shown in place of its still-empty output and
      *        keyed by its run id, so the row and tile open its Agent View
