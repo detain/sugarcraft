@@ -579,6 +579,139 @@ final class ReactInputDriverTest extends TestCase
         $this->assertSame('c', $received[2]->key);
     }
 
+    // ─── Stream end flushes the decoder remainder (sugar-input-024) ──────
+
+    /**
+     * A deferred lone ESC reaches the decoder's buffer only to be resolved by
+     * flushDeferredEscape() on an input-idle timer — but after 'end' no byte
+     * will ever arrive and no timer can fire. handleEnd() must resolve the
+     * held keystroke itself: `ESC` at stream end delivers Escape before 'end',
+     * never vanishing silently.
+     */
+    public function testEndFlushesDeferredLoneEscape(): void
+    {
+        $upstream = new ThroughStream();
+        $driver = new ReactInputDriver($upstream, new EscapeDecoderOptions(deferTrailingEscape: true));
+
+        $log = [];
+        $driver->on('data', function (Event $event) use (&$log): void {
+            $log[] = $event instanceof KeyEvent ? $event->key : $event::class;
+        });
+        $driver->on('end', function () use (&$log): void {
+            $log[] = 'END';
+        });
+
+        $upstream->write("\x1b");
+        $this->assertSame([], $log, 'deferred mode holds the ESC — nothing before end');
+
+        $upstream->emit('end');
+
+        $this->assertSame(['Escape', 'END'], $log, 'the held ESC must resolve to Escape at stream end, before end');
+        $this->assertSame('', $driver->escapeDecoder()->remainder(), 'the flush leaves nothing buffered');
+    }
+
+    /**
+     * The same leg resolves a held `ESC P` into the Alt+P key
+     * flushDeferredEscape() documents — the EOF timer can no longer arrive to
+     * do it.
+     */
+    public function testEndFlushesDeferredAltEscapeSequence(): void
+    {
+        $upstream = new ThroughStream();
+        $driver = new ReactInputDriver($upstream, new EscapeDecoderOptions(deferTrailingEscape: true));
+
+        $events = [];
+        $driver->on('data', function (Event $event) use (&$events): void {
+            $events[] = $event;
+        });
+
+        $upstream->write("\x1bP");
+        $upstream->emit('end');
+
+        $this->assertCount(1, $events);
+        $this->assertInstanceOf(KeyEvent::class, $events[0]);
+        $this->assertSame('p', $events[0]->key);
+        $this->assertTrue($events[0]->modifiers->includes(\SugarCraft\Input\KeyModifier::ALT));
+        $this->assertSame("\x1bP", $events[0]->raw, 'the delivered key carries the true wire bytes');
+    }
+
+    /**
+     * A genuinely unterminated tail (`ESC [ 3 1` with no final byte) is
+     * DISCARDED at stream end, never invented into literal keystrokes: the
+     * decoder's cap law (bufferRemainder / discardUntilSequenceEnd) declares
+     * escape-tail bytes parameter traffic, and surfacing leftovers as keys was
+     * the bug class that law closed. The pin is that the end path delivers
+     * nothing and leaves the decoder epoch closed.
+     */
+    public function testEndDiscardsUnterminatedTailWithoutInventingKeys(): void
+    {
+        $upstream = new ThroughStream();
+        $driver = new ReactInputDriver($upstream);
+
+        $events = [];
+        $driver->on('data', function (Event $event) use (&$events): void {
+            $events[] = $event;
+        });
+
+        $upstream->write("\x1b[31");
+        $this->assertSame([], $events, 'the held partial emits nothing while the stream is live');
+
+        $upstream->emit('end');
+
+        $this->assertSame([], $events, 'an unterminated escape tail must not resurface as synthetic keys at end');
+        $this->assertSame('', $driver->escapeDecoder()->remainder(), 'reset() closes the decoder epoch at stream end');
+    }
+
+    /**
+     * The flush runs EXACTLY once and emits nothing extra on an already
+     * drained decoder: a clean stream that ended with no held state delivers
+     * its keys and then only 'end' — the end-path flush legs are no-ops there.
+     */
+    public function testEndOnDrainedStreamEmitsNothingExtra(): void
+    {
+        $upstream = new ThroughStream();
+        $driver = new ReactInputDriver($upstream, new EscapeDecoderOptions(deferTrailingEscape: true));
+
+        $log = [];
+        $driver->on('data', function (Event $event) use (&$log): void {
+            $log[] = $event instanceof KeyEvent ? $event->key : $event::class;
+        });
+        $driver->on('end', function () use (&$log): void {
+            $log[] = 'END';
+        });
+
+        $upstream->write("ab");
+        $upstream->emit('end');
+
+        $this->assertSame(['a', 'b', 'END'], $log, 'a drained stream must gain no phantom event at end');
+    }
+
+    /**
+     * The remainder flush honours the same ordering law as the event drain:
+     * a paused listener still receives the resolved keystroke before 'end'
+     * (no resume can follow an ended stream), and parked bytes-order events
+     * arrive ahead of it.
+     */
+    public function testEndFlushBypassesPauseGateInByteOrder(): void
+    {
+        $upstream = new ThroughStream();
+        $driver = new ReactInputDriver($upstream, new EscapeDecoderOptions(deferTrailingEscape: true));
+
+        $log = [];
+        $driver->on('data', function (Event $event) use (&$log): void {
+            $log[] = $event instanceof KeyEvent ? $event->key : $event::class;
+        });
+        $driver->on('end', function () use (&$log): void {
+            $log[] = 'END';
+        });
+
+        $driver->pause();
+        $upstream->write("a\x1b"); // 'a' parks; the trailing ESC defers into the remainder
+        $upstream->emit('end');
+
+        $this->assertSame(['a', 'Escape', 'END'], $log, 'parked event drains first, then the flushed remainder, then end');
+    }
+
     /**
      * M1: the React driver exposes the same decoder seam as the stream driver,
      * and options given at construction reach the decoder it owns.

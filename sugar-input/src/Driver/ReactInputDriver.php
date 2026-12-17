@@ -273,6 +273,24 @@ final class ReactInputDriver implements ReadableStreamInterface
      * never be resumed — so the retained events drain here **regardless** of
      * $paused, before 'end'. (They used to strand: this leg called
      * flushBuffer(), whose pause gate silently held them back.)
+     *
+     * The decoder's held remainder is flushed on the same law: after 'end' no
+     * byte will ever arrive, so the application's input-idle timer can no
+     * longer call flushDeferredEscape() — stream end is that deferred
+     * keystroke's only remaining chance to resolve (a lone ESC becomes
+     * Escape, a held `ESC P` becomes Alt+P). A genuinely unterminated tail
+     * (e.g. `ESC [ 3 1` with no final byte) is **discarded, never invented
+     * into literal keys**: the decoder's own cap law (bufferRemainder /
+     * discardUntilSequenceEnd) established that escape-tail bytes are
+     * parameter traffic, not keystrokes, and surfacing leftovers as synthetic
+     * keys was the bug class that law closed. reset() after the flush ends
+     * the decoder epoch (it also clears a paste left open by a missing 201~,
+     * whose body must never become keys either); the counters it zeroes are
+     * documented as since-last-reset, so the stream-end epoch boundary is
+     * their defined meaning. Both legs run exactly once: the closed guard at
+     * the top swallows a second 'end', and flushDeferredEscape()/reset() are
+     * no-ops on an already-drained decoder, so a clean stream emits nothing
+     * extra.
      */
     private function handleEnd(): void
     {
@@ -288,6 +306,17 @@ final class ReactInputDriver implements ReadableStreamInterface
         }
         $this->eventBuffer = [];
         $this->bufferOffset = 0;
+
+        // Then the decoder remainder, in byte order after everything above,
+        // bypassing the pause gate for the same reason (no resume can follow
+        // an ended stream). A listener that closes mid-flush stops the rest.
+        foreach ($this->decoder->flushDeferredEscape() as $event) {
+            if ($this->closed) {
+                break;
+            }
+            $this->emit('data', [$event]);
+        }
+        $this->decoder->reset();
 
         $this->emit('end');
         $this->close();
