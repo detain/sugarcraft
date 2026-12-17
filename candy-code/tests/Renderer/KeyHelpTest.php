@@ -1183,8 +1183,11 @@ final class KeyHelpTest extends TestCase
         // headings they already had (`chat.voice`, `chat.agent-cycle`,
         // `chat.message-picker`, `chat.verbose-toggle`, `agentview.interrupt`,
         // `sessions.toggle`): 210 lines, 156 -> 185 at 100x30, fitting at
-        // 100x215 (the §7(2) closeout re-derived this census live).
-        foreach ([[100, 30, 185], [100, 215, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // 100x215 (the §7(2) closeout re-derived this census live). The
+        // foreground detach declared `chat.detach-agents`: one row under a
+        // heading it already had: 211 lines, 185 -> 186 at 100x30, fitting at
+        // 100x216.
+        foreach ([[100, 30, 186], [100, 216, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(
@@ -1248,8 +1251,9 @@ final class KeyHelpTest extends TestCase
                 "the scrolling footer spends 63 of the {$limit} columns available at cols={$cols} — one "
                 . 'column of margin, and it is this test that keeps it real',
             );
-            // 215 rows, not 80: the list is 210 content lines now (175 live
-            // rows, 18 headers, 17 separators; 181 before the run's later
+            // 216 rows, not 80: the list is 211 content lines now (176 live
+            // rows, 18 headers, 17 separators; 210 before `chat.detach-agents`,
+            // 181 before the run's later
             // keybinding waves put 23 rows live under three new headings,
             // 180 before `menu.submenu`, 174 before the Context pane's three ladder rows and its meter click, 173 before `chat.tool-row`, 172 before `chat.history-search`, 171 before `chat.repaint`, 170 before `permission.persist`,
             // 167 before `media.open_form` and its fourteenth heading, 156 before `/new`'s nine folder-picker keys, 155 before `permission.edit`, 151 before the N-P5 remainder's four settings keys, 150 before 5.7-2's `permission.choice`, 148 before N-P5's two settings keys, 147 before P-E3's Ctrl+X b, 146 before plan mode's Alt+M, 138 before P-D3's agent controls, 137 before the composer's row, 130 before the Agent View's rows, 120 before the settings editor's keys, 112 before the agents strip's rows, 110 before the two permission rows, 108 before 1.C-3's two rows, 107 before `chat.stop`, 98 before the settings
@@ -1261,7 +1265,7 @@ final class KeyHelpTest extends TestCase
             // arithmetic spelled out.
             $this->assertSame(
                 35,
-                Width::of($this->footer($this->chat('', $cols, 215))),
+                Width::of($this->footer($this->chat('', $cols, 216))),
                 'and the non-scrolling form, which is what a box tall enough for the whole list paints',
             );
         }

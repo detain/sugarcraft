@@ -8,6 +8,11 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\DetachForegroundAgents;
+use SugarCraft\Code\App\DetachForegroundAgentsMsg;
+use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Commands\KeyBindingRegistry;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\App\PermissionRequestMsg;
 use SugarCraft\Code\App\Tabs\OpenTabMsg;
 use SugarCraft\Code\Backend\EchoBackend;
@@ -90,6 +95,7 @@ final class AgentWindowViewportTest extends TestCase
         LiveRenderer::scanner()->clear();
         $this->restoreEnv($this->originalDisableMouse, 'CANDY_CODE_DISABLE_MOUSE');
         $this->restoreEnv($this->originalDisableClicks, 'CANDY_CODE_DISABLE_MOUSE_CLICKS');
+        DetachForegroundAgents::useDetacherForTesting(null);
         foreach ($this->logs as $log) {
             @unlink($log);
             @rmdir(\dirname($log));
@@ -405,6 +411,111 @@ final class AgentWindowViewportTest extends TestCase
         $this->assertInstanceOf(\SugarCraft\Code\App\Tabs\CloseOtherTabsMsg::class, $cmd === null ? null : $cmd());
         [, $cmd] = $close->invoke($hosted, \SugarCraft\Code\Palette\PaletteAction::CloseTab);
         $this->assertInstanceOf(\SugarCraft\Code\App\Tabs\CloseTabMsg::class, $cmd === null ? null : $cmd());
+    }
+
+    /**
+     * `Ctrl+B` mid-turn asks the foreground runs of the session on screen,
+     * from the chat and from a pane whose view owns the keyboard alike, and
+     * the status counts the runs ASKED — not moved.
+     */
+    public function testCtrlBMidTurnAsksTheForegroundRunsOfTheSessionOnScreen(): void
+    {
+        $asked = [];
+        DetachForegroundAgents::useDetacherForTesting(static function (string $sessionId, ?AgentInbox $inbox) use (&$asked): array {
+            $asked[] = $sessionId;
+
+            return ['run-1', 'run-2'];
+        });
+
+        [$after, $cmd] = $this->singleApp()->update(self::ctrlB());
+        $this->assertSame([$this->session], $asked);
+        $this->assertNull($cmd);
+        $this->assertSame(Lang::t('tui.app.detach_asked', ['count' => 2]), $after->status);
+        $this->assertTrue($after->chat?->inFlight, 'the turn goes on');
+        $this->assertSame('', $after->chat?->inputBuf, 'the chord types nothing');
+
+        [$fromAgents] = $this->singleApp()->withPane(\SugarCraft\Code\Tui\Pane::Agents)->update(self::ctrlB());
+        $this->assertSame([$this->session, $this->session], $asked, 'the Agents dashboard does not swallow the chord');
+        $this->assertSame(Lang::t('tui.app.detach_asked', ['count' => 2]), $fromAgents->status);
+    }
+
+    /**
+     * Nothing to ask: no turn running (no run is read at all), or a running
+     * turn with no foreground run — each says so on the status line.
+     */
+    public function testCtrlBWithNothingToDetachSaysSo(): void
+    {
+        $calls = 0;
+        DetachForegroundAgents::useDetacherForTesting(static function () use (&$calls): array {
+            $calls++;
+
+            return [];
+        });
+
+        [$idle] = App::new($this->provider, 'm')
+            ->withChat((new Chat(backend: new EchoBackend()))->withCurrentSessionId($this->session)->withSize(self::COLS, self::ROWS))
+            ->update(self::ctrlB());
+        $this->assertSame(0, $calls, 'idle, no run is read');
+        $this->assertSame(Lang::t('tui.app.detach_idle'), $idle->status);
+
+        [$none] = $this->singleApp()->update(self::ctrlB());
+        $this->assertSame(1, $calls);
+        $this->assertSame(Lang::t('tui.app.detach_none'), $none->status);
+    }
+
+    /**
+     * Unbinding `chat.detach-agents` through `keybindings` leaves `Ctrl+B`
+     * pressed live (the session picker ships it too), so the App must read
+     * the suppression itself.
+     */
+    public function testAnUnboundDetachChordAsksNothing(): void
+    {
+        DetachForegroundAgents::useDetacherForTesting(function (): array {
+            $this->fail('an unbound chord may not detach');
+        });
+        KeyBindingRegistry::useOverrides(['chat.detach-agents' => null]);
+        try {
+            [$after] = $this->singleApp()->update(self::ctrlB());
+        } finally {
+            KeyBindingRegistry::useOverrides([]);
+        }
+        $this->assertNotSame(Lang::t('tui.app.detach_idle'), $after->status);
+    }
+
+    /**
+     * The palette row is the chord's twin: it rides Chat's shell arm to the
+     * App message, which answers exactly as the key does — and mid-turn, the
+     * only time it means something, the palette does not refuse it.
+     */
+    public function testThePaletteRowDetachesMidTurn(): void
+    {
+        $asked = 0;
+        DetachForegroundAgents::useDetacherForTesting(static function () use (&$asked): array {
+            $asked++;
+
+            return ['run-1'];
+        });
+
+        $chat = $this->makeChat($this->session, 'pal', ['run-1']);
+        [$opened] = $chat->update(new KeyMsg(KeyType::Char, 'p', ctrl: true));
+        $this->assertNotNull($opened->palette(), 'fixture: the palette opens mid-turn');
+        foreach (mb_str_split(Lang::t('cmd.detach-agents.label')) as $char) {
+            [$opened] = $opened->update(new KeyMsg(KeyType::Char, $char));
+        }
+        [$closed, $cmd] = $opened->update(new KeyMsg(KeyType::Enter));
+        $this->assertNull($closed->palette());
+        $this->assertNotNull($cmd, 'the row runs mid-turn rather than being refused');
+        $msg = $cmd();
+        $this->assertInstanceOf(DetachForegroundAgentsMsg::class, $msg);
+
+        [$after] = $this->singleApp()->update($msg);
+        $this->assertSame(1, $asked);
+        $this->assertSame(Lang::t('tui.app.detach_asked', ['count' => 1]), $after->status);
+    }
+
+    private static function ctrlB(): KeyMsg
+    {
+        return new KeyMsg(KeyType::Char, 'b', ctrl: true);
     }
 
     /**

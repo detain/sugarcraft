@@ -118,6 +118,7 @@ for another row's chord.
 | `chat.stop` | `Esc` | Stop the running tool, then the turn |
 | `chat.cancel` | `Esc Esc` | Cancel the turn in flight — twice, quickly |
 | `chat.message-picker` | `Esc Esc` | Open the message picker — twice, while idle |
+| `chat.detach-agents` | `Ctrl+B` | Mid-turn: send foreground agents to background |
 | `chat.agents-strip` | `Alt+↓` | Focus the live agents strip |
 | `chat.plan-mode` | `Alt+M` | Toggle plan mode (between turns) |
 | `chat.voice` | `Alt+V` | Toggle a voice take (press again to transcribe) |

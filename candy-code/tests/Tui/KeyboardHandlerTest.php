@@ -1544,7 +1544,7 @@ final class KeyboardHandlerTest extends TestCase
         $this->resetMenuBarState();
         $this->assertSame(4940, $presses, '2 menu states x 13 panes x 95 runes x ctrl on/off');
         $this->assertSame(
-            [0 => 2470, 1 => 1310, 2 => 1160],
+            [0 => 2470, 1 => 1308, 2 => 1162],
             $histogram,
             'the distribution the memo docblock states, over the sweep it names',
         );
@@ -1588,7 +1588,7 @@ final class KeyboardHandlerTest extends TestCase
         $this->resetMenuBarState();
         $this->assertSame(1520, $subPresses, '8 keyboard-owning sub-states x 95 runes x ctrl on/off');
         $this->assertSame(
-            [0 => 760, 1 => 680, 2 => 80],
+            [0 => 760, 1 => 672, 2 => 88],
             $subHistogram,
             'the sub-state distribution: nothing for ordinary typing, one set for a Ctrl chord this '
             . 'registry does not give Chat, two when it does and the yielded set has to be consulted',
@@ -1609,14 +1609,17 @@ final class KeyboardHandlerTest extends TestCase
      * A first draft of the renderer comment said three did; swept, it was six,
      * and seven once `Ctrl+V` (audit 15b-15) joined Chat's own chords — eight since the
      * rv-a11y `Ctrl+L` repaint row (crush-review-1014) claimed its rune, and
-     * nine since the v2:a11y-F1 `Ctrl+F` row-cursor row (fix1021). And
+     * nine since the v2:a11y-F1 `Ctrl+F` row-cursor row (fix1021), ten since
+     * the `Ctrl+B` foreground detach (`chat.detach-agents`), which the App
+     * answers before Chat sees it. And
      * `KeyboardHandler::shellOwnsKeyboard()`'s own docblock said "every key" for a
      * round after this test contradicted it — the same claim in two places, only
      * one of them corrected — which is why the last loop below asserts the LINK
      * that docblock's argument needs rather than leaving it to prose.
      *
      * Domain: 95 printable runes x Ctrl on/off, plus the nine named keys this
-     * app binds x Ctrl on/off. What the nine do — dispatch `/agents`, quit,
+     * app binds x Ctrl on/off. What the ten do — dispatch `/agents`, ask the
+     * turn's foreground sub-agents to move to the background, quit,
      * toggle a tool's output, move the row cursor, open the palette, attach
      * the clipboard image,
      * delete a word, cycle sessions, clear-and-repaint the frame —
@@ -1656,9 +1659,9 @@ final class KeyboardHandlerTest extends TestCase
         }
 
         $this->assertSame(
-            ['Ctrl+a', 'Ctrl+c', 'Ctrl+f', 'Ctrl+l', 'Ctrl+o', 'Ctrl+p', 'Ctrl+v', 'Ctrl+w', 'Ctrl+Tab'],
+            ['Ctrl+a', 'Ctrl+b', 'Ctrl+c', 'Ctrl+f', 'Ctrl+l', 'Ctrl+o', 'Ctrl+p', 'Ctrl+v', 'Ctrl+w', 'Ctrl+Tab'],
             $escaped,
-            'these nine reach Chat in Pane::Agents and no others — none of them calls withKeyHelp(), '
+            'these ten reach Chat in Pane::Agents and no others — none of them calls withKeyHelp(), '
             . 'which is what keeps that pane from consuming a stale overflow ceiling',
         );
 

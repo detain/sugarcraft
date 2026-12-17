@@ -10389,7 +10389,7 @@ final class Chat implements Model
                 PaletteAction::NewSession => $this->tabHosted
                     ? $opened->mutate(['palette' => null])->handlePaletteNewSession()
                     : $opened->refuseInFlightAction($label),
-                PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents => $opened->mutate(['palette' => null])->shellPaletteAction($action),
+                PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents, PaletteAction::DetachForegroundAgents => $opened->mutate(['palette' => null])->shellPaletteAction($action),
                 default => $opened->refuseInFlightAction($label),
             };
         }
@@ -17969,7 +17969,7 @@ final class Chat implements Model
             PaletteAction::NewSession => $this->tabHosted
                 ? $this->mutate(['palette' => null])->handlePaletteNewSession()
                 : $this->refuseInFlightAction($label),
-            PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents => $this->mutate(['palette' => null])->shellPaletteAction(PaletteAction::byLabel($label)),
+            PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents, PaletteAction::DetachForegroundAgents => $this->mutate(['palette' => null])->shellPaletteAction(PaletteAction::byLabel($label)),
             default => $this->refuseInFlightAction($label),
         };
     }
@@ -18283,7 +18283,7 @@ final class Chat implements Model
             // P-TABS.f: palette-only row (slashVisible:false), so
             // dispatchPaletteCommand never sees it — this arm IS its root
             // dispatch.
-            PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents => $closed->shellPaletteAction($action),
+            PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents, PaletteAction::DetachForegroundAgents => $closed->shellPaletteAction($action),
             PaletteAction::NewSessionPicker => $closed->handleNewCommand('/new'),
             PaletteAction::OpenDocs => $closed->handlePaletteOpenDocs(),
             // The gesture phase's palette twins: the same handlers the slash

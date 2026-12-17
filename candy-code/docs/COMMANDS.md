@@ -373,6 +373,7 @@ edit it by hand.
 | `/settings` | ✓ | ✓ | `[search\|reload]` | Show every setting, its value, where it came from and when it applies |
 | `/agents` | ✓ | | `[list\|<name>\|use <preset\|default>\|new <focus>\|proposed\|accept <name>]` | List the agent roster, inspect one by name, open a running one's Agent View, or draft a preset and promote it with accept |
 | `/dismiss-finished-agents` | | | — | Clear every finished agent from the window strip and the agent strip |
+| `/detach-agents` | | | — | Send every foreground sub-agent of the running turn to the background |
 | `/mcp` | ✓ | | `<list\|add\|remove\|login\|reconnect\|enable\|disable> [server]` | Manage MCP server auth (list/add/remove; login prints the CLI command) and session enable/disable |
 | `/keys` | ✓ | | `[reload]` | Show the keyboard shortcut reference (or press ?) |
 | `/help` | ✓ | ✓ | — | List every slash command |
@@ -436,10 +437,10 @@ edit it by hand.
 <!-- commands:table:end -->
 
 **S** is blank on `new-picker`, `close-other-tabs`, `docs`,
-`dismiss-finished-agents`, `pane-dock-left`, `pane-dock-right` and
-`generate-form` alone: they are
+`dismiss-finished-agents`, `detach-agents`, `pane-dock-left`, `pane-dock-right`
+and `generate-form` alone: they are
 palette-only (`slashVisible: false`), reachable from Ctrl+P and from no "/"
-popup. All seven
+popup. All eight
 share the typed-name asymmetry —
 a typed pseudo-name meets the unknown-command refusal, never a model turn; the
 dock pair's palette arms instead drive the COMPLETE command text

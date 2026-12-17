@@ -220,7 +220,9 @@ final class TuiLangTest extends TestCase
         // VIS-1: StartupSummary names its tui.startup.* keys from src/Support,
         // which this census never walked before the startup block existed —
         // an unlisted file would strand its keys as "dead" here.
-        $files = [$src . '/Renderer.php', $src . '/App/App.php', $src . '/Chat.php', $src . '/Support/StartupSummary.php'];
+        // The App's foreground detach answers its status line from its own
+        // class, so its tui.app.detach_* keys are named there, not in App.php.
+        $files = [$src . '/Renderer.php', $src . '/App/App.php', $src . '/App/DetachForegroundAgents.php', $src . '/Chat.php', $src . '/Support/StartupSummary.php'];
         foreach (['/Tui', '/Palette'] as $dir) {
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src . $dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
             foreach ($iterator as $file) {

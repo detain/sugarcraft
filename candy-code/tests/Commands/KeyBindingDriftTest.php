@@ -17,6 +17,7 @@ use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\DetachForegroundAgents;
 use SugarCraft\Code\App\SelectSkillMsg;
 use SugarCraft\Code\App\Tabs\OpenTabMsg;
 use SugarCraft\Code\Backend\EchoBackend;
@@ -1151,6 +1152,40 @@ final class KeyBindingDriftTest extends TestCase
                 $this->assertInstanceof(\Closure::class, $second);
                 $this->assertInstanceof(OpenMessagePickerMsg::class, $second(), 'the pairing press answers the picker');
             },
+            // Both halves of "mid-turn": with a turn running the chord asks
+            // the session on screen's foreground runs (the seam stands in for
+            // the run cards) and the status line counts them as ASKED; idle,
+            // nothing is asked and the line says so. Pressed through the App,
+            // which is where the chord is answered.
+            'chat.detach-agents' => function (array $k): void {
+                $asked = [];
+                DetachForegroundAgents::useDetacherForTesting(static function (string $sessionId) use (&$asked): array {
+                    $asked[] = $sessionId;
+
+                    return ['run-1', 'run-2'];
+                });
+                try {
+                    $busy = (new Chat(
+                        history: [Message::user('go')],
+                        backend: new EchoBackend(),
+                        inFlight: true,
+                        generation: 1,
+                        currentSessionId: 'drift-detach',
+                    ))->withSize(120, 20);
+                    [$app, $cmd] = $this->app()->withChat($busy)->update($k[0]);
+                    $this->assertSame(['drift-detach'], $asked, 'mid-turn the chord asks the session on screen');
+                    $this->assertNull($cmd);
+                    $this->assertSame(\SugarCraft\Code\Lang::t('tui.app.detach_asked', ['count' => 2]), $app->status);
+                    $this->assertTrue($app->chat?->inFlight, 'the turn goes on');
+
+                    $idle = (new Chat(backend: new EchoBackend(), currentSessionId: 'drift-detach'))->withSize(120, 20);
+                    [$app] = $this->app()->withChat($idle)->update($k[0]);
+                    $this->assertSame(['drift-detach'], $asked, 'idle, nothing is asked');
+                    $this->assertSame(\SugarCraft\Code\Lang::t('tui.app.detach_idle'), $app->status);
+                } finally {
+                    DetachForegroundAgents::useDetacherForTesting(null);
+                }
+            },
             // Roadmap 5.7-1: Alt+M puts the session's gate into plan mode and
             // a second press brings it back to the mode it left.
             'chat.plan-mode' => function (array $k): void {
@@ -1536,6 +1571,18 @@ final class KeyBindingDriftTest extends TestCase
                         $unfiltered->sessionPicker()?->branchFilter(),
                         'and the second press goes back to all sessions — the "or all" half',
                     );
+
+                    // The same chord is chat.detach-agents everywhere else;
+                    // through the App it must still reach the open picker.
+                    DetachForegroundAgents::useDetacherForTesting(function (): array {
+                        $this->fail('the open session picker keeps Ctrl+B; nothing may be detached');
+                    });
+                    try {
+                        [$viaApp] = $this->app()->withChat($open)->update($k[0]);
+                    } finally {
+                        DetachForegroundAgents::useDetacherForTesting(null);
+                    }
+                    $this->assertSame('drift-branch', $viaApp->chat?->sessionPicker()?->branchFilter(), 'the App hands the picker its chord');
                 });
             },
             // Both halves: with no filter Esc closes; with a filter typed the
@@ -3604,6 +3651,7 @@ final class KeyBindingDriftTest extends TestCase
         MenuBar::closeMenu();
         Renderer::scanner()->clear();
         $this->resetClickTracker();
+        DetachForegroundAgents::useDetacherForTesting(null);
     }
 
     /**

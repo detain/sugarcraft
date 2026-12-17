@@ -364,7 +364,11 @@ announced into the chat when the session finishes, like any
 [background run](#background-runs). Only a run your own agent delegated can
 go: a nested run, or one on a launch that cannot start background sessions,
 says so and keeps running. A run that could not be saved is reported the way a
-cancelled one is, with its resume id.
+cancelled one is, with its resume id. `Ctrl+B` in the chat, or the palette's
+**Detach foreground agents**, asks every foreground run of the turn at
+once, from any pane: the status line counts the runs asked, and each one's own
+`⧗ moved to the background` is the confirmation. With no turn running, or none
+of its runs in the foreground, it says there is nothing to send.
 
 ## Agents talking to each other
 

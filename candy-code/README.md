@@ -405,6 +405,7 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 | `Esc` | On a turn that reports its steps, stop it — the running tool first, then the turn after the current step — see the fine print below. |
 | `Esc` `Esc` | Cancel an in-flight turn — press **twice** within 0.6 s (`doubleEscSeconds`); the same two presses while **idle** with an empty draft open the **message picker** instead — see the fine print below. |
 | `Esc` | Close the palette or the session picker (a filter typed into the picker is cleared first) |
+| `Ctrl+B` (mid-turn) | Send every foreground sub-agent of the running turn to the background: each `Task` call returns at once with `{"backgrounded": "<id>"}` and the turn goes on, while the run continues as a background session and reports when it settles. The status line says how many runs were **asked** — each confirms with its own `backgrounded` frame. Idle, it only says there is nothing to send; in the session picker `Ctrl+B` keeps its branch filter. Also on the palette as **Detach foreground agents** |
 | `/new` | New session, through a **folder picker** that opens on this project — see the fine print below. |
 | `Ctrl+C` | Interrupt — cancels an in-flight turn, else clears a non-empty draft (journaled to the prompt history, so `↑` recalls it, and announced at the next launch if you quit before sending it), else arms the quit. Press `Ctrl+C` **twice** within 2 s to quit. With a draft selection the first press copies it (OSC 52, clipped to 65,536 characters with a notice) and the presses after that interrupt and quit as above. Exit codes are unchanged: a cooperative quit exits `0`, a stopping signal `128+N` |
 | `Ctrl+P` | Command palette (fuzzy, grouped by category, biased by most-recently-used) |
@@ -442,7 +443,7 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 
 Each row above that says *see the fine print* is expanded in full in [docs/KEYBINDINGS.md](docs/KEYBINDINGS.md#the-fine-print). The rule for which chords the chat owns is not one of those entries; it stays in this README, below.
 
-`Ctrl+P`, `Ctrl+O`, `Ctrl+F`, `Ctrl+V`, `Ctrl+A`, `Ctrl+W`, `Ctrl+L` and `Ctrl+C` always belong to the chat
+`Ctrl+P`, `Ctrl+O`, `Ctrl+F`, `Ctrl+V`, `Ctrl+A`, `Ctrl+B`, `Ctrl+W`, `Ctrl+L` and `Ctrl+C` always belong to the chat
 content model — the shell never claims them, in any pane, so hosting chat
 inside the shell cannot silently steal a binding. `Ctrl+R` belongs to the chat
 too, with declared exceptions whose full reasoning lives on the registry

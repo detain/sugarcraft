@@ -88,6 +88,8 @@ final class KeybindingChordDispatchTest extends TestCase
         [$aliased] = $typed->update(new KeyMsg(KeyType::Char, 'q', ctrl: true));
         $this->assertStringEndsWith("\n", $aliased->chat->inputBuf, 'Ctrl+Q must land on the Alt+Enter behaviour');
 
+        KeyBindingRegistry::useOverrides([]);
+        $claimed = KeyBindingRegistry::chatCtrlRunes();
         KeyBindingRegistry::useOverrides(['chat.send' => 'Ctrl+B']);
 
         [$filled] = $this->chatHostedApp()->update(new KeyMsg(KeyType::Char, 'h'));
@@ -95,9 +97,10 @@ final class KeybindingChordDispatchTest extends TestCase
         [$sent] = $filled->update(new KeyMsg(KeyType::Char, 'b', ctrl: true));
         $this->assertSame('', $sent->chat->inputBuf, 'Ctrl+B must land on the Enter behaviour (send clears the box)');
 
-        // The other Ctrl+B shipper (picker.branch, a non-claim context) is
-        // untouched: no claim set moves for an alias (ISS-047 law, 4c half).
-        $this->assertNotContains('b', KeyBindingRegistry::chatCtrlRunes());
+        // Ctrl+B's own shippers (chat.detach-agents, and picker.branch in a
+        // non-claim context) are untouched: no claim set moves for an alias
+        // (ISS-047 law, 4c half).
+        $this->assertSame($claimed, KeyBindingRegistry::chatCtrlRunes());
     }
 
     /**

@@ -32,6 +32,8 @@ enum PaletteAction: string
     // beside CloseTab through Chat::closeDeckTab() to an App message.
     case CloseOtherTabs = 'close_other_tabs';
     case DismissFinishedAgents = 'dismiss_finished_agents';
+    // Palette twin of Ctrl+B (builtin-commands/0806), dispatched the same way.
+    case DetachForegroundAgents = 'detach_foreground_agents';
     case SwitchSession = 'switch_session';
     case SwitchModel = 'switch_model';
     case ShareSession = 'share_session';

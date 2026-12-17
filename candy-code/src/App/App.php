@@ -3798,6 +3798,7 @@ final class App implements Model, RevisionCapable
             $msg instanceof CloseTabMsg => $this->handleCloseTab($msg),
             $msg instanceof \SugarCraft\Code\App\Tabs\CloseOtherTabsMsg => $this->handleCloseOtherTabs(),
             $msg instanceof \SugarCraft\Code\App\DismissFinishedAgentsMsg => [$this->dismissFinishedAgents(), null],
+            $msg instanceof \SugarCraft\Code\App\DetachForegroundAgentsMsg => [$this->withStatus(DetachForegroundAgents::answer($this->chat)), null],
             $msg instanceof CycleTabMsg => $this->handleCycleTab($msg),
             $msg instanceof \SugarCraft\Core\Msg\QuitMsg => $this->handleQuit($msg),
             $msg instanceof KeyMsg => $this->handleKey($msg),
@@ -6152,6 +6153,15 @@ final class App implements Model, RevisionCapable
             return [$this, null];
         }
 
+        // `Ctrl+B` (`chat.detach-agents`) is answered here, at the choke point
+        // every key bound for Chat passes, because the request is the
+        // shell's: it names the session on screen and answers on the status
+        // line, from any pane and over any overlay Chat paints — except the
+        // session picker, whose own `Ctrl+B` filters to the git branch.
+        if ($msg instanceof KeyMsg && self::isDetachChord($msg) && $this->chat->sessionPicker() === null) {
+            return [$this->withStatus(DetachForegroundAgents::answer($this->chat)), null];
+        }
+
         // rv-a11y M3(c): `Ctrl+O` stops being newest-only at the shell. The
         // first press of a burst is delegated untouched — Chat's own
         // collapse/expand of the newest unit, byte-identical to yesterday —
@@ -6207,6 +6217,17 @@ final class App implements Model, RevisionCapable
     private static function isToolWalkChord(KeyMsg $msg): bool
     {
         return $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'o';
+    }
+
+    /**
+     * Is this keystroke the `Ctrl+B` detach chord, and is the chord still
+     * bound? Unbinding `chat.detach-agents` leaves the press live, because
+     * `picker.branch` ships the same chord, so the suppression is read here.
+     */
+    private static function isDetachChord(KeyMsg $msg): bool
+    {
+        return $msg->type === KeyType::Char && $msg->ctrl && !$msg->alt && $msg->rune === 'b'
+            && !\in_array('chat.detach-agents', KeyBindingRegistry::suppressed(), true);
     }
 
     /**

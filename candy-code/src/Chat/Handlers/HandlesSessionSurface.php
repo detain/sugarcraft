@@ -507,8 +507,9 @@ trait HandlesSessionSurface
 
     /**
      * The palette's shell rows: Close tab, and its siblings "Close other
-     * tabs" and "Dismiss finished agents", each a plain Msg for the App, which
-     * owns the tabs, the busy-tab guard and the window strip's chips. A tab
+     * tabs", "Dismiss finished agents" and "Detach foreground agents",
+     * each a plain Msg for the App, which owns the tabs, the busy-tab guard,
+     * the window strip's chips and the status line a detach answers on. A tab
      * row outside a tab deck answers through {@see closeDeckTab()}'s no-deck
      * line; dismissing finished agents needs no deck.
      *
@@ -518,6 +519,7 @@ trait HandlesSessionSurface
     {
         return match (true) {
             $action === \SugarCraft\Code\Palette\PaletteAction::DismissFinishedAgents => [$this, Cmd::send(new \SugarCraft\Code\App\DismissFinishedAgentsMsg())],
+            $action === \SugarCraft\Code\Palette\PaletteAction::DetachForegroundAgents => [$this, Cmd::send(new \SugarCraft\Code\App\DetachForegroundAgentsMsg())],
             $action === \SugarCraft\Code\Palette\PaletteAction::CloseOtherTabs && $this->tabHosted => [$this, Cmd::send(new \SugarCraft\Code\App\Tabs\CloseOtherTabsMsg())],
             default => $this->closeDeckTab(),
         };

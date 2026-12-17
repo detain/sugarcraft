@@ -914,20 +914,21 @@ final class KeyBindingRegistry
      * {@see shellCtrlRunes()} is read only when `shellOwnsKeyboard()` is FALSE
      * (`claims()` returns before reaching that read otherwise), and
      * {@see chatCtrlRunesYieldedToShell()} only when it is TRUE. The two reads
-     * are mutually exclusive. Swept exhaustively over 2 menu states × 12 panes ×
-     * 95 printable runes × Ctrl on/off = 4560 keypresses: 2280 derive nothing,
-     * 1215 derive one set, 1065 derive two, none derive three. (The prose read
-     * "10 panes … 3800" long after the eleventh case made the sweep 4180;
-     * P-TABS.g's Sessions pane moves it to 4560 and the figures are restated
-     * from the measured run.)
+     * are mutually exclusive. Swept exhaustively over 2 menu states × 13 panes ×
+     * 95 printable runes × Ctrl on/off = 4940 keypresses: 2470 derive nothing,
+     * 1308 derive one set, 1162 derive two, none derive three. (The prose read
+     * "10 panes … 3800" long after the eleventh case made the sweep 4180, and
+     * "12 panes … 4560" after the thirteenth made it 4940; `chat.detach-agents`
+     * moved the split again, and the figures are restated from the measured
+     * run.)
      *
      * That sweep visits the panes at their DEFAULT sub-state, and a sub-state is
      * not neutral here: opening the skill picker in `Pane::Skills` flips
      * `KeyboardHandler::shellOwnsKeyboard()`, which is the very predicate
      * choosing which set derives (`ctrl+r` there goes `{Chat}` → `{Chat,
      * YIELDED}`). So the same rune × Ctrl sweep is run again over a CORPUS of 8
-     * keyboard-owning sub-states = 1520 more keypresses: 760 derive nothing, 680
-     * derive one, 80 derive two, none derive three. A corpus, not an
+     * keyboard-owning sub-states = 1520 more keypresses: 760 derive nothing, 672
+     * derive one, 88 derive two, none derive three. A corpus, not an
      * enumeration: it covers `AgentViewMode` exhaustively but the agent view's
      * selection index only at -1 and 0, two skill options, and the menu strip's
      * first menu — `KeyboardHandlerTest::keyboardOwningSubStates()` states that
@@ -952,7 +953,7 @@ final class KeyBindingRegistry
      *
      * `KeyboardHandlerTest::testTheHotPathNeverDerivesMoreThanTwoRuneSets()` is
      * what keeps this accounting from drifting back into prose: it re-measures
-     * the table rows and re-runs both sweeps, the 4560 and the 1520.
+     * the table rows and re-runs both sweeps, the 4940 and the 1520.
      *
      * @var array<string, list<string>>
      */
@@ -1134,6 +1135,13 @@ final class KeyBindingRegistry
             // C-TUI-3.d: the same two-beat, answered the OTHER way — both
             // presses while idle, empty draft, opens the message picker.
             KeyBinding::new('chat.message-picker', 'Esc Esc', Lang::t('keys.chat.message-picker'), $c),
+            // Mid-turn, every foreground `Task` run of the turn is asked to
+            // move to a background session; each Task call returns at once
+            // and the turn goes on. Answered by App::delegateToChat(), not a
+            // Chat arm — the request and its status-line answer are the
+            // shell's. The session picker keeps its own Ctrl+B (picker.branch):
+            // the App gate yields while the picker is open.
+            KeyBinding::new('chat.detach-agents', 'Ctrl+B', Lang::t('keys.chat.detach-agents'), $c),
             // Roadmap P-B3: the one-row live agents strip above the input
             // takes the keyboard; its own keys are the `Agents strip` rows.
             KeyBinding::new('chat.agents-strip', 'Alt+↓', Lang::t('keys.chat.agents-strip'), $c),

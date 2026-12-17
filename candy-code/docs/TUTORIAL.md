@@ -94,19 +94,19 @@ hooks and tool as a model's call (`src/Providers/EchoProvider.php:23-30`):
 ```
 
 In `default` mode a `Write` waits for your reply. The keys are bound in
-`src/Commands/KeyBindingRegistry.php:1308-1329`:
+`src/Commands/KeyBindingRegistry.php:1316-1337`:
 
 | Key | Reply | What it does |
 |---|---|---|
 | `y` | `Once` | Runs this one call. |
 | `a` | `Always` | Allows calls like this one for the rest of the session. |
-| `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1318-1320`). |
+| `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1326-1328`). |
 | `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3524`). |
-| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3494`, `src/Commands/KeyBindingRegistry.php:1328`). |
-| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat.php:3507`, `src/Commands/KeyBindingRegistry.php:1329`). |
+| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3494`, `src/Commands/KeyBindingRegistry.php:1336`). |
+| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat.php:3507`, `src/Commands/KeyBindingRegistry.php:1337`). |
 
 The reply enum is `src/Permissions/PermissionReply.php`. Esc stops the running
-turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1132`).
+turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1133`).
 
 The TUI starts in `default` mode (`src/Permissions/PermissionMode.php:13`). There
 are six modes in all. [PERMISSIONS.md](PERMISSIONS.md#the-six-modes) describes
