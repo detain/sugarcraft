@@ -1448,6 +1448,85 @@ final class StyleTest extends TestCase
         );
     }
 
+    /**
+     * st-S14 (findings 016 + 037): byte-exact pins for the ten
+     * `border*Foreground|Background` colour setters, each run ALONE on a
+     * fully-bordered style. The per-side legs write into a positional
+     * 4-slot [top, right, bottom, left] array, so an index mix-up is
+     * invisible to any contains-style check — pinning the whole rendered
+     * frame per method reddens the NAMED provider row instead. Expected
+     * bytes derived from the current code; a leg moving means behaviour
+     * moved: re-derive, don't silently re-pin.
+     *
+     * @return iterable<string, array{0: string, 1: string}>
+     */
+    public static function borderSideColorSetterProvider(): iterable
+    {
+        $fg = "\x1b[38;2;255;0;0m";
+        $bg = "\x1b[48;2;255;0;0m";
+        $r  = "\x1b[0m";
+        yield 'borderForeground'        => ['borderForeground',        "{$fg}┌──┐{$r}\n{$fg}│{$r}hi{$fg}│{$r}\n{$fg}└──┘{$r}"];
+        yield 'borderBackground'        => ['borderBackground',        "{$bg}┌──┐{$r}\n{$bg}│{$r}hi{$bg}│{$r}\n{$bg}└──┘{$r}"];
+        yield 'borderTopForeground'     => ['borderTopForeground',     "{$fg}┌──┐{$r}\n│hi│\n└──┘"];
+        yield 'borderRightForeground'   => ['borderRightForeground',   "┌──┐\n│hi{$fg}│{$r}\n└──┘"];
+        yield 'borderBottomForeground'  => ['borderBottomForeground',  "┌──┐\n│hi│\n{$fg}└──┘{$r}"];
+        yield 'borderLeftForeground'    => ['borderLeftForeground',    "┌──┐\n{$fg}│{$r}hi│\n└──┘"];
+        yield 'borderTopBackground'     => ['borderTopBackground',     "{$bg}┌──┐{$r}\n│hi│\n└──┘"];
+        yield 'borderRightBackground'   => ['borderRightBackground',   "┌──┐\n│hi{$bg}│{$r}\n└──┘"];
+        yield 'borderBottomBackground'  => ['borderBottomBackground',  "┌──┐\n│hi│\n{$bg}└──┘{$r}"];
+        yield 'borderLeftBackground'    => ['borderLeftBackground',    "┌──┐\n{$bg}│{$r}hi│\n└──┘"];
+    }
+
+    /**
+     * @param string $method border*Foreground|Background setter to run alone
+     * @param string $expect byte-exact rendered output
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('borderSideColorSetterProvider')]
+    public function testBorderSideColourSetterIsByteExact(string $method, string $expect): void
+    {
+        $out = Style::new()
+            ->border(Border::normal())
+            ->$method(Color::hex('#ff0000'))
+            ->render('hi');
+        $this->assertSame($expect, $out, "{$method}() moved its bytes");
+    }
+
+    /**
+     * Roster tripwire (StyleUnsetRoundTripTest's provider-covers-every-method
+     * idiom): every public non-static `border*Foreground|Background` method
+     * on Style appears as a leg of the provider above — an eleventh member
+     * without a byte-pin, or a leg whose method was renamed away, goes red
+     * here.
+     */
+    public function testProviderCoversEveryBorderColourSetter(): void
+    {
+        $live = [];
+        foreach ((new \ReflectionClass(Style::class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $m) {
+            $n = $m->getName();
+            if (!$m->isStatic() && str_starts_with($n, 'border')
+                && (str_ends_with($n, 'Foreground') || str_ends_with($n, 'Background'))) {
+                $live[] = $n;
+            }
+        }
+
+        $legs = array_column(iterator_to_array(self::borderSideColorSetterProvider()), 0);
+
+        $this->assertCount(10, $live, 'border colour roster moved off the 10 members this provider was cut for');
+        $this->assertSame([], array_diff($live, $legs), 'provider missing legs for: ' . implode(', ', array_diff($live, $legs)));
+        $this->assertSame([], array_diff($legs, $live), 'provider leg not (or no longer) a public border colour setter');
+    }
+
+    /**
+     * st-S14 (finding 037): the lipgloss Style-Callable parity leg —
+     * Style::__invoke (src/Style.php) must be a pure alias of render().
+     */
+    public function testInvokeIsParityWithRender(): void
+    {
+        $s = Style::new()->bold()->border(Border::normal())->borderTopForeground(Color::hex('#ff0000'));
+        $this->assertSame($s->render('hi'), $s('hi'));
+        $this->assertSame('hi', Style::new()('hi'));
+    }
+
     public function testMarkdownBorderUsesAsciiPipesAndDashes(): void
     {
         $b = Border::markdownBorder();
