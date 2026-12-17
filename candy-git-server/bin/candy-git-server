@@ -672,6 +672,10 @@ function cmdInit(array $args): int
     $dataPath = bin_data_path($positional[0] ?? null);
 
     if (\is_dir($dataPath) && \is_file($dataPath . '/config.yaml')) {
+        // GS-015: the early return used to leave a legacy tree exactly as
+        // loose as the older build that minted it — the directory mode law
+        // is now re-asserted on every init, already-initialized ones too.
+        bin_assert_plane_modes($dataPath);
         echo Lang::t('cli.already_initialized', ['path' => $dataPath]) . "\n";
         // An already-initialized tree can still get its first admin.
         return $adminName === null ? 0 : bin_bootstrap_admin($dataPath, $adminName, $passwordStdin, $keyFile, $force);
@@ -690,16 +694,10 @@ function cmdInit(array $args): int
     echo Lang::t('cli.initializing', ['path' => $dataPath]) . "\n";
 
     // Create directories (038: explicit modes, never a umask-roll — the
-    // data plane goes private, the jail group-readable at most).
-    AtomicWriter::ensureDir($dataPath, 0700);
-    foreach ([
-        'repositories' => 0750,
-        'ssh'          => 0700,
-        'hooks'        => 0750,
-        'tmp'          => 0700,
-    ] as $dir => $mode) {
-        AtomicWriter::ensureDir("{$dataPath}/{$dir}", $mode);
-    }
+    // data plane goes private, the jail group-readable at most). GS-015:
+    // the same call also re-asserts the law on dirs that survive from an
+    // older, looser build — ensureDir() chmods whether or not it created.
+    bin_assert_plane_modes($dataPath);
 
     // Create config.
     // @rename-keep 2026-11-13 (094): the soft_serve_* key_path relic emitted
@@ -1046,6 +1044,44 @@ function bin_refuse_foreign_owner(string $dataPath): ?string
     }
 
     return null;
+}
+
+/**
+ * The init data-plane mode law (GS-015), as ONE roster: the directory
+ * itself and the private seats (ssh, tmp) are 0700, the jail seats
+ * (repositories, hooks) are group-readable at most (0750). cmdInit's
+ * creation path and the already-initialized re-assert path both run
+ * through here, and the README's init mode paragraph plus
+ * S24FsHygieneTest's doc-truth guard pin this same spelling — the three
+ * cannot drift apart.
+ *
+ * @return array<string, int> relative dir => explicit octal mode
+ *                           ('' is the data path itself)
+ */
+function bin_plane_mode_law(): array
+{
+    return [
+        ''             => 0700,
+        'repositories' => 0750,
+        'ssh'          => 0700,
+        'hooks'        => 0750,
+        'tmp'          => 0700,
+    ];
+}
+
+/**
+ * Create (fresh init) or mode-settle (re-init of a tree an older, looser
+ * build left behind) every seat of the plane through AtomicWriter's
+ * explicit-mode door. ensureDir() chmods whether or not it created, so
+ * the window between mkdir and chmod is bounded above by the requested
+ * mode (mkdir is only ever umask-ERODED, never widened) — the plane can
+ * never be looser at any instant than the law this roster states.
+ */
+function bin_assert_plane_modes(string $dataPath): void
+{
+    foreach (bin_plane_mode_law() as $dir => $mode) {
+        AtomicWriter::ensureDir($dir === '' ? $dataPath : "{$dataPath}/{$dir}", $mode);
+    }
 }
 
 /**

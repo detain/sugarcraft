@@ -328,4 +328,106 @@ final class S24FsHygieneTest extends TestCase
         $this->assertSame([], \glob($data . '/.*.tmp') ?: []);
         $this->assertStringContainsString('fileowner', \file_get_contents(\dirname(__DIR__) . '/bin/candy-git-server'));
     }
+
+    // ---- GS-015: the mode law survives every umask AND re-asserts on legacy trees ----
+
+    /** @return array{0:int,1:string,2:string} rc + stdout + stderr of a bin run under a pinned umask */
+    private function runBinUnderUmask(string $umask, array $args): array
+    {
+        // The umask belongs to the PROCESS that creates the plane, so the
+        // pin runs the bin through a shell that sets it first. Every argv
+        // word is escaped; the umask is a fixed octal literal, not input.
+        $words = \array_map(\escapeshellarg(...), \array_merge([\PHP_BINARY, \dirname(__DIR__) . '/bin/candy-git-server'], $args));
+        $proc  = \proc_open(
+            'umask ' . $umask . ' && exec ' . \implode(' ', $words),
+            [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']],
+            $pipes,
+            null,
+            \array_merge(\getenv(), ['CANDY_GIT_SERVER_LANG' => 'en'])
+        );
+        \fclose($pipes[0]);
+        $stdout = \stream_get_contents($pipes[1]);
+        $stderr = \stream_get_contents($pipes[2]);
+        \fclose($pipes[1]);
+        \fclose($pipes[2]);
+
+        return [\proc_close($proc), (string) $stdout, (string) $stderr];
+    }
+
+    public function testInitLandsTheModeLawUnderAPermittedAndAHostileUmask(): void
+    {
+        // Two arms, two failure shapes. Under umask 000 (containers, CI)
+        // a bare mkdir would land exactly the requested bits, so this arm
+        // pins the AT-REST mode is never looser than the law. Under umask
+        // 0777 mkdir erodes 0750 to 0700, so only the explicit chmod in
+        // ensureDir can restore the group bit — the arm that fails if the
+        // creation ever degrades to a umask-roll.
+        foreach (['000', '0777'] as $umask) {
+            $data = $this->tmpDir . "/plane-umask-{$umask}";
+            [$rc, , $stderr] = $this->runBinUnderUmask($umask, ['init', $data]);
+            $this->assertSame(0, $rc, "init under umask {$umask} failed: {$stderr}");
+            $this->assertSame(0700, \fileperms($data) & 0777, "umask {$umask}: data dir");
+            $this->assertSame(0750, \fileperms($data . '/repositories') & 0777, "umask {$umask}: jail seat");
+            $this->assertSame(0700, \fileperms($data . '/ssh') & 0777, "umask {$umask}: private seat");
+            $this->assertSame(0750, \fileperms($data . '/hooks') & 0777, "umask {$umask}: hooks seat");
+            $this->assertSame(0700, \fileperms($data . '/tmp') & 0777, "umask {$umask}: tmp seat");
+            $this->assertSame(0600, \fileperms($data . '/config.yaml') & 0777, "umask {$umask}: config");
+        }
+    }
+
+    public function testReInitTightensALegacyLoosePlane(): void
+    {
+        // GS-015's live defect: a tree an older, looser build left behind
+        // used to ride through the already-initialized early return
+        // untouched — probe at the pre-fix tip showed a 0777 plane staying
+        // 0777 across re-inits. Init must re-assert the law on EXISTING
+        // dirs, world-writable ones included.
+        $data = $this->tmpDir . '/plane-legacy';
+        [$rc, , $stderr] = $this->runBin(['init', $data]);
+        $this->assertSame(0, $rc, "first init failed: {$stderr}");
+
+        foreach (['', '/repositories', '/ssh', '/hooks', '/tmp'] as $seat) {
+            \chmod($data . $seat, 0777);
+            $this->assertSame(0777, \fileperms($data . $seat) & 0777, 'the legacy loosening must land before the fix-up');
+        }
+
+        [$rc, $stdout] = $this->runBin(['init', $data]);
+        $this->assertSame(0, $rc);
+        $this->assertStringContainsString('Already initialized', $stdout, 'the re-assert rides the early-return path');
+
+        $this->assertSame(0700, \fileperms($data) & 0777);
+        $this->assertSame(0750, \fileperms($data . '/repositories') & 0777);
+        $this->assertSame(0700, \fileperms($data . '/ssh') & 0777);
+        $this->assertSame(0750, \fileperms($data . '/hooks') & 0777);
+        $this->assertSame(0700, \fileperms($data . '/tmp') & 0777);
+    }
+
+    public function testReadmeModeParagraphPinsTheBinRoster(): void
+    {
+        // Doc-truth guard: the README init paragraph and the bin's
+        // bin_plane_mode_law() must state ONE roster. A README advertising
+        // a mode the code does not apply is the false-doc class.
+        $bin = (string) \file_get_contents(\dirname(__DIR__) . '/bin/candy-git-server');
+        $this->assertSame(
+            1,
+            \preg_match('/function bin_plane_mode_law\(\): array\s*\{\s*return \[(.*?)\];/s', $bin, $m),
+            'the bin must carry the mode-law roster this guard reads'
+        );
+        \preg_match_all("/'([a-z]*)'\s*=>\s*0([0-7]{3})/", $m[1], $pairs, \PREG_SET_ORDER);
+        $roster = [];
+        foreach ($pairs as $p) {
+            $roster[$p[1]] = '0' . $p[2];
+        }
+        $this->assertSame(
+            ['' => '0700', 'repositories' => '0750', 'ssh' => '0700', 'hooks' => '0750', 'tmp' => '0700'],
+            $roster,
+            'the roster itself moved — reconcile the README paragraph in the same change'
+        );
+
+        $readme = (string) \file_get_contents(\dirname(__DIR__) . '/README.md');
+
+        $this->assertStringContainsString('the data directory itself and the `ssh/` and `tmp/` seats are `0700`', $readme);
+        $this->assertStringContainsString('group-readable at most (`0750`)', $readme);
+        $this->assertStringContainsString('re-asserts those directory modes', $readme);
+    }
 }

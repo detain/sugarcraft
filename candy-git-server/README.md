@@ -345,6 +345,15 @@ candy-git-server repo list /var/lib/candy-git-server
 candy-git-server repo info myrepo /var/lib/candy-git-server
 ```
 
+`init` lays the data plane down with explicit modes, never a umask-roll:
+the data directory itself and the `ssh/` and `tmp/` seats are `0700`, the
+`repositories/` and `hooks/` seats are group-readable at most (`0750`),
+and `config.yaml` lands `0600` before its first payload byte. Re-running
+`init` on an already-initialized tree re-asserts those directory modes,
+so a plane an older, looser build left behind tightens on the next init
+(GS-015). `S24FsHygieneTest` pins this roster against the bin's
+`bin_plane_mode_law()` so the paragraph and the code cannot drift apart.
+
 `repo create` makes repos PRIVATE by default; pass `--public` to mark a
 repo public (this writes a visibility marker inside the git dir; every
 path that resolves a repo — the `serve --http --repo-root` scan and both
