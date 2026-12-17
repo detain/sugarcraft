@@ -647,36 +647,45 @@ final class PrometheusFileBackendTest extends TestCase
                     'asyncCounter'                => 'counter',
                     default                       => $declared,
                 };
-                $path = $this->tempPromPath();
-                try {
-                    $b = new PrometheusFileBackend($path);
-                    $b->describe(new Descriptor('x', 'h', $declared));
-                    $b->{$verb}('x', 1.0);
-                    $refused = null;
+                // Each emitting-family pair runs on BOTH paths. The bare
+                // emit's storage key equals the family base name, so it
+                // cannot tell a ledger lookup keyed on $family from one
+                // keyed on the raw $key; only the labeled emit (whose key
+                // carries the braces past splitKey's separator) pins the
+                // family-level lookup that the shipped render() uses.
+                foreach ([[], ['r' => 'a']] as $tags) {
+                    $path = $this->tempPromPath();
+                    $label = $tags === [] ? 'bare' : 'labeled';
                     try {
-                        $b->flush();
-                    } catch (\RuntimeException $e) {
-                        $refused = $e->getMessage();
-                    }
-                    if ($declaredWire === $verbWire) {
-                        $this->assertNull(
-                            $refused,
-                            "{$declared} descriptor beside {$verb} data is one wire type and must publish"
-                        );
-                        $this->assertStringContainsString(
-                            "# TYPE x {$declaredWire}\n",
-                            (string) file_get_contents($path)
-                        );
-                    } else {
-                        $this->assertNotNull(
-                            $refused,
-                            "{$declared} descriptor beside {$verb} data must refuse at flush"
-                        );
-                        $this->assertStringContainsString('cannot carry two kinds', (string) $refused);
-                    }
-                } finally {
-                    if (is_file($path)) {
-                        unlink($path);
+                        $b = new PrometheusFileBackend($path);
+                        $b->describe(new Descriptor('x', 'h', $declared));
+                        $b->{$verb}('x', 1.0, $tags);
+                        $refused = null;
+                        try {
+                            $b->flush();
+                        } catch (\RuntimeException $e) {
+                            $refused = $e->getMessage();
+                        }
+                        if ($declaredWire === $verbWire) {
+                            $this->assertNull(
+                                $refused,
+                                "{$label} {$declared} descriptor beside {$verb} data is one wire type and must publish"
+                            );
+                            $this->assertStringContainsString(
+                                "# TYPE x {$declaredWire}\n",
+                                (string) file_get_contents($path)
+                            );
+                        } else {
+                            $this->assertNotNull(
+                                $refused,
+                                "{$label} {$declared} descriptor beside {$verb} data must refuse at flush"
+                            );
+                            $this->assertStringContainsString('cannot carry two kinds', (string) $refused);
+                        }
+                    } finally {
+                        if (is_file($path)) {
+                            unlink($path);
+                        }
                     }
                 }
             }
