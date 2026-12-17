@@ -51,5 +51,5 @@ return [
     'ui.form_height' => 'yükseklik',
     'ui.form_mines' => 'mayın',
     'ui.form_hint' => 'rakam gir · enter sonraki · mayında enter başlat · esc geri',
-    'ui.fit_notice' => 'candy-minesweeper {need} satır yüksekliğinde bir terminal ister; bu terminal {have} satır. Pencereyi büyüt — oyun sığdığı anda devam eder. q çıkar.',
+    'ui.fit_notice' => 'candy-minesweeper {need} satır yüksekliğinde bir terminal ister; bu terminal {have} satır. Pencereyi büyüt — oyun sığdığı anda devam eder. q çıkar, n daha küçük tahta için.',
 ];

@@ -159,6 +159,37 @@ final class WindowSizeFitTest extends TestCase
         self::assertNotSame($game, $after, 'r still restarts below the fit budget');
     }
 
+    public function testNOpensTheSmallerBoardPickerWhileTooSmall(): void
+    {
+        // candy-minesweeper-026: the difficulty picker sits ABOVE the
+        // tooSmall gate (Game::update 'difficulty' branch) precisely so the
+        // notice screen cannot strand a player on a device that cannot be
+        // enlarged. The copy fix must name a key that really routes here —
+        // this is that route's pin.
+        $game = Game::withDifficulty(Difficulty::Expert)
+            ->update(new WindowSizeMsg(80, 6))[0];
+        self::assertTrue($game->tooSmall());
+
+        [$after] = $game->update(new KeyMsg(KeyType::Char, 'n'));
+        self::assertTrue($after->picking, 'n must open the picker while the board cannot fit');
+        // The picker overlay replaces the whole frame, notice included.
+        self::assertStringNotContainsString('rows tall', Renderer::render($after));
+    }
+
+    public function testFitNoticeCopyNamesTheSmallerBoardEscape(): void
+    {
+        // The copy half of candy-minesweeper-026: the English notice used to
+        // teach only "Press q to quit" — a dead-end escape on a terminal
+        // that cannot grow. Pin the live key in the rendered frame so a
+        // future copy edit that drops it reddens by name.
+        $game = Game::withDifficulty(Difficulty::Expert)
+            ->update(new WindowSizeMsg(80, 6))[0];
+        // The notice is word-wrapped to the 80-col frame, so rejoin the
+        // paragraph before matching the phrase.
+        $frame = str_replace("\n", ' ', trim(Renderer::render($game)));
+        self::assertStringContainsString('n for a smaller board', $frame);
+    }
+
     public function testNarrowTerminalWordWrapsTheFooterInsideItsColumns(): void
     {
         foreach ([Difficulty::Easy, Difficulty::Standard, Difficulty::Expert] as $preset) {
