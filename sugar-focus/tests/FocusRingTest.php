@@ -4,8 +4,32 @@ declare(strict_types=1);
 
 namespace SugarCraft\Focus\Tests;
 
+use Countable;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+use ReflectionMethod;
+use ReflectionProperty;
 use SugarCraft\Focus\FocusRing;
+
+use function array_diff;
+use function array_fill_keys;
+use function array_keys;
+use function array_map;
+use function chr;
+use function count;
+use function get_debug_type;
+use function in_array;
+use function iterator_to_array;
+use function json_decode;
+use function json_encode;
+use function ltrim;
+use function preg_match;
+use function sort;
+use function str_repeat;
+use function strlen;
+
+use const JSON_THROW_ON_ERROR;
 
 final class FocusRingTest extends TestCase
 {
@@ -332,7 +356,7 @@ final class FocusRingTest extends TestCase
 
     public function testOfStrictThrowsOnDuplicate(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Duplicate region id "a" passed to FocusRing::ofStrict()');
 
         FocusRing::ofStrict('a', 'b', 'a');
@@ -699,7 +723,7 @@ final class FocusRingTest extends TestCase
      */
     private static function assertCacheConsistent(FocusRing $ring, string $context = ''): void
     {
-        $ref = new \ReflectionProperty(FocusRing::class, 'enabledPositions');
+        $ref = new ReflectionProperty(FocusRing::class, 'enabledPositions');
         /** @var list<int> $actual */
         $actual = $ref->getValue($ring);
 
@@ -720,7 +744,7 @@ final class FocusRingTest extends TestCase
 
         // The private disabled set may only name registered ids; a phantom entry
         // makes the counts disagree with the id lists.
-        $disabledRef = new \ReflectionProperty(FocusRing::class, 'disabled');
+        $disabledRef = new ReflectionProperty(FocusRing::class, 'disabled');
         /** @var array<string, true> $disabledSet */
         $disabledSet = $disabledRef->getValue($ring);
         self::assertSame(
@@ -746,7 +770,7 @@ final class FocusRingTest extends TestCase
     public function testRingReturningRosterIsPinnedAndWalkCovered(): void
     {
         $roster = [];
-        foreach ((new \ReflectionClass(FocusRing::class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+        foreach ((new ReflectionClass(FocusRing::class))->getMethods(ReflectionMethod::IS_PUBLIC) as $method) {
             $type = (string) $method->getReturnType();
             if (in_array(ltrim($type, '?'), ['self', 'static', FocusRing::class], true)) {
                 $roster[] = $method->getName();
@@ -1123,7 +1147,7 @@ final class FocusRingTest extends TestCase
         self::assertSame(['1', '01', '1.0'], FocusRing::of('1', '01', '1', '1.0')->ids());
         self::assertSame(['2', '02'], FocusRing::new()->reorder('2', '02', '2')->ids());
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('Duplicate region id "7"');
         FocusRing::ofStrict('7', '07', '7');
     }
@@ -1346,7 +1370,7 @@ final class FocusRingTest extends TestCase
 
     public function testRestoreRejectsMalformedIdLists(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('FocusRing::restore() requires "ids" to be a list of strings');
 
         FocusRing::restore(['ids' => ['a', 3]]);
@@ -1354,7 +1378,7 @@ final class FocusRingTest extends TestCase
 
     public function testRestoreRejectsNonListIds(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessage('FocusRing::restore() requires "ids" to be a list of strings');
 
         FocusRing::restore(['ids' => ['a' => 'x']]);
@@ -1415,7 +1439,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::restore(['ids' => 'abc']);
             self::fail('scalar ids must throw InvalidArgumentException');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             self::assertSame(
                 'FocusRing::restore() requires "ids" to be a list of strings',
                 $e->getMessage(),
@@ -1468,7 +1492,7 @@ final class FocusRingTest extends TestCase
     {
         // Documented split: parses to an array, but broken ids are a
         // producer-side bug — restore() keeps its guarantee.
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
 
         FocusRing::fromJson('{"ids":5}');
     }
@@ -1616,7 +1640,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict($hostile, 'x', $hostile);
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             self::assertStringNotContainsString(chr(27), $e->getMessage());
             self::assertStringNotContainsString(chr(7), $e->getMessage());
             self::assertStringContainsString('\033', $e->getMessage(), 'control bytes arrive as printable escapes');
@@ -1629,7 +1653,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict($c1, 'x', $c1);
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             self::assertStringNotContainsString(chr(0x9b), $e->getMessage(), 'raw C1 must not survive either');
             self::assertStringContainsString('\233', $e->getMessage(), 'C1 arrives as an octal escape');
         }
@@ -1642,7 +1666,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict($long, 'x', $long);
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             self::assertLessThan(200, strlen($e->getMessage()));
             self::assertStringContainsString('...', $e->getMessage());
         }
@@ -1659,7 +1683,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict($id, 'x', $id);
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             $msg = $e->getMessage();
             self::assertStringContainsString(str_repeat($glyph, 26) . '...', $msg, 'the clip lands on a character edge');
             self::assertSame(1, preg_match('//u', $msg), 'the clipped message must stay valid UTF-8');
@@ -1671,7 +1695,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict($ascii, 'x', $ascii);
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             self::assertStringContainsString(str_repeat('y', 79) . '...', $e->getMessage(), 'ASCII still clips at the byte budget');
         }
     }
@@ -1687,7 +1711,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict($id, 'x', $id);
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             $msg = $e->getMessage();
             self::assertSame(1, preg_match('//u', $msg), 'the message must be valid UTF-8 whatever the id smuggled');
             self::assertSame(1, preg_match('/^[\x20-\x7e]*$/', $msg), 'high bytes must all come back octal-escaped');
@@ -1707,7 +1731,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict($id, 'x', $id);
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             $msg = $e->getMessage();
             self::assertStringContainsString(str_repeat('y', 76) . '...', $msg, 'the escape is dropped whole, not half-kept');
             self::assertStringNotContainsString('\\0', $msg, 'no stranded \, \d or \dd tail');
@@ -1721,7 +1745,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict("\xA9abc", 'x', "\xA9abc");
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             self::assertStringContainsString('"\251abc"', $e->getMessage(), 'the whole id echoes fully escaped');
         }
     }
@@ -1737,7 +1761,7 @@ final class FocusRingTest extends TestCase
             try {
                 FocusRing::ofStrict($id, 'x', $id);
                 self::fail('expected the duplicate to throw');
-            } catch (\InvalidArgumentException $e) {
+            } catch (InvalidArgumentException $e) {
                 self::assertStringContainsString('"' . $id . '"', $e->getMessage(), 'ids at or below the 80-byte budget land unclipped');
                 self::assertStringNotContainsString('...', $e->getMessage(), 'no ellipsis may appear under the budget');
             }
@@ -1748,7 +1772,7 @@ final class FocusRingTest extends TestCase
         try {
             FocusRing::ofStrict($over, 'x', $over);
             self::fail('expected the duplicate to throw');
-        } catch (\InvalidArgumentException $e) {
+        } catch (InvalidArgumentException $e) {
             $msg = $e->getMessage();
             self::assertStringContainsString(str_repeat('y', 79) . '...', $msg, 'the 81-byte id clips on the documented budget');
             self::assertStringNotContainsString($over, $msg, 'the full 81-byte id must not survive the clip');
@@ -1762,7 +1786,7 @@ final class FocusRingTest extends TestCase
     {
         $ring = FocusRing::of('a', 'b', 'c')->disable('b');
 
-        self::assertInstanceOf(\Countable::class, $ring);
+        self::assertInstanceOf(Countable::class, $ring);
         self::assertCount(3, $ring);
         self::assertSame(3, count($ring));
         self::assertSame(0, count(FocusRing::new()));

@@ -9,8 +9,13 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Focus\FocusKeymap;
 use SugarCraft\Focus\FocusRing;
 
+use function array_fill_keys;
+use function array_keys;
+use function chr;
 use function json_decode;
 use function json_encode;
+
+use const JSON_THROW_ON_ERROR;
 
 final class FocusKeymapTest extends TestCase
 {

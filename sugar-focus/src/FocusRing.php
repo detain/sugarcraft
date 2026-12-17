@@ -4,6 +4,37 @@ declare(strict_types=1);
 
 namespace SugarCraft\Focus;
 
+use Countable;
+use InvalidArgumentException;
+use IteratorAggregate;
+use JsonSerializable;
+use SugarCraft\Focus\Support\IdDescriptor;
+use Traversable;
+
+// use function kept (sf-S12): one dialect with FocusKeymap outranks the fleet's inline majority (72/820 census).
+use function array_diff_key;
+use function array_fill_keys;
+use function array_filter;
+use function array_intersect_key;
+use function array_is_list;
+use function array_keys;
+use function array_map;
+use function array_search;
+use function array_splice;
+use function array_values;
+use function count;
+use function get_debug_type;
+use function implode;
+use function in_array;
+use function is_array;
+use function is_int;
+use function is_string;
+use function json_decode;
+use function json_encode;
+use function max;
+use function min;
+use function sprintf;
+
 /**
  * An immutable focus ring: an ordered set of focusable region ids with a single
  * focused member, plus Tab/Shift-Tab traversal that wraps around.
@@ -29,7 +60,7 @@ namespace SugarCraft\Focus;
  * fills an analogous role to charmbracelet/bubbles' focus handling (and
  * sugar-dashboard's FocusManager), but as a standalone, dependency-free, ordered ring.
  */
-final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializable
+final class FocusRing implements Countable, IteratorAggregate, JsonSerializable
 {
     /**
      * Positions into $ids of the enabled regions, in ascending order. Cached so
@@ -152,7 +183,7 @@ final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializab
      * silently dropping them. Useful when callers want to enforce uniqueness.
      *
      * @param string ...$ids region ids in traversal order
-     * @throws \InvalidArgumentException when a duplicate id is provided
+     * @throws InvalidArgumentException when a duplicate id is provided
      */
     public static function ofStrict(string ...$ids): self
     {
@@ -164,9 +195,9 @@ final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializab
             $seen = [];
             foreach ($ids as $id) {
                 if (isset($seen[$id])) {
-                    throw new \InvalidArgumentException(sprintf(
+                    throw new InvalidArgumentException(sprintf(
                         'Duplicate region id "%s" passed to FocusRing::ofStrict()',
-                        Support\IdDescriptor::describe($id),
+                        IdDescriptor::describe($id),
                     ));
                 }
                 $seen[$id] = true;
@@ -676,8 +707,8 @@ final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializab
         return count($this->ids) - count($this->enabledPositions);
     }
 
-    /** @return \Traversable<int, string> Yields region ids in traversal order */
-    public function getIterator(): \Traversable
+    /** @return Traversable<int, string> Yields region ids in traversal order */
+    public function getIterator(): Traversable
     {
         yield from $this->ids;
     }
@@ -725,18 +756,18 @@ final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializab
      * empty ids list focuses nothing either way.
      *
      * @param array<array-key, mixed> $snapshot the decoded shape from json_encode()
-     * @throws \InvalidArgumentException when "ids" is not a list of strings
+     * @throws InvalidArgumentException when "ids" is not a list of strings
      */
     public static function restore(array $snapshot): self
     {
         $rawIds = $snapshot['ids'] ?? [];
         if (!is_array($rawIds) || !array_is_list($rawIds)) {
-            throw new \InvalidArgumentException('FocusRing::restore() requires "ids" to be a list of strings');
+            throw new InvalidArgumentException('FocusRing::restore() requires "ids" to be a list of strings');
         }
 
         foreach ($rawIds as $offset => $id) {
             if (!is_string($id)) {
-                throw new \InvalidArgumentException(sprintf(
+                throw new InvalidArgumentException(sprintf(
                     'FocusRing::restore() requires "ids" to be a list of strings, offset %d is %s',
                     $offset,
                     get_debug_type($id),

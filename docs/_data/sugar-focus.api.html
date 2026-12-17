@@ -59,7 +59,7 @@
 <tr><td><code>disabledIds(): array</code></td><td></td></tr>
 <tr><td><code>enabledCount(): int</code></td><td>Zero-cost enabled region count (avoids array allocation of enabledIds()).</td></tr>
 <tr><td><code>disabledCount(): int</code></td><td>Zero-cost disabled region count.</td></tr>
-<tr><td><code>getIterator(): \Traversable</code></td><td></td></tr>
+<tr><td><code>getIterator(): Traversable</code></td><td></td></tr>
 <tr><td><code>jsonSerialize(): array</code></td><td>Snapshot for session persistence: the ids in traversal order, the focused region (as both an id and a position), and the disabled ids in traversal order. Disabled ids are read from $ids rather than from the keys of the disabled set, because PHP coerces a numeric-string key such as &quot;1&quot; to int(1) — the snapshot must stay a list of strings so restore() can consume it verbatim.</td></tr>
 <tr><td><code>static restore(array $snapshot): self</code></td><td>Rebuild a ring from a jsonSerialize() snapshot — the inverse of the persistence format.</td></tr>
 <tr><td><code>static fromJson(string $json): ?self</code></td><td>Decode a JSON snapshot string and rebuild through restore() — the file-reading convenience that keeps callers from hand-assembling the json_decode/is_array guard.</td></tr>
