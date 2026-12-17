@@ -9,6 +9,7 @@ use SugarCraft\Log\Formatter\TextFormatter;
 use SugarCraft\Log\PartsOrder;
 use SugarCraft\Log\Support\Stdio;
 use SugarCraft\ColorProfile\Probe;
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Style\Style;
 
@@ -36,6 +37,8 @@ use SugarCraft\Style\Style;
  */
 final class Logger
 {
+    use Mutable;
+
     /** Alias of the formatter-owned default ([SL-33] one literal, one owner). */
     public const DEFAULT_FORMAT = TextFormatter::DEFAULT_TIME_FORMAT;
 
@@ -528,11 +531,9 @@ final class Logger
     /** Create a child logger with additional persistent fields. */
     public function with(array $fields): self
     {
-        $child = clone $this;
         // Same key-preservation law as emit(): a lone with(['5' => ...])
         // must survive under 5, never renumbered to 0. [sugar-log-005]
-        $child->fields = \array_replace($this->fields, $fields);
-        return $child;
+        return $this->mutate(['fields' => \array_replace($this->fields, $fields)]);
     }
 
     /**
@@ -574,9 +575,7 @@ final class Logger
      */
     public function withPrefix(string $prefix): self
     {
-        $child = clone $this;
-        $child->prefix = $prefix;
-        return $child;
+        return $this->mutate(['prefix' => $prefix]);
     }
 
     /**
@@ -590,9 +589,7 @@ final class Logger
      */
     public function withFormatter(Formatter $formatter): self
     {
-        $child = clone $this;
-        $child->formatter = self::reseedTextFormatter($formatter);
-        return $child;
+        return $this->mutate(['formatter' => self::reseedTextFormatter($formatter)]);
     }
 
     /**
@@ -603,9 +600,7 @@ final class Logger
      */
     public function withMinLevel(Level $level): self
     {
-        $child = clone $this;
-        $child->minLevel = $level;
-        return $child;
+        return $this->mutate(['minLevel' => $level]);
     }
 
     /**
@@ -618,12 +613,11 @@ final class Logger
      */
     public function withPartsOrder(PartsOrder $partsOrder): self
     {
-        $child = clone $this;
-        $child->partsOrder = $partsOrder;
-        if ($child->formatter instanceof TextFormatter) {
-            $child->formatter = $child->formatter->withPartsOrder($partsOrder);
+        $changes = ['partsOrder' => $partsOrder];
+        if ($this->formatter instanceof TextFormatter) {
+            $changes['formatter'] = $this->formatter->withPartsOrder($partsOrder);
         }
-        return $child;
+        return $this->mutate($changes);
     }
 
     /**
@@ -697,12 +691,11 @@ final class Logger
      */
     public function withTimeFormat(?string $timeFormat): self
     {
-        $child = clone $this;
-        $child->timeFormat = $timeFormat;
-        if ($child->formatter instanceof TextFormatter) {
-            $child->formatter = $child->formatter->withTimeFormat($timeFormat);
+        $changes = ['timeFormat' => $timeFormat];
+        if ($this->formatter instanceof TextFormatter) {
+            $changes['formatter'] = $this->formatter->withTimeFormat($timeFormat);
         }
-        return $child;
+        return $this->mutate($changes);
     }
 
     /**
@@ -717,9 +710,8 @@ final class Logger
      */
     public function withOutput(mixed $stream): self
     {
-        $child = clone $this;
-        [$child->stream, $child->streamPath] = self::requireStream($stream);
-        return $child;
+        [$childStream, $childPath] = self::requireStream($stream);
+        return $this->mutate(['stream' => $childStream, 'streamPath' => $childPath]);
     }
 
     /**
@@ -737,16 +729,19 @@ final class Logger
      */
     public function withErrorStream(mixed $stream, ?Level $errorStreamAt = null): self
     {
-        $child = clone $this;
         if ($stream === null) {
-            $child->errorStream = null;
-            $child->errorStreamAt = null;
-            $child->errorStreamPath = null;
-            return $child;
+            return $this->mutate([
+                'errorStream' => null,
+                'errorStreamAt' => null,
+                'errorStreamPath' => null,
+            ]);
         }
-        [$child->errorStream, $child->errorStreamPath] = self::requireStream($stream);
-        $child->errorStreamAt = $errorStreamAt ?? Level::Error;
-        return $child;
+        [$childStream, $childPath] = self::requireStream($stream);
+        return $this->mutate([
+            'errorStream' => $childStream,
+            'errorStreamPath' => $childPath,
+            'errorStreamAt' => $errorStreamAt ?? Level::Error,
+        ]);
     }
 
     /**
@@ -814,8 +809,27 @@ final class Logger
      */
     public function withRotation(Rotator $rotation): self
     {
+        return $this->mutate(['rotation' => $rotation]);
+    }
+
+    /**
+     * Single rebuild seam for the with*() family [sugar-log-006]: clone,
+     * then apply the named changes. This overrides the trait default because
+     * Logger carries state the constructor never sees — persistent fields,
+     * path ownership for rotation ([sugar-log-001]'s shared-handle revive),
+     * the torn-stream ledger and the plain-mirror cache — so a
+     * `new self(...get_object_vars())` splat would silently drop it; the
+     * clone keeps every byte the wither does not name, handle included.
+     *
+     * @param array<string, mixed> $changes Property name => new value
+     */
+    private function mutate(array $changes): self
+    {
         $child = clone $this;
-        $child->rotation = $rotation;
+        foreach ($changes as $property => $value) {
+            $child->$property = $value;
+        }
+
         return $child;
     }
 

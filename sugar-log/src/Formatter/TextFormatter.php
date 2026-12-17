@@ -270,9 +270,7 @@ final class TextFormatter implements Formatter
      */
     public function withStyles(Styles $styles): self
     {
-        $child = clone $this;
-        $child->styles = $styles;
-        return $child;
+        return $this->mutate(['styles' => $styles]);
     }
 
     /**
@@ -280,9 +278,7 @@ final class TextFormatter implements Formatter
      */
     public function withPartsOrder(PartsOrder $partsOrder): self
     {
-        $child = clone $this;
-        $child->partsOrder = $partsOrder;
-        return $child;
+        return $this->mutate(['partsOrder' => $partsOrder]);
     }
 
     /**
@@ -291,9 +287,7 @@ final class TextFormatter implements Formatter
      */
     public function withReportTimestamp(bool $reportTimestamp): self
     {
-        $child = clone $this;
-        $child->reportTimestamp = $reportTimestamp;
-        return $child;
+        return $this->mutate(['reportTimestamp' => $reportTimestamp]);
     }
 
     /**
@@ -302,9 +296,7 @@ final class TextFormatter implements Formatter
      */
     public function withTimeFormat(?string $timeFormat): self
     {
-        $child = clone $this;
-        $child->timeFormat = $timeFormat;
-        return $child;
+        return $this->mutate(['timeFormat' => $timeFormat]);
     }
 
     /**
@@ -313,9 +305,7 @@ final class TextFormatter implements Formatter
      */
     public function withReportCaller(bool $reportCaller): self
     {
-        $child = clone $this;
-        $child->reportCaller = $reportCaller;
-        return $child;
+        return $this->mutate(['reportCaller' => $reportCaller]);
     }
 
     /**
@@ -326,8 +316,19 @@ final class TextFormatter implements Formatter
      */
     public function withUseColors(bool $useColors): self
     {
-        $child = clone $this;
-        $child->useColors = $useColors;
-        return $child;
+        return $this->mutate(['useColors' => $useColors]);
+    }
+
+    /**
+     * Single rebuild seam for the with*() family [sugar-log-006]: every
+     * declared property is a constructor input of the same name, so the
+     * generic get_object_vars splat (the in-lib LogFilter/ByteWindow shape)
+     * rebuilds byte-identically to the retired per-wither clones.
+     *
+     * @param array<string, mixed> $changes
+     */
+    private function mutate(array $changes): self
+    {
+        return new self(...\array_merge(\get_object_vars($this), $changes));
     }
 }
