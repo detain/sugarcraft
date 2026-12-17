@@ -167,14 +167,18 @@ final class ArgParser
      * Parse arguments for the `list` command.
      *
      * The -d option accepts both spellings: the attached form `-d:` (or
-     * `-d|`) and the separated form `-d :`. The delimiter must be VISIBLE
-     * in the command line: a -d whose next token is another flag refuses,
-     * and a -d at the very end refuses too (kv-100) — silently keeping the
-     * tab default on a half-typed command is the guess the parser's
-     * refuse-rather-than-guess law forbids, while plain omission of -d
-     * remains the one legitimate route to tab. A bare `-` IS a visible
-     * delimiter (kv-036): the single-dash exemption is the parser-wide
-     * isOptionLike law, so `list -d -` and `list -d-` answer alike.
+     * `-d|`) and the separated form `-d :`. Both clear ONE gate
+     * (refuseInvalidDelimiter, candy-kv-047): the delimiter must be exactly
+     * one visible character — multi-character, control-byte and invalid
+     * UTF-8 tokens refuse at either door, so the two spellings can no
+     * longer disagree on what is a delimiter. A -d whose next token is
+     * another flag refuses, and a -d at the very end refuses too (kv-100) —
+     * silently keeping the tab default on a half-typed command is the guess
+     * the parser's refuse-rather-than-guess law forbids, while plain
+     * omission of -d remains the one legitimate route to tab. A bare `-` IS
+     * a visible delimiter (kv-036): the single-dash exemption is the
+     * parser-wide isOptionLike law, so `list -d -` and `list -d-` answer
+     * alike.
      *
      * @param list<string> $argv  Full argv array.
      * @param int         $offset Offset where list subcommand args begin.
@@ -206,12 +210,14 @@ final class ArgParser
                     // indistinguishable from a typo'd flag — `list -debug pat` silently
                     // became a "|" tabular run with delimiter "ebug". The parser refuses
                     // rather than guesses: an attached delimiter must be exactly one
-                    // character (the bare dash of `-d-` included). Longer delimiters are
-                    // unambiguous only in separated form: `-d ', '`.
+                    // character (the bare dash of `-d-` included). candy-kv-047: the
+                    // separated arm below now clears the SAME single-visible-character
+                    // gate, so `-d ', '` no longer rides through unchecked either.
                     $attachedChars = \preg_split('//u', $attached, -1, PREG_SPLIT_NO_EMPTY);
                     if (\strlen($attached) > 1 && ($attachedChars === false || \count($attachedChars) > 1)) {
                         throw self::unknownOption($arg, 'list', $argv);
                     }
+                    self::refuseInvalidDelimiter($attached);
                     $delimiter = $attached;
                 } else {
                     $next = $tokens[$p + 1] ?? null;
@@ -239,7 +245,12 @@ final class ArgParser
                     // kv-036: a bare '-' fails isOptionLike (the exemption is
                     // parser-wide, not per-flag), so it lands here as the
                     // visible delimiter it is — same answer as the attached
-                    // `-d-` spelling.
+                    // `-d-` spelling. candy-kv-047: the SAME gate the
+                    // attached arm applies — multi-char and control-byte
+                    // tokens (ESC, BEL, NUL, newline, invalid UTF-8) refuse
+                    // here at exit 2 instead of reaching the printed rows,
+                    // which help promises to emit untouched.
+                    self::refuseInvalidDelimiter($next);
                     $delimiter = $next;
                     $p++;
                 }
@@ -679,6 +690,29 @@ final class ArgParser
     private static function isOptionLike(string $token): bool
     {
         return $token !== '-' && \str_starts_with($token, '-');
+    }
+
+    /**
+     * The one delimiter rule both `-d` spellings clear (candy-kv-047): a
+     * delimiter must be exactly one VISIBLE character. The separated arm
+     * used to skip this check entirely, so `-d $'\e[31m'` smuggled raw
+     * control bytes into the printed rows — the delimiter is the one
+     * column the printer never scrubs (help: "Printed untouched"). The
+     * answer is the refuse, not a silent sanitize: rewriting an
+     * operator's field separator is its own defect class, and the
+     * no-silent-failures law answers a bad value with exit 2.
+     */
+    private static function refuseInvalidDelimiter(string $delimiter): void
+    {
+        $chars = \preg_split('//u', $delimiter, -1, PREG_SPLIT_NO_EMPTY);
+        // Invalid UTF-8 (preg_split false) and multi-code-point tokens share
+        // this refusal with the control-byte class, which is exactly the
+        // byte pattern Store::sanitizeForTty declares invisible (C0, DEL, C1).
+        if ($chars === false || \count($chars) !== 1 || \preg_match('/[\x00-\x1f\x7f]|\xC2[\x80-\x9F]/', $delimiter) === 1) {
+            throw new \InvalidArgumentException(
+                'Option -d requires a single visible character as delimiter, got "' . Store::sanitizeForTty($delimiter) . '". Omit -d for the tab default.'
+            );
+        }
     }
 
     /**

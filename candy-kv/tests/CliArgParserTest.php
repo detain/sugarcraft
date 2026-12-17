@@ -654,10 +654,21 @@ final class CliArgParserTest extends TestCase
         }
     }
 
-    public function testListLongerDelimitersRideTheSeparatedFormOnly(): void
+    public function testListLongerDelimitersRefuseAtBothDoors(): void
     {
-        $result = ArgParser::list(['candy-kv', 'list', '-d', ', ', 'pat'], 2);
-        $this->assertSame(', ', $result['delimiter']);
+        // candy-kv-047 FLIP: this pin used to codify the divergence — the
+        // separated door accepted ', ' while the attached door refused it.
+        // ONE rule now guards both spellings: a two-character delimiter
+        // rides neither door. The attached tail keeps its kv-003
+        // unknown-option wording (there the honest diagnosis is a typo'd
+        // flag); the separated token refuses naming the delimiter rule.
+        // Verdict parity is pinned structurally in CliDelimiterGateTest.
+        try {
+            ArgParser::list(['candy-kv', 'list', '-d', ', ', 'pat'], 2);
+            $this->fail('separated two-character delimiter must refuse');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('single visible character', $e->getMessage());
+        }
 
         $this->expectException(\InvalidArgumentException::class);
         ArgParser::list(['candy-kv', 'list', '-d, '], 2);

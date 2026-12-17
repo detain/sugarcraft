@@ -178,8 +178,12 @@ candy-kv --version
   Unknown options and surplus positionals are refused
   (exit 2) rather than silently ignored — a typo'd `--ttl300` never becomes a
   forever secret.
-- `-d` accepts the delimiter attached (`-d,`) or spaced (`-d ,`); the printed
-  delimiter is the raw bytes you asked for. A bare trailing `-d` (`list -d`)
+- `-d` accepts the delimiter attached (`-d,`) or spaced (`-d ,`), and either
+  spelling must be exactly one visible character (candy-kv-047):
+  multi-character tokens and control bytes (ESC, BEL, NUL, newline, tab)
+  refuse at both doors with exit 2 naming the rule — the printed delimiter
+  is the raw bytes you asked for, so a bad request is refused, never
+  silently rewritten. A bare trailing `-d` (`list -d`)
   is a usage error like the other value-hungry flags: it refuses loudly with
   `Option -d requires a delimiter value.` and exits 2 — a half-typed command
   never silently answers with the tab default it did not ask for. Omitting
