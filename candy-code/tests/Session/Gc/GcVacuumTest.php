@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Session\Gc;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\Gc\GcInventory;
 use SugarCraft\Code\Session\Gc\GcVacuum;
 
@@ -61,6 +62,25 @@ final class GcVacuumTest extends TestCase
         self::assertSame($r['freelist_before'], $r['pages_released']);
         self::assertLessThan($r['before']['db'], $r['after']['db']);
         self::assertSame(GcInventory::AUTO_VACUUM_NONE, $r['auto_vacuum_after']);
+    }
+
+    /**
+     * A live store trusts its interned blob ids across other processes'
+     * commits until the blob epoch moves; a rewrite moves it too, so no
+     * store has to rely on the rewrite keeping every id where it was.
+     */
+    public function testARewriteMovesTheBlobEpoch(): void
+    {
+        $db = $this->dir . '/store.db';
+        $store = new EnhancedSessionStore($db);
+        $epoch = static fn (): int => (int) $store->pdo()
+            ->query("SELECT COALESCE(MAX(value), 0) FROM store_epochs WHERE name = '" . EnhancedSessionStore::BLOB_EPOCH . "'")
+            ->fetchColumn();
+        self::assertSame(0, $epoch());
+
+        (new GcVacuum($db))->run(false);
+
+        self::assertSame(1, $epoch());
     }
 
     public function testIncrementalOnPlainStoreFlipsAutoVacuumMode(): void

@@ -644,6 +644,7 @@ final class EnhancedSessionStore
         foreach ($deleted as $deletedId) {
             $this->forgetInternedBlobs($deletedId);
         }
+        $this->adoptOwnBlobEpoch();
         // SES-2: the FK cascade took the anchor rows, but the FTS table is
         // virtual and un-cascaded — a deleted session's text leaves here or
         // it stays searchable after the session itself is gone.
@@ -696,6 +697,7 @@ final class EnhancedSessionStore
             // never named.
             $this->blobIds = [];
             $this->lastSaves = [];
+            $this->adoptOwnBlobEpoch();
             // The same goes for the refs pinning the pruned sessions'
             // workspace snapshots: whichever sessions are gone now drop theirs.
             if ($workspaces !== []) {
@@ -800,6 +802,32 @@ final class EnhancedSessionStore
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
             )
         ');
+
+        // The blob epoch: a counter every deletion from checkpoint_blobs
+        // moves, whatever deleted it — a checkpoint GC, a session delete's
+        // FK cascade, `gc --clean`, or another candy-code build entirely,
+        // because the trigger lives in the file, not in this class. Another
+        // connection's commit invalidates this process's interned blob ids
+        // only when it deleted blobs, and the epoch is how a save tells that
+        // commit apart from the many that only wrote other sessions (see
+        // forgetInternedBlobsIfStale()). Created here, so an older database
+        // gains it the next time it opens.
+        $this->pdo->exec('
+            CREATE TABLE IF NOT EXISTS store_epochs (
+                name TEXT PRIMARY KEY,
+                value INTEGER NOT NULL
+            )
+        ');
+        // The row is born at the first deletion rather than seeded here: an
+        // insert at open would be a write, and a store opened over a file it
+        // may only read must not need one. No row reads as epoch 0.
+        $this->pdo->exec("
+            CREATE TRIGGER IF NOT EXISTS checkpoint_blobs_epoch AFTER DELETE ON checkpoint_blobs
+            BEGIN
+                INSERT INTO store_epochs (name, value) VALUES ('" . self::BLOB_EPOCH . "', 1)
+                ON CONFLICT (name) DO UPDATE SET value = value + 1;
+            END
+        ");
 
         // The conversation as it stands NOW, one row per session, rewritten
         // whenever the transcript changes — what a resume loads. Checkpoints
@@ -1311,6 +1339,19 @@ final class EnhancedSessionStore
      * match the database. See {@see forgetInternedBlobsIfStale()}.
      */
     private ?string $blobDataVersion = null;
+
+    /**
+     * The blob epoch ({@see BLOB_EPOCH}) {@see $blobIds} was last checked
+     * against; null before the first check. See
+     * {@see forgetInternedBlobsIfStale()}.
+     */
+    private ?int $blobEpoch = null;
+
+    /**
+     * The `store_epochs` row every deletion from `checkpoint_blobs` moves
+     * (a trigger keeps it, see initEnhancedSchema()).
+     */
+    public const BLOB_EPOCH = 'blobs';
 
     /**
      * Content hash of every message object this process has already encoded,
@@ -1938,7 +1979,8 @@ final class EnhancedSessionStore
     }
 
     /**
-     * Drop every interned id when another connection has written to the file.
+     * Drop every interned id (and every {@see $lastSaves} record) when another
+     * connection has deleted blobs; true when it dropped them.
      *
      * The cache maps a body hash to a `checkpoint_blobs.id`, and those ids are
      * only stable while nothing deletes blobs. `collectCheckpointBlobs()`
@@ -1955,8 +1997,12 @@ final class EnhancedSessionStore
      * uses and reads only the database header, so the check is O(1) per save.
      * It changes for other-connection writes and NOT for ours, which is
      * exactly the split needed here: the GC, `deleteSession()` and
-     * `pruneSessions()` clear their own instance directly (a same-connection
-     * delete moves nothing), and everyone else's writes land here.
+     * `pruneSessions()` clear their own instance directly (and adopt the
+     * epoch their deletes moved, {@see adoptOwnBlobEpoch()}), and everyone
+     * else's writes land here. A moved version alone is not a deletion,
+     * though: the blob epoch ({@see BLOB_EPOCH}), which a trigger moves on
+     * every deleted blob row, is read only then, and only a moved epoch
+     * drops the cache.
      *
      * Dropping rather than re-validating: a re-validation would have to
      * re-read every cached hash, which IS the cold path, so it would cost the
@@ -1973,17 +2019,59 @@ final class EnhancedSessionStore
      * broken, a checkpoint that cannot be read is still refused rather than
      * silently truncated.
      */
-    private function forgetInternedBlobsIfStale(): void
+    private function forgetInternedBlobsIfStale(?string $dataVersion = null): bool
     {
-        $stmt = $this->pdo->query('PRAGMA data_version');
-        $dataVersion = (string) $stmt->fetchColumn();
+        $dataVersion ??= $this->dataVersion();
+        if ($this->blobDataVersion === $dataVersion) {
+            return false;
+        }
+
+        // Another connection committed. In a fleet that is nearly every
+        // save — each background run and workflow session writes this same
+        // file — and almost none of those commits delete a blob, so the
+        // cache is dropped only when the blob epoch says one did. Dropping
+        // on every foreign commit put a full-history save (140 ms on a
+        // long session) behind every save the TUI made.
+        $epoch = $this->readBlobEpoch();
+        $this->blobDataVersion = $dataVersion;
+        if ($this->blobEpoch === $epoch) {
+            return false;
+        }
+        $this->blobEpoch = $epoch;
+        $this->blobIds = [];
+        $this->lastSaves = [];
+
+        return true;
+    }
+
+    /**
+     * After this connection deleted blobs itself and already dropped exactly
+     * the ids it deleted from {@see $blobIds}: take the epoch its own
+     * deletes moved as the one the cache now matches, so the next foreign
+     * commit is not mistaken for a deletion. Only while no other connection
+     * has committed since the cache was last checked — the epoch is read
+     * BEFORE `data_version`, so a foreign delete that slipped in shows as a
+     * moved version and leaves the old epoch to invalidate the cache.
+     */
+    private function adoptOwnBlobEpoch(): void
+    {
+        if ($this->blobDataVersion === null) {
+            return;
+        }
+        $epoch = $this->readBlobEpoch();
+        if ($this->dataVersion() === $this->blobDataVersion) {
+            $this->blobEpoch = $epoch;
+        }
+    }
+
+    private function readBlobEpoch(): int
+    {
+        $stmt = $this->pdo->prepare('SELECT value FROM store_epochs WHERE name = ?');
+        $stmt->execute([self::BLOB_EPOCH]);
+        $value = $stmt->fetchColumn();
         $stmt->closeCursor();
 
-        if ($this->blobDataVersion !== $dataVersion) {
-            $this->blobIds = [];
-            $this->lastSaves = [];
-            $this->blobDataVersion = $dataVersion;
-        }
+        return $value === false ? 0 : (int) $value;
     }
 
     /** Forget one session's interned ids, e.g. after its blobs were deleted. */
@@ -2232,10 +2320,10 @@ final class EnhancedSessionStore
 
             // Checked again under the write lock: another connection may have
             // committed between the check above and BEGIN IMMEDIATE.
-            $dataVersion = $this->dataVersion();
-            if ($base !== null && $base['version'] !== $dataVersion) {
+            if ($base !== null && !$this->lastSaveHolds($sessionId, $base)) {
                 $base = null;
             }
+            $dataVersion = $this->dataVersion();
 
             $next = $this->writeTranscript($sessionId, $messages, $base, $base !== null ? $shared : 0, $dataVersion);
 
@@ -2493,31 +2581,64 @@ final class EnhancedSessionStore
      * $sessionId, still describes what the database holds.
      *
      * Three things can move under it. Another connection's commit (another
-     * terminal, a background run) moves `PRAGMA data_version`. A different
-     * allocator means the identity bookkeeping it was built on is gone. And
-     * this connection may have written since; most such writes (checkpoints,
-     * events, usage) leave the transcript alone, so when `total_changes()`
-     * has moved the committed envelope is read back and compared with what
-     * the save wrote — a missing row or a session gone with it fails that.
-     * This store's own deletes drop the record directly. Records on $base
-     * whether that read was needed (`untouched`).
+     * terminal, a background run) moves `PRAGMA data_version`; most such
+     * commits write other sessions, so the record survives one unless it
+     * deleted blobs (the blob epoch, {@see forgetInternedBlobsIfStale()}) or
+     * the committed envelope of THIS session is no longer the one the save
+     * wrote. A different allocator means the identity bookkeeping it was
+     * built on is gone. And this connection may have written since; most
+     * such writes (checkpoints, events, usage) leave the transcript alone,
+     * so when `total_changes()` has moved the committed envelope is read
+     * back and compared with what the save wrote — a missing row or a
+     * session gone with it fails that. This store's own deletes drop the
+     * record directly. Records on $base whether the file is exactly as that
+     * save's commit left it (`untouched`), which the search delta leans on.
      *
      * @param array<string, mixed> $base
      */
     private function lastSaveHolds(string $sessionId, array &$base): bool
     {
-        if (($this->transcriptAllocators[$sessionId] ?? null) !== $base['allocator']
-            || $this->dataVersion() !== $base['version']
-        ) {
+        if (($this->transcriptAllocators[$sessionId] ?? null) !== $base['allocator']) {
             return false;
+        }
+
+        $version = $this->dataVersion();
+        if ($version !== $base['version']) {
+            // Another connection committed — to ANY session of the file. It
+            // reaches this record only by deleting blobs (the epoch drops
+            // every interned id and every record with them) or by writing
+            // this session's own transcript (the envelope digest).
+            if ($this->forgetInternedBlobsIfStale($version) || !$this->envelopeMatches($sessionId, $base['digest'])) {
+                return false;
+            }
+            // Vouched for as of this version, so the re-check under the
+            // write lock repeats none of it unless the file moves again.
+            // Never `untouched` from here on: the search index's own record
+            // has to check the other connection did not touch its rows.
+            $base['version'] = $version;
+            $base['changes'] = $this->totalChanges();
+            $base['foreign'] = true;
+            $base['untouched'] = false;
+
+            return true;
         }
         // Nothing at all written on this connection since: the file is as
         // that save's commit left it, which the search delta can lean on too.
-        $base['untouched'] = $this->totalChanges() === $base['changes'];
-        if ($base['untouched']) {
+        $unwritten = $this->totalChanges() === $base['changes'];
+        $base['untouched'] = $unwritten && !($base['foreign'] ?? false);
+        if ($unwritten) {
             return true;
         }
 
+        return $this->envelopeMatches($sessionId, $base['digest']);
+    }
+
+    /**
+     * Whether $sessionId's stored transcript envelope is the one whose digest
+     * is $digest — false for a missing row or a session gone with it.
+     */
+    private function envelopeMatches(string $sessionId, string $digest): bool
+    {
         $stmt = $this->pdo->prepare('
             SELECT t.state_data FROM session_transcripts t
             JOIN sessions s ON s.id = t.session_id
@@ -2527,7 +2648,7 @@ final class EnhancedSessionStore
         $stateData = $stmt->fetchColumn();
         $stmt->closeCursor();
 
-        return \is_string($stateData) && hash('xxh128', $stateData) === $base['digest'];
+        return \is_string($stateData) && hash('xxh128', $stateData) === $digest;
     }
 
     /**
@@ -4043,6 +4164,7 @@ final class EnhancedSessionStore
                 static fn (int $id): bool => isset($live[$id]),
             );
         }
+        $this->adoptOwnBlobEpoch();
     }
 
     /**

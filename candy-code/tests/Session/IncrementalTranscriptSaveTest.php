@@ -99,6 +99,18 @@ final class IncrementalTranscriptSaveTest extends TestCase
         $other->exec('INSERT INTO elsewhere (x) VALUES (1)');
     }
 
+    /**
+     * Another process deleting a blob — of a session this store never saw —
+     * which is what moves the blob epoch every store checks its interned ids
+     * against.
+     */
+    private function deleteBlobElsewhere(): void
+    {
+        $other = new \PDO('sqlite:' . $this->dbPath);
+        $other->exec("INSERT INTO checkpoint_blobs (session_id, hash, payload) VALUES ('elsewhere', 'h', 'p')");
+        $other->exec("DELETE FROM checkpoint_blobs WHERE session_id = 'elsewhere'");
+    }
+
     /** @param list<Message> $messages */
     private function assertLoadsAs(array $messages, EnhancedSessionStore $store): void
     {
@@ -217,13 +229,98 @@ final class IncrementalTranscriptSaveTest extends TestCase
         $indexed = $this->indexedRows($store);
         self::assertCount(count($messages), $indexed);
 
-        // Another connection's commit throws the record away, so the same
-        // rows are now saved in full: the bytes must not differ.
-        $this->commitElsewhere();
+        // Another connection's commit that deleted a blob throws the record
+        // away, so the same rows are now saved in full: the bytes must not
+        // differ.
+        $this->deleteBlobElsewhere();
         $store->saveTranscript('s1', $messages);
-        self::assertSame([count($messages), true], $this->lastSave(), 'a moved data_version means a full save');
+        self::assertSame([count($messages), true], $this->lastSave(), 'a moved blob epoch means a full save');
         self::assertSame($incremental, $this->stateData($store), 'the incremental envelope is the full envelope');
         self::assertSame($indexed, $this->indexedRows($store), 'and the index rows are the same');
+    }
+
+    /**
+     * In a fleet every background run commits to the same file, so nearly
+     * every save sees `data_version` moved by a write to ANOTHER session.
+     * That alone must not cost a full save: the record holds while this
+     * session's envelope is the one it wrote and no blob was deleted.
+     */
+    public function testAnotherSessionsCommitKeepsTheSaveIncremental(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+        $store->createSession('s1', 'p', 'm');
+        $messages = $this->history(60);
+        $store->saveTranscript('s1', $messages);
+        $this->lastSave();
+
+        $other = new EnhancedSessionStore($this->dbPath);
+        $other->createSession('s2', 'p', 'm');
+        $other->saveTranscript('s2', [Message::user('a background run talks about zebras', 1)]);
+        $this->lastSave();
+
+        $store->saveTranscript('s1', $messages);
+        self::assertSame([0, false], $this->lastSave(), 'an unchanged re-save still writes nothing');
+
+        $other->saveTranscript('s2', [Message::user('a background run talks about zebras', 1), Message::assistant('and giraffes', 1)]);
+        $this->lastSave();
+        $hashes = 0;
+        SessionSearchIndex::observeHashesForTesting(static function () use (&$hashes): void {
+            $hashes++;
+        });
+        $messages[] = Message::assistant('a fresh okapi remark', 1);
+        $store->saveTranscript('s1', $messages);
+
+        self::assertSame([1, true], $this->lastSave(), 'an append after another session\'s commit works on the new row only');
+        self::assertSame(1, $hashes, 'and the search index hashes only the new body');
+        $this->assertLoadsAs($messages, $store);
+        $index = SessionSearchIndex::new($store->pdo());
+        self::assertSame(['s1'], array_column($index->search('okapi') ?? [], 'session_id'));
+        self::assertSame(['s2'], array_column($index->search('giraffes') ?? [], 'session_id'));
+    }
+
+    public function testAForeignBlobDeletionForcesAFullSave(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+        $store->createSession('s1', 'p', 'm');
+        $messages = $this->history(30);
+        $store->saveTranscript('s1', $messages);
+        $this->lastSave();
+
+        $this->deleteBlobElsewhere();
+        $messages[] = Message::assistant('one more', 1);
+        $store->saveTranscript('s1', $messages);
+
+        self::assertSame([31, true], $this->lastSave(), 'interned ids may name a deleted blob, so every row is interned again');
+        $this->assertLoadsAs($messages, $store);
+    }
+
+    /**
+     * The store's own checkpoint GC deletes blobs on every turn past the
+     * retention limit; its own deletes must not read as another process's
+     * once a foreign commit lands too.
+     */
+    public function testOwnBlobDeletesDoNotForceTheNextSaveFull(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+        $store->createSession('s1', 'p', 'm');
+        $messages = $this->history(10);
+        $store->saveTranscript('s1', $messages);
+        $this->lastSave();
+        for ($turn = 0; $turn < 3; $turn++) {
+            $store->saveCheckpoint('s1', ['messages' => [Message::user("checkpointed {$turn}", 1)]]);
+        }
+        self::assertSame(3, $store->stripSessionCheckpoints('s1'));
+        self::assertGreaterThan(0, (int) $store->pdo()->query("SELECT value FROM store_epochs WHERE name = 'blobs'")->fetchColumn(), 'precondition: the strip deleted blobs');
+        $other = new EnhancedSessionStore($this->dbPath);
+        $other->createSession('s2', 'p', 'm');
+        $other->saveTranscript('s2', [Message::user('elsewhere', 1)]);
+        $this->lastSave();
+
+        $messages[] = Message::assistant('the next reply', 1);
+        $store->saveTranscript('s1', $messages);
+
+        self::assertSame([1, true], $this->lastSave());
+        $this->assertLoadsAs($messages, $store);
     }
 
     public function testAnotherProcessesWriteIsPickedUp(): void

@@ -334,6 +334,32 @@ final class SessionSearchIndexTest extends TestCase
         self::assertFalse($index->syncMessageDelta('s1', ['m2' => 'more words'], [], true), 'even a caller that vouches for its own connection cannot vouch for another');
     }
 
+    /**
+     * In a fleet every background run's save commits to the same file, so
+     * `data_version` moves between nearly every two saves of a session. A
+     * commit that synced ANOTHER session leaves this session's sync
+     * generation where it was, and the delta still applies.
+     */
+    public function testADeltaStillAppliesAfterAnotherConnectionSyncedAnotherSession(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $store->createSession('s2', 'p', 'm');
+        $index = SessionSearchIndex::new($store->getPdo());
+        $index->syncMessages('s1', ['m1' => 'our prose about walrus teeth']);
+
+        SessionSearchIndex::new($this->barePdo($this->dbPath))->syncMessages('s2', ['m1' => 'their prose about narwhal tusks']);
+
+        $hashes = $this->countHashes();
+        self::assertTrue($index->syncMessageDelta('s1', ['m2' => 'more words about dugongs'], []), 'the generation vouches for the memo');
+        self::assertSame(1, $hashes['n']);
+        self::assertSame(['s1'], array_column($index->search('dugongs') ?? [], 'session_id'));
+        self::assertSame(['s2'], array_column($index->search('narwhal') ?? [], 'session_id'));
+
+        SessionSearchIndex::new($this->barePdo($this->dbPath))->syncMessages('s1', ['m1' => 'their prose about narwhal tusks']);
+        self::assertFalse($index->syncMessageDelta('s1', ['m3' => 'still more words'], []), 'a sync of this session elsewhere moves its generation');
+    }
+
     public function testADeltaIsRefusedWhenACascadeOnThisConnectionTookTheRows(): void
     {
         $store = $this->baseStore();

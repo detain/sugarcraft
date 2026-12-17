@@ -121,10 +121,10 @@ final class SessionSearchIndex
      * synced from. Holding the body is what lets the next save skip the hash
      * entirely — a Message's content string is shared, not copied, so the
      * memo costs a reference per row while the history holds the same rows.
-     * The count/highest-id pair and `data_version` are what
+     * The count/highest-id pair, `data_version` and the sync generation are what
      * {@see syncedRows()} checks before trusting any of it.
      *
-     * @var array<string, array{version: string, count: int, maxId: int, rows: array<string, array{id: int, hash: string, body: ?string}>}>
+     * @var array<string, array{version: string, generation: int, count: int, maxId: int, rows: array<string, array{id: int, hash: string, body: ?string}>}>
      */
     private array $synced = [];
 
@@ -146,6 +146,9 @@ final class SessionSearchIndex
      */
     private bool $built = false;
     private bool $dirty = false;
+
+    /** Whether the sync in progress has moved a row ({@see rememberSync()}). */
+    private bool $wrote = false;
 
     private function __construct(
         private readonly PDO $pdo,
@@ -320,7 +323,9 @@ final class SessionSearchIndex
             unset($this->synced[$sessionId]);
             $rows = $memo['rows'];
             $maxId = $memo['maxId'];
+            $generation = $memo['generation'];
             unset($memo);
+            $this->wrote = false;
 
             $dropped = [];
             $maxDropped = false;
@@ -353,7 +358,7 @@ final class SessionSearchIndex
             if ($maxDropped) {
                 $maxId = $rows === [] ? 0 : max(array_column($rows, 'id'));
             }
-            $this->rememberSync($sessionId, $dataVersion, $maxId, $rows);
+            $this->rememberSync($sessionId, $dataVersion, $maxId, $rows, $generation);
         } catch (\Throwable) {
             unset($this->synced[$sessionId]);
             $this->recordDirty();
@@ -558,7 +563,7 @@ final class SessionSearchIndex
         try {
             foreach (array_chunk($ids, self::CHUNK) as $chunk) {
                 $placeholders = $this->placeholders(count($chunk));
-                foreach (['session_messages_fts', 'session_message_rows'] as $table) {
+                foreach (['session_messages_fts', 'session_message_rows', 'session_search_syncs'] as $table) {
                     $stmt = $this->pdo->prepare("DELETE FROM {$table} WHERE session_id IN ({$placeholders})");
                     $stmt->execute(array_map('strval', $chunk));
                     $stmt->closeCursor();
@@ -603,6 +608,7 @@ final class SessionSearchIndex
         $this->synced = [];
         $this->pdo->exec('DELETE FROM session_messages_fts');
         $this->pdo->exec('DELETE FROM session_message_rows');
+        $this->pdo->exec('DELETE FROM session_search_syncs');
         // An emptied table with a surviving built marker would tell the next
         // process its history is indexed when every row is gone.
         $this->clearMarkerRow();
@@ -625,7 +631,11 @@ final class SessionSearchIndex
     private function syncMessagesInside(string $sessionId, array $bodies): void
     {
         $dataVersion = $this->dataVersion();
-        $rows = $this->syncedRows($sessionId, $dataVersion);
+        // The memo's generation stands only when the memo vouched for the
+        // rows; otherwise the table's own is read back.
+        $generation = null;
+        $rows = $this->syncedRows($sessionId, $dataVersion, $generation);
+        $this->wrote = false;
 
         /** @var array<string, array{id: int, hash: string, body: ?string}> $next */
         $next = [];
@@ -646,7 +656,7 @@ final class SessionSearchIndex
 
         // The table now holds exactly $next for this session, so its count
         // and its highest id are the fingerprint the next sync checks.
-        $this->rememberSync($sessionId, $dataVersion, $maxId, $next);
+        $this->rememberSync($sessionId, $dataVersion, $maxId, $next, $generation);
     }
 
     /**
@@ -679,6 +689,7 @@ final class SessionSearchIndex
             return ['id' => $current['id'], 'hash' => $hash, 'body' => $raw];
         }
 
+        $this->wrote = true;
         if ($current === null) {
             $this->statement('INSERT INTO session_message_rows (session_id, message_id, hash) VALUES (?, ?, ?)')
                 ->execute([$sessionId, $messageId, $hash]);
@@ -702,6 +713,7 @@ final class SessionSearchIndex
     private function dropRows(array $ids): void
     {
         foreach (array_chunk(array_values($ids), self::CHUNK) as $chunk) {
+            $this->wrote = true;
             // Ids are ints read back from the table, never user text.
             $list = implode(',', $chunk);
             $this->pdo->exec("DELETE FROM session_messages_fts WHERE rowid IN ({$list})");
@@ -715,11 +727,23 @@ final class SessionSearchIndex
      *
      * @param array<string, array{id: int, hash: string, body: ?string}> $rows
      */
-    private function rememberSync(string $sessionId, string $dataVersion, int $maxId, array $rows): void
+    private function rememberSync(string $sessionId, string $dataVersion, int $maxId, array $rows, ?int $generation): void
     {
         unset($this->synced[$sessionId]);
+        if ($this->wrote || $generation === null) {
+            // A new generation for a sync that moved a row, in the sync's own
+            // transaction, so another process's memo of this session stops
+            // vouching for it. A sync that moved nothing leaves every memo
+            // as true as it was, and writes nothing.
+            $generation = $this->wrote ? null : $this->generation($sessionId);
+            if ($generation === null) {
+                $this->statement('INSERT OR REPLACE INTO session_search_syncs (session_id) VALUES (?)')->execute([$sessionId]);
+                $generation = (int) $this->pdo->lastInsertId();
+            }
+        }
         $this->synced[$sessionId] = [
             'version' => $dataVersion,
+            'generation' => $generation,
             'count' => count($rows),
             'maxId' => $maxId,
             'rows' => $rows,
@@ -743,10 +767,13 @@ final class SessionSearchIndex
      * The session's anchor rows as this sync should diff against, without
      * reading them when {@see $synced} can still vouch for the table.
      *
-     * The memo is trusted only when BOTH hold. `PRAGMA data_version` has not
-     * moved, so no other connection committed in between (another process's
-     * rebuild renumbers every row; its save of the same session rewrites
-     * hashes in place). And the session's `COUNT(*)`/`MAX(id)` still match,
+     * The memo is trusted only when BOTH hold. No other connection synced
+     * this session in between: either `PRAGMA data_version` has not moved,
+     * or it has (another session's save, in a fleet nearly always) but the
+     * session's sync generation is still the one the memo recorded (another
+     * process's rebuild renumbers every row and empties the generations; its
+     * save of the same session rewrites hashes in place and takes a new
+     * generation). And the session's `COUNT(*)`/`MAX(id)` still match,
      * which catches what our own connection did outside this class: a
      * session delete or prune takes the anchor rows by FK cascade without
      * calling here, and AUTOINCREMENT means any re-insert shows as a higher
@@ -755,14 +782,18 @@ final class SessionSearchIndex
      *
      * When either check fails the rows are read again, and a memo row whose
      * id and hash still match the table keeps its remembered body, so even
-     * the fallback hashes only bodies it cannot vouch for.
+     * the fallback hashes only bodies it cannot vouch for. $generation is set
+     * to the memo's generation when the memo vouched, else null.
      *
      * @return array<string, array{id: int, hash: string, body: ?string}>
      */
-    private function syncedRows(string $sessionId, string $dataVersion): array
+    private function syncedRows(string $sessionId, string $dataVersion, ?int &$generation = null): array
     {
+        $generation = null;
         $memo = $this->synced[$sessionId] ?? null;
         if ($memo !== null && $this->memoHolds($sessionId, $memo, $dataVersion)) {
+            $generation = $memo['generation'];
+
             return $memo['rows'];
         }
 
@@ -789,11 +820,11 @@ final class SessionSearchIndex
      * Whether $memo still describes the table: see {@see syncedRows()} for
      * why both the `data_version` and the count/highest-id pair are needed.
      *
-     * @param array{version: string, count: int, maxId: int, rows: array<string, array{id: int, hash: string, body: ?string}>} $memo
+     * @param array{version: string, generation: int, count: int, maxId: int, rows: array<string, array{id: int, hash: string, body: ?string}>} $memo
      */
     private function memoHolds(string $sessionId, array $memo, string $dataVersion): bool
     {
-        if ($memo['version'] !== $dataVersion) {
+        if ($memo['version'] !== $dataVersion && $this->generation($sessionId) !== $memo['generation']) {
             return false;
         }
 
@@ -805,6 +836,17 @@ final class SessionSearchIndex
         return is_array($fingerprint)
             && (int) $fingerprint[0] === $memo['count']
             && (int) $fingerprint[1] === $memo['maxId'];
+    }
+
+    /** $sessionId's sync generation, or null when no sync of it is on record. */
+    private function generation(string $sessionId): ?int
+    {
+        $stmt = $this->statement('SELECT generation FROM session_search_syncs WHERE session_id = ?');
+        $stmt->execute([$sessionId]);
+        $generation = $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return $generation === false ? null : (int) $generation;
     }
 
     private function dataVersion(): string
@@ -858,7 +900,21 @@ final class SessionSearchIndex
                     FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
                 )
             ');
-            // The build marker, third and last: a database that latched above
+            // Each session's sync generation: every sync of a session takes a
+            // fresh AUTOINCREMENT id here (never reused, so a rebuild that
+            // empties the table cannot hand an old number back). Another
+            // connection's commit — in a fleet, nearly every save — moves
+            // `data_version` whichever session it wrote; an unmoved
+            // generation is what tells this process that none of those
+            // commits synced THIS session, so its memo still holds.
+            $this->pdo->exec('
+                CREATE TABLE IF NOT EXISTS session_search_syncs (
+                    generation INTEGER PRIMARY KEY AUTOINCREMENT,
+                    session_id TEXT NOT NULL UNIQUE,
+                    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+                )
+            ');
+            // The build marker, last: a database that latched above
             // takes no new table at all, exactly as the LIKE-only path would
             // have left it. One row, rowid 1, rewritten by every markBuilt.
             $this->pdo->exec('

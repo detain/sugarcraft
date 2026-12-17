@@ -16,6 +16,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Session\Gc;
 
 use PDO;
+use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Support\SqliteConnect;
 
 final class GcVacuum
@@ -62,6 +63,7 @@ final class GcVacuum
         }
 
         $freelistAfter = $this->freelist($connection);
+        $this->bumpBlobEpoch($connection);
 
         return [
             'performed' => true,
@@ -76,6 +78,25 @@ final class GcVacuum
             'after' => GcStoreFiles::sizes($this->dbPath),
             'free_bytes' => GcStoreFiles::freeSpace($this->dbPath),
         ];
+    }
+
+    /**
+     * Tell every live store its interned blob ids may be stale. A rewrite
+     * keeps `checkpoint_blobs.id` (an INTEGER PRIMARY KEY) as it is, but that
+     * holds by a schema detail, and a store that trusts its cached ids
+     * across other processes' commits must never be the one to find out it
+     * stopped holding — so a rewrite moves the same epoch a blob deletion
+     * does ({@see EnhancedSessionStore::BLOB_EPOCH}). A store file that never
+     * met a build with the epoch has no table to move and needs none.
+     */
+    private function bumpBlobEpoch(PDO $connection): void
+    {
+        try {
+            $connection->prepare('INSERT INTO store_epochs (name, value) VALUES (?, 1) ON CONFLICT (name) DO UPDATE SET value = value + 1')
+                ->execute([EnhancedSessionStore::BLOB_EPOCH]);
+        } catch (\PDOException) {
+            // No store_epochs table: nothing caches ids against it.
+        }
     }
 
     private function autoVacuum(PDO $connection): int
