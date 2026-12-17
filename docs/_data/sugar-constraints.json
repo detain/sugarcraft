@@ -2,7 +2,7 @@
     "title": "SugarCraft — SugarConstraints",
     "description": "SugarConstraints: Constraint-based greedy layout solver for terminal grids — one Constraint per pane, positioned sub-regions that tile the span for well-constrained sets, plus DockLayout pane geometry.",
     "ogTitle": "SugarCraft — SugarConstraints",
-    "ogDescription": "A ratatui-style constraint solver behind a one-method LayoutSolver interface: GreedySolver handles every constraint type (the deprecated CassowarySolver delegates to it), plus DockLayout pane geometry.",
+    "ogDescription": "A ratatui-style constraint solver behind a one-method LayoutSolver interface: GreedySolver handles every constraint type, the opt-in CassowarySolver ships a real two-phase simplex (Bland's rule, largest-remainder integerisation), plus DockLayout pane geometry.",
     "emoji": "🍬",
     "displayName": "SugarConstraints",
     "tagline": "Constraint-based layout solver for terminal grids",
