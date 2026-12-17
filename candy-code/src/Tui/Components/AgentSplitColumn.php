@@ -111,7 +111,7 @@ final class AgentSplitColumn
      * line says so.
      *
      * @param list<\SugarCraft\Code\Agents\SubAgent|AgentOutputState> $runs foreground runs as
-     *        {@see AgentManager::liveRuns()} returns them, then background
+     *        {@see \SugarCraft\Code\Agents\Live\AgentLinger::tileRuns()} returns them, then background
      *        session tiles ({@see AgentDashboardPane::liveSessionTiles()})
      */
     public static function renderRuns(array $runs, Theme $theme, int $width, int $rows, int $skip = 0): string
@@ -248,9 +248,10 @@ final class AgentSplitColumn
         return AgentOutputState::fromDisplayState(
             AgentDisplayState::new(
                 name: self::safe($run->agent->name),
-                // Every run here is live by construction (liveRuns() filters),
-                // and a live tile reads `working`, as the name-keyed one did.
-                status: 'working',
+                // A live tile reads `working`, as the name-keyed one did; an
+                // ended run's tile lingers (AgentLinger::tileRuns()) and says
+                // how it ended until it closes.
+                status: self::runStatus($run),
                 operation: self::safe($run->task),
                 elapsedSeconds: $run->elapsedSeconds(),
                 tokensUsed: $run->tokensUsed,
@@ -262,6 +263,18 @@ final class AgentSplitColumn
             totalLines: $run->outputLineCount(),
             key: $run->id,
         );
+    }
+
+    /** The tile status of $run: `working` while it runs, else how it ended. */
+    private static function runStatus(\SugarCraft\Code\Agents\SubAgent $run): string
+    {
+        return match (true) {
+            $run->stepCapped => 'step_cap',
+            $run->status === \SugarCraft\Code\Agents\SubAgent::STATUS_FAILED => 'failed',
+            $run->status === \SugarCraft\Code\Agents\SubAgent::STATUS_STOPPED => 'stopped',
+            $run->isComplete() => 'completed',
+            default => 'working',
+        };
     }
 
     /**

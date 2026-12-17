@@ -1,0 +1,107 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Chat;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Code\Agents\Live\AgentLinger;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Agents\Live\OrphanedRuns;
+use SugarCraft\Code\App\ToolEventPumpMsg;
+use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Chat;
+use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Message;
+use SugarCraft\Code\Tui\AgentStrip;
+
+/**
+ * A cancelled turn drops its runs' `finished` beats (the generation moved),
+ * and a queued member whose slot never opened sends none. The turn's end
+ * closes both, so they leave the strip after the linger instead of spinning
+ * there for the rest of the session — and a real end that arrives late still
+ * reads as what it was.
+ */
+final class TurnEndClosesOrphanedRunsTest extends TestCase
+{
+    private const GENERATION = 5;
+
+    private float $now = 1000.0;
+
+    public function testACancelledTurnsRunsLeaveTheStripAfterTheLinger(): void
+    {
+        [$chat, $inbox] = $this->running();
+        $inbox[] = [self::GENERATION, new ToolStarted('tc_1', 'Task', ['agent' => 'explore'])];
+        $inbox[] = [self::GENERATION, self::frame(SubAgentActivity::OP_STARTED, 'run_a', 1, 'tc_1')];
+        $inbox[] = [self::GENERATION, self::frame(SubAgentActivity::OP_QUEUED, SubAgentActivity::queuedId('tc_2'), 1, 'tc_2')];
+        $chat = $this->pump($chat, 3);
+        self::assertCount(2, AgentStrip::items($chat->agentLive()), 'precondition: two runs working');
+
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape, ''));
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape, ''));
+        self::assertFalse($chat->inFlight, 'precondition: the turn was cancelled');
+
+        foreach (['run_a', SubAgentActivity::queuedId('tc_2')] as $id) {
+            $state = $chat->agentLive()->get($id);
+            self::assertTrue($state?->isFinished(), "{$id} was closed at the turn's end");
+            self::assertSame(SubAgentActivity::OUTCOME_CANCELLED, $state->outcome);
+        }
+        self::assertCount(2, AgentStrip::items($chat->agentLive()), 'closed, they still linger like any ended run');
+        self::assertTrue($chat->subscriptions()?->has('code.agent-linger') === true, 'and keep the idle clock ticking');
+
+        // The run's own end turns up after its turn was abandoned.
+        $inbox[] = [self::GENERATION, self::frame(SubAgentActivity::OP_FINISHED, 'run_a', 2, 'tc_1', SubAgentActivity::OUTCOME_COMPLETE)];
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertSame(SubAgentActivity::OUTCOME_COMPLETE, $chat->agentLive()->get('run_a')?->outcome, 'the true end wins over the synthesized one');
+
+        $this->now += AgentLinger::DEFAULT_SECONDS + 1;
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertSame([], AgentStrip::items($chat->agentLive()), 'past the linger both left the strip');
+        self::assertNull($chat->subscriptions(), 'and nothing keeps a clock armed');
+    }
+
+    public function testATurnThatEndsWithEveryRunReportedClosesNothing(): void
+    {
+        [$chat, $inbox] = $this->running();
+        $inbox[] = [self::GENERATION, self::frame(SubAgentActivity::OP_STARTED, 'run_a', 1, 'tc_1')];
+        $inbox[] = [self::GENERATION, self::frame(SubAgentActivity::OP_FINISHED, 'run_a', 2, 'tc_1', SubAgentActivity::OUTCOME_COMPLETE)];
+        $chat = $this->pump($chat, 2);
+
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape, ''));
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape, ''));
+
+        self::assertSame(SubAgentActivity::OUTCOME_COMPLETE, $chat->agentLive()->get('run_a')?->outcome);
+        self::assertSame(0, OrphanedRuns::of($chat->agentLive())->close($chat->agentLive(), null, null), 'nothing was left to close');
+    }
+
+    /**
+     * A Chat mid-turn on its own inbox, whose registry runs on this test's
+     * clock.
+     *
+     * @return array{0: Chat, 1: \ArrayObject<int, array{0: int, 1: object}>}
+     */
+    private function running(): array
+    {
+        $inbox = new \ArrayObject();
+        AgentLiveRegistry::of($inbox, fn (): float => $this->now);
+
+        return [new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox), $inbox];
+    }
+
+    private function pump(Chat $chat, int $ticks): Chat
+    {
+        for ($i = 0; $i < $ticks; $i++) {
+            [$chat] = $chat->update(new ToolEventPumpMsg());
+        }
+
+        return $chat;
+    }
+
+    private static function frame(string $op, string $id, int $seq, string $call, string $outcome = ''): SubAgentActivity
+    {
+        return new SubAgentActivity($op, $id, 'explore', 'map it', $seq, '', parentCallId: $call, outcome: $outcome);
+    }
+}

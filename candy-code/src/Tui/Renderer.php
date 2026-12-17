@@ -2140,10 +2140,12 @@ final class Renderer
     /**
      * Every run producing text right now, registered or not, then every
      * background session doing the same:
-     * {@see \SugarCraft\Code\Agents\AgentManager::liveRuns()} derives
+     * {@see \SugarCraft\Code\Agents\Live\AgentLinger::tileRuns()} derives
      * from the sub-agent map, which is where a workflow's ad-hoc agents live.
      * Per run, not per agent name, so a batch of Task calls to one roster
-     * agent gets a tile each rather than one tile holding all their text.
+     * agent gets a tile each rather than one tile holding all their text. An
+     * ended run or session keeps its tile for the agent-list linger, showing
+     * how it ended, so the column closes on the same frame the lists drop it.
      *
      * @return list<\SugarCraft\Code\Agents\SubAgent|\SugarCraft\Code\Tui\AgentOutputState>
      */
@@ -2157,7 +2159,10 @@ final class Renderer
         // Foreground runs first, so the turn's own work stays on top; then
         // the background sessions that are printing, which the Agents pane
         // already lists — the column and the pane now show one population.
-        return [...$chat->agentManager()?->liveRuns() ?? [], ...AgentDashboardPane::liveSessionTiles($chat)];
+        return [
+            ...\SugarCraft\Code\Agents\Live\AgentLinger::tileRuns($chat->agentManager(), $chat->agentLive()),
+            ...AgentDashboardPane::liveSessionTiles($chat),
+        ];
     }
 
     /**

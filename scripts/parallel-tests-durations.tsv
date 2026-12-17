@@ -1177,6 +1177,7 @@ candy-code/tests/Providers/SglangProviderServerLimitsTest.php	0.081	35
 candy-code/tests/Hooks/RuntimeHookInputEncodingTest.php	0.081	6
 candy-code/tests/Hooks/HookGateE2ETest.php	0.080	6
 candy-code/tests/Config/CandyCodeBodyClaimDriftTest.php	0.080	14
+candy-code/tests/Chat/TurnEndClosesOrphanedRunsTest.php	0.080	2
 candy-code/tests/Tui/MediaForm/FormTabsTest.php	0.079	11
 candy-code/tests/Agents/ForeignAgentPresetNoticeTest.php	0.079	8
 candy-code/tests/Hooks/BuiltIn/PostEditFormatHookTest.php	0.079	14
@@ -1266,6 +1267,7 @@ candy-code/tests/Tui/Settings/SettingsTabStripBytesTest.php	0.050	5
 candy-code/tests/Permissions/ReadOnlyAwkTest.php	0.050	41
 candy-code/tests/Tui/Transcript/ActivityRunsTest.php	0.050	12
 candy-code/tests/Tui/Transcript/StepNarrationTest.php	0.050	16
+candy-code/tests/Agents/Live/AgentLingerTest.php	0.050	12
 candy-code/tests/Chat/IdleAutoCompactionTest.php	0.049	20
 candy-code/tests/Hooks/RuntimePostToolUseBlockTest.php	0.049	7
 candy-code/tests/App/VideoPlayerWiringTest.php	0.049	12
@@ -1369,6 +1371,7 @@ candy-code/tests/Chat/EscapeSoftCancelTest.php	0.030	15
 candy-code/tests/Permissions/PtyRunBashPermissionParityTest.php	0.030	77
 candy-code/tests/Skills/SkillSlashInvocationTest.php	0.030	8
 candy-code/tests/Chat/DeckHostedSessionRoutesTest.php	0.030	14
+candy-code/tests/Agents/Live/OrphanedRunsTest.php	0.030	4
 candy-code/tests/Tui/TuiComponentTest.php	0.029	25
 candy-code/tests/Tui/MenuBarTest.php	0.029	15
 candy-code/tests/Media/Sd/ClientTest.php	0.029	23

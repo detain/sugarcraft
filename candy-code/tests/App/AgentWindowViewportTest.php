@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\App\App;
@@ -219,7 +220,7 @@ final class AgentWindowViewportTest extends TestCase
      * The strip is documented to list LIVE runs, but it painted a chip for
      * every run the registry ever saw, so sixty finished runs buried the two
      * still working and the badge counted all sixty-two. A finished run now
-     * lingers for AgentStrip::LINGER_SECONDS (so it can still be opened),
+     * lingers for AgentLinger::DEFAULT_SECONDS (so it can still be opened),
      * then leaves; the badge counts the live ones only.
      */
     public function testTheStripShowsLiveRunsAndTheBadgeCountsOnlyThem(): void
@@ -231,7 +232,7 @@ final class AgentWindowViewportTest extends TestCase
         for ($i = 1; $i <= 60; $i++) {
             $this->liveRun($live, 'old-' . $i, finished: true);
         }
-        $now += AgentStrip::LINGER_SECONDS + 1;
+        $now += AgentLinger::DEFAULT_SECONDS + 1;
         $live->advance();
         $this->liveRun($live, 'run-a');
         $this->liveRun($live, 'run-b');

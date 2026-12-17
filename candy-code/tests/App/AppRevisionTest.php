@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\StreamSelectLoop;
+use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\RuntimeNoticePumpMsg;
@@ -169,7 +170,7 @@ final class AppRevisionTest extends TestCase
         for ($i = 1; $i <= 5; $i++) {
             $this->liveRun($live, 'old-' . $i, self::FOREGROUND_SESSION, finished: true);
         }
-        $this->now += AgentStrip::LINGER_SECONDS + 5;
+        $this->now += AgentLinger::DEFAULT_SECONDS + 5;
         $live->advance();
         $program = $this->program($app);
         $first = $this->frame($program, $app);
@@ -253,7 +254,7 @@ final class AppRevisionTest extends TestCase
         self::assertMatchesRegularExpression('/agents: \\S explore/u', self::plain($first->body), 'the finished run lingers on the strip');
         $revision = $app->revision();
 
-        $this->now += AgentStrip::LINGER_SECONDS - 1;
+        $this->now += AgentLinger::DEFAULT_SECONDS - 1;
         [$next] = $app->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
         self::assertSame($revision, $next->revision(), 'still lingering: the strip shows the same chip');
         self::assertSame($first, $this->frame($program, $next));

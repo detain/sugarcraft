@@ -720,9 +720,11 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         }
 
         foreach ($this->sessions as $session) {
-            // A timed-out session is still "active" to the dashboard, which
-            // lists it, but nothing will ever change it again: counting it
-            // here would hold the host's background poll open for good.
+            // A timed-out session is still "active" to the supervisor, but
+            // nothing will ever change it again: counting it here would hold
+            // the host's background poll open for good. The agents views list
+            // it only for the agent-list linger (AgentLinger), whose own tick
+            // moves their clock once this poll stops.
             if ($session->isActive() && !$session->isSettled()) {
                 return true;
             }

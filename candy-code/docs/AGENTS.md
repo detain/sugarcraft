@@ -259,7 +259,14 @@ strip, the live-agent column and its Agent View instead
 ### The agents strip
 
 While runs are live, one row above the input box lists them, plus finished
-ones for 30 seconds: `agents: ⠋ explore · ✗ reviewer   (alt+↓)`. A run whose
+ones for 10 seconds: `agents: ⠋ explore · ✗ reviewer   (alt+↓)`. Every agents
+list follows the same rule: a run or background session that completed,
+failed, was stopped or timed out stays in the Agents pane, the strip, the
+window chips, the session pane's rows and its live-agent tile for
+`agentListLingerSeconds` (default 10, `0` drops it at once), then leaves all of
+them together. A run whose turn ended before it reported how it finished
+(the turn was cancelled, say) is closed as cancelled when the turn ends, and
+lingers the same way. A run whose
 preset declared a `color` that the theme renders legibly is painted in it (the
 strip chip, the activity line, the Agent View header, and its dashboard row);
 everything else keeps the status colour.
@@ -319,8 +326,9 @@ switching tabs and back restores it with the same run on screen. The session
 side pane and the strip list the live runs of **every** tab — not just the
 one in front — as `└ ⠋ @explore` rows and chips, ⏳ when a run is waiting on
 you; a row or chip click switches to its tab first, then opens the view. A
-tab's badge counts its live runs. A finished run's chip stays 30 seconds so it
-can still be opened, then leaves; its `×` dismisses it at once, and the
+tab's badge counts its live runs. A finished run's chip stays 10 seconds
+(`agentListLingerSeconds`) so it can still be opened, then leaves; its `×`
+dismisses it at once, and the
 palette's **Dismiss finished agents** clears every finished chip. On a running
 chip the `×` asks first: a second click within 3 s cancels the run, as
 `Ctrl+X` `c` does. When the chips do not fit, the oldest fold into a `‹+N›`

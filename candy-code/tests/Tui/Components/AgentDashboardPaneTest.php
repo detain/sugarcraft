@@ -9,8 +9,11 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\Live\AgentLinger;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer as LiveRenderer;
 use SugarCraft\Code\Background\BackgroundSession;
@@ -245,18 +248,62 @@ final class AgentDashboardPaneTest extends TestCase
         ];
     }
 
+    /**
+     * A timed-out session is listed, in the Completed group, only inside the
+     * agent-list linger after it was seen to end — see
+     * AgentDashboardPaneLingerTest for when it leaves.
+     */
     public function testSessionStatusesLandInTheExpectedGroups(): void
     {
         $supervisor = new BackgroundSupervisor();
         $supervisor->addSession($this->session('s1', 'run', BackgroundSessionStatus::Running));
         $supervisor->addSession($this->session('s2', 'stall', BackgroundSessionStatus::Stalled));
         $supervisor->addSession($this->session('s3', 'queued', BackgroundSessionStatus::Pending));
-        $supervisor->addSession($this->session('s4', 'late', BackgroundSessionStatus::TimedOut));
+        $supervisor->addSession($late = $this->session('s4', 'late', BackgroundSessionStatus::Running));
+        $chat = new Chat(backgroundSupervisor: $supervisor);
+        $linger = AgentLinger::of($chat->agentLive());
+        $linger->stampSettled($chat->agentLive(), $supervisor);
+        $supervisor->addSession($late->withStatus(BackgroundSessionStatus::TimedOut));
+        $linger->stampSettled($chat->agentLive(), $supervisor);
 
-        $entries = AgentDashboardPane::entries($this->app(new Chat(backgroundSupervisor: $supervisor)));
+        $entries = AgentDashboardPane::entries($this->app($chat));
         $groups = array_map(static fn($e) => AgentDashboardPane::group($e->status), $entries);
 
         $this->assertSame(['working', 'needs-input', 'ready', 'completed'], $groups);
+    }
+
+    /**
+     * The screenshot's bug: a timed-out session read `[failed` in the pane
+     * for the life of the process. Every ended session now shows how it
+     * ended for the linger, keeping its slot — a Completed one the supervisor
+     * no longer counts as active included — then leaves.
+     */
+    public function testEndedSessionsLingerInTheirSlotThenLeave(): void
+    {
+        $now = 100.0;
+        $live = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+        $supervisor = new BackgroundSupervisor();
+        foreach (['s1' => 'first', 's2' => 'timed', 's3' => 'done', 's4' => 'last'] as $id => $name) {
+            $supervisor->addSession($this->session($id, $name));
+        }
+        $chat = new Chat(backgroundSupervisor: $supervisor, workspace: WorkspaceContext::new()->withService(AgentLiveRegistry::class, $live));
+        $linger = AgentLinger::of($live);
+        $linger->stampSettled($live, $supervisor);
+
+        $supervisor->addSession($supervisor->session('s2')->withStatus(BackgroundSessionStatus::TimedOut));
+        $supervisor->addSession($supervisor->session('s3')->withStatus(BackgroundSessionStatus::Completed));
+        $linger->stampSettled($live, $supervisor);
+        $app = $this->app($chat);
+        $rows = static fn (): array => array_map(static fn ($e): string => $e->name . ':' . $e->status, AgentDashboardPane::entries($app));
+
+        $this->assertSame(['first:working', 'timed:failed', 'done:completed', 'last:working'], $rows(), 'ended rows keep their slots while they linger');
+        $this->assertSame(3, AgentDashboardPane::indexForSlot($app, 4), 'Alt+4 still means the same session');
+
+        $now += AgentLinger::DEFAULT_SECONDS + 1;
+        $live->advance();
+        $this->assertSame(['first:working', 'last:working'], $rows(), 'past the linger, the timed-out one leaves like the completed one');
     }
 
     // ── indexForSlot() ───────────────────────────────────────────────────

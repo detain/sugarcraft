@@ -50,6 +50,7 @@ final class UiSettings
         'doubleEscSeconds',
         'resumeCostWarnUsd',
         'paletteMru',
+        'agentListLingerSeconds',
         'diffPreviewRows',
         'diffStyle',
         'toolOutputPreviewLines',

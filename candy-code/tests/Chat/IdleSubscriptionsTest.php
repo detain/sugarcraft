@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Chat;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Background\Schedule;
 use SugarCraft\Code\Background\ScheduleRegistry;
@@ -38,9 +39,9 @@ final class IdleSubscriptionsTest extends TestCase
         $live->apply(new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'r1', 'explore', '', 2, 'done', parentCallId: 'call_1'));
         $armed = $chat->subscriptions();
         self::assertNotNull($armed, 'a finished run lingering on the strip arms the idle clock');
-        self::assertTrue($armed->has('code.agent-strip-linger'));
+        self::assertTrue($armed->has('code.agent-linger'));
 
-        $this->now += AgentStrip::LINGER_SECONDS + 1;
+        $this->now += AgentLinger::DEFAULT_SECONDS + 1;
         [$ticked] = $chat->update(new ToolEventPumpMsg());
 
         self::assertSame($this->now, $live->now(), 'the tick advanced the strip\'s clock');
@@ -59,7 +60,7 @@ final class IdleSubscriptionsTest extends TestCase
 
         self::assertNotNull($subscriptions);
         self::assertTrue($subscriptions->has('code.tool-event-poll'));
-        self::assertFalse($subscriptions->has('code.agent-strip-linger'), 'one clock at a time');
+        self::assertFalse($subscriptions->has('code.agent-linger'), 'one clock at a time');
     }
 
     public function testTheNoticePollReadsTheWorkspacesOwnInbox(): void

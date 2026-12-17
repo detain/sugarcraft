@@ -2164,6 +2164,10 @@ final class Chat implements Model
             [$next, $released] = $next->releasePendingSettings();
             $cmd = $cmd === null ? $released : Cmd::batch($cmd, $released);
         }
+        // The same edge closes the runs whose end the turn never delivered (lost to a cancel or a dropped queue).
+        if ($next instanceof self && $this->inFlight && !$next->inFlight) {
+            Agents\Live\OrphanedRuns::of($this->agentLive())->close($this->agentLive(), $this->agentManager, $this->currentSessionId);
+        }
 
         if ($next instanceof self && $next !== $this) {
             // A route that moved to another session (picker, tab, Ctrl+Tab,
@@ -3924,6 +3928,7 @@ final class Chat implements Model
             // And the turn's durable record closes here for the same reason
             // (roadmap O-2f): nothing after this point will.
             $this->turnRunner()->completeParked($msg->turn);
+            Agents\Live\OrphanedRuns::of($this->agentLive())->lateFinishes($this->agentLive(), $this->agentManager, $msg->events);
 
             return [$this, null];
         }
@@ -3979,7 +3984,7 @@ final class Chat implements Model
             // arrive after the fact, so the line is filled from what the run
             // really did and ends on its real outcome; nothing pretends it
             // was live.
-            $this->agentLive()->apply($event);
+            Agents\Live\OrphanedRuns::of($this->agentLive())->applyTurnBeats($this->agentLive(), [$event], $this->currentSessionId);
             $runner->recordEvent($msg->turn, $event);
 
             return [$this, $this->foldHop($rest, $msg->replay)];
@@ -4422,6 +4427,9 @@ final class Chat implements Model
         }
 
         if ($generation !== $this->generation) {
+            // A run's real end still counts after its turn did (OrphanedRuns closed it meanwhile).
+            Agents\Live\OrphanedRuns::of($this->agentLive())->lateFinishes($this->agentLive(), $this->agentManager, [$event]);
+
             return [$this, $more];
         }
 
@@ -4496,7 +4504,7 @@ final class Chat implements Model
                 $this->liveToolEvents->exchangeArray(array_slice($queue, $taken));
                 $more = count($this->liveToolEvents) > 0 ? Cmd::send(new ToolEventPumpMsg()) : null;
             }
-            $this->agentLive()->applyBatch($batch);
+            Agents\Live\OrphanedRuns::of($this->agentLive())->applyTurnBeats($this->agentLive(), $batch, $this->currentSessionId);
             foreach ($batch as $beat) {
                 $this->turnRunner()->recordEvent($this->liveTurn($generation), $beat);
             }
@@ -19235,18 +19243,18 @@ final class Chat implements Model
     }
 
     /**
-     * The idle clock of the live agents strip (roadmap P-B3): a finished
-     * delegated run stays on the strip for {@see \SugarCraft\Code\Tui\AgentStrip::LINGER_SECONDS}
+     * The idle clock of the agent lists (roadmap P-B3): an ended agent stays
+     * listed for the agent-list linger ({@see \SugarCraft\Code\Agents\Live\AgentLinger})
      * after it ended, and that clock — {@see \SugarCraft\Code\Agents\Live\AgentLiveRegistry::now()}
      * — only moves when a {@see ToolEventPumpMsg} arrives. While a turn runs
      * the tool-event tick sends one every {@see TOOL_EVENT_POLL_SECONDS}; once
-     * the turn ends nothing did, so a finished run stayed on the strip until
-     * the next turn. One second is the strip's own resolution (its elapsed
+     * the turn ends nothing did, so an ended agent stayed listed until the
+     * next turn. One second is the lists' own resolution (their elapsed
      * figures are whole seconds).
      */
-    private const AGENT_STRIP_SUBSCRIPTION = 'code.agent-strip-linger';
+    private const AGENT_LINGER_SUBSCRIPTION = 'code.agent-linger';
 
-    private const AGENT_STRIP_TICK_SECONDS = 1.0;
+    private const AGENT_LINGER_TICK_SECONDS = 1.0;
 
     /**
      * The OTel span-retry tick (C-SES-4.b): declared only while the sink
@@ -19343,16 +19351,15 @@ final class Chat implements Model
                 self::TOOL_EVENT_POLL_SECONDS,
                 Chat\SteadyTick::producer(self::TOOL_EVENT_POLL_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg()),
             );
-        } elseif ($this->agentStripLingers()) {
-            // Between turns, only while a FINISHED run is still lingering on
-            // the strip: each tick advances the strip's clock (the
-            // ToolEventPumpMsg arm), and the reconcile after the tick that
-            // ages the last one out drops this — so an idle session that
-            // never delegated pays nothing.
+        } elseif (\SugarCraft\Code\Agents\Live\AgentLinger::lingering($this->agentLive())) {
+            // Between turns, only while an ENDED agent is still listed: each
+            // tick advances the lists' clock (the ToolEventPumpMsg arm), and
+            // the reconcile after the tick that ages the last one out drops
+            // this — so an idle session that never delegated pays nothing.
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
-                self::AGENT_STRIP_SUBSCRIPTION,
-                self::AGENT_STRIP_TICK_SECONDS,
-                Chat\SteadyTick::producer(self::AGENT_STRIP_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg()),
+                self::AGENT_LINGER_SUBSCRIPTION,
+                self::AGENT_LINGER_TICK_SECONDS,
+                Chat\SteadyTick::producer(self::AGENT_LINGER_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg()),
             );
         }
 
@@ -19539,25 +19546,6 @@ final class Chat implements Model
         }
 
         return $subscriptions;
-    }
-
-    /**
-     * Whether a finished delegated run is still lingering on the live agents
-     * strip ({@see AGENT_STRIP_SUBSCRIPTION}). Read against the strip's own
-     * clock, which is exactly what the tick advances: a run whose linger the
-     * stale clock has not yet aged out arms one more tick, and that tick ages
-     * it out. A run still "running" with no turn to finish it keeps nothing
-     * armed — there is no spinner to turn between turns.
-     */
-    private function agentStripLingers(): bool
-    {
-        foreach (\SugarCraft\Code\Tui\AgentStrip::items($this->agentLive()) as $state) {
-            if ($state->isFinished()) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /**

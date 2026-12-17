@@ -707,12 +707,13 @@ final class AgentManager
     /**
      * Drop every mirror row, keeping the rows this process spawned itself.
      *
-     * Called at the parent's turn dispatch so a turn never opens with ghosts:
-     * a child killed by a cancelled turn stops sending mid-run, and its
-     * half-worked RUNNING row would otherwise claim to still be delegating
-     * for the rest of the session. Rows of the turn that JUST settled
-     * deliberately survive until the NEXT dispatch — the dashboard between
-     * turns is exactly where a finished report gets read.
+     * Called at the parent's turn dispatch, as the memory bound on mirror
+     * rows: {@see pruneTerminalSubAgents()} skips them, so without this they
+     * would pile up for the whole session. It decides nothing a view shows —
+     * a mirror row is listed while its run works and for the agent-list
+     * linger after it ended ({@see \SugarCraft\Code\Agents\Live\AgentLinger}),
+     * and a run whose turn ended without its end is closed at that edge
+     * ({@see \SugarCraft\Code\Agents\Live\OrphanedRuns}).
      */
     public function clearProjectedSubAgents(): void
     {
@@ -721,6 +722,12 @@ final class AgentManager
         }
 
         $this->projectedSubAgentIds = [];
+    }
+
+    /** Whether row $id mirrors a run of a forked turn ({@see projectRemoteSubAgent()}). */
+    public function isProjected(string $id): bool
+    {
+        return isset($this->projectedSubAgentIds[$id]);
     }
 
     /**
@@ -821,30 +828,6 @@ final class AgentManager
         return array_values(array_filter(
             $this->subAgents,
             fn(SubAgent $subAgent) => $subAgent->agent->name === $agentName,
-        ));
-    }
-
-    /**
-     * The named agent's runs a live surface lists one row EACH: every run not
-     * yet terminal, plus the projected mirrors of runs that just finished.
-     *
-     * One row per run, not per agent, because a batch of Task calls is
-     * usually several runs of the SAME roster agent — five `reviewer` audits
-     * rolled up into one `reviewer` row read as one agent working, which is
-     * not what was launched. Finished mirrors stay listed because
-     * {@see clearProjectedSubAgents()} already bounds them to the turn that
-     * ran them, and the dashboard between turns is where a report is read;
-     * a local run's finished row is left out, since nothing clears those
-     * short of the retention cap.
-     *
-     * @return list<SubAgent>
-     */
-    public function visibleRunsOf(string $agentName): array
-    {
-        return array_values(array_filter(
-            $this->subAgentsOf($agentName),
-            fn(SubAgent $subAgent) => (!$subAgent->isComplete() && !$subAgent->isStopped())
-                || isset($this->projectedSubAgentIds[$subAgent->id]),
         ));
     }
 

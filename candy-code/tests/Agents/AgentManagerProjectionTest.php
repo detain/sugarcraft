@@ -6,6 +6,8 @@ namespace SugarCraft\Code\Tests\Agents;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\Live\AgentLinger;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Skills\SkillRegistry;
@@ -209,20 +211,40 @@ final class AgentManagerProjectionTest extends TestCase
         $this->assertSame("A2\nB1", $manager->liveOutput('coder'), 'creation order, newest last, both runs rolled up');
     }
 
-    public function testVisibleRunsListLiveRunsAndThisTurnsFinishedMirrorsButNotFinishedLocalRuns(): void
+    /**
+     * The Agents pane's run rows: every run still going, and an ended one
+     * only while its registry run is inside the agent-list linger — a
+     * finished mirror whose registry run finished lingers, a finished local
+     * run the registry never heard of leaves at once.
+     */
+    public function testListedRunsAreLiveRunsAndEndedOnesInsideTheirLinger(): void
     {
+        $now = 100.0;
+        $live = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
         $manager = $this->manager();
-        $manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'live', 'coder', 'still going', 1, ''));
-        $manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'done', 'coder', 'finished', 1, ''));
-        $manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_FINISHED, 'done', 'coder', '', 2, 'report'));
+        $finished = self::beat(SubAgentActivity::OP_FINISHED, 'done', 'coder', '', 2, 'report');
+        foreach ([
+            self::beat(SubAgentActivity::OP_STARTED, 'live', 'coder', 'still going', 1, ''),
+            self::beat(SubAgentActivity::OP_STARTED, 'done', 'coder', 'finished', 1, ''),
+            $finished,
+        ] as $beat) {
+            $live->apply($manager->projectRemoteSubAgent($beat));
+        }
         $queued = $manager->createSubAgent('coder', 'queued locally');
         $settled = $manager->createSubAgent('coder', 'finished locally');
         $settled->status = SubAgent::STATUS_COMPLETE;
 
-        $ids = array_map(static fn (SubAgent $run): string => $run->id, $manager->visibleRunsOf('coder'));
+        $ids = static fn (): array => array_map(static fn (SubAgent $run): string => $run->id, AgentLinger::runsOf($manager, 'coder', $live, 10));
 
-        $this->assertSame(['live', 'done', $queued->id], $ids, 'a finished local run has no clearing point, so it is not listed');
-        $this->assertSame([], $manager->visibleRunsOf('nobody'));
+        $this->assertSame(['live', 'done', $queued->id], $ids(), 'an ended local run the registry never heard of is not listed');
+        $this->assertSame([], AgentLinger::runsOf($manager, 'nobody', $live, 10));
+
+        $now += 10.5;
+        $live->advance();
+        $this->assertSame(['live', $queued->id], $ids(), 'the finished mirror left with its linger, before any dispatch cleared it');
+        $this->assertNotNull($manager->subAgent('done'), 'the row itself is still held until the dispatch bound');
     }
 
     /**

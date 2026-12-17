@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Config\Settings\Definitions;
 
+use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -202,6 +203,21 @@ final class InterfaceSettings implements SettingDefinitionSet
                 ->withLabel(Lang::t('settings.paletteMru.label'))
                 ->withHelp(Lang::t('settings.paletteMru.help'))
                 ->withReaderSymbol(Chat::class . '::paletteMruLimit'),
+            // How long an ended agent stays in every agents list. User tier
+            // only, like `agentStallSeconds`: a shared checkout has no say in
+            // how the operator's own lists behave. 0 drops an agent the moment
+            // it ends; there is no floor, because that is a real preference.
+            SettingDefinition::new(AgentLinger::SETTING_KEY, SettingType::Int, AgentLinger::DEFAULT_SECONDS)
+                ->withCategory(SettingCategory::Interface)
+                ->withRiskClass(RiskClass::Tuning)
+                // Live: every list re-reads it per render through the
+                // `UiSettings` memo, which `Chat::applySettings()` flushes on save.
+                ->withApplyMode(ApplyMode::Live)
+                ->withRange(0, AgentLinger::MAX_SECONDS)
+                ->withLabel(Lang::t('settings.agentListLingerSeconds.label'))
+                ->withHelp(Lang::t('settings.agentListLingerSeconds.help'))
+                ->withReaderSymbol(AgentLinger::class . '::seconds')
+                ->withReadBy('`AgentStrip::items()`, `AgentDashboardPane::entries()`, `Chat::subscriptions()` → `AgentLinger::seconds()` → `UiSettings::int()`'),
             SettingDefinition::new('diffPreviewRows', SettingType::Int, Renderer::DIFF_MAX_ROWS)
                 ->withCategory(SettingCategory::Interface)
                 ->withRiskClass(RiskClass::Cosmetic)

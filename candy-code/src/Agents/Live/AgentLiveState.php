@@ -252,6 +252,28 @@ final readonly class AgentLiveState
         ]);
     }
 
+    /**
+     * This finished run with the end $finished reports — its outcome, error,
+     * resume id, log and child session — in place of the one it was closed
+     * with. When it ended stays as it was. This very state when the run is
+     * not finished or the frame is not this run's `finished` frame.
+     */
+    public function withEnd(SubAgentActivity $finished): self
+    {
+        if (!$this->isFinished() || $finished->id !== $this->id || $finished->op !== SubAgentActivity::OP_FINISHED) {
+            return $this;
+        }
+
+        return $this->mutate([
+            'seq' => max($this->seq, $finished->seq),
+            'outcome' => $finished->outcome,
+            'error' => $finished->error,
+            'resumeId' => $finished->resumeId ?? $this->resumeId,
+            'transcriptLog' => $finished->transcriptLog ?? $this->transcriptLog,
+            'childSessionId' => $finished->childSessionId ?? $this->childSessionId,
+        ]);
+    }
+
     public function isQueued(): bool
     {
         return $this->status === self::STATUS_QUEUED;

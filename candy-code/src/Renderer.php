@@ -3992,7 +3992,7 @@ final class Renderer
 
         // The dashboard's own rows — one per run, so a batch of Task calls
         // of one roster agent is listed whole here too, not as one line.
-        $states = AgentDashboardPane::managerEntries($manager);
+        $states = AgentDashboardPane::managerEntries($manager, $chat->agentLive());
         if ($states === []) {
             return '';
         }

@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\App\App;
 use SugarCraft\Async\CancellationSource;
@@ -35,7 +36,7 @@ final class AgentStripTest extends TestCase
 {
     private float $now = 1000.0;
 
-    public function testItListsLiveRunsAndFinishedOnesForThirtySeconds(): void
+    public function testItListsLiveRunsAndFinishedOnesForTheLinger(): void
     {
         $live = $this->registry();
         $live->apply(self::started('r1', 'explore', 'call_1'));
@@ -45,7 +46,7 @@ final class AgentStripTest extends TestCase
         $this->assertSame(['r1', 'r2'], self::ids(AgentStrip::items($live)));
         $this->assertSame(['r1'], self::ids(AgentStrip::items($live, ['r2' => true])), 'a dismissed run is left off');
 
-        $this->now += AgentStrip::LINGER_SECONDS + 1;
+        $this->now += AgentLinger::DEFAULT_SECONDS + 1;
         $live->advance();
         $this->assertSame(['r1'], self::ids(AgentStrip::items($live)), 'a finished run leaves after the linger');
     }
@@ -53,7 +54,7 @@ final class AgentStripTest extends TestCase
     /**
      * The linger is a threshold read: a frame listing a finished run depends
      * on the moment the run leaves, not on every tick before it. The run
-     * still shows at exactly LINGER_SECONDS and leaves just past it.
+     * still shows at exactly the linger and leaves just past it.
      */
     public function testTheLingerCheckTiesAPaintOnlyToTheMomentARunLeaves(): void
     {
@@ -68,7 +69,7 @@ final class AgentStripTest extends TestCase
             AgentLiveRegistry::endPaint();
         }
 
-        $this->now += AgentStrip::LINGER_SECONDS;
+        $this->now += AgentLinger::DEFAULT_SECONDS;
         $live->advance();
         $this->assertFalse(AgentLiveRegistry::paintedIsStale(), 'still lingering: the painted list is current');
         $this->assertSame(['r1'], self::ids(AgentStrip::items($live)), 'at exactly the linger it still shows');

@@ -955,6 +955,25 @@ final class App implements Model, RevisionCapable
             : \SugarCraft\Code\Tui\AgentStrip::items($this->chat->agentLive(), $this->agentStripDismissed);
     }
 
+    /**
+     * The strip dismissals still worth keeping: those of runs some tab's
+     * registry still lists. A dismissal outlives its run's linger for
+     * nothing, so this is how the set stays bounded.
+     *
+     * @return array<string, true>
+     */
+    private function keptAgentDismissals(): array
+    {
+        $registries = [];
+        foreach ([$this->chat, ...array_map(fn (string $key): mixed => $this->deck?->model($key), $this->deck?->keys() ?? [])] as $model) {
+            if ($model instanceof Chat) {
+                $registries[spl_object_id($model->agentLive())] = $model->agentLive();
+            }
+        }
+
+        return \SugarCraft\Code\Agents\Live\AgentLinger::keepDismissed($this->agentStripDismissed, ...array_values($registries));
+    }
+
     /** Give the strip the keyboard on run $id, or with null hand it back to the input. */
     public function withAgentStripFocus(?string $id): self
     {
@@ -966,7 +985,7 @@ final class App implements Model, RevisionCapable
     {
         $items = $this->agentStripItems();
         $at = \SugarCraft\Code\Tui\AgentStrip::indexOf($items, $id);
-        $dismissed = $this->agentStripDismissed;
+        $dismissed = $this->keptAgentDismissals();
         $dismissed[$id] = true;
         $left = array_values(array_filter($items, static fn ($state): bool => $state->id !== $id));
         $focus = $left === [] ? null : $left[min(max(0, $at), count($left) - 1)]->id;
@@ -1071,7 +1090,7 @@ final class App implements Model, RevisionCapable
             // focus a dismissal re-seats: there it is the id alone.
             $app = $foreground
                 ? $this->dismissFromAgentStrip($runId)
-                : $this->mutate(['agentStripDismissed' => [...$this->agentStripDismissed, $runId => true]]);
+                : $this->mutate(['agentStripDismissed' => [...$this->keptAgentDismissals(), $runId => true]]);
 
             return [$app->mutate(['pendingChipCancel' => null]), null];
         }
@@ -1096,7 +1115,9 @@ final class App implements Model, RevisionCapable
     /**
      * The palette's "Dismiss finished agents": every finished run's chip and
      * strip item, on every tab, leaves at once instead of lingering — the
-     * bulk form of a finished chip's `×`. Live runs are untouched.
+     * bulk form of a finished chip's `×`. Live runs are untouched. Only runs
+     * still inside their linger count: one already gone is no news, and the
+     * set keeps only dismissals that still hide something.
      */
     public function dismissFinishedAgents(): self
     {
@@ -1107,11 +1128,12 @@ final class App implements Model, RevisionCapable
                 $models[] = $deck->model($key);
             }
         }
-        $dismissed = $this->agentStripDismissed;
+        $dismissed = $this->keptAgentDismissals();
         $count = 0;
         foreach ($models as $model) {
-            foreach ($model instanceof Chat ? $model->agentLive()->all() : [] as $state) {
-                if ($state->isFinished() && !isset($dismissed[$state->id])) {
+            $live = $model instanceof Chat ? $model->agentLive() : null;
+            foreach ($live?->all() ?? [] as $state) {
+                if ($state->isFinished() && !isset($dismissed[$state->id]) && \SugarCraft\Code\Agents\Live\AgentLinger::runListed($live, $state)) {
                     $dismissed[$state->id] = true;
                     $count++;
                 }
@@ -3725,6 +3747,9 @@ final class App implements Model, RevisionCapable
      * so the strip, the chips, the session pane and the Agent View show it.
      * A run's card names the tab session it belongs to; each tab's session
      * is a place to look, and the foreground one takes a run with no card yet.
+     * Then stamp the end of every background session that settled, so the
+     * agents views keep it for the linger and then drop it
+     * ({@see \SugarCraft\Code\Agents\Live\AgentLinger::stampSettled()}).
      */
     private function projectBackgroundRuns(): void
     {
@@ -3744,6 +3769,7 @@ final class App implements Model, RevisionCapable
         $registry = $chat->agentLive();
         \SugarCraft\Code\Agents\Live\BackgroundRunProjection::of($registry)
             ->sync($registry, $chat->backgroundSupervisor(), $scopes, $fallback);
+        \SugarCraft\Code\Agents\Live\AgentLinger::of($registry)->stampSettled($registry, $chat->backgroundSupervisor());
     }
 
     /**
@@ -7048,9 +7074,9 @@ final class App implements Model, RevisionCapable
                 $session = $deck->sessionOf($key);
                 $waitingOn = $model->pendingPermission()?->pendingAsk?->origin?->agentId;
                 // Live runs only, as the strip has always been documented: a
-                // finished run lingers for AgentStrip::LINGER_SECONDS so it can
-                // still be clicked, unless its chip `×` dismissed it sooner —
-                // the same law the in-transcript agent strip applies.
+                // finished run lingers for the agent-list linger (AgentLinger)
+                // so it can still be clicked, unless its chip `×` dismissed it
+                // sooner — the same law the in-transcript agent strip applies.
                 foreach (\SugarCraft\Code\Tui\AgentStrip::itemsFor($model->agentLive(), $this->agentStripDismissed, $session) as $state) {
                     $live += $state->isFinished() ? 0 : 1;
                     $agents[] = WindowEntry::agent(

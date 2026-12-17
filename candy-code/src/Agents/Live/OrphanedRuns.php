@@ -1,0 +1,198 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Agents\Live;
+
+use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Lang;
+
+/**
+ * Closes the delegated runs whose end never reached the parent, when the turn
+ * that started them ends, so no view lists them as working forever.
+ *
+ * WHY RUNS ARE ORPHANED. A foreground `Task` run reports to the parent through
+ * activity frames, and its `finished` frame is its only way out of the live
+ * registry. Three things lose that frame: the live pump drops a beat whose
+ * turn is no longer the current one (Esc, a cancelled turn, a newer turn); a
+ * superseded settled queue is dropped whole; and a queued member whose batch
+ * was cancelled before its slot opened never sends the `started` frame that
+ * would replace its placeholder. Without this class such a run stayed
+ * "running" on the strip, the window chips and the `agents:` row until the
+ * process exited.
+ *
+ * WHAT IT CLOSES. Only the runs a turn's own frames named
+ * ({@see applyTurnBeats()}), for the session that turn ran in: a follow-up
+ * run, a background run and another tab's run are not this turn's to close.
+ * Each gets a synthesized `finished` frame with the cancelled outcome, on the
+ * registry's clock, so it then lingers like any other ended run
+ * ({@see AgentLinger}); its agent-manager mirror row is stopped with it.
+ *
+ * THE TRUE END STILL WINS. A real `finished` frame that arrives after its turn
+ * ended ({@see lateFinishes()}) replaces the synthesized end, so a run that
+ * really completed just after Esc reads as completed, not cancelled.
+ *
+ * DELIBERATELY MUTABLE, one per registry ({@see of()}), like
+ * {@see BackgroundRunProjection}: every clone of the chat and every tab reads
+ * the same notes. Only `update()` paths call it.
+ */
+final class OrphanedRuns
+{
+    /** Lang key of the error a closed run carries. */
+    public const REASON = 'agents.run.closed_turn_ended';
+
+    /** @var \WeakMap<AgentLiveRegistry, self>|null */
+    private static ?\WeakMap $byRegistry = null;
+
+    /**
+     * Run id → the session of the turn whose frames named it, while the run
+     * has not finished.
+     *
+     * @var array<string, string>
+     */
+    private array $turnRuns = [];
+
+    /**
+     * Run ids this closed, whose real `finished` frame may still arrive.
+     *
+     * @var array<string, true>
+     */
+    private array $closed = [];
+
+    private function __construct()
+    {
+    }
+
+    /** The notes kept for $registry, made on first ask and gone with it. */
+    public static function of(AgentLiveRegistry $registry): self
+    {
+        self::$byRegistry ??= new \WeakMap();
+
+        return self::$byRegistry[$registry] ??= new self();
+    }
+
+    /**
+     * Fold a turn's beats into $live, noting each run as the turn's own.
+     *
+     * The registry's clock is read first: on the settled-queue path no tick
+     * advanced it, and a `finished` frame stamped with a clock minutes old
+     * would leave the lists on the next tick instead of lingering.
+     *
+     * @param iterable<SubAgentActivity> $beats
+     */
+    public function applyTurnBeats(AgentLiveRegistry $live, iterable $beats, ?string $sessionId): void
+    {
+        $live->advance();
+        foreach ($beats as $beat) {
+            $live->apply($beat);
+            if ($live->get($beat->id)?->isFinished() === true) {
+                unset($this->turnRuns[$beat->id]);
+            } elseif ($beat->op !== SubAgentActivity::OP_FINISHED) {
+                $this->turnRuns[$beat->id] = $sessionId ?? '';
+            }
+        }
+    }
+
+    /**
+     * Close every run the turns of session $sessionId started that has not
+     * finished, and stop its mirror row. Called at the edge where a turn ends,
+     * after every real frame of that turn was folded.
+     *
+     * @return int how many runs were closed
+     */
+    public function close(AgentLiveRegistry $live, ?AgentManager $manager, ?string $sessionId): int
+    {
+        $live->advance();
+        $closed = 0;
+        foreach ($this->turnRuns as $id => $session) {
+            if ($session !== ($sessionId ?? '')) {
+                continue;
+            }
+            unset($this->turnRuns[$id]);
+            $state = $live->get((string) $id);
+            if ($state === null || $state->isFinished()) {
+                continue;
+            }
+            $live->apply(self::closingFrame($state));
+            $this->closed[(string) $id] = true;
+            $closed++;
+
+            $row = $manager?->subAgent((string) $id);
+            if ($row !== null && $manager !== null && $manager->isProjected((string) $id) && !$row->isComplete() && !$row->isStopped()) {
+                $row->status = SubAgent::STATUS_STOPPED;
+                $row->error = Lang::t(self::REASON);
+                $row->completedAt = new \DateTimeImmutable();
+            }
+        }
+
+        // A closed run the registry has since forgotten can no longer be corrected.
+        foreach (array_keys($this->closed) as $id) {
+            if ($live->get((string) $id) === null) {
+                unset($this->closed[$id]);
+            }
+        }
+
+        return $closed;
+    }
+
+    /**
+     * Fold the `finished` frames among $events that arrived after their turn
+     * ended — everything else in them is stale and stays dropped. A run this
+     * class closed takes the end it really reported in place of the
+     * synthesized one; any other run finishes as the frame says. Its mirror
+     * row, and the child session it is stored as, follow the same frame.
+     *
+     * @param iterable<mixed> $events
+     */
+    public function lateFinishes(AgentLiveRegistry $live, ?AgentManager $manager, iterable $events): void
+    {
+        foreach ($events as $event) {
+            if (!$event instanceof SubAgentActivity || $event->op !== SubAgentActivity::OP_FINISHED) {
+                continue;
+            }
+            $closed = isset($this->closed[$event->id]);
+            if (!$closed && $live->get($event->id)?->isFinished() === true) {
+                // Its end already landed on time: a replay, not news.
+                continue;
+            }
+            unset($this->closed[$event->id], $this->turnRuns[$event->id]);
+
+            $row = $manager?->subAgent($event->id);
+            if ($closed && $row !== null && $manager !== null && $manager->isProjected($event->id) && $row->isStopped()) {
+                // Back to running for one fold, so the mirror settles on the
+                // real outcome exactly as an on-time frame would have.
+                $row->status = SubAgent::STATUS_RUNNING;
+                $row->error = null;
+            }
+            $event = $manager?->projectRemoteSubAgent($event) ?? $event;
+
+            if ($closed) {
+                $live->amendEnd($event);
+            } else {
+                $live->advance();
+                $live->apply($event);
+            }
+        }
+    }
+
+    /** The `finished` frame that closes $state's run as cancelled by its turn's end. */
+    private static function closingFrame(AgentLiveState $state): SubAgentActivity
+    {
+        return new SubAgentActivity(
+            SubAgentActivity::OP_FINISHED,
+            $state->id,
+            $state->name,
+            '',
+            $state->seq + 1,
+            '',
+            parentCallId: $state->parentCallId,
+            parentAgentId: $state->parentAgentId,
+            description: $state->description,
+            outcome: SubAgentActivity::OUTCOME_CANCELLED,
+            error: Lang::t(self::REASON),
+            parentSessionId: $state->parentSessionId === '' ? null : $state->parentSessionId,
+        );
+    }
+}

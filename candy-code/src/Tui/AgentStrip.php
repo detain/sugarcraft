@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tui;
 
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
 use SugarCraft\Code\Lang;
@@ -31,9 +32,10 @@ use SugarCraft\Style\Style;
  * dock's Agents pane already gives the multi-row view.
  *
  * WHICH RUNS. Every run {@see AgentLiveRegistry} holds that is queued or
- * running, plus each finished one for {@see LINGER_SECONDS} after it ended —
- * measured on the registry's own clock, which only `update()` advances, so a
- * frame stays a pure function of state.
+ * running, plus each finished one for the agent-list linger after it ended
+ * ({@see AgentLinger}, the `agentListLingerSeconds` setting) — measured on the
+ * registry's own clock, which only `update()` advances, so a frame stays a
+ * pure function of state.
  *
  * WIDTH. One row no wider than the width it is given (the diff renderer is
  * one line per row): items are added in order while they fit, the rest
@@ -49,9 +51,6 @@ final class AgentStrip
 {
     /** Click-zone prefix for one run: `agent:<runId>`, the run id {@see AgentLiveState::$id}. */
     public const ZONE_PREFIX = 'agent:';
-
-    /** How long a finished run stays on the strip. */
-    public const LINGER_SECONDS = 30.0;
 
     /** Lang key of the strip's leading label. */
     public const LABEL = 'tui.agent_strip.label';
@@ -104,16 +103,14 @@ final class AgentStrip
     }
 
     /**
-     * Dismissed ids off, finished runs past their linger off; the rest in
-     * the order given.
+     * Dismissed ids off, finished runs past their linger off
+     * ({@see AgentLinger::runListed()}); the rest in the order given.
      *
-     * The linger check asks the registry {@see AgentLiveRegistry::passed()}
-     * instead of reading its clock. Finished runs stay in the registry long
-     * after they leave the strip, and a frame that read the clock for them
-     * would depend on every tick of every tab. The threshold read makes the
-     * frame depend only on the moment a run actually leaves the strip, which
-     * is the one clock change it shows. A finished run with no end time
-     * never ages out, so it needs no read at all.
+     * The linger check is a registry threshold read, never a clock read.
+     * Finished runs stay in the registry long after they leave the strip, and
+     * a frame that read the clock for them would depend on every tick of
+     * every tab; the threshold read makes the frame depend only on the moment
+     * a run actually leaves the strip, which is the one clock change it shows.
      *
      * @param list<AgentLiveState> $states
      * @param array<string, true>  $dismissed
@@ -123,12 +120,9 @@ final class AgentStrip
     private static function filter(array $states, array $dismissed, AgentLiveRegistry $live): array
     {
         $items = [];
+        $seconds = AgentLinger::seconds();
         foreach ($states as $state) {
-            if (isset($dismissed[$state->id])) {
-                continue;
-            }
-            if ($state->isFinished() && $state->finishedAt !== null
-                && $live->passed($state->finishedAt + self::LINGER_SECONDS)) {
+            if (isset($dismissed[$state->id]) || !AgentLinger::runListed($live, $state, $seconds)) {
                 continue;
             }
             $items[] = $state;

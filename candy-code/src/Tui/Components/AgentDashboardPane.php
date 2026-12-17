@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\App\App;
@@ -121,24 +122,19 @@ final class AgentDashboardPane
      * Every live worker as a display state, in stable slot order.
      *
      * Registered agents' runs come first (agent registration order, then run
-     * creation order — one row per run, see
-     * {@see \SugarCraft\Code\Agents\AgentManager::visibleRunsOf()}), then
+     * creation order — one row per run, see {@see managerEntries()}), then
      * background sessions (spawn order). The index into this list IS the
-     * stable index:
-     * a session keeps its slot for as long as it stays in the supervisor's
-     * active set, so `Alt+3` means the same session between two frames.
+     * stable index: a session keeps its slot for as long as it is listed, so
+     * `Alt+3` means the same session between two frames.
      *
      * Returns `[]` when the App hosts no Chat, or the Chat has neither an
      * AgentManager nor a BackgroundSupervisor — an honest empty dashboard,
      * not a fabricated one.
      *
-     * Disclosure about the Completed group: it holds the delegated runs that
-     * finished this turn (projected mirrors, cleared at the next dispatch)
-     * and timed-out sessions, which the supervisor still counts as active.
-     * Every other finished worker drops out — local runs once terminal, and
-     * `BackgroundSupervisor::activeSessions()` skips Completed/Failed/
-     * Stopped sessions. A finished-session history would need a retention
-     * list on the supervisor.
+     * The Completed group holds every worker that ended — completed, failed,
+     * stopped or timed out, run or session alike — for the agent-list linger
+     * after it ended ({@see AgentLinger}), the same window the strip and the
+     * chips keep it for; then it leaves.
      *
      * @return list<AgentOutputState>
      */
@@ -150,7 +146,9 @@ final class AgentDashboardPane
         }
 
         $manager = $chat->agentManager();
-        $entries = $manager !== null ? self::managerEntries($manager) : [];
+        $live = $chat->agentLive();
+        $seconds = AgentLinger::seconds();
+        $entries = $manager !== null ? self::managerEntries($manager, $live, $seconds) : [];
 
         $supervisor = $chat->backgroundSupervisor();
         if ($supervisor !== null) {
@@ -161,7 +159,7 @@ final class AgentDashboardPane
             // (no I/O, no query), which is what makes it safe on a render path.
             $warnings = $supervisor->stallWarnings();
 
-            foreach ($supervisor->activeSessions() as $session) {
+            foreach (AgentLinger::of($live)->listedSessions($live, $supervisor, $seconds) as $session) {
                 // Keyed by session id because that is the key
                 // BackgroundSupervisor::onSessionStreaming() tracks under.
                 $entries[] = self::sessionEntry($session, $warnings[$session->id] ?? null, projected: self::projected($chat, $session));
@@ -174,9 +172,10 @@ final class AgentDashboardPane
     /**
      * The background sessions that get a tile in the live-agent column
      * beside foreground runs: live (running, streaming or stalled) and
-     * already printing something, so a silent or finished one opens no tile
-     * — the same law {@see \SugarCraft\Code\Agents\AgentManager::liveRuns()}
-     * applies to foreground runs. A background `Task` run the live registry
+     * already printing something, so a silent one opens no tile — the same
+     * law {@see \SugarCraft\Code\Agents\Live\AgentLinger::tileRuns()}
+     * applies to foreground runs. An ended session keeps its tile for the
+     * agent-list linger, showing how it ended, then the tile closes. A background `Task` run the live registry
      * follows is the exception: its session prints nothing before its result,
      * so it gets a tile while it runs, showing its recent activity, keyed by
      * its run id. Each tile's name wears the `⇣ bg` badge,
@@ -191,15 +190,17 @@ final class AgentDashboardPane
             return [];
         }
 
-        $live = [BackgroundSessionStatus::Running, BackgroundSessionStatus::Streaming, BackgroundSessionStatus::Stalled];
+        $working = [BackgroundSessionStatus::Running, BackgroundSessionStatus::Streaming, BackgroundSessionStatus::Stalled];
+        $registry = $chat->agentLive();
         $warnings = null;
         $tiles = [];
-        foreach ($supervisor->activeSessions() as $session) {
+        foreach (AgentLinger::of($registry)->listedSessions($registry, $supervisor) as $session) {
             // A background Task run prints nothing to its session until it
             // ends, so it is not held to the printing rule: while running it
             // gets a tile fed by what its transcript log showed on the poll.
             $projected = self::projected($chat, $session);
-            if (($session->output === '' && $projected === null) || !\in_array($session->status, $live, true)) {
+            if (($session->output === '' && $projected === null)
+                || (!$session->isSettled() && !\in_array($session->status, $working, true))) {
                 continue;
             }
             $warnings ??= $supervisor->stallWarnings();
@@ -220,13 +221,21 @@ final class AgentDashboardPane
      * in-transcript strip ({@see \SugarCraft\Code\Renderer}) lists the same
      * rows, and two builders are how the two surfaces came to disagree.
      *
+     * A run is listed while it works and, once ended, for the agent-list
+     * linger its registry run is still inside ({@see AgentLinger::runsOf()}),
+     * so a mirror row of a foreground run leaves on the same frame as its
+     * strip item. With no registry an ended run leaves at once.
+     *
+     * @param int|null $seconds the linger; null reads the setting
+     *
      * @return list<AgentOutputState>
      */
-    public static function managerEntries(\SugarCraft\Code\Agents\AgentManager $manager): array
+    public static function managerEntries(\SugarCraft\Code\Agents\AgentManager $manager, ?AgentLiveRegistry $live = null, ?int $seconds = null): array
     {
         $entries = [];
+        $seconds ??= AgentLinger::seconds();
         foreach ($manager->all() as $agent) {
-            $runs = $manager->visibleRunsOf($agent->name);
+            $runs = AgentLinger::runsOf($manager, $agent->name, $live, $seconds);
             if ($runs !== []) {
                 foreach ($runs as $run) {
                     $entries[] = self::runEntry($run);

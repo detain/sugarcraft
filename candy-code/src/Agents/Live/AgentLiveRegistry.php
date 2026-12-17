@@ -270,6 +270,28 @@ final class AgentLiveRegistry
     }
 
     /**
+     * Replace how finished run $finished->id ended with the end $finished
+     * reports, keeping WHEN it ended, so its linger does not restart. For a
+     * run whose end was synthesized because its own `finished` frame had not
+     * come ({@see OrphanedRuns}), when that frame turns up after all; a run
+     * not finished, or unknown, is left alone.
+     */
+    public function amendEnd(SubAgentActivity $finished): void
+    {
+        $current = $this->states[$finished->id] ?? null;
+        if ($current === null) {
+            return;
+        }
+        $next = $current->withEnd($finished);
+        if ($next === $current) {
+            return;
+        }
+
+        $this->states[$finished->id] = $next;
+        $this->version++;
+    }
+
+    /**
      * Fold a run of frames — what one pump tick drained — in order.
      *
      * @param iterable<SubAgentActivity> $activities

@@ -7,8 +7,11 @@ namespace SugarCraft\Code\Tests\Tui\Components;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\Live\AgentLinger;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Skills\SkillRegistry;
@@ -110,23 +113,31 @@ final class AgentsPaneLiveRowsTest extends TestCase
      */
     public function testSeveralRunsOfOneAgentAreOneRowEach(): void
     {
+        $now = 100.0;
+        $live = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
         $manager = $this->manager([$this->agent('reviewer', isActive: false)]);
         foreach (['sugar-core', 'sugar-ansi-parser', 'sugar-constraints'] as $i => $lib) {
-            $manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'rid-' . $i, 'reviewer', 'Audit ' . $lib));
+            $live->apply($manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'rid-' . $i, 'reviewer', 'Audit ' . $lib)));
         }
-        $manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_FINISHED, 'rid-2', 'reviewer', '', 2, 'report'));
+        $live->apply($manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_FINISHED, 'rid-2', 'reviewer', '', 2, 'report')));
 
-        $app = $this->app(new Chat(agentManager: $manager));
+        $app = $this->app(new Chat(agentManager: $manager, workspace: WorkspaceContext::new()->withService(AgentLiveRegistry::class, $live)));
         $rows = \SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($app);
 
-        $this->assertCount(3, $rows, 'one row per run, the finished one included until the next dispatch');
+        $this->assertCount(3, $rows, 'one row per run, the finished one included while it lingers');
         $this->assertSame(['reviewer', 'reviewer', 'reviewer'], array_map(static fn ($r): string => $r->name, $rows));
         $this->assertSame(['Audit sugar-core', 'Audit sugar-ansi-parser', 'Audit sugar-constraints'], array_map(static fn ($r): string => $r->operation, $rows));
         $this->assertSame(['working', 'working', 'completed'], array_map(static fn ($r): string => $r->status, $rows));
         $this->assertSame(['report'], $rows[2]->outputBuffer, 'a row shows its own run\'s output, not its siblings\'');
 
+        $now += AgentLinger::DEFAULT_SECONDS + 1;
+        $live->advance();
+        $this->assertCount(2, \SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($app), 'the finished run leaves after the linger, with no dispatch');
+
         $manager->clearProjectedSubAgents();
-        $this->assertSame([], \SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($app), 'the next dispatch clears them');
+        $this->assertSame([], \SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($app), 'the next dispatch clears the rest');
     }
 
     public function testTheRowBudgetTruncatesWithAnExplicitOverflowTrailer(): void
