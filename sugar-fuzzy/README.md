@@ -226,7 +226,7 @@ leg is FLAT here — one `consecutiveBonus` per matched character after the firs
 delta). Two terms are PORT-INVENTED with no upstream counterpart: the
 `matchScore: 1` per-character floor and `lowerCaseBonus` keyed on the
 CANDIDATE's case. The camelCase PREDICATE is also inverted vs upstream: this
-port fires the bonus when the current query character is lowercase and the
+port fires the bonus when the matched candidate character is lowercase and the
 PREVIOUS candidate character was uppercase (so the bonus lands on the lowercase
 `a` of the `ar` match in `match('ar', 'fooBar')` → 19, indices `[4, 5]`), where
 upstream rewards matching the UPPERCASE head itself (fuzzy.go:180). Upstream's
@@ -296,14 +296,15 @@ Every deliberate divergence, with the upstream seat (upstream HEAD
    ascending (the Rank contract above); upstream keeps input order via
    `sort.Stable` (fuzzy.go:44, :112).
 3. **Score ≤ 0 refuses.** A non-positive score is no match here — `match()`
-   returns `null`; upstream hands back negative-score `Match`es
-   (fuzzy.go:129, :154). See the threshold note above for the per-matcher
-   shape.
+   returns `null`; upstream hands back negative-score `Match`es whenever all
+   pattern characters are placed (attested by the PARITY review's full read of
+   fuzzy.go at HEAD 89d593d2aa; no upstream line cite is attested for this
+   leg). See the threshold note above for the per-matcher shape.
 4. **Code-point indices, not byte indices.** `MatchResult::$matchedIndices`
    are 0-based CODE-POINT offsets into the original haystack; upstream's
    `MatchedIndexes` are BYTE offsets into the string (fuzzy.go:17-26).
    Measured: `match('x', "a😀x")` reports `[2]` here, where upstream would
-   report `6`.
+   report `5`.
 5. **No NUL truncation.** Upstream truncates the candidate at the first NUL
    byte (fuzzy.go:149-155); this port has no such handling and matches across
    NUL bytes (measured: `match('b', "a\x00b")` scores in both matchers).
