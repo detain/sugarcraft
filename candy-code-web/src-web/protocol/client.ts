@@ -58,6 +58,18 @@ type Listener<T> = (value: T) => void
 /** Close codes after which retrying cannot help: the cookie was revoked. */
 const SIGNED_OUT_CODES = new Set([4001])
 const HELLO_ID = 'hello'
+
+/**
+ * ccweb-parity-001 (ISS-058): the newest-rows cap a resumed session's reset
+ * snapshot may ask for — mirrors `SessionSnapshot::MAX_PAGE_ROWS` in
+ * candy-code's `src/Host/SessionSnapshot.php`. A resumed session whose cursor
+ * the log can no longer serve resets from a snapshot; unpaged, one fat
+ * transcript outgrows the server frame and `Dispatcher::answer()` replaces
+ * the whole hello result with `too_large` — the handshake never lands, and
+ * the tab retries the doomed snapshot until the ladder runs out behind
+ * "the server did not answer after N tries".
+ */
+export const SNAPSHOT_PAGE_LIMIT = 500
 const DEFAULT_TICK_MS = 15_000
 
 /**
@@ -234,6 +246,10 @@ export class CandyCodeClient {
           client: this.options.client ?? { name: 'candy-code-web', version: '0' },
           caps: this.options.caps ?? ['deltas', 'narration', 'diff.unified'],
           resume: this.options.resume?.() ?? {},
+          // ccweb-parity-001: page every resumed session's reset snapshot, so
+          // a fat transcript can never make the hello answer outgrow the
+          // server frame (see SNAPSHOT_PAGE_LIMIT above).
+          snapshotLimit: SNAPSHOT_PAGE_LIMIT,
         },
       }))
     }

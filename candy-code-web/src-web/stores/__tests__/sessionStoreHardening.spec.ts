@@ -255,9 +255,10 @@ describe('a poison durable event re-follows fresh (CW-1)', () => {
 
     // Base: the throw escaped handle()/flush entirely (no fresh subscribe,
     // the error surfaced at the socket). Fixed: a fresh follow was asked for.
+    // ccweb-parity-001: the no-cursor form carries the ISS-058 page cap.
     const subscribeFrames = sent('session.subscribe')
     expect(subscribeFrames.length).toBe(2)
-    expect(subscribeFrames[1]?.params).toEqual({ sessionId: 's1' })
+    expect(subscribeFrames[1]?.params).toEqual({ sessionId: 's1', snapshotLimit: 500 })
 
     answer('session.subscribe', { ...SNAPSHOT, throughSeq: 8 })
     await flush()

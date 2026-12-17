@@ -43,7 +43,13 @@ describe('CandyCodeClient', () => {
     socket().open()
     const hello = socket().last()
     expect(hello.method).toBe('server.hello')
-    expect(hello.params).toMatchObject({ minProtocol: 1, maxProtocol: 1, resume: { s1: 42 } })
+    // ccweb-parity-001: the hello spine pages every resumed session's reset
+    // snapshot (SessionSnapshot::MAX_PAGE_ROWS), so a fat transcript cannot
+    // make the answer outgrow the server frame and come back too_large —
+    // which would refuse the handshake itself, forever behind the ladder's
+    // "the server did not answer after N tries". Mutation: dropping
+    // snapshotLimit from the hello params reddens this pin.
+    expect(hello.params).toMatchObject({ minProtocol: 1, maxProtocol: 1, resume: { s1: 42 }, snapshotLimit: 500 })
     expect(client.status).toBe('connecting')
     socket().answer(helloResult(), 'hello')
     expect(client.status).toBe('connected')

@@ -1,6 +1,7 @@
 import { defineStore, getActivePinia } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
 import { SeqCursor } from '../protocol/cursor'
+import { SNAPSHOT_PAGE_LIMIT } from '../protocol/client'
 import type { EventEnvelope, MethodResult, PermissionMode, Subscription } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
 import { respondNotice } from '../lib/respondNotice'
@@ -164,7 +165,11 @@ function setup(sessionId: string) {
     error.value = null
     const afterSeq = !fresh && cursor.value > 0 ? cursor.value : undefined
     try {
-      const subscription = await connection.request('session.subscribe', afterSeq === undefined ? { sessionId } : { sessionId, afterSeq })
+      // ccweb-parity-001: both frame forms carry the ISS-058 page cap, so a
+      // reset snapshot (the no-cursor form, and any replay the log cannot
+      // serve that the server answers reset:true) can never outgrow the
+      // server frame and come back too_large.
+      const subscription = await connection.request('session.subscribe', { ...(afterSeq === undefined ? { sessionId } : { sessionId, afterSeq }), snapshotLimit: SNAPSHOT_PAGE_LIMIT })
       applySubscription(subscription)
       void loadCommands()
       // C-TOOL-6.i: every fresh subscription re-announces this tab's

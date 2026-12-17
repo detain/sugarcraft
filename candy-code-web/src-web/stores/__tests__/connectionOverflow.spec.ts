@@ -87,9 +87,10 @@ describe('server.overflow resubscribes (ISS-052, G4-C client contract)', () => {
     // carries no afterSeq, so the server answers reset:true with a full
     // snapshot. A replay cannot heal the dropped ephemerals, and s2 (not
     // named) must stay untouched: the array is exactly one frame.
+    // ccweb-parity-001: the no-cursor form carries the ISS-058 page cap.
     const after = sent('session.subscribe').slice(before)
     expect(after).toHaveLength(1)
-    expect(after[0]?.params).toEqual({ sessionId: 's1' })
+    expect(after[0]?.params).toEqual({ sessionId: 's1', snapshotLimit: 500 })
   })
 
   it('resubscribes every followed session when no session is named', async () => {
@@ -102,7 +103,7 @@ describe('server.overflow resubscribes (ISS-052, G4-C client contract)', () => {
     connectionFlush()
 
     const after = sent('session.subscribe').slice(before)
-    expect(after.map((f) => f.params)).toEqual([{ sessionId: 's1' }, { sessionId: 's2' }])
+    expect(after.map((f) => f.params)).toEqual([{ sessionId: 's1', snapshotLimit: 500 }, { sessionId: 's2', snapshotLimit: 500 }])
   })
 
   it('ignores an overflow for a session this client does not follow', async () => {
@@ -140,7 +141,7 @@ describe('server.overflow resubscribes (ISS-052, G4-C client contract)', () => {
     expect(session.stale).toBe(true)
     const frames = sent('session.subscribe')
     expect(frames).toHaveLength(2)
-    expect(frames[1]?.params).toEqual({ sessionId: 's1' })
+    expect(frames[1]?.params).toEqual({ sessionId: 's1', snapshotLimit: 500 })
 
     answer('session.subscribe', { ...SNAPSHOT, snapshot: { ...SNAPSHOT.snapshot, sessionId: 's1' } })
     await flush()

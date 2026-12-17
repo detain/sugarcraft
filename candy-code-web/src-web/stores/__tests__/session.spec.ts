@@ -70,7 +70,8 @@ describe('session store', () => {
     expect(connection.status).toBe('connected')
     const session = useSessionStore('s1')
     const subscribed = session.subscribe()
-    expect(sent('session.subscribe').pop()?.params).toEqual({ sessionId: 's1' })
+    // ccweb-parity-001: the no-cursor form carries the ISS-058 page cap.
+    expect(sent('session.subscribe').pop()?.params).toEqual({ sessionId: 's1', snapshotLimit: 500 })
 
     // An event that races ahead of the subscribe answer is held, then applied.
     seq = 3
@@ -111,6 +112,39 @@ describe('session store', () => {
     seq = 7
     event('message.created', { messageId: 'm8', role: 'user', kind: 'user', content: 'missed' })
     expect(session.state.items).toEqual([expect.objectContaining({ content: 'missed' })])
+  })
+
+  // ccweb-parity-001: the AFTERSEQ subscribe form carries the page cap too.
+  // A resumed session whose hello answer comes back an error re-subscribes
+  // from its cursor; when the log cannot serve that cursor the server answers
+  // reset:true with a snapshot — unpaged, a fat transcript outgrew the server
+  // frame and Dispatcher::answer replaced it with too_large, so this retry
+  // was the second doomed route to a bricked tab. Mutation: dropping
+  // snapshotLimit from the subscribe params reddens this pin and the
+  // no-cursor pins above together with it.
+  it('re-subscribes from the cursor with the page cap when the resume is refused', async () => {
+    await connect()
+    const session = useSessionStore('s1')
+    const subscribed = session.subscribe()
+    answer('session.subscribe', {
+      reset: true, throughSeq: 7, pendingAsks: [],
+      snapshot: { sessionId: 's1', status: 'idle', lastSeq: 7, pendingAsks: [], queue: [], messages: [] },
+    })
+    await subscribed
+
+    socket().drop()
+    timers.advance(500)
+    await flush()
+    socket().open()
+    socket().answer(helloResult({ resumed: { s1: { error: 'session_not_found' } } }), 'hello')
+    await flush()
+
+    const frame = sent('session.subscribe').pop()
+    expect(frame?.params).toEqual({ sessionId: 's1', afterSeq: 7, snapshotLimit: 500 })
+    answer('session.subscribe', {
+      reset: true, throughSeq: 7, pendingAsks: [],
+      snapshot: { sessionId: 's1', status: 'idle', lastSeq: 7, pendingAsks: [], queue: [], messages: [] },
+    })
   })
 
   it('routes a server-side built-in through command.exec and refuses a terminal-only one', async () => {
