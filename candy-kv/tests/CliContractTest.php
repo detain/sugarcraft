@@ -419,6 +419,60 @@ final class CliContractTest extends TestCase
         $this->assertSame(0, $real['exit'], $real['stderr']);
     }
 
+    public function testDryRunAgreesWithDeleteOnEscapedGlobLiteral(): void
+    {
+        // candy-kv-007: BOTH a wildcard-named row 'ra*wt' and a literal
+        // backslash-named row 'ra\*wt' exist. The operator types the escaped
+        // spelling meaning the backslash row. The naive dry-run counter
+        // (strpbrk for a glob byte) saw the `*` inside `ra\*wt`, counted the
+        // pattern match, and promised "Would delete 1" for the DIFFERENT row
+        // 'ra*wt' — the same wrong-row lie the real delete told. Both now
+        // obey Store::hasRawGlob, so the preview and the operation agree on
+        // the backslash row and spare the star row.
+        $this->assertSame(0, $this->runKv(['set', 'ra*wt', 'STAR'])['exit']);
+        $this->assertSame(0, $this->runKv(['set', 'ra\\*wt', 'BACKSLASH'])['exit']);
+
+        $dry = $this->runKv(['delete', 'ra\\*wt', '--dry-run']);
+        $this->assertSame(0, $dry['exit'], $dry['stderr']);
+        $this->assertStringContainsString('Would delete 1 entry.', $dry['stdout']);
+
+        $real = $this->runKv(['delete', 'ra\\*wt']);
+        $this->assertSame(0, $real['exit'], $real['stderr']);
+        $this->assertStringContainsString('Deleted 1 entry.', $real['stdout']);
+
+        // The dry-run's promise and the operation's effect agree: the
+        // backslash row is gone, the wildcard row survives with its bytes.
+        // Assert on `list`, not `get`: a raw `*` is the get-side pattern
+        // refusal (rc=2), so list is the unambiguous view of the surviving
+        // set. The star row prints `ra*wt<TAB>STAR`; the deleted backslash
+        // row would have printed `ra\*wt<TAB>BACKSLASH`.
+        $list = $this->runKv(['list'])['stdout'];
+        $this->assertStringContainsString("ra*wt\tSTAR", $list, 'the wildcard row survives untouched');
+        $this->assertStringNotContainsString('BACKSLASH', $list, 'the row the operator named is removed');
+    }
+
+    public function testDryRunCountMatchesRealDeleteForLoneEscapedLiteral(): void
+    {
+        // The agreement leg that bites on a dry-run-only regression: ONLY the
+        // literal backslash-named row 'ra\*wt' exists (no 'ra*wt' sibling).
+        // A naive strpbrk counter saw the `*`, ran the pattern list, matched
+        // NOTHING (the real key carries a backslash the compiled pattern does
+        // not), and reported "Nothing would be deleted" at exit 1 — while the
+        // escape-aware delete removes exactly 1. A preview that predicts a
+        // different set than the operation performs is the same class of lie,
+        // so both must say "1" here and the row must actually vanish.
+        $this->assertSame(0, $this->runKv(['set', 'ra\\*wt', 'BACKSLASH'])['exit']);
+
+        $dry = $this->runKv(['delete', 'ra\\*wt', '--dry-run']);
+        $this->assertSame(0, $dry['exit'], 'dry-run must see the row the delete will remove: ' . $dry['stderr']);
+        $this->assertStringContainsString('Would delete 1 entry.', $dry['stdout']);
+
+        $real = $this->runKv(['delete', 'ra\\*wt']);
+        $this->assertSame(0, $real['exit'], $real['stderr']);
+        $this->assertStringContainsString('Deleted 1 entry.', $real['stdout']);
+        $this->assertStringNotContainsString('BACKSLASH', $this->runKv(['list'])['stdout'], 'the lone named row is gone');
+    }
+
     public function testGetIsByteExactByDefaultAndSanitizesOnRequest(): void
     {
         $escaped = "a\x1b[31mred\x1b[0m";

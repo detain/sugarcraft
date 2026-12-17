@@ -455,9 +455,16 @@ final class Store
     /**
      * Delete one or more keys.
      *
-     * Supports glob patterns. Returns the number of entries deleted.
+     * Pattern-vs-exact is decided by the escape-aware {@see self::hasRawGlob()}
+     * law — the same one `get` obeys — not by a bare "contains a glob byte"
+     * scan. A `*`/`?` spelled `\*`/`\?` is exact-key intent, so
+     * `delete('ra\*wt')` removes the literal backslash-named row and never the
+     * wildcard row `ra*wt`. An unescaped `*`/`?` still routes to the pattern
+     * engine, so `delete('user-*')` deletes the whole family. Returns the
+     * number of live entries deleted.
      *
-     * @param string $key Key or glob pattern (e.g. "user-*").
+     * @param string $key Key or glob pattern (e.g. "user-*"; `\*`/`\?` for a
+     *                    literal asterisk / question mark).
      */
     public function delete(string $key): int
     {
@@ -469,12 +476,31 @@ final class Store
             return 0;
         }
 
-        // If the key contains glob characters, treat as pattern
-        if (self::isPattern($entryKey)) {
+        // candy-kv-007: route pattern-vs-exact with the escape-aware law the
+        // get side already obeys (hasRawGlob), never the naive "contains a
+        // glob byte" test. A `*`/`?` spelled `\*`/`\?` is exact-key intent, so
+        // `delete('ra\*wt')` must target the literal backslash-named row. The
+        // old isPattern() call here saw the `*` inside `ra\*wt`, routed to
+        // deleteMany, and globToLike collapsed the escape to a literal `*` —
+        // destroying the DIFFERENT row `ra*wt` while the row the operator
+        // named survived. That is a data-integrity inversion, not a style slip.
+        if (self::hasRawGlob($entryKey)) {
             return $db->deleteMany($entryKey);
         }
 
-        return $db->delete($entryKey) ? 1 : 0;
+        // Exact arm. Delete is destructive, so the operator-named literal wins:
+        // remove the row spelled exactly as typed. Only when no such row exists
+        // do we fall back to the pattern engine's unescape (`ra\*wt` → `ra*wt`),
+        // mirroring the spelling `get` also answers, so a key `get` can read,
+        // `delete` can remove. The order is the inverse of get's decoded-first
+        // lookup ON PURPOSE: a read may forgive toward the decoded row (no
+        // loss), a delete must first honour the exact bytes pointed at.
+        if ($db->delete($entryKey)) {
+            return 1;
+        }
+        $decoded = self::unescapeGlobKey($entryKey);
+
+        return $decoded !== $entryKey && $db->delete($decoded) ? 1 : 0;
     }
 
     /**
@@ -1084,13 +1110,5 @@ final class Store
         return (\is_array($entry) && isset($entry['dir']) && $entry['dir'] !== '' && $entry['dir'] !== '/')
             ? $entry['dir']
             : null;
-    }
-
-    /**
-     * Check if a key string contains glob wildcard characters.
-     */
-    private static function isPattern(string $key): bool
-    {
-        return \strcspn($key, '*?') < \strlen($key);
     }
 }

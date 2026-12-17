@@ -834,33 +834,121 @@ final class StoreTest extends TestCase
         $method->invoke($this->store, 'foo@bar');
     }
 
-    // ─── isPattern: glob character detection ──────────────────────────────────
+    // ─── candy-kv-007: delete routes pattern-vs-exact with the escape-aware law ─
+    //
+    // The naive isPattern() (a bare "contains a `*`/`?` byte" scan) routed
+    // delete('ra\*wt') to the pattern engine; globToLike collapsed the escape
+    // to a literal `*`, and the DIFFERENT row `ra*wt` was destroyed while the
+    // row the operator actually named survived. That is a data-integrity
+    // inversion. delete now obeys the same hasRawGlob law `get` already did
+    // (the :873 pin below stays as the law); these pins are the wrong-row
+    // regression net for it.
 
-    public function testIsPatternReturnsTrueForStar(): void
+    public function testDeleteEscapedLiteralHitsTheBackslashNamedRow(): void
     {
-        $reflection = new \ReflectionClass($this->store);
-        $method = $reflection->getMethod('isPattern');
-        $method->setAccessible(true);
+        // Both rows present: the 6-byte 'ra\*wt' (r a \ * w t) and the
+        // 5-byte 'ra*wt'. Deleting the escaped spelling removes EXACTLY the
+        // backslash-named row and leaves the wildcard-named row intact.
+        $this->store->set('ra*wt', 'star-row');
+        $this->store->set('ra\\*wt', 'backslash-row');
 
-        $this->assertTrue($method->invoke(null, 'temp-*'));
+        $this->assertSame(1, $this->store->delete('ra\\*wt'));
+
+        $this->assertSame('star-row', $this->store->get('ra*wt'), 'the wildcard row must survive');
+        $this->assertNull($this->store->entry('ra\\*wt'), 'the row the operator named must be gone');
     }
 
-    public function testIsPatternReturnsTrueForQuestionMark(): void
+    public function testDeleteEscapedLiteralRemovesBackslashRowWhenItIsTheOnlyOne(): void
     {
-        $reflection = new \ReflectionClass($this->store);
-        $method = $reflection->getMethod('isPattern');
-        $method->setAccessible(true);
+        // The base-red: with ONLY the backslash-named row present, the old
+        // isPattern routing sent delete('ra\*wt') to deleteMany, whose
+        // compiled pattern `ra*wt` matched nothing (the real key carries a
+        // backslash) — the row was undeletable by its own name and delete
+        // returned 0. The exact arm fixes that.
+        $this->store->set('ra\\*wt', 'backslash-row');
 
-        $this->assertTrue($method->invoke(null, 'item?'));
+        $this->assertSame(1, $this->store->delete('ra\\*wt'));
+        $this->assertNull($this->store->entry('ra\\*wt'));
     }
 
-    public function testIsPatternReturnsFalseForPlainKey(): void
+    public function testDeleteLiteralStarNamedRowPrefersTheExactRowOverDecoded(): void
     {
-        $reflection = new \ReflectionClass($this->store);
-        $method = $reflection->getMethod('isPattern');
-        $method->setAccessible(true);
+        // Destructive-ordering law: BOTH a `ra*wt` row and a `ra\*wt`
+        // (backslash) row exist. The operator typed the backslash spelling,
+        // so the literal backslash row wins and the decoded `ra*wt` row is
+        // NOT touched even though the fallback arm could reach it. This is
+        // the exact inverse of get's decoded-first forgiveness — a read may
+        // forgive toward the decoded row, a delete must first honour the
+        // exact bytes pointed at.
+        $this->store->set('ra*wt', 'star-row');
+        $this->store->set('ra\\*wt', 'backslash-row');
 
-        $this->assertFalse($method->invoke(null, 'plainkey'));
+        $this->assertSame(1, $this->store->delete('ra\\*wt'));
+        $this->assertSame('star-row', $this->store->get('ra*wt'));
+        $this->assertNull($this->store->entry('ra\\*wt'));
+    }
+
+    public function testDeleteEscapedLiteralFallsBackToDecodedRow(): void
+    {
+        // No row named with a backslash exists, but the wildcard-named row
+        // does: delete('ra\*wt') forgives to the decoded spelling `ra*wt`,
+        // mirroring the key `get` also answers, so a readable row stays a
+        // deletable row. This is the ONE case the fallback arm exists for.
+        $this->store->set('ra*wt', 'star-row');
+
+        $this->assertSame(1, $this->store->delete('ra\\*wt'));
+        $this->assertNull($this->store->entry('ra*wt'));
+    }
+
+    public function testDeleteEscapedQuestionMarkIsLiteralToo(): void
+    {
+        // The `?` half of the same law: delete('a\?b') names the literal
+        // backslash row, not the one-character wildcard.
+        $this->store->set('a?b', 'wild');
+        $this->store->set('a\\?b', 'backslash');
+
+        $this->assertSame(1, $this->store->delete('a\\?b'));
+        $this->assertSame('wild', $this->store->get('a?b'));
+        $this->assertNull($this->store->entry('a\\?b'));
+    }
+
+    public function testDeleteRawGlobStillMatchesByPattern(): void
+    {
+        // Non-glob regression, pattern arm: a raw (unescaped) glob still
+        // deletes the whole family. The fix must not turn every delete literal.
+        $this->store->set('ra-1', 'a');
+        $this->store->set('ra-2', 'b');
+        $this->store->set('keep', 'c');
+
+        $this->assertSame(2, $this->store->delete('ra-*'));
+        $this->assertSame('c', $this->store->get('keep'));
+        $this->assertSame('', $this->store->get('ra-1'));
+    }
+
+    public function testDeletePlainExactStillHitsExactly(): void
+    {
+        // Non-glob regression, exact arm: a plain key with no glob byte and
+        // no backslash deletes exactly one row.
+        $this->store->set('plain', 'v');
+
+        $this->assertSame(1, $this->store->delete('plain'));
+        $this->assertNull($this->store->entry('plain'));
+    }
+
+    public function testDeleteRefusesUnroundTrippableTrailingBackslashKey(): void
+    {
+        // Edge case the grammar does NOT permit: a key ending in a bare
+        // backslash cannot round-trip through the @db spelling (kv-007), so
+        // delete refuses it loudly via parseKey BEFORE either arm runs. The
+        // new exact/fallback arms must not bypass that guard.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->store->delete('trailing\\');
+    }
+
+    public function testDeleteRefusesOnlyBackslashKey(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->store->delete('\\');
     }
 
     // ─── kv-043: escaped-glob get helpers ────────────────────────────────

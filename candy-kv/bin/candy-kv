@@ -559,7 +559,16 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
 
 /**
  * How many live entries a delete argument would touch (no writes).
- * Mirrors Store::delete's routing: glob → pattern list, else exact key.
+ * Mirrors Store::delete's routing ARM FOR ARM: escape-aware raw-glob →
+ * pattern list, else the operator-named literal, else the unescaped
+ * spelling. The old `strpbrk($entryKey, '*?')` here was the same naive
+ * "contains a glob byte" test Store::delete has now shed: it saw the `*`
+ * inside `ra\*wt`, counted the pattern match (the DIFFERENT row `ra*wt`),
+ * and promised "Would delete 1" for a row the operator never named — the
+ * dry-run lied the same way the real delete did. A preview that predicts a
+ * different set than the operation performs is the same class of data bug,
+ * so it obeys the identical law: Store::hasRawGlob (raw-backslash
+ * lookahead), not a bare glob-byte scan.
  * The split goes through Store::splitKey so escaped and leading-@
  * spellings route identically in both modes; a raw strrpos picked the
  * wrong separator (or none) whenever '@' was escaped or led the key,
@@ -569,11 +578,20 @@ function countMatches(Store $store, string $key): int
 {
     [$dbName, $entryKey] = Store::splitKey($key, $store->defaultDatabase());
 
-    if (strpbrk($entryKey, '*?') !== false) {
+    if (Store::hasRawGlob($entryKey)) {
         return iterator_count($store->list($entryKey, $dbName, false, 'keys'));
     }
 
-    return $store->entry($key) === null ? 0 : 1;
+    // Exact arm: the literal spelling the operator typed wins the count,
+    // matching delete's first arm. Only when no such row exists does the
+    // unescaped spelling count — and unescapeGlobKey drops just the glob
+    // backslashes, so the @db tail survives and routes to the same database.
+    if ($store->entry($key) !== null) {
+        return 1;
+    }
+    $decoded = Store::unescapeGlobKey($key);
+
+    return $decoded !== $key && $store->entry($decoded) !== null ? 1 : 0;
 }
 
 /**
