@@ -1232,7 +1232,12 @@ reads the modal's keys as an answer:
 The modal knows it is putting the model's own question rather than asking
 about a call: the ask's source is `tool:AskUser` or `tool:PlanExit` (a gate
 question's is `gate`, a hook's `hook:<names>`), so it is titled for the
-question, words its keys as answers and does not offer `a`. An answer in your
+question, words its keys as answers and does not offer `a`. An `AskUser`
+question is laid out as a form: the question once, then every choice in full,
+numbered, the recommended one marked, then one or two rows of keys. The choices
+are never cut; a question too tall for the screen scrolls with `↑`/`↓` (and
+`PgUp`/`PgDn` or the wheel) while the choices stay put, and they stay on screen
+while you type an answer after `r`. An answer in your
 own words goes back as `once` with the words as its note, and a server client
 answers the same way: `permission.respond` with `reply: "once"` and a `note`
 is an answer, which `AskUser` reads as the user's words (a bare number picks

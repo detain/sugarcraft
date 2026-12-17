@@ -1186,8 +1186,10 @@ final class KeyHelpTest extends TestCase
         // 100x215 (the §7(2) closeout re-derived this census live). The
         // foreground detach declared `chat.detach-agents`: one row under a
         // heading it already had: 211 lines, 185 -> 186 at 100x30, fitting at
-        // 100x216.
-        foreach ([[100, 30, 186], [100, 216, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // 100x216. The permission modal's scroll keys declared
+        // `permission.scroll`, one row under a heading it already had: 212
+        // lines, 186 -> 187 at 100x30, fitting at 100x217.
+        foreach ([[100, 30, 187], [100, 217, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(
@@ -1251,8 +1253,9 @@ final class KeyHelpTest extends TestCase
                 "the scrolling footer spends 63 of the {$limit} columns available at cols={$cols} — one "
                 . 'column of margin, and it is this test that keeps it real',
             );
-            // 216 rows, not 80: the list is 211 content lines now (176 live
-            // rows, 18 headers, 17 separators; 210 before `chat.detach-agents`,
+            // 217 rows, not 80: the list is 212 content lines now (177 live
+            // rows, 18 headers, 17 separators; 211 before `permission.scroll`,
+            // 210 before `chat.detach-agents`,
             // 181 before the run's later
             // keybinding waves put 23 rows live under three new headings,
             // 180 before `menu.submenu`, 174 before the Context pane's three ladder rows and its meter click, 173 before `chat.tool-row`, 172 before `chat.history-search`, 171 before `chat.repaint`, 170 before `permission.persist`,
@@ -1265,7 +1268,7 @@ final class KeyHelpTest extends TestCase
             // arithmetic spelled out.
             $this->assertSame(
                 35,
-                Width::of($this->footer($this->chat('', $cols, 216))),
+                Width::of($this->footer($this->chat('', $cols, 217))),
                 'and the non-scrolling form, which is what a box tall enough for the whole list paints',
             );
         }

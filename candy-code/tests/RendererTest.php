@@ -2309,7 +2309,8 @@ final class RendererTest extends TestCase
         $overlay = self::permissionModal($this->chatAwaitingPermission(cols: 80, rows: 40));
 
         // 40 visible cells, inflated to 72 raw by a 30-char zone id: the
-        // modal's 66 cells must exceed the frame's visible width and fall
+        // modal's 70 cells (its "This always asks" sentence widens it past
+        // the 66-cell floor) must exceed the frame's visible width and fall
         // under its byte width, or the two metrics agree and the fixture
         // proves nothing.
         $marked = Mark::zone('tool:call-0123456789abcdefghij', \str_repeat('-', 40));
@@ -2341,7 +2342,7 @@ final class RendererTest extends TestCase
         foreach (explode("\n", $overlay) as $line) {
             $widestOverlay = max($widestOverlay, Width::string(Ansi::strip($line)));
         }
-        $this->assertSame(66, $widestOverlay, 'fixture: the modal is 66 visible cells wide');
+        $this->assertSame(70, $widestOverlay, 'fixture: the modal is 70 visible cells wide');
         $this->assertGreaterThanOrEqual(
             $widestOverlay,
             $widestBackdrop,

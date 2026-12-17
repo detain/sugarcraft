@@ -83,7 +83,7 @@ final class BashPermissionPromptTest extends TestCase
         self::assertStringContainsString('Allow Bash to run? (permission mode: default)', $out);
         self::assertStringNotContainsString('Run this command?', $out);
         self::assertStringContainsString('$ cd /home/sites/sugarcraft && ls -d */ | head -80', $out, 'the command itself is on screen');
-        self::assertStringContainsString('git log --oneline -3', $out, 'all of it, wrapped');
+        self::assertMatchesRegularExpression('/git[\s│]+log --oneline -3/u', $out, 'all of it, wrapped');
         self::assertStringContainsString("Agent's note: List workspace lib directories", $out);
         self::assertLessThan(
             strpos($out, "Agent's note"),

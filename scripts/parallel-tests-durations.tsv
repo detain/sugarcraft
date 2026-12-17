@@ -515,6 +515,7 @@ candy-code/tests/Commands/MemoryLogRestoreCommandTest.php	1.646	6
 candy-code/tests/Chat/SessionCommandTest.php	1.624	14
 candy-code/tests/Host/ServedProjectCommandTrustTest.php	1.624	10
 candy-code/tests/Backend/MemoryRecallPrimeTest.php	1.619	6
+candy-code/tests/Renderer/PermissionModalDiffTest.php	1.616	6
 candy-code/tests/Workflows/ParallelPerAgentGrantTest.php	1.605	3
 candy-code/tests/RepoMap/CtagsSymbolExtractorTest.php	1.603	12
 candy-code/tests/Server/AttachPagingTest.php	1.587	2
@@ -838,6 +839,7 @@ candy-code/tests/MCP/McpClientStartedSnapshotTest.php	0.425	6
 candy-code/tests/Host/TranscriptProjectorMediaTest.php	0.424	19
 candy-code/tests/Agents/AgentManagerRetentionTest.php	0.423	7
 candy-code/tests/Support/ClassTestFloorCensusTest.php	0.423	2
+candy-code/tests/Permissions/PermissionScrollKeysTest.php	0.422	5
 candy-code/tests/Context/PromptCapSettingsTest.php	0.421	10
 candy-code/tests/Media/InfotextTest.php	0.421	25
 candy-code/tests/Agents/WorktreeManagerReleaseTest.php	0.421	6
@@ -884,6 +886,7 @@ candy-code/tests/Diagnostics/TuiErrorLogTest.php	0.361	40
 candy-code/tests/App/MessagePickerMouseTest.php	0.353	9
 candy-code/tests/Cli/SubcommandsMcpImportWriteTest.php	0.345	10
 candy-code/tests/Automation/WebhookDispatcherTest.php	0.345	15
+candy-code/tests/Renderer/AskUserModalLayoutTest.php	0.341	10
 candy-code/tests/Cli/NonInteractiveOtelExportTest.php	0.339	2
 candy-code/tests/Media/BatchResultsTest.php	0.339	8
 candy-code/tests/Support/FrontmatterCallSitesTest.php	0.336	8
@@ -1646,6 +1649,7 @@ candy-code/tests/MCP/McpServerRequestsTest.php	0.010	13
 candy-code/tests/Cli/AgentLaunchPresetTest.php	0.010	16
 candy-code/tests/Tui/LoopHealthProbeTest.php	0.010	3
 candy-code/tests/Tools/ArgumentCheckTest.php	0.010	4
+candy-code/tests/Renderer/PermissionModalGeometryTest.php	0.010	13
 candy-code/tests/Config/Settings/SettingSourceOrderTest.php	0.009	4
 candy-code/tests/Media/Sd/ProgressLoopTest.php	0.009	20
 candy-code/tests/Config/CandyCodeBodyRosterDriftTest.php	0.009	5
@@ -1920,7 +1924,6 @@ candy-code/tests/Tools/Sandbox/EgressPolicyTest.php	0.004	17
 candy-code/tests/Agents/ModelAliasesTest.php	0.004	13
 candy-code/tests/Config/Settings/Validator/ModelAliasesValidatorTest.php	0.004	3
 candy-code/tests/Providers/CustomProviderStreamingTest.php	0.003	8
-candy-code/tests/Renderer/PermissionModalHeightTest.php	0.003	8
 candy-code/tests/Host/TurnControllerCommandRoutingTest.php	0.003	14
 candy-code/tests/Commands/CopyCommandTest.php	0.003	15
 candy-code/tests/Backend/MemoryFlushNoticeTest.php	0.003	5
@@ -1987,6 +1990,7 @@ candy-code/tests/Messages/LengthStoppedFieldTest.php	0.003	13
 candy-code/tests/Agents/SubAgentChannelScopeTest.php	0.003	4
 candy-code/tests/Context/Pruning/ContextProjectorTest.php	0.003	6
 candy-code/tests/Host/Commands/BudgetHostCommandTest.php	0.003	9
+candy-code/tests/Renderer/PermissionModalHeightTest.php	0.003	11
 candy-code/tests/Observability/OtelConfigTest.php	0.002	10
 candy-code/tests/Chat/BackgroundJobCountTest.php	0.002	2
 candy-code/tests/Agents/BlankReturnResumeTest.php	0.002	7

@@ -6,7 +6,6 @@ namespace SugarCraft\Code\Tests\Permissions;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use ReflectionMethod;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionDecision;
@@ -16,9 +15,11 @@ use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Permissions\ShellSubjectTools;
-use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tui\PermissionModal\PermissionModalFrame;
+use SugarCraft\Code\Tui\PermissionModal\PermissionModalLayout;
+use SugarCraft\Core\Util\Ansi;
 
 /**
  * C1 (feat/bash-pty-drive-tool review): `PtyRun` executes `/bin/sh -c $command`
@@ -322,17 +323,17 @@ final class PtyRunBashPermissionParityTest extends TestCase
 
     public function testTheAskModalCommandBlockCoversBothShellTools(): void
     {
-        // Re-review: zero tests referenced Renderer::permissionSubjectLines(),
-        // the arm that paints the reviewable `$ command` text. Source-scan pin
+        // Re-review: zero tests referenced the modal's subject builder, the
+        // arm that paints the reviewable `$ command` text. Source-scan pin
         // (house precedent: KittyKeyboardNegotiationTest's bin/candy-code scan)
         // so deleting PtyRun from the shell arm reddens here, not in a human's
         // modal-free session.
-        $src = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Renderer.php');
+        $src = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Tui/PermissionModal/PermissionModalLayout.php');
 
         $this->assertSame(
             1,
-            preg_match('/private static function permissionSubjectLines.*?\n {4}\}/s', $src, $m),
-            'permissionSubjectLines() moved or lost its exact-4-space close',
+            preg_match('/public static function subjectSections.*?\n {4}\}/s', $src, $m),
+            'subjectSections() moved or lost its exact-4-space close',
         );
         $body = $m[0];
 
@@ -489,18 +490,17 @@ final class PtyRunBashPermissionParityTest extends TestCase
 
     public function testTheAskModalPaintsTypedStepsUnderTheirOwnHeader(): void
     {
-        $lines = new ReflectionMethod(Renderer::class, 'permissionSubjectLines');
-        $rendered = implode("\n", $lines->invoke(null, new ToolCall('PtyRun', [
+        $rendered = self::subjectRows(new ToolCall('PtyRun', [
             'command' => 'sh',
             'steps' => [['send' => ':!bash <Enter>'], ['send' => "multi\rline \x1b[A"]],
-        ]), 60, Theme::dark()));
+        ]));
 
         $this->assertStringContainsString(Lang::t('tui.permission.type_steps'), $rendered);
         $this->assertStringContainsString(':!bash', $rendered, 'the decoded keystrokes must be reviewable');
         $this->assertStringContainsString('> multi', $rendered);
         $this->assertStringContainsString('^[[A', $rendered, 'a bare ESC renders in caret form, not as a raw byte');
 
-        $bashOnly = implode("\n", $lines->invoke(null, new ToolCall('Bash', ['command' => 'ls']), 60, Theme::dark()));
+        $bashOnly = self::subjectRows(new ToolCall('Bash', ['command' => 'ls']));
         $this->assertStringNotContainsString(Lang::t('tui.permission.type_steps'), $bashOnly);
     }
 
@@ -564,19 +564,26 @@ final class PtyRunBashPermissionParityTest extends TestCase
             'new_string' => $new,
         ];
 
-        $invoke = new ReflectionMethod(Renderer::class, 'permissionSubjectLines');
-        $collapsed = implode("\n", $invoke->invoke(null, new ToolCall('Edit', $args, 'c9'), 60, Theme::dark(), $dir, false));
+        $collapsed = self::subjectRows(new ToolCall('Edit', $args, 'c9'), $dir, false);
         self::assertStringContainsString(Lang::t('tui.permission.proposed_changes'), $collapsed);
         self::assertStringContainsString('-line 5', $collapsed);
         self::assertStringContainsString('press `v`', $collapsed, 'the elision row names the key that lifts the cap');
+        $elision = array_values(array_filter(explode("\n", Ansi::strip($collapsed)), static fn (string $row): bool => str_contains($row, 'press `v`')));
+        self::assertCount(1, $elision);
+        self::assertStringStartsWith('… ', $elision[0], 'one ellipsis leads the elision row, not two');
+        self::assertStringNotContainsString('… …', $elision[0]);
+        self::assertStringContainsString('Edit big.txt', $collapsed, 'collapsed, the call is one header row over its diff');
+        self::assertStringNotContainsString('old_string', $collapsed, 'the diff shows old_string/new_string once, not twice');
 
-        $expanded = implode("\n", $invoke->invoke(null, new ToolCall('Edit', $args, 'c9'), 60, Theme::dark(), $dir, true));
+        $expanded = self::subjectRows(new ToolCall('Edit', $args, 'c9'), $dir, true);
         self::assertStringNotContainsString('press `v`', $expanded);
+        self::assertStringContainsString('old_string', $expanded, '`v` brings the full argument dump back');
+        self::assertStringContainsString('NEW 30', $expanded);
 
         // ApplyPatch rides its own patch text through the same section.
-        $patched = implode("\n", $invoke->invoke(null, new ToolCall('ApplyPatch', [
+        $patched = self::subjectRows(new ToolCall('ApplyPatch', [
             'patch' => "*** Begin Patch\n*** Update File: big.txt\n@@\n-line 5\n+FIVE\n*** End Patch",
-        ], 'c10'), 60, Theme::dark(), $dir, true));
+        ], 'c10'), $dir, true);
         self::assertStringContainsString('-line 5', $patched);
         @unlink($dir . '/big.txt');
         @rmdir($dir);
@@ -612,5 +619,20 @@ final class PtyRunBashPermissionParityTest extends TestCase
 
         @unlink($dir . '/p.txt');
         @rmdir($dir);
+    }
+
+    /**
+     * The permission modal's subject rows for $call, the way the modal builds
+     * them: the agent's caption taken out, the preview diff computed.
+     */
+    private static function subjectRows(ToolCall $call, string $root = '', bool $expanded = false, int $inner = 60): string
+    {
+        $arguments = $call->arguments;
+        unset($arguments['description']);
+        $preview = PermissionModalLayout::preview($call, $arguments, $root);
+
+        return implode("\n", PermissionModalFrame::flatten(
+            PermissionModalLayout::subjectSections($call, $arguments, $preview, $inner, Theme::dark(), $expanded),
+        ));
     }
 }

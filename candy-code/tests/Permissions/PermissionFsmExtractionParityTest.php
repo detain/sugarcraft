@@ -33,7 +33,8 @@ final class PermissionFsmExtractionParityTest extends TestCase
     use SlicesDeclaredMethodsTrait;
 
     /**
-     * The five Chat-era transient slots, in mutate()-key spelling. The name
+     * The five Chat-era transient slots plus the modal's body scroll, in
+     * mutate()-key spelling. The name
      * before the arrow is what callers of Chat::mutate() pass; the value is
      * the PermissionFlow property that now holds it.
      *
@@ -76,9 +77,9 @@ final class PermissionFsmExtractionParityTest extends TestCase
         }
         sort($properties);
         self::assertSame(
-            ['deferred', 'jobs', 'pendingPermission', 'scopeEdit', 'stage'],
+            ['deferred', 'jobs', 'pendingPermission', 'scopeEdit', 'scroll', 'stage'],
             $properties,
-            'PermissionFlow owns precisely the five transient prompt slots extracted from Chat; a sixth is a redesign and a fifth-name loss strands a mutate() key.',
+            'PermissionFlow owns precisely the five transient prompt slots extracted from Chat and the modal scroll; a seventh is a redesign and a lost name strands a mutate() key.',
         );
     }
 
@@ -88,11 +89,11 @@ final class PermissionFsmExtractionParityTest extends TestCase
         $values = array_values(self::flowSlots());
         sort($keys);
         sort($values);
-        self::assertCount(5, $values);
+        self::assertCount(6, $values);
         self::assertSame($values, array_unique($values), 'two mutate() keys may not fold onto one PropertyFlow slot — the later write would silently win.');
-        self::assertSame(['deferred', 'jobs', 'pendingPermission', 'scopeEdit', 'stage'], $values);
+        self::assertSame(['deferred', 'jobs', 'pendingPermission', 'scopeEdit', 'scroll', 'stage'], $values);
         self::assertSame(
-            ['pendingPermission', 'pendingPermissionJobs', 'permissionDeferred', 'permissionScopeEdit', 'permissionStage'],
+            ['pendingPermission', 'pendingPermissionJobs', 'permissionDeferred', 'permissionScopeEdit', 'permissionScroll', 'permissionStage'],
             $keys,
             'the Chat-era mutate() key spellings are a public vocabulary (Renderer/tests drive them); renaming one is a behaviour change, not a cleanup.',
         );

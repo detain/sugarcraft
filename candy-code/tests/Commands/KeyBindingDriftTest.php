@@ -297,7 +297,7 @@ final class KeyBindingDriftTest extends TestCase
      * The word forms of the arrow keys (`Up`/`Down`/`Left`/`Right`) were a
      * third undocumented hole and are now closed — they mattered most of the
      * near-misses probed, because nine `*.move` rows describe arrow movement
-     * (twenty-six rows carry an arrow GLYPH in their label; both counts are asserted
+     * (twenty-seven rows carry an arrow GLYPH in their label; both counts are asserted
      * by {@see testTheArrowRowCountsThisFileQuotesAreStillRight()}, because they
      * were quoted as "four" here and nothing read them back), so
      * "Down moves the highlight" is the likeliest next prose regression. The
@@ -533,16 +533,16 @@ final class KeyBindingDriftTest extends TestCase
             . implode(', ', $move),
         );
         $this->assertCount(
-            26,
+            27,
             $arrowLabelled,
-            'KEYISH\'s docblock says twenty-six rows carry an arrow glyph in their label; it found: '
+            'KEYISH\'s docblock says twenty-seven rows carry an arrow glyph in their label; it found: '
             . implode(', ', $arrowLabelled),
         );
         // Every `*.move` row is arrow-labelled, which is what makes the first
         // count the interesting one — the extra rows include `chat.slash-menu`,
         // `chat.recall`, `chat.cursor`, `chat.word-motion`, `chat.draft-rows`,
-        // `chat.agents-strip`, `menu.switch`, `settings.category` and
-        // `wizard.provider-move`.
+        // `chat.agents-strip`, `menu.switch`, `permission.scroll`,
+        // `settings.category` and `wizard.provider-move`.
         $this->assertSame([], array_diff($move, $arrowLabelled));
     }
 
@@ -1940,6 +1940,26 @@ final class KeyBindingDriftTest extends TestCase
 
                 [$answered] = $rearmed->update(new KeyMsg(KeyType::Char, 'y'));
                 $this->assertNull($answered->pendingPermission(), 'which the same "y" now proves');
+            },
+
+            // A question taller than its box scrolls under the arrows, which
+            // neither answer nor disarm it; `v` (the full view, every cap
+            // lifted) is what makes this hook message overflow.
+            'permission.scroll' => function (array $k): void {
+                [$blocked] = $this->chat([Message::user('clean up')])->withSize(80, 20)->update(new PermissionRequestMsg(
+                    Message::assistant(''),
+                    new ToolCall('Bash', ['command' => 'make clean'], 'call_1'),
+                    implode("\n", array_fill(0, 40, 'why not')),
+                ));
+                [$full] = $blocked->update(new KeyMsg(KeyType::Char, 'v'));
+                $this->assertSame(0, $full->permissionScroll(), 'fixture: the body starts at its top');
+
+                [$down] = $full->update($k[1]);
+                $this->assertSame(1, $down->permissionScroll(), 'the second key must scroll DOWN');
+                $this->assertSame(PermissionPromptStage::Armed, $down->permissionStage(), 'and must not disarm the prompt');
+                [$up] = $down->update($k[0]);
+                $this->assertSame(0, $up->permissionScroll(), 'the first key must scroll back UP');
+                $this->assertNotNull($up->pendingPermission(), 'scrolling answers nothing');
             },
 
             // Roadmap 5.7-2: on AskUser's own question a digit answers with

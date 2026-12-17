@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tui\PermissionModal;
+
+use SugarCraft\Code\Chat;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Theme;
+use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
+use SugarCraft\Code\Tools\BuiltIn\PlanExitTool;
+use SugarCraft\Code\Tui\ScreenReaderMode;
+use SugarCraft\Style\Border;
+use SugarCraft\Style\Style;
+
+/**
+ * The blocking permission prompt's box (§1 E2, the rendering half), which
+ * {@see \SugarCraft\Code\Renderer::render()} composites over the frame
+ * through the same Veil mechanism the Ctrl+P palette uses.
+ *
+ * Two layouts share one frame: the agent's own question
+ * ({@see QuestionFormLayout}) and every question about a call
+ * ({@see PermissionModalLayout}). Both size the box from their content
+ * ({@see PermissionModalGeometry}) and fit its height with one rule
+ * ({@see PermissionModalFrame}), and {@see view()} is the one place the scroll
+ * keys measure how far the body can move — the same layout the frame paints,
+ * so the clamp can never disagree with the screen.
+ *
+ * Mirrors no upstream file: charmbracelet has no permission prompt.
+ */
+final class PermissionModal
+{
+    /** The boxed modal for $chat's pending prompt, or '' when none is up. */
+    public static function render(Chat $chat, Theme $theme): string
+    {
+        $request = $chat->pendingPermission();
+        $view = self::view($chat, $theme);
+        if ($request === null || $view === null) {
+            return '';
+        }
+
+        return Style::new()
+            ->border(ScreenReaderMode::border(Border::rounded()->withTitle(match ($request->pendingAsk?->question()) {
+                AskUserTool::NAME => ' ' . Lang::t('tui.permission.title_ask') . ' ',
+                PlanExitTool::NAME => ' ' . Lang::t('tui.permission.title_plan') . ' ',
+                default => ' ' . Lang::t('tui.permission.title') . ' ',
+            })))
+            ->borderForeground($theme->border)
+            ->padding(1, 2)
+            ->width($view->inner)
+            ->render(implode("\n", $view->rows));
+    }
+
+    /** The modal's laid-out rows and scroll range, or null when no prompt is up. */
+    public static function view(Chat $chat, Theme $theme): ?PermissionModalView
+    {
+        $request = $chat->pendingPermission();
+        if ($request === null) {
+            return null;
+        }
+
+        return $request->pendingAsk?->question() === AskUserTool::NAME
+            ? QuestionFormLayout::view($chat, $theme)
+            : PermissionModalLayout::view($chat, $theme);
+    }
+}

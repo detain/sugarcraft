@@ -10,7 +10,7 @@ use SugarCraft\Code\App\PermissionRequestMsg;
 /**
  * The transient state of one permission prompt, as a value object.
  *
- * These five fields lived directly on Chat (§1 E2 and the
+ * The first five fields lived directly on Chat (§1 E2 and the
  * rounds that followed); the FSM that READS and WRITES them is being lifted
  * into this namespace family in steps, and this class is where the STATE
  * settled first, so the prompt's data has one home while Chat keeps only the
@@ -25,6 +25,9 @@ use SugarCraft\Code\App\PermissionRequestMsg;
  *   - `deferred` — the settle-handle of the Cmd that suspends the turn;
  *   - `jobs` — the gated batch parked while the prompt shows;
  *   - `scopeEdit` — the modal's open scope-editor draft and refusal note.
+ *
+ * `scroll` joined them later: how far the modal's body is scrolled, which
+ * belongs to the prompt on screen and goes with it.
  *
  * The durable session grant map deliberately did NOT join this object:
  * `permissionGrants` is keyed to the SESSION, not the prompt, it is loaded by
@@ -57,6 +60,7 @@ final class PermissionFlow
         'permissionDeferred' => 'deferred',
         'pendingPermissionJobs' => 'jobs',
         'permissionScopeEdit' => 'scopeEdit',
+        'permissionScroll' => 'scroll',
     ];
 
     /**
@@ -98,6 +102,11 @@ final class PermissionFlow
      *        scope editor (`e`) while it is open: the draft that was in the
      *        box when it opened (put back when it closes), and why the last
      *        Enter was refused. Null while the editor is closed.
+     * @param int $scroll How many rows of the modal's body are scrolled off
+     *        its top, when the body is taller than the box
+     *        ({@see \SugarCraft\Code\Tui\PermissionModal\PermissionModalFrame}).
+     *        Every raise starts it at 0, and the renderer clamps it to the
+     *        body it paints.
      */
     public function __construct(
         public readonly ?PermissionRequestMsg $pendingPermission = null,
@@ -105,6 +114,7 @@ final class PermissionFlow
         public readonly ?Deferred $deferred = null,
         public readonly array $jobs = [],
         public readonly ?array $scopeEdit = null,
+        public readonly int $scroll = 0,
     ) {
     }
 

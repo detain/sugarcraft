@@ -8,7 +8,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
-use SugarCraft\Code\Renderer;
 
 /**
  * Audit 15b-19: the permission modal is a gate, so it must show every byte of
@@ -208,7 +207,7 @@ final class PermissionModalWrapTest extends TestCase
 
     private function wrap(string $text, int $cols): string
     {
-        $method = new \ReflectionMethod(Renderer::class, 'wrapPermissionText');
+        $method = new \ReflectionMethod(\SugarCraft\Code\Tui\PermissionModal\PermissionText::class, 'wrap');
 
         return (string) $method->invoke(null, $text, $cols);
     }

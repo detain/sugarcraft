@@ -3022,6 +3022,7 @@ final class Chat implements Model
             // the PREVIOUS question in - so a `/` typed at question one would
             // silently make question two unanswerable.
             'permissionStage' => PermissionPromptStage::Armed,
+            'permissionScroll' => 0,
             'permissionDeferred' => $armed->deferred,
             'inFlight' => true,
             // The key reference opens mid-turn and outranks the prompt in
@@ -3276,6 +3277,9 @@ final class Chat implements Model
      *     disarmed prompt could never be answered from the keyboard;
      *   * `Escape` is live in every stage, and refuses. Nothing a user TYPES
      *     produces it, and the answer it gives is the safe one.
+     *   * `↑`/`↓` scroll the modal's body and never disarm, nor do `PgUp`/`PgDn`
+     *     and the wheel while that body overflows the box
+     *     ({@see \SugarCraft\Code\Permissions\PermissionScrollKeys}).
      *
      * `a` answers at once, like `y`: the modal's `a` row names exactly what
      * it remembers (`always allow Bash(git status *)`), and the confirm box
@@ -3427,7 +3431,7 @@ final class Chat implements Model
         // documented source - see update()'s Escape arm on the Alt+Backspace
         // decoding bug) costs the paused call and can never grant anything. A
         // modal that cannot be dismissed while disarmed would be the worse
-        // trade. {@see Renderer::PERMISSION_DISARMED_OPTIONS} says so on screen.
+        // trade. {@see \SugarCraft\Code\Tui\PermissionModal\PermissionAnswers::DISARMED_OPTIONS} says so on screen.
         if ($msg->type === KeyType::Escape) {
             return $this->answerPermission(PermissionReply::Reject);
         }
@@ -3509,7 +3513,7 @@ final class Chat implements Model
         if ($isChar && $rune === 'v') {
             $pending = $this->flow->pendingPermission;
             if ($pending !== null) {
-                return [$this->toggleToolOutput($pending->toolCall->id), null];
+                return [$this->toggleToolOutput($pending->toolCall->id)->mutate(['permissionScroll' => 0]), null];
             }
         }
 
@@ -3685,6 +3689,12 @@ final class Chat implements Model
     public function permissionStage(): PermissionPromptStage
     {
         return $this->flow->stage;
+    }
+
+    /** Rows of the permission modal's body scrolled off its top. */
+    public function permissionScroll(): int
+    {
+        return $this->flow->scroll;
     }
 
     /**

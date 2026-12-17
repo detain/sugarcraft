@@ -68,7 +68,7 @@ final class BidiOverrideFrameTest extends TestCase
 
     public function testThePermissionModalShowsTheOverride(): void
     {
-        $method = new \ReflectionMethod(Renderer::class, 'wrapPermissionText');
+        $method = new \ReflectionMethod(\SugarCraft\Code\Tui\PermissionModal\PermissionText::class, 'wrap');
         $out = (string) $method->invoke(null, self::PAYLOAD, 60);
 
         $this->assertStringNotContainsString("\u{202E}", $out);

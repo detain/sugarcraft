@@ -1,0 +1,226 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Renderer;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\App\ToolEventPumpMsg;
+use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Backend\PendingAsk;
+use SugarCraft\Code\Chat;
+use SugarCraft\Code\Events\PermissionAsked;
+use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PermissionPromptStage;
+use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
+use SugarCraft\Code\Tools\ToolCall as EngineToolCall;
+use SugarCraft\Code\Tui\PermissionModal\PermissionAnswer;
+use SugarCraft\Code\Tui\PermissionModal\PermissionAnswers;
+use SugarCraft\Code\Tui\PermissionModal\PermissionModal;
+use SugarCraft\Code\Tui\PermissionModal\QuestionFormLayout;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Width;
+
+/**
+ * The agent's own question (`AskUser`) is a form, not a call: the question
+ * once, every option in full, and a compact key line (owner report
+ * 2026-12-17: "it starts showing a description of what the question is but
+ * doesn't actually show what the options are").
+ *
+ * Driven through the engine turn's real route, as
+ * {@see \SugarCraft\Code\Tests\Permissions\QuestionAwareModalTest} does: the
+ * question arrives as a `PermissionAsked` built exactly the way
+ * {@see AskUserTool::execute()} builds it, and the pump puts the modal up.
+ */
+final class AskUserModalLayoutTest extends TestCase
+{
+    private const QUESTION = 'I found two places where the session state could be persisted, and they have different '
+        . 'trade-offs that matter for long sessions. The first keeps everything in one file and is simple to reason '
+        . 'about, but it rewrites a large file on every turn. The second is fast, but it introduces a second store '
+        . 'that can drift from the transcript. Which one should I build, given that resume speed matters more to '
+        . 'you than disk use, and that we already ship a compaction pass that shrinks the transcript?';
+
+    private const OPTIONS = [
+        'Persist in the session JSONL file alongside the transcript, which keeps one source of truth but rewrites a large file on every turn',
+        'Persist in a sidecar SQLite database next to the session, which is fast but introduces a second store that can drift',
+        'Keep it in memory and rebuild it from the transcript on resume, which costs startup time on long sessions',
+        'Do not persist it at all and accept that a restart loses the state, which is the cheapest option by far',
+    ];
+
+    /**
+     * @return iterable<string, array{0: int, 1: int}>
+     */
+    public static function sizes(): iterable
+    {
+        yield '80x24' => [80, 24];
+        yield '80x40' => [80, 40];
+        yield '160x40' => [160, 40];
+        yield '250x50' => [250, 50];
+    }
+
+    #[DataProvider('sizes')]
+    public function testEveryOptionIsShownInFullAndTheQuestionOnce(int $cols, int $rows): void
+    {
+        $chat = $this->asking(self::QUESTION, self::OPTIONS, $cols, $rows);
+        $box = $this->box($chat);
+        $text = self::unboxed($box);
+
+        foreach (self::OPTIONS as $index => $option) {
+            self::assertStringContainsString(($index + 1) . '. ' . $option, $text, "option " . ($index + 1) . " at {$cols}x{$rows}");
+        }
+        self::assertStringContainsString('(recommended)', $text);
+        self::assertSame(1, substr_count($text, 'I found two places'), 'the question is drawn once');
+        self::assertStringNotContainsString('AskUser(question:', $text, 'no argument dump');
+        self::assertStringNotContainsString("Agent's note", $text, 'no caption repeating the question');
+        self::assertStringNotContainsString('y = option 1', $text, 'no key line folded into the question');
+        self::assertStringContainsString('pick that choice', $text, 'the footer names the answers');
+
+        $boxRows = explode("\n", Ansi::strip($box));
+        self::assertLessThanOrEqual($rows - 2, \count($boxRows), 'OD-4: the box stays within rows - 2');
+        foreach ($boxRows as $row) {
+            self::assertLessThanOrEqual($cols, Width::of($row));
+        }
+    }
+
+    public function testTheBoxWidensForLongOptionsAndStaysCompactForAShortQuestion(): void
+    {
+        self::assertSame(128 + 6, $this->boxWidth($this->asking(self::QUESTION, self::OPTIONS, 160, 40)));
+        self::assertSame(140 + 6, $this->boxWidth($this->asking(self::QUESTION, self::OPTIONS, 250, 50)));
+        self::assertSame(60 + 6, $this->boxWidth($this->asking('Proceed?', [], 250, 50)), 'a yes/no question is not a huge empty box');
+    }
+
+    public function testAQuestionTooTallForThePaneScrollsAndTheOptionsStayPut(): void
+    {
+        $chat = $this->asking(self::QUESTION, self::OPTIONS, 80, 24);
+        $text = self::unboxed($this->box($chat));
+        self::assertStringContainsString('↑/↓ or PgUp/PgDn to scroll', $text, 'the question says it scrolls');
+        self::assertStringContainsString('lines 1–', $text);
+
+        [$down] = $chat->update(new KeyMsg(KeyType::Down));
+        self::assertSame(1, $down->permissionScroll());
+        self::assertSame(PermissionPromptStage::Armed, $down->permissionStage(), 'scrolling never disarms');
+        $scrolled = self::unboxed($this->box($down));
+        self::assertStringContainsString('lines 2–', $scrolled);
+        foreach (self::OPTIONS as $option) {
+            self::assertStringContainsString($option, $scrolled, 'the options are pinned while the question scrolls');
+        }
+
+        // Scrolled to the end, the question's last words are reachable.
+        $end = $chat;
+        foreach (range(1, 20) as $_) {
+            [$end] = $end->update(new KeyMsg(KeyType::PageDown));
+        }
+        self::assertStringContainsString('shrinks the transcript?', self::unboxed($this->box($end)));
+    }
+
+    public function testTheOptionsStayOnScreenWhileAnAnswerIsTyped(): void
+    {
+        [$writing] = $this->asking(self::QUESTION, self::OPTIONS, 100, 40)->update(new KeyMsg(KeyType::Char, 'r'));
+        [$writing] = $writing->update(new KeyMsg(KeyType::Char, '2'));
+
+        $text = self::unboxed($this->box($writing));
+        self::assertStringContainsString('Your answer: 2', $text);
+        foreach (self::OPTIONS as $option) {
+            self::assertStringContainsString($option, $text);
+        }
+        self::assertStringContainsString('send this answer', $text);
+    }
+
+    public function testSixOptionsAndAYesNoQuestionBothFit(): void
+    {
+        $six = array_map(static fn (int $i): string => "Choice number {$i} with a fairly long explanation of what it would do to the project", range(1, 6));
+        $text = self::unboxed($this->box($this->asking('Which one?', $six, 80, 30)));
+        foreach ($six as $index => $option) {
+            self::assertStringContainsString(($index + 1) . '. ' . $option, $text);
+        }
+        self::assertStringContainsString('1–6', $text);
+
+        $yesNo = self::unboxed($this->box($this->asking(str_repeat('Is this the right call for the long term? ', 12), [], 100, 40)));
+        self::assertStringContainsString('y yes', $yesNo);
+        self::assertStringContainsString('the long term?', $yesNo);
+        self::assertStringNotContainsString('more lines', $yesNo, 'the whole question is shown, never cut to 8 rows');
+    }
+
+    public function testTheModelsTextIsShownVisiblyNotInterpreted(): void
+    {
+        $text = Ansi::strip($this->box($this->asking("Pick \x1b[2J one", ["red \x1b[31m", 'green'], 100, 40)));
+
+        self::assertStringNotContainsString("\x1b[2J", $text);
+        self::assertStringContainsString('^[[2J', $text);
+        self::assertStringContainsString('^[[31m', $text);
+    }
+
+    public function testTheQuestionFormIsDrawnFromTheAnswerList(): void
+    {
+        $chat = $this->asking('Which store?', ['JSONL', 'SQLite'], 120, 40);
+
+        self::assertSame(
+            PermissionModal::view($chat, $chat->theme())?->rows,
+            QuestionFormLayout::view($chat, $chat->theme())->rows,
+            'an AskUser question is laid out as a form',
+        );
+
+        $answers = PermissionAnswers::for(PermissionPromptStage::Armed, AskUserTool::NAME, ['JSONL', 'SQLite']);
+        self::assertContainsOnlyInstancesOf(PermissionAnswer::class, $answers);
+        self::assertSame('1–2', $answers[0]->keys);
+        $text = self::unboxed($this->box($chat));
+        foreach ($answers as $answer) {
+            self::assertStringContainsString($answer->keys . ' ' . $answer->text(), $text, 'every answer in the list is a footer segment');
+        }
+    }
+
+    // ---- harness ----------------------------------------------------------
+
+    /** @param list<string> $options */
+    private function asking(string $question, array $options, int $cols, int $rows): Chat
+    {
+        $ask = PendingAsk::fromFrame(
+            PendingAsk::describe(new EngineToolCall('call_q', AskUserTool::NAME, [
+                'description' => AskUserTool::label('The agent asks: ' . $question),
+                'question' => $question,
+                'options' => $options,
+            ]), HookResult::ask(AskUserTool::prompt($question, $options)), 'default'),
+            static function (): void {
+            },
+        );
+        self::assertNotNull($ask);
+        $inbox = new \ArrayObject();
+        $chat = (new Chat(
+            history: [Message::user('go')],
+            backend: new EchoBackend(),
+            inFlight: true,
+            generation: 1,
+            liveToolEvents: $inbox,
+        ))->withSize($cols, $rows);
+        $inbox[] = [1, new PermissionAsked($ask)];
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertSame($ask, $chat->pendingPermission()?->pendingAsk, 'fixture: the modal must be up');
+
+        return $chat;
+    }
+
+    private function box(Chat $chat): string
+    {
+        return PermissionModal::render($chat, $chat->theme());
+    }
+
+    private function boxWidth(Chat $chat): int
+    {
+        return Width::of(explode("\n", Ansi::strip($this->box($chat)))[0]);
+    }
+
+    /** The box's text with its border, padding and wrapping undone. */
+    private static function unboxed(string $box): string
+    {
+        $rows = [];
+        foreach (explode("\n", Ansi::strip($box)) as $row) {
+            $rows[] = (string) preg_replace('/^[\s│╭╮╰╯─]+|[\s│╭╮╰╯─]+$/u', '', $row);
+        }
+
+        return (string) preg_replace('/\s+/u', ' ', implode(' ', $rows));
+    }
+}

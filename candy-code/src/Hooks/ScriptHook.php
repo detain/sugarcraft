@@ -300,8 +300,8 @@ final readonly class ScriptHook implements BoundedHookInterface
      * `settleAsk()` as 16,465 bytes — 16,384 plus a marker that names both
      * figures — so the model is told the question was cut instead of reading a
      * question that merely stops. The HUMAN never sees that marker and does not
-     * need to: {@see \SugarCraft\Code\Renderer::wrapPermissionText()} keeps
-     * `PERMISSION_PROMPT_MAX_ROWS` = 8 wrapped rows and appends its own
+     * need to: {@see \SugarCraft\Code\Tui\PermissionModal\PermissionText::wrap()} keeps
+     * `PROMPT_MAX_ROWS` = 8 wrapped rows and appends its own
      * "… N more lines", and the clip only engages above 16,384 bytes, which is
      * some two hundred rows. Measured at 76 columns: a 16,384-byte question
      * renders as 8 rows and "… 209 more lines", with the clip marker off

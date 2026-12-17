@@ -6,7 +6,6 @@ namespace SugarCraft\Code\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Message;
-use SugarCraft\Code\Renderer;
 use SugarCraft\Code\ToolCall;
 
 /**
@@ -125,7 +124,7 @@ final class MessageDescribeToolCallEncodingTest extends TestCase
 
     public function testThePermissionModalShowsTheCommand(): void
     {
-        $method = new \ReflectionMethod(Renderer::class, 'wrapPermissionText');
+        $method = new \ReflectionMethod(\SugarCraft\Code\Tui\PermissionModal\PermissionText::class, 'wrap');
         $shown = (string) $method->invoke(
             null,
             Message::describeToolCall(new ToolCall('bash', ['command' => "caf\xe9"], 'c1')),

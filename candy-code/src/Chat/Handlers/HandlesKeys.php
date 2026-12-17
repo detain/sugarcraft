@@ -322,6 +322,14 @@ trait HandlesKeys
             return $this->handleKeyHelpKey($msg);
         }
 
+        // A permission prompt whose body is taller than its box takes the
+        // scroll keys before the transcript does; PermissionScrollKeys says
+        // which, and why PgUp/PgDn stay the transcript's otherwise.
+        $scrolled = $this->flow->pendingPermission === null ? null : $this->scrollPermissionModal($msg);
+        if ($scrolled !== null) {
+            return $scrolled;
+        }
+
         // Page Up/Down scroll the transcript a screenful at a time -- the
         // keyboard equivalent of the wheel, which was the only way to move
         // through history. A page is the visible rows less two so a couple of
@@ -1317,5 +1325,32 @@ trait HandlesKeys
         return $this->backend instanceof TracksActiveChildren
             ? $this->backend->abandonActiveChildren($async)
             : 0;
+    }
+
+    /**
+     * This Chat with the permission modal's body scrolled by $msg, or null
+     * when $msg is not one the body takes
+     * ({@see \SugarCraft\Code\Permissions\PermissionScrollKeys}). The range
+     * is measured on the layout the frame paints, so the clamp and the
+     * screen cannot disagree.
+     *
+     * @return array{0:self,1:null}|null
+     */
+    private function scrollPermissionModal(KeyMsg|MouseWheelMsg $msg): ?array
+    {
+        $scrollKeys = [KeyType::Up, KeyType::Down, KeyType::PageUp, KeyType::PageDown];
+        if ($msg instanceof KeyMsg && !\in_array($msg->type, $scrollKeys, true)) {
+            return null;
+        }
+        $view = \SugarCraft\Code\Tui\PermissionModal\PermissionModal::view($this, $this->theme());
+        $next = $view === null ? null : \SugarCraft\Code\Permissions\PermissionScrollKeys::next(
+            $msg,
+            $this->flow->stage,
+            $this->flow->scroll,
+            $view,
+            self::scrollWheelLines(),
+        );
+
+        return $next === null ? null : [$this->mutate(['permissionScroll' => $next]), null];
     }
 }

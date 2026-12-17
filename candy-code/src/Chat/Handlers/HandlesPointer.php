@@ -290,6 +290,12 @@ trait HandlesPointer
             if ($this->historySearch !== null) {
                 return $this->handleHistorySearchKey(new KeyMsg($msg->button === MouseButton::WheelUp ? KeyType::Up : KeyType::Down));
             }
+            // A permission modal whose body overflows its box scrolls it;
+            // one that fits leaves the wheel to the transcript behind it.
+            $scrolled = $this->flow->pendingPermission === null ? null : $this->scrollPermissionModal($msg);
+            if ($scrolled !== null) {
+                return $scrolled;
+            }
 
             return $this->scrollTranscript($msg->button);
         }

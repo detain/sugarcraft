@@ -1336,6 +1336,10 @@ final class KeyBindingRegistry
             KeyBinding::new('permission.note', 'r', Lang::t('keys.permission.note'), $c),
             KeyBinding::new('permission.stop', 'x', Lang::t('keys.permission.stop'), $c),
             KeyBinding::new('permission.rearm', 'Enter', Lang::t('keys.permission.rearm'), $c),
+            // A question taller than its box scrolls (PgUp/PgDn and the wheel
+            // too, while it overflows); the arrows never disarm the prompt.
+            // Permissions\PermissionScrollKeys holds the rule.
+            KeyBinding::new('permission.scroll', '↑ / ↓', Lang::t('keys.permission.scroll'), $c),
             // Roadmap 5.7-2: a question the agent put itself (AskUser) answers
             // by its choices' numbers; the question's own footer names them.
             KeyBinding::new('permission.choice', '1…6', Lang::t('keys.permission.choice'), $c),
