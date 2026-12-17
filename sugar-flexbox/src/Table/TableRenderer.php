@@ -354,8 +354,16 @@ final class TableRenderer
                     $i += 4;
                     continue;
                 }
-                // Malformed extended-color tail: ignore the 38/48 and keep
-                // walking so later valid codes still apply.
+                // Malformed extended-color tail (truncated 38;2/38;5 or an
+                // unknown kind): the parser is mid-sequence, and walking on
+                // let the leftover bytes mis-apply as further SGR params —
+                // '38;2;1' leaked its '2;1' into the faint|bold arms and the
+                // garbage rode every later cell until a reset. Consume the
+                // whole parameter list and stop: a truncated tail paints
+                // nothing and carries nothing onward, while a later valid
+                // sequence arrives as its own applySgr call and still
+                // applies.
+                $i = $count;
                 continue;
             }
 
@@ -374,6 +382,9 @@ final class TableRenderer
                     $i += 4;
                     continue;
                 }
+                // Malformed tail: consume to the end like the 38/48 door —
+                // '58;9;1' must not leak its '9;1' into the strike|bold arms.
+                $i = $count;
                 continue;
             }
 

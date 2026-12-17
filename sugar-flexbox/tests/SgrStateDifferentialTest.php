@@ -204,6 +204,53 @@ final class SgrStateDifferentialTest extends TestCase
         $this->assertSame($this->xtermPalette(42), $style->bg(), 'bg 48;5;42 survives the fg reset on both sides');
     }
 
+    /**
+     * Malformed extended-color tails (finding sugar-flexbox-005): an
+     * introducer (38/48/58) whose parameter tail is truncated or whose kind
+     * byte is neither 5 nor 2 must consume the WHOLE list and change nothing.
+     * The old parser fell through and kept walking, so the leftover bytes
+     * were re-read as further SGR params: '38;2;1' leaked its '2;1' into the
+     * faint|bold arms and '38;9;1' / '58;9;1' leaked '9;1' into strike|bold —
+     * garbage that then rode every subsequent cell until a reset. These are
+     * NOT shared arms (core has no consume-to-end door either), so they ride
+     * their own provider rather than sharedArmProvider: one pin per shape.
+     */
+    public static function malformedTailProvider(): array
+    {
+        return [
+            'truncated-rgb-fg'  => ['38;2;1'],
+            'unknown-kind-fg'   => ['38;9;1'],
+            'unknown-kind-ucol' => ['58;9;1'],
+        ];
+    }
+
+    /** @dataProvider malformedTailProvider */
+    public function testMalformedExtendedColorTailConsumesToEnd(string $params): void
+    {
+        $state = $this->rendererState($params);
+        $this->assertSame(0, $state['attrs'], "CSI[{$params}]m must set no attrs");
+        $this->assertNull($state['fg'], "CSI[{$params}]m must set no fg");
+        $this->assertNull($state['bg'], "CSI[{$params}]m must set no bg");
+    }
+
+    public function testTruncatedTailMidLineMisStylesNoSubsequentCells(): void
+    {
+        // Delta-churn pin: the cells after a truncated '\x1b[38;2;1' must
+        // carry exactly the styles the same cells carry when the malformed
+        // sequence is absent — before the consume-to-end fix, 'B' arrived
+        // bold|faint and the garbage rode through the later valid 31 into
+        // 'C' (red|bold|faint), churning every diff downstream of the tail.
+        $m = new ReflectionMethod(TableRenderer::class, 'splitStyledLine');
+        $m->setAccessible(true);
+        [$cleanG, $cleanS] = $m->invoke(null, "AB\x1b[31mC");
+        [$tailG, $tailS] = $m->invoke(null, "A\x1b[38;2;1mB\x1b[31mC");
+        $this->assertSame($cleanG, $tailG);
+        $this->assertEquals($cleanS, $tailS, 'the malformed tail paints nothing and carries nothing onward');
+        $red = Style::new(0x800000, null, 0);
+        $this->assertNull($tailS[1], 'the cell right after the tail stays unstyled');
+        $this->assertEquals($red, $tailS[2], 'the later valid SGR applies alone, no leaked attrs');
+    }
+
     public function testDocumentedDivergenceStaysInItsLane(): void
     {
         // 58 (underline colour) is core-TRACKED but renderer-INVISIBLE by
