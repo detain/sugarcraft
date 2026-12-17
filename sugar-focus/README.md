@@ -36,6 +36,12 @@ $ring->current();             // 'grid'
 $ring->isFocused('grid');     // true
 ```
 
+When the regions come from a string-backed enum, `FocusRing::ofEnum(Pane::class)`
+is the enum-cycle adapter: ids are the case values in declaration order, so it
+replaces the `of(...array_map(static fn (Pane $p): string => $p->value, Pane::cases()))`
+unpacking (and the `Pane::from`/`tryFrom` id round-trips) at the construction
+site. A class that is not a string-backed enum throws.
+
 Wire it into a sugar-core model's `update()`. Which traversal pair you
 call depends on who owns the cursor. When the ring owns it — focus lives
 in the `FocusRing` and you store the new ring — map Tab/Shift-Tab to the
@@ -154,7 +160,8 @@ strength itself under 1.4.11 *Non-text Contrast*).
   only for ids that survive — so a region dropped while disabled and later
   re-added comes back enabled.
 - **Three refusal grammars, never mixed.** Malformed ids at CONSTRUCTION
-  (`ofStrict()` duplicates, `restore()` non-string id lists) throw — a
+  (`ofStrict()` duplicates, `restore()` non-string id lists, `ofEnum()`
+  non-backed/non-string-backed classes) throw — a
   programmer error named loudly. Steady-state mutations answer their own
   receiver as a silent no-op when there is nothing to move (`focus()` onto a
   disabled id, `next()` with one enabled region). When a caller wants to
@@ -352,6 +359,7 @@ API table below is the full contract.
 | `FocusRing::new(): self` | An empty ring. |
 | `FocusRing::of(string ...$ids): self` | A ring of regions (duplicates dropped), focusing the first. |
 | `FocusRing::ofStrict(string ...$ids): self` | Like `of()`, but throws `InvalidArgumentException` on a duplicate id. |
+| `FocusRing::ofEnum(class-string<BackedEnum> $caseClass): self` | The enum-cycle adapter: a ring over a string-backed enum's case values in declaration order (ids = case values, first case focused). Throws `InvalidArgumentException` when the class is not a backed enum or its cases are not string-backed. |
 | `FocusRing::restore(array $snapshot): self` | Inverse of `jsonSerialize()` — clamps stale indices on legacy positional-only snapshots, unknown `focused` ids land on the first **enabled** region (index 0 only when every region is disabled), drops unknown disabled entries; a legacy positional-only snapshot has no `disabled` key, so every region comes back enabled. Takes a decoded **array** — read JSON strings through `fromJson()` instead. |
 | `FocusRing::fromJson(string $json): ?self` | `json_decode` + `restore()` with the guard built in: text that does not parse to an array answers **null** (disk rot — `??` a default ring); parsed-but-structurally-broken ids still **throw** from `restore()` (producer bug, not rot). |
 | `register(string $id): self` | Add an enabled region to the end of the order. |

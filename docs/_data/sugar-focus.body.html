@@ -107,6 +107,7 @@ $ring = FocusRing::fromJson($json)
 <tr><td><code>FocusRing::new()</code></td><td>n/a</td><td>Empty ring, no focus</td><td>Regions are registered later with <code>register()</code></td></tr>
 <tr><td><code>FocusRing::of(...$ids)</code></td><td>Dropped; first wins</td><td>First id</td><td>The usual case: known regions at startup</td></tr>
 <tr><td><code>FocusRing::ofStrict(...$ids)</code></td><td>Throws <code>InvalidArgumentException</code></td><td>First id</td><td>A duplicate id is a programmer error that should fail loudly</td></tr>
+<tr><td><code>FocusRing::ofEnum($caseClass)</code></td><td>n/a — enum case values are unique by language rule</td><td>First case</td><td>The enum-cycle adapter: ids are a string-backed enum's case values in declaration order; a class that is not a string-backed enum throws</td></tr>
 <tr><td><code>FocusRing::fromJson($json)</code></td><td>Per <code>restore()</code></td><td>From the snapshot's <code>focused</code> id</td><td>Restoring a file that may be corrupt; returns <code>null</code> when unreadable</td></tr>
 <tr><td><code>FocusRing::restore(array $snapshot)</code></td><td>Structurally broken ids throw</td><td>From <code>focused</code>, else the clamped <code>index</code></td><td>A snapshot already decoded to an array</td></tr>
 </table>
@@ -156,7 +157,7 @@ $label = Sanitize::untrusted((string) $ring-&gt;current());</code></pre>
 <table class="api-table">
 <caption>FocusRing public methods</caption>
 <thead><tr><th scope="col">Method</th><th scope="col">Description</th></tr></thead>
-<tr><td><code>new()</code>, <code>of(...$ids)</code>, <code>ofStrict(...$ids)</code></td><td>Empty ring, ring with the first id focused, or the same with duplicates rejected</td></tr>
+<tr><td><code>new()</code>, <code>of(...$ids)</code>, <code>ofStrict(...$ids)</code>, <code>ofEnum(class-string&lt;BackedEnum&gt;)</code></td><td>Empty ring, ring with the first id focused, the same with duplicates rejected, or the enum-cycle adapter over a string-backed enum's case values in declaration order</td></tr>
 <tr><td><code>restore(array $snapshot)</code>, <code>fromJson(string $json): ?self</code></td><td>Rebuild from a decoded snapshot, or from JSON text (<code>null</code> when unreadable)</td></tr>
 <tr><td><code>register(string $id)</code>, <code>unregister(string $id)</code>, <code>reorder(...$ids)</code></td><td>Add an enabled region, remove one while keeping focus where possible, or replace the order</td></tr>
 <tr><td><code>focus(string $id)</code>, <code>focusHit(?string $id)</code>, <code>focusFirst()</code>, <code>focusLast()</code></td><td>Focus a registered, enabled region, hand it the id of a pointer-zone hit (<code>null</code> = missed every zone, and the disabled wall still binds), or focus the first or last enabled region</td></tr>

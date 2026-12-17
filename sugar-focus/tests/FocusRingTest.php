@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Focus\Tests;
 
+use BackedEnum;
 use Countable;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
@@ -789,6 +790,7 @@ final class FocusRingTest extends TestCase
             'new',
             'next',
             'of',
+            'ofEnum',
             'ofStrict',
             'previous',
             'register',
@@ -822,6 +824,7 @@ final class FocusRingTest extends TestCase
             'new' => static fn (FocusRing $r): FocusRing => FocusRing::new(),
             'next' => static fn (FocusRing $r): FocusRing => $r->next(),
             'of' => static fn (FocusRing $r): FocusRing => FocusRing::of('a', 'b', 'a'),
+            'ofEnum' => static fn (FocusRing $r): FocusRing => FocusRing::ofEnum(RingTestPane::class),
             'ofStrict' => static fn (FocusRing $r): FocusRing => FocusRing::ofStrict('d', 'c', 'b', 'a'),
             'previous' => static fn (FocusRing $r): FocusRing => $r->previous(),
             'register' => static fn (FocusRing $r): FocusRing => $r->register('e'),
@@ -1779,6 +1782,75 @@ final class FocusRingTest extends TestCase
         }
     }
 
+    // ─── ofEnum (sugar-focus-024) ──────────────────────────────────────────
+
+    /**
+     * The enum-cycle adapter: ids are the case VALUES in DECLARATION order —
+     * RingTestPane's cases are deliberately spelled in neither alphabetical
+     * nor value-sorted order, so a refactor that sorted either way reddens
+     * this pin. The built ring must also be the byte-identical snapshot of
+     * the hand-unpacked `of(...$case->value)` ring it replaces, and traverse
+     * the same.
+     */
+    public function testOfEnumBuildsRingInDeclarationOrder(): void
+    {
+        $ring = FocusRing::ofEnum(RingTestPane::class);
+
+        self::assertSame(['grid', 'sidebar', 'filter'], $ring->ids(), 'declaration order, not sorted');
+        self::assertSame('grid', $ring->current());
+        self::assertSame(0, $ring->index());
+        self::assertSame(
+            json_encode(FocusRing::of('grid', 'sidebar', 'filter'), JSON_THROW_ON_ERROR),
+            json_encode($ring, JSON_THROW_ON_ERROR),
+            'the adapter ring is byte-identical to the hand-unpacked of() ring',
+        );
+        self::assertSame('sidebar', $ring->next()->current());
+        self::assertSame('filter', $ring->previous()->current(), 'wraps backward like of()');
+
+        // A caseless enum (legal since PHP 8.2) builds the empty ring, the
+        // same answer of() gives with no ids.
+        $empty = FocusRing::ofEnum(RingTestEmpty::class);
+        self::assertSame([], $empty->ids());
+        self::assertTrue($empty->isEmpty());
+        self::assertNull($empty->current());
+
+        self::assertCacheConsistent($ring, 'ofEnum build');
+    }
+
+    /**
+     * Every refusal names the offending class through IdDescriptor with a
+     * FIXED sentence: int-backed cases are refused, not coerced to "1"-style
+     * ids; a unit enum, a plain class and an unloaded name all fail the
+     * backed-enum door; and an interface that merely extends BackedEnum
+     * reaches the named refusal instead of a fatal ::cases() Error. Hostile
+     * bytes in the passed string are octal-escaped, never echoed raw.
+     */
+    public function testOfEnumRefusesNonStringBackedClassesWithFixedMessages(): void
+    {
+        $cases = [
+            RingTestIntPane::class => 'FocusRing::ofEnum() requires string-backed cases, "%s" is int-backed',
+            RingTestUnit::class => 'FocusRing::ofEnum() requires a backed enum class, "%s" is not one',
+            RingTestPlain::class => 'FocusRing::ofEnum() requires a backed enum class, "%s" is not one',
+            'No\\Such\\Klass' => 'FocusRing::ofEnum() requires a backed enum class, "%s" is not one',
+            RingTestBackedInterface::class => 'FocusRing::ofEnum() requires a backed enum class, "%s" is not one',
+        ];
+        foreach ($cases as $class => $template) {
+            try {
+                FocusRing::ofEnum($class);
+                self::fail("expected $class to be refused");
+            } catch (InvalidArgumentException $e) {
+                self::assertSame(sprintf($template, $class), $e->getMessage(), "exact sentence for $class");
+            }
+        }
+
+        try {
+            FocusRing::ofEnum("Bad\x1bName");
+            self::fail('expected the hostile name to be refused');
+        } catch (InvalidArgumentException $e) {
+            self::assertStringContainsString('Bad\033Name', $e->getMessage(), 'IdDescriptor escapes, never echoes raw');
+        }
+    }
+
     // ─── Countable ─────────────────────────────────────────────────────────
 
     /** Regression: count($ring) must work, not throw a TypeError. */
@@ -1791,4 +1863,46 @@ final class FocusRingTest extends TestCase
         self::assertSame(3, count($ring));
         self::assertSame(0, count(FocusRing::new()));
     }
+}
+
+/**
+ * The ofEnum pins' test-local enum: case order is deliberately neither
+ * alphabetical by name nor by value, so a build that sorted either way
+ * reddens the declaration-order pin. File-local types are exempt from the
+ * one-type-per-file law (the PSR-4 gate reads src/ only) and are used by no
+ * other test file (the cross-file gate).
+ */
+enum RingTestPane: string
+{
+    case Grid = 'grid';
+    case Sidebar = 'sidebar';
+    case Filter = 'filter';
+}
+
+/** A caseless string-backed enum (legal since PHP 8.2) — the empty-ring leg. */
+enum RingTestEmpty: string
+{
+}
+
+/** int-backed: refused, not coerced — "1" is an id no caller wrote. */
+enum RingTestIntPane: int
+{
+    case Grid = 1;
+    case Sidebar = 2;
+}
+
+/** A unit enum: no values at all, so it fails the backed-enum door. */
+enum RingTestUnit
+{
+    case Grid;
+}
+
+/** A plain class passed through the runtime-unenforced class-string door. */
+final class RingTestPlain
+{
+}
+
+/** An interface extending BackedEnum: is_subclass_of() is true, ::cases() would fatal. */
+interface RingTestBackedInterface extends BackedEnum
+{
 }

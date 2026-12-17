@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Focus;
 
+use BackedEnum;
 use Countable;
 use InvalidArgumentException;
 use IteratorAggregate;
@@ -23,12 +24,14 @@ use function array_search;
 use function array_splice;
 use function array_values;
 use function count;
+use function enum_exists;
 use function get_debug_type;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_int;
 use function is_string;
+use function is_subclass_of;
 use function json_decode;
 use function json_encode;
 use function max;
@@ -205,6 +208,58 @@ final class FocusRing implements Countable, IteratorAggregate, JsonSerializable
         }
 
         return new self($unique, $unique === [] ? -1 : 0);
+    }
+
+    /**
+     * A ring over a string-backed enum's cases — the enum-cycle adapter that
+     * replaces the `array_map(... $case->value, Enum::cases())` unpacking
+     * boilerplate every enum-driven host otherwise hand-rolls
+     * (sugar-focus-024): the region ids are the case values, in
+     * {@see BackedEnum::cases()}'s declaration order. That order is the
+     * contract: traversal follows the source, so reordering the enum's cases
+     * is the only way to reorder the ring — nothing here sorts. Case values
+     * are unique by language rule, so the build routes straight through
+     * {@see of()} and comes back byte-identical to the hand-unpacked ring it
+     * replaces.
+     *
+     * Int-backed enums are refused, not coerced: the ring's id grammar is
+     * strings, and silently stringing `1` into `"1"` would hand the caller a
+     * focus id they never wrote. A class-string of anything that is not a
+     * backed enum (plain class, unit enum, unloaded name) is refused the same
+     * way — the `class-string<BackedEnum>` type gate is docblock-only at
+     * runtime, and this library's law is to throw on a programmer error,
+     * never answer null. A caseless enum (legal since PHP 8.2) builds the
+     * empty ring, the same answer `of()` gives with no ids.
+     *
+     * @param class-string<BackedEnum> $caseClass a string-backed enum class
+     * @throws InvalidArgumentException when the class is not a backed enum, or
+     *         is one whose cases are not string-backed
+     */
+    public static function ofEnum(string $caseClass): self
+    {
+        // enum_exists() as well as is_subclass_of(): the latter is true for an
+        // interface that extends BackedEnum, and ::cases() on an interface is a
+        // fatal Error, not the named refusal this door owes the caller.
+        if (!enum_exists($caseClass) || !is_subclass_of($caseClass, BackedEnum::class)) {
+            throw new InvalidArgumentException(sprintf(
+                'FocusRing::ofEnum() requires a backed enum class, "%s" is not one',
+                IdDescriptor::describe($caseClass),
+            ));
+        }
+
+        $ids = [];
+        foreach ($caseClass::cases() as $case) {
+            if (!is_string($case->value)) {
+                throw new InvalidArgumentException(sprintf(
+                    'FocusRing::ofEnum() requires string-backed cases, "%s" is int-backed',
+                    IdDescriptor::describe($caseClass),
+                ));
+            }
+
+            $ids[] = $case->value;
+        }
+
+        return self::of(...$ids);
     }
 
     /**
