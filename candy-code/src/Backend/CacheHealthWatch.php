@@ -8,6 +8,7 @@ use SugarCraft\Code\Context\ContextBreakdown;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Providers\CacheBreakpoints;
+use SugarCraft\Code\Providers\PrefixFingerprint;
 use SugarCraft\Code\Usage;
 
 /**
@@ -49,6 +50,13 @@ use SugarCraft\Code\Usage;
  * rewrite is the expected price of the rewrite and is only counted
  * ({@see cacheBreaks()}, {@see lastCacheBreak()}); two in a row means the
  * cache did not recover, and that is said once through the same sink.
+ *
+ * WHICH CAUSE. A break has two causes the usage figures cannot tell apart:
+ * candy-code rewrote bytes inside the cached prefix, or it sent the prefix
+ * byte-identical and the provider did not reuse it (eviction — common on a
+ * self-hosted server several sub-agents share). When the caller hands each
+ * request's {@see PrefixFingerprint}, the notice names which: the first part
+ * that changed, or "sent unchanged". Without fingerprints it names neither.
  */
 final class CacheHealthWatch
 {
@@ -78,6 +86,15 @@ final class CacheHealthWatch
 
     /** @var array{from: int, to: int}|null the newest break, as cached percentages */
     private ?array $lastBreak = null;
+
+    /** What the previous request sent, when its caller said. */
+    private ?PrefixFingerprint $lastSent = null;
+
+    /**
+     * The newest break's cause: the part candy-code changed, '' when the
+     * prefix was sent unchanged, null when no fingerprint was given.
+     */
+    private ?string $lastChange = null;
 
     private bool $breakNoticed = false;
 
@@ -112,9 +129,10 @@ final class CacheHealthWatch
      * doc). Returns the notice raised by THIS observation, or null. A
      * response that reported no cache split changes nothing. $conversation
      * names whose request it was; a request of another conversation than the
-     * one before it is never compared with it.
+     * one before it is never compared with it. $sent is the request's prefix
+     * as it went out, which lets a break name its cause (see the class doc).
      */
-    public function observeReuse(?Usage $usage, ?float $now = null, string $conversation = ''): ?string
+    public function observeReuse(?Usage $usage, ?float $now = null, string $conversation = '', ?PrefixFingerprint $sent = null): ?string
     {
         $split = $usage === null ? null : ContextBreakdown::cacheSplitOf($usage);
         if ($split === null) {
@@ -122,7 +140,9 @@ final class CacheHealthWatch
         }
         $now ??= microtime(true);
         $previous = $this->lastSplit;
+        $previousSent = $this->lastSent;
         $this->lastSplit = $split + ['at' => $now, 'conversation' => $conversation];
+        $this->lastSent = $sent;
         if ($previous !== null && $previous['conversation'] !== $conversation) {
             $previous = null;
             $this->breakStreak = 0;
@@ -147,6 +167,9 @@ final class CacheHealthWatch
             'from' => self::percent($previous['read'], $previous['prompt']),
             'to' => self::percent($split['read'], $split['prompt']),
         ];
+        $this->lastChange = $sent === null || $previousSent === null
+            ? null
+            : ($sent->firstChangeSince($previousSent) ?? '');
         if ($this->breakStreak < 2 || $this->breakNoticed) {
             return null;
         }
@@ -157,9 +180,32 @@ final class CacheHealthWatch
             'from' => $this->lastBreak['from'],
             'to' => $this->lastBreak['to'],
         ]);
-        RuntimeNoticeSink::warn($warning, Lang::t('agents.notice.cache_break.detail'));
+        RuntimeNoticeSink::warn($warning, $this->breakDetail());
 
         return $warning;
+    }
+
+    /**
+     * The notice's second line, naming the newest break's cause as far as
+     * the fingerprints can tell it.
+     */
+    private function breakDetail(): string
+    {
+        return match ($this->lastChange) {
+            null => Lang::t('agents.notice.cache_break.detail'),
+            '' => Lang::t('agents.notice.cache_break.detail_unchanged'),
+            default => Lang::t('agents.notice.cache_break.detail_changed', ['part' => $this->lastChange]),
+        };
+    }
+
+    /**
+     * The newest break's cause: the request part candy-code changed (for
+     * example "message 12"), '' when the prefix went out unchanged, or null
+     * when the requests carried no fingerprint.
+     */
+    public function lastBreakChange(): ?string
+    {
+        return $this->lastChange;
     }
 
     /** How many cache breaks this session has seen ({@see observeReuse()}). */

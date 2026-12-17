@@ -2458,7 +2458,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     ]);
                 $wireRows = $runApp->messages;
                 $mayRelieve = !($pruneTried && $summaryTried);
-                $observeRequest = static function (\SugarCraft\Code\Providers\CompleteRequest $request) use ($contextBudget, $wireRows, $pressureAnchor, $onStep, $step, $maxSteps, $mayRelieve, &$sentPressure): void {
+                $sentPrefix = null;
+                $observeRequest = static function (\SugarCraft\Code\Providers\CompleteRequest $request) use ($contextBudget, $wireRows, $pressureAnchor, $onStep, $step, $maxSteps, $mayRelieve, &$sentPressure, &$sentPrefix): void {
+                    // What went out, so a cache break can name its cause.
+                    $sentPrefix = \SugarCraft\Code\Providers\PrefixFingerprint::of($request);
                     $pressure = \SugarCraft\Code\Context\ContextPressure::measure($contextBudget, $request, $wireRows, $pressureAnchor[0], $pressureAnchor[1]);
                     if ($mayRelieve && $pressure->isOverBudget()) {
                         throw new \SugarCraft\Code\Context\Pruning\StepOverBudget($pressure);
@@ -2501,7 +2504,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                             // Per PROVIDER RESPONSE, not per turn: the cache buckets
                             // describe one request's prefix, and a turn's sum would
                             // hide a zero step behind a cached one.
-                            $this->observeCacheHealth($assistant->usage());
+                            $this->observeCacheHealth($assistant->usage(), $sentPrefix);
                         } elseif ($message instanceof ToolResultMessage) {
                             $toolResults[] = $message;
                             // 3.B-3: a ledger tool applied its delta as it ran.
@@ -3518,9 +3521,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * instance names the conversation: a delegated run's steps, observed on
      * the same shared watch, are never compared with its parent's.
      */
-    private function observeCacheHealth(?Usage $usage): void
+    private function observeCacheHealth(?Usage $usage, ?\SugarCraft\Code\Providers\PrefixFingerprint $sent = null): void
     {
-        $this->cacheHealth->observeReuse($usage, conversation: (string) spl_object_id($this));
+        $this->cacheHealth->observeReuse($usage, conversation: (string) spl_object_id($this), sent: $sent);
 
         if (!$this->provider instanceof MarksPromptCache || !$this->provider->marksPromptCache($this->model)) {
             return;

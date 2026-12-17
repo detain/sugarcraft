@@ -7,7 +7,11 @@ namespace SugarCraft\Code\Tests\Backend;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\CacheHealthWatch;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Providers\CacheBreakpoints;
+use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Providers\PrefixFingerprint;
 use SugarCraft\Code\Tests\Support\DiscardsErrorLogTrait;
 use SugarCraft\Code\Usage;
 
@@ -201,6 +205,72 @@ final class CacheHealthWatchTest extends TestCase
         $this->assertSame(3, $watch->cacheBreaks());
     }
 
+    /**
+     * The session-review case: a break whose earlier prefix candy-code sent
+     * again byte-identical is the provider's (eviction), not a rewrite, and
+     * the notice must not blame a rewrite for it.
+     */
+    public function testABreakOverAnUnchangedPrefixIsNamedAsTheProvidersNotARewrite(): void
+    {
+        $watch = new CacheHealthWatch();
+        $rows = [new UserMessage('task'), new UserMessage('step one')];
+
+        self::withErrorLogDiscarded(static function () use ($watch, $rows): void {
+            $watch->observeReuse(self::split(0, 5000), 0.0, 'turn', self::sent($rows));
+            $watch->observeReuse(self::split(4800, 6000), 1.0, 'turn', self::sent([...$rows, new UserMessage('two')]));
+            $watch->observeReuse(self::split(100, 6500), 2.0, 'turn', self::sent([...$rows, new UserMessage('two'), new UserMessage('three')]));
+        });
+
+        $this->assertSame(1, $watch->cacheBreaks());
+        $this->assertSame('', $watch->lastBreakChange(), 'the prefix went out unchanged');
+    }
+
+    public function testABreakAfterARewriteNamesThePartThatChanged(): void
+    {
+        $watch = new CacheHealthWatch();
+
+        self::withErrorLogDiscarded(static function () use ($watch): void {
+            $watch->observeReuse(self::split(0, 5000), 0.0, 'turn', self::sent([new UserMessage('task'), new UserMessage('a long tool result')]));
+            $watch->observeReuse(self::split(4800, 6000), 1.0, 'turn', self::sent([new UserMessage('task'), new UserMessage('a long tool result'), new UserMessage('next')]));
+            $watch->observeReuse(self::split(100, 6500), 2.0, 'turn', self::sent([new UserMessage('task'), new UserMessage('[pruned]'), new UserMessage('next')]));
+        });
+
+        $this->assertSame('message 2', $watch->lastBreakChange());
+    }
+
+    /** No fingerprint, no claim either way: the neutral wording stands. */
+    public function testABreakWithoutFingerprintsNamesNoCause(): void
+    {
+        $watch = new CacheHealthWatch();
+
+        self::withErrorLogDiscarded(static function () use ($watch): void {
+            $watch->observeReuse(self::split(0, 5000), 0.0, 'turn');
+            $watch->observeReuse(self::split(4800, 6000), 1.0, 'turn');
+            $watch->observeReuse(self::split(100, 6500), 2.0, 'turn');
+        });
+
+        $this->assertSame(1, $watch->cacheBreaks());
+        $this->assertNull($watch->lastBreakChange());
+        foreach (['detail', 'detail_unchanged', 'detail_changed'] as $suffix) {
+            $this->assertNotSame('agents.notice.cache_break.' . $suffix, Lang::t('agents.notice.cache_break.' . $suffix, ['part' => 'x']));
+        }
+        $this->assertStringNotContainsString('usual cause', Lang::t('agents.notice.cache_break.detail'), 'the neutral wording blames neither side');
+    }
+
+    public function testAFingerprintSeesTheSystemPromptAndTheToolListAsPartsOfThePrefix(): void
+    {
+        $base = new CompleteRequest(model: 'm', messages: [new UserMessage('task')], systemPrompt: 'be brief');
+        $resystemed = new CompleteRequest(model: 'm', messages: [new UserMessage('task')], systemPrompt: 'be thorough');
+
+        $this->assertNull(PrefixFingerprint::of($base)->firstChangeSince(PrefixFingerprint::of($base)));
+        $this->assertSame('the system prompt', PrefixFingerprint::of($resystemed)->firstChangeSince(PrefixFingerprint::of($base)));
+        $this->assertSame(
+            'message 1 (no longer sent)',
+            PrefixFingerprint::of(new CompleteRequest(model: 'm', messages: [], systemPrompt: 'be brief'))->firstChangeSince(PrefixFingerprint::of($base)),
+        );
+        $this->assertSame(4, PrefixFingerprint::of($base)->size());
+    }
+
     public function testOnlyRequestsOfOneConversationWithinTheIdleWindowAreCompared(): void
     {
         $watch = new CacheHealthWatch();
@@ -305,6 +375,12 @@ final class CacheHealthWatchTest extends TestCase
     private static function split(int $read, int $prompt): Usage
     {
         return Usage::new(0, 0.0, $prompt - $read, 10, $read, 0);
+    }
+
+    /** @param list<UserMessage> $rows */
+    private static function sent(array $rows): PrefixFingerprint
+    {
+        return PrefixFingerprint::of(new CompleteRequest(model: 'm', messages: $rows, systemPrompt: 'sys'));
     }
 
     private static function zero(): Usage
