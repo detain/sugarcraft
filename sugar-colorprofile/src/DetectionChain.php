@@ -17,7 +17,11 @@ namespace SugarCraft\ColorProfile;
  * the terminfo + TERM_PROGRAM upgrade phases (2-3), so this chain's answer is
  * the floor those phases can raise — never the ceiling.
  *
- * Mirrors charmbracelet/colorprofile detection logic.
+ * Mirrors charmbracelet/colorprofile detection logic — scoped (cp-S15,
+ * 2026-12-17) to the env-leg order and the suppression semantics: the
+ * CLICOLOR_FORCE/COLORTERM/TERM=dumb/multiplexer rungs answer as upstream's
+ * env chain answers them. Legs carrying grading beyond that order name their
+ * own antecedent below (see the FORCE_COLOR rung note).
  *
  * Canonical detection precedence (the one numbering every surface follows):
  *  1. CLICOLOR_FORCE (set, non-empty, non-'0') → truecolor (overrides every env leg)
@@ -59,6 +63,15 @@ namespace SugarCraft\ColorProfile;
  * active "give me color anyway" overrides (chalk/support-colors convention),
  * while NO_COLOR is a passive preference. The asymmetry is documented in
  * README and pinned by tests.
+ *
+ * FORCE_COLOR rung extension note (cp-S15, dated 2026-12-17): the rung-2
+ * grading itself — truthy words true|yes|on plus the numeric levels
+ * (>=3/2/1) and the colorless answer for any other spelling — is the
+ * chalk/support-colors convention, NOT upstream colorprofile: upstream
+ * reads no FORCE_COLOR level table at all. That library's antecedent
+ * authority stops at the leg order and suppression semantics scoped above;
+ * this grading is a deliberate fork extension whose full truth table lives
+ * in {@see self::forceColorLevel()} and is pinned by DetectionChainTest.
  *
  * Interpolated env values that ride in source strings are sanitized via
  * {@see Env::sanitize()} — TERM and friends are attacker-influenced over SSH

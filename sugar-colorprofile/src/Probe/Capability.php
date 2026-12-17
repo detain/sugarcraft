@@ -12,7 +12,18 @@ namespace SugarCraft\ColorProfile\Probe;
  * variable), `terminfo:cap` (infocmp capability) or `fallback:reason`
  * (floor rules).
  *
- * Mirrors charmbracelet/colorprofile capability detection.
+ * Mirrors charmbracelet/colorprofile capability detection — scoped (cp-S15,
+ * 2026-12-17) to the color-rung legs: TrueColor, Color256, Color16, NoColor
+ * and BasicAscii are upstream colorprofile's own ladder. The protocol legs
+ * KittyKeyboard, Hyperlinks, BracketedPaste and FocusEvents are termenv/
+ * vaxis feature vocabulary upstream does not model (dated lineage note,
+ * cp-S15); their detection legs — and the reason the last two are reserved-
+ * zero, never produced by this build — are described in the {@see
+ * TerminalProbe} class docblock RESERVED roster and in
+ * TerminalProbe::capabilitiesFromTermProgram() (the live reserved-zero
+ * prose; finding -013's `src/Probe/AsyncProbe.php:27-28` pointer is stale —
+ * that file has no Probe/ prefix and its :27-28 is the env-chain note, not
+ * the reserved-zero roster).
  */
 enum Capability: string
 {
