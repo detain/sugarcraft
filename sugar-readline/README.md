@@ -742,7 +742,7 @@ goes red.
 
 | symbol | what it does |
 | --- | --- |
-| `__construct()` / `new()` | `(string $label = '> ')`; the static factory mirrors upstream |
+| `__construct()` / `new()` | `(string $label)` — required, no default; the static factory mirrors upstream |
 | `withDefault()` | initial buffer text; re-clamped by `withCharLimit()` whenever the later setter runs (finding 092) |
 | `withCharLimit()` | buffer cap in characters; order-independent against `withDefault()` |
 | `withHidden()` | secret mode: masks rendering, never pushes history, never frames undo; optional second `?string $mask` argument sets the mask glyph as it enables |
@@ -782,7 +782,7 @@ goes red.
 
 | symbol | what it does |
 | --- | --- |
-| `__construct()` / `new()` | `(string $label = '')` |
+| `__construct()` / `new()` | `(string $label)` — required, no default |
 | `withDefault()` | seeds the lines; order-independent against `withMaxLines()` |
 | `withMaxLines()` | hard line cap; slicing on shrink, caret follows (finding 092) |
 | `withLabelStyle()` / `withCursorStyle()` | chrome style slots |
@@ -801,7 +801,7 @@ goes red.
 
 | symbol | what it does |
 | --- | --- |
-| `__construct()` / `new()` | `(string $label = '', array<string> $choices = [])` |
+| `__construct()` / `new()` | `(string $label, array<string> $choices)` — both required |
 | `submit()` | commits the row under the cursor |
 | `selectedValue()` | cursor-following value; `null` after abort or with an empty filter |
 | `view()` | the painted frame |
@@ -810,7 +810,7 @@ goes red.
 
 | symbol | what it does |
 | --- | --- |
-| `__construct()` / `new()` | `(string $label = '', array<string> $choices = [])` |
+| `__construct()` / `new()` | `(string $label, array<string> $choices)` — both required |
 | `submit()` | commits the marked set; refuses (transient notice) when the filter matches nothing |
 | `selectedValues()` | marks in list order |
 | `selectionCount()` | marks held |
@@ -843,7 +843,7 @@ goes red.
 
 | symbol | what it does |
 | --- | --- |
-| `__construct()` / `new()` | `(string $label = '')` |
+| `__construct()` / `new()` | `(string $label, bool $defaultValue = false)` — the label is required; `defaultValue` seeds the initial Yes/No |
 | `withConfirmLabel()` / `withCancelLabel()` | replace the Yes/No words |
 | `withHint()` | the grey hint line |
 | `withAutoSubmit()` | y/n answers submit in one press |
@@ -968,7 +968,7 @@ goes red.
 | `Ansi::wrap()` | paints a code over text |
 | `RowFit::row()` | cell-clips a segment run to a width |
 | `RowFit::clip()` | single-cell clipping helper |
-| `UndoManager::__construct()` | `(int $cap = self::MAX_STATES)` |
+| `UndoManager::__construct()` | `(array $undoStack = [], array $redoStack = [])` — seed stacks, newest first; there is no cap parameter, the bound is `MAX_STATES` (512) below |
 | `UndoManager::push()` | records a frame pair; coalesces typing runs |
 | `UndoManager::undo()` / `redo()` | node-chain walk (finding 078) |
 | `UndoManager::canUndo()` / `canRedo()` | stack state |
