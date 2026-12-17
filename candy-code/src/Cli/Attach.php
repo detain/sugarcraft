@@ -339,7 +339,7 @@ final class Attach
             $program->armTerminalRelease();
             // The attached TUI paints the transcript itself, so its own loop
             // is the one `/doctor` and the slow-UI warning report.
-            LoopHealth::attach(static fn (): array => ['frame' => $program->lastFrameDuration(), 'lag' => $program->lastLoopLag()]);
+            LoopHealth::attach(LoopHealth::probeOf($program));
             $program->run();
             \fwrite(\STDOUT, Ansi::popKittyKeyboard());
         } finally {

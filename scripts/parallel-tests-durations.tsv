@@ -1630,6 +1630,7 @@ candy-code/tests/Providers/ReasoningExtractionTest.php	0.010	14
 candy-code/tests/Observability/OtlpEncoderTest.php	0.010	15
 candy-code/tests/MCP/McpServerRequestsTest.php	0.010	13
 candy-code/tests/Cli/AgentLaunchPresetTest.php	0.010	16
+candy-code/tests/Tui/LoopHealthProbeTest.php	0.010	3
 candy-code/tests/Config/Settings/SettingSourceOrderTest.php	0.009	4
 candy-code/tests/Media/Sd/ProgressLoopTest.php	0.009	20
 candy-code/tests/Config/CandyCodeBodyRosterDriftTest.php	0.009	5

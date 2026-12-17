@@ -58,6 +58,27 @@ final class LoopHealth
     }
 
     /**
+     * The probe that reads $program's frame duration and loop lag, or null
+     * when the sugar-core it runs on predates either reader.
+     *
+     * WHY NOT CALL THEM DIRECTLY. A launch whose vendored sugar-core is older
+     * than this source (a run copy whose sibling vendors were not refreshed)
+     * died at startup with "Call to undefined method Program::lastLoopLag()".
+     * The probe is a diagnostic; a missing reader means "not measured", never
+     * a launch that cannot start.
+     *
+     * @return (\Closure(): array{frame: float, lag: float})|null
+     */
+    public static function probeOf(object $program): ?\Closure
+    {
+        if (!method_exists($program, 'lastFrameDuration') || !method_exists($program, 'lastLoopLag')) {
+            return null;
+        }
+
+        return static fn (): array => ['frame' => (float) $program->lastFrameDuration(), 'lag' => (float) $program->lastLoopLag()];
+    }
+
+    /**
      * The last frame's duration and the loop lag, in seconds, or null when no
      * terminal loop runs in this process.
      *

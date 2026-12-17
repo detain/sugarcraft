@@ -679,7 +679,7 @@ $program = new Program(Bootstrap::app($args->root, tuiErrorLog: $tuiErrorLog, in
 $program->armTerminalRelease();
 // `/doctor` and the status bar's slow-UI warning read the loop through this
 // probe; the models never hold their Program.
-\SugarCraft\Code\Tui\LoopHealth::attach(static fn (): array => ['frame' => $program->lastFrameDuration(), 'lag' => $program->lastLoopLag()]);
+\SugarCraft\Code\Tui\LoopHealth::attach(\SugarCraft\Code\Tui\LoopHealth::probeOf($program));
 // CC-QA-3: the image-capability probe during Bootstrap::app() above slurps the
 // tty with 8 KiB reads, and anything typed while its queries were in flight —
 // before raw mode and before the first paint — rode home inside a reply buffer
