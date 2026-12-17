@@ -40,18 +40,18 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private string $currentWorkingDir = '~';
 
     public function __construct(
-        private readonly ?int $maxHistory = null,
-        private readonly ?int $maxOutput = null,
-        private readonly bool $showPrompt = true,
-        private readonly PromptStyle $promptStyle = PromptStyle::Bash,
-        private readonly ?string $customPrompt = null,
-        private readonly ?Color $promptColor = null,
-        private readonly ?Color $inputColor = null,
-        private readonly ?Color $outputColor = null,
-        private readonly ?Color $errorColor = null,
-        private readonly ?Color $backgroundColor = null,
-        private readonly ?Color $borderColor = null,
-        private readonly string $style = 'rounded',
+        private ?int $maxHistory = null,
+        private ?int $maxOutput = null,
+        private bool $showPrompt = true,
+        private PromptStyle $promptStyle = PromptStyle::Bash,
+        private ?string $customPrompt = null,
+        private ?Color $promptColor = null,
+        private ?Color $inputColor = null,
+        private ?Color $outputColor = null,
+        private ?Color $errorColor = null,
+        private ?Color $backgroundColor = null,
+        private ?Color $borderColor = null,
+        private string $style = 'rounded',
     ) {}
 
     /**
@@ -241,7 +241,13 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Clear the screen (adds clear command to output).
+     * Clear the screen: empties the output pane.
+     *
+     * D-250 (sugar-dashboard-250, 2026-12-17): the old docblock promised an
+     * appended clear command while the body does the opposite — it sets
+     * output to []. Nothing is appended; the scrollback lines are dropped.
+     * The command history, the in-flight input line and the working
+     * directory all survive; only the rendered output pane is cleared.
      */
     public function clearScreen(): self
     {
@@ -448,23 +454,19 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Set the prompt style.
+     *
+     * D-004 (sugar-dashboard-004, 2026-12-17): all nine config withers are
+     * clone-based like the Network sibling — the old `new self(...)` rebuilds
+     * carried only the twelve constructor config fields, so the five content
+     * fields that live outside the constructor (history, output,
+     * historyIndex, currentInput, currentWorkingDir) and the setSize
+     * allocation were silently wiped.
      */
     public function withPromptStyle(PromptStyle $style): self
     {
-        return new self(
-            maxHistory: $this->maxHistory,
-            maxOutput: $this->maxOutput,
-            showPrompt: $this->showPrompt,
-            promptStyle: $style,
-            customPrompt: $this->customPrompt,
-            promptColor: $this->promptColor,
-            inputColor: $this->inputColor,
-            outputColor: $this->outputColor,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->promptStyle = $style;
+        return $clone;
     }
 
     /**
@@ -472,20 +474,9 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCustomPrompt(?string $prompt): self
     {
-        return new self(
-            maxHistory: $this->maxHistory,
-            maxOutput: $this->maxOutput,
-            showPrompt: $this->showPrompt,
-            promptStyle: $this->promptStyle,
-            customPrompt: $prompt,
-            promptColor: $this->promptColor,
-            inputColor: $this->inputColor,
-            outputColor: $this->outputColor,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->customPrompt = $prompt;
+        return $clone;
     }
 
     /**
@@ -493,62 +484,50 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowPrompt(bool $show): self
     {
-        return new self(
-            maxHistory: $this->maxHistory,
-            maxOutput: $this->maxOutput,
-            showPrompt: $show,
-            promptStyle: $this->promptStyle,
-            customPrompt: $this->customPrompt,
-            promptColor: $this->promptColor,
-            inputColor: $this->inputColor,
-            outputColor: $this->outputColor,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->showPrompt = $show;
+        return $clone;
     }
 
     /**
      * Set the maximum history size.
+     *
+     * Existing history is re-trimmed to the new cap the same way submit()
+     * trims on append (oldest entries drop first) — lowering the cap
+     * shrinks the scrollback, it does not clear it. The navigation cursor
+     * shifts by the number of dropped entries so it keeps pointing at the
+     * same command, or falls back to the -1 sentinel when its entry was
+     * trimmed away.
      */
     public function withMaxHistory(?int $max): self
     {
-        return new self(
-            maxHistory: $max,
-            maxOutput: $this->maxOutput,
-            showPrompt: $this->showPrompt,
-            promptStyle: $this->promptStyle,
-            customPrompt: $this->customPrompt,
-            promptColor: $this->promptColor,
-            inputColor: $this->inputColor,
-            outputColor: $this->outputColor,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->maxHistory = $max;
+        if ($max !== null && count($clone->history) > $max) {
+            $dropped = count($clone->history) - $max;
+            $clone->history = array_slice($clone->history, -$max);
+            if ($clone->historyIndex !== -1) {
+                $clone->historyIndex = max(-1, $clone->historyIndex - $dropped);
+            }
+        }
+        return $clone;
     }
 
     /**
      * Set the maximum output size.
+     *
+     * Existing output is re-trimmed to the new cap the same way
+     * withOutput() trims on append (oldest lines drop first) — lowering
+     * the cap shrinks the pane, it does not clear it.
      */
     public function withMaxOutput(?int $max): self
     {
-        return new self(
-            maxHistory: $this->maxHistory,
-            maxOutput: $max,
-            showPrompt: $this->showPrompt,
-            promptStyle: $this->promptStyle,
-            customPrompt: $this->customPrompt,
-            promptColor: $this->promptColor,
-            inputColor: $this->inputColor,
-            outputColor: $this->outputColor,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->maxOutput = $max;
+        if ($max !== null && count($clone->output) > $max) {
+            $clone->output = array_slice($clone->output, -$max);
+        }
+        return $clone;
     }
 
     /**
@@ -556,20 +535,9 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPromptColor(?Color $color): self
     {
-        return new self(
-            maxHistory: $this->maxHistory,
-            maxOutput: $this->maxOutput,
-            showPrompt: $this->showPrompt,
-            promptStyle: $this->promptStyle,
-            customPrompt: $this->customPrompt,
-            promptColor: $color,
-            inputColor: $this->inputColor,
-            outputColor: $this->outputColor,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->promptColor = $color;
+        return $clone;
     }
 
     /**
@@ -577,20 +545,9 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withInputColor(?Color $color): self
     {
-        return new self(
-            maxHistory: $this->maxHistory,
-            maxOutput: $this->maxOutput,
-            showPrompt: $this->showPrompt,
-            promptStyle: $this->promptStyle,
-            customPrompt: $this->customPrompt,
-            promptColor: $this->promptColor,
-            inputColor: $color,
-            outputColor: $this->outputColor,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->inputColor = $color;
+        return $clone;
     }
 
     /**
@@ -598,20 +555,9 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOutputColor(?Color $color): self
     {
-        return new self(
-            maxHistory: $this->maxHistory,
-            maxOutput: $this->maxOutput,
-            showPrompt: $this->showPrompt,
-            promptStyle: $this->promptStyle,
-            customPrompt: $this->customPrompt,
-            promptColor: $this->promptColor,
-            inputColor: $this->inputColor,
-            outputColor: $color,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->outputColor = $color;
+        return $clone;
     }
 
     /**
@@ -619,19 +565,8 @@ final class Terminal implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
-            maxHistory: $this->maxHistory,
-            maxOutput: $this->maxOutput,
-            showPrompt: $this->showPrompt,
-            promptStyle: $this->promptStyle,
-            customPrompt: $this->customPrompt,
-            promptColor: $this->promptColor,
-            inputColor: $this->inputColor,
-            outputColor: $this->outputColor,
-            errorColor: $this->errorColor,
-            backgroundColor: $this->backgroundColor,
-            borderColor: $this->borderColor,
-            style: $style,
-        );
+        $clone = clone $this;
+        $clone->style = $style;
+        return $clone;
     }
 }

@@ -12,6 +12,8 @@ use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 use PHPUnit\Framework\TestCase;
+use ReflectionMethod;
+use ReflectionProperty;
 
 final class TerminalTest extends TestCase
 {
@@ -597,5 +599,239 @@ final class TerminalTest extends TestCase
 
         // Should add another 'first' to history
         $this->assertCount(3, $terminal->history());
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Wither state survival (D-004, finding sugar-dashboard-004)
+    //
+    // The nine config withers used to rebuild via `new self(...)`, which
+    // carried only the twelve constructor fields — the five content
+    // fields (history, output, historyIndex, currentInput,
+    // currentWorkingDir) and the setSize allocation lived outside the
+    // constructor and were silently wiped. Each pin below populates a
+    // terminal with distinctive state, withers ONE thing, and asserts ALL
+    // five content fields plus the allocation carry byte-exact. Reverting
+    // any single wither to the rebuild shape reddens exactly its leg.
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * A populated terminal: two history entries, one output line, an
+     * in-flight input line, a non-default cwd (reflection-set — no public
+     * setter exists, and the Bash prompt embeds cwd, so a dropped cwd is
+     * observable byte-for-byte through prompt()) and a size allocation.
+     */
+    private function populated(): Terminal
+    {
+        $terminal = Terminal::new()
+            ->type('alpha cmd')
+            ->submit()
+            ->type('beta cmd')
+            ->submit()
+            ->withOutput("scrollback line ñ \e[31mred\e[0m")
+            ->type('in-flight');
+
+        $cwd = new ReflectionProperty(Terminal::class, 'currentWorkingDir');
+        $cwd->setValue($terminal, '/tmp/σλöck');
+
+        return $terminal->setSize(57, 13);
+    }
+
+    /**
+     * cwd is read through reflection, not prompt(): prompt() embeds it, so
+     * a dropped cwd WOULD show there — but two of the nine withers
+     * (withPromptStyle, withCustomPrompt) change prompt() by design, and
+     * this helper must stay neutral to exactly the field each leg withers.
+     */
+    private function cwdOf(Terminal $terminal): string
+    {
+        return (new ReflectionProperty(Terminal::class, 'currentWorkingDir'))->getValue($terminal);
+    }
+
+    private function assertCarriesAllState(Terminal $before, Terminal $after): void
+    {
+        $this->assertSame($before->history(), $after->history(), 'history carries byte-exact');
+        $this->assertSame($before->output(), $after->output(), 'output carries byte-exact');
+        $this->assertSame($before->input(), $after->input(), 'currentInput carries byte-exact');
+        $this->assertSame($this->cwdOf($before), $this->cwdOf($after), 'cwd carries byte-exact');
+        $this->assertSame($before->innerSize(), $after->innerSize(), 'setSize allocation carries');
+        // historyIndex is observable through navigation: after one up,
+        // both instances must surface the same entry.
+        $this->assertSame($before->historyUp()->input(), $after->historyUp()->input(), 'historyIndex carries');
+    }
+
+    public function testWithPromptStyleCarriesAllState(): void
+    {
+        $before = $this->populated();
+        $after = $before->withPromptStyle(PromptStyle::PS);
+        $this->assertCarriesAllState($before, $after);
+        $this->assertNotSame($before->prompt(), $after->prompt(), 'the style itself changed');
+    }
+
+    public function testWithCustomPromptCarriesAllState(): void
+    {
+        $before = $this->populated();
+        $after = $before->withCustomPrompt('CUSTOM> ');
+        $this->assertCarriesAllState($before, $after);
+        $this->assertSame('CUSTOM> ', $after->prompt(), 'the prompt itself changed');
+    }
+
+    public function testWithShowPromptCarriesAllState(): void
+    {
+        $before = $this->populated();
+        $after = $before->withShowPrompt(false);
+        $this->assertSame($before->history(), $after->history(), 'history carries byte-exact');
+        $this->assertSame($before->output(), $after->output(), 'output carries byte-exact');
+        $this->assertSame($before->input(), $after->input(), 'currentInput carries byte-exact');
+        $this->assertSame($before->innerSize(), $after->innerSize(), 'setSize allocation carries');
+        $this->assertSame($before->historyUp()->input(), $after->historyUp()->input(), 'historyIndex carries');
+    }
+
+    public function testWithMaxHistoryCarriesAllState(): void
+    {
+        $before = $this->populated();
+        // The cap stays above the two stored entries, so this leg proves
+        // pure carry, not a trim.
+        $after = $before->withMaxHistory(50);
+        $this->assertCarriesAllState($before, $after);
+    }
+
+    public function testWithMaxOutputCarriesAllState(): void
+    {
+        $before = $this->populated();
+        // The cap stays above the three stored lines (2 echoed + 1 output),
+        // so this leg proves pure carry, not a trim.
+        $after = $before->withMaxOutput(50);
+        $this->assertCarriesAllState($before, $after);
+    }
+
+    public function testWithPromptColorCarriesAllState(): void
+    {
+        $before = $this->populated();
+        $after = $before->withPromptColor(Color::hex('#FF00AA'));
+        $this->assertCarriesAllState($before, $after);
+    }
+
+    public function testWithInputColorCarriesAllState(): void
+    {
+        $before = $this->populated();
+        $after = $before->withInputColor(Color::hex('#00FFAA'));
+        $this->assertCarriesAllState($before, $after);
+    }
+
+    public function testWithOutputColorCarriesAllState(): void
+    {
+        $before = $this->populated();
+        $after = $before->withOutputColor(Color::hex('#0000FF'));
+        $this->assertCarriesAllState($before, $after);
+    }
+
+    public function testWithStyleCarriesAllState(): void
+    {
+        $before = $this->populated();
+        $after = $before->withStyle('double');
+        $this->assertCarriesAllState($before, $after);
+        $this->assertStringContainsString('╔', $after->render(), 'the border style itself changed');
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Cap re-trim is shrink-not-clear (D-004, sugar-dashboard-004)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testWithMaxHistoryRetrimsInsteadOfClearing(): void
+    {
+        // Unbounded ctor: submit ten commands, then lower the cap to four.
+        // The LAST four survive byte-exact; the scrollback shrinks, it does
+        // not empty (the old rebuild returned a fresh [] — doubly lossy
+        // against a never-trimmed []).
+        $terminal = new Terminal();
+        for ($i = 1; $i <= 10; $i++) {
+            $terminal = $terminal->type("cmd$i")->submit();
+        }
+
+        $shrunk = $terminal->withMaxHistory(4);
+
+        $this->assertSame(['cmd7', 'cmd8', 'cmd9', 'cmd10'], $shrunk->history(), 'the newest four survive');
+        $this->assertSame($terminal->output(), $shrunk->output(), 'output is untouched by a history-cap change');
+        $this->assertSame($terminal->input(), $shrunk->input(), 'input is untouched by a history-cap change');
+    }
+
+    public function testWithMaxHistoryShiftsTheNavigationCursor(): void
+    {
+        // Cursor parked on cmd4 (index 3). Trimming to cap 8 drops the two
+        // oldest entries (cmd1, cmd2): the cursor must follow its command
+        // to index 1, which still holds cmd4. Trimming to cap 2 drops eight
+        // entries including cmd4 itself: the cursor falls to the -1
+        // sentinel, which historyUp() re-seats onto the newest survivor.
+        $terminal = new Terminal();
+        for ($i = 1; $i <= 10; $i++) {
+            $terminal = $terminal->type("cmd$i")->submit();
+        }
+        $onCmd4 = $terminal;
+        for ($i = 0; $i < 7; $i++) {
+            $onCmd4 = $onCmd4->historyUp();
+        }
+        $this->assertSame('cmd4', $onCmd4->input(), 'seven ups from the end land on cmd4');
+
+        $kept = $onCmd4->withMaxHistory(8);
+        $this->assertSame(['cmd3', 'cmd4', 'cmd5', 'cmd6', 'cmd7', 'cmd8', 'cmd9', 'cmd10'], $kept->history());
+        $this->assertSame('cmd4', $kept->input(), 'the in-flight line is untouched by the trim');
+        $this->assertSame('cmd3', $kept->historyUp()->input(), 'the cursor follows its surviving entry');
+
+        $dropped = $onCmd4->withMaxHistory(2);
+        $this->assertSame(['cmd9', 'cmd10'], $dropped->history());
+        $this->assertSame('cmd10', $dropped->historyUp()->input(), 'a trimmed-away cursor re-seats via the -1 sentinel');
+    }
+
+    public function testWithMaxHistoryNullCapKeepsEverything(): void
+    {
+        $terminal = new Terminal();
+        for ($i = 1; $i <= 10; $i++) {
+            $terminal = $terminal->type("cmd$i")->submit();
+        }
+
+        $unbounded = $terminal->withMaxHistory(null);
+
+        $this->assertCount(10, $unbounded->history(), 'lifting the cap keeps every entry');
+    }
+
+    public function testWithMaxOutputRetrimsInsteadOfClearing(): void
+    {
+        $terminal = new Terminal();
+        for ($i = 1; $i <= 10; $i++) {
+            $terminal = $terminal->withOutput("out$i");
+        }
+
+        $shrunk = $terminal->withMaxOutput(3);
+
+        $this->assertSame(['out8', 'out9', 'out10'], $shrunk->output(), 'the newest three survive');
+        $this->assertSame($terminal->history(), $shrunk->history(), 'history is untouched by an output-cap change');
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // clearScreen docblock truth (D-250, finding sugar-dashboard-250)
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testClearScreenEmptiesOutputAndNothingElse(): void
+    {
+        $before = $this->populated();
+        $after = $before->clearScreen();
+
+        $this->assertSame([], $after->output(), 'the pane is emptied — nothing is appended');
+        $this->assertSame($before->history(), $after->history(), 'history survives a clear');
+        $this->assertSame($before->input(), $after->input(), 'the in-flight line survives a clear');
+        $this->assertSame($before->prompt(), $after->prompt(), 'cwd survives a clear');
+    }
+
+    public function testClearScreenDocblockTellsTheTruth(): void
+    {
+        $doc = (new ReflectionMethod(Terminal::class, 'clearScreen'))->getDocComment();
+
+        $this->assertIsString($doc);
+        $this->assertStringNotContainsString(
+            'adds a clear command',
+            $doc,
+            'the old claim was false to the code: clearScreen sets output=[], it appends nothing',
+        );
+        $this->assertStringContainsString('empties the output pane', $doc, 'the docblock names what it actually clears');
     }
 }

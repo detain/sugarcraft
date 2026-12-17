@@ -3231,7 +3231,7 @@ vendor/bin/phpunit</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly ?int $maxHistory = null, private readonly ?int $maxOutput = null, private readonly bool $showPrompt = true, private readonly PromptStyle $promptStyle = PromptStyle::Bash, private readonly ?string $customPrompt = null, private readonly ?Color $promptColor = null, private readonly ?Color $inputColor = null, private readonly ?Color $outputColor = null, private readonly ?Color $errorColor = null, private readonly ?Color $backgroundColor = null, private readonly ?Color $borderColor = null, private readonly string $style = &#039;rounded&#039;)</code></td><td></td></tr>
+<tr><td><code>__construct(private ?int $maxHistory = null, private ?int $maxOutput = null, private bool $showPrompt = true, private PromptStyle $promptStyle = PromptStyle::Bash, private ?string $customPrompt = null, private ?Color $promptColor = null, private ?Color $inputColor = null, private ?Color $outputColor = null, private ?Color $errorColor = null, private ?Color $backgroundColor = null, private ?Color $borderColor = null, private string $style = &#039;rounded&#039;)</code></td><td></td></tr>
 <tr><td><code>static new(): self</code></td><td>Create a new terminal with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this terminal.</td></tr>
 <tr><td><code>prompt(): string</code></td><td>Get the prompt string.</td></tr>
@@ -3244,7 +3244,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withBlankLine(): self</code></td><td>Add a blank line to output.</td></tr>
 <tr><td><code>historyUp(): self</code></td><td>Navigate history up (previous command).</td></tr>
 <tr><td><code>historyDown(): self</code></td><td>Navigate history down (next command).</td></tr>
-<tr><td><code>clearScreen(): self</code></td><td>Clear the screen (adds clear command to output).</td></tr>
+<tr><td><code>clearScreen(): self</code></td><td>Clear the screen: empties the output pane.</td></tr>
 <tr><td><code>clearInput(): self</code></td><td>Clear the input line.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the terminal as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this terminal.</td></tr>
