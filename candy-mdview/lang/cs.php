@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'nelze otevřít {path}: soubor nelze číst',
     'render.binary_input' => 'zamítnuto zobrazení {path}: není textový soubor',
     'render.input_too_large' => 'vstup přesahuje {limit}-bajtový limit: {path}',
+    'render.output_truncated' => 'výstup přesahuje {limit}-bajtový limit: vynecháno {dropped} bajtů',
     'render.pathological_input' => 'zamítnuto zobrazení {path}: řada oddělovačů zvýraznění delší než {run} znaků',
     'render.fetch_failed' => 'nelze načíst {url}: {reason}',
     'render.directory_empty' => 'žádný dokument Markdown v {path}: hledáno README.md, README.markdown, index.md nebo libovolný *.md',

@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => '{path} を開けません: ファイルを読み取れません',
     'render.binary_input' => '{path} をレンダリングできません: テキストファイルではありません',
     'render.input_too_large' => '入力が {limit} バイトを超えています: {path}',
+    'render.output_truncated' => '出力が {limit} バイトを超えています: {dropped} バイトを破棄しました',
     'render.pathological_input' => '{path} をレンダリングできません: 強調記号の連続が {run} 文字を超えています',
     'render.fetch_failed' => '取得できません {url}: {reason}',
     'render.directory_empty' => '{path} に Markdown ドキュメントがありません: README.md、README.markdown、index.md、単一の *.md を検索しました',

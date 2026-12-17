@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'kann {path} nicht öffnen: Datei nicht lesbar',
     'render.binary_input' => 'Renderen von {path} verweigert: keine Textdatei',
     'render.input_too_large' => 'Eingabe überschreitet {limit} Bytes: {path}',
+    'render.output_truncated' => 'Ausgabe überschreitet {limit} Bytes: {dropped} Bytes verworfen',
     'render.pathological_input' => 'Renderen von {path} verweigert: Folge von Betonungszeichen länger als {run} Zeichen',
     'render.fetch_failed' => 'Abruf von {url} fehlgeschlagen: {reason}',
     'render.directory_empty' => 'kein Markdown-Dokument in {path}: gesucht wurden README.md, README.markdown, index.md oder eine einzelne *.md',

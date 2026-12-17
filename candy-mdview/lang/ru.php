@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'не удаётся открыть {path}: файл нечитабелен',
     'render.binary_input' => 'отказ рендеринга {path}: это не текстовый файл',
     'render.input_too_large' => 'вход превышает {limit}-байтовый лимит: {path}',
+    'render.output_truncated' => 'выход превышает {limit}-байтовый лимит: отброшено {dropped} байт',
     'render.pathological_input' => 'отказ рендеринга {path}: серия символов выделения длиннее {run} знаков',
     'render.fetch_failed' => 'не удалось получить {url}: {reason}',
     'render.directory_empty' => 'в {path} нет документа Markdown: искали README.md, README.markdown, index.md или единственный *.md',

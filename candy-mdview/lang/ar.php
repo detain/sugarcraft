@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'تعذر فتح {path}: الملف غير قابل للقراءة',
     'render.binary_input' => 'رفض عرض {path}: ليس ملفًا نصيًا',
     'render.input_too_large' => 'حجم الإدخال يتجاوز {limit} بايت: {path}',
+    'render.output_truncated' => 'حجم المخرج يتجاوز {limit} بايت: تم إسقاط {dropped} بايت',
     'render.pathological_input' => 'رفض عرض {path}: سلسلة محددات التوكيد أطول من {run} حرفًا',
     'render.fetch_failed' => 'يتعذر جلب {url}: {reason}',
     'render.directory_empty' => 'لا مستند Markdown في {path}: تم البحث عن README.md وREADME.markdown وindex.md وأي *.md',

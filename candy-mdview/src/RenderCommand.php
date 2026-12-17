@@ -66,6 +66,25 @@ final class RenderCommand extends Command
      */
     private const MAX_THEME_CONFIG_DEPTH = 32;
 
+    /**
+     * Ceiling on the rendered bytes one run may emit, the SECOND door under
+     * {@see DocumentGate::MAX_INPUT_BYTES}: the input cap bounds what is
+     * parsed, this bounds what comes out. Parsing amplifies unboundedly —
+     * measured at the gate's own tip: 1,048,576×'![a](b' (a VALID autolink,
+     * not an unparseable image — the cost is legitimate delimiter/link
+     * machinery, so no parse short-circuit is the cure) renders ~26.7 MiB in
+     * 25 s ≈ 27×, 500k×'[](u)' renders 6.9 MiB, and a 1 MiB asterisk run
+     * rendered 2,183,881 B in 5.85 s before STEP-01's delimiter refusal
+     * closed that class at the door. 16 MiB sits six times above the largest
+     * legitimate render measured over this repo's own Markdown corpus (the
+     * 1.6 MB backlog plan document renders 2,741,513 B) while keeping a
+     * hostile run's stdout finite.
+     * Past the ceiling the render is truncated AT the boundary and one
+     * localized announcement line names the limit and what was dropped —
+     * house truncation-announce law: never truncate silently.
+     */
+    private const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
+
     /** glow's own default document width — the ceiling of the auto ladder. */
     public const AUTO_WIDTH_MAX = 80;
 
@@ -258,7 +277,12 @@ final class RenderCommand extends Command
             // them even into a pipe or file — forcing decoration is forcing
             // all of it.
             ->withHyperlinks($onTerminal && $input->getOption('no-hyperlinks') === false);
-        $rendered = $renderer->render($raw);
+        // The output budget is the second door under DocumentGate's input
+        // cap, and it sits on the render RESULT: every arm below (this print
+        // write, the pager's reflow closure, the watch re-render closure)
+        // hands its bytes through here, so a later memo cache can store the
+        // bounded output without re-gating it.
+        $rendered = self::boundedOutput($renderer->render($raw));
 
         if ($pager === false) {
             // OUTPUT_RAW: the rendered document is DATA, never markup. Passing
@@ -289,7 +313,7 @@ final class RenderCommand extends Command
         // explicit --width the user chose the column count and resizing
         // moves the clip window, nothing else.
         $reflowAt = $width === null
-            ? static fn (int $cols): string => $renderer->withWordWrap(max(1, $cols))->render($raw)
+            ? static fn (int $cols): string => self::boundedOutput($renderer->withWordWrap(max(1, $cols))->render($raw))
             : null;
         $model   = self::buildPagerModel($rendered, $size['cols'], $size['rows'], $isLocal ? basename($fileArg) : '', $reflowAt);
         if ($config->keymap !== []) {
@@ -310,6 +334,37 @@ final class RenderCommand extends Command
         ));
         $program->run();
         return Command::SUCCESS;
+    }
+
+    /**
+     * Cap rendered bytes at {@see self::MAX_OUTPUT_BYTES}, the host's second
+     * door under {@see DocumentGate::MAX_INPUT_BYTES}: the input cap bounds
+     * what is parsed, this bounds what a parse may EMIT. A render that
+     * crosses the ceiling is truncated exactly at it and one localized
+     * announcement line names the limit and the dropped count — house
+     * truncation-announce law: never truncate silently. At or below the
+     * ceiling the bytes pass through untouched, so normal renders stay
+     * byte-identical and every existing golden stays frozen.
+     *
+     * The seam sits on the render RESULT, not the write call: every arm
+     * that produces whole-document bytes (initial print, resize reflow,
+     * watch re-render) shares one ceiling, and a later memo cache can store
+     * the bounded output without re-gating it.
+     */
+    private static function boundedOutput(string $rendered): string
+    {
+        if (strlen($rendered) <= self::MAX_OUTPUT_BYTES) {
+            return $rendered;
+        }
+
+        $head    = substr($rendered, 0, self::MAX_OUTPUT_BYTES);
+        $dropped = strlen($rendered) - self::MAX_OUTPUT_BYTES;
+        $notice  = Lang::t('render.output_truncated', [
+            'limit'   => self::MAX_OUTPUT_BYTES,
+            'dropped' => $dropped,
+        ]);
+
+        return (str_ends_with($head, "\n") ? $head : $head . "\n") . $notice . "\n";
     }
 
     /**
@@ -980,7 +1035,7 @@ final class RenderCommand extends Command
      */
     private static function armPagerWatch(MdViewModel $model, string $path, Renderer $renderer, bool $adaptive = false): MdViewModel
     {
-        $reRender = static fn(string $markdown): string => $renderer->render($markdown);
+        $reRender = static fn(string $markdown): string => self::boundedOutput($renderer->render($markdown));
 
         return $adaptive
             ? $model->withPollingWatch($path, $reRender)

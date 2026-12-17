@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'kan {path} niet openen: bestand niet leesbaar',
     'render.binary_input' => 'weergeven van {path} geweigerd: geen tekstbestand',
     'render.input_too_large' => 'invoer overschrijdt {limit} bytes: {path}',
+    'render.output_truncated' => 'uitvoer overschrijdt {limit} bytes: {dropped} bytes weggelaten',
     'render.pathological_input' => 'weergeven van {path} geweigerd: reeks nadrukscheidingstekens langer dan {run} tekens',
     'render.fetch_failed' => 'kan {url} niet ophalen: {reason}',
     'render.directory_empty' => 'geen Markdown-document in {path}: gezocht naar README.md, README.markdown, index.md of één *.md',

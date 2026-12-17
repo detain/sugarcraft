@@ -29,6 +29,7 @@ return [
     'render.file_unreadable' => 'no se puede abrir {path}: no se puede leer',
     'render.binary_input' => 'se rechaza renderizar {path}: no es un archivo de texto',
     'render.input_too_large' => 'la entrada supera los {limit} bytes: {path}',
+    'render.output_truncated' => 'la salida supera los {limit} bytes: se descartaron {dropped} bytes',
     'render.pathological_input' => 'se rechaza renderizar {path}: serie de delimitadores de énfasis de más de {run} caracteres',
     'render.fetch_failed' => 'no se puede obtener {url}: {reason}',
     'render.directory_empty' => 'no hay documento Markdown en {path}: se buscó README.md, README.markdown, index.md o un único *.md',
