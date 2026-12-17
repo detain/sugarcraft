@@ -857,9 +857,9 @@ vendor/bin/phpunit</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(float $percent = 0.0): self</code></td><td>Construct a fresh instance, optionally pre-filled to <code>$percent</code> (0..1). The site once advertised <code>Progress::new(0.42)</code> before this factory took any argument (C2) — it now does, matching the docs.</td></tr>
-<tr><td><code>withPercent(float $p): self</code></td><td></td></tr>
-<tr><td><code>incrPercent(float $delta): self</code></td><td>Increase percent by delta. Mirrors charmbracelet/bubbles <code>IncrPercent</code>.</td></tr>
-<tr><td><code>decrPercent(float $delta): self</code></td><td>Decrease percent by delta. Mirrors charmbracelet/bubbles <code>DecrPercent</code>.</td></tr>
+<tr><td><code>withPercent(float $p): self</code></td><td>New bar at <code>$p</code> — a ratio on the 0..1 scale, not a 0-100 percent.</td></tr>
+<tr><td><code>incrPercent(float $delta): self</code></td><td>Increase percent by delta, SATURATING at 1.0 — the bubbles clamp, folded here rather than through withPercent() so a nudge on a full bar never trips the scale gate: an arithmetic overshoot is not the 0-100 scale mistake (sugar-widgets-028).</td></tr>
+<tr><td><code>decrPercent(float $delta): self</code></td><td>Decrease percent by delta, saturating at 0.0 — see incrPercent() for why the delta verbs fold instead of throwing.</td></tr>
 <tr><td><code>withWidth(int $w): self</code></td><td>Bar width in cells; 0 collapses the bar to its label (N3). The promise is BAR GEOMETRY only: a percent/value suffix is priced on top (sugar-widgets-054, bubbles parity) — Block reserves cells for the bare percent but a value suffix always extends the row past <code>n</code>, and Slim yields only while the percent fits. Use viewWidth() for the honest total measurement, or budget <code>width &gt;= n + 6</code> when a suffix is on.</td></tr>
 <tr><td><code>withRunes(string $full, string $empty): self</code></td><td>Fill/empty bar runes. Honoured by <code>Block</code> renders only — Line and Slim carry fixed glyphs (see the withRenderMode() feature matrix).</td></tr>
 <tr><td><code>withShowPercent(bool $show): self</code></td><td></td></tr>
@@ -874,7 +874,7 @@ vendor/bin/phpunit</code></pre>
 <tr><td><code>withColorFunc(?\Closure $fn): self</code></td><td>Closure invoked per filled cell to produce a Color: <code>fn(int $cell, int $filledCells, float $percent, int $barWidth): Color</code>. Wins over every other colour setting when set. Mirrors charmbracelet/bubbles upstream <code>WithColorFunc</code>.</td></tr>
 <tr><td><code>withPercentFormat(string $fmt): self</code></td><td>Custom format string for the percent suffix. Receives the 0-100 integer via printf, e.g. <code>&#039;%3d%%&#039;</code> (default), <code>&#039;%5.1f%%&#039;</code>, or <code>&#039;(%d%%)&#039;</code>. Mirrors charmbracelet/bubbles <code>PercentFormat</code>.</td></tr>
 <tr><td><code>withRenderMode(ProgressRenderMode $mode): self</code></td><td>Set the render mode for the progress bar. Mirrors charmbracelet/bubbles <code>ProgressBar</code> render modes + ratatui&#039;s LineGauge variants.</td></tr>
-<tr><td><code>viewAs(float $percent): string</code></td><td>Render the bar at an explicit percent without mutating state. Mirrors charmbracelet/bubbles <code>ViewAs</code>.</td></tr>
+<tr><td><code>viewAs(float $percent): string</code></td><td>Render the bar at an explicit percent (0..1) without mutating state — the call funnels through withPercent(), so it carries the same 0-100 scale gate (sugar-widgets-028).</td></tr>
 <tr><td><code>view(): string</code></td><td>Render the component as a multi-line ANSI string.</td></tr>
 <tr><td><code>__toString(): string</code></td><td></td></tr>
 <tr><td><code>viewWidth(): int</code></td><td>Reported visible cell width of the rendered view (handy for layout).</td></tr>
