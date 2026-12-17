@@ -13,6 +13,13 @@ in [`UPSTREAM_OPPORTUNITIES.md`](./UPSTREAM_OPPORTUNITIES.md).
 > all commits in this repo MUST be authored as
 > `Joe Huss <detain@interserver.net>` — pass `--author` on every
 > `git commit` regardless of the agent's default identity.
+>
+> **Email redaction boundary (dated 2026-12-17):** `[EMAIL]` is the house
+> redaction placeholder in committed tooling prose, SECURITY.md's
+> `detain@interserver.net` is INTENTIONALLY public, and internal plan
+> files carrying the literal address are operational — not violations.
+> All three placements are correct as written; never "clean up" one into
+> another.
 
 ## Audit prompt templates
 

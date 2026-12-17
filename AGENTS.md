@@ -73,6 +73,7 @@ Mark `docs/plans/AUDIT_*.md` items ✅ inline where they live; skip `credit upst
 - `vhs.yml` `all=(...)` array hand-maintained; `ci.yml` dynamic via `scripts/affected-libs.php`.
 - CI runs the `candy-code` tests under ParaTest through `scripts/paratest.sh` and shards its coverage through `scripts/parallel-tests.sh`, both checked against the pinned `candy-code/tests/Config/Support/suite-figure.json` — adding tests means refreshing it, and a new test file must also land in `scripts/parallel-tests-durations.tsv` (ParaTest still runs an unlisted file, queued first as if slow, but the coverage shards run it in zero shards and go red).
 - SVN credential placement (owner doctrine): IF a `.github/workflows/tests.yml` (or any svn workflow) ever exists, its creds stay HARDCODED — repo secrets don't exist yet. (tests.yml never landed on master; this rulebook line was date-stamped on 2026-11-12 — truth at `docs/old/repo_map_updates.md:191`.)
+- Email redaction boundary (dated 2026-12-17): `[EMAIL]` is the house redaction placeholder in committed tooling prose, SECURITY.md's `detain@interserver.net` is INTENTIONALLY public, and internal plan files carrying the literal address are operational — not violations. All three placements are correct as written; never "clean up" one into another.
 - Run sub-agents ONE AT A TIME — concurrent writes to `docs/MATCHUPS.md`/`README.md` collide.
 - Pass ALL external-CLI flags every invocation via `escapeshellarg((string)($field ?? ''))`.
 - Bash CWD does NOT persist across calls — anchor with absolute paths or chain `&&`.
