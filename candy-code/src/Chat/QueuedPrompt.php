@@ -31,6 +31,9 @@ namespace SugarCraft\Code\Chat;
  *   results this entry carries. Their index records keep each result until
  *   the entry goes out, so a host that dies with it still queued leaves it for
  *   the next launch ({@see \SugarCraft\Code\Background\SettledRecord}).
+ * - {@see $announcement}: the entry carries settled background results. All
+ *   such entries still waiting when a turn ends go out together as ONE turn
+ *   ({@see coalesceAnnouncements()}), not one turn each.
  */
 final class QueuedPrompt
 {
@@ -47,6 +50,7 @@ final class QueuedPrompt
         public readonly ?string $backgroundResultId = null,
         /** @var list<string> */
         public readonly array $announcedSessionIds = [],
+        public readonly bool $announcement = false,
     ) {
     }
 
@@ -85,6 +89,52 @@ final class QueuedPrompt
         return $this->mutate(['backgroundResultId' => $id]);
     }
 
+    /** An entry of settled background results $text, sent together with every other one still waiting. */
+    public static function announcement(string $text): self
+    {
+        return self::new($text)->withAnnouncement(true);
+    }
+
+    public function withAnnouncement(bool $announcement): self
+    {
+        return $this->mutate(['announcement' => $announcement]);
+    }
+
+    /**
+     * $queue with every announcement still to be sent (not left in a running
+     * turn's inbox, not read by one) folded into ONE entry at the first
+     * one's place: its texts joined in order, its sessions united. A settle
+     * that finds several background results waiting then starts one turn
+     * that carries them all, instead of one turn per result.
+     *
+     * @param list<string|self> $queue
+     * @return list<string|self>
+     */
+    public static function coalesceAnnouncements(array $queue): array
+    {
+        $at = null;
+        $texts = [];
+        $sessionIds = [];
+        $kept = [];
+        foreach ($queue as $raw) {
+            $entry = self::of($raw);
+            if (!$entry->announcement || $entry->backgroundResultId !== null || $entry->delivered()) {
+                $kept[] = $raw;
+                continue;
+            }
+            $at ??= \count($kept);
+            $texts[] = $entry->text;
+            $sessionIds = [...$sessionIds, ...$entry->announcedSessionIds];
+            $kept[] = null;
+        }
+        if (\count($texts) < 2) {
+            return $queue;
+        }
+        $kept[$at] = self::announcement(implode("\n\n", $texts))->withAnnouncedSessionIds(array_values(array_unique($sessionIds)));
+
+        return array_values(array_filter($kept, static fn (string|self|null $e): bool => $e !== null));
+    }
+
     /** @param list<string> $sessionIds the background sessions whose results this entry carries */
     public function withAnnouncedSessionIds(array $sessionIds): self
     {
@@ -118,6 +168,7 @@ final class QueuedPrompt
             'deliveredAtStep' => $this->deliveredAtStep,
             'backgroundResultId' => $this->backgroundResultId,
             'announcedSessionIds' => $this->announcedSessionIds,
+            'announcement' => $this->announcement,
             ...$changes,
         ];
 
@@ -129,6 +180,7 @@ final class QueuedPrompt
             $state['deliveredAtStep'] === null ? null : (int) $state['deliveredAtStep'],
             $state['backgroundResultId'] === null ? null : (string) $state['backgroundResultId'],
             array_values(array_map('strval', (array) $state['announcedSessionIds'])),
+            (bool) $state['announcement'],
         );
     }
 }

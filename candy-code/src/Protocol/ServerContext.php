@@ -267,25 +267,31 @@ final class ServerContext
     }
 
     /**
-     * Hand settled $session's result to the agent of open conversation
-     * $sessionId, the way the TUI hands it to its own: steered into the
-     * running turn, read at its next step boundary and held as a follow-up
-     * until then, or sent as a new turn when none runs — admitted like
+     * Hand settled $sessions' results, as one message, to the agent of open
+     * conversation $sessionId, the way the TUI hands them to its own:
+     * steered into the running turn, read at its next step boundary and
+     * held as a follow-up until then, or sent as a new turn when none runs —
+     * admitted like
      * `bg.inject` with `delivery: "steer"`, `@path` tokens left as text.
      *
      * @return bool|null true once admitted, false when the conversation
      *         refused it (a spend cap, a hook), null when it cannot be tried
      *         now: the conversation is not open, the server is draining, or
      *         it is at its concurrent-turn limit
+     *
+     * @param list<\SugarCraft\Code\Background\BackgroundSession> $sessions
      */
-    private function deliverBackgroundResult(\SugarCraft\Code\Background\BackgroundSession $session, string $sessionId): ?bool
+    private function deliverBackgroundResult(array $sessions, string $sessionId): ?bool
     {
         $host = $this->hub->get($sessionId);
         if ($host === null || $this->draining) {
             return null;
         }
         try {
-            \SugarCraft\Code\Protocol\Methods\TurnMethods::admitOn($this, $host, $session->announcement(), \SugarCraft\Code\Backend\QueueMode::Steer, null, false);
+            \SugarCraft\Code\Protocol\Methods\TurnMethods::admitOn($this, $host, \implode("\n\n", \array_map(
+                static fn (\SugarCraft\Code\Background\BackgroundSession $session): string => $session->announcement(),
+                $sessions,
+            )), \SugarCraft\Code\Backend\QueueMode::Steer, null, false);
         } catch (RpcError $e) {
             return $e->kind === 'too_many_turns' ? null : false;
         } catch (\Throwable $e) {

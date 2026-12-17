@@ -316,18 +316,26 @@ trait HandlesPromptQueue
     }
 
     /**
-     * The queue entry, and the notice, for the settled background results
-     * $announcements, or [null, null] when there are none.
+     * The prompt queue with the settled background results $announcements
+     * added, and the notice to show, or the queue unchanged and no notice
+     * when there are none.
      *
-     * Idle, the entry is the plain bundled text, sent as a turn at once, as
-     * before. While a turn runs, the text is ALSO left in the session's
+     * Idle, the entry is the bundled text, sent as a turn at once. While a
+     * turn runs, the text is ALSO left in the session's
      * {@see Backend\BackgroundResultInbox}, which the running turn drains at
      * its next step boundary: a turn busy for many steps acts on a finished
      * background run without waiting to end first. The queue keeps the entry
      * either way, like a steer, so the settle can send what the turn never
      * read ({@see withoutDeliveredBackgroundResults()}). With no inbox (no
      * engine session, no owned home, a write that failed) the result simply
-     * waits for the turn to end, as it always did.
+     * waits for the turn to end.
+     *
+     * ONE BATCH PER BOUNDARY. Results that settle on different polls before
+     * the turn reaches its next boundary are joined: an earlier result the
+     * turn has not taken yet is withdrawn and posted again together with the
+     * new ones, so the boundary reads every one of them in one row, and the
+     * fallback entry stays one entry. One the turn already took cannot be
+     * withdrawn, so the new results are posted on their own.
      *
      * The sessions $sessionIds settled with these results keep them in their
      * index records until they are handed over
@@ -338,27 +346,42 @@ trait HandlesPromptQueue
      *
      * @param list<string> $announcements
      * @param list<string> $sessionIds
-     * @return array{0: string|QueuedPrompt|null, 1: ?Message}
+     * @return array{0: list<string|QueuedPrompt>, 1: ?Message}
      */
     private function queuedAnnouncement(array $announcements, array $sessionIds = []): array
     {
+        $queue = $this->queuedPrompts;
         if ($announcements === []) {
             // Settled with nothing to announce (a heartbeat that found nothing).
             $this->backgroundSupervisor?->markAnnounced(...$sessionIds);
 
-            return [null, null];
+            return [$queue, null];
         }
         $text = implode("\n\n", $announcements);
+        $held = QueuedPrompt::announcement($text)->withAnnouncedSessionIds($sessionIds);
         if (!$this->inFlight) {
-            return [$sessionIds === [] ? $text : QueuedPrompt::new($text)->withAnnouncedSessionIds($sessionIds), null];
+            return [[...$queue, $held], null];
         }
 
         $count = count($announcements);
+        $inbox = $this->backgroundResultInbox();
         $id = null;
-        try {
-            $id = $this->backgroundResultInbox()?->post($text);
-        } catch (\RuntimeException) {
-            // The inbox could not be written: the queue alone still delivers it.
+        if ($inbox !== null) {
+            foreach ($queue as $i => $raw) {
+                $waiting = QueuedPrompt::of($raw);
+                if ($waiting->backgroundResultId !== null && !$waiting->delivered() && $inbox->withdraw($waiting->backgroundResultId)) {
+                    // Not taken yet: it goes again, at the same boundary as the new ones.
+                    $text = $waiting->text . "\n\n" . $text;
+                    unset($queue[$i]);
+                    $queue = array_values($queue);
+                    break;
+                }
+            }
+            try {
+                $id = $inbox->post($text);
+            } catch (\RuntimeException) {
+                // The inbox could not be written: the queue alone still delivers it.
+            }
         }
         $notice = Message::notice(match (true) {
             $id === null && $count === 1 => Lang::t('chat.background.after_turn.one'),
@@ -370,16 +393,31 @@ trait HandlesPromptQueue
         if ($id !== null) {
             $this->backgroundSupervisor?->markAnnounced(...$sessionIds);
 
-            return [QueuedPrompt::new($text)->withBackgroundResultId($id), $notice];
+            return [[...$queue, QueuedPrompt::announcement($text)->withBackgroundResultId($id)], $notice];
         }
 
-        return [$sessionIds === [] ? $text : QueuedPrompt::new($text)->withAnnouncedSessionIds($sessionIds), $notice];
+        return [[...$queue, QueuedPrompt::announcement($text)->withAnnouncedSessionIds($sessionIds)], $notice];
     }
 
-    /** The session's background result inbox, or null when the backend has no engine session to name one by. */
+    /**
+     * The session's background result inbox, or null when the backend has no
+     * engine session to name one by.
+     *
+     * Named by the id the TURN runs as, not by the backend Chat holds: the
+     * launch builds that backend with no session, and each turn's backend is
+     * given {@see $currentSessionId} only at dispatch
+     * ({@see \SugarCraft\Code\Host\TurnRunner::backendForTurn()}). Asking the
+     * held backend answered null in every live session, so no result was
+     * ever posted and each one waited for the turn to end.
+     */
     private function backgroundResultInbox(): ?Backend\BackgroundResultInbox
     {
-        return $this->backend instanceof Backend\EngineBackend ? $this->backend->backgroundResultInbox() : null;
+        if (!$this->backend instanceof Backend\EngineBackend) {
+            return null;
+        }
+        $sessionId = $this->currentSessionId ?? $this->backend->sessionId();
+
+        return $sessionId === null ? null : Backend\BackgroundResultInbox::forSession($sessionId);
     }
 
     /**
@@ -429,7 +467,7 @@ trait HandlesPromptQueue
                     continue;
                 }
             }
-            $kept[] = QueuedPrompt::new($entry->text);
+            $kept[] = QueuedPrompt::announcement($entry->text);
         }
 
         return $changed ? $kept : $queue;
@@ -549,7 +587,10 @@ trait HandlesPromptQueue
         // `[steering]` row like any other; if the settled transcript carries
         // no such row (the turn's transcript was lost), it goes out as the
         // next prompt, so it is never lost.
-        $queue = $chat->withoutDeliveredBackgroundResults(self::withoutDeliveredSteers($chat->queuedPrompts, $chat->history));
+        // Every background result still waiting goes out in ONE turn.
+        $queue = QueuedPrompt::coalesceAnnouncements(
+            $chat->withoutDeliveredBackgroundResults(self::withoutDeliveredSteers($chat->queuedPrompts, $chat->history)),
+        );
         if ($queue !== $chat->queuedPrompts) {
             $chat = $chat->mutate(['queuedPrompts' => $queue]);
             if ($queue === []) {

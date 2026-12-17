@@ -44,11 +44,12 @@ use SugarCraft\Code\Messages\UserMessage;
 final class BackgroundResultInbox implements TurnInbox
 {
     /**
-     * The lead of a delivered result's row. It tells the model why a result
-     * appears in the middle of its own turn, and the settle recognizes a
-     * delivered result by these exact bytes ({@see content()}).
+     * The lead of a delivered row. It tells the model why results appear in
+     * the middle of its own turn, and the settle recognizes a delivered row
+     * by these exact bytes ({@see content()}). One row can carry several
+     * results: Chat joins the ones that settle before the same boundary.
      */
-    public const PREFIX = "[A background run finished while this turn was running; its result follows.]\n";
+    public const PREFIX = "[Background work finished while this turn was running; the results follow.]\n";
 
     public const DIR_NAME = 'background-results';
 

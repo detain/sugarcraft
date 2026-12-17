@@ -19791,22 +19791,17 @@ final class Chat implements Model
         }
 
         // Mid-turn the bundle also goes to the running turn's inbox, read at its next step.
-        [$announced, $announcedNotice] = $this->queuedAnnouncement($announcements, $settledIds);
+        [$queue, $announcedNotice] = $this->queuedAnnouncement($announcements, $settledIds);
         $notices = $announcedNotice === null ? $notices : [...$notices, $announcedNotice];
 
         // Loop prompts queue as turns of their OWN (each prompt is one turn);
-        // the settled announcements keep their existing bundled form.
-        $queuedEntries = $scheduleQueued;
-        if ($announced !== null) {
-            $queuedEntries[] = $announced;
-        }
+        // the settled announcements share one bundled entry.
+        $queued = $queue !== $this->queuedPrompts || $scheduleQueued !== [];
 
         $polled = $this->mutate([
             'history' => [...$this->history, ...$notices],
             'backgroundStatuses' => $statuses,
-            'queuedPrompts' => $queuedEntries === []
-                ? $this->queuedPrompts
-                : [...$this->queuedPrompts, ...$queuedEntries],
+            'queuedPrompts' => [...$queue, ...$scheduleQueued],
         ]);
 
         // C-AGT-5.c: a heartbeat that found something rings when nothing else
@@ -19822,7 +19817,7 @@ final class Chat implements Model
             ]));
         // Late schedule verdicts ride the bell's return channel; batch drops the absent one.
         $cmd = $scheduleFire === null ? $ring : Cmd::batch($ring, $scheduleFire);
-        if ($queuedEntries === [] || $polled->inFlight) {
+        if (!$queued || $polled->inFlight) {
             return [$polled, $cmd];
         }
         return self::releaseQueuedPrompts([$polled, $cmd]);

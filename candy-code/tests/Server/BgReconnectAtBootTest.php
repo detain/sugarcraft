@@ -311,6 +311,76 @@ final class BgReconnectAtBootTest extends TestCase
         $fixture->run(0.08);
     }
 
+    /** Several results settling in one poll reach an idle conversation as ONE new turn carrying them all. */
+    public function testResultsSettlingTogetherStartOneTurnCarryingThemAll(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->tempRoot);
+        $fixture = $this->fixture($supervisor);
+        $client = $fixture->client();
+        $sessionId = $fixture->session($client);
+        $events = $fixture->context->background();
+        self::assertNotNull($events);
+        $tags = [BackgroundSession::PARENT_TAG_PREFIX . $sessionId];
+        $ids = ['sess_20261004120000_0000b001', 'sess_20261004120000_0000b002', 'sess_20261004120000_0000b003'];
+        foreach ($ids as $id) {
+            $supervisor->addSession($this->session($id, BackgroundSessionStatus::Running, $tags));
+        }
+        $events->poll();
+        foreach ($ids as $id) {
+            $supervisor->addSession($this->session($id, BackgroundSessionStatus::Completed, $tags));
+        }
+        $events->poll();
+
+        self::assertCount(1, $fixture->backend->sent, 'one turn, not one per result');
+        foreach ($ids as $id) {
+            self::assertStringContainsString($id, $fixture->backend->sent[0]);
+            self::assertTrue($events->wasDelivered($id, $sessionId));
+        }
+        self::assertSame([], $client->call('session.queue', ['sessionId' => $sessionId])['items'], 'nothing waits for a later turn');
+        $fixture->backend->settle(Message::assistant('noted'));
+        $fixture->run(0.08);
+        self::assertCount(1, $fixture->backend->sent, 'and none is sent again');
+    }
+
+    /**
+     * Results steered into a running turn on separate polls that the turn
+     * never read go out after it as ONE turn carrying them all.
+     */
+    public function testUnreadResultsSteeredOnSeparatePollsGoOutAsOneTurn(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->tempRoot);
+        $fixture = $this->fixture($supervisor);
+        $client = $fixture->client();
+        $sessionId = $fixture->session($client);
+        $events = $fixture->context->background();
+        self::assertNotNull($events);
+        $tags = [BackgroundSession::PARENT_TAG_PREFIX . $sessionId];
+        $first = 'sess_20261004120000_0000b011';
+        $second = 'sess_20261004120000_0000b012';
+        $supervisor->addSession($this->session($first, BackgroundSessionStatus::Running, $tags));
+        $supervisor->addSession($this->session($second, BackgroundSessionStatus::Running, $tags));
+        $events->poll();
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'keep working']);
+
+        $supervisor->addSession($this->session($first, BackgroundSessionStatus::Completed, $tags));
+        $events->poll();
+        $supervisor->addSession($this->session($second, BackgroundSessionStatus::Completed, $tags));
+        $events->poll();
+        self::assertCount(2, $client->events('turn.steered'), 'fixture: each poll steered its result in');
+
+        $fixture->backend->settle(Message::assistant('done'));
+        $fixture->run(0.08);
+
+        self::assertCount(2, $fixture->backend->sent, 'the running turn, then ONE turn for both');
+        self::assertStringContainsString($first, $fixture->backend->sent[1]);
+        self::assertStringContainsString($second, $fixture->backend->sent[1]);
+        self::assertSame([], $client->call('session.queue', ['sessionId' => $sessionId])['items']);
+        $fixture->backend->settle(Message::assistant('noted'));
+        $fixture->run(0.08);
+    }
+
     /**
      * Turned off for a session, its results wait for `bg.inject`; a session
      * that is not open gets its result once it is; and a run the person

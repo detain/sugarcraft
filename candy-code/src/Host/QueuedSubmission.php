@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Host;
 
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Attachment;
+use SugarCraft\Code\Background\BackgroundSession;
 
 /**
  * One entry of {@see SessionHost}'s queue: a submission that arrived while a
@@ -109,6 +110,41 @@ final class QueuedSubmission
         // The text already reached the model; the caption is harness-written,
         // so its words are never read for mentions.
         return [$caption($this->text), $options->withResolveMentions(false)];
+    }
+
+    /**
+     * $queue with every settled-background-result submission the turn never
+     * read folded into ONE at the first one's place, so a settle that finds
+     * several waiting starts one turn that carries them all, not one turn
+     * each (the TUI's {@see \SugarCraft\Code\Chat\QueuedPrompt::coalesceAnnouncements()}).
+     * Only text the server wrote itself qualifies: no attachments, mentions
+     * left as text, and a background report's header.
+     *
+     * @param list<self> $queue
+     * @return list<self>
+     */
+    public static function coalesceAnnouncements(array $queue): array
+    {
+        $at = null;
+        $texts = [];
+        $kept = [];
+        foreach ($queue as $entry) {
+            if ($entry->attachments !== [] || $entry->resolveMentions || $entry->deliveredAtStep() !== null
+                || !BackgroundSession::isAnnouncement($entry->text)
+            ) {
+                $kept[] = $entry;
+                continue;
+            }
+            $at ??= \count($kept);
+            $texts[] = $entry->text;
+            $kept[] = null;
+        }
+        if (\count($texts) < 2) {
+            return $queue;
+        }
+        $kept[$at] = self::new(implode("\n\n", $texts))->withResolveMentions(false);
+
+        return array_values(array_filter($kept, static fn (?self $e): bool => $e !== null));
     }
 
     /** @param array<string, mixed> $changes */

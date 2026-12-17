@@ -48,8 +48,11 @@ use SugarCraft\Code\Automation\WebhookEvent;
  * THE RESULT GOES TO ITS AGENT, LIKE THE TUI'S. A settled session a
  * conversation started ({@see BackgroundSession::parentSessionId()}) is
  * handed to that conversation's agent by the host's delivery closure
- * ({@see new()}'s $deliver) right after `bg.completed`: into the running
- * turn at its next step boundary, or as a new turn when none runs. A
+ * ({@see new()}'s $deliver) at the end of the poll that reported its
+ * `bg.completed`: into the running turn at its next step boundary, or as a
+ * new turn when none runs. Every result waiting for the same conversation
+ * goes in ONE submission, so several runs that settle together reach the
+ * agent together, not one turn each. A
  * conversation that is not open, or a server at its turn limit, is tried
  * again on every poll. Each result is delivered once: the record that kept
  * it for a later launch is released only once it was handed over
@@ -127,7 +130,7 @@ final class BackgroundEvents
 
     /**
      * @param \Closure(string, array<string, mixed>): void $emit
-     * @param (\Closure(BackgroundSession, string): ?bool)|null $deliver
+     * @param (\Closure(list<BackgroundSession>, string): ?bool)|null $deliver
      */
     private function __construct(
         private readonly BackgroundSupervisor $supervisor,
@@ -149,9 +152,9 @@ final class BackgroundEvents
      * @param WebhookDispatcher|null $webhooks C-AGT-5.f's launch-time
      *        `webhooksOut` dispatcher (a WorkspaceContext service); null
      *        keeps schedule verdicts off the wire to the outside
-     * @param (\Closure(BackgroundSession, string): ?bool)|null $deliver hands a
-     *        settled session's result to the agent of the conversation named:
-     *        true when it was handed over, false when it was refused and will
+     * @param (\Closure(list<BackgroundSession>, string): ?bool)|null $deliver
+     *        hands settled sessions' results, together, to the agent of the
+     *        conversation named: true when they were handed over, false when it was refused and will
      *        not be tried again, null when it cannot be tried now (the
      *        conversation is not open, no turn may start yet) and should be
      *        tried at the next poll. Null delivers nothing on its own.
@@ -244,10 +247,8 @@ final class BackgroundEvents
             }
         }
         $emitted += $this->pollAsks();
-        // Results whose conversation could not take them at the settle.
-        foreach (\array_keys($this->pendingDelivery) as $bgId) {
-            $this->deliverPending((string) $bgId);
-        }
+        // What settled now, and what its conversation could not take before.
+        $this->deliverPending();
 
         return $emitted;
     }
@@ -300,27 +301,35 @@ final class BackgroundEvents
     }
 
     /**
-     * Try once to hand $bgId's waiting result to its conversation. Left
-     * waiting when the closure cannot try now; otherwise the record that
-     * kept the result is released, whether it was handed over or refused.
+     * Try once to hand the waiting results to their conversations, every
+     * result for one conversation in one submission. A batch is left waiting
+     * when the closure cannot try now; otherwise the records that kept its
+     * results are released, whether they were handed over or refused.
      */
-    private function deliverPending(string $bgId): void
+    private function deliverPending(): void
     {
-        $target = $this->pendingDelivery[$bgId] ?? null;
-        $session = $this->supervisor->session($bgId);
-        if ($target === null || $session === null || $this->deliver === null) {
-            $this->release($bgId);
-
-            return;
+        $batches = [];
+        foreach ($this->pendingDelivery as $bgId => $target) {
+            $session = $this->supervisor->session((string) $bgId);
+            if ($session === null || $this->deliver === null) {
+                $this->release((string) $bgId);
+                continue;
+            }
+            $batches[$target][] = $session;
         }
-        $delivered = ($this->deliver)($session, $target);
-        if ($delivered === null) {
-            return;
+        foreach ($batches as $target => $sessions) {
+            $target = (string) $target;
+            $delivered = ($this->deliver)($sessions, $target);
+            if ($delivered === null) {
+                continue;
+            }
+            foreach ($sessions as $session) {
+                if ($delivered) {
+                    $this->delivered[$session->id][$target] = true;
+                }
+                $this->release($session->id);
+            }
         }
-        if ($delivered) {
-            $this->delivered[$bgId][$target] = true;
-        }
-        $this->release($bgId);
     }
 
     /** Stop waiting to deliver $bgId and release the record that kept its result. */
@@ -481,8 +490,9 @@ final class BackgroundEvents
             // The record keeps the result ({@see \SugarCraft\Code\Background\SettledRecord})
             // until the conversation's agent has it, so a host that dies first
             // leaves it for the next launch to announce.
+            // Delivered at the end of the poll, beside every other result
+            // waiting for the same conversation.
             $this->pendingDelivery[$session->id] = $target;
-            $this->deliverPending($session->id);
         } else {
             // The event is this host's hand-off: the record that kept the
             // result for a later launch is no longer needed.

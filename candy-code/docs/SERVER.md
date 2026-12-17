@@ -939,11 +939,14 @@ refused `bg_already_delivered`.
 **A result goes to the agent that asked for it, on its own.** A background
 session a conversation started — a background `Task` call, or `/bg` / `/fork`
 typed in it — carries that conversation's id, and when it settles the server
-hands its report to that conversation's agent right after `bg.completed`, as
-the TUI does: steered into the running turn, which reads it at its next step
-boundary (and holds it as a queued follow-up until then, `turn.steered` and
-`turn.queued` included), or sent as a new turn when none is running. That is
-`bg.inject` with `delivery: "steer"`, done by the server. A conversation that
+hands its report to that conversation's agent at the end of the poll that
+emitted `bg.completed`, as the TUI does: steered into the running turn, which
+reads it at its next step boundary (and holds it as a queued follow-up until
+then, `turn.steered` and `turn.queued` included), or sent as a new turn when
+none is running. That is `bg.inject` with `delivery: "steer"`, done by the
+server. Results that settle in the same poll for the same conversation go in
+one submission, and results a turn never read go out after it as one turn,
+not one turn each. A conversation that
 is not open, or a server at its `server.maxConcurrentTurns`, is tried again on every
 poll until the conversation can take it; a refusal (a spend cap, a hook) is
 not retried, and `bg.inject` can still send it. Each result reaches its

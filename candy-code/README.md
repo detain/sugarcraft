@@ -873,8 +873,9 @@ runtime, the tokens and cost once the daemon reports them, and for a `/fork`
 session the `candy-code --resume <id>` that reopens its transcript. If no turn
 is running it is sent at once as the next turn. If a turn is running, that turn
 reads it at its next step, and the transcript notes the step with
-`↪ background result delivered at step N`; a result that arrives during the
-turn's last step goes out as the next turn once it finishes. Either way it
+`↪ background result delivered at step N`; results that settle before the
+same step arrive together in one message, and those that arrive during the
+turn's last step go out together as the next turn once it finishes. Either way it
 reaches the model exactly once, and the half-typed draft in the box is kept.
 Sessions that
 settle together share one turn, and a session you ended with `/bg stop` starts

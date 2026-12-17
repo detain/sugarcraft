@@ -354,6 +354,191 @@ final class BackgroundResultAnnouncedTest extends TestCase
         $this->assertFalse(is_dir($inbox->directory()) && glob($inbox->directory() . '/*.json') !== [], 'nothing was left for a turn');
     }
 
+    /**
+     * The live shape: the launch builds the engine with NO session and Chat
+     * gives each turn its session id only at dispatch. The poll must post to
+     * the inbox the TURN drains, named by that id; asking the held backend
+     * answered null, so every result waited for the turn to end.
+     */
+    public function testAMidTurnResultReachesTheInboxTheTurnDrainsWhenOnlyChatKnowsTheSession(): void
+    {
+        [$busy, $turnInbox, $supervisor] = $this->busyLiveShapedChat();
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'live answer'));
+
+        [$next] = $busy->update(new BackgroundTickMsg());
+
+        $this->assertSame(
+            'Its result goes to the running agent at its next step, or after this turn if the turn ends first.',
+            self::last($next)->content,
+            'not "as soon as this turn finishes"',
+        );
+        [$entry] = $next->queuedEntries();
+        $this->assertNotNull($entry->backgroundResultId);
+        $this->assertTrue($turnInbox->holds($entry->backgroundResultId), 'posted where the running turn reads');
+        $rows = $turnInbox->drain(2);
+        $this->assertCount(1, $rows);
+        $this->assertStringContainsString('live answer', $rows[0]->content());
+    }
+
+    /**
+     * Two runs settling on different polls before the turn's next boundary
+     * reach it TOGETHER: one row carrying both, one queue entry, and the
+     * turn that read it starts no further turn.
+     */
+    public function testRunsSettlingBeforeTheSameBoundaryAreDeliveredTogether(): void
+    {
+        [$busy, $turnInbox, $supervisor, $events] = $this->busyLiveShapedChat(['s1', 's2']);
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'FIRST-ANSWER'));
+        [$one] = $busy->update(new BackgroundTickMsg());
+        $supervisor->addSession(self::session('s2', BackgroundSessionStatus::Failed, 'SECOND-ANSWER'));
+        [$two, $cmd] = $one->update(new BackgroundTickMsg());
+
+        $this->assertNull($cmd, 'nothing new starts while a turn runs');
+        $this->assertCount(1, $two->queuedEntries(), 'one entry holds both');
+        $rows = $turnInbox->drain(2);
+        $this->assertCount(1, $rows, 'one row at the boundary, not one per run');
+        $this->assertStringStartsWith(BackgroundResultInbox::PREFIX, $rows[0]->content());
+        $this->assertStringContainsString('FIRST-ANSWER', $rows[0]->content());
+        $this->assertStringContainsString('SECOND-ANSWER', $rows[0]->content());
+
+        $events[] = [1, new \SugarCraft\Code\Events\StepStarted(2, 50)];
+        [$read] = $two->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+        $this->assertSame([], $read->queuedPrompts(), 'delivered at step 2, before the turn ends');
+        [$settled] = $read->update(new AssistantMsg(Message::assistant('done')->withTurnTranscript([
+            Message::user($rows[0]->content())->withUserVisible(false),
+        ])));
+        $this->assertFalse($settled->inFlight, 'read once, so no turn re-sends it');
+        $this->assertSame([], $settled->queuedPrompts());
+    }
+
+    /**
+     * A result the turn already took is not withdrawn to be joined: the next
+     * one is posted on its own, and each is read exactly once.
+     */
+    public function testAResultTheTurnAlreadyTookIsNotPostedAgainWithTheNextOne(): void
+    {
+        [$busy, $turnInbox, $supervisor] = $this->busyLiveShapedChat(['s1', 's2']);
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'FIRST-ANSWER'));
+        [$one] = $busy->update(new BackgroundTickMsg());
+        $first = $turnInbox->drain(2);
+        $this->assertCount(1, $first, 'fixture: the turn took the first at step 2');
+        $supervisor->addSession(self::session('s2', BackgroundSessionStatus::Completed, 'SECOND-ANSWER'));
+        [$two] = $one->update(new BackgroundTickMsg());
+
+        $second = $turnInbox->drain(3);
+        $this->assertCount(1, $second);
+        $this->assertStringNotContainsString('FIRST-ANSWER', $second[0]->content(), 'never delivered twice');
+        $this->assertStringContainsString('SECOND-ANSWER', $second[0]->content());
+
+        [$settled] = $two->update(new AssistantMsg(Message::assistant('done')->withTurnTranscript([
+            Message::user($first[0]->content())->withUserVisible(false),
+            Message::user($second[0]->content())->withUserVisible(false),
+        ])));
+        $this->assertFalse($settled->inFlight, 'both read in the turn, so no further turn');
+    }
+
+    /**
+     * Results the turn never reached (they settled during its last step) go
+     * out after it as ONE turn carrying them all.
+     */
+    public function testResultsTheTurnNeverReadGoOutAsOneTurn(): void
+    {
+        [$busy, $turnInbox, $supervisor] = $this->busyLiveShapedChat(['s1', 's2']);
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'FIRST-ANSWER'));
+        [$one] = $busy->update(new BackgroundTickMsg());
+        $supervisor->addSession(self::session('s2', BackgroundSessionStatus::Completed, 'SECOND-ANSWER'));
+        [$two] = $one->update(new BackgroundTickMsg());
+
+        [$settled, $released] = $two->update(new AssistantMsg(Message::assistant('done')));
+
+        $this->assertNotNull($released);
+        $this->assertTrue($settled->inFlight);
+        $this->assertSame([], $settled->queuedPrompts(), 'nothing is left for a second turn');
+        $this->assertStringContainsString('FIRST-ANSWER', self::last($settled)->content);
+        $this->assertStringContainsString('SECOND-ANSWER', self::last($settled)->content);
+        $this->assertSame([], $turnInbox->drain(1), 'and the next turn does not read them again');
+    }
+
+    /** With no inbox to post to, results queued on separate polls still go out as one turn. */
+    public function testResultsQueuedWithoutAnInboxGoOutAsOneTurn(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        [$busy] = (new Chat(inputBuf: 'go', backend: new EchoBackend(), backgroundSupervisor: $supervisor))
+            ->update(new KeyMsg(KeyType::Enter, ''));
+        $busy = self::polledRunning($supervisor, 's1', $busy);
+        $busy = self::polledRunning($supervisor, 's2', $busy);
+        $supervisor->addSession(self::session('s1', BackgroundSessionStatus::Completed, 'FIRST-ANSWER'));
+        [$one] = $busy->update(new BackgroundTickMsg());
+        $supervisor->addSession(self::session('s2', BackgroundSessionStatus::Completed, 'SECOND-ANSWER'));
+        [$two] = $one->update(new BackgroundTickMsg());
+        $this->assertCount(2, $two->queuedPrompts(), 'fixture: two polls, two entries');
+
+        [$settled] = $two->update(new AssistantMsg(Message::assistant('first answer')));
+
+        $this->assertTrue($settled->inFlight);
+        $this->assertSame([], $settled->queuedPrompts(), 'one turn carries both');
+        $this->assertStringContainsString('FIRST-ANSWER', self::last($settled)->content);
+        $this->assertStringContainsString('SECOND-ANSWER', self::last($settled)->content);
+    }
+
+    /** The coalesced entry keeps every session whose index record waits for it. */
+    public function testCoalescedAnnouncementsKeepEverySessionAndLeaveOtherEntriesInPlace(): void
+    {
+        $queue = \SugarCraft\Code\Chat\QueuedPrompt::coalesceAnnouncements([
+            'typed before',
+            \SugarCraft\Code\Chat\QueuedPrompt::announcement('A')->withAnnouncedSessionIds(['s1']),
+            \SugarCraft\Code\Chat\QueuedPrompt::new('typed between'),
+            \SugarCraft\Code\Chat\QueuedPrompt::announcement('B')->withAnnouncedSessionIds(['s2', 's1']),
+            \SugarCraft\Code\Chat\QueuedPrompt::announcement('held')->withBackgroundResultId('00000000000000000001-aaaaaaaaaaaa'),
+        ]);
+
+        $this->assertCount(4, $queue);
+        $this->assertSame('typed before', $queue[0]);
+        $this->assertInstanceOf(\SugarCraft\Code\Chat\QueuedPrompt::class, $queue[1]);
+        $this->assertSame("A\n\nB", $queue[1]->text);
+        $this->assertSame(['s1', 's2'], $queue[1]->announcedSessionIds);
+        $this->assertTrue($queue[1]->announcement);
+        $this->assertSame('typed between', \SugarCraft\Code\Chat\QueuedPrompt::textOf($queue[2]));
+        $this->assertSame('held', \SugarCraft\Code\Chat\QueuedPrompt::textOf($queue[3]), 'one still in a running turn\'s inbox is left to the settle');
+    }
+
+    /**
+     * A chat shaped like the live one: a session-less engine, the session
+     * id on Chat, a turn running, and $ids already seen running.
+     *
+     * @param list<string> $ids
+     * @return array{0: Chat, 1: BackgroundResultInbox, 2: BackgroundSupervisor, 3: \ArrayObject<int, mixed>}
+     */
+    private function busyLiveShapedChat(array $ids = ['s1']): array
+    {
+        $supervisor = new BackgroundSupervisor();
+        $sessionId = 'bg-live-' . bin2hex(random_bytes(4));
+        $engine = EngineBackend::new(new ScriptedProvider([]), 'm')->withoutHooks();
+        $turn = \SugarCraft\Code\Host\TurnRunner::backendForTurn($engine, null, 0.0, null, $sessionId, \SugarCraft\Code\Permissions\SessionPermissionMemo::fromGrants([]));
+        $inbox = $turn instanceof EngineBackend ? $turn->backgroundResultInbox() : null;
+        if ($inbox === null) {
+            self::markTestSkipped('no owned home for the background result inbox');
+        }
+        $this->inboxes[] = $inbox->directory();
+        $events = new \ArrayObject();
+        $chat = new Chat(
+            history: [Message::user('the first thing')],
+            backend: $engine,
+            inFlight: true,
+            generation: 1,
+            liveToolEvents: $events,
+            backgroundSupervisor: $supervisor,
+            currentSessionId: $sessionId,
+            // A resumed session's first send asks for a second Enter; this one is under way.
+            resumeCostGuardArmed: false,
+        );
+        foreach ($ids as $id) {
+            $chat = self::polledRunning($supervisor, $id, $chat);
+        }
+
+        return [$chat, $inbox, $supervisor, $events];
+    }
+
     /** @return array{0: EngineBackend, 1: BackgroundResultInbox} */
     private function engine(): array
     {

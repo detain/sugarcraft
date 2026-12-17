@@ -1679,10 +1679,11 @@ final class SessionHost
      */
     private function releaseQueue(): void
     {
-        $this->queue = array_values(array_filter(
+        // Every background result still waiting goes out in ONE turn.
+        $this->queue = QueuedSubmission::coalesceAnnouncements(array_values(array_filter(
             $this->queue,
             static fn (QueuedSubmission $entry): bool => !$entry->isSpent(),
-        ));
+        )));
         $turns = $this->turns();
         while ($this->turn === null && $this->queue !== []) {
             if ($this->ledger()->capReached($this->spend, $this->workspace->maxCostUsd)) {
