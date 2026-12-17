@@ -4,7 +4,7 @@ declare(strict_types=1);
 // vs sugar-ansi-parser Parser (VT state machine). Run: php prompt_kit/tools/probe-ansi-tokenizer.php
 require __DIR__ . '/../../candy-code/vendor/autoload.php';
 
-use SugarCraft\AnsiParser\Parser\{Handler, Parser};
+use SugarCraft\AnsiParser\Parser\{Handler, Parser, SosPmApcKind};
 
 const RE = '/(\x1b\[[0-?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\\\)|\xEE\x80\x80\/?[A-Za-z0-9._:-]*\xEE\x80\x81|\X)/u';
 
@@ -16,7 +16,7 @@ final class Collect implements Handler {
     public function escDispatch(int $final, int $intermediate): void { $this->esc++; }
     public function oscDispatch(string $data): void { $this->esc++; }
     public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void {}
-    public function sosPmApcDispatch(string $kind, string $data): void {}
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void {}
 }
 
 $z = "\u{E000}tool:1\u{E001}";

@@ -73,7 +73,7 @@ final class NullHandler implements Handler
         $this->dcs++;
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
         $this->sosPmApc++;
     }

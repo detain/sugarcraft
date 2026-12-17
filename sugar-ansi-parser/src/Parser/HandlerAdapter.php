@@ -280,7 +280,7 @@ final class HandlerAdapter implements BulkPrintHandler
         $this->fallback?->dcsDispatch($final, $params, $prefix, $intermediate, $data);
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
         $this->fallback?->sosPmApcDispatch($kind, $data);
     }

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\CodeShot;
 
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 use SugarCraft\AnsiParser\Parser\SubparamsAwareHandler;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Vterm\Color\Color;
@@ -238,7 +239,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
     {
     }
 
-    public function sosPmApcDispatch(string $_kind, string $_data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $_kind, string $_data): void
     {
         // Interface required; SOS/PM/APC sequences not needed for SGR-only handler.
     }

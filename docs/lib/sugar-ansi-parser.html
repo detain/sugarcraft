@@ -443,7 +443,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td>Dispatch a completed two-byte ESC sequence (e.g. ESC D = IND, ESC 7 = DECSC).</td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td>Dispatch a completed OSC sequence; data is everything between <code>ESC ]</code> and the terminator (BEL, ST, or ESC \).</td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td>Dispatch a completed DCS sequence.</td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td>Dispatch a completed SOS, PM, or APC string.</td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td>Dispatch a completed SOS, PM, or APC string.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ansiparser-parser-csihandler"><code>CsiHandler</code> <small>interface</small></h4>
@@ -496,7 +496,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td></td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td></td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td></td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 <tr><td><code>resetLog(): void</code></td><td>Forget everything: empty the log and zero the drop counter (the snapshot-and-clear the unbounded warning used to demand by hand).</td></tr>
 <tr><td><code>filter(string $type): array</code></td><td>Return only the entries of a given type.</td></tr>
 </tbody>
@@ -512,7 +512,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td>Dispatch a completed two-byte ESC sequence (e.g. ESC D = IND, ESC 7 = DECSC).</td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td>Dispatch a completed OSC sequence; data is everything between <code>ESC ]</code> and the terminator (BEL, ST, or ESC \).</td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td>Dispatch a completed DCS sequence.</td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td>Dispatch a completed SOS, PM, or APC string.</td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td>Dispatch a completed SOS, PM, or APC string.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ansiparser-parser-handleradapter"><code>HandlerAdapter</code> <small>final class</small></h4>
@@ -530,7 +530,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td></td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td></td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td></td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ansiparser-parser-nullhandler"><code>NullHandler</code> <small>final class</small></h4>
@@ -544,7 +544,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td></td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td></td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td></td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 <tr><td><code>printCount(): int</code></td><td></td></tr>
 <tr><td><code>executeCount(): int</code></td><td></td></tr>
 <tr><td><code>csiCount(): int</code></td><td></td></tr>
@@ -591,6 +591,16 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>hyperlinkId(): string</code></td><td><code>id=</code> value of the currently-open hyperlink, or &#039;&#039; when none/unset.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-ansiparser-parser-sospmapckind"><code>SosPmApcKind</code> <small>enum</small></h4>
+<p>The kind of a completed SOS, PM or APC string, as carried by Handler::sosPmApcDispatch().</p>
+<p>Cases: <code>Sos</code> · <code>Pm</code> · <code>Apc</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>static wire(string|self $kind): string</code></td><td>Fold either accepted spelling of a kind to the lowercase wire string that keys the debug rows. One normalisation per consumer rather than one per call site: the union parameter is the BC door, this is the single place its two halves meet.</td></tr>
+</tbody>
+</table>
 <h4 id="api-sugarcraft-ansiparser-parser-state"><code>State</code> <small>enum</small></h4>
 <p>VT500 ANSI parser states.</p>
 <p>Cases: <code>Ground</code> · <code>CsiEntry</code> · <code>CsiIntermediate</code> · <code>CsiParam</code> · <code>DcsEntry</code> · <code>DcsIntermediate</code> · <code>DcsParam</code> · <code>DcsString</code> · <code>Escape</code> · <code>EscapeIntermediate</code> · <code>OscString</code> · <code>SosString</code> · <code>PmString</code> · <code>ApcString</code> · <code>Utf8</code></p>
@@ -607,7 +617,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td>Dispatch a completed two-byte ESC sequence (e.g. ESC D = IND, ESC 7 = DECSC).</td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td>Dispatch a completed OSC sequence; data is everything between <code>ESC ]</code> and the terminator (BEL, ST, or ESC \).</td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td>Dispatch a completed DCS sequence.</td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td>Dispatch a completed SOS, PM, or APC string.</td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td>Dispatch a completed SOS, PM, or APC string.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ansiparser-parser-transitions"><code>Transitions</code> <small>final class</small></h4>

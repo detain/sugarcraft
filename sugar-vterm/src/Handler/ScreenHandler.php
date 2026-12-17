@@ -18,6 +18,7 @@ use SugarCraft\Vterm\Mode\MouseEncoding;
 use SugarCraft\Vterm\Rendition;
 use SugarCraft\Vterm\Theme;
 use SugarCraft\AnsiParser\Parser\Handler;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 use SugarCraft\AnsiParser\Parser\SubparamsAwareHandler;
 use SugarCraft\Vterm\Screen\Scrollback;
 use SugarCraft\Vterm\Sgr\Sgr;
@@ -955,7 +956,7 @@ final class ScreenHandler implements SubparamsAwareHandler
         }
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
         // No-op — SOS/PM/APC strings are consumed and discarded until
         // there is a consumer for them.

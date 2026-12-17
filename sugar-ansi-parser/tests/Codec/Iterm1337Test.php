@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\AnsiParser\Codec\Iterm1337;
 use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\Parser;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 
 /**
  * Iterm1337 codec — inline-image transfer header decode (the OSC arm)
@@ -257,7 +258,7 @@ final class Iterm1337Test extends TestCase
                 $this->dcs[] = ['final' => $final, 'data' => $data];
             }
 
-            public function sosPmApcDispatch(string $kind, string $data): void
+            public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
             {
             }
         };

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Vterm\Tests\Support;
 
 use SugarCraft\AnsiParser\Parser\Handler;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 
 /**
  * Discarding handler for parser-churn tests: counts dispatches instead of
@@ -47,7 +48,7 @@ final class NullHandler implements Handler
         $this->dispatches++;
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
         $this->dispatches++;
     }

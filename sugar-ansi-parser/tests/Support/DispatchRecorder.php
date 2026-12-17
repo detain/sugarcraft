@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\AnsiParser\Tests\Support;
 
 use SugarCraft\AnsiParser\Parser\Handler;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 
 /**
  * Records every {@see Handler} call as a normalised string so two handlers can
@@ -74,9 +75,9 @@ class DispatchRecorder implements Handler
         ));
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
-        $this->emit(sprintf('sosPmApc:%s:%s', $kind, $data));
+        $this->emit(sprintf('sosPmApc:%s:%s', SosPmApcKind::wire($kind), $data));
     }
 
     /**

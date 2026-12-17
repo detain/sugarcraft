@@ -96,7 +96,7 @@ interface Handler
     public function escDispatch(int $final, int $intermediate): void;
     public function oscDispatch(string $data): void;
     public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void;
-    public function sosPmApcDispatch(string $kind, string $data): void;
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void;
 }
 ```
 

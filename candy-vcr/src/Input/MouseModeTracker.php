@@ -6,6 +6,7 @@ namespace SugarCraft\Vcr\Input;
 
 use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\Parser;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 
 /**
  * Observes recorded program OUTPUT and tracks which DEC private mouse
@@ -280,7 +281,7 @@ final class MouseModeTracker implements Handler
     {
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
     }
 }

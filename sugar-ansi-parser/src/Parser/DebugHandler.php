@@ -122,9 +122,11 @@ final class DebugHandler implements Handler
         ]);
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
-        $this->push($kind, $data);
+        // Rows keep publishing the historical lowercase string whatever the
+        // caller's spelling, so `filter('apc')` fixtures never churn.
+        $this->push(SosPmApcKind::wire($kind), $data);
     }
 
     /**

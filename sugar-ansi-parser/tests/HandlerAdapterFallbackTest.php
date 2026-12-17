@@ -11,6 +11,7 @@ use SugarCraft\AnsiParser\Parser\HandlerAdapter;
 use SugarCraft\AnsiParser\Parser\OscHandler;
 use SugarCraft\AnsiParser\Parser\RecordingOscHandler;
 use SugarCraft\AnsiParser\Parser\Parser;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 
 /**
  * The optional fallback Handler recovers everything the adapter's sieve
@@ -116,7 +117,7 @@ final class HandlerAdapterFallbackTest extends TestCase
     {
         $this->fallback->expects($this->once())
             ->method('sosPmApcDispatch')
-            ->with('sos', 'test');
+            ->with(SosPmApcKind::Sos, 'test');
 
         $this->parser->feed("\x98test\x9c"); // C1 SOS introducer, C1 ST terminator
     }
@@ -228,7 +229,7 @@ final class HandlerAdapterFallbackTest extends TestCase
             }
         );
         $fallback->expects($this->once())->method('dcsDispatch')->with(ord('m'), [1], 0, 0, '');
-        $fallback->expects($this->once())->method('sosPmApcDispatch')->with('sos', 'x');
+        $fallback->expects($this->once())->method('sosPmApcDispatch')->with(SosPmApcKind::Sos, 'x');
         $csi->expects($this->once())->method('cuu')->with(3);
 
         $parser = new Parser(HandlerAdapter::wired($csi, $osc, $fallback));

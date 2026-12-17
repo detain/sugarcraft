@@ -98,7 +98,9 @@ interface Handler
     /**
      * Dispatch a completed SOS, PM, or APC string.
      *
-     * @param string $kind 'sos' | 'pm' | 'apc'
+     * @param string|SosPmApcKind $kind 'sos' | 'pm' | 'apc', or the matching
+     *                                  {@see SosPmApcKind} case; the parser
+     *                                  mints the enum at its origin sites
      */
-    public function sosPmApcDispatch(string $kind, string $data): void;
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void;
 }

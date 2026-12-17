@@ -7,6 +7,7 @@ namespace SugarCraft\AnsiParser\Tests;
 use SugarCraft\AnsiParser\Parser\DebugHandler;
 use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\Parser;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 use PHPUnit\Framework\TestCase;
 
 final class OverflowSignalRecorder implements Handler
@@ -49,9 +50,9 @@ final class OverflowSignalRecorder implements Handler
         $this->signal('dcs');
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
-        $this->signal($kind);
+        $this->signal(SosPmApcKind::wire($kind));
     }
 }
 

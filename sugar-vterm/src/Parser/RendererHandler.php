@@ -6,6 +6,7 @@ namespace SugarCraft\Vterm\Parser;
 
 use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\HandlerAdapter;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 use SugarCraft\AnsiParser\Parser\SubparamsAwareHandler;
 
 /**
@@ -85,7 +86,7 @@ final class RendererHandler implements SubparamsAwareHandler
         $this->csi->dcsDispatch($final, $params, $prefix, $intermediate, $data);
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
         $this->delegate->sosPmApcDispatch($kind, $data);
     }

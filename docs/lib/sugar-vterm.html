@@ -561,7 +561,7 @@ $pasteWrapped = $term-&gt;mode()-&gt;bracketedPaste; // true</code></pre>
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td></td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td></td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td></td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 <tr><td><code>replyOverflowCount(): int</code></td><td>Number of queued replies evicted by the ring ceilings — the overflow-detection seam for hosts that drain lazily (sugar-vterm-048).</td></tr>
 <tr><td><code>recordClipboardEvent(array $event): void</code></td><td>Public entry for OSC 52 to record a clipboard event without appending to the property directly (keeps the ring ceiling in one place).</td></tr>
 <tr><td><code>queueReply(string $bytes): void</code></td><td>Public entry onto the reply ring for collaborators (the OSC handler answering color queries) — same ceiling-in-one-place rationale as self::recordClipboardEvent(): the drop-oldest bookkeeping lives in self::reply() and nowhere else.</td></tr>
@@ -756,7 +756,7 @@ $pasteWrapped = $term-&gt;mode()-&gt;bracketedPaste; // true</code></pre>
 <tr><td><code>csiDispatch(int $final, array $params, int $prefix, int $intermediate): void</code></td><td></td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td></td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td></td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td>The one event the shared adapter dropped on the floor.</td></tr>
 </tbody>
 </table>

@@ -10,6 +10,7 @@ use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\HandlerAdapter;
 use SugarCraft\AnsiParser\Parser\OscHandler;
 use SugarCraft\AnsiParser\Parser\Parser;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -96,7 +97,7 @@ final class HandlerAdapterPrintCharTest extends TestCase
             public function csiDispatch(int $final, array $params, int $prefix, int $intermediate): void { $this->inner->csiDispatch($final, $params, $prefix, $intermediate); }
             public function oscDispatch(string $data): void { $this->inner->oscDispatch($data); }
             public function dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void { $this->inner->dcsDispatch($final, $params, $prefix, $intermediate, $data); }
-            public function sosPmApcDispatch(string $kind, string $data): void { $this->inner->sosPmApcDispatch($kind, $data); }
+            public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void { $this->inner->sosPmApcDispatch($kind, $data); }
         };
 
         $stream = "mixed \x1b[31mred\xc3\xa9 text\x07more!";

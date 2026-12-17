@@ -7,6 +7,7 @@ namespace SugarCraft\AnsiInspect;
 use SugarCraft\AnsiParser\Codec\ControlNames;
 use SugarCraft\AnsiParser\Parser\Handler;
 use SugarCraft\AnsiParser\Parser\Parser;
+use SugarCraft\AnsiParser\Parser\SosPmApcKind;
 use SugarCraft\AnsiParser\Parser\State;
 
 /**
@@ -785,8 +786,12 @@ final class AnsiHandler implements Handler
         $this->reanchorWindow();
     }
 
-    public function sosPmApcDispatch(string $kind, string $data): void
+    public function sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void
     {
+        // The parser mints the enum (sugar-ansi-parser-029); fold it to the
+        // historical lowercase string once here so the introducer matches
+        // below keep their spelling.
+        $kind = SosPmApcKind::wire($kind);
         $this->awaitingStringTerminator = false;
         $this->abortX10Arm();
 

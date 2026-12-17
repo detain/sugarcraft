@@ -783,13 +783,13 @@ final class Parser
                 );
                 break;
             case self::S_SOS_STRING:
-                $this->handler->sosPmApcDispatch('sos', $this->stringBuffer);
+                $this->handler->sosPmApcDispatch(SosPmApcKind::Sos, $this->stringBuffer);
                 break;
             case self::S_PM_STRING:
-                $this->handler->sosPmApcDispatch('pm', $this->stringBuffer);
+                $this->handler->sosPmApcDispatch(SosPmApcKind::Pm, $this->stringBuffer);
                 break;
             case self::S_APC_STRING:
-                $this->handler->sosPmApcDispatch('apc', $this->stringBuffer);
+                $this->handler->sosPmApcDispatch(SosPmApcKind::Apc, $this->stringBuffer);
                 break;
             case self::S_ESCAPE:
             case self::S_ESCAPE_INTERMEDIATE:

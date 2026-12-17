@@ -315,7 +315,7 @@ echo Inspector::report("\e[1;31mboom\e[0m");   // the three report lines, as the
 <tr><td><code>escDispatch(int $final, int $intermediate): void</code></td><td></td></tr>
 <tr><td><code>oscDispatch(string $data): void</code></td><td></td></tr>
 <tr><td><code>dcsDispatch(int $final, array $params, int $prefix, int $intermediate, string $data): void</code></td><td></td></tr>
-<tr><td><code>sosPmApcDispatch(string $kind, string $data): void</code></td><td></td></tr>
+<tr><td><code>sosPmApcDispatch(string|SosPmApcKind $kind, string $data): void</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-ansiinspect-inspector"><code>Inspector</code> <small>final class</small></h4>
