@@ -55,6 +55,14 @@ use SugarCraft\Dashboard\Plot\RingBuffer;
  * The old render() also indexed the BLOCK_CHARS string by BYTES, so each
  * "cell" was one stray UTF-8 lead/continuation byte; the table is an array
  * now (the SparklineBar::BAR_BLOCKS shape) and cells are real runes.
+ *
+ * STEP-07 (finding sugar-dashboard-043, dated 2026-12-17): render() walks a
+ * TRAILING window — the newest $displayWidth samples of the oldest-first
+ * RingBuffer. Before this a buffer holding more samples than the display
+ * width (capacity overflow, or a withWidth()/setSize() shrink) painted the
+ * OLDEST ones, and the "right edge anchored on latest" claim held only
+ * while dim-edge padding was on. The canonical sugar-charts twin still
+ * walks oldest-first (dual-fix row rides the sugar-charts plan).
  */
 final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
@@ -151,6 +159,10 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * At the default height 1 this collapses to the historical one-row
      * gradient string. Max/min colors emit SGR per same-color run (the S63
      * finding-280 hoist), so the stripped bytes are color-invariant.
+     *
+     * The painted window is the NEWEST displayWidth samples (finding
+     * sugar-dashboard-043): a buffer longer than the width is sliced from
+     * the right, so a live view never freezes on the oldest pushes.
      */
     public function render(): string
     {
@@ -160,7 +172,11 @@ final class Sparkline implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             return '';
         }
 
-        $values = $this->buffer->toArray();
+        // Trailing window (finding sugar-dashboard-043): RingBuffer::toArray
+        // is oldest-first, so slice from the right — the live view is the
+        // newest $displayWidth samples, right edge anchored on the latest
+        // push whether or not dim-edge padding is on.
+        $values = array_slice($this->buffer->toArray(), -$displayWidth);
         $count = count($values);
         $rows = $this->rows();
 
