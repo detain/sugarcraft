@@ -41,3 +41,29 @@ describe('SessionTile spend bound', () => {
     wrapper.unmount()
   })
 })
+
+/**
+ * candy-code-web-011's consumer leg: the tile's step copy gates on
+ * `maxSteps > 0`, so the RESET that zeroes the turn-scoped counters (a
+ * snapshot cannot vouch for them) leaves the honest fallback rather than a
+ * 'step 0/0' artefact. Both arms ride one mount: the mutation of dropping
+ * `state.maxSteps = 0` from applySnapshot would leave a busy session frozen
+ * at its last step — the gate itself is what this pins.
+ */
+describe('SessionTile step copy', () => {
+  it('shows the plain working label until a turn event names a step bound', async () => {
+    await Wire.connect()
+    const session = useSessionStore('s1')
+    session.state.status = 'busy'
+    session.state.step = 2
+    session.state.maxSteps = 0
+    const wrapper = mount(SessionTile, { props: { id: 's1', focused: true }, attachTo: document.body })
+    await flushPromises()
+    await nextTick()
+    expect(wrapper.find('[data-testid="tile-spend"]').text()).toBe('working · $0.00')
+    session.state.maxSteps = 8
+    await nextTick()
+    expect(wrapper.find('[data-testid="tile-spend"]').text(), 'a live turn.step re-seeds the counter copy').toBe('step 2/8 · $0.00')
+    wrapper.unmount()
+  })
+})

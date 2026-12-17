@@ -332,6 +332,30 @@ describe('reducer: snapshot', () => {
     expect(keyless.unpriced, 'a frame that names no model is priced, absent stays absent').toBe(false)
   })
 
+  it('RESET nulls the turn-scoped five the snapshot cannot vouch for (candy-code-web-011)', () => {
+    const state = run(createState('s1'), [
+      ev('turn.started', { turnId: 't1' }),
+      ev('turn.step', { step: 2, maxSteps: 8, context: { tokens: 50000, window: 100000 } }, { seq: undefined, durable: false }),
+      ev('turn.completed', { stopReason: 'cancelled' }),
+    ])
+    expect(state).toMatchObject({ step: 2, maxSteps: 8, contextTokens: 50000, contextWindow: 100000 })
+    expect(state.lastStop).toEqual({ stopReason: 'cancelled' })
+    expect(state.items.some((item) => item.kind === 'notice' && item.content === 'Turn cancelled.'), 'the stop notice rides the transcript').toBe(true)
+
+    applySnapshot(state, { sessionId: 's1', status: 'idle', lastSeq: 9, pendingAsks: [], queue: [], messages: [] })
+    expect(
+      { step: state.step, maxSteps: state.maxSteps, contextTokens: state.contextTokens, contextWindow: state.contextWindow, lastStop: state.lastStop },
+      'a RESET returns the turn-scoped five to their createState defaults — dropping any one nulling reddens exactly its leg',
+    ).toEqual({ step: 0, maxSteps: 0, contextTokens: null, contextWindow: null, lastStop: null })
+    expect(state.items, 'the stop notice a contradicting snapshot disproves is gone with the replaced transcript').toEqual([])
+
+    run(state, [
+      ev('turn.started', { turnId: 't2' }),
+      ev('turn.step', { step: 1, maxSteps: 4, context: { tokens: 10, window: 20 } }, { seq: undefined, durable: false }),
+    ])
+    expect(state, 'turn events re-seed what RESET cleared').toMatchObject({ step: 1, maxSteps: 4, contextTokens: 10, contextWindow: 20 })
+  })
+
   it('a refused row keeps its denial', () => {
     const [item] = itemsFromRow({ role: 'assistant', content: 'x', toolResults: [{ name: 'Write', result: '', error: 'refused', id: 'c', denial: 'UserRejected' }] }, 0)
     expect(item).toMatchObject({ kind: 'tool', status: 'denied', denial: { kind: 'UserRejected', reason: 'refused' } })

@@ -369,4 +369,25 @@ describe('session paging (ISS-058)', () => {
     expect(session.state.olderCursor).toBe(40)
     expect(session.state.items.map((item) => item.key)).toEqual(['m1'])
   })
+
+  it('a RESET clears the paging refusal and the gauge inputs the snapshot contradicts (candy-code-web-011)', async () => {
+    const session = await subscribePaged({ hasMoreOlder: true, oldestIndex: 40 })
+    event('turn.step', { step: 2, maxSteps: 8, context: { tokens: 50000, window: 100000 } }, false)
+    expect(session.contextPct, 'the gauge reads the live step frame').toBe(50)
+    const loading = session.loadOlder()
+    const frame = sent('session.get').pop()
+    socket().fail(-32601, 'method_not_found', 'unknown method', frame?.id)
+    await loading
+    expect(session.olderError).toBe('unknown method')
+
+    // The overflow-style escape: a fresh subscription answers reset:true with
+    // a snapshot that carries none of it. The refusal named a walk of the
+    // transcript just replaced — it must not outlive the RESET.
+    const resubscribed = session.subscribe(true, true)
+    answer('session.subscribe', pagedSnapshot({}))
+    await resubscribed
+    expect(session.olderError, 'the contradicting snapshot retires the refusal').toBeNull()
+    expect(session.contextPct, 'the gauge falls back with its inputs nulled').toBeNull()
+    expect(session.state).toMatchObject({ step: 0, maxSteps: 0, contextTokens: null, contextWindow: null, lastStop: null })
+  })
 })

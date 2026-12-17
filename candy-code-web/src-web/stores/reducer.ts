@@ -327,6 +327,20 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   // that survived the RESET boundary let a replayed turn.completed fold the
   // same cost a second time onto the snapshot's figure.
   state.turnUsage = null
+  // candy-code-web-011: the turn-scoped five ride turn events alone — the
+  // snapshot wire carries NONE of them. A RESET declares client knowledge
+  // untrustworthy, so each returns to its createState default here: a gauge
+  // that kept pre-drop percentages, or a step counter describing a turn the
+  // snapshot says already ended, would otherwise stand corrected for an
+  // idle session only by the next turn. `step`/`maxSteps` reset to 0 (the
+  // StatusBar and SessionTile copies both gate on `maxSteps > 0` and fall
+  // back to the plain label), `lastStop` to null alongside the notice row
+  // the wholesale items replacement already dropped.
+  state.step = 0
+  state.maxSteps = 0
+  state.contextTokens = null
+  state.contextWindow = null
+  state.lastStop = null
   state.subagents = {}
   for (const raw of snapshot.subagents ?? []) {
     const agent = narrowSubAgent(raw)

@@ -100,6 +100,13 @@ function setup(sessionId: string) {
       // G4-C contract: the drop line is audit copy — it stays above the
       // replaced transcript so the user can see what was lost.
       if (overflow.value) noteOverflow(state, overflow.value.dropped, overflow.value.key)
+      // candy-code-web-011 (WEB-ERR F5 fold): the paging refusal names a walk
+      // of the transcript this snapshot just replaced, and the cursor it was
+      // keyed to is re-derived from the snapshot above — the notice is stale
+      // the moment the RESET lands, and SessionView would keep painting it
+      // until the next page attempt cleared it. Same discipline as the
+      // turn-scoped fields nulled in applySnapshot.
+      olderError.value = null
     }
     // A replay ({fromSeq, throughSeq}) follows as events; the cursor drops
     // whatever of it this client already holds.
