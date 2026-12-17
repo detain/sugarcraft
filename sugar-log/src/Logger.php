@@ -627,6 +627,13 @@ final class Logger
      * presentation knobs win. Non-text formatters (Json, Logfmt) carry none of
      * this state and are adopted untouched; on those the Logger-side knobs
      * simply do not apply (the constructor note says the same).
+     *
+     * Color is formatter-owned [sugar-log-004]: useColors is deliberately NOT
+     * in the re-seed list, so an explicit choice survives adoption and every
+     * setReport*() rewiring that routes through this seam. The Logger-side
+     * probe bool seeds only the default formatter built at construction; the
+     * C2 destination gate still degrades styled output to plain mirrors for
+     * destinations that cannot render ANSI.
      */
     private function reseedTextFormatter(Formatter $formatter): Formatter
     {
@@ -645,32 +652,24 @@ final class Logger
     public function setReportCaller(bool $on): void
     {
         $this->reportCaller = $on;
-        // Only rebuild TextFormatter; leave non-text formatters (Json, Logfmt) untouched
+        // Only rewire TextFormatter; leave non-text formatters (Json, Logfmt)
+        // untouched. [sugar-log-004] Rewiring goes through the adopt seam
+        // instead of minting a fresh TextFormatter from $this->useColors: the
+        // construction-time probe bool used to override an explicitly adopted
+        // color choice (a useColors:false formatter flipped back ON here).
         if ($this->formatter instanceof TextFormatter) {
-            $this->formatter = new TextFormatter(
-                $this->reportTimestamp,
-                $this->timeFormat,
-                $on,
-                $this->useColors,
-                $this->styles,
-                $this->partsOrder,
-            );
+            $this->formatter = $this->reseedTextFormatter($this->formatter);
         }
     }
 
     public function setReportTimestamp(bool $on): void
     {
         $this->reportTimestamp = $on;
-        // Only rebuild TextFormatter; leave non-text formatters (Json, Logfmt) untouched
+        // Only rewire TextFormatter; leave non-text formatters (Json, Logfmt)
+        // untouched — [sugar-log-004] same seam as setReportCaller(), so the
+        // live formatter's own color choice survives the toggle.
         if ($this->formatter instanceof TextFormatter) {
-            $this->formatter = new TextFormatter(
-                $on,
-                $this->timeFormat,
-                $this->reportCaller,
-                $this->useColors,
-                $this->styles,
-                $this->partsOrder,
-            );
+            $this->formatter = $this->reseedTextFormatter($this->formatter);
         }
     }
 

@@ -463,6 +463,58 @@ final class LoggerTest extends TestCase
         $this->assertStringContainsString('LoggerTest.php', $content, 'caller column must survive withFormatter adoption');
     }
 
+    public function testSetReportCallerKeepsAdoptedPlainColorChoice(): void
+    {
+        // [sugar-log-004] The toggle used to mint a fresh TextFormatter from
+        // the Logger's construction-time probe bool, so a formatter explicitly
+        // adopted with useColors:false flipped back ON whenever the probe said
+        // color. The seam now rewires the live formatter, which owns its color
+        // choice. Observed through formatter()->format() directly: the C2
+        // destination gate would plain-mirror a file sink either way, hiding
+        // exactly the distinction this pins.
+        $before = \getenv('CLICOLOR_FORCE');
+        \putenv('CLICOLOR_FORCE=1'); // probe bool TRUE at Logger construction
+        try {
+            $stream = \fopen($this->tempPath, 'w');
+            $log = Logger::new(level: Level::Debug, stream: $stream);
+            $child = $log->withFormatter(new TextFormatter(useColors: false));
+            $child->setReportCaller(true);
+            \fclose($stream);
+
+            $line = $child->formatter()->format(
+                Level::Info, 'plain stays plain', [], new \DateTimeImmutable('@0'), 'w.php:1', null,
+            );
+            $this->assertStringNotContainsString("\x1b", $line, 'an explicit useColors:false must survive setReportCaller(true)');
+            $this->assertStringContainsString('w.php:1', $line, 'the toggle itself must still take effect');
+        } finally {
+            $before === false ? \putenv('CLICOLOR_FORCE') : \putenv("CLICOLOR_FORCE={$before}");
+        }
+    }
+
+    public function testSetReportCallerKeepsAdoptedStyledColorChoice(): void
+    {
+        // [sugar-log-004] Opposite direction, one pin each way: a formatter
+        // adopted with useColors:true must not be stripped by a Logger whose
+        // probe said NO.
+        $before = \getenv('NO_COLOR');
+        \putenv('NO_COLOR=1'); // probe bool FALSE at Logger construction
+        try {
+            $stream = \fopen($this->tempPath, 'w');
+            $log = Logger::new(level: Level::Debug, stream: $stream);
+            $child = $log->withFormatter(new TextFormatter(useColors: true));
+            $child->setReportCaller(true);
+            \fclose($stream);
+
+            $line = $child->formatter()->format(
+                Level::Info, 'styled stays styled', [], new \DateTimeImmutable('@0'), 'w.php:1', null,
+            );
+            $this->assertStringContainsString("\x1b", $line, 'an explicit useColors:true must survive setReportCaller(true)');
+            $this->assertStringContainsString('w.php:1', $line, 'the toggle itself must still take effect');
+        } finally {
+            $before === false ? \putenv('NO_COLOR') : \putenv("NO_COLOR={$before}");
+        }
+    }
+
     public function testSetOutputRedirectsWrites(): void
     {
         // Create initial logger with first temp file
