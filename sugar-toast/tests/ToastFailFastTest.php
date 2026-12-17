@@ -223,6 +223,43 @@ final class ToastFailFastTest extends TestCase
     // no error, the exact "silently suppresses every alert" shape
     // withMaxConcurrent() already refuses. withMinWidth is the asymmetric
     // sibling: 0 there is the FIXED-WIDTH sentinel, not garbage.
+    // st-S04 (sugar-toast-010): the construction door used to be the hole in
+    // this family — new Toast(0) silently floored to a 3-cell box. The ctor
+    // now shares the withMaxWidth refusal; one width, one message family.
+
+    public function testCtorRefusesZeroAndNegativeWidthSharingTheMaxWidthFamily(): void
+    {
+        foreach ([0, -1, -640] as $bad) {
+            try {
+                new \SugarCraft\Toast\Toast($bad);
+                $this->fail("new Toast({$bad}) must throw — the ctor door cannot accept what withMaxWidth() refuses");
+            } catch (\InvalidArgumentException $e) {
+                // Same message family as withMaxWidth(): the helper is the
+                // single body, so the ctor cannot drift from the setter.
+                $this->assertStringContainsString('positive cells', $e->getMessage());
+                $this->assertStringContainsString('1-cell box', $e->getMessage());
+                $this->assertStringStartsWith('new Toast() $maxWidth:', $e->getMessage());
+            }
+        }
+    }
+
+    public function testFactoryDoorRefusesNonPositiveWidthToo(): void
+    {
+        // Toast::new() delegates to the ctor — the refusal must ride through
+        // the factory spelling, not just the bare constructor.
+        try {
+            \SugarCraft\Toast\Toast::new(0);
+            $this->fail('Toast::new(0) must throw');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('positive cells', $e->getMessage());
+        }
+    }
+
+    public function testPositiveCtorWidthStillConstructsAndRenders(): void
+    {
+        $t = new \SugarCraft\Toast\Toast(30);
+        $this->assertStringContainsString('ok', $t->info('ok')->view('', 60, 8));
+    }
 
     public function testWithMaxWidthRefusesNonPositiveNamingSemantics(): void
     {

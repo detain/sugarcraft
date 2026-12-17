@@ -16,7 +16,7 @@ sugar-toast — a floating alert notification component for terminal UIs on PHP 
 
 - **9 positions**: TopLeft, TopCenter, TopRight, BottomLeft, BottomCenter, BottomRight, MiddleLeft, MiddleCenter, MiddleRight
 - **4 alert types**: Error, Warning, Info, Success — severity carried by icon + colour (add `withAccessibleText()` for a plain-text word; box shape and border glyphs are the same across types)
-- **Dynamic width**: full `maxWidth` by default; auto-fit to content engages ONLY via `withMinWidth(n>0)` — stacked boxes then anchor at ragged per-message offsets (shrink-to-fit vs stack-alignment trade)
+- **Dynamic width**: full `maxWidth` by default; auto-fit to content engages ONLY via the fit-content master switch — `withFitContent(n)` (or its BC alias `withMinWidth(n>0)`) — and `withFixedWidth()` disengages it. A floor above the cap is meaningless: the cap wins (no throw — the doors cannot see each other). Stacked boxes then anchor at ragged per-message offsets (shrink-to-fit vs stack-alignment trade)
 - **Symbol sets**: NerdFont (icons), Unicode (symbols), Ascii (plain text end
   to end). Ascii routes the whole frame through ASCII: icons `[E]` `[W]` `[I]`
   `[S]`, borders `+ - |` and the progress bar `# .`. NerdFont and Unicode keep
@@ -64,7 +64,7 @@ Nothing surprising in the defaults:
 |---|---|
 | position | `TopLeft` |
 | `maxWidth` | 50 |
-| `minWidth` | 0 (auto-fit off) |
+| `minWidth` | 0 (auto-fit off; fit-content engages only via `withFitContent(n)` / its BC alias `withMinWidth(n>0)`, and a floor above the cap is meaningless — the cap wins) |
 | `duration` | `null` — alerts persist until dismissed; persistence is the explicit `Alert::$persistent` sentinel, not a magic `null` expiry |
 | `allowEscToClose` | true |
 | `maxConcurrent` | `null` (unbounded) |
@@ -668,11 +668,13 @@ already over the new cap survive until the next push evicts them.
 
 | Method | Description |
 |--------|-------------|
-| `Toast::new(int $maxWidth = 50)` | The one construction door — queue with a 50-cell width cap |
+| `Toast::new(int $maxWidth = 50)` | The one construction door — queue with a 50-cell width cap; `<= 0` throws like `withMaxWidth()` (no silent 1-cell floor) |
 | `->withPosition(Position)` | Anchor the boxes; all nine positions, see Positions |
 | `->withDuration(?float $seconds)` | Default TTL inherited by queueing doors; `null` never expires, non-finite/`<= 0` throw — see Persistent Alerts |
 | `->withMaxWidth(int)` | Width cap in cells; `<= 0` throws (the refusal message names the reason) — see Features |
-| `->withMinWidth(int)` | Fit-content floor — master switch: `0` (default) FIXED-WIDTH full cap, positive engages auto-fit; negative throws — see Features |
+| `->withMinWidth(int)` | Fit-content floor — BC alias of the master switch: `0` (default) FIXED-WIDTH full cap, positive engages auto-fit; negative throws. A floor above the cap is meaningless — the cap wins, no throw — see Features |
+| `->withFitContent(int)` | Engage the fit-content master switch by name: the box shrinks toward its message between this floor and the cap; `<= 0` throws (call `withFixedWidth()` instead) — equivalent to `withMinWidth(n)` |
+| `->withFixedWidth()` | Disengage the fit-content master switch by name: boxes hold full width at the cap — equivalent to `withMinWidth(0)` |
 | `->withSymbolSet(SymbolSet)` | Glyph set (NerdFont/Unicode/Ascii) — Ascii also swaps borders for `+ - |` and the bar for `# .` |
 | `->withAllowEscToClose(bool)` | Preference flag the host reads to decide Escape dismissal (the renderer handles no input) — see Accessibility |
 | `->withAccessibleText(bool $on = true)` | Opt-in text channel: severity word in the header + percentage on progress rows; default off keeps frames byte-identical — see Accessibility |

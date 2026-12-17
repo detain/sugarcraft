@@ -95,7 +95,9 @@
 <tr><td><code>__construct(int $maxWidth = 50)</code></td><td></td></tr>
 <tr><td><code>static new(int $maxWidth = 50): self</code></td><td></td></tr>
 <tr><td><code>withMaxWidth(int $w): self</code></td><td></td></tr>
-<tr><td><code>withMinWidth(int $w): self</code></td><td>Minimum box width in cells — a MASTER SWITCH, not just a floor: 0 (default) keeps the box FIXED at full width (maxWidth, capped by the frame); ANY positive value engages fit-content sizing, where the box shrinks toward its message between this floor and maxWidth. A caller setting withMinWidth(20) &quot;to allow narrow alerts&quot; flips the whole width model — that is the switch engaging, not a side effect.</td></tr>
+<tr><td><code>withMinWidth(int $w): self</code></td><td>Fit-content floor in cells — a MASTER SWITCH, not just a floor: 0 (default) keeps the box FIXED at full width (maxWidth, capped by the frame); ANY positive value engages fit-content sizing, where the box shrinks toward its message between this floor and maxWidth. A caller setting withMinWidth(20) &quot;to allow narrow alerts&quot; flips the whole width model — that is the switch engaging, not a side effect.</td></tr>
+<tr><td><code>withFitContent(int $floorCells): self</code></td><td>Engage the fit-content master switch by name: the box shrinks toward its message, never below $floorCells and never above the maxWidth cap. Equivalent to the BC alias withMinWidth($floorCells); a fit mode with no positive floor to hold is a contradiction, so 0 and negatives throw (call withFixedWidth() to disengage the switch instead).</td></tr>
+<tr><td><code>withFixedWidth(): self</code></td><td>Disengage the fit-content master switch by name: boxes hold FIXED full width at the maxWidth cap (capped by the render frame). Equivalent to the BC alias withMinWidth(0), the default mode.</td></tr>
 <tr><td><code>withPosition(Position $pos): self</code></td><td></td></tr>
 <tr><td><code>withSymbolSet(SymbolSet $set): self</code></td><td></td></tr>
 <tr><td><code>withDuration(?float $seconds): self</code></td><td>Auto-dismiss alerts after $duration seconds. Pass null to disable auto-dismiss.</td></tr>

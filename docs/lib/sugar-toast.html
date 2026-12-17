@@ -290,12 +290,14 @@ $toast = Toast::new(50)
     <p>The classes below are the public surface. Every setter on <code>Toast</code> returns a new instance, and <code>Alert</code> and <code>Action</code> follow the same rule.</p>
 <table class="api-table">
 <tr><th>Class</th><th>Method</th><th>Description</th></tr>
-<tr><td>Toast</td><td>new(int $maxWidth = 50)</td><td>Factory — max width in cells</td></tr>
+<tr><td>Toast</td><td>new(int $maxWidth = 50)</td><td>Factory — max width in cells; &lt;= 0 throws like withMaxWidth() (the construction door shares the refusal; no silent 1-cell floor)</td></tr>
 <tr><td>Toast</td><td>withPosition(Position)</td><td>Set screen position (9 positions)</td></tr>
 <tr><td>Toast</td><td>withDuration(?float $seconds)</td><td>Auto-dismiss after N seconds (null = no expiry is armed — alerts persist unless an explicit expiry is given; NAN/INF and values &lt;= 0 throw, the fail-fast door matching withMaxConcurrent)</td></tr>
 <tr><td>Toast</td><td>withAllowEscToClose(bool)</td><td>Set the Escape-dismiss preference flag (the renderer handles no input; the host reads it)</td></tr>
 <tr><td>Toast</td><td>withMaxWidth(int)</td><td>Set maximum alert width in cells; &lt;= 0 throws (positive cells are the cap; a non-positive width would floor silently to an unreadable 1-cell box)</td></tr>
-<tr><td>Toast</td><td>withMinWidth(int)</td><td>Minimum alert width in cells — a master switch: <code>0</code> is the FIXED-WIDTH sentinel (box holds its full width cap), any positive value engages fit-content between the floor and maxWidth; only negative throws</td></tr>
+<tr><td>Toast</td><td>withMinWidth(int)</td><td>Minimum alert width in cells — a master switch (BC alias of withFitContent/withFixedWidth): <code>0</code> is the FIXED-WIDTH sentinel (box holds its full width cap), any positive value engages fit-content between the floor and maxWidth; only negative throws. A floor above the cap is meaningless — the cap wins (no throw; the doors cannot see each other)</td></tr>
+<tr><td>Toast</td><td>withFitContent(int)</td><td>Engage the fit-content master switch by name: the box shrinks toward its message between this floor and the cap; &lt;= 0 throws (call withFixedWidth() to disengage) — equivalent to withMinWidth(n)</td></tr>
+<tr><td>Toast</td><td>withFixedWidth()</td><td>Disengage the fit-content master switch by name: boxes hold full width at the cap — equivalent to withMinWidth(0)</td></tr>
 <tr><td>Toast</td><td>withSymbolSet(SymbolSet)</td><td>Glyph set — Ascii also swaps the borders to + - | and the progress bar to # .</td></tr>
 <tr><td>Toast</td><td>withMaxConcurrent(?int)</td><td>Cap concurrent alerts (<code>null</code> = unlimited; values &lt; 1 throw)</td></tr>
 <tr><td>Toast</td><td>withOverflow(Overflow)</td><td>Strategy when cap exceeded: DropOldest, DropNewest, Enqueue</td></tr>
@@ -469,7 +471,9 @@ $toast = Toast::new(50)
 <tr><td><code>__construct(int $maxWidth = 50)</code></td><td></td></tr>
 <tr><td><code>static new(int $maxWidth = 50): self</code></td><td></td></tr>
 <tr><td><code>withMaxWidth(int $w): self</code></td><td></td></tr>
-<tr><td><code>withMinWidth(int $w): self</code></td><td>Minimum box width in cells — a MASTER SWITCH, not just a floor: 0 (default) keeps the box FIXED at full width (maxWidth, capped by the frame); ANY positive value engages fit-content sizing, where the box shrinks toward its message between this floor and maxWidth. A caller setting withMinWidth(20) &quot;to allow narrow alerts&quot; flips the whole width model — that is the switch engaging, not a side effect.</td></tr>
+<tr><td><code>withMinWidth(int $w): self</code></td><td>Fit-content floor in cells — a MASTER SWITCH, not just a floor: 0 (default) keeps the box FIXED at full width (maxWidth, capped by the frame); ANY positive value engages fit-content sizing, where the box shrinks toward its message between this floor and maxWidth. A caller setting withMinWidth(20) &quot;to allow narrow alerts&quot; flips the whole width model — that is the switch engaging, not a side effect.</td></tr>
+<tr><td><code>withFitContent(int $floorCells): self</code></td><td>Engage the fit-content master switch by name: the box shrinks toward its message, never below $floorCells and never above the maxWidth cap. Equivalent to the BC alias withMinWidth($floorCells); a fit mode with no positive floor to hold is a contradiction, so 0 and negatives throw (call withFixedWidth() to disengage the switch instead).</td></tr>
+<tr><td><code>withFixedWidth(): self</code></td><td>Disengage the fit-content master switch by name: boxes hold FIXED full width at the maxWidth cap (capped by the render frame). Equivalent to the BC alias withMinWidth(0), the default mode.</td></tr>
 <tr><td><code>withPosition(Position $pos): self</code></td><td></td></tr>
 <tr><td><code>withSymbolSet(SymbolSet $set): self</code></td><td></td></tr>
 <tr><td><code>withDuration(?float $seconds): self</code></td><td>Auto-dismiss alerts after $duration seconds. Pass null to disable auto-dismiss.</td></tr>
@@ -554,7 +558,7 @@ $toast = Toast::new(50)
 <tr><th>Option</th><th>Type</th><th>Default</th><th>Effect</th></tr>
 <tr><td><code>Toast::withDuration()</code></td><td><code>?float</code></td><td><code>null</code></td><td>Seconds an inheriting alert stays up. <code>null</code> arms no timer, so alerts persist until dismissed.</td></tr>
 <tr><td><code>Toast::withMaxWidth()</code></td><td><code>int</code></td><td><code>50</code></td><td>Maximum alert width in cells. Values of 0 or less throw.</td></tr>
-<tr><td><code>Toast::withMinWidth()</code></td><td><code>int</code></td><td><code>0</code></td><td><code>0</code> gives fixed-width boxes at the cap. A positive value turns on fit-to-content between that floor and the cap.</td></tr>
+<tr><td><code>Toast::withMinWidth()</code></td><td><code>int</code></td><td><code>0</code></td><td><code>0</code> gives fixed-width boxes at the cap. A positive value turns on fit-to-content between that floor and the cap. A floor above the cap is meaningless — the cap wins (no throw).</td></tr>
 <tr><td><code>Toast::withPosition()</code></td><td><code>Position</code></td><td><code>Position::TopLeft</code></td><td>Where the stack anchors on the viewport.</td></tr>
 <tr><td><code>Toast::withSymbolSet()</code></td><td><code>SymbolSet</code></td><td><code>SymbolSet::Unicode</code></td><td>Icon and border set. <code>Ascii</code> also switches the borders to <code>+ - |</code> and the progress bar to <code>#</code> and <code>.</code>.</td></tr>
 <tr><td><code>Toast::withMaxConcurrent()</code></td><td><code>?int</code></td><td><code>null</code></td><td>Cap on live alerts. <code>null</code> is unlimited. Values below 1 throw.</td></tr>

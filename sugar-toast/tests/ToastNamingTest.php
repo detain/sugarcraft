@@ -65,4 +65,81 @@ final class ToastNamingTest extends TestCase
         $this->assertStringContainsString('@deprecated', $alertSrc, 'the alias must carry its deprecation in-doc');
         $this->assertSame(0, \substr_count($toastSrc, '->withoutExpiry()'), 'src call sites must use the canonical door');
     }
+
+    // st-S04 (sugar-toast-014): the fit-content master switch resolveWidth
+    // consults (minWidth > 0) used to be reachable only implicitly, through
+    // withMinWidth(). withFitContent()/withFixedWidth() engage and disengage
+    // it BY NAME; withMinWidth() survives as their BC alias and must stay
+    // state-identical to them — existing callers cannot observe a difference.
+
+    public function testWithFitContentIsTheAliasEquivalentOfWithMinWidth(): void
+    {
+        $viaAlias = Toast::new(30)->withMinWidth(10);
+        $viaExplicit = Toast::new(30)->withFitContent(10);
+
+        // Same state: assertSame on the width-relevant projection — both
+        // render byte-identically and share the private field value.
+        $bg = \str_repeat("line\n", 24);
+        $this->assertSame(
+            $viaAlias->alert(ToastType::Info, 'alias equivalence probe')->view($bg, 80, 24),
+            $viaExplicit->alert(ToastType::Info, 'alias equivalence probe')->view($bg, 80, 24),
+            'withFitContent(n) must be state-identical to the BC alias withMinWidth(n)',
+        );
+        $this->assertSame(
+            (function () { return $this->minWidth; })->call($viaAlias),
+            (function () { return $this->minWidth; })
+                ->call($viaExplicit),
+        );
+    }
+
+    public function testWithFixedWidthIsTheAliasEquivalentOfWithMinWidthZero(): void
+    {
+        $viaAlias = Toast::new(30)->withMinWidth(0);
+        $viaExplicit = Toast::new(30)->withFixedWidth();
+
+        $bg = \str_repeat("line\n", 24);
+        $this->assertSame(
+            $viaAlias->alert(ToastType::Info, 'fixed probe')->view($bg, 80, 24),
+            $viaExplicit->alert(ToastType::Info, 'fixed probe')->view($bg, 80, 24),
+            'withFixedWidth() must be state-identical to the BC alias withMinWidth(0)',
+        );
+    }
+
+    public function testTheExplicitDoorsEngageAndDisengageTheSwitchByThemselves(): void
+    {
+        // The switch is fit-content vs fixed; prove each explicit door moves
+        // it on its own — withFitContent shrinks the box below the cap,
+        // withFixedWidth restores the full cap after a fit was set.
+        $cap = 30;
+        $bg = \str_repeat("line\n", 24);
+        $width = static function (Toast $t) use ($bg, $cap): int {
+            $plain = (string) \preg_replace("/\x1b\[[0-9;]*m/", '', $t->alert(ToastType::Info, 'hi')->view($bg, 80, 24));
+            foreach (\explode("\n", $plain) as $row) {
+                $at = \mb_strpos($row, '╭');
+                if ($at !== false) {
+                    return \mb_strrpos($row, '╮') - $at + 1;
+                }
+            }
+            return -1;
+        };
+
+        $this->assertSame($cap, $width(Toast::new($cap)), 'default mode is FIXED at the cap');
+        $this->assertLessThan($cap, $width(Toast::new($cap)->withFitContent(10)), 'withFitContent engages the switch');
+        $this->assertSame($cap, $width(Toast::new($cap)->withFitContent(10)->withFixedWidth()), 'withFixedWidth disengages it');
+    }
+
+    public function testWithFitContentRefusesNonPositiveBecauseThatIsTheFixedSentinel(): void
+    {
+        // 0 is not a floor, it is the OTHER mode — the explicit door says so
+        // instead of silently switching to fixed behind the caller's back.
+        foreach ([0, -5] as $bad) {
+            try {
+                Toast::new(30)->withFitContent($bad);
+                $this->fail("withFitContent({$bad}) must throw");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('POSITIVE floor', $e->getMessage());
+                $this->assertStringContainsString('withFixedWidth()', $e->getMessage());
+            }
+        }
+    }
 }

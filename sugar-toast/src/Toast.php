@@ -180,6 +180,12 @@ final class Toast
 
     public function __construct(int $maxWidth = 50)
     {
+        // st-S04 (sugar-toast-010): the construction door used to take the
+        // garbage the setter door refuses — new Toast(0) silently floored to
+        // a permanently unreadable 1-cell box. One width, one refusal family.
+        if ($maxWidth <= 0) {
+            self::refuseNonPositiveCap('new Toast() $maxWidth');
+        }
         $this->maxWidth = $maxWidth;
         $this->historyLog = HistoryLog::new();
     }
@@ -196,22 +202,42 @@ final class Toast
     public function withMaxWidth(int $w): self
     {
         if ($w <= 0) {
-            throw new \InvalidArgumentException(
-                'withMaxWidth(): positive cells = the box cap; there is no non-positive width — '
-                . 'a zero/negative value would floor silently to a permanently unreadable 1-cell box, '
-                . 'refused like withMaxConcurrent() refuses its below-1 cap'
-            );
+            self::refuseNonPositiveCap('withMaxWidth()');
         }
         return $this->mutate(['maxWidth' => $w]);
     }
 
     /**
-     * Minimum box width in cells — a MASTER SWITCH, not just a floor:
+     * The ONE non-positive-cap refusal shared by every width door —
+     * `new Toast()`/`Toast::new()` and `withMaxWidth()` — so the ctor cannot
+     * silently accept what the setter refuses (st-S04 / sugar-toast-010).
+     */
+    private static function refuseNonPositiveCap(string $door): never
+    {
+        throw new \InvalidArgumentException(
+            $door . ': positive cells = the box cap; there is no non-positive width — '
+            . 'a zero/negative value would floor silently to a permanently unreadable 1-cell box, '
+            . 'refused like withMaxConcurrent() refuses its below-1 cap'
+        );
+    }
+
+    /**
+     * Fit-content floor in cells — a MASTER SWITCH, not just a floor:
      * 0 (default) keeps the box FIXED at full width (maxWidth, capped by the
      * frame); ANY positive value engages fit-content sizing, where the box
      * shrinks toward its message between this floor and maxWidth. A caller
      * setting withMinWidth(20) "to allow narrow alerts" flips the whole width
      * model — that is the switch engaging, not a side effect.
+     *
+     * The explicit spellings of the two modes are withFitContent(int) and
+     * withFixedWidth(); this is their BC alias and stays byte-identical to
+     * them (a positive floor is the same mutate, 0 is the same sentinel).
+     *
+     * Clamp law (st-S04 / sugar-toast-012, doc-truth): the floor can never
+     * outgrow the cap — a floor above maxWidth is meaningless and THE CAP
+     * WINS (resolveWidth clamps the floor under the cap, no throw). The two
+     * doors cannot see each other, so no ordering-dependent validation is
+     * possible; the law is documented, not enforced.
      */
     public function withMinWidth(int $w): self
     {
@@ -222,6 +248,39 @@ final class Toast
             );
         }
         return $this->mutate(['minWidth' => $w]);
+    }
+
+    /**
+     * Engage the fit-content master switch by name: the box shrinks toward
+     * its message, never below $floorCells and never above the maxWidth cap.
+     * Equivalent to the BC alias withMinWidth($floorCells); a fit mode with
+     * no positive floor to hold is a contradiction, so 0 and negatives throw
+     * (call withFixedWidth() to disengage the switch instead).
+     *
+     * Clamp law (sugar-toast-012): a floor above the cap is meaningless —
+     * the cap wins, no throw (the doors cannot see each other; see
+     * withMinWidth()).
+     */
+    public function withFitContent(int $floorCells): self
+    {
+        if ($floorCells <= 0) {
+            throw new \InvalidArgumentException(
+                'withFitContent(): fit-content needs a POSITIVE floor in cells — '
+                . '0 is the FIXED-WIDTH sentinel (call withFixedWidth()), negatives are meaningless; '
+                . 'a non-positive floor would engage nothing'
+            );
+        }
+        return $this->withMinWidth($floorCells);
+    }
+
+    /**
+     * Disengage the fit-content master switch by name: boxes hold FIXED full
+     * width at the maxWidth cap (capped by the render frame). Equivalent to
+     * the BC alias withMinWidth(0), the default mode.
+     */
+    public function withFixedWidth(): self
+    {
+        return $this->withMinWidth(0);
     }
 
     public function withPosition(Position $pos): self
@@ -2610,9 +2669,14 @@ final class Toast
      * maxWidth and the render canvas ($capWidth) — a box may never exceed the
      * frame it is blitted onto.
      *
-     * NOTE (master-switch law, see withMinWidth()): minWidth <= 0
-     * short-circuits to the cap — FIXED full-width mode. Fit-content sizing
-     * engages ONLY at minWidth > 0.
+     * NOTE (master-switch law, see withMinWidth()/withFitContent()/
+     * withFixedWidth()): minWidth <= 0 short-circuits to the cap — FIXED
+     * full-width mode. Fit-content sizing engages ONLY at minWidth > 0.
+     *
+     * NOTE (floor-vs-cap clamp law, sugar-toast-012): a floor above the cap
+     * is meaningless — the min($cap, ...) below clamps it and THE CAP WINS.
+     * No throw: the two doors cannot see each other, so ordering-dependent
+     * validation is impossible; the law is documented, not enforced.
      */
     private function resolveWidth(int $messageLen, int $capWidth): int
     {
