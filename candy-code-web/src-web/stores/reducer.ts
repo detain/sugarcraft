@@ -1,6 +1,7 @@
 import type { Events, MediaRef, PendingAsk, PermissionMode, ProtocolEvent, QueueEntry, SessionSnapshot, Usage } from '../protocol/generated'
 import { utf8Length } from '../protocol/jsonrpc'
 import { keepStarted } from './agents/tree'
+import { isPainted, isSettledNarration, paintedIndexes } from './stepNarration'
 
 /**
  * The session reducer (Appendix O §7.5): what one session's events do to its
@@ -207,13 +208,18 @@ function refsFromRow(value: unknown): MediaRef[] | undefined {
   return refs.length > 0 ? refs : undefined
 }
 
-/** The transcript items one saved row shows (none for a hidden harness row). */
+/**
+ * The transcript items one saved row shows: none for a hidden harness row,
+ * the prose alone for a step's narration (its thought rides the step's first
+ * tool row). A caller holding a whole page filters it through
+ * `paintedIndexes` first, so words two rows share show once.
+ */
 export function itemsFromRow(row: Row, index: number): TranscriptItem[] {
-  if (row.userVisible === false) return []
+  if (!isPainted(row)) return []
   const role = str(row.role) ?? 'user'
   const content = str(row.content) ?? ''
   const key = str(row.id) ?? `row:${index}`
-  const reasoning = str(row.reasoning) || undefined
+  const reasoning = isSettledNarration(row) ? undefined : str(row.reasoning) || undefined
 
   // A call still running is saved as a placeholder row (role `system`).
   const pending = str(row.pendingToolCallId)
@@ -303,7 +309,8 @@ function narrowSubAgent(raw: Record<string, unknown>): SubAgent | null {
 
 /** Replace the state with a snapshot (a reset subscribe). */
 export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): void {
-  state.items = snapshot.messages.flatMap((row, i) => itemsFromRow(row, i))
+  const painted = paintedIndexes(snapshot.messages)
+  state.items = snapshot.messages.flatMap((row, i) => painted.has(i) ? itemsFromRow(row, i) : [])
   const paging = readPaging(snapshot)
   state.hasMoreOlder = paging.hasMoreOlder
   state.olderCursor = paging.cursor
@@ -421,8 +428,11 @@ export function applyOlderPage(state: SessionState, page: SessionSnapshot, start
   // whose id equalled such a prefix was falsely marked as already shown.
   const present = new Set(state.items.map((item) => item.key))
   const older: TranscriptItem[] = []
+  const painted = paintedIndexes(page.messages)
   let skipped = 0
   page.messages.forEach((row, i) => {
+    // An unpainted row adds nothing, and counts as a hidden row always has.
+    if (!painted.has(i)) return
     const id = str(row.id)
     if (id !== undefined && present.has(id)) {
       skipped++
