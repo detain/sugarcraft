@@ -1168,7 +1168,7 @@ final class ReviewBoard
     }
 
     /** @return array<string, mixed> */
-    public function set(string $id, string $status, string $reason, ?int $round): array
+    public function set(string $id, string $status, string $reason, ?int $round, string $cure = '', string $sha = ''): array
     {
         if (!in_array($status, self::STATUSES, true)) {
             throw new RuntimeException("set: status '$status' is not in the enum");
@@ -1182,6 +1182,13 @@ final class ReviewBoard
         if (!isset($index[$id])) {
             throw new RuntimeException("set: $id is not a board row");
         }
+        if ($sha !== '' && !preg_match('/^[0-9a-f]{7,40}$/', $sha)) {
+            throw new RuntimeException("set: --sha '$sha' is not a commit id");
+        }
+        // next-round dispatches a fix row only with a cure order to hand the fixer.
+        if ($status === 'fix' && trim($cure) === '' && $this->latestCure($id) === '') {
+            throw new RuntimeException("set: a fix row needs --cure (the fixer's whole order); $id has none in its ledger");
+        }
         $i = $index[$id];
         $from = $rows[$i]['status'];
         $rows[$i]['status'] = $status;
@@ -1193,8 +1200,15 @@ final class ReviewBoard
             $rows[$i]['owner'] = '-';
         }
         $rows[$i]['updated'] = self::now();
-        $this->ledger($id, ['event' => 'set', 'from' => $from, 'to' => $status, 'round' => $round, 'reason' => $reason]);
+        $event = ['event' => 'set', 'from' => $from, 'to' => $status, 'round' => $round, 'reason' => $reason];
+        if (trim($cure) !== '') {
+            $event['cure'] = $cure;
+        }
+        if ($sha !== '') {
+            $event['sha'] = $sha;
+        }
         $md5 = $this->writeBoard($rows, 'set-' . $id);
+        $this->ledger($id, $event);
 
         return ['id' => $id, 'from' => $from, 'to' => $status, 'board_md5' => $md5];
     }
@@ -1257,6 +1271,58 @@ final class ReviewBoard
         }
 
         return false;
+    }
+
+    // ------------------------------------------------------------------
+    // relock
+    // ------------------------------------------------------------------
+
+    /**
+     * Recompute every row's locks from its seat file's annotation line.
+     *
+     * The seat is the source of truth for locks; this re-derives the board
+     * column after a seat amendment or a normalizer fix, and ledgers each change.
+     * Rows held by a run are left alone, since a live lane was admitted on the
+     * lock set it has.
+     *
+     * @return array<string, mixed>
+     */
+    public function relock(bool $dryRun): array
+    {
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $parser = new PlanParser($this->root);
+        $changed = [];
+        $skipped = [];
+        foreach ($rows as $i => $row) {
+            $file = $this->reviews . '/' . $row['seat_file'];
+            if ($row['seat_file'] === '-' || !is_file($file)) {
+                continue;
+            }
+            $seat = PlanParser::seats((string) file_get_contents($file), $row['seat_file'])[0] ?? null;
+            if ($seat === null || $seat['annotation'] === null) {
+                continue;
+            }
+            $locks = self::joinCell($parser->normalizeLocks($seat['annotation']['locks'], $row['target'])['locks']);
+            if ($locks === $row['locks']) {
+                continue;
+            }
+            if (in_array($row['status'], self::ACTIVE, true) && $row['run_id'] !== '-') {
+                $skipped[] = $row['step_id'];
+                continue;
+            }
+            $changed[] = ['id' => $row['step_id'], 'from' => $row['locks'], 'to' => $locks];
+            $rows[$i]['locks'] = $locks;
+            $rows[$i]['updated'] = self::now();
+        }
+        if (!$dryRun && $changed !== []) {
+            $this->writeBoard($rows, 'relock');
+            foreach ($changed as $c) {
+                $this->ledger($c['id'], ['event' => 'relock', 'from' => $c['from'], 'to' => $c['to']]);
+            }
+        }
+
+        return ['dry_run' => $dryRun, 'changed' => $changed, 'skipped_active' => $skipped];
     }
 
     // ------------------------------------------------------------------
@@ -1459,9 +1525,9 @@ final class PlanParser
      */
     public static function seatFileText(array $seat): string
     {
-        $text = str_replace('/tmp/opencode/', '/tmp/rp-<lane>/', $seat['text']);
+        $text = (string) preg_replace('#/tmp/opencode\b/?#', '/tmp/rp-<lane>/', $seat['text']);
 
-        return "<!-- seat {$seat['id']} — verbatim from reviews/{$seat['source']}:{$seat['line']}; /tmp/opencode/ scratch paths rewritten to /tmp/rp-<lane>/ -->\n" . $text . "\n";
+        return "<!-- seat {$seat['id']} — verbatim from reviews/{$seat['source']}:{$seat['line']}; retired scratch paths rewritten to /tmp/rp-<lane>/ -->\n" . $text . "\n";
     }
 
     /**
@@ -1648,7 +1714,8 @@ final class PlanParser
         }
         $targetDir = is_dir($this->root . '/' . $target) ? $target : null;
         foreach (preg_split('/\s*;\s*|,\s+/', $raw) ?: [] as $tok) {
-            $tok = trim($tok, " .,`'\"");
+            // Only trailing dots are punctuation: a leading one is part of `.github/...` or `.vhs/`.
+            $tok = rtrim(ltrim($tok, " `'\""), " .,`'\"");
             if ($tok === '' || $tok === '—' || $tok === '-') {
                 continue;
             }
@@ -1660,7 +1727,12 @@ final class PlanParser
             $pieces = preg_split('/\s+/', $tok) ?: [];
             $paths = [];
             foreach ($pieces as $piece) {
-                $piece = (string) preg_replace('/(\.[A-Za-z0-9]+)(?::[\d:,\-]+|::\S*)$/', '$1', trim($piece, " .,`'\""));
+                $piece = (string) preg_replace('/(\.[A-Za-z0-9]+)(?::[\d:,\-]+|::\S*)$/', '$1', rtrim(ltrim($piece, " `'\""), " .,`'\""));
+                // A bare `.golden` names a file kind, not a file: lock it only if it exists.
+                if (preg_match('/^\.[A-Za-z0-9_-]+$/', $piece) && !file_exists($this->root . '/' . $piece) && !file_exists($this->root . '/' . $target . '/' . $piece)) {
+                    $paths = null;
+                    break;
+                }
                 $piece = (string) preg_replace('#^/home/sites/sugarcraft/#', '', $piece);
                 if (!preg_match('/^[A-Za-z0-9_.\-\/*{},]+$/', $piece) || str_starts_with($piece, '/') || str_contains($piece, '..')
                     || !(str_contains($piece, '/') || preg_match('/\.[A-Za-z0-9]+$/', $piece) || is_dir($this->root . '/' . $piece))) {
@@ -1691,6 +1763,9 @@ final class PlanParser
             $word = 'gen-docs';
         } elseif (preg_match('/^(goldens|lang-fanout|ci-gate|web-dist|suite-figure)$/', $lower, $m)) {
             $word = $m[1];
+        } elseif (preg_match('/^\.(golden|ansi)$/', $lower)) {
+            // A seat naming the golden file kind serializes on the package's goldens.
+            $word = 'goldens';
         }
         if ($word === null) {
             return null;
@@ -2198,10 +2273,11 @@ review-board.php — the review pipeline's board CLI (JSON on stdout, exit 1 on 
                                      book one row by hand (a done with --sha is disk-verified first)
   next-round --run R [--n N] [--max-rounds 20] [--out ctx.json]
                                      rows in `fix` with their stored cure order: the fix-round.yaml context
+  relock [--dry-run]                 re-derive every idle row's locks from its seat's annotation line
   sweep --run R [--dry-run]          remove run R's lane residue: /tmp/rp-<R>-* worktrees and dirs, lane/<R>-* branches
   rulings <id>                       the resolved owner/doctrine choice for a step
   promote <follow-on-id>...          put follow-on steps on the board as pending rows
-  set <id> --status S --reason T [--round N]
+  set <id> --status S --reason T [--round N] [--cure TEXT] [--sha SHA]
                                      admin override (closes seat:<id> amendment rows, re-opens a row)
   note <id> --event E --text T       append a ledger event without touching the board
   sync-twin [<reviews-relative path>...]
@@ -2336,7 +2412,7 @@ TXT;
                     throw new RuntimeException('set needs one step id');
                 }
 
-                return $board->set($args[0], $need('--status'), $need('--reason'), $str('--round') === null ? null : (int) $str('--round'));
+                return $board->set($args[0], $need('--status'), $need('--reason'), $str('--round') === null ? null : (int) $str('--round'), (string) $str('--cure', ''), (string) $str('--sha', ''));
             case 'note':
                 if (count($args) !== 1) {
                     throw new RuntimeException('note needs one step id');
@@ -2345,6 +2421,8 @@ TXT;
                 $board->ledger($args[0], ['event' => $need('--event'), 'text' => $need('--text')]);
 
                 return ['noted' => $args[0]];
+            case 'relock':
+                return $board->relock(isset($flags['--dry-run']));
             case 'sweep':
                 return $board->sweep($need('--run'), isset($flags['--dry-run']));
             case 'sync-twin':
