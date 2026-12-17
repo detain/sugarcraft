@@ -402,8 +402,8 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * fetch is raced against this wall-clock ceiling (seconds) via
      * {@see AsyncOps::withTimeout()}; a breach rejects with
      * {@see TimeoutException} (surfaced as the fetcher failing). Default null
-     * awaits the fetcher promise with NO added timeout — byte-identical to
-     * Behaviour.
+     * awaits the fetcher promise with NO added timeout — identical to the
+     * pre-ceiling (untimed) behavior.
      */
     public function withAsyncSuggestions(callable $fetcher, int $debounceMs = 150, ?WorkerPool $workerPool = null, ?float $fetchTimeoutSeconds = null): self
     {

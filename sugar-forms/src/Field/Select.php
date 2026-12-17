@@ -178,7 +178,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * fetch is raced against this wall-clock ceiling (seconds) via
      * {@see AsyncOps::withTimeout()}; a breach rejects with
      * {@see TimeoutException}. Default null awaits with NO added timeout —
-     * Byte-identical to behaviour.
+     * identical to the pre-ceiling (untimed) behavior.
      * ASYNC DESIGN: see Input::withAsyncSuggestions() for the
      * notes (single-resolve fetch, quiet supersession via null-resolution
      * 6.6, opt-in $fetchTimeoutSeconds 6.5, acceptable debounce timers 6.4).
