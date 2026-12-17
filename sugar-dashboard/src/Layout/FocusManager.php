@@ -52,12 +52,20 @@ final class FocusManager
      * move state (finding 127). The old shape grew the traversal set through
      * focus() itself, so tab order silently became first-touched order and
      * focus(-1) minted a phantom slot named '-1'; such a call is now refused
-     * (no-op return) instead of mutating the ring.
+     * (no-op return) instead of mutating the ring. The refusal is loud: an
+     * E_USER_WARNING names the id and the door that was missed (finding
+     * sugar-dashboard-219 — the guard refused correctly but said nothing on
+     * the live path, so a typo'd id was indistinguishable from a no-op).
      */
     public function focus(string|int $id): self
     {
         $key = (string) $id;
         if (!$this->ring->has($key)) {
+            trigger_error(
+                "FocusManager: '{$key}' is not a registered panel; focus() ignored — call register('{$key}') first.",
+                E_USER_WARNING,
+            );
+
             return $this;
         }
 
@@ -72,12 +80,22 @@ final class FocusManager
      *
      * Blurring an id that was never registered is a no-op — it must not seed
      * a ghost tab-stop (finding 127: the old blur INSERTED into the ring,
-     * the opposite of intent through the door meant to shrink focus).
+     * the opposite of intent through the door meant to shrink focus), and
+     * the refusal announces itself like focus()'s (finding 219). The id
+     * vocabulary is string|int to match focus()/register()/unregister():
+     * a panel focused in with focus(7) must be blur-able with blur(7)
+     * (finding 073 — the string-only half of the pair died at the door under
+     * strict_types).
      */
-    public function blur(string $id): self
+    public function blur(string|int $id): self
     {
         $key = (string) $id;
         if (!$this->ring->has($key)) {
+            trigger_error(
+                "FocusManager: '{$key}' is not a registered panel; blur() ignored.",
+                E_USER_WARNING,
+            );
+
             return $this;
         }
 
@@ -89,9 +107,11 @@ final class FocusManager
         return $clone;
     }
 
-    public function isFocused(string $id): bool
+    public function isFocused(string|int $id): bool
     {
-        return $this->focusedId === (string) $id && ($this->focusMap[(string) $id] ?? false);
+        $key = (string) $id;
+
+        return $this->focusedId === $key && ($this->focusMap[$key] ?? false);
     }
 
     public function focusedId(): ?string

@@ -31,12 +31,61 @@ final class FocusManagerTest extends TestCase
 
     protected function tearDown(): void
     {
+        // The old shape globbed `/*`, which is blind to dotfiles — and the
+        // atomic writer leaves a contentless `.<basename>.lock` sidecar beside
+        // every persisted file (sugar-core AtomicJsonFile: the lock is
+        // deliberately never unlinked, because unlinking a lock races a writer
+        // blocked on the old inode). The sidecar survived the dotfile-blind
+        // sweep, the @-silenced rmdir then failed on the non-empty dir, and one
+        // littered sandbox per persisting test method accumulated in /tmp on
+        // every run (finding 089). scandir sees dotfiles; this is the sibling
+        // removeStateSandbox idiom (StackedGridTest, BoxerTest). The final
+        // assertion is the residue-zero pin: neuter the dotfile sweep and every
+        // persisting test below reddens here.
         if (is_dir($this->tmpDir)) {
-            foreach (glob($this->tmpDir . '/*') ?: [] as $f) {
-                @unlink($f);
+            foreach ((array) scandir($this->tmpDir) as $entry) {
+                if ($entry !== '.' && $entry !== '..') {
+                    @unlink($this->tmpDir . '/' . $entry);
+                }
             }
             @rmdir($this->tmpDir);
         }
+        $this->assertDirectoryDoesNotExist(
+            $this->tmpDir,
+            'test-sandbox teardown must leave zero /tmp residue (finding 089)',
+        );
+    }
+
+    /**
+     * Run $call under the house capture pattern (canonical sugar-overlay
+     * VeilTest deprecation pin — PHPUnit 10.5 has no expectWarning()) and
+     * return [$result, $messages], so a refusal under test does not trip
+     * failOnWarning while its notice stays assertable. Other severities fall
+     * through to PHPUnit's own handler untouched.
+     *
+     * @param \Closure(): mixed $call
+     * @return array{mixed, list<string>}
+     */
+    private function announce(\Closure $call): array
+    {
+        $raised = [];
+        set_error_handler(static function (int $severity, string $message) use (&$raised): bool {
+            if ($severity === \E_USER_WARNING) {
+                $raised[] = $message;
+
+                return true;
+            }
+
+            return false;
+        });
+
+        try {
+            $result = $call();
+        } finally {
+            restore_error_handler();
+        }
+
+        return [$result, $raised];
     }
 
     /** A manager whose traversal set is [root, a, b, c] in registration order. */
@@ -92,9 +141,37 @@ final class FocusManagerTest extends TestCase
         $this->assertTrue($fm->isFocused('42'));
     }
 
+    public function testIntIdRoundTripsThroughBlurAndIsFocused(): void
+    {
+        // Finding 073: focus()/register() accepted string|int while blur() and
+        // isFocused() were string-only, so under strict_types the int half of
+        // the vocabulary could be focused INTO but never OUT of — blur(7) died
+        // at the door with a TypeError before reaching its own cast. The whole
+        // pair must round-trip on int ids, and the string spelling must see the
+        // same slot (ids are normalised at the door, not per method).
+        $fm = (new FocusManager('root'))->register(7)->focus(7);
+        $this->assertSame('7', $fm->focusedId());
+        $this->assertTrue($fm->isFocused(7));
+        $this->assertTrue($fm->isFocused('7'));
+
+        $blurred = $fm->blur(7);
+        $this->assertNull($blurred->focusedId());
+        $this->assertFalse($blurred->isFocused(7));
+
+        // The string spelling blurs the int-registered slot just as well.
+        $viaString = $fm->blur('7');
+        $this->assertNull($viaString->focusedId());
+    }
+
     public function testBlurClearsFocusWhenBlurringTheFocusedId(): void
     {
-        $fm = (new FocusManager('root'))->focus('a')->blur('a');
+        // register('a') was missing from this fixture: 'a' could never be
+        // focused through the finding-127 registration door, so the old pair
+        // of silent no-ops passed vacuously (focusedId was already null).
+        // With the refusal now announcing itself (finding 219) the vacuity is
+        // unhidden — register first so this tests its name: blurring THE
+        // focused id.
+        $fm = (new FocusManager('root'))->register('a')->focus('a')->blur('a');
         $this->assertNull($fm->focusedId());
         $this->assertFalse($fm->isFocused('a'));
     }
@@ -240,9 +317,14 @@ final class FocusManagerTest extends TestCase
     public function testFocusOnUnregisteredIdIsRefused(): void
     {
         $fm = (new FocusManager('root'))->register('a');
-        $after = $fm->focus('x');
+        [$after, $raised] = $this->announce(fn (): FocusManager => $fm->focus('x'));
         $this->assertSame($fm, $after, 'focus() must not move state for an unregistered id');
         $this->assertNull($after->focusedId(), 'a refused focus leaves the slot empty, never names a phantom');
+        // Finding 219: the refusal is no longer silent — it names the id and
+        // the door that was missed.
+        $this->assertCount(1, $raised, 'the focus refusal announces itself on the live path');
+        $this->assertStringContainsString("'x' is not a registered panel", $raised[0]);
+        $this->assertStringContainsString("register('x')", $raised[0], 'the notice names the door that was missed');
         // The traversal set never learned about 'x': Tab walks root -> a -> root.
         $walk = $after->focusNext()->focusNext()->focusNext();
         $this->assertSame('root', $walk->focusedId());
@@ -251,8 +333,11 @@ final class FocusManagerTest extends TestCase
     public function testNegativeNumericFocusCannotMintAPhantomSlot(): void
     {
         $fm = (new FocusManager('root'))->register('a');
-        $this->assertSame($fm, $fm->focus(-1), 'focus(-1) must be refused, not stored as the id "-1"');
+        [$same, $raised] = $this->announce(fn (): FocusManager => $fm->focus(-1));
+        $this->assertSame($fm, $same, 'focus(-1) must be refused, not stored as the id "-1"');
         $this->assertNull($fm->focusedId());
+        $this->assertCount(1, $raised, 'the refused int id announces itself too');
+        $this->assertStringContainsString("'-1'", $raised[0], 'the notice carries the normalised spelling');
         // And the ring never grew: only root and 'a' exist.
         $probe = $fm->focusNext()->focusNext()->focusNext();
         $this->assertSame('root', $probe->focusedId());
@@ -261,12 +346,31 @@ final class FocusManagerTest extends TestCase
     public function testBlurOnUnregisteredIdIsANoOp(): void
     {
         $fm = (new FocusManager('root'))->register('a');
-        $this->assertSame($fm, $fm->blur('y'), 'blur must never seed a ghost tab-stop');
+        [$same, $raised] = $this->announce(fn (): FocusManager => $fm->blur('y'));
+        $this->assertSame($fm, $same, 'blur must never seed a ghost tab-stop');
+        $this->assertCount(1, $raised, 'the blur refusal announces itself on the live path (finding 219)');
+        $this->assertStringContainsString("'y' is not a registered panel", $raised[0]);
         // The set the old shape grew via blur stays closed: two members means
         // the third Tab lands back on root; a ghost 'y' would land on 'y'.
         $walk = $fm->focusNext()->focusNext()->focusNext();
         $this->assertSame('root', $walk->focusedId());
         $this->assertFalse($walk->isFocused('y'), 'blur must not register anything');
+    }
+
+    public function testRegisteredFocusBlurPathsAnnounceNothing(): void
+    {
+        // The notice is for refusals only: the live registered path — focus,
+        // blur, and the traversal wrappers that re-enter focus() with
+        // ring-owned ids — must stay silent, or every Tab keypress would
+        // scream.
+        $fm = $this->withPanels();
+        [$focused, $raised] = $this->announce(fn (): FocusManager => $fm->focus('a'));
+        $this->assertSame([], $raised, 'a registered focus() stays silent');
+        $this->assertSame('a', $focused->focusedId());
+        [, $raised] = $this->announce(fn (): FocusManager => $focused->blur('a'));
+        $this->assertSame([], $raised, 'a registered blur() stays silent');
+        [, $raised] = $this->announce(fn (): FocusManager => $fm->focusNext()->focusPrevious());
+        $this->assertSame([], $raised, 'traversal re-enters focus() through registered ids only');
     }
 
     // ═══════════════════════════════════════════════════════════════
