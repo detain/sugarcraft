@@ -57,6 +57,29 @@ final class Iterm1337Test extends TestCase
         self::assertSame('x.tiff', $seq->name());
     }
 
+    public function testArgReturnsPresentKeyAndNullForAbsentKey(): void
+    {
+        // Finding sugar-ansi-parser-008: arg() is the typed per-key read path
+        // and was exercised only through composed describe() labels. Pin the
+        // present-key and absent-key shapes individually on pairwise-distinct
+        // values, so a mis-decoded or dropped key cannot hide in the label.
+        $seq = Iterm1337::parse('1337;File=name=a.png;size=3;inline=1;width=10px:QUJD');
+
+        self::assertNotNull($seq);
+        self::assertSame('a.png', $seq->arg('name'));
+        self::assertSame('3', $seq->arg('size'));
+        self::assertSame('1', $seq->arg('inline'));
+        self::assertSame('10px', $seq->arg('width'));
+        self::assertNull($seq->arg('height'));
+        self::assertNull($seq->arg('type'));
+
+        // A control command carries no arguments at all: every key is absent.
+        $pop = Iterm1337::parse('1337;Pop');
+
+        self::assertNotNull($pop);
+        self::assertNull($pop->arg('name'));
+    }
+
     public function testControlCommandsCarryNoArguments(): void
     {
         $pop = Iterm1337::parse('1337;Pop');

@@ -167,7 +167,13 @@ final class Dcs
             self::KIND_SIXEL => 'sixel image (' . \strlen($this->data) . ' bytes)',
             self::KIND_XTVERSION => 'terminal version (XTVERSION reply): ' . $this->safe($this->data),
             self::KIND_DECRQSS => 'DECRQSS request ' . $this->safe($this->data),
-            self::KIND_DECRPSS => 'DECRPSS reply ' . (isset($this->params[0]) ? (string) $this->params[0] : '(no parameter)')
+            // -1 is the parser's missing-parameter marker (Parser::$params),
+            // not a wire value: an `ESC P ;$r` feed dispatches [-1, -1], and
+            // printing that marker as a number invents a register the terminal
+            // never sent. Only a real operand may print as one.
+            self::KIND_DECRPSS => 'DECRPSS reply ' . (isset($this->params[0]) && $this->params[0] !== -1
+                ? (string) $this->params[0]
+                : '(no parameter)')
                 . '$r' . $this->safe($this->data),
             self::KIND_TMUX => 'tmux passthrough (' . \strlen($this->data) . ' bytes)',
             // The final byte arrives from parse() as an arbitrary int; run it

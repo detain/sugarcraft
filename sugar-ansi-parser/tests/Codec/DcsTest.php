@@ -91,6 +91,37 @@ final class DcsTest extends TestCase
         self::assertSame(\strlen('DCS p') + 80 + 3, \strlen($label));
     }
 
+    public function testTypedAccessorsRoundTripEachFieldOfADistinctFixture(): void
+    {
+        // Finding sugar-ansi-parser-008: describe() folds the five dispatch
+        // fields into one label (params to a count, data to an excerpt), so
+        // every value was pinned only in composition — a mutation swapping
+        // prefix with intermediate, or reordering params, stayed green while
+        // typed-API consumers (DECRIQSS/DECRPSS/tmux/sixel routing) observed
+        // wrong bytes. Pin each accessor individually on a fixture whose five
+        // fields are pairwise distinct.
+        $dcs = Dcs::parse(\ord('r'), [1, 0, 2], \ord('"'), \ord('$'), '0$p');
+
+        self::assertSame(\ord('r'), $dcs->final());
+        self::assertSame([1, 0, 2], $dcs->params());
+        self::assertSame(\ord('"'), $dcs->prefix());
+        self::assertSame(\ord('$'), $dcs->intermediate());
+        self::assertSame('0$p', $dcs->data());
+        // kind() consumes the fields individually (final 'r' + intermediate
+        // '$'), so it is a second pin on the same wiring: a prefix/intermediate
+        // swap anywhere in parse() turns DECRPSS into a generic DCS here.
+        self::assertSame(Dcs::KIND_DECRPSS, $dcs->kind());
+
+        // The default-argument shape, pinned through the same accessors.
+        $bare = Dcs::parse(\ord('q'));
+
+        self::assertSame(\ord('q'), $bare->final());
+        self::assertSame([], $bare->params());
+        self::assertSame(0, $bare->prefix());
+        self::assertSame(0, $bare->intermediate());
+        self::assertSame('', $bare->data());
+    }
+
     public function testDecrpssReplyWithoutParamsSaysSoInsteadOfLeakingTheSentinel(): void
     {
         $dcs = Dcs::parse(\ord('r'), [], 0, \ord('$'), '0p1;2$r');
@@ -98,14 +129,27 @@ final class DcsTest extends TestCase
         self::assertSame(Dcs::KIND_DECRPSS, $dcs->kind());
         self::assertSame('DECRPSS reply (no parameter)$r0p1;2$r', $dcs->describe());
 
-        // A present param still prints its number; a wire -1 default prints -1.
+        // A present param still prints its number, and 0 is a real register,
+        // not a missing marker.
         self::assertSame(
             'DECRPSS reply 1$r0$p',
             Dcs::parse(\ord('r'), [1], 0, \ord('$'), '0$p')->describe(),
         );
         self::assertSame(
-            'DECRPSS reply -1$r',
+            'DECRPSS reply 0$r',
+            Dcs::parse(\ord('r'), [0], 0, \ord('$'), '')->describe(),
+        );
+        // -1 is the parser's missing-parameter marker, reachable straight from
+        // the stream (`ESC P ;$r ESC \` dispatches [-1, -1] — verified through
+        // Parser at landing); it must print as "(no parameter)", never as a
+        // fabricated register number (finding sugar-ansi-parser-016).
+        self::assertSame(
+            'DECRPSS reply (no parameter)$r',
             Dcs::parse(\ord('r'), [-1], 0, \ord('$'), '')->describe(),
+        );
+        self::assertSame(
+            'DECRPSS reply (no parameter)$r',
+            Dcs::parse(\ord('r'), [-1, 123], 0, \ord('$'), '')->describe(),
         );
     }
 
