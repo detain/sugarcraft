@@ -1731,11 +1731,13 @@ final class McpToolWiringTest extends TestCase
         // different claims: launchNotices() is filled at construction time, and
         // chat() reads it on its LAST line — a site whose notice is recorded
         // AFTER that read would satisfy the assertion above and still never be
-        // seen by the user.
+        // seen by the user. The transcript shows the launch warnings as one
+        // summary row counting them (/notices lists them whole), so the claim
+        // is that its count covers every notice, this one included.
         $rows = $payload['rows'];
         $this->assertIsArray($rows);
         $this->assertContains(
-            $matching[0],
+            \SugarCraft\Code\Support\LaunchWarningSummary::summaryText(\count($notices)),
             $rows,
             "the notice was recorded but chat() had already sealed the transcript; rows were:\n"
             . var_export($rows, true),
