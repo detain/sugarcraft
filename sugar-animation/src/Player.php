@@ -396,9 +396,9 @@ final class Player implements Model
         if ($msg instanceof WindowSizeMsg) {
             // Re-clamp renderer to new window size, reserving one row for the
             // status line. Floor at 0: a 0-row WindowSizeMsg during a terminal
-            // tear-down would otherwise feed withConstraints a negative row
+            // tear-down would otherwise feed withSize a negative row
             // limit, which it now rejects outright.
-            $renderer = Renderer::withConstraints(max(0, $msg->rows - 1), $msg->cols);
+            $renderer = Renderer::new()->withSize(max(0, $msg->rows - 1), $msg->cols);
             return [$this->mutate(['renderer' => $renderer]), null];
         }
         return [$this, null];
@@ -411,11 +411,12 @@ final class Player implements Model
         // height into a terminal that cannot show it, so the first real size
         // message rearranged the whole screen (finding 019's layout jump).
         // Seed the classic conservative box instead: 80 columns, 24 rows
-        // minus the status line. Hosts with true adaptivity pass a renderer
-        // (Renderer::withAdaptiveSize(reservedRows: 1)) or receive the
-        // WindowSizeMsg itself; either way this default only shrinks, never
-        // outgrows, a real terminal.
-        $renderer = $this->renderer ?? Renderer::withConstraints(23, 80);
+        // minus the status line — the same documented budget as
+        // Renderer::FALLBACK_ROWS/FALLBACK_COLS. Hosts with true adaptivity
+        // pass a renderer (Renderer::adaptiveSize(reservedRows: 1)) or
+        // receive the WindowSizeMsg itself; either way this default only
+        // shrinks, never outgrows, a real terminal.
+        $renderer = $this->renderer ?? Renderer::new()->withSize(Renderer::FALLBACK_ROWS, Renderer::FALLBACK_COLS);
         $budget   = $renderer->cols();
         if ($this->frames === []) {
             // SA-P1 (audit 020): the empty state rides the same Lang voice

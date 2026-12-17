@@ -9,7 +9,7 @@ use SugarCraft\Pty\Posix\PosixPtySystem;
 use SugarCraft\Pty\Posix\PosixPtyPair;
 
 /**
- * {@see \SugarCraft\Animation\Renderer::withAdaptiveSize()} asks about STDOUT.
+ * {@see \SugarCraft\Animation\Renderer::adaptiveSize()} asks about STDOUT.
  *
  * ## The defect this file exists for
  *
@@ -25,7 +25,8 @@ use SugarCraft\Pty\Posix\PosixPtyPair;
  * `2>err.log`. MEASURED under a real tty, PHP 8.3.6, three takes, identical
  * each time: with stderr redirected to a file and stdout left on the
  * terminal, `posix_isatty(1)` is true, `posix_isatty(2)` is false, and
- * `withAdaptiveSize()` threw `RuntimeException: Cannot query size of non-tty
+ * the factory (then `withAdaptiveSize()`, renamed to `adaptiveSize()` by
+ * sugar-animation-005) threw `RuntimeException: Cannot query size of non-tty
  * fd` — on a live terminal, with a diagnostic naming STDOUT.
  *
  * ## The fixture
@@ -37,9 +38,10 @@ use SugarCraft\Pty\Posix\PosixPtyPair;
  * rather than an absence, which is what makes it immune to the shape where a
  * gutted implementation satisfies the expectation.
  *
- * The reported real-world arrangement (`2>file`) and the negative
- * (`@throws` when stdout genuinely is not a terminal) are covered by the two
- * tests after it.
+ * The reported real-world arrangement (`2>file`) and the non-TTY polarity
+ * (sugar-animation-057: descriptor 1 not a terminal answers the documented
+ * fallback box, never descriptor 2's size) are covered by the two tests
+ * after it.
  */
 final class RendererAdaptiveSizeDescriptorTest extends TestCase
 {
@@ -105,11 +107,11 @@ final class RendererAdaptiveSizeDescriptorTest extends TestCase
         self::assertTrue($result['isatty_1'], 'descriptor 1 was not a terminal; the fixture cannot discriminate');
         self::assertTrue($result['isatty_2'], 'descriptor 2 was not a terminal; the fixture cannot discriminate');
 
-        self::assertSame('ok', $result['result'], 'withAdaptiveSize() threw: ' . ($result['message'] ?? ''));
+        self::assertSame('ok', $result['result'], 'adaptiveSize() threw: ' . ($result['message'] ?? ''));
         self::assertSame(
             [self::STDOUT_ROWS, self::STDOUT_COLS],
             [$result['rows'], $result['cols']],
-            'withAdaptiveSize() sized the renderer to '
+            'adaptiveSize() sized the renderer to '
                 . $result['cols'] . 'x' . $result['rows'] . '; descriptor 1 is '
                 . self::STDOUT_COLS . 'x' . self::STDOUT_ROWS . ' and descriptor 2 is '
                 . self::STDERR_COLS . 'x' . self::STDERR_ROWS,
@@ -134,7 +136,7 @@ final class RendererAdaptiveSizeDescriptorTest extends TestCase
             2 => ['file', $stderr->slave()->path(), 'w'],
         ], 1);
 
-        self::assertSame('ok', $result['result'], 'withAdaptiveSize(reservedRows: 1) threw: ' . ($result['message'] ?? ''));
+        self::assertSame('ok', $result['result'], 'adaptiveSize(reservedRows: 1) threw: ' . ($result['message'] ?? ''));
         self::assertSame(self::STDOUT_ROWS - 1, $result['rows'], 'the reserved row comes off the queried height');
         self::assertSame(self::STDOUT_COLS, $result['cols'], 'reservedRows never touches the width');
     }
@@ -163,19 +165,22 @@ final class RendererAdaptiveSizeDescriptorTest extends TestCase
         self::assertSame(
             'ok',
             $result['result'],
-            'withAdaptiveSize() threw on a live terminal merely because stderr was redirected: '
+            'adaptiveSize() threw on a live terminal merely because stderr was redirected: '
                 . ($result['message'] ?? ''),
         );
         self::assertSame([self::STDOUT_ROWS, self::STDOUT_COLS], [$result['rows'], $result['cols']]);
     }
 
     /**
-     * The `@throws` line, pinned. Without this the two tests above would also
-     * be satisfied by a body that stopped consulting the terminal at all and
-     * returned a hard-coded size — the doc-block's promise is the half that
-     * such a body would break.
+     * The non-TTY polarity, pinned (sugar-animation-057 flipped this from the
+     * old `@throws` pin). Before the fallback landed, this arrangement threw;
+     * now the factory answers the documented box. Without the box assertion
+     * here, the two tests above would also be satisfied by a body that
+     * consulted descriptor 2 whenever descriptor 1 refused — the fallback
+     * being the CONSTANT box, not a queried size, is what keeps the
+     * descriptor-1-only discipline observable on this arm too.
      */
-    public function testItThrowsWhenDescriptorOneIsNotATerminalEvenThoughDescriptorTwoIs(): void
+    public function testItAnswersTheDocumentedFallbackWhenDescriptorOneIsNotATerminalEvenThoughDescriptorTwoIs(): void
     {
         $stderr = $this->pty(self::STDERR_COLS, self::STDERR_ROWS);
 
@@ -189,12 +194,19 @@ final class RendererAdaptiveSizeDescriptorTest extends TestCase
         self::assertTrue($result['isatty_2'], 'descriptor 2 was not a terminal; the fixture cannot discriminate');
 
         self::assertSame(
-            'throw',
+            'ok',
             $result['result'],
-            'withAdaptiveSize() answered ' . ($result['cols'] ?? '?') . 'x' . ($result['rows'] ?? '?')
-                . ' in a process whose descriptor 1 is a pipe; descriptor 2 is the terminal here',
+            'adaptiveSize() died on a non-TTY stdout instead of answering the documented fallback: '
+                . ($result['message'] ?? ''),
         );
-        self::assertSame(\RuntimeException::class, $result['class']);
+        self::assertSame(
+            [23, 80],
+            [$result['rows'], $result['cols']],
+            'adaptiveSize() answered ' . ($result['cols'] ?? '?') . 'x' . ($result['rows'] ?? '?')
+                . ' in a process whose descriptor 1 is a pipe; the documented box is '
+                . 'Renderer::FALLBACK_ROWS x Renderer::FALLBACK_COLS and descriptor 2 is the terminal here — '
+                . 'answering its size would resurrect the old cast defect',
+        );
     }
 
     private function pty(int $cols, int $rows): PosixPtyPair

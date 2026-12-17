@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Child-process probe for {@see \SugarCraft\Animation\Renderer::withAdaptiveSize()}.
+ * Child-process probe for {@see \SugarCraft\Animation\Renderer::adaptiveSize()}.
  *
  * Driven by {@see \SugarCraft\Animation\Tests\RendererAdaptiveSizeDescriptorTest};
  * never collected by PHPUnit itself, because the suite only picks up files
@@ -11,8 +11,8 @@ declare(strict_types=1);
  *
  * ## Why a child at all
  *
- * `withAdaptiveSize()` takes no arguments and asks about a standard
- * descriptor. WHICH one it asks about is only observable in a process whose
+ * `adaptiveSize()` asks about a standard descriptor. WHICH one it
+ * asks about is only observable in a process whose
  * descriptors 1 and 2 are DIFFERENT terminals — and a PHPUnit run cannot
  * rearrange its own standard descriptors without taking itself down. So the
  * caller builds the arrangement and this reports from inside it.
@@ -41,7 +41,7 @@ $out = [
 try {
     // SA-P2 (audit 019): argv[2] = reservedRows, default 0 keeps the
     // historical pure-adaptive probe shape.
-    $renderer = Renderer::withAdaptiveSize((int) ($argv[2] ?? 0));
+    $renderer = Renderer::adaptiveSize((int) ($argv[2] ?? 0));
 
     // The adaptive dimensions are private readonly state, and reading them
     // is the whole observation — the alternative, rendering an oversized

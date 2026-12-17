@@ -16,6 +16,17 @@ use SugarCraft\Core\Util\Tty\PosixBackend;
  *                  image; takes a wide terminal.
  *   - `density`  — pick a glyph from a luminance ramp (` .:-=+*#%@`).
  *                  Reads as ASCII art, easier on narrow windows.
+ *
+ * Sizing vocabulary (sugar-animation-002/-005): the public routes are
+ * `Renderer::new()` (unbounded), `Renderer::adaptiveSize()` (TTY-queried,
+ * with a documented non-TTY fallback) and the instance wither
+ * `withSize()` (fixed budget). The receiver-less static `withConstraints()`
+ * survives only as its `@internal` alias — `with*` names instance setters,
+ * not constructors.
+ *
+ * S-X06 dated exemption (2026-12-17): two constructor inputs, so
+ * `withSize()` hand-carries `new self(...)` instead of a named `mutate()` —
+ * below the seven-input threshold, and a dropped field is an arity error.
  */
 final class Renderer
 {
@@ -29,6 +40,17 @@ final class Renderer
 
     /** Transparent-cell placeholder: default background + one space. */
     private const TRANSPARENT_CELL = Ansi::CSI . '49m ';
+
+    /**
+     * Documented non-TTY fallback budget (sugar-animation-057): the classic
+     * conservative box — 80 columns, 24 rows minus the Player status line.
+     * {@see self::adaptiveSize()} answers this instead of throwing when
+     * STDOUT is not a terminal (pipe, cron, CI), so `app | less` degrades to
+     * a clipped-but-legible render rather than dying. Same box the Player
+     * seeds before its first WindowSizeMsg lands (src/Player.php).
+     */
+    public const FALLBACK_ROWS = 23;
+    public const FALLBACK_COLS = 80;
 
     /** @var int<0, max>|null */
     private readonly ?int $adaptiveRows;
@@ -88,9 +110,18 @@ final class Renderer
      * The defect was the wrong number, not the presence of a number. STDOUT's
      * descriptor is the literal 1, which is correct and total.
      *
-     * @throws \RuntimeException if STDOUT is not a TTY
+     * ## Non-TTY fallback (sugar-animation-057)
+     *
+     * When STDOUT is not a terminal — a pipe, cron, CI, `app | less` — this
+     * answers the documented {@see self::FALLBACK_ROWS} x
+     * {@see self::FALLBACK_COLS} box instead of throwing: a defined
+     * conservative budget beats a crash on the recommended path. A real TTY
+     * whose ioctl nevertheless fails stays loud (fail-fast, the
+     * RuntimeException from `PosixBackend::queryWinsize(1)` propagates).
+     *
+     * @throws \InvalidArgumentException if $reservedRows is negative
      */
-    public static function withAdaptiveSize(int $reservedRows = 0): self
+    public static function adaptiveSize(int $reservedRows = 0): self
     {
         // Descriptor 1, spelled as the literal. NOT `(int) STDOUT`, which is
         // the resource id 2 and names STDERR. See the doc-block above.
@@ -102,8 +133,15 @@ final class Renderer
         // WindowSizeMsg lands. Default 0 keeps the pure-adaptive shape.
         if ($reservedRows < 0) {
             throw new \InvalidArgumentException(
-                'sugar-animation: Renderer::withAdaptiveSize() requires a non-negative reservedRows, got ' . $reservedRows,
+                'sugar-animation: Renderer::adaptiveSize() requires a non-negative reservedRows, got ' . $reservedRows,
             );
+        }
+        // sugar-animation-057: no TTY is a host, not an error. Degrade to the
+        // documented box; the gate is on descriptor 1 itself, so the answer
+        // never depends on what descriptor 2 is (the old cast defect's shape,
+        // pinned by RendererAdaptiveSizeDescriptorTest).
+        if (!\posix_isatty(1)) {
+            return new self(self::FALLBACK_ROWS, self::FALLBACK_COLS);
         }
         $size = PosixBackend::queryWinsize(1);
         return new self(max(0, $size['rows'] - $reservedRows), $size['cols']);
@@ -118,16 +156,19 @@ final class Renderer
     }
 
     /**
-     * @internal Creates a Renderer with explicit adaptive constraints.
+     * Fix the render budget to an explicit rows x cols.
      *
-     * Not "for testing only": Player's WindowSizeMsg handler is a production
-     * caller (src/Player.php). Still internal API — pre-1.0, the public
-     * surface is new()/withAdaptiveSize(); do not build on this from outside.
+     * The public route to a sized Renderer (sugar-animation-002): start from
+     * {@see self::new()} and wither. An instance setter, so the `with*`
+     * vocabulary is the correct one (sugar-animation-005 — the receiver-less
+     * statics this replaces live in {@see self::withConstraints()}, now its
+     * `@internal` alias).
      *
      * @param int<0, max> $rows
      * @param int<0, max> $cols
+     * @throws \InvalidArgumentException if either limit is negative
      */
-    public static function withConstraints(int $rows, int $cols): self
+    public function withSize(int $rows, int $cols): self
     {
         // Mirror the doc'd int<0, max> contract in code, not just in types:
         // PHP does not enforce @param, and a negative limit reaches the
@@ -138,6 +179,28 @@ final class Renderer
             );
         }
         return new self($rows, $cols);
+    }
+
+    /**
+     * @internal Creates a Renderer with explicit adaptive constraints.
+     *
+     * sugar-animation-002/-005 (2026-12-17): the public route is
+     * {@see self::new()}->withSize(); this receiver-less static wore the
+     * `with*` setter vocabulary and was the ONLY way to a fixed size while
+     * labelled "do not build on this from outside" — a mislabelled public
+     * API. It survives as this @internal alias for the stragglers still
+     * outside the rename's locks (this lib's Player-test band and
+     * candy-image's CLI); candy-gifview already migrated to withSize(). New
+     * callers — inside or outside — must use the public shape; the alias
+     * dies with the last straggler's migration.
+     *
+     * @param int<0, max> $rows
+     * @param int<0, max> $cols
+     * @throws \InvalidArgumentException if either limit is negative
+     */
+    public static function withConstraints(int $rows, int $cols): self
+    {
+        return self::new()->withSize($rows, $cols);
     }
 
     /**
@@ -168,7 +231,8 @@ final class Renderer
     }
 
     /**
-     * Render a frame. When adaptive dimensions are set (via {@see withAdaptiveSize()}),
+     * Render a frame. When adaptive dimensions are set (via {@see adaptiveSize()}
+     * or {@see withSize()}),
      * the output grid is clamped to fit within them.
      *
      * Adjacent cells with identical RGB values share a single SGR escape

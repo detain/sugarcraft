@@ -11,9 +11,10 @@ use PHPUnit\Framework\TestCase;
 /**
  * Tests for adaptive cell-size behaviour in Renderer.
  *
- * Note: withAdaptiveSize() requires a real TTY (STDOUT must be a terminal
- * for PosixBackend::queryWinsize() to succeed). Those tests skip gracefully when no TTY
- * is present, e.g. in CI pipelines.
+ * Note: adaptiveSize() queries the real TTY (STDOUT must be a terminal for
+ * PosixBackend::queryWinsize() to answer). The TTY-queried leg skips
+ * gracefully when no TTY is present, e.g. in CI pipelines; the non-TTY leg
+ * pins the documented fallback box instead (sugar-animation-057).
  */
 final class AdaptiveSizeTest extends TestCase
 {
@@ -97,15 +98,83 @@ final class AdaptiveSizeTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/SizeIoctl::query\(\d/', $src);
     }
 
-    public function testWithAdaptiveSizeThrowsWhenNotATty(): void
+    public function testWithSizeRoundTripsTheFixedBudget(): void
+    {
+        $r = Renderer::new()->withSize(2, 5);
+
+        // cols() is the public accessor; the row budget is observable only
+        // through the clamp itself, so render a taller frame and count lines.
+        $this->assertSame(5, $r->cols());
+        $f = Frame::new(array_fill(0, 4, array_fill(0, 7, [255, 0, 0])));
+        $out = $r->renderFrame($f);
+        $this->assertSame(2, count(explode("\n", $out)), 'the row budget clips the frame');
+    }
+
+    public function testWithSizeRejectsNegativeLimitsWithTheHouseMessage(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('sugar-animation: renderer constraints must not be negative (got rows=-1, cols=5)');
+
+        Renderer::new()->withSize(-1, 5);
+    }
+
+    public function testWithSizeAcceptsTheZeroDegenerateBudget(): void
+    {
+        // 0 is a legal budget (the Player's tear-down floor); only negatives
+        // refuse. Pinned so the withSize door keeps the alias's contract.
+        $this->assertInstanceOf(Renderer::class, Renderer::new()->withSize(0, 0));
+    }
+
+    public function testWithConstraintsRemainsTheInternalAliasOfWithSize(): void
+    {
+        // sugar-animation-002/-005: the receiver-less static survives only as
+        // the @internal alias — same door, same message, same instance shape.
+        $alias = Renderer::withConstraints(2, 5);
+        $this->assertSame(5, $alias->cols());
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('sugar-animation: renderer constraints must not be negative (got rows=-1, cols=5)');
+        Renderer::withConstraints(-1, 5);
+    }
+
+    public function testAdaptiveSizeRejectsNegativeReservedRowsWithTheHouseMessage(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('sugar-animation: Renderer::adaptiveSize() requires a non-negative reservedRows, got -1');
+
+        Renderer::adaptiveSize(-1);
+    }
+
+    public function testAdaptiveSizeFallsBackToTheDocumentedBoxWhenStdoutIsNotATty(): void
     {
         if (\posix_isatty(STDOUT)) {
-            $this->markTestSkipped('STDOUT is a TTY — would query real terminal size');
+            $this->markTestSkipped('STDOUT is a TTY — the ioctl path answers, not the fallback');
         }
 
-        // When STDOUT is not a TTY, PosixBackend::queryWinsize throws.
-        $this->expectException(\RuntimeException::class);
-        Renderer::withAdaptiveSize();
+        // sugar-animation-057 polarity flip: the recommended path no longer
+        // dies on a pipe (`app | less`). It answers the documented
+        // Renderer::FALLBACK_ROWS x Renderer::FALLBACK_COLS box.
+        $r = Renderer::adaptiveSize();
+        $this->assertSame(Renderer::FALLBACK_COLS, $r->cols());
+
+        $f = Frame::new(array_fill(0, Renderer::FALLBACK_ROWS + 3, [[255, 0, 0]]));
+        $out = $r->renderFrame($f);
+        $this->assertSame(
+            Renderer::FALLBACK_ROWS,
+            count(explode("\n", $out)),
+            'the fallback row budget is exactly the documented ' . Renderer::FALLBACK_ROWS . ' (24 minus the status line)',
+        );
+    }
+
+    public function testAdaptiveSizeFallbackIgnoresReservedRowsBeyondTheBox(): void
+    {
+        if (\posix_isatty(STDOUT)) {
+            $this->markTestSkipped('STDOUT is a TTY — the ioctl path answers, not the fallback');
+        }
+
+        // The fallback is a constant, not a queried size minus a reserve:
+        // reservedRows only ever subtracts from the ioctl answer.
+        $this->assertSame(Renderer::FALLBACK_COLS, Renderer::adaptiveSize(2)->cols());
     }
 
     /**
@@ -116,6 +185,6 @@ final class AdaptiveSizeTest extends TestCase
      */
     private function createAdaptiveRenderer(int $rows, int $cols): Renderer
     {
-        return Renderer::withConstraints($rows, $cols);
+        return Renderer::new()->withSize($rows, $cols);
     }
 }

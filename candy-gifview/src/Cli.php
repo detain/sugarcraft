@@ -632,7 +632,11 @@ final class Cli
             return 1;
         }
 
-        $renderer = Renderer::withConstraints($cellsH, $cellsW);
+        // sugar-animation-STEP-02 rider: the public sizing route — the old
+        // Renderer::withConstraints() was @internal-labelled yet the only way
+        // to a fixed grid (sugar-animation-002); withSize() is its public
+        // instance-setter replacement.
+        $renderer = Renderer::new()->withSize($cellsH, $cellsW);
         $player = Player::new(frames: $frames, paused: $paused, preset: $preset, renderer: $renderer);
 
         // Honor the file: null (unauthored or raw 0) keeps the Player's
@@ -904,7 +908,8 @@ final class Cli
      * catch-all belt below turns even a hypothetical facade failure into
      * the fallback grid. Descriptor discipline — `(int) STDOUT` is the
      * RESOURCE ID, not the descriptor, the defect fixed in
-     * Renderer::withAdaptiveSize() — now belongs to the facade's own
+     * Renderer::adaptiveSize() (then named withAdaptiveSize()) — now belongs
+     * to the facade's own
      * seats, pinned in sugar-core; BinSizeQueryPolarityTest pins this
      * file's delegation.
      *
