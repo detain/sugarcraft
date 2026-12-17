@@ -47,6 +47,8 @@ PHPUnit 10, every public method ≥1 test. Snapshot byte (`view()` → raw SGR),
 cd sugar-core && composer install && vendor/bin/phpunit
 ```
 
+**`candy-code` is the exception: run its whole suite through ParaTest, never serially.** From the repo root, `bash scripts/paratest.sh -p 16 --out <scratch dir> </dev/null > <scratch dir>.console 2>&1`, then read `<scratch dir>/paratest.log`. A serial `vendor/bin/phpunit` over all of `candy-code/tests/` takes over half an hour and can exhaust PHP's 1 GiB memory limit before it finishes. A serial run of the few test files a change touches is fine.
+
 ## VHS demos
 
 `.tape` under `<slug>/.vhs/`; `Set Theme "TokyoNight"` (the fleet default), quote string values (bare numeric sizing args such as `Set Width 800` are tolerated fleet-wide), `Type "php examples/<demo>.php"`. CI re-renders via `.github/workflows/vhs.yml` (hand-maintained `all=(...)` array). Non-visual libs exempt. Never hand-render GIFs: site-referenced GIFs (`<slug>/.vhs/*.gif`, hotlinked by READMEs and the site via `raw.githubusercontent.com`) are committed artifacts written by the `commit` job in `vhs.yml`; new demos stay render-on-CI.
