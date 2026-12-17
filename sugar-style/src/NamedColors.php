@@ -7,7 +7,8 @@ namespace SugarCraft\Style;
 use SugarCraft\Core\Util\Color;
 
 /**
- * The one name→palette-slot table shared by both markup parsers.
+ * The one name→palette-slot table shared by the markup parsers and
+ * {@see Style::asColor()}.
  *
  * StyleParser and Markup each hand-carried a 16-row name→RGB table (a
  * third and fourth definition of "red", driftable from core's ruled
@@ -19,8 +20,8 @@ use SugarCraft\Core\Util\Color;
  * the slots still carry are sugar-core's dated owner ruling — untouched
  * here; only the routing changes.
  *
- * @internal Shared plumbing for {@see StyleParser} and {@see Markup}.
- *           Not public API.
+ * @internal Shared plumbing for {@see StyleParser}, {@see Markup} and
+ *           {@see Style::asColor()}. Not public API.
  */
 final class NamedColors
 {

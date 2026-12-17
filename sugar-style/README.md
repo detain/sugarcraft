@@ -941,14 +941,19 @@ lookup (`SugarCraft\Core\I18n\T`; exact match → base language → `en` →
 raw key). The shipped catalogue is **16 locales** under `lang/`
 (`ar` `cs` `de` `en` `es` `fr` `it` `ja` `ko` `nl` `pl` `pt` `pt-br`
 `ru` `tr` `zh-cn`), `en.php` being the source of truth, and it carries
-**17 keys**: the non-negative guards `style.width_nonneg`,
+**18 keys**: the non-negative guards `style.width_nonneg`,
 `style.height_nonneg`, `style.maxwidth_nonneg`, `style.maxheight_nonneg`,
 `style.tabwidth_nonneg`, `style.spacing_nonneg`, `style.label_nonneg`;
 then `style.hyperlink_id_delimiter`, `style.markup_depth`,
 `style.border_toggles_count`, `style.expand_sides_count`,
 `style.border_rune_width`, `style.slot_unresolved`,
-`style.write_invalid_stream`, `style.write_short`; plus
-`table.width_nonneg` and `tree.offset_nonneg`. Call sites: `src/Style.php`, `src/Markup.php`,
+`style.write_invalid_stream`, `style.write_short`,
+`style.color_string_invalid`; plus `table.width_nonneg` and `tree.offset_nonneg`.
+`style.color_string_invalid` (added with the named-colour string doors) ships in
+`en.php` only — the other 15 locales still carry 17 keys, so the mirror is
+asymmetric for the first time; the exact → base → `en` → raw lookup above
+covers it, so a non-English locale falls back to the English remedy for this
+key. Call sites: `src/Style.php`, `src/Markup.php`,
 `src/Table/Table.php`, `src/Tree/Tree.php`, `src/Bar/HelpBar.php` and
 `src/Bar/StatusBar.php`. Locale selection is the core's: `T::setLocale()`
 is explicit, otherwise `T::detect()` consults `LC_ALL` → `LC_MESSAGES` →
