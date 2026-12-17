@@ -388,6 +388,23 @@ refused, never served: the binary is a git gate, not a login shell (see
 Known gaps). Once your sshd is wired as below, clone and push both work
 end-to-end over the dispatcher.
 
+One connection per process, by design: `serve --ssh` calls
+`SSH\SSHServer::handleConnection()` exactly once and the child exits with
+its return code. There is no accept loop and nothing requeued behind the
+first request — the process's STDIN/STDOUT *is* the one connection sshd
+handed it, so a second git request over an already-served connection is
+never accepted; the client reconnects and sshd routes it to a fresh
+child. That is not a concurrency ceiling: sshd spawns an independent
+ForceCommand child per session, so N simultaneous clones are N
+processes, and the knobs that bound them are sshd's own — `MaxSessions`
+(default 10) caps how many sessions a multiplexing client
+(`ControlMaster`) may open on one TCP connection, and `MaxStartups` caps
+concurrent unauthenticated connections. Nothing in this dispatcher
+serialises one client against another beyond what sshd already does. The
+one-request-then-exit shape is what `tests/BinServeSshTest.php` pins:
+each leg spawns a fresh bounded child and observes it exit after its
+single request.
+
 Wire it with a `Match` block in sshd config:
 
 ```text
