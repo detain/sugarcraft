@@ -37,7 +37,7 @@ namespace SugarCraft\Table;
  * per frame; rebuilding from fromColumns() inside a render loop forfeits
  * that work (audit ST-33 — see README "Keeping a Table across frames").
  *
- * Port of Evertras/bubble-table.
+ * Design antecedent: Evertras/bubble-table.
  *
  * @see https://github.com/Evertras/bubble-table
  */
