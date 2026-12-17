@@ -18,17 +18,64 @@ use SugarCraft\Vterm\Terminal\Terminal;
  */
 final class IntakeGuardsTest extends TestCase
 {
+    /**
+     * Heap ceiling one rejected oversized intake may touch, transiently or
+     * permanently, in bytes. The guard throws before any grid is built, so
+     * the clean intake costs kilobytes (measured ~1.6 KiB peak, ~1 KiB
+     * settled, warm); the 1 MB bound the original pin used keeps its
+     * meaning and sits orders of magnitude under even a small eager grid
+     * (a 1000x1000 Buffer is ~20.5 MB, a MAX-intake grid is unallocatable).
+     */
+    private const REJECTED_INTAKE_CEILING_BYTES = 1_000_000;
+
     public function testOversizedConstructionThrowsInConstantMemory(): void
     {
-        $before = memory_get_usage();
+        // sugar-vterm-019: warm the allocator and class loading before
+        // sampling — the first-ever intake pays a one-off autoload/arena
+        // cost (measured ~245 KiB cold, ~1.6 KiB warm) that would otherwise
+        // pollute the delta. The guard throws before any grid is built, so
+        // the warm-up intake itself is cheap.
+        try {
+            Terminal::new(100000, 100000);
+        } catch (\InvalidArgumentException) {
+        }
+
+        $before = $this->settledUsage();
+        // Scope the process-monotone peak mark to this intake (AllocationTest
+        // idiom): without the reset an earlier test's high-water mark would
+        // make the peak delta read 0 and the arm pass vacuously.
+        memory_reset_peak_usage();
+        $peakBaseline = memory_get_peak_usage();
+
         try {
             Terminal::new(100000, 100000);
             self::fail('expected InvalidArgumentException before allocation');
         } catch (\InvalidArgumentException $e) {
             self::assertStringContainsString('MAX_COLS', $e->getMessage());
         }
-        // One rejected intake must not have grown the heap by a grid's worth.
-        self::assertLessThan(1_000_000, memory_get_usage() - $before);
+
+        // One rejected intake must not have touched a grid's worth of heap,
+        // transiently or permanently. The old pin sampled only the retained
+        // heap, raw and unsettled — a small eager allocation at the guard is
+        // released when the throw unwinds the constructor scope, so the
+        // settled delta read ~0 (measured: eager Buffer(1000,1000) pre-alloc
+        // = ~20.5 MB peak, −960 B settled after unwind) and the mutation
+        // stayed green; GC churn could also swing the raw delta negative at
+        // will. The peak arm closes the hole — a monotone high-water mark
+        // cannot go negative, so any grid built before the guard, kept or
+        // freed, reddens it — and the settled arm bounds what survives the
+        // throw, both against the 1 MB ceiling the old pin used (clean
+        // intake: ~1.6 KiB peak; eager 1000x1000 grid: ~20.5 MB).
+        self::assertLessThan(
+            self::REJECTED_INTAKE_CEILING_BYTES,
+            memory_get_peak_usage() - $peakBaseline,
+            'rejected oversized intake touched a grid-sized transient',
+        );
+        self::assertLessThan(
+            self::REJECTED_INTAKE_CEILING_BYTES,
+            $this->settledUsage() - $before,
+            'rejected oversized intake retained a grid-sized live set',
+        );
     }
 
     public function testSingleAxisOverflowIsRejected(): void
@@ -81,5 +128,20 @@ final class IntakeGuardsTest extends TestCase
         // facade-created grids, not caller-supplied buffers.
         $t = Terminal::new(cols: 80, rows: 4, buffer: new Buffer(10000, 2));
         self::assertSame(10000, $t->cols());
+    }
+
+    /**
+     * Settled live-heap size: cycle collection plus returning the allocator's
+     * caches, so the number reflects *retained* memory rather than
+     * recycling-pending bookkeeping ({@see AllocationTest::settledUsage()}).
+     */
+    private function settledUsage(): int
+    {
+        gc_collect_cycles();
+        if (function_exists('gc_mem_caches')) {
+            gc_mem_caches();
+        }
+
+        return memory_get_usage();
     }
 }
