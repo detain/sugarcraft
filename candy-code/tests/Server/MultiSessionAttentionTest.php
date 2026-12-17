@@ -209,6 +209,54 @@ final class MultiSessionAttentionTest extends TestCase
         self::assertSame(\strlen('Reading it.'), $caughtUp[0]['data']['offset']);
     }
 
+    public function testTheCatchUpTailSurvivesAnOverflowingOutbox(): void
+    {
+        // ccweb-parity-011: the tail is the promise a foreground flip makes —
+        // "here is what streamed so far, the deltas continue it without a
+        // gap" — and an ordinary ephemeral beat is exactly what the outbox
+        // sheds past the hard mark. So the catch-up frame rides the durable
+        // lane: one frame of at most NARRATION_TAIL_BYTES per flip, bounded
+        // by construction.
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.subscribe', ['sessionId' => $sessionId, 'mode' => 'narration']);
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'go']);
+        $this->fixture->run(0.08);
+        $this->fixture->backend->token('Reading it.');
+        $this->fixture->backend->emit(new ToolStarted('c1', 'Read', ['file_path' => 'a.txt']));
+        $this->fixture->backend->token('Found');
+        $this->fixture->run(0.08);
+
+        $feed = $this->fixture->context->feed($sessionId);
+        self::assertNotNull($feed);
+        $socket = $this->fixture->context->clients()[0];
+        $outbox = $socket->outbox();
+        $client->clear();
+
+        // Congest the socket and push the queue past the hard mark: from here
+        // every ephemeral beat is shed outright.
+        $client->toClient->pause();
+        $outbox->push('{"prime":1}');
+        self::assertTrue($client->connection->isCongested(), 'fixture: the paused socket is congested');
+        $outbox->push('{"pad":"' . \str_repeat('x', 17_000_000) . '"}');
+        self::assertTrue($outbox->isOverflowing(), 'fixture: the queue is past the hard watermark');
+        $outbox->pushEphemeral(['jsonrpc' => '2.0', 'method' => 'event', 'params' => ['type' => 'assistant.narration', 'data' => ['tail' => 'a shed beat', 'offset' => 0]]]);
+        self::assertSame(1, $outbox->dropped(), 'fixture: an ephemeral tail is shed while overflowing');
+
+        // The foreground flip while the congestion stands: its tail must be
+        // the one frame that survives the episode.
+        self::assertTrue($feed->catchUp($socket), 'fixture: there was a tail to hand');
+        self::assertTrue($outbox->isOverflowing(), 'the flip happened mid-overflow');
+
+        $client->toClient->resume();
+        $this->fixture->run(0.08);
+
+        $tails = \array_column(\array_column($client->events('assistant.narration'), 'data'), 'tail');
+        self::assertSame(['Found'], $tails, 'the catch-up tail arrives; the shed beat does not');
+        self::assertSame(\strlen('Reading it.'), $client->events('assistant.narration')[0]['data']['offset'], 'the tail names the offset it starts at');
+    }
+
     public function testNarrateMustBeABoolean(): void
     {
         $client = $this->fixture->client();

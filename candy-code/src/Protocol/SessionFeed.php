@@ -247,7 +247,14 @@ final class SessionFeed
         if ($subscriber === null || !$subscriber['live'] || $envelope === null) {
             return false;
         }
-        $client->emit($envelope);
+        // ccweb-parity-011: the tail rides the durable lane, not the shed-able
+        // ephemeral one — an overflowing outbox drops ephemerals outright, so a
+        // pane brought to the front on a congested socket would get no tail and
+        // open a mid-part gap the docblock above promises it never does. One
+        // frame of at most NARRATION_TAIL_BYTES per foreground flip: bounded by
+        // construction, and a genuinely saturated socket takes the 1013 close
+        // (Outbox's header) rather than the delivery lying silently.
+        $client->emit($envelope, mustArrive: true);
 
         return true;
     }
