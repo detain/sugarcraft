@@ -22,30 +22,39 @@ use SugarCraft\AnsiParser\Parser\State;
  * SequenceSegments for every recognised escape sequence.
  *
  * Every sequence is re-emitted with the bytes the input actually carried:
- * parameter separators keep their own `;`/`:` spelling, an unterminated
- * tail survives end-of-stream, and a string terminator is accounted for
- * exactly once. That fidelity is what makes the inspector trustworthy as a
- * byte-level debugging tool. Reported bytes equal input bytes apart from a
- * closed list of deviations that `README.md` enumerates and `ByteFidelityTest`
- * pins one by one: the BEL/ST spelling, the lossy DCS prelude rebuild,
- * sugar-ansi-parser's parameter-count, parameter-value and string-size caps, the C0
- * bytes it ignores inside an OSC payload, the sequence it cancels on an illegal
- * parameter byte or on CAN/SUB while the parser is in a control-sequence state
- * (nothing of the sequence reaches this handler then; the cancel byte itself
- * arrives as an Execute echo — the abandoned prelude is still over-reported by
- * {@see recoverCancelledResidue()} whenever a later dispatch can observe it,
- * which also covers the undocumented fourth member of that family, the
- * anywhere-ESC cancel, whose ESC arrives not as an echo but as the next
- * sequence's introducer; a C1 control cancel reports the same prelude
- * immediately, ahead of its own segment), CAN/SUB arriving inside a string
- * payload state —
- * OSC, DCS after its final byte, SOS, PM, APC — where the sequence now reaches
- * this handler truncated at the cancel byte and the cancel byte is consumed
- * un-echoed as the terminator (sugar-ansi-parser 35dda61c0; README deviation 11), a
- * truncated UTF-8 rune at end of stream, which is not an escape-sequence state
- * for `Parser::flush()` to report, and an invalid UTF-8 byte mid-stream, which
- * the parser's UTF-8 window rejects without ever calling back into a handler
- * (surfacing it needs a sugar-ansi-parser callback — deferred, README deviation 10).
+ *
+ * - parameter separators keep their own `;`/`:` spelling;
+ * - an unterminated tail survives end-of-stream;
+ * - a string terminator is accounted for exactly once.
+ *
+ * That fidelity is what makes the inspector trustworthy as a byte-level
+ * debugging tool. Reported bytes equal input bytes apart from a closed
+ * list of deviations that `README.md` enumerates and `ByteFidelityTest`
+ * pins one by one:
+ *
+ * - the BEL/ST spelling;
+ * - the lossy DCS prelude rebuild;
+ * - sugar-ansi-parser's parameter-count, parameter-value and string-size
+ *   caps;
+ * - the C0 bytes it ignores inside an OSC payload;
+ * - the sequence it cancels on an illegal parameter byte or on CAN/SUB
+ *   while the parser is in a control-sequence state: nothing of the
+ *   sequence reaches this handler then, and the cancel byte itself arrives
+ *   as an Execute echo — the abandoned prelude is still over-reported by
+ *   {@see recoverCancelledResidue()} whenever a later dispatch can observe
+ *   it, which also covers the undocumented fourth member of that family,
+ *   the anywhere-ESC cancel, whose ESC arrives not as an echo but as the
+ *   next sequence's introducer; a C1 control cancel reports the same
+ *   prelude immediately, ahead of its own segment;
+ * - CAN/SUB arriving inside a string payload state — OSC, DCS after its
+ *   final byte, SOS, PM, APC — where the sequence now reaches this handler
+ *   truncated at the cancel byte and the cancel byte is consumed un-echoed
+ *   as the terminator (sugar-ansi-parser 35dda61c0; README deviation 11);
+ * - a truncated UTF-8 rune at end of stream, which is not an
+ *   escape-sequence state for `Parser::flush()` to report;
+ * - an invalid UTF-8 byte mid-stream, which the parser's UTF-8 window
+ *   rejects without ever calling back into a handler (surfacing it needs
+ *   a sugar-ansi-parser callback — deferred, README deviation 10).
  *
  * Mirrors charmbracelet/x/ansi Handler — accumulates segments rather than
  * rendering to a terminal.
