@@ -703,7 +703,14 @@ final readonly class ContextLedger
      */
     public function wireFreedTokens(array $history): int
     {
-        return $this->syncAgainstHistory(\SugarCraft\Code\Message::agentVisible($history))->freedTokens();
+        // The status bar's pruned figure asks on every frame, and the sync
+        // walks every row: kept per ledger and history ({@see HistoryMemo}).
+        return \SugarCraft\Code\Context\HistoryMemo::remember(
+            $this,
+            'ledger.wireFreed',
+            $history,
+            fn(): int => $this->syncAgainstHistory(\SugarCraft\Code\Message::agentVisible($history))->freedTokens(),
+        );
     }
 
     public function isEmpty(): bool

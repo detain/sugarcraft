@@ -15,6 +15,7 @@ use SugarCraft\Diff\Line as DiffLine;
 use SugarCraft\Diff\LineKind;
 use SugarCraft\Diff\Writer\SideBySideFormat;
 use SugarCraft\Code\Config\StatusLineCommand;
+use SugarCraft\Code\Context\HistoryMemo;
 use SugarCraft\Code\Media\PreviewPaint;
 use SugarCraft\Code\Media\PreviewSlots;
 use SugarCraft\Code\Media\Voice\TranscribeCmd;
@@ -2460,13 +2461,13 @@ final class Renderer
         //   reference keeps both the slot and the keyboard, which is the honest
         //   outcome; before this ordering the palette painted while the
         //   reference ate the keys.
-        // - reference + permission prompt — reachable only from the ENGINE path:
-        //   the reference opens from an idle turn (Chat::update()'s "?" arm,
-        //   submit()'s /keys branch) and a prompt only exists mid-turn. No
-        //   producer that exists today can put the pair up (see
-        //   Chat::requestPermission(), which documents why its generation guard
-        //   is dormant defence rather than the thing that closed a live path);
-        //   an unstamped ASK from a future pipeline still can. So the pair is
+        // - reference + permission prompt — not reachable by real input. The
+        //   reference opens mid-turn too (Chat::update()'s "?" arm, submit()'s
+        //   /keys branch: it is read-only), but a prompt that arrives closes it
+        //   (Chat::requestPermission() clears keyHelp as it arms the ask), and
+        //   with the prompt up neither "?" nor /keys reaches its arm. A state
+        //   that sets both without going through requestPermission() still
+        //   can, and KeyHelpTest builds one on purpose. So the pair is
         //   ordered by the rule rather than assumed away, and the status bar
         //   says the prompt is there rather than leaving it invisible AND
         //   silent (see KEY_HELP_OVER_PROMPT).
@@ -3759,49 +3760,52 @@ final class Renderer
      */
     private static function cacheIndicator(Chat $chat, int $room, ?float $now = null): string
     {
-        $read = null;
-        $age = null;
-
         // Reverse walk, first carrier wins — see the docblock's "newest
         // usable report" reasoning. Walked by index rather than array_reverse()
         // (v4:F18): the copy would materialise the FULL transcript on every
         // paint frame, while only the newest carrier is ever read. History is
         // a list (never key-hole-punched), so the indexed access is total.
+        // A session with no carrier (an offline backend, or no answer yet) is
+        // walked to its start, so the carrier is kept per history
+        // ({@see HistoryMemo}); only the age is read fresh each frame.
         $history = $chat->history;
-        for ($i = count($history) - 1; $i >= 0; --$i) {
-            $message = $history[$i];
-            $usage = $message->usage;
-            if ($usage === null) {
-                continue;
+        $carrier = HistoryMemo::remember(null, 'renderer.cacheCarrier', $history, static function () use ($history): ?array {
+            for ($i = count($history) - 1; $i >= 0; --$i) {
+                $message = $history[$i];
+                $usage = $message->usage;
+                if ($usage === null) {
+                    continue;
+                }
+
+                $prompt = $usage->promptTokens();
+                // Step 0.13-b: an OpenAI-shaped provider (sglang, custom) has no
+                // cache-WRITE field at all, so creation is unreported on every
+                // answer and promptTokens() refuses forever. Read and input are
+                // still both MEASURED there — its input is prompt minus the
+                // cached share — so the share is read / (read + input). Only
+                // when creation is unreported; a reported creation keeps the
+                // three-bucket identity above, and promptTokens() itself is left
+                // alone because calibration reads it.
+                if ($prompt === null
+                    && $usage->cacheCreationTokens === null
+                    && $usage->cacheReadTokens !== null
+                    && $usage->inputTokens !== null
+                ) {
+                    $prompt = $usage->cacheReadTokens + $usage->inputTokens;
+                }
+                if ($prompt === null || $prompt <= 0) {
+                    continue;
+                }
+
+                // A non-null $prompt is exactly the guard that says cacheReadTokens
+                // was reported (by both branches above).
+                return [(int) round($usage->cacheReadTokens / $prompt * 100), $message->createdAt];
             }
 
-            $prompt = $usage->promptTokens();
-            // Step 0.13-b: an OpenAI-shaped provider (sglang, custom) has no
-            // cache-WRITE field at all, so creation is unreported on every
-            // answer and promptTokens() refuses forever. Read and input are
-            // still both MEASURED there — its input is prompt minus the
-            // cached share — so the share is read / (read + input). Only
-            // when creation is unreported; a reported creation keeps the
-            // three-bucket identity above, and promptTokens() itself is left
-            // alone because calibration reads it.
-            if ($prompt === null
-                && $usage->cacheCreationTokens === null
-                && $usage->cacheReadTokens !== null
-                && $usage->inputTokens !== null
-            ) {
-                $prompt = $usage->cacheReadTokens + $usage->inputTokens;
-            }
-            if ($prompt === null || $prompt <= 0) {
-                continue;
-            }
-
-            // A non-null $prompt is exactly the guard that says cacheReadTokens
-            // was reported (by both branches above).
-            $read = (int) round($usage->cacheReadTokens / $prompt * 100);
-            $age = max(0, (int) floor(($now ?? microtime(true)) - $message->createdAt));
-
-            break;
-        }
+            return null;
+        });
+        $read = $carrier[0] ?? null;
+        $age = $carrier === null ? null : max(0, (int) floor(($now ?? microtime(true)) - $carrier[1]));
 
         if ($read === null || $age === null) {
             return '';

@@ -71,12 +71,17 @@ final readonly class ContextAnchor
      */
     public function covers(array $history): bool
     {
-        for ($i = \count($history) - 1; $i >= 0; $i--) {
-            if (($history[$i] ?? null) === $this->lastRow) {
-                return !$this->lastRow->uiOnly;
+        // A history that no longer holds the row is searched to its start,
+        // and the status bar asks on every frame, so the answer is kept per
+        // history ({@see HistoryMemo}).
+        return HistoryMemo::remember($this, 'anchor.covers', $history, function () use ($history): bool {
+            for ($i = \count($history) - 1; $i >= 0; $i--) {
+                if (($history[$i] ?? null) === $this->lastRow) {
+                    return !$this->lastRow->uiOnly;
+                }
             }
-        }
 
-        return false;
+            return false;
+        });
     }
 }

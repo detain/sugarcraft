@@ -13,6 +13,7 @@ use SugarCraft\Code\Context\ContextCompactor;
 use SugarCraft\Code\Context\ContextOccupancy;
 use SugarCraft\Code\Context\ContextPressure;
 use SugarCraft\Code\Context\ContextWindow;
+use SugarCraft\Code\Context\HistoryMemo;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
 use SugarCraft\Code\Events\StepStarted;
 use SugarCraft\Code\Events\UsageUpdated;
@@ -113,16 +114,21 @@ final class ContextMeter
     {
         // A UI-only row is never sent (audit 15b-03), so it occupies none
         // of the window this estimates.
-        self::$rowShares ??= new \WeakMap();
-        $total = 0;
-        foreach ($history as $msg) {
-            if ($msg->uiOnly) {
-                continue;
+        // The walk itself is kept per history too ({@see HistoryMemo}): the
+        // shares are cached, but visiting every row on every frame was still
+        // a cost that grew with the session.
+        return HistoryMemo::remember(null, 'meter.raw', $history, static function () use ($history): int {
+            self::$rowShares ??= new \WeakMap();
+            $total = 0;
+            foreach ($history as $msg) {
+                if ($msg->uiOnly) {
+                    continue;
+                }
+                $total += self::$rowShares[$msg] ??= self::rowShare($msg);
             }
-            $total += self::$rowShares[$msg] ??= self::rowShare($msg);
-        }
 
-        return $total;
+            return $total;
+        });
     }
 
     /**
@@ -170,14 +176,18 @@ final class ContextMeter
      */
     public function wireTokens(array $history, int $prunedTokens = 0): int
     {
-        self::$argumentShares ??= new \WeakMap();
-        $arguments = 0;
-        foreach ($history as $msg) {
-            if ($msg->uiOnly || $msg->toolCalls === []) {
-                continue;
+        $arguments = HistoryMemo::remember(null, 'meter.arguments', $history, static function () use ($history): int {
+            self::$argumentShares ??= new \WeakMap();
+            $arguments = 0;
+            foreach ($history as $msg) {
+                if ($msg->uiOnly || $msg->toolCalls === []) {
+                    continue;
+                }
+                $arguments += self::$argumentShares[$msg] ??= self::argumentShare($msg);
             }
-            $arguments += self::$argumentShares[$msg] ??= self::argumentShare($msg);
-        }
+
+            return $arguments;
+        });
 
         return max(0, $this->rawTokens($history) + $arguments - max(0, $prunedTokens));
     }

@@ -23,12 +23,15 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Usage;
 use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
 use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
 use SugarCraft\Code\Tui\Transcript\ZoneLabelSearch;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Context\ContextAnchor;
+use SugarCraft\Code\Context\HistoryMemo;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\PruneAuthor;
 use SugarCraft\Code\Context\Pruning\PruneEntry;
@@ -1307,6 +1310,72 @@ final class RenderMemoTest extends TestCase
         self::assertSame(3, $search->firstChangedClaim());
     }
 
+    /**
+     * The status bar's context, pruned and cache readouts each answered by
+     * walking the whole history, several times a frame (MEASURED on the 8.3
+     * dev host at 160x50 with a ledger: 25 ms of bar per frame at 4,000 rows,
+     * 0.14 ms after). Every such walk now goes through {@see HistoryMemo}, so a
+     * warm frame computes nothing over the history at any session length. The
+     * fixture is the worst case: an anchor whose row left the history (searched
+     * to its start), a ledger (its sync walks every row) and no cache carrier.
+     */
+    public function testAWarmStatusBarWalksNoHistoryAtAnySessionLength(): void
+    {
+        foreach ([200, 4000] as $rows) {
+            $chat = self::statusChat(self::statusHistory($rows), new ContextAnchor(50_000, 100, Message::user('a row long gone')));
+            HistoryMemo::forget();
+            $before = HistoryMemo::computed();
+            $cold = self::statusBar($chat);
+            self::assertGreaterThan($before, HistoryMemo::computed(), "{$rows} rows: the cold bar computes its figures");
+
+            $before = HistoryMemo::computed();
+            Renderer::render($chat);
+            self::assertSame($cold, self::statusBar($chat), "{$rows} rows: the warm bar reads the same");
+            self::assertSame($before, HistoryMemo::computed(), "{$rows} rows: a warm frame computes nothing over the history");
+        }
+    }
+
+    /**
+     * The figures are kept per history ARRAY, so every way a history changes
+     * hands over a different one: each case's warm bar must read exactly what
+     * a bar computed from nothing reads. The cases that keep the row count
+     * (a row replaced in place) or the last row are the ones a count-or-tail
+     * key would have missed.
+     */
+    public function testTheStatusBarFollowsEveryChangeToTheHistory(): void
+    {
+        $history = self::statusHistory(60);
+        $anchor = new ContextAnchor(50_000, 100, $history[40]);
+        $ledger = ContextLedger::new()->withPrune(new PruneEntry('b3', PruneKind::Output, PruneReason::Done, PruneAuthor::Model, 7_000));
+        $base = self::statusChat($history, $anchor, $ledger);
+        $billed = Message::assistant('billed', 1_000)->withUsage(Usage::new(9_000, 0.01, 1_000, 200, 3_000, 0));
+        $replaced = $history;
+        $replaced[10] = Message::user(str_repeat('a much longer prompt ', 4_000));
+        $carrier = [...\array_slice($history, 0, 50), $billed, ...\array_slice($history, 51)];
+        $cases = [
+            'unchanged' => $base,
+            'appended' => self::statusChat([...$history, Message::assistant(str_repeat('more ', 8_000))], $anchor, $ledger),
+            'replaced in place' => self::statusChat($replaced, $anchor, $ledger),
+            'a cache carrier in place' => self::statusChat($carrier, $anchor, $ledger),
+            'rewound past the anchor and the pruned row' => self::statusChat(\array_slice($history, 0, 8), $anchor, $ledger),
+            'compacted' => self::statusChat([Message::system('summary'), ...\array_slice($history, 45)], $anchor, $ledger),
+            'another ledger' => self::statusChat($history, $anchor, ContextLedger::new()),
+            'another anchor' => self::statusChat($history, new ContextAnchor(90_000, 100, $history[59]), $ledger),
+            'another session' => self::statusChat(self::statusHistory(30), null, null),
+        ];
+
+        $bars = [];
+        foreach ($cases as $case => $chat) {
+            HistoryMemo::forget();
+            $cold = self::statusBar($chat);
+            HistoryMemo::forget();
+            self::statusBar($base);
+            self::assertSame($cold, self::statusBar($chat), "{$case}: the bar after the change reads as a cold one");
+            $bars[$case] = $cold;
+        }
+        self::assertCount(\count($cases), array_unique($bars), 'every case moves a figure on the bar: ' . json_encode($bars));
+    }
+
     public function testTheBlockCacheOwnsOneLayout(): void
     {
         $cache = new TranscriptBlockCache();
@@ -1515,6 +1584,38 @@ final class RenderMemoTest extends TestCase
     private static function windowCheckDefault(): bool
     {
         return getenv('CANDY_CODE_TRANSCRIPT_WINDOW_CHECK') === '1';
+    }
+
+    /** @return list<Message> rows with tool calls, results and no cache carrier */
+    private static function statusHistory(int $rows): array
+    {
+        $history = [];
+        for ($i = 0; \count($history) < $rows; $i++) {
+            $history[] = Message::user("go {$i} " . str_repeat('lorem ipsum ', 10), 1_000);
+            $history[] = Message::assistant("reply {$i}", 1_000);
+            $history[] = Message::assistant('', 1_000)
+                ->withToolCalls([new ToolCall('Bash', ['command' => "ls {$i}"], "b{$i}")])
+                ->withToolResults([ToolResult::ok('Bash', "line\nline\n", "b{$i}")]);
+        }
+
+        return \array_slice($history, 0, $rows);
+    }
+
+    /** @param list<Message> $history */
+    private static function statusChat(array $history, ?ContextAnchor $anchor, ?ContextLedger $ledger = null): Chat
+    {
+        $chat = (new Chat(history: $history, contextAnchor: $anchor))->withSize(200, 50);
+        if ($ledger !== null) {
+            (new ReflectionMethod(Chat::class, 'turnRunner'))->invoke($chat)->saveLedger(null, null, $ledger);
+        }
+
+        return $chat;
+    }
+
+    /** The bar alone, its cache age read against a fixed clock. */
+    private static function statusBar(Chat $chat): string
+    {
+        return (new ReflectionMethod(Renderer::class, 'renderStatusBar'))->invoke(null, $chat, RenderFrame::new(), 2_000.0);
     }
 
     private static function clearMemos(): void
