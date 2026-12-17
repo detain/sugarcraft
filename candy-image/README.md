@@ -139,7 +139,9 @@ The full sidecar set sits beside every rolling asset: `.phar.sha256`
 (integrity — `sha256sum -c` checks it, as above), `.phar.commit` (the full
 build SHA) and `.phar.pins.json` (the sibling pin map); when the CI run holds
 the signing key, the `.phar.sha256.sig`, `.phar.minisig` and
-`.phar.minisig.sha256` signatures ride along too.
+`.phar.minisig.sha256` signatures ride along too. Dated notes on
+consumer-visible changes (flags, exit contracts, refusal boundaries) live in
+[CHANGELOG.md](CHANGELOG.md); the sidecars stay the byte-level provenance.
 Integrity is verifiable as shipped; authenticity of the signatures needs the
 sugarcraft public key, which candy-image pins none — candy-code and candy-top
 are the only apps that carry it, to verify their own self-updates.
