@@ -390,6 +390,61 @@ final class CliTest extends TestCase
         $this->assertSame('', self::drain($stdout));
     }
 
+    public function testTheEarliestSemanticFaultWinsTheOrderingRace(): void
+    {
+        // candy-gifview-006: every other refusal fixture carries exactly ONE
+        // fault, so a semanticPass mutation that reports the LAST refusal
+        // instead of the first survives the whole suite. Two live faults in
+        // one argv, in BOTH orders, pin the first-return arbitration itself:
+        // the complaint must name the earlier token, and the later fault
+        // must go unreported. The reversed arm keeps the pin positional —
+        // an always-name-fps mutation cannot pass it.
+        [$stdout, $stderr] = self::pipes();
+
+        $exit = Cli::main(['candy-gifview', 'x.gif', '--fps=0', '--duration=-2'], $stdout, $stderr);
+
+        $this->assertSame(1, $exit);
+        $err = self::drain($stderr);
+        $this->assertStringContainsString("invalid value '0' for --fps", $err, 'the earlier fault owns the complaint');
+        $this->assertStringNotContainsString('--duration', $err, 'the later fault must stay unreported');
+        $this->assertSame('', self::drain($stdout));
+
+        [$stdout, $stderr] = self::pipes();
+
+        $exit = Cli::main(['candy-gifview', 'x.gif', '--duration=-2', '--fps=0'], $stdout, $stderr);
+
+        $this->assertSame(1, $exit);
+        $err = self::drain($stderr);
+        $this->assertStringContainsString("invalid value '-2' for --duration", $err, 'the race follows position, not flag identity');
+        $this->assertStringNotContainsString('--fps', $err, 'the later fault must stay unreported');
+        $this->assertSame('', self::drain($stdout));
+    }
+
+    public function testTheLangPreScanWinsAgainstAnEarlierPositionalFault(): void
+    {
+        // candy-gifview-006: the documented precedence is that `--lang=CODE`
+        // is resolved BEFORE anything prints (gifview-23), so an unknown
+        // locale answers even when a positionally earlier fault competes.
+        // The bad preset 'wat' at position 1 would win the usort arbitration
+        // if the pre-scan were demoted behind it — the unknown-locale line
+        // must still own stderr and the preset refusal must stay unheard.
+        $saved = T::locale();
+        try {
+            [$stdout, $stderr] = self::pipes();
+
+            $exit = Cli::main(['candy-gifview', 'x.gif', 'wat', '--lang=xx'], $stdout, $stderr);
+
+            $this->assertSame(1, $exit);
+            $err = self::drain($stderr);
+            $this->assertStringContainsString("unknown locale 'xx'", $err, 'the pre-scan answers first, whatever the positions');
+            $this->assertStringNotContainsString('unknown preset', $err, 'the earlier positional fault must stay unheard');
+            $this->assertSame($saved, T::locale(), 'a refused code never flips the registry');
+            $this->assertSame('', self::drain($stdout));
+        } finally {
+            T::setLocale($saved);
+        }
+    }
+
     public function testHatchPositionalsClimbTheSameLadder(): void
     {
         // Post-hatch tokens are paths (gifview-021); the third one is one
