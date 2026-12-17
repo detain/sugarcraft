@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tui\Transcript;
+
+/**
+ * Rendered transcript blocks, kept per message so a frame can take a block's
+ * bytes without rendering it again.
+ *
+ * The fitted-block memo ({@see FittedBlockMemo}) is keyed by a block's bytes,
+ * so a frame still had to render every block to find them: about 90 ms of a
+ * warm frame at 4,000 rows, nearly all of it for rows off screen. This cache
+ * is keyed by STRUCTURE instead: the message the block belongs to, a slot
+ * naming which of its blocks it is, and a context string the renderer builds
+ * from every frame-wide input that changes a block's bytes (theme, width,
+ * locale, settings, the row's own flags). A message is immutable, so its
+ * identity stands for its content; the map holds it weakly, so an entry
+ * goes when the message leaves the history.
+ *
+ * Inputs that differ from block to block and cannot be folded into the
+ * context cheaply (whether a row is expanded or focused, the Ctrl+O target,
+ * a ledger badge, whether a run is live under a Task row) are recorded as
+ * the render reads them, with the answer it got. The renderer re-asks each
+ * one before it serves an entry; any changed answer means the block is
+ * rendered again. A block whose bytes depend on something that changes from
+ * frame to frame (a running tool, a live agent line, a picture whose marker
+ * id depends on the pictures above it) is never stored at all.
+ *
+ * An entry also keeps the layout writes the block made to the frame (tool
+ * row heads and click zones, see {@see \SugarCraft\Code\RenderFrame::replay()}),
+ * so a served block leaves the frame's registries as a render would.
+ */
+final class TranscriptBlockCache
+{
+    /** @var \WeakMap<object, array<string, TranscriptBlockRecord>> */
+    private \WeakMap $records;
+
+    public function __construct()
+    {
+        $this->records = new \WeakMap();
+    }
+
+    /** The record for $owner's block in $slot, or null when none was kept. */
+    public function get(object $owner, string $slot): ?TranscriptBlockRecord
+    {
+        return $this->records[$owner][$slot] ?? null;
+    }
+
+    public function put(object $owner, string $slot, TranscriptBlockRecord $record): void
+    {
+        $slots = $this->records[$owner] ?? [];
+        $slots[$slot] = $record;
+        $this->records[$owner] = $slots;
+    }
+
+    public function forget(object $owner, string $slot): void
+    {
+        if (!isset($this->records[$owner][$slot])) {
+            return;
+        }
+        $slots = $this->records[$owner];
+        unset($slots[$slot]);
+        $this->records[$owner] = $slots;
+    }
+
+    /** How many records are kept, over every message still alive. */
+    public function count(): int
+    {
+        $count = 0;
+        foreach ($this->records as $slots) {
+            $count += \count($slots);
+        }
+
+        return $count;
+    }
+}

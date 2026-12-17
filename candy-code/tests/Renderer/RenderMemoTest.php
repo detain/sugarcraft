@@ -24,6 +24,16 @@ use SugarCraft\Code\Theme;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
+use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Context\Pruning\ContextLedger;
+use SugarCraft\Code\Context\Pruning\PruneAuthor;
+use SugarCraft\Code\Context\Pruning\PruneEntry;
+use SugarCraft\Code\Context\Pruning\PruneKind;
+use SugarCraft\Code\Context\Pruning\PruneReason;
+use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Image\ImageLayer;
+use SugarCraft\Image\Mosaic;
 use SugarCraft\Markdown\Renderer as Markdown;
 
 /**
@@ -63,6 +73,9 @@ final class RenderMemoTest extends TestCase
 
     protected function tearDown(): void
     {
+        Renderer::setTranscriptWindow(true);
+        Renderer::setTranscriptWindowCheck(false);
+        Renderer::setFocusedToolRowKeys([]);
         self::clearMemos();
         Renderer::clearZones();
         $this->restoreHomeSandbox();
@@ -92,6 +105,8 @@ final class RenderMemoTest extends TestCase
             $entries[$key] = 'MEMO-HIT-' . $i++;
         }
         $memo->setValue(null, $entries);
+        // The block cache sits above this memo; without it the next frame reads the memo.
+        self::dropBlockCache();
 
         $frame = Renderer::render($chat);
         self::assertStringContainsString('MEMO-HIT-299', $frame);
@@ -558,6 +573,8 @@ final class RenderMemoTest extends TestCase
             $entries[$key] = 'PLAIN-HIT-' . $i++;
         }
         $memo->setValue(null, $entries);
+        // The block cache sits above this memo; without it the next frame reads the memo.
+        self::dropBlockCache();
 
         $warm = Renderer::render($chat);
         foreach ([0, 1, 2] as $n) {
@@ -687,6 +704,8 @@ final class RenderMemoTest extends TestCase
         $entries[$keys[0]] = 'PLAIN-A';
         $entries[$keys[1]] = 'PLAIN-B';
         $memo->setValue(null, $entries);
+        // The block cache sits above this memo; without it the next frame reads the memo.
+        self::dropBlockCache();
 
         $warm = Renderer::render($chat);
         self::assertSame(2, substr_count($warm, 'PLAIN-A'), 'both repeats are served from the one entry');
@@ -908,6 +927,264 @@ final class RenderMemoTest extends TestCase
         self::assertNull($memo->lookup('huge', 40));
     }
 
+    // =====================================================================
+    // Windowed transcript (blocks above the viewport are not rendered)
+    // =====================================================================
+
+    /** @return iterable<string, array{0: string, 1: int, 2: bool}> */
+    public static function windowProvider(): iterable
+    {
+        foreach (['dark', 'light', 'dracula', 'ansi'] as $theme) {
+            foreach ([24, 40, 120] as $cols) {
+                yield "{$theme} {$cols} collapsed" => [$theme, $cols, false];
+                yield "{$theme} {$cols} expanded" => [$theme, $cols, true];
+            }
+        }
+    }
+
+    /**
+     * The window guard paints every frame twice, windowed and whole, and
+     * throws when the bytes, the picture layer, the click zones, the scroll
+     * ceiling or the selectable text differ. The fixture has pictures above
+     * and inside the window (their marker ids are handed out in order), a
+     * compaction boundary, and is painted at every scroll offset that
+     * matters: pinned to the bottom, a little up, near and at the top, and
+     * past it.
+     *
+     * @dataProvider windowProvider
+     */
+    public function testAWindowedFrameIsByteIdenticalToTheWholeRender(string $theme, int $cols, bool $expand): void
+    {
+        $chat = self::windowChat($cols)->withThemeName($theme);
+        if ($expand) {
+            $chat = $chat->toggleToolOutput('t1')->toggleToolOutput('t3');
+        }
+        Renderer::setTranscriptWindowCheck(true);
+
+        $whole = self::wholeFrame($chat);
+        $top = Renderer::maxScrollOffset();
+        self::assertGreaterThan(100, $top, 'the fixture overflows the viewport by far');
+
+        $windowed = 0;
+        foreach ([0, 3, 40, $top - 1, $top, $top + 1, 1_000_000] as $offset) {
+            $scrolled = $chat->withScrollOffset($offset);
+            $view = Renderer::renderView($scrolled);
+            if (Renderer::transcriptWindowStats()['skippedLines'] > 0) {
+                $windowed++;
+            }
+            self::assertSame(self::wholeFrame($scrolled), $view->body, "offset {$offset}");
+        }
+        self::assertSame($whole, Renderer::render($chat));
+        self::assertGreaterThanOrEqual(3, $windowed, 'the window left rows out at the lower offsets');
+    }
+
+    /**
+     * A kept block is served only while every input its render read still
+     * answers the same: each step changes one input, mostly of rows far
+     * above the viewport, and the guard compares the frame with the whole
+     * render.
+     */
+    public function testAWindowedFrameFollowsEveryInputOfAKeptBlock(): void
+    {
+        Renderer::setTranscriptWindowCheck(true);
+        $chat = self::windowChat(80);
+        Renderer::render($chat);
+
+        $steps = [
+            'expand a row above the window' => static fn(Chat $c): Chat => $c->toggleToolOutput('t1'),
+            'collapse it again' => static fn(Chat $c): Chat => $c->toggleToolOutput('t1'),
+            'open a folded run above the window' => static fn(Chat $c): Chat => $c->toggleToolOutput('group.t1'),
+            'expand a row inside it' => static fn(Chat $c): Chat => $c->toggleToolOutput('t1'),
+            'theme' => static fn(Chat $c): Chat => $c->withThemeName('dracula'),
+            'narrower' => static fn(Chat $c): Chat => $c->withSize(36, 30),
+            'shorter' => static fn(Chat $c): Chat => $c->withSize(36, 12),
+            'a new thought moves the Ctrl+O target' => static fn(Chat $c): Chat => new Chat(
+                history: [...$c->history, Message::assistant('later', reasoning: 'a new thought')],
+                rows: 12,
+                cols: 36,
+            ),
+            'scrolled to the top' => static fn(Chat $c): Chat => $c->withScrollOffset(1_000_000),
+        ];
+        foreach ($steps as $step => $change) {
+            $chat = $change($chat);
+            Renderer::render($chat);
+            Renderer::render($chat);
+            self::assertSame(self::wholeFrame($chat), Renderer::render($chat), $step);
+        }
+
+        // The row cursor's highlight is a frame input, not chat state.
+        foreach ([['t1', 'group.t1'], ['t3'], []] as $keys) {
+            Renderer::setFocusedToolRowKeys($keys);
+            Renderer::render($chat->withScrollOffset(0));
+            self::assertSame(self::wholeFrame($chat->withScrollOffset(0)), Renderer::render($chat->withScrollOffset(0)), 'focus ' . implode(',', $keys));
+        }
+    }
+
+    /**
+     * The two inputs a block can read that live outside the chat's own
+     * state: the context ledger's badge, re-asked on every frame, and a
+     * delegated run under a Task row, which keeps that row out of the cache.
+     */
+    public function testAKeptBlockIsCheckedAgainstTheLedgerAndTheLiveRuns(): void
+    {
+        // A reply between the two calls keeps them out of one folded run.
+        $history = [
+            Message::user('go'),
+            Message::assistant('')->withToolResults([ToolResult::ok('Read', 'body', 'p1')]),
+            Message::assistant('between'),
+            Message::assistant('')->withToolResults([ToolResult::ok('Task', 'report', 'task1')]),
+        ];
+        $pruned = ContextLedger::new()->withPrune(new PruneEntry('p1', PruneKind::Output, PruneReason::Done, PruneAuthor::Model, 10));
+        $runs = AgentLiveRegistry::new(static fn(): float => 1000.0);
+        $runs->apply(new SubAgentActivity('finished', 'run_a', 'explore', '', 2, 'the report', parentCallId: 'task1', stats: ['tools' => 2, 'tokensIn' => 400, 'tokensOut' => 100, 'startedAt' => 990.0], outcome: 'complete'));
+        $cache = new TranscriptBlockCache();
+
+        foreach ([[null, null], [$pruned, null], [null, null], [$pruned, $runs], [null, $runs], [null, null]] as $i => [$ledger, $agents]) {
+            $kept = self::historyBlocks($history, $ledger, $agents, $cache);
+            self::assertSame(self::historyBlocks($history, $ledger, $agents, null), $kept, "step {$i}");
+            self::assertSame($ledger !== null, str_contains($kept[1], '⊟'), "step {$i}: the badge follows the ledger");
+        }
+        $agents = AgentLiveRegistry::new(static fn(): float => 1000.0);
+        self::historyBlocks($history, null, $agents, $cache);
+        self::assertNotNull($cache->get($history[3], 't'), 'a Task row with no run under it is kept');
+        self::historyBlocks($history, null, $runs, $cache);
+        self::assertNull($cache->get($history[3], 't'), 'a Task row with a run under it is rendered every frame');
+    }
+
+    /**
+     * The point of the window: a warm frame of a long session renders no
+     * block and fits, joins and scans no more rows than a short one. Work
+     * counters, not milliseconds, plus one generous time comparison against
+     * the whole render of the same session.
+     */
+    public function testAWarmWindowedFrameDoesTheSameWorkAtAnySessionLength(): void
+    {
+        $stats = [];
+        foreach ([200, 4000] as $rows) {
+            $chat = self::longChat($rows);
+            Renderer::render($chat);
+            Renderer::render($chat);
+            $stats[$rows] = Renderer::transcriptWindowStats();
+        }
+
+        foreach ($stats as $rows => $warm) {
+            self::assertSame(0, $warm['rendered'], "{$rows} rows: a warm frame renders no block");
+            self::assertSame($warm['blocks'], $warm['served'], "{$rows} rows: every block is served");
+            self::assertGreaterThan(0, $warm['skippedLines'], "{$rows} rows: rows above the window are left out");
+        }
+        self::assertLessThanOrEqual(2 * $stats[200]['windowLines'], $stats[4000]['windowLines'], 'the window is as tall at 4,000 rows as at 200');
+        self::assertGreaterThan(10 * $stats[200]['skippedLines'], $stats[4000]['skippedLines']);
+
+        // MEASURED on the 8.3 dev host at 240x60: 4,000 rows warm 25 ms
+        // windowed against 134 ms whole (200 rows: 3.6 ms). The windowed
+        // frame still visits every block, cheaply, to know the body's height.
+        $chat = self::longChat(4000);
+        $time = static function (bool $window) use ($chat): int {
+            Renderer::setTranscriptWindow($window);
+            Renderer::render($chat);
+            $best = PHP_INT_MAX;
+            for ($i = 0; $i < 3; $i++) {
+                $start = hrtime(true);
+                Renderer::render($chat);
+                $best = min($best, hrtime(true) - $start);
+            }
+
+            return $best;
+        };
+        $whole = $time(false);
+        $windowed = $time(true);
+        self::assertLessThan($whole / 2, $windowed, sprintf('windowed %.1f ms vs whole %.1f ms', $windowed / 1e6, $whole / 1e6));
+    }
+
+    public function testAFrameReplaysTheWritesItCaptured(): void
+    {
+        $painted = RenderFrame::new();
+        $painted->recordToolCallZone('a', 'first a');
+        $painted->beginCapture();
+        $painted->recordToolRowHead('head');
+        $painted->recordToolCallZone('a', 'second a');
+        $painted->recordToolCallZone('b', 'b');
+        $painted->recordAgentLineZone(['id' => 'run', 'label' => 'line']);
+        $writes = $painted->endCapture();
+        self::assertCount(4, $writes, 'a write first-wins drops is still captured');
+
+        $replayed = RenderFrame::new();
+        $replayed->recordToolCallZone('a', 'first a');
+        $replayed->replay($writes);
+        self::assertSame($painted->toolRowHeads(), $replayed->toolRowHeads());
+        self::assertSame($painted->toolCallZones(), $replayed->toolCallZones());
+        self::assertSame($painted->agentLineZones(), $replayed->agentLineZones());
+        self::assertSame([2, 1], $replayed->zoneCounts());
+        self::assertSame([], $replayed->endCapture(), 'nothing captures until asked');
+    }
+
+    /** The frame painted the way every frame was before the window. */
+    private static function wholeFrame(Chat $chat): string
+    {
+        Renderer::setTranscriptWindow(false);
+        try {
+            return Renderer::render($chat);
+        } finally {
+            Renderer::setTranscriptWindow(true);
+        }
+    }
+
+    /**
+     * @param list<Message> $history
+     * @return list<string>
+     */
+    private static function historyBlocks(array $history, ?ContextLedger $ledger, ?AgentLiveRegistry $agents, ?TranscriptBlockCache $cache): array
+    {
+        $marks = null;
+        $args = [$history, Theme::dark(), 80, [], new ImageLayer(), null, 30, $agents, $ledger, null, RenderFrame::new(), $cache, &$marks];
+
+        return (new ReflectionMethod(Renderer::class, 'renderHistory'))->invokeArgs(null, $args);
+    }
+
+    /**
+     * {@see mixedChat()}'s rows several times over, with a picture near the
+     * top and one near the bottom and a compaction boundary between them.
+     */
+    private static function windowChat(int $cols): Chat
+    {
+        $picture = static function (string $id): Message {
+            $gd = imagecreatetruecolor(20, 10);
+            imagefilledrectangle($gd, 0, 0, 19, 9, (int) imagecolorallocate($gd, 200, 30, 30 + \strlen($id)));
+            ob_start();
+            imagepng($gd);
+
+            return Message::assistant('')->withToolResults([new ToolResult(name: 'Doctor', result: 'report', id: $id, imageBytes: (string) ob_get_clean())]);
+        };
+        $rows = [$picture('img1')];
+        for ($i = 0; $i < 3; $i++) {
+            foreach (self::mixedChat($cols, 30)->history as $msg) {
+                $rows[] = $msg;
+            }
+            if ($i === 1) {
+                $rows[] = Message::notice(Chat::COMPACTION_BOUNDARY);
+            }
+        }
+        $rows[] = $picture('img2');
+        $rows[] = Message::assistant('the newest reply');
+
+        return new Chat(history: $rows, rows: 30, cols: $cols, expanded: ['img1' => true, 'img2' => true], mosaic: Mosaic::sixel());
+    }
+
+    /** A session of $rows rows of every common kind, at 240x60. */
+    private static function longChat(int $rows): Chat
+    {
+        $history = [];
+        for ($i = 0; \count($history) < $rows; $i++) {
+            $history[] = Message::user("question {$i} " . str_repeat('lorem ipsum ', 10));
+            $history[] = Message::assistant("Answer {$i}\n\n" . self::PARA, reasoning: $i % 3 === 0 ? "thinking {$i}" : null);
+            $history[] = Message::assistant('')->withToolResults([ToolResult::ok('Bash', str_repeat("out line {$i}\n", 20), "b{$i}")->withDescription("ls {$i}")]);
+            $history[] = Message::assistant('')->withToolResults([ToolResult::ok('Read', str_repeat("file line\n", 40), "r{$i}")]);
+            $history[] = Message::system("note {$i}");
+        }
+
+        return (new Chat(history: \array_slice($history, 0, $rows)))->withSize(240, 60);
+    }
+
     private static function fittedMemo(): FittedBlockMemo
     {
         $memo = (new ReflectionProperty(Renderer::class, 'fittedBlockMemo'))->getValue();
@@ -922,9 +1199,14 @@ final class RenderMemoTest extends TestCase
 
     private static function clearMemos(): void
     {
-        foreach (['markdownMemo' => [], 'markdownMemoTheme' => null, 'streamMemo' => null, 'styleTokenMemo' => [], 'hiddenBodyMemo' => [], 'historyBlockMemo' => [], 'historyBlockMemoTheme' => null, 'fittedBlockMemo' => null] as $name => $empty) {
+        foreach (['markdownMemo' => [], 'markdownMemoTheme' => null, 'streamMemo' => null, 'styleTokenMemo' => [], 'hiddenBodyMemo' => [], 'historyBlockMemo' => [], 'historyBlockMemoTheme' => null, 'fittedBlockMemo' => null, 'blockCache' => null] as $name => $empty) {
             (new ReflectionProperty(Renderer::class, $name))->setValue(null, $empty);
         }
+    }
+
+    private static function dropBlockCache(): void
+    {
+        (new ReflectionProperty(Renderer::class, 'blockCache'))->setValue(null, null);
     }
 
     private static function markdownChat(int $exchanges): Chat

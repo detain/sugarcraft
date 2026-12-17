@@ -213,6 +213,17 @@ final class RenderFrame
      */
     private int $keyHelpMaxOffset = 0;
 
+    /**
+     * The transcript-layout writes (tool-row heads, tool-call zones, agent
+     * line zones) made since {@see beginCapture()}, in order, or null while
+     * nothing is capturing. The windowed transcript keeps them beside a
+     * block's bytes so that a block it does not render again still leaves
+     * the frame's registries exactly as a render would ({@see replay()}).
+     *
+     * @var list<array{0: string, 1: mixed, 2?: string}>|null
+     */
+    private ?array $capture = null;
+
     private function __construct()
     {
     }
@@ -261,6 +272,9 @@ final class RenderFrame
     {
         // Keyed by id so the first-wins check is a lookup. A scan here made
         // the frame quadratic in the number of tool calls (audit 15b-10).
+        if ($this->capture !== null) {
+            $this->capture[] = ['z', $key, $label];
+        }
         if (isset($this->toolCallZones[$key])) {
             return;
         }
@@ -277,6 +291,9 @@ final class RenderFrame
     /** Note the styled head of a tool row this frame emitted, in document order. */
     public function recordToolRowHead(string $head): void
     {
+        if ($this->capture !== null) {
+            $this->capture[] = ['h', $head];
+        }
         $this->toolRowHeads[] = $head;
     }
 
@@ -372,7 +389,61 @@ final class RenderFrame
      */
     public function recordAgentLineZone(array $line): void
     {
+        if ($this->capture !== null) {
+            $this->capture[] = ['a', $line];
+        }
         $this->agentLineZones[] = $line;
+    }
+
+    /**
+     * How many tool-call zones and agent-line zones are recorded so far. A
+     * windowed transcript notes this before each block, so the zone marking
+     * can start at the first zone of the first block it paints.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public function zoneCounts(): array
+    {
+        return [\count($this->toolCallZones), \count($this->agentLineZones)];
+    }
+
+    /** Start keeping every transcript-layout write, see {@see $capture}. */
+    public function beginCapture(): void
+    {
+        $this->capture = [];
+    }
+
+    /**
+     * Stop capturing and hand back the writes made since {@see beginCapture()}.
+     *
+     * @return list<array{0: string, 1: mixed, 2?: string}>
+     */
+    public function endCapture(): array
+    {
+        $writes = $this->capture ?? [];
+        $this->capture = null;
+
+        return $writes;
+    }
+
+    /**
+     * Make again, in order, writes an earlier {@see endCapture()} returned:
+     * the registries end up as if the block that made them had been rendered
+     * at this point of the frame, first-wins zone ids included.
+     *
+     * @param list<array{0: string, 1: mixed, 2?: string}> $writes
+     */
+    public function replay(array $writes): void
+    {
+        foreach ($writes as $write) {
+            if ($write[0] === 'h') {
+                $this->recordToolRowHead($write[1]);
+            } elseif ($write[0] === 'z') {
+                $this->recordToolCallZone($write[1], $write[2] ?? '');
+            } else {
+                $this->recordAgentLineZone($write[1]);
+            }
+        }
     }
 
     /** @return list<array{id: string, label: string}> */
