@@ -882,7 +882,7 @@ foreach ($deduped as $index => $snapshot) {
 | `FrameStream` | `\IteratorAggregate` yielding `Snapshot` at fps cadence |
 | `FrameDedup` | Static filter collapsing identical adjacent frames |
 
-**Frame dedup:** Typical terminal recordings have 80–95% identical frames
+**Frame dedup:** Typical terminal recordings repeat the same frame many times
 (e.g., cursor blink, idle time between keystrokes). `FrameDedup::dedup()`
 collapses consecutive identical frames into a single frame, reducing
 downstream GIF encoder work significantly. The `holdMax` parameter (default
@@ -941,7 +941,7 @@ fallback. FontLoader tries the `fonts/` dir first, then system font directories
 (`/usr/share/fonts/`, `~/.fonts/`, etc.). See the [Fonts](#fonts) section under
 Development for licensing and override details.
 
-**Glyphs cache:** Typical terminal frames have thousands of cells but only ~50
+**Glyphs cache:** Typical terminal frames have thousands of cells but far fewer
 unique (char, attrs) combinations. The tile cache makes rasterization O(unique
 tiles) instead of O(cells). Cache key: `"$char|$fg|$bg|$bold|$italic|$underline"`,
 plus a `|tc<fgRgb>,<bgRgb>` tail whenever either `?int` truecolor override is
@@ -995,7 +995,7 @@ $tapeToGif->render('demo.tape', 'demo.gif');
 | Encoder | Description |
 |--------|-------------|
 | `FfmpegGifEncoder` | Default; uses ffmpeg with two-pass palette generation. CFR via `-framerate`; VFR via a concat demuxer list file passed as `-i` (no shell process substitution). |
-| `PhpGifEncoder` | Pure-PHP fallback: rasterizes frames with GD and assembles the animated GIF byte stream (header, NETSCAPE looping extension, per-frame LZW) through the canonical `SugarCraft\Animation\GifEncoder` (P3-2c-vcr replacement of the hand-rolled emitter; byte-for-byte output preserved). Roughly 5–10× slower than ffmpeg, but requires no external binaries. |
+| `PhpGifEncoder` | Pure-PHP fallback: rasterizes frames with GD and assembles the animated GIF byte stream (header, NETSCAPE looping extension, per-frame LZW) through the canonical `SugarCraft\Animation\GifEncoder` (P3-2c-vcr replacement of the hand-rolled emitter; byte-for-byte output preserved). Slower than ffmpeg, but requires no external binaries. |
 
 **TapeToGif options:**
 
@@ -1302,7 +1302,7 @@ Dracula, plain `Type+Enter`, sleep-heavy, Ctrl-sequence, arrow keys,
 wide CJK, `Set Width/Height`, multi-frame animation, idle-rich) and
 their committed `.gif` baselines under both encoders
 (`<name>.php.gif` + `<name>.ffmpeg.gif` one level up in `candy-vcr/tests/golden/`, 20 GIFs,
-302 KB total — measured: 309,363 bytes summed over the committed `.gif` files).
+304 KB total — measured: 311,037 bytes summed over the committed `.gif` files).
 
 `tests/Encode/VisualRegressionTest.php` re-renders each tape and
 compares to the golden via:
