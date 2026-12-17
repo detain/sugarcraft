@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Vcr\Tests\Encode;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Vcr\Cassette;
 use SugarCraft\Vcr\CassetteHeader;
@@ -11,6 +12,7 @@ use SugarCraft\Vcr\Encode\TapeToGif;
 use SugarCraft\Vcr\Event;
 use SugarCraft\Vcr\EventKind;
 use SugarCraft\Vcr\Format\JsonlFormat;
+use SugarCraft\Vcr\Tests\Support\GoldenGifManifest;
 
 /**
  * P4-9a: the cassette → GIF bridge.
@@ -21,6 +23,14 @@ use SugarCraft\Vcr\Format\JsonlFormat;
  * a PTY-shaped cassette without them falls to the documented default canvas),
  * the sibling-name law, temp hygiene, and the shell/exec strip that keeps a
  * recording from being re-executed at export time.
+ *
+ * candy-vcr-005: the golden-gif manifest leg. Every committed golden under
+ * tests/golden/ is hash-pinned via {@see GoldenGifManifest} and judged as
+ * its own data-provider case — PHPUnit mints a fresh TestCase (and so a
+ * fresh expectation object) per case, which is what retires the
+ * shared-assertion-object-in-a-loop shape: a bad re-encode can no longer
+ * pass vacuously, and a regenerated golden fails loudly by name instead of
+ * masking drift behind the pixel-tolerance walk.
  */
 final class CassetteToGifTest extends TestCase
 {
@@ -138,6 +148,97 @@ final class CassetteToGifTest extends TestCase
         $dims = getimagesize($written);
         $this->assertIsArray($dims);
         self::assertSame([520, 440], [(int) $dims[0], (int) $dims[1]], 'the recorded grid alone must size the canvas');
+    }
+
+    /**
+     * @return iterable<string, array{0: string}>
+     */
+    public static function goldenGifProvider(): iterable
+    {
+        foreach (array_keys(GoldenGifManifest::pins()) as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    /**
+     * candy-vcr-005: each golden GIF is hash-pinned by name in the manifest
+     * and judged as its own case — a fresh expectation object per golden,
+     * so one file's drift can neither stop the loop short nor be absorbed
+     * by a sibling's pass. The committed bytes are the contract: a
+     * mismatch names the golden and points at the opt-in re-pin procedure.
+     */
+    #[DataProvider('goldenGifProvider')]
+    public function testGoldenGifMatchesItsPinnedHash(string $name): void
+    {
+        $pins = GoldenGifManifest::pins();
+        $pinned = $pins[$name];
+
+        $live = GoldenGifManifest::liveHash($name);
+        if ($live === null) {
+            self::fail(sprintf(
+                'golden %s is pinned in the manifest but missing or unreadable at %s/%s',
+                $name,
+                GoldenGifManifest::goldenDir(),
+                $name,
+            ));
+        }
+
+        self::assertSame(
+            $pinned,
+            $live,
+            sprintf(
+                'golden %s drifted from its manifest pin (%s live vs %s pinned) — a re-bless is deliberate: '
+                . 'delete the entry, then rerun with %s=1 to create the new pin from the live bytes',
+                $name,
+                $live,
+                $pinned,
+                GoldenGifManifest::REGEN_ENV,
+            ),
+        );
+    }
+
+    /**
+     * candy-vcr-005: the manifest roster must equal the on-disk goldens —
+     * a new golden without a pin (or a pin for a deleted golden) reddens
+     * here rather than going unjudged. Under the opt-in regen guard a
+     * missing golden's pin is CREATED from its live bytes (create-only,
+     * mirroring sugar-testing's UPDATE_GOLDENS idiom) and the case still
+     * fails with "rerun", so judging always happens against committed
+     * manifest bytes, never against a hash minted mid-run.
+     */
+    public function testManifestRosterMatchesTheLiveGoldens(): void
+    {
+        $pinned = array_keys(GoldenGifManifest::pins());
+        sort($pinned);
+        $live = GoldenGifManifest::liveGoldens();
+
+        $missing = array_values(array_diff($live, $pinned));
+        $stale = array_values(array_diff($pinned, $live));
+
+        if ($missing === [] && $stale === []) {
+            // Counted assertion so the roster test is never "risky".
+            self::assertCount(\count($live), $pinned);
+
+            return;
+        }
+
+        $created = [];
+        if ($missing !== [] && GoldenGifManifest::regenerationRequested()) {
+            foreach ($missing as $name) {
+                if (GoldenGifManifest::repin($name) !== null) {
+                    $created[] = $name;
+                }
+            }
+        }
+
+        self::fail(sprintf(
+            'golden-gif manifest roster drift: %s%s%s',
+            $missing === [] ? '' : 'unpinned live goldens: ' . implode(', ', $missing) . '; ',
+            $stale === [] ? '' : 'pins for absent goldens: ' . implode(', ', $stale) . '; ',
+            $created === []
+                ? sprintf('pin new goldens deliberately with %s=1 (create-only)', GoldenGifManifest::REGEN_ENV)
+                : 'created ' . implode(', ', $created) . ' — rerun to judge the new pins',
+        ));
     }
 
     private function dimensionedCassette(): Cassette
