@@ -453,7 +453,7 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-table-sortcolumnmsg"><code>SortColumnMsg</code> <small>final class</small></h4>
-<p>Intent: sort by a column, toggling the direction when it is already the sole primary sort in the same direction.</p>
+<p>Intent: sort by a column, toggling the direction when it is already the sole primary sort.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
@@ -551,7 +551,8 @@ echo $table-&gt;scrollY(), PHP_EOL;          // 26</code></pre>
 <tr><td><code>subscriptions(): ?Subscriptions</code></td><td>Model contract: the table subscribes to nothing on the shared loop.</td></tr>
 <tr><td><code>step(Msg $msg): TableStep</code></td><td>Apply one input or intent message, reporting what happened.</td></tr>
 <tr><td><code>update(Msg $msg): array</code></td><td>Model contract: one message in, the next table out.</td></tr>
-<tr><td><code>sortBy(string $colKey, bool $ascending = true, bool $primary = true): self</code></td><td>Sort by $colKey. If already sorting by it, toggle asc/desc. If $primary is true, replace existing sort list; otherwise append.</td></tr>
+<tr><td><code>sortBy(string $colKey, bool $ascending = true, bool $primary = true): self</code></td><td>Sort by $colKey, deterministically: the $ascending flag decides the direction, so calling this twice with the same arguments yields the same state (sugar-table-001 — the flag used to be a suggestion the prior state could overrule, which turned a host re-applying its sort across a refresh into an accidental flip). If $primary is true, replace the existing sort list; otherwise the key joins the stack as a tie-breaker, rewriting its direction if it was already stacked. The header-click flip lives in toggleSort().</td></tr>
+<tr><td><code>toggleSort(string $colKey): self</code></td><td>Flip $colKey&#039;s direction the way a header click does: when it is the sole active sort its asc/desc toggles; otherwise it becomes the primary ascending sort. This is the imperative spelling of the SortColumnMsg intent, and the whole flip lives here — sortBy()&#039;s flag is a command, not a suggestion (sugar-table-016). An unknown column key throws the same InvalidArgumentException sortBy() documents.</td></tr>
 <tr><td><code>clearSort(): self</code></td><td></td></tr>
 <tr><td><code>filter(string $colKey, string $text): self</code></td><td></td></tr>
 <tr><td><code>clearFilter(string $colKey): self</code></td><td></td></tr>

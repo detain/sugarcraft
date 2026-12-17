@@ -236,8 +236,10 @@ $t = $t->sortBy('city')
         ->sortBy('age', ascending: false, primary: false);
 ```
 
-- Repeating `sortBy()` on the sole active sort key with the SAME direction
-  silently flips that column's direction (the header-toggle behavior)
+- `sortBy()` is deterministic: the `$ascending` flag decides the direction,
+  so re-applying the same sort never flips it. The header-style flip lives
+  in `toggleSort(string $colKey): self` — on the sole active sort key it
+  toggles asc/desc; otherwise the key becomes the primary ascending sort
 - An unknown column key throws `InvalidArgumentException`
 - `clearSort()` removes all sorting
 
@@ -395,7 +397,7 @@ traffic cannot diverge from the imperative API.
 | Left / Right / `h` / `l`          | `ScrollColumnMsg(∓1)` | `scrollLeft()` / `scrollRight()` |
 | Wheel up / down                   | `ScrollByMsg(∓1)` | `handleScrollKey(KEY_ARROW_UP / DOWN)` |
 | Space (rune or named)             | `ToggleCheckMsg`  | `toggleChecked()` on the cursor row |
-| — (host-mapped)                   | `SortColumnMsg` / `ClearSortMsg` | `sortBy()` / `clearSort()` |
+| — (host-mapped)                   | `SortColumnMsg` / `ClearSortMsg` | `toggleSort()` / `clearSort()` |
 | — (host hit-tested)               | `ClickRowMsg(i)`  | `withSelectedIndex(i)` |
 
 Two deliberate omissions from the keyboard map: releases and ctrl/alt chords
@@ -416,7 +418,7 @@ scans the frame (`$manager->scan($table->view())`) and routes the resulting
 `MsgZoneInBounds` to `update()`; row presses resolve to `ClickRowMsg` and
 header presses map their frame cell onto the column painted there, landing
 `SortColumnMsg` — repeated clicks on one header toggle asc/desc through
-`sortBy()`'s primary flip, no host code required. Left press only: releases,
+`toggleSort()`, no host code required. Left press only: releases,
 other buttons, and clicks over gutters or borders consume the event without
 effect. A table embedded in a pane still cannot know its screen origin, so the
 host-less path stays fully supported: hit-test the click (`view()` line math
@@ -1399,7 +1401,8 @@ in this README is still documented — this table is the completeness floor.
 | `handleScrollKey(string\|KeyEvent $key): self` | Scroll-only key handler; no-op without a viewport. |
 | `handleKey(string\|KeyEvent $key): self` | Deprecated alias of `handleScrollKey()`. |
 | `maxScrollY(): int` | The largest scrollY the current view can show. |
-| `sortBy(string $colKey, bool $ascending = true, bool $primary = true): self` | Sort by $colKey. If already sorting by it, toggle asc/desc. |
+| `sortBy(string $colKey, bool $ascending = true, bool $primary = true): self` | Sort by $colKey, deterministically: the $ascending flag decides the direction. |
+| `toggleSort(string $colKey): self` | Flip $colKey's direction the way a header click does: the sole active sort toggles asc/desc, otherwise the key becomes the primary ascending sort. |
 | `clearSort(): self` | — |
 | `filter(string $colKey, string $text): self` | — |
 | `clearFilter(string $colKey): self` | — |

@@ -1850,7 +1850,7 @@ final class Table implements Model
      * rides the position-free ScrollBy path, a left press in a stamped row
      * lands ClickRowMsg, and a left press in the header maps its 1-based
      * frame cell onto the column painted there — re-clicking the same header
-     * toggles asc/desc through sortBy()'s primary flip. Releases, other
+     * toggles asc/desc through toggleSort(). Releases, other
      * buttons, and header cells over gutters or borders consume the event
      * without effect: the click landed HERE, and doing nothing is the answer.
      */
@@ -1925,7 +1925,7 @@ final class Table implements Model
             $intent instanceof ScrollColumnMsg => $this->stepColumns($intent),
             $intent instanceof ScrollByMsg => $this->stepScrollBy($intent),
             $intent instanceof ToggleCheckMsg => $this->toggleChecked($intent->viewIndex),
-            $intent instanceof SortColumnMsg => $this->sortBy($intent->columnKey),
+            $intent instanceof SortColumnMsg => $this->toggleSort($intent->columnKey),
             $intent instanceof ClearSortMsg => $this->clearSort(),
             $intent instanceof ClickRowMsg => $this->withSelectedIndex($intent->viewIndex),
             default => throw new \LogicException('TableKeyMap named an intent Table::dispatch() does not know: ' . $intent::class),
@@ -2092,8 +2092,14 @@ final class Table implements Model
     // -------------------------------------------------------------------------
 
     /**
-     * Sort by $colKey. If already sorting by it, toggle asc/desc.
-     * If $primary is true, replace existing sort list; otherwise append.
+     * Sort by $colKey, deterministically: the $ascending flag decides the
+     * direction, so calling this twice with the same arguments yields the
+     * same state (sugar-table-001 — the flag used to be a suggestion the
+     * prior state could overrule, which turned a host re-applying its sort
+     * across a refresh into an accidental flip). If $primary is true,
+     * replace the existing sort list; otherwise the key joins the stack as
+     * a tie-breaker, rewriting its direction if it was already stacked.
+     * The header-click flip lives in toggleSort().
      */
     public function sortBy(string $colKey, bool $ascending = true, bool $primary = true): self
     {
@@ -2103,14 +2109,6 @@ final class Table implements Model
         $clone = clone $this;
 
         if ($primary) {
-            // If already primary-sorting on this same key with the same
-            // direction, flip direction (toggle semantics).
-            if (\count($clone->sortColumns) === 1
-                && $clone->sortColumns[0]['key'] === $colKey
-                && $clone->sortColumns[0]['asc'] === $ascending
-            ) {
-                $ascending = !$ascending;
-            }
             $clone->sortColumns = [['key' => $colKey, 'asc' => $ascending]];
         } else {
             $idx = null;
@@ -2121,8 +2119,7 @@ final class Table implements Model
                 }
             }
             if ($idx !== null) {
-                $cur = $clone->sortColumns[$idx];
-                $clone->sortColumns[$idx] = ['key' => $colKey, 'asc' => !$cur['asc']];
+                $clone->sortColumns[$idx] = ['key' => $colKey, 'asc' => $ascending];
             } else {
                 $clone->sortColumns[] = ['key' => $colKey, 'asc' => $ascending];
             }
@@ -2131,6 +2128,33 @@ final class Table implements Model
         $clone->resetCursor();
         $clone->filteredSortedCache = null;
         return $clone;
+    }
+
+    /**
+     * Flip $colKey's direction the way a header click does: when it is the
+     * sole active sort its asc/desc toggles; otherwise it becomes the
+     * primary ascending sort. This is the imperative spelling of the
+     * SortColumnMsg intent, and the whole flip lives here — sortBy()'s flag
+     * is a command, not a suggestion (sugar-table-016). An unknown column
+     * key throws the same InvalidArgumentException sortBy() documents.
+     */
+    public function toggleSort(string $colKey): self
+    {
+        // The same door as sortBy(): the message repeats sortBy's exact
+        // exception text, so a host catching one spelling catches both.
+        if (!$this->columnExists($colKey)) {
+            throw new \InvalidArgumentException("SortBy column key '{$colKey}' does not exist");
+        }
+
+        if (\count($this->sortColumns) === 1 && $this->sortColumns[0]['key'] === $colKey) {
+            $clone = clone $this;
+            $clone->sortColumns = [['key' => $colKey, 'asc' => !$clone->sortColumns[0]['asc']]];
+            $clone->resetCursor();
+            $clone->filteredSortedCache = null;
+            return $clone;
+        }
+
+        return $this->sortBy($colKey, ascending: true);
     }
 
     public function clearSort(): self

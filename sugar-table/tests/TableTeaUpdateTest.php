@@ -304,7 +304,7 @@ final class TableTeaUpdateTest extends TestCase
         $this->assertSame('id', $sort[0]['key']);
         $this->assertTrue($sort[0]['asc']);
 
-        // The toggle law: same key again flips direction (sortBy primary).
+        // The toggle law: same key again flips direction (toggleSort).
         $flipped = $sorted->table()->step(new SortColumnMsg('id'));
         $this->assertFalse($flipped->table()->sortColumns()[0]['asc']);
 

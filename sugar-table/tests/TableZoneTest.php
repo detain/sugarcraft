@@ -26,7 +26,7 @@ use SugarCraft\Table\WrapMode;
  * update()/step() resolves INSIDE the table to the same intents a host
  * would otherwise build by hand — row presses to ClickRowMsg, header
  * presses to SortColumnMsg (repeat clicks toggling asc/desc through
- * sortBy()'s primary flip), wheel to ScrollByMsg. Foreign zones, right and
+ * toggleSort()), wheel to ScrollByMsg. Foreign zones, right and
  * middle buttons, releases and unmapped header cells consume-or-refuse
  * exactly as documented. The default (manager-less) render must stay
  * byte-identical to the pre-zone library — that is the consumer contract.
@@ -168,7 +168,7 @@ final class TableZoneTest extends TestCase
         $this->assertGreaterThan(
             strpos($descFrame, 'zeta'),
             strpos($descFrame, 'alpha'),
-            'the re-click must flip the direction through sortBy\'s primary toggle'
+            'the re-click must flip the direction through toggleSort'
         );
     }
 

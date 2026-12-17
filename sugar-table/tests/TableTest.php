@@ -76,11 +76,97 @@ final class TableTest extends TestCase
         $this->assertSame('Carol', $t->pagedRows()[0]->data->get('name'));
     }
 
-    public function testSortToggle(): void
+    public function testSortByIsDeterministicOnTheFlag(): void
     {
-        $t = $this->makeTable()->sortBy('name', true);
-        $t = $t->sortBy('name', true);  // same key, should toggle
-        $this->assertSame('Carol', $t->filteredSortedRows()[0]->data->get('name'));
+        // sugar-table-001 repro pin (the DX complaint): the flag decides the
+        // direction, so re-applying the same sort across a refresh cannot
+        // flip it. Before ST-16 the second call yielded DESC here.
+        $t = $this->makeTable();
+        $first = $t->sortBy('name', ascending: true);
+        $second = $first->sortBy('name', ascending: true);
+        $this->assertSame([['key' => 'name', 'asc' => true]], $first->sortColumns());
+        $this->assertSame([['key' => 'name', 'asc' => true]], $second->sortColumns());
+        $this->assertSame('Alice', $second->filteredSortedRows()[0]->data->get('name'));
+
+        // The descending spelling is deterministic the same way.
+        $d1 = $t->sortBy('name', ascending: false);
+        $d2 = $d1->sortBy('name', ascending: false);
+        $this->assertSame([['key' => 'name', 'asc' => false]], $d2->sortColumns());
+
+        // A no-flag call keeps its documented posture: ascending, always.
+        $n1 = $t->sortBy('name');
+        $n2 = $n1->sortBy('name');
+        $this->assertSame([['key' => 'name', 'asc' => true]], $n2->sortColumns());
+    }
+
+    public function testSortBySecondaryRewritesDirectionDeterministically(): void
+    {
+        // The secondary arm of sugar-table-001: on an already-stacked key
+        // the passed $ascending used to be discarded and the stored
+        // direction flipped. Now the flag decides, both calls land desc.
+        $t = $this->makeTable()
+            ->sortBy('city', ascending: true)
+            ->sortBy('name', ascending: false, primary: false);
+        $this->assertSame(
+            [['key' => 'city', 'asc' => true], ['key' => 'name', 'asc' => false]],
+            $t->sortColumns()
+        );
+
+        $again = $t->sortBy('name', ascending: false, primary: false);
+        $this->assertSame(
+            [['key' => 'city', 'asc' => true], ['key' => 'name', 'asc' => false]],
+            $again->sortColumns(),
+            're-stacking the same key and direction must not flip it'
+        );
+    }
+
+    public function testToggleSortFlipsTheSolePrimaryDirection(): void
+    {
+        // The flip moved here from sortBy() (sugar-table-016): it is the
+        // header-click law, now spelled as its own verb.
+        $t = $this->makeTable()->sortBy('name', ascending: true);
+        $flipped = $t->toggleSort('name');
+        $this->assertSame([['key' => 'name', 'asc' => false]], $flipped->sortColumns());
+        $this->assertSame('Carol', $flipped->filteredSortedRows()[0]->data->get('name'));
+
+        // And back again — the toggle round-trips.
+        $this->assertSame(
+            [['key' => 'name', 'asc' => true]],
+            $flipped->toggleSort('name')->sortColumns()
+        );
+
+        // Immutability: the toggle returns a new instance.
+        $this->assertNotSame($t, $flipped);
+        $this->assertSame([['key' => 'name', 'asc' => true]], $t->sortColumns());
+    }
+
+    public function testToggleSortOnAnUnsortedOrStackedKeySetsPrimaryAscending(): void
+    {
+        // No prior sort: the first click sorts ascending, exactly as the old
+        // sortBy-default dispatch did.
+        $t = $this->makeTable();
+        $this->assertSame(
+            [['key' => 'name', 'asc' => true]],
+            $t->toggleSort('name')->sortColumns()
+        );
+
+        // A stacked key (or a different sole key) becomes the new primary
+        // ascending sort — the header-click behavior, unchanged.
+        $stacked = $t->sortBy('city', ascending: true)
+            ->sortBy('name', ascending: true, primary: false);
+        $this->assertSame(
+            [['key' => 'name', 'asc' => true]],
+            $stacked->toggleSort('name')->sortColumns()
+        );
+    }
+
+    public function testToggleSortThrowsOnInvalidColumnKey(): void
+    {
+        // Same door as sortBy(): the message repeats sortBy's exact text.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('SortBy column key');
+
+        $this->makeTable()->toggleSort('nonexistent_key');
     }
 
     public function testFilter(): void
