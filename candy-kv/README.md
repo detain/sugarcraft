@@ -77,8 +77,10 @@ wget https://github.com/detain/sugarcraft/releases/download/candy-kv/latest/cand
 chmod +x candy-kv
 ```
 
-YAML import/export works out of the box with candy-kv's own flat YAML dialect.
-Installing [symfony/yaml](https://packagist.org/packages/symfony/yaml)
+YAML import/export works out of the box: the flat YAML dialect is handled
+through `SugarCraft\Codec\FlatYaml` (the `sugarcraft/sugar-codec` dependency;
+`YamlDialect` is the `@internal` adapter that adds candy-kv's reserved-key
+envelope). Installing [symfony/yaml](https://packagist.org/packages/symfony/yaml)
 (`composer require symfony/yaml`) upgrades the YAML route to the full
 component — same data contract, sturdier quoting.
 
