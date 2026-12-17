@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tools\BuiltIn;
 
 use SugarCraft\Code\Compactor;
+use SugarCraft\Code\Context\Pruning\BackgroundResultRow;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\ContextProjector;
 use SugarCraft\Code\Context\Pruning\LedgerDelta;
@@ -16,6 +17,7 @@ use SugarCraft\Code\Context\Pruning\PruneReason;
 use SugarCraft\Code\Context\Pruning\PruningPolicy;
 use SugarCraft\Code\Context\Pruning\RefTag;
 use SugarCraft\Code\Messages\ToolResultMessage;
+use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
 use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
@@ -114,7 +116,10 @@ final readonly class Prune implements Tool, BuildsFromCatalog, MutatesContextLed
             . 'complete: signatures, values, paths, exact error strings. Do NOT prune output you will edit '
             . 'against or quote exactly in the next steps. Batch several targets in one call; a single tiny '
             . 'output is not worth a call. Make this call alongside your next real tool calls rather than as '
-            . 'your only action. Outputs of Task, Skill, Edit and Write are never pruned.';
+            . 'your only action. A background-result row (`[Background session …]`) carries a ref too and can be '
+            . 'pruned or distilled like an output once you have acted on it. Outputs of Task, Skill, Edit, Write and '
+            . 'Prune, and every other user or harness row (prompts, reminders), are never pruned; naming one only '
+            . 'adds a "skipped" line.';
     }
 
     public function inputSchema(): array
@@ -210,6 +215,15 @@ final readonly class Prune implements Tool, BuildsFromCatalog, MutatesContextLed
                 $results[$message->toolCallId()] = $message;
             }
         }
+        // Background-result rows are harness output, not the user's word,
+        // so they are pruned like a tool's ({@see BackgroundResultRow}).
+        $listed = array_values($messages);
+        foreach (ContextLedger::rowKeys($listed) as $index => $key) {
+            $row = $listed[$index];
+            if ($row instanceof UserMessage && BackgroundResultRow::isOne($row->content())) {
+                $results[$key] = $row;
+            }
+        }
 
         $delta = LedgerDelta::new();
         $pruned = [];
@@ -234,7 +248,7 @@ final readonly class Prune implements Tool, BuildsFromCatalog, MutatesContextLed
             $named[$ref] = true;
 
             $id = isset($idsByRef[$ref]) ? (string) $idsByRef[$ref] : null;
-            if ($id !== null && ContextLedger::isUserRowKey($id)) {
+            if ($id !== null && ContextLedger::isUserRowKey($id) && !isset($results[$id])) {
                 // Roadmap 3.B-4: prompts carry refs too, for Compress ranges.
                 $skipped[] = $label . ' (a prompt, not a tool result)';
 
@@ -247,7 +261,7 @@ final readonly class Prune implements Tool, BuildsFromCatalog, MutatesContextLed
                 continue;
             }
             $call = $calls[$id] ?? null;
-            $tool = $call?->name() ?? 'tool';
+            $tool = $result instanceof UserMessage ? BackgroundResultRow::TOOL : ($call?->name() ?? 'tool');
             if ($policy->isProtected($tool) || $tool === self::NAME) {
                 $skipped[] = $label . ' (protected: ' . $tool . ')';
 
@@ -259,7 +273,7 @@ final readonly class Prune implements Tool, BuildsFromCatalog, MutatesContextLed
                 continue;
             }
 
-            $arguments = $call?->arguments() ?? [];
+            $arguments = $result instanceof UserMessage ? BackgroundResultRow::arguments($result->content()) : ($call?->arguments() ?? []);
             $output = $result->content();
             $distillation = \is_string($target['distillation'] ?? null) ? trim($target['distillation']) : '';
             if ($distillation !== '') {

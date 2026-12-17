@@ -599,7 +599,9 @@ final readonly class ContextLedger
             $rows[$key] = true;
         }
 
-        $prunes = array_filter($this->prunes, static fn (PruneEntry $entry): bool => isset($live[$entry->toolCallId]));
+        // A pruned background-result row is keyed by its bytes like any user
+        // row, so its prune is kept for the reason the refs below give.
+        $prunes = array_filter($this->prunes, static fn (PruneEntry $entry): bool => isset($live[$entry->toolCallId]) || self::isUserRowKey($entry->toolCallId));
         $dropped = array_filter($this->droppedContextRows, static fn (int|string $key): bool => isset($rows[$key]), ARRAY_FILTER_USE_KEY);
         // A user row's ref (3.B-4) is kept: its key is its bytes, which the
         // stored rows and the typed ones need not spell alike, and a ref that

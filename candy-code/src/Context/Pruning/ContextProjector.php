@@ -167,8 +167,14 @@ final class ContextProjector
                 }
             } elseif ($message instanceof UserMessage && $key !== null) {
                 // Roadmap 3.B-4: a prompt carries its ref too, so a Compress
-                // range can start or end at it — and its anchored nudge.
+                // range can start or end at it — and its anchored nudge. A
+                // background-result row the model pruned reads as its
+                // placeholder, like a tool output ({@see BackgroundResultRow}).
                 $ref = $refs[$key] ?? null;
+                $entry = $ledger->prune($key);
+                if ($entry !== null && BackgroundResultRow::isOne($message->content())) {
+                    $message = new UserMessage(self::prunedRow($message->content(), $entry, $ref), $message->attachments());
+                }
                 $content = $ref === null ? $message->content() : RefTag::appendTo($message->content(), $ref);
                 $content = $nudge === null ? $content : NudgePolicy::appendTo($content, $nudge);
                 if ($content !== $message->content()) {
@@ -380,6 +386,16 @@ final class ContextProjector
         }
 
         return $changed ? $message->withToolCalls($calls) : $message;
+    }
+
+    /** A pruned background-result row's stand-in: the tool output's placeholder, naming the row. */
+    private static function prunedRow(string $content, PruneEntry $entry, ?int $ref): string
+    {
+        $arguments = BackgroundResultRow::arguments($content);
+
+        return $entry->kind === PruneKind::Distilled && $entry->distillation !== null
+            ? PrunedOutputPlaceholder::distilled(BackgroundResultRow::TOOL, $arguments, $entry->distillation, $ref, $content)
+            : PrunedOutputPlaceholder::for(BackgroundResultRow::TOOL, $arguments, $ref, $content);
     }
 
     private static function pruned(ToolResultMessage $result, PruneEntry $entry, ?ToolCall $call, ?int $ref): ToolResultMessage

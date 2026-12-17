@@ -212,11 +212,16 @@ final readonly class Recall implements Tool, BuildsFromCatalog, MutatesContextLe
         $hiddenBy = self::hiddenBy($messages, $keys, $ledger)[$index] ?? null;
 
         if ($row instanceof UserMessage) {
-            if ($hiddenBy === null) {
+            $prunedRow = $hiddenBy === null && $ledger->prune($key) !== null;
+            if ($hiddenBy === null && !$prunedRow) {
                 throw new \InvalidArgumentException($label . ' is a prompt that is already in your context in full; there is nothing to recall.');
             }
 
-            return sprintf('[%s — recalled: a prompt from compressed section %s, word for word]', $label, $hiddenBy) . "\n" . RefTag::stripFrom($row->content());
+            return sprintf(
+                '[%s — recalled: %s, word for word]',
+                $label,
+                $prunedRow ? 'the background result you pruned' : 'a prompt from compressed section ' . $hiddenBy,
+            ) . "\n" . RefTag::stripFrom($row->content());
         }
 
         $call = ContextProjector::callsById($messages)[$key] ?? null;
