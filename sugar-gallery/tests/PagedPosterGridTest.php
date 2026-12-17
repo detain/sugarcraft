@@ -40,6 +40,20 @@ final class PagedPosterGridTest extends TestCase
         return PosterCard::new($id, 'Title ' . $id);
     }
 
+    /** A page payload of $count cards with page-relative offsets 0..count-1.
+     *
+     * @return list<PosterCard>
+     */
+    private static function page(int $count): array
+    {
+        $cards = [];
+        for ($i = 0; $i < $count; $i++) {
+            $cards[] = self::card('c' . $i);
+        }
+
+        return $cards;
+    }
+
     public function testPageSizeClampsAtOneAndPassesTheGridThrough(): void
     {
         $paged = PagedPosterGrid::new(self::grid(10), 0);
@@ -192,6 +206,100 @@ final class PagedPosterGridTest extends TestCase
         self::assertSame([0, 1, 2], $moved->pagesToFetch(0), 'navigation does not mark anything fetched');
     }
 
+    /**
+     * sugar-gallery-002 (the regression): QA's scenario — wrap 60 items,
+     * walk all three pages, swap the grid to a smaller total through the
+     * wrapper's only re-entry door. withReset drops every card, so the
+     * reconciliation in withGrid() must drop the now-record-less flags and
+     * pagesToFetch() must re-ask instead of answering [] forever.
+     */
+    public function testShrinkSwapThroughWithGridRefetchesStrandedPages(): void
+    {
+        $paged = PagedPosterGrid::new(self::grid(60), 25)
+            ->withLoadedPage(0, self::page(25))
+            ->withLoadedPage(1, self::page(25))
+            ->withLoadedPage(2, self::page(10));
+
+        self::assertSame([0, 1, 2], $paged->fetchedPages());
+
+        $swapped = $paged->withGrid($paged->grid()->withReset(30));
+
+        self::assertSame(30, $swapped->total());
+        self::assertSame(0, $swapped->loadedCount(), 'withReset dropped every card');
+        self::assertNull($swapped->grid()->item(0), 'the visible slot is a skeleton');
+        self::assertSame([], $swapped->fetchedPages(), 'no flagged page carries a record any more');
+        self::assertSame([0, 1], $swapped->pagesToFetch(), 'the re-ask: the whole shrunken set is fetchable again');
+        self::assertSame([0, 1], $swapped->withGrid($swapped->grid()->down())->pagesToFetch(), 'the strand does not return through navigation');
+
+        $refetched = $swapped->withLoadedPage(0, self::page(25));
+        self::assertSame([0], $refetched->fetchedPages(), 'the recovery loop lands normally');
+        self::assertSame([1], $refetched->pagesToFetch());
+    }
+
+    /**
+     * sugar-gallery-002: a navigation swap carries the cards through, so the
+     * presence reconciliation keeps every still-valid flag — the fix must
+     * not turn every cursor move into a refetch storm.
+     */
+    public function testNavigationSwapKeepsFetchedFlags(): void
+    {
+        $paged = PagedPosterGrid::new(self::grid(30), 4)
+            ->withLoadedPage(0, [self::card('a')])
+            ->withLoadedPage(2, [self::card('k')]);
+
+        $moved = $paged->withGrid($paged->grid()->moveTo(9));
+
+        self::assertSame([0, 2], $moved->fetchedPages(), 'the flagged pages still carry records after the move');
+        self::assertSame(9, $moved->cursorIndex(), 'the wrapped grid re-enters intact');
+        self::assertNotContains(0, $moved->pagesToFetch(PHP_INT_MAX), 'a navigation swap does not re-ask for what it still holds');
+    }
+
+    /** sugar-gallery-002: the wrapper-level reset door clears the bitmap with the cards. */
+    public function testWrapperWithResetClearsTheFetchedBitmap(): void
+    {
+        $paged = PagedPosterGrid::new(self::grid(60), 25)
+            ->withLoadedPage(0, [self::card('a')])
+            ->withLoadedPage(1, [self::card('z')]);
+
+        $reset = $paged->withReset(30);
+
+        self::assertSame(30, $reset->total());
+        self::assertSame(0, $reset->loadedCount(), 'the grid reset rode through the wrapper');
+        self::assertSame(0, $reset->cursorIndex(), 'the cursor homed like PosterGrid::withReset');
+        self::assertSame([], $reset->fetchedPages());
+        self::assertSame([0, 1], $reset->pagesToFetch());
+        self::assertSame([0, 1], $paged->fetchedPages(), 'the receiver never changes');
+    }
+
+    /** sugar-gallery-002: the wrapper-level total door clears the bitmap but keeps the cards. */
+    public function testWrapperWithTotalClearsTheFetchedBitmapAndKeepsCards(): void
+    {
+        $paged = PagedPosterGrid::new(self::grid(60), 25)
+            ->withLoadedPage(0, [self::card('a')]);
+
+        $shrunk = $paged->withTotal(30);
+
+        self::assertSame(30, $shrunk->total());
+        self::assertSame(1, $shrunk->loadedCount(), 'withTotal keeps cached cards');
+        self::assertSame([], $shrunk->fetchedPages(), 'a re-bounded set re-lays the spans, so no flag is trusted');
+        self::assertContains(0, $shrunk->pagesToFetch(), 'page 0 refetches at most once');
+    }
+
+    /** sugar-gallery-002: growing through the wrapper is a plain total update — cards ride, bitmap clears. */
+    public function testGrowSwapThroughWrapperKeepsCardsAndGridFlags(): void
+    {
+        $paged = PagedPosterGrid::new(self::grid(10), 4)
+            ->withLoadedPage(0, [self::card('a')])
+            ->withLoadedPage(1, [self::card('e')])
+            ->withLoadedPage(2, [self::card('i')]);
+
+        $grown = $paged->withGrid($paged->grid()->withTotal(90));
+
+        self::assertSame([0, 1, 2], $grown->fetchedPages(), 'every flagged page still carries its record');
+        self::assertSame(3, $grown->loadedCount());
+        self::assertSame(range(3, 22), $grown->pagesToFetch(PHP_INT_MAX), 'the new pages are unfetched and fetchable, the old flags are not re-asked');
+    }
+
     public function testPruneDropsCardsAndFetchedRecordsOutsideTheWindow(): void
     {
         $paged = PagedPosterGrid::new(self::grid(30), 4)
@@ -213,13 +321,36 @@ final class PagedPosterGridTest extends TestCase
     {
         $paged = PagedPosterGrid::new(self::grid(30), 4)
             ->withLoadedPage(0, [self::card('d')])
-            ->withLoadedPage(1, [self::card('e')]);
+            ->withLoadedPage(1, [3 => self::card('e')]);
 
-        // Page 1 covers [4,7]; window [7,29] touches it at exactly index 7.
+        // Page 1 covers [4,7]; window [7,29] touches it at exactly index 7,
+        // where page 1's card now sits — the flag survives on the touching
+        // edge because a record survives there too (sugar-gallery-002: the
+        // prune leg checks presence as well as overlap; a card stranded
+        // outside the window would drop the flag instead).
         $pruned = $paged->prune(SparseWindow::new(7, 29));
 
-        self::assertSame([1], $pruned->fetchedPages(), 'a touching edge still intersects');
+        self::assertSame([1], $pruned->fetchedPages(), 'a touching edge with a surviving record still intersects');
         self::assertSame([0, 1], $paged->fetchedPages(), 'the receiver never changes');
+    }
+
+    /**
+     * sugar-gallery-002 (prune self-heal leg): a page whose span still
+     * intersects the window but whose LAST record sits outside it is evicted
+     * by the prune — the flag must drop with it so the page re-enters the
+     * fetch list instead of stranding as flagged-but-empty.
+     */
+    public function testPruneDropsAFlagWhoseLastRecordWasEvicted(): void
+    {
+        $paged = PagedPosterGrid::new(self::grid(30), 4)
+            ->withLoadedPage(1, [self::card('e')]);
+
+        // Page 1 covers [4,7] and intersects [5,29], but its only card sits
+        // at index 4 — outside the window, so the prune evicts it.
+        $pruned = $paged->prune(SparseWindow::new(5, 29));
+
+        self::assertSame([], $pruned->fetchedPages(), 'overlap without a surviving record no longer earns the flag');
+        self::assertContains(1, $pruned->pagesToFetch(), 'the page self-heals back into the fetch list');
     }
 
     public function testWindowMatchesTheRawSeamsPair(): void

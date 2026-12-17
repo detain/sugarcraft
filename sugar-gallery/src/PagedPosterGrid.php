@@ -182,21 +182,64 @@ final readonly class PagedPosterGrid
     }
 
     /**
+     * Begin a fresh result set of $total cards through the grid's own
+     * {@see PosterGrid::withReset()} (every card drops, the cursor homes) and
+     * clear the fetched-page bitmap with it — the wrapper-level door for a
+     * filter/sort change, where no page flag from the old result set can
+     * still mean anything (sugar-gallery-002).
+     */
+    public function withReset(int $total): self
+    {
+        return $this->mutate(grid: $this->grid->withReset($total), fetchedPages: []);
+    }
+
+    /**
+     * Update the known total through the grid's own
+     * {@see PosterGrid::withTotal()} — cached cards survive — and clear the
+     * fetched-page bitmap: a re-bounded result set re-lays every page span,
+     * so no pre-swap flag is trustworthy and each page refetches at most
+     * once (sugar-gallery-002). A host that wants its flags *reconciled*
+     * rather than cleared swaps the plain grid through {@see withGrid()}.
+     */
+    public function withTotal(int $total): self
+    {
+        return $this->mutate(grid: $this->grid->withTotal($total), fetchedPages: []);
+    }
+
+    /**
      * Replace the wrapped grid after navigating or resizing it — left(),
-     * down(), withTotal() all return plain grids — while the page arithmetic
-     * and fetched records ride untouched.
+     * down(), withTotal() all return plain grids — and reconcile the
+     * fetched-page bitmap against the incoming one: a page keeps its flag
+     * only while the new grid still carries a real record in that page's
+     * span. A swap that shrinks the result set (grid()->withReset(30) over a
+     * 60-item wrap) therefore drops every stranded flag and
+     * {@see pagesToFetch()} re-asks for the pages whose cards went with the
+     * old span (sugar-gallery-002; before this reconciliation the flags rode
+     * the swap untouched and pagesToFetch() answered [] forever over
+     * skeleton rows). Navigation swaps — moveTo(), down() — carry the cards
+     * through untouched, so their flags all survive.
      */
     public function withGrid(PosterGrid $grid): self
     {
-        return $this->mutate(grid: $grid);
+        $kept = [];
+        foreach (array_keys($this->fetchedPages) as $page) {
+            if ($this->pageHasRecord($grid, $page)) {
+                $kept[$page] = true;
+            }
+        }
+
+        return $this->mutate(grid: $grid, fetchedPages: $kept);
     }
     /**
      * Evict every loaded card outside $window through the grid's own prune law
      * ({@see PosterGrid::withoutItemsOutside()}) and forget every fetched page
-     * that no longer intersects it — the pair that stops a long scroll from
-     * re-asking for pages whose cards it just dropped. Returns the receiver
-     * unchanged when neither side has work, mirroring withoutItemsOutside()'s
-     * identity no-op contract.
+     * that no longer intersects it or no longer carries a record in its span
+     * once the eviction landed — the pair that stops a long scroll from
+     * re-asking for pages whose cards it just dropped, while a page whose
+     * last card fell outside the window self-heals back into the fetch list
+     * instead of stranding as flagged-but-empty (sugar-gallery-002). Returns
+     * the receiver unchanged when neither side has work, mirroring
+     * withoutItemsOutside()'s identity no-op contract.
      */
     public function prune(SparseWindow $window): self
     {
@@ -208,7 +251,7 @@ final readonly class PagedPosterGrid
             $intersects = !$window->isEmpty()
                 && $first <= $window->end()
                 && $first + $this->pageSize - 1 >= $window->start();
-            if ($intersects) {
+            if ($intersects && $this->pageHasRecord($pruned, $page)) {
                 $kept[$page] = true;
             }
         }
@@ -230,5 +273,23 @@ final readonly class PagedPosterGrid
             $this->pageSize,
             $fetchedPages ?? $this->fetchedPages,
         );
+    }
+
+    /**
+     * Does $grid carry a real record anywhere in $page's absolute span
+     * ([p * pageSize, (p + 1) * pageSize - 1])? The one presence law both
+     * reconciliation doors consult (sugar-gallery-002): a flagged page with
+     * no card behind it is a promise the grid is not keeping.
+     */
+    private function pageHasRecord(PosterGrid $grid, int $page): bool
+    {
+        $first = $page * $this->pageSize;
+        for ($index = $first; $index < $first + $this->pageSize; $index++) {
+            if ($grid->item($index) !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
