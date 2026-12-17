@@ -322,7 +322,7 @@ if ($file !== null &amp;&amp; $file-&gt;isFile()) {
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(): self</code></td><td></td></tr>
-<tr><td><code>parse(string $chunk): array</code></td><td>Tokenize <code>$chunk</code>. Returns the tokens that are complete now; an unfinished trailing sequence is held for the next call.</td></tr>
+<tr><td><code>parse(string $chunk): array</code></td><td>Tokenize <code>$chunk</code>. Returns the tokens that are complete now; an unfinished trailing sequence is held for the next call. Past MAX_PENDING_BYTES the held bytes are re-emitted as text, and from there token boundaries and the token count depend on where the feeds cut the stream; only the concatenation of the bytes across a stream is invariant.</td></tr>
 <tr><td><code>pendingBytes(): int</code></td><td>Number of bytes held from earlier parse() calls. Read-only: a caller that judges the cap on the whole buffer (held bytes plus the next chunk) needs the held length before it feeds the chunk.</td></tr>
 <tr><td><code>flush(): array</code></td><td>Return any held partial sequence as one TEXT token and clear the buffer. Call at end of stream so a stuck partial comes back as text rather than disappearing.</td></tr>
 </tbody>

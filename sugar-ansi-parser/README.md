@@ -315,7 +315,9 @@ held for the next `parse()` call. If the held bytes pass
 that starts at the ESC, and the tokenizer resynchronizes, so a stuck stream
 cannot grow the buffer. The cap applies to the held partial only, so a large
 chunk that ends in a short partial still holds that partial. The cap bounds
-memory, not time. A held CSI, an ESC held on its C0 controls or intermediates,
+memory, not time. Past the cap, token boundaries and the token count depend on
+where the feeds cut the stream; only the concatenation of the bytes across a
+stream is invariant. A held CSI, an ESC held on its C0 controls or intermediates,
 and an unterminated OSC, DCS, APC, SOS or PM body each keep their scan position
 across feeds, so each of their bytes is examined once however many feeds it
 arrives in.

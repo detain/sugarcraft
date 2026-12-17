@@ -27,7 +27,9 @@ namespace SugarCraft\AnsiParser;
  * held prefix. {@see flush()} drains whatever is still held, as text,
  * at end of stream. Held bytes are capped at {@see MAX_PENDING_BYTES}; past
  * that the bytes are returned as text and the tokenizer resynchronizes, so a
- * hostile stream cannot grow the buffer without bound.
+ * hostile stream cannot grow the buffer without bound. Past the cap, token
+ * boundaries and the token count depend on where the feeds cut the stream;
+ * only the concatenation of the bytes across a stream is invariant.
  *
  * Usage:
  * ```php
@@ -150,7 +152,11 @@ final class AnsiTokenizer
 
     /**
      * Tokenize `$chunk`. Returns the tokens that are complete now; an
-     * unfinished trailing sequence is held for the next call.
+     * unfinished trailing sequence is held for the next call. Past
+     * {@see MAX_PENDING_BYTES} the held bytes are re-emitted as text, and
+     * from there token boundaries and the token count depend on where the
+     * feeds cut the stream; only the concatenation of the bytes across a
+     * stream is invariant.
      *
      * @return list<Token>
      */

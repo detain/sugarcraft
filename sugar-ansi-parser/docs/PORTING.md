@@ -74,16 +74,6 @@ parameter `3` and final `m`. Pinned by `AnsiTokenizerTest::testC0AfterEscExecute
 `testC0InsideCsiExecutesBeforeTheCsiIsDispatched`, `testEscBeforeAHighByteDoesNotSplitTheRune`
 and `testDelInsideCsiIsIgnoredAndTheSequenceContinues`.
 
-**Declared behavior change.** A chunk longer than 64 KiB whose tail is a short
-unfinished sequence now holds that tail, as a short chunk does. The copy
-judged the cap on the whole buffer, so it emitted the tail as text and
-resynchronized. Checked on the copy and on this class with a chunk of 70,000 bytes
-followed by `ESC [ 38;5;` (the first call), then a chunk `196m` (the second). `Util\Parser` gives TEXT
-(70,000 bytes), then TEXT (`ESC [ 38;5;`), then TEXT (`196m`). `AnsiTokenizer`
-gives TEXT (70,000 bytes) on the first call, then CSI with params `38;5;196`
-and final `m` on the second. Pinned by
-`AnsiTokenizerTest::testShortPartialAfterALargeChunkIsStillHeld`.
-
 **Declared behavior change (`AnsiTokenizer` only).** A chunk longer than 64 KiB
 whose tail is a short unfinished sequence now holds that tail on
 `AnsiTokenizer`, as a short chunk does. The copy judged the cap on the whole
@@ -96,8 +86,9 @@ TEXT (70,000 bytes), then TEXT (`ESC [ 38;5;`), then TEXT (`196m`).
 `AnsiTokenizer` gives TEXT (70,000 bytes) on the first call, then CSI with
 params `38;5;196` and final `m` on the second. The `AnsiTokenizer` behavior is
 pinned by `AnsiTokenizerTest::testShortPartialAfterALargeChunkIsStillHeld`;
-the shim behavior by `ParserTest::testOversizedChunkReturnsShortHeldTailAsTextLikeTheLegacyParser`
-and `ParserTest::testOversizedBacklogCountsBytesHeldFromEarlierFeeds`.
+the shim behavior by `sugar-core`
+`tests/Util/ParserTest::testOversizedChunkReturnsShortHeldTailAsTextLikeTheLegacyParser`
+and `tests/Util/ParserTest::testOversizedBacklogCountsBytesHeldFromEarlierFeeds`.
 
 **Behavior map: candy-ansi-inspect `C0C1.php` — COMPLETED (deleted 2026-12-10,
 `b878cf55f3`).**
