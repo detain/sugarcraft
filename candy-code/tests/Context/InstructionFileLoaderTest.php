@@ -430,6 +430,29 @@ final class InstructionFileLoaderTest extends TestCase
         $this->assertStringContainsString('Candy Shine at lib level', $result);
     }
 
+    public function testLoadForPathSkipsALinkedWorktreeParkedInsideTheCheckout(): void
+    {
+        // A scratch `git worktree add .review-wt` inside the checkout carries
+        // a copy of the root CLAUDE.md; touching a file in it must not load
+        // that copy (or anything above it) as a nested instruction file.
+        mkdir($this->repoRoot . '/.review-wt/src', 0777, true);
+        $this->touch($this->repoRoot . '/.review-wt/.git', "gitdir: {$this->repoRoot}/.git/worktrees/review-wt\n");
+        $this->touch($this->repoRoot . '/.review-wt/CLAUDE.md', '# STALE-COPY');
+        $this->touch($this->repoRoot . '/.review-wt/src/x.php', '<?php');
+
+        // A submodule's `.git` file points into `modules/`; its rules stay.
+        mkdir($this->repoRoot . '/vendored/src', 0777, true);
+        $this->touch($this->repoRoot . '/vendored/.git', "gitdir: ../.git/modules/vendored\n");
+        $this->touch($this->repoRoot . '/vendored/CLAUDE.md', '# SUBMODULE-RULES');
+        $this->touch($this->repoRoot . '/vendored/src/y.php', '<?php');
+
+        $loader = new InstructionFileLoader($this->repoRoot);
+
+        $this->assertNull($loader->loadForPath($this->repoRoot . '/.review-wt/src/x.php'));
+        $this->assertArrayNotHasKey($this->repoRoot . '/.review-wt/CLAUDE.md', $loader->refusedPaths());
+        $this->assertStringContainsString('SUBMODULE-RULES', (string) $loader->loadForPath($this->repoRoot . '/vendored/src/y.php'));
+    }
+
     public function testLoadForPathWithFreshLoader(): void
     {
         $this->touch($this->repoRoot . '/candy-shine/CLAUDE.md', '# Instructions'); // @rename-keep functional synthetic-tree fixture: dir name coupled to the test's own untagged `candy-*/CALIBER_LEARNINGS.md` input pattern

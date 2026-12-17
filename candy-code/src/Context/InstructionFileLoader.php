@@ -1649,6 +1649,16 @@ final class InstructionFileLoader
             // session" had quietly become "at most one file per session".
             $candidates = [];
             while ($dir !== $repoRoot) {
+                // A linked git worktree parked inside the checkout (a scratch
+                // copy like `<root>/.review-wt/`) is a different checkout: its
+                // CLAUDE.md is usually a stale copy of the root one, and loading
+                // it announced a second "instruction file loaded" for rules the
+                // session already holds. A file under one gets no on-touch
+                // instructions from this checkout's walk at all.
+                if (self::isLinkedWorktree($dir)) {
+                    return null;
+                }
+
                 // CLAUDE.md first (preferred), then AGENTS.md, then the
                 // other agents' aliases — FILENAMES' precedence order, which
                 // picks among this level's not-yet-emitted files, exactly as
@@ -1896,6 +1906,25 @@ final class InstructionFileLoader
         }
 
         return $path;
+    }
+
+    /**
+     * Whether $dir is the top of a linked git worktree: a `.git` FILE whose
+     * `gitdir:` points into some repository's `worktrees/` directory. A
+     * submodule also has a `.git` file, but its gitdir points into
+     * `modules/`, and its instruction files are its own code's rules, so it
+     * is not skipped.
+     */
+    private static function isLinkedWorktree(string $dir): bool
+    {
+        $marker = $dir . '/.git';
+        if (!is_file($marker)) {
+            return false;
+        }
+        $head = @file_get_contents($marker, false, null, 0, 4096);
+
+        return is_string($head)
+            && preg_match('#^gitdir:.*[/\\\\]worktrees[/\\\\][^/\\\\\r\n]+$#m', rtrim($head)) === 1;
     }
 
     /** The path `/`-spelled on Windows; unchanged elsewhere, where `\` is a filename byte. */
