@@ -132,6 +132,7 @@
 <tbody>
 <tr><td><code>__construct(public int $x, public int $y, public int $button, public string $action, public KeyModifier $modifiers)</code></td><td></td></tr>
 <tr><td><code>isScroll(): bool</code></td><td></td></tr>
+<tr><td><code>scrollDirection(): ?int</code></td><td>The scroll direction for a scroll event — one of the BUTTON_SCROLL_* constants — or null for any press/release/drag event.</td></tr>
 <tr><td><code>static scrollUp(int $x, int $y, ?KeyModifier $modifiers = null): self</code></td><td>Scroll up — wire button code 64 (SGR/X10), normalized to stored code 96.</td></tr>
 <tr><td><code>static scrollDown(int $x, int $y, ?KeyModifier $modifiers = null): self</code></td><td>Scroll down — wire button code 65 (SGR/X10), normalized to stored code 97.</td></tr>
 <tr><td><code>static scrollLeft(int $x, int $y, ?KeyModifier $modifiers = null): self</code></td><td>Horizontal wheel left — wire button code 66 (SGR/X10), stored as 98.</td></tr>

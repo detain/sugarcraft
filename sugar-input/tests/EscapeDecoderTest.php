@@ -568,6 +568,33 @@ final class EscapeDecoderTest extends TestCase
         $this->assertTrue($m->isScroll());
     }
 
+    /**
+     * @dataProvider sgrScrollWireProvider
+     */
+    public function testSgrWheelWiresDecodeToThePublicScrollConsts(string $frame, int $const): void
+    {
+        // The BUTTON_SCROLL_* vocabulary is load-bearing on the decode path:
+        // the terminal's wire codes 64-67 land on the public consts, and
+        // scrollDirection() names the same value — no bare-integer match left.
+        $events = $this->decoder->decode($frame);
+        $this->assertCount(1, $events);
+        $m = $events[0];
+        $this->assertInstanceOf(MouseEvent::class, $m);
+        $this->assertTrue($m->isScroll());
+        $this->assertSame($const, $m->button);
+        $this->assertSame($const, $m->scrollDirection());
+    }
+
+    public static function sgrScrollWireProvider(): array
+    {
+        return [
+            'wire 64' => ["\x1b[<64;10;5M", MouseEvent::BUTTON_SCROLL_UP],
+            'wire 65' => ["\x1b[<65;10;5M", MouseEvent::BUTTON_SCROLL_DOWN],
+            'wire 66' => ["\x1b[<66;10;5M", MouseEvent::BUTTON_SCROLL_LEFT],
+            'wire 67' => ["\x1b[<67;10;5M", MouseEvent::BUTTON_SCROLL_RIGHT],
+        ];
+    }
+
     public function testSgrMouseHorizontalWheel6667(): void
     {
         // Bit-6 + bit-1 forms: 66 = scroll-left (stored 98), 67 = scroll-right

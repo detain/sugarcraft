@@ -27,6 +27,17 @@ final readonly class MouseEvent implements Event
     const BUTTON_RELEASE = 3;  // X10 release code only (SGR uses final 'm')
 
     /**
+     * Normalized wheel codes. The scroll factories store these in `$button`
+     * (wire codes 64/65/66/67 arrive +32), and the SGR/X10 decoder path
+     * produces them through those factories — so consumers can match the
+     * direction against this vocabulary instead of bare integers.
+     */
+    const BUTTON_SCROLL_UP    = 96;
+    const BUTTON_SCROLL_DOWN  = 97;
+    const BUTTON_SCROLL_LEFT  = 98;
+    const BUTTON_SCROLL_RIGHT = 99;
+
+    /**
      * Mouse action types.
      */
     const ACTION_PRESS   = 'press';
@@ -63,6 +74,15 @@ final readonly class MouseEvent implements Event
     public function isScroll(): bool
     {
         return $this->action === self::ACTION_SCROLL;
+    }
+
+    /**
+     * The scroll direction for a scroll event — one of the BUTTON_SCROLL_*
+     * constants — or null for any press/release/drag event.
+     */
+    public function scrollDirection(): ?int
+    {
+        return $this->isScroll() ? $this->button : null;
     }
 
     /** Scroll up — wire button code 64 (SGR/X10), normalized to stored code 96. */

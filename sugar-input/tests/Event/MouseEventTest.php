@@ -144,4 +144,50 @@ final class MouseEventTest extends TestCase
         $this->assertSame('drag', MouseEvent::ACTION_DRAG);
         $this->assertSame('scroll', MouseEvent::ACTION_SCROLL);
     }
+
+    // ─── BUTTON_SCROLL_* public vocabulary (sugar-input-S01) ───────────────
+
+    public function testScrollButtonConstants(): void
+    {
+        // The public wheel codes are the stored codes the factories already
+        // emit (wire 64/65/66/67 +32): naming them here pins the literals so
+        // a future renumber cannot silently ride along with a factory edit.
+        $this->assertSame(96, MouseEvent::BUTTON_SCROLL_UP);
+        $this->assertSame(97, MouseEvent::BUTTON_SCROLL_DOWN);
+        $this->assertSame(98, MouseEvent::BUTTON_SCROLL_LEFT);
+        $this->assertSame(99, MouseEvent::BUTTON_SCROLL_RIGHT);
+    }
+
+    public function testScrollFactoriesStoreTheirPublicConst(): void
+    {
+        // Round-trip half: the factories' `$button` is the const, and
+        // scrollDirection() reports the same value — the vocabulary is
+        // load-bearing, not a parallel spelling that can drift from it.
+        $cases = [
+            'scrollUp' => MouseEvent::BUTTON_SCROLL_UP,
+            'scrollDown' => MouseEvent::BUTTON_SCROLL_DOWN,
+            'scrollLeft' => MouseEvent::BUTTON_SCROLL_LEFT,
+            'scrollRight' => MouseEvent::BUTTON_SCROLL_RIGHT,
+        ];
+
+        foreach ($cases as $factory => $const) {
+            $event = MouseEvent::$factory(3, 4);
+            $this->assertSame($const, $event->button, $factory . ' stores ' . $const);
+            $this->assertSame($const, $event->scrollDirection(), $factory . ' reports ' . $const);
+        }
+    }
+
+    public function testScrollDirectionIsNullForNonScrollEvents(): void
+    {
+        // The accessor's contract: the const for scroll events, null for
+        // everything else — a press on BUTTON_LEFT is not a direction.
+        $press = new MouseEvent(1, 2, MouseEvent::BUTTON_LEFT, MouseEvent::ACTION_PRESS, KeyModifier::none());
+        $this->assertNull($press->scrollDirection());
+
+        $drag = new MouseEvent(1, 2, MouseEvent::BUTTON_RIGHT, MouseEvent::ACTION_DRAG, KeyModifier::none());
+        $this->assertNull($drag->scrollDirection());
+
+        $release = new MouseEvent(1, 2, MouseEvent::BUTTON_RELEASE, MouseEvent::ACTION_RELEASE, KeyModifier::none());
+        $this->assertNull($release->scrollDirection());
+    }
 }
