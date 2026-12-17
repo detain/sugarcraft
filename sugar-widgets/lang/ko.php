@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => '값 형식은 정수 2개의 유효한 형식이어야 합니다',
     'progress.rune_cell_width' => '바 문자는 정확히 표시 셀 1개 너비여야 합니다',
     'progress.color_func_type' => '색상 함수는 색상 값을 반환해야 합니다',
+    'progress.percent_scale' => '백분율 눈금 오류: withPercent({value})이 1.0을 초과합니다 — 눈금은 0..1이므로 {value}와 같은 0-100 백분율은 withPercent({fraction})을 의미합니다 (100으로 나누기)',
     'tabs.next_tab' => '다음 탭',
     'tabs.prev_tab' => '이전 탭',
     'tabs.jump_to' => '탭 {index}',

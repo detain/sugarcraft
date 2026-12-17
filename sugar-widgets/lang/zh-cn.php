@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => '值格式必须是接受两个整数的有效格式',
     'progress.rune_cell_width' => '进度条字符必须恰好占一个显示单元',
     'progress.color_func_type' => '颜色函数必须返回颜色值',
+    'progress.percent_scale' => '百分比刻度错误：withPercent({value}) 大于 1.0 — 刻度为 0..1，因此 {value} 这样的 0-100 百分比应写作 withPercent({fraction})（除以 100）',
     'tabs.next_tab' => '下一个标签页',
     'tabs.prev_tab' => '上一个标签页',
     'tabs.jump_to' => '标签页 {index}',

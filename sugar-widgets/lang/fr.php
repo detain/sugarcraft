@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'le format de valeur doit être un format valide de deux entiers',
     'progress.rune_cell_width' => 'les caractères de la barre doivent mesurer exactement une cellule',
     'progress.color_func_type' => 'la fonction de couleur doit renvoyer une couleur',
+    'progress.percent_scale' => 'erreur d’échelle du pourcentage : withPercent({value}) dépasse 1.0 — l’échelle est 0..1, donc un pourcentage 0-100 comme {value} signifie withPercent({fraction}) (divisez par 100)',
     'tabs.next_tab' => 'onglet suivant',
     'tabs.prev_tab' => 'onglet précédent',
     'tabs.jump_to' => 'onglet {index}',

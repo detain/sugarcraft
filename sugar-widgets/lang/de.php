@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'Wertformat muss ein gültiges Format mit zwei Ganzzahlen sein',
     'progress.rune_cell_width' => 'Balken-Zeichen müssen genau eine Anzeigenzelle breit sein',
     'progress.color_func_type' => 'Farbfunktion muss einen Farb-Wert zurückgeben',
+    'progress.percent_scale' => 'Prozentskalenfehler: withPercent({value}) liegt über 1.0 — die Skala ist 0..1, ein 0-100-Prozentwert wie {value} bedeutet also withPercent({fraction}) (durch 100 teilen)',
     'tabs.next_tab' => 'nächster Tab',
     'tabs.prev_tab' => 'vorheriger Tab',
     'tabs.jump_to' => 'Tab {index}',

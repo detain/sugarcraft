@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Widgets\Tests\Progress;
 
+use SugarCraft\Widgets\Progress\AnimatedProgress;
 use SugarCraft\Widgets\Progress\Progress;
+use SugarCraft\Widgets\Progress\SpringTickMsg;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Core\Util\Width;
@@ -31,11 +33,59 @@ final class ProgressTest extends TestCase
         $this->assertSame('#####.....', $p->withPercent(0.5)->view());
     }
 
-    public function testPercentClampedToZeroOne(): void
+    public function testPercentBelowZeroStillFoldsToEmpty(): void
     {
+        // sugar-widgets-028: below zero is a rounding overshoot, not a
+        // scale mistake — the fold survives; above zero is pinned to throw.
         $p = Progress::new()->withWidth(10)->withShowPercent(false)->withRunes('#', '.');
-        $this->assertSame(str_repeat('#', 10), $p->withPercent(2.0)->view());
         $this->assertSame(str_repeat('.', 10), $p->withPercent(-0.5)->view());
+    }
+
+    public function testPercentAboveOneThrowsNamingTheScaleMistake(): void
+    {
+        // The old silent fold turned the 0-100 guess withPercent(42.0)
+        // into a full bar; the throw names both spellings (SW-W09).
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessageMatches('/withPercent\(42\.0\).*withPercent\(0\.42\)/');
+        Progress::new()->withPercent(42.0);
+    }
+
+    public function testInScalePercentBytesAreUnchanged(): void
+    {
+        // The other half of the SW-W09 pin: 0.42 renders exactly what it
+        // rendered before the gate landed.
+        $p = Progress::new()->withWidth(10)->withRunes('#', '.')->withPercent(0.42);
+        $this->assertSame('##...  42%', $p->view());
+    }
+
+    public function testAnimatedSpringOvershootSaturatesInsteadOfThrowing(): void
+    {
+        // sugar-widgets-028 rider: an underdamped spring legitimately drives
+        // current past 1.0 mid-animation (measured 1.163 at omega 10 /
+        // damping 0.5), and the static bar now refuses any value above 1.0
+        // as the 0-100 scale mistake. The animated bar saturates the
+        // overshoot before delegating, so view() never trips the gate.
+        $bar = AnimatedProgress::new()->withSpringOptions(10.0, 0.5)->setPercent(1.0);
+        $max = 0.0;
+        for ($i = 0; $i < 200; $i++) {
+            [$bar, ] = $bar->update(new SpringTickMsg($bar->id, $bar->epoch));
+            $this->assertNotEmpty($bar->view(), 'every frame of the overshoot renders');
+            $max = max($max, $bar->current);
+            if (!$bar->isAnimating()) {
+                break;
+            }
+        }
+        $this->assertGreaterThan(1.0, $max, 'the run must actually overshoot past the new gate');
+    }
+
+    public function testIncrDecrSaturateInsteadOfThrowing(): void
+    {
+        // Delta verbs keep the bubbles clamp: an arithmetic overshoot on a
+        // near-full bar is not the 0-100 scale mistake.
+        $p = Progress::new(0.9)->withWidth(10)->withShowPercent(false)->withRunes('#', '.');
+        $this->assertSame(1.0, $p->incrPercent(0.5)->percent);
+        $q = Progress::new(0.1)->withWidth(10)->withShowPercent(false)->withRunes('#', '.');
+        $this->assertSame(0.0, $q->decrPercent(0.5)->percent);
     }
 
     public function testWithPercentSuffix(): void
@@ -69,12 +119,12 @@ final class ProgressTest extends TestCase
         Progress::new()->withWidth(-1);
     }
 
-    public function testConstructorClampsPercentAboveOne(): void
+    public function testConstructorRejectsPercentAboveOne(): void
     {
-        $p = Progress::new(1.5)->withWidth(10)->withShowPercent(false);
-        $this->assertSame(1.0, $p->percent);
-        // Should render full bar without crashing on negative str_repeat.
-        $this->assertSame(str_repeat('█', 10), $p->view());
+        // The ctor is the single ingress, so ::new(1.5) carries the same
+        // scale gate as withPercent(1.5) (sugar-widgets-028).
+        $this->expectException(\InvalidArgumentException::class);
+        Progress::new(1.5);
     }
 
     public function testConstructorClampsPercentBelowZero(): void

@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'waarde-notatie moet een geldige notatie met twee gehele getallen zijn',
     'progress.rune_cell_width' => 'balktekens moeten exact één weergavecel breed zijn',
     'progress.color_func_type' => 'kleurfunctie moet een kleurwaarde teruggeven',
+    'progress.percent_scale' => 'percent-schaalfout: withPercent({value}) is groter dan 1.0 — de schaal is 0..1, dus een 0-100-percentage zoals {value} betekent withPercent({fraction}) (deel door 100)',
     'tabs.next_tab' => 'volgende tab',
     'tabs.prev_tab' => 'vorige tab',
     'tabs.jump_to' => 'tab {index}',

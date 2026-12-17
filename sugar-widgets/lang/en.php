@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'value format must be a valid format of two integers',
     'progress.rune_cell_width' => 'bar runes must be exactly one display cell',
     'progress.color_func_type' => 'color function must return a color',
+    'progress.percent_scale' => 'percent scale error: withPercent({value}) is above 1.0 — the scale is 0..1, so a 0-100 percent like {value} means withPercent({fraction}) (divide by 100)',
     'tabs.next_tab' => 'next tab',
     'tabs.prev_tab' => 'prev tab',
     'tabs.jump_to' => 'tab {index}',

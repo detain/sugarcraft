@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => '値形式は整数2個の有効な整形形式でなければなりません',
     'progress.rune_cell_width' => 'バーの文字はちょうど1表示セル幅でなければなりません',
     'progress.color_func_type' => '色関数は色値を返す必要があります',
+    'progress.percent_scale' => 'パーセントのスケールエラー: withPercent({value}) は 1.0 を超えています — スケールは 0..1 です。{value} のような 0-100 の値は withPercent({fraction}) を意味します（100 で割ってください）',
     'tabs.next_tab' => '次のタブ',
     'tabs.prev_tab' => '前のタブ',
     'tabs.jump_to' => 'タブ{index}',

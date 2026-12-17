@@ -208,7 +208,12 @@ final class AnimatedProgress implements Model
 
     public function view(): string
     {
-        return $this->progress->withPercent($this->current)->view();
+        // An underdamped spring legitimately overshoots past 1.0 (measured
+        // 1.163 mid-animation at dampingRatio 0.5), and the static bar now
+        // refuses any value above 1.0 as the 0-100 scale mistake
+        // (sugar-widgets-028). The overshoot is arithmetic, not a scale
+        // error, so it saturates here before reaching withPercent().
+        return $this->progress->withPercent(self::clampPercent($this->current))->view();
     }
 
     public function isAnimating(): bool { return $this->animating; }

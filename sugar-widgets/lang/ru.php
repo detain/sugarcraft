@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'формат значения должен быть корректным форматом с двумя целыми числами',
     'progress.rune_cell_width' => 'символы полосы должны занимать ровно одну ячейку',
     'progress.color_func_type' => 'функция цвета должна возвращать значение цвета',
+    'progress.percent_scale' => 'ошибка масштаба процентов: withPercent({value}) больше 1.0 — масштаб 0..1, поэтому проценты 0-100, как {value}, означают withPercent({fraction}) (делите на 100)',
     'tabs.next_tab' => 'следующая вкладка',
     'tabs.prev_tab' => 'предыдущая вкладка',
     'tabs.jump_to' => 'вкладка {index}',

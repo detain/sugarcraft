@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'değer biçimi iki tamsayılı geçerli bir biçim olmalıdır',
     'progress.rune_cell_width' => 'çubuk karakterleri tam olarak bir görüntü hücresi genişliğinde olmalıdır',
     'progress.color_func_type' => 'renk işlevi bir renk değeri döndürmeli',
+    'progress.percent_scale' => 'yüzde ölçeği hatası: withPercent({value}) 1.0 üzerinde — ölçek 0..1 arasındadır, bu nedenle {value} gibi 0-100 aralığında bir yüzde withPercent({fraction}) anlamına gelir (100e bölün)',
     'tabs.next_tab' => 'sonraki sekme',
     'tabs.prev_tab' => 'önceki sekme',
     'tabs.jump_to' => 'sekme {index}',

@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'formát hodnoty musí být platný formát se dvěma celými čísly',
     'progress.rune_cell_width' => 'znaky panelu musí být přesně jeden zobrazovací řádek',
     'progress.color_func_type' => 'funkce barev musí vrátit hodnotu barvy',
+    'progress.percent_scale' => 'chyba měřítka procent: withPercent({value}) je více než 1.0 — měřítko je 0..1, takže procento 0-100 jako {value} znamená withPercent({fraction}) (vydělte 100)',
     'tabs.next_tab' => 'další karta',
     'tabs.prev_tab' => 'předchozí karta',
     'tabs.jump_to' => 'karta {index}',

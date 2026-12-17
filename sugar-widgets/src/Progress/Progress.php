@@ -78,7 +78,7 @@ final class Progress
         if ($width < 0) {
             throw new \InvalidArgumentException(Lang::t('progress.width_nonneg'));
         }
-        $this->percent = self::clampPercent($percent);
+        $this->percent = self::checkPercent($percent);
         $this->width = $width;
         $this->fullChar = self::checkRune(self::sanitizeRune($fullChar));
         $this->emptyChar = self::checkRune(self::sanitizeRune($emptyChar));
@@ -100,6 +100,10 @@ final class Progress
      * Construct a fresh instance, optionally pre-filled to `$percent`
      * (0..1). The site once advertised `Progress::new(0.42)` before this
      * factory took any argument (C2) — it now does, matching the docs.
+     *
+     * @throws \InvalidArgumentException when `$percent` is above 1.0 — the
+     *         ctor is the single ingress, so the factory carries the same
+     *         scale gate as {@see withPercent()} (sugar-widgets-028).
      */
     public static function new(float $percent = 0.0): self
     {
@@ -114,6 +118,25 @@ final class Progress
     private static function clampPercent(float $v): float
     {
         return is_nan($v) ? 0.0 : max(0.0, min(1.0, $v));
+    }
+
+    /**
+     * The percent gate at ctor ingress (sugar-widgets-028): a value above
+     * 1.0 is almost always the 0-100 scale mistake — `withPercent(42.0)`
+     * where 42% means `withPercent(0.42)` — and used to fold silently into
+     * a full bar. It throws now, naming both spellings. Below zero still
+     * folds through clampPercent: a rounding overshoot under 0 is not a
+     * scale mistake, and NaN keeps its m1 law.
+     */
+    private static function checkPercent(float $v): float
+    {
+        if ($v > 1.0) {
+            throw new \InvalidArgumentException(Lang::t('progress.percent_scale', [
+                'value'    => var_export($v, true),
+                'fraction' => var_export($v / 100, true),
+            ]));
+        }
+        return self::clampPercent($v);
     }
 
     /**
@@ -157,21 +180,41 @@ final class Progress
         return $fmt;
     }
 
+    /**
+     * New bar at `$p` — a ratio on the 0..1 scale, not a 0-100 percent.
+     *
+     * @throws \InvalidArgumentException when `$p` is above 1.0: the value
+     *         reads as the 0-100 scale mistake (withPercent(42.0) where
+     *         42% means withPercent(0.42)) and used to render a silent
+     *         full bar (sugar-widgets-028).
+     */
     public function withPercent(float $p): self
     {
-        return $this->mutate(percent: self::clampPercent($p));
+        return $this->mutate(percent: $p);
     }
 
-    /** Increase percent by delta. Mirrors charmbracelet/bubbles `IncrPercent`. */
+    /**
+     * Increase percent by delta, SATURATING at 1.0 — the bubbles clamp,
+     * folded here rather than through withPercent() so a nudge on a full
+     * bar never trips the scale gate: an arithmetic overshoot is not the
+     * 0-100 scale mistake (sugar-widgets-028).
+     *
+     * Mirrors charmbracelet/bubbles `IncrPercent`.
+     */
     public function incrPercent(float $delta): self
     {
-        return $this->withPercent($this->percent + $delta);
+        return $this->mutate(percent: self::clampPercent($this->percent + $delta));
     }
 
-    /** Decrease percent by delta. Mirrors charmbracelet/bubbles `DecrPercent`. */
+    /**
+     * Decrease percent by delta, saturating at 0.0 — see
+     * {@see incrPercent()} for why the delta verbs fold instead of throwing.
+     *
+     * Mirrors charmbracelet/bubbles `DecrPercent`.
+     */
     public function decrPercent(float $delta): self
     {
-        return $this->withPercent($this->percent - $delta);
+        return $this->mutate(percent: self::clampPercent($this->percent - $delta));
     }
 
     /**
@@ -337,7 +380,10 @@ final class Progress
     }
 
     /**
-     * Render the bar at an explicit percent without mutating state.
+     * Render the bar at an explicit percent (0..1) without mutating state
+     * — the call funnels through withPercent(), so it carries the same
+     * 0-100 scale gate (sugar-widgets-028).
+     *
      * Mirrors charmbracelet/bubbles `ViewAs`.
      */
     public function viewAs(float $percent): string

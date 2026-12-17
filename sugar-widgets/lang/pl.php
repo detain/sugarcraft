@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'format wartości musi być prawidłowym formatem z dwiema liczbami całkowitymi',
     'progress.rune_cell_width' => 'znaki paska muszą mieć dokładnie jedną komórkę wyświetlania',
     'progress.color_func_type' => 'funkcja koloru musi zwracać kolor',
+    'progress.percent_scale' => 'błąd skali procent: withPercent({value}) przekracza 1.0 — skala to 0..1, więc procent 0-100 taki jak {value} oznacza withPercent({fraction}) (podziel przez 100)',
     'tabs.next_tab' => 'następna karta',
     'tabs.prev_tab' => 'poprzednia karta',
     'tabs.jump_to' => 'karta {index}',

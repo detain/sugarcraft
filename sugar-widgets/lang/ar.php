@@ -26,6 +26,7 @@ return [
     'progress.bad_value_format' => 'يجب أن يكون تنسيق القيمة صالحًا لعددين صحيحين',
     'progress.rune_cell_width' => 'يجب أن يكون عرض رموز الشريط خانة عرض واحدة بالضبط',
     'progress.color_func_type' => 'يجب أن ترجع دالة الألوان قيمة لون',
+    'progress.percent_scale' => 'خطأ في مقياس النسبة: withPercent({value}) أكبر من 1.0 — المقياس هو 0..1، لذا نسبة من 0-100 مثل {value} تعني withPercent({fraction}) (اقسم على 100)',
     'tabs.next_tab' => 'التبويب التالي',
     'tabs.prev_tab' => 'التبويب السابق',
     'tabs.jump_to' => 'التبويب {index}',
