@@ -173,4 +173,134 @@ final class BreadcrumbTypedStateTest extends TestCase
         self::assertSame([5, 4], $ledger->visibleIndices(), 'array_values keeps insertion order — normalization is key repair, not sorting');
         self::assertSame($ledger->visibleIndices(), array_values($ledger->visibleIndices()));
     }
+
+    // ─── sugar-navstack-002: canonical withFocusedIndex() pins ───────────────
+
+    public function testWithFocusedIndexDerivesNewBarLeavingReceiverIntentUntouched(): void
+    {
+        $stack    = $this->stackWith('A', 'B', 'C');
+        $receiver = Breadcrumb::new();
+
+        $derived = $receiver->withFocusedIndex(1);
+
+        self::assertNotSame($receiver, $derived, 'the canonical twin must derive a NEW bar (with* law)');
+
+        $derived->render($stack);
+        $receiver->render($stack);
+        self::assertSame(1, $derived->focusedIndex(), 'the derived bar carries the intent');
+        self::assertNull($receiver->focusedIndex(), 'deriving never writes focus through into the receiver');
+
+        // And the other direction: a later in-place retune of the receiver
+        // must not reach back into the already-derived bar (shallow clone
+        // copies focusedRaw by value).
+        $receiver->setFocusedIndex(2);
+        $derived->render($stack);
+        self::assertSame(1, $derived->focusedIndex(), 'receiver set* after the derive stays isolated');
+    }
+
+    public function testWithFocusedIndexIsIntentNotResolutionUntilRender(): void
+    {
+        $stack = $this->stackWith('A', 'B', 'C');
+        $bar   = Breadcrumb::new()->withFocusedIndex(2);
+
+        self::assertNull($bar->focusedIndex(), 'NS-16: the flag reaches a host only after the next render reflects it');
+
+        $bar->render($stack);
+        self::assertSame(2, $bar->focusedIndex(), 'the requested focus reads back once the render reflects it');
+
+        // null clears the selection, and clearing derives rather than mutates:
+        $cleared = $bar->withFocusedIndex(null);
+        self::assertNotSame($bar, $cleared);
+        $cleared->render($stack);
+        self::assertNull($cleared->focusedIndex(), 'null intent clears the selection');
+        $bar->render($stack);
+        self::assertSame(2, $bar->focusedIndex(), 'clearing a derived copy never clears the receiver');
+    }
+
+    public function testWithFocusedIndexOutOfRangeAndEmptyStackParityWithLegacyTwin(): void
+    {
+        $stack  = $this->stackWith('A', 'B', 'C');
+        $canonFlags  = [];
+        $legacyFlags = [];
+        $record = static function (array &$flags): \Closure {
+            return static function ($item, $i, bool $focused = false) use (&$flags): ?string {
+                $flags[] = $focused;
+                return $focused ? 'SEL' : $item->title;
+            };
+        };
+
+        $canon  = Breadcrumb::new()->withItemRenderer($record($canonFlags))->withFocusedIndex(9);
+        $legacy = Breadcrumb::new()->withItemRenderer($record($legacyFlags));
+        $legacy->setFocusedIndex(9);
+        $canonFlags  = []; // reset past the NS-17 smoke calls
+        $legacyFlags = [];
+
+        // Out-of-range: no throw, no crumb sees the intent flag, focus
+        // resolves to null — the clamp philosophy shared with popTo (NS-03).
+        $canonOut  = $canon->render($stack);
+        $legacyOut = $legacy->render($stack);
+        self::assertSame('A › B › C', $canonOut, 'an out-of-range intent paints the plain trail');
+        self::assertSame($canonOut, $legacyOut, 'canonical and legacy twins are byte-identical');
+        self::assertSame([false, false, false], $canonFlags, 'NS-16 intent flag: an out-of-range index matches no crumb');
+        self::assertSame($legacyFlags, $canonFlags);
+        self::assertNull($canon->focusedIndex());
+        self::assertNull($legacy->focusedIndex());
+
+        // Negative intent: same clamp, same parity.
+        $negFlags  = [];
+        $canonNeg  = $canon->withFocusedIndex(-1);
+        $legacyNeg = Breadcrumb::new()->withItemRenderer($record($negFlags));
+        $legacyNeg->setFocusedIndex(-1);
+        self::assertSame($legacyNeg->render($stack), $canonNeg->render($stack), 'negative parity');
+        self::assertNull($canonNeg->focusedIndex());
+
+        // Empty stack: depth-0 renders never carry focus (NS-15/NS-16).
+        self::assertSame('', $canon->withFocusedIndex(0)->render(NavStack::new()), 'empty render stays the blank default');
+        $canonEmpty  = $canon->withFocusedIndex(0);
+        $canonEmpty->render(NavStack::new());
+        self::assertNull($canonEmpty->focusedIndex(), 'no visible set means no reflected focus');
+        $legacyEmpty = Breadcrumb::new();
+        $legacyEmpty->setFocusedIndex(0);
+        $legacyEmpty->render(NavStack::new());
+        self::assertNull($legacyEmpty->focusedIndex(), 'parity on the empty-stack leg');
+    }
+
+    public function testFocusSetViaCanonicalTwinPaintsHighlightAtCorrectPlacement(): void
+    {
+        $stack = $this->stackWith('A', 'B', 'C');
+        $flags = [];
+        $bar   = Breadcrumb::new()->withItemRenderer(
+            static function ($item, $i, bool $focused = false) use (&$flags): ?string {
+                $flags[] = $focused;
+                return $focused ? 'SEL' : 'x';
+            }
+        )->withFocusedIndex(1);
+        $flags = []; // reset past the NS-17 smoke call
+
+        // The highlight lands on exactly the focused crumb (Frame::reflectFocus
+        // resolves the intent against the visible set the same render painted).
+        self::assertSame('x › SEL › x', $bar->render($stack));
+        self::assertSame([false, true, false], $flags, 'the intent flag is true for exactly one crumb');
+        self::assertSame(1, $bar->focusedIndex());
+
+        // Survival law (NS-16): a focus whose crumb the width math elides
+        // off the left edge falls back to null — intent does not survive
+        // losing its seat.
+        $tall = $this->stackWith('Alpha', 'Bravo', 'Charlie', 'Delta');
+        $elidedFlags = [];
+        $elider = Breadcrumb::new()
+            ->withItemRenderer(static function ($item, $i, bool $focused = false) use (&$elidedFlags): ?string {
+                $elidedFlags[] = [$i, $focused];
+                return $focused ? 'SEL' : $item->title;
+            })
+            ->withMaxWidth(20)
+            ->withFocusedIndex(0);
+        $elidedFlags = []; // reset past the NS-17 smoke call
+        $out = $elider->render($tall);
+        self::assertSame('… Charlie › Delta', $out, 'the elided focused crumb cannot paint SEL');
+        self::assertStringNotContainsString('SEL', $out);
+        self::assertSame([[0, true], [1, false], [2, false], [3, false]], $elidedFlags, 'the renderer still sees the raw intent; the ledger does not');
+        self::assertSame([2, 3], $elider->visibleIndices());
+        self::assertNull($elider->focusedIndex(), 'focus beyond the visible set resolves to null at the render');
+    }
 }
