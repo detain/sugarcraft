@@ -16,7 +16,7 @@ use SugarCraft\Constraints\Region;
  * Edge cases re-derived against the current tree: the scenarios the
  * retired-simplex era enumerated that the compat/min-share/default suites do
  * not yet pin — Max-at-available-space boundary, Fill weight overflow
- * (PHP_INT_MAX), mixed Percentage+Min tiling, Length-only slack behaviour, plus
+ * (PHP_INT_MAX), mixed Percentage+Min tiling, Length-only slack behavior, plus
  * the interface and direct-construction back-compat promises. (CassowarySolver
  * is a real two-phase simplex again as of the 2026-12 re-arm ruling; the
  * era-history phrasing stays in the scenario names for provenance.)
@@ -198,7 +198,7 @@ final class SolverEdgeCaseTest extends TestCase
         }
     }
 
-    // ── honest behaviour pin: Length-only layouts leave the slack as a gap ──
+    // ── honest behavior pin: Length-only layouts leave the slack as a gap ──
 
     public function testLengthOnlyLayoutLeavesTrailingGap(): void
     {

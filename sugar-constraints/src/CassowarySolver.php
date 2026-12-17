@@ -35,7 +35,7 @@ use SugarCraft\Constraints\Constraint\Ratio;
  *   - Fill(w>0):    x_i − w·t + d⁻ − d⁺ = 0 (t is the free proportional
  *                   splitter: weights share the leftover proportionally)
  *   - Fill(0):      x_i + d⁻ − d⁺ = 0 (claims slack only, collapses to 0
- *                   under competition — same documented behaviour as greedy)
+ *                   under competition — same documented behavior as greedy)
  *
  * Cost hierarchy (why the tiling lands where it does): REQUIRED ≫ PREFERENCE
  * ≫ GAP ≫ GROWTH. Leaving cells untiled is never allowed to outrank honouring
@@ -496,7 +496,7 @@ final class CassowarySolver implements LayoutSolver
                 );
             }
 
-            // Pivot: normalise the leaving row, then clear the column elsewhere.
+            // Pivot: normalize the leaving row, then clear the column elsewhere.
             $p = $tableau[$leave]['coefs'][$enter];
             foreach ($tableau[$leave]['coefs'] as $idx => $coef) {
                 $tableau[$leave]['coefs'][$idx] = $coef / $p;

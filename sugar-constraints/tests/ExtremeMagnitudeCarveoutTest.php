@@ -12,7 +12,7 @@ use SugarCraft\Constraints\Region;
 
 /**
  * Doc-promise pin (SC-16): the README Degradation section's extreme-magnitude
- * carve-out (carve-out 4), pinned as DISCLOSED-BEHAVIOUR, not as a guard —
+ * carve-out (carve-out 4), pinned as DISCLOSED-BEHAVIOR, not as a guard —
  * the documented promise is precisely that this shape throws a MISLEADING
  * `Region components must be non-negative` error instead of guarding:
  *

@@ -12,7 +12,7 @@ use SugarCraft\Constraints\Region;
 
 /**
  * Characterizes the opt-in compat solver mode against hand-computed
- * expected splits, and pins the DEFAULT mode's divergent behaviour on the same
+ * expected splits, and pins the DEFAULT mode's divergent behavior on the same
  * inputs so the two modes are provably distinct.
  *
  * Compat mode reproduces sugar-panels's distribute()/distributeFlex():

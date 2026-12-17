@@ -50,7 +50,7 @@ use SugarCraft\Constraints\Region;
  * mode's non-truncating overflow lets demand exceed the area on purpose.
  *
  * ── sugar-panels compatibility mode ────────────────────────────────────────
- * The default behaviour (floor split, rounding remainder handed to the FIRST
+ * The default behavior (floor split, rounding remainder handed to the FIRST
  * region, proportional overflow truncation) diverges on three axes from
  * sugar-panels's hand-rolled distribute()/distributeFlex(). {@see compat()}
  * (or the granular {@see withRoundSplit()}/{@see withRemainderToLast()}/
@@ -277,7 +277,7 @@ final class GreedySolver implements LayoutSolver
 
     /**
      * Static convenience for the default (floor / remainder-first / truncating)
-     * behaviour — reachable without holding an instance.
+     * behavior — reachable without holding an instance.
      *
      * NOTE the 2026-11 signature reorder: the legacy entry used to take
      * (area, constraints, direction), transposed against the instance method.

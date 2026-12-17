@@ -164,7 +164,7 @@ final class ExpressionTest extends TestCase
     public function testBothFieldsAreCompileShapeFrozen(): void
     {
         // Shape-pin (SC-16): the freeze promise on Expression is structural,
-        // not merely behavioural — README's Shared foundations section states
+        // not merely behavioral — README's Shared foundations section states
         // the class is fully immutable. Reflection pins the storage shape so a
         // future relaxation (a re-opened public field, or a non-readonly prop
         // mutated in place from inside the class) fails here even while every

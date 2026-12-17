@@ -38,7 +38,7 @@ use SugarCraft\Constraints\Region;
  *    over-constrained truncation (default mode, and round mode via the same
  *    truncation pass) — horizontally AND vertically, both remainder policies,
  *    and the opt-in min-share floor.
- *  - The honest exceptions are documented behaviour, not drift: an
+ *  - The honest exceptions are documented behavior, not drift: an
  *    under-constrained fixed-only layout (Length/Percentage/Ratio summing to
  *    less than the span) keeps its exact sizes and leaves the slack as a gap
  *    (testUnderconstrainedFixedLayoutKeepsItsGap); and the Max-clamp reclaim,
@@ -416,7 +416,7 @@ final class WidthSumInvariantSweepTest extends TestCase
 
     /**
      * Point-exact named exceptions off the "sizes tile the span" law, each a
-     * documented engine behaviour the sweep above must not silently widen:
+     * documented engine behavior the sweep above must not silently widen:
      *  - Max-clamp reclaims reach Length/Percentage/Ratio when the set holds
      *    neither Min nor Fill — a "fixed" Length inflates ([95, 5]).
      *  - An all-zero-weight Fill set has no total weight to divide: every pane

@@ -253,7 +253,7 @@ default. Recorded policy divergences:
    misleading negative-width `InvalidArgumentException` naming components the
    caller never passed (probe, 2026-11: `percentage(100)` on a
    `PHP_INT_MAX`-wide frame reported `width=-9223372036854775808`). Terminal
-   frames never approach that scale; the behaviour is documented, not
+   frames never approach that scale; the behavior is documented, not
    guarded.
 5. **A Max-only set keeps the shortfall of its caps.** Max is a ceiling, and
    when every member is a Max, nothing grows past its cap to take the slack:
@@ -318,9 +318,9 @@ and names the miss instead of trusting `0..count-1`.
   truncates; the reclaim ladder can inflate "fixed" types (above).
 - **No aspect-ratio lock** — `Ratio` is single-axis (above).
 - **Dock sides: exact widths ride the center floor.** `withFixedColumns()`
-  grants exact columns (below) but a fixed side that starves the centre below
+  grants exact columns (below) but a fixed side that starves the center below
   `centerMinCols` is dropped by the degradation ladder — exactness never
-  outranks the centre's floor.
+  outranks the center's floor.
 - **Spare cells go first-wins by list order, weight-blind** — a 101-span
   `[fill(1), fill(2)]` yields `[34, 67]`; the ordering of your list is part
   of the layout.
@@ -420,13 +420,13 @@ share, a tightened side caps at 1/2 minus that share, that is
 (otherDenom − 2·otherNum) / (2·otherDenom), floored to whole columns. With the
 default right share of 1/3 the left side caps at 1/6: on a 100-column frame
 that floors to 16 columns, which `resolve()` then raises to the 20-column side
-minimum while the centre keeps its 24; on a 300-column frame the cap is 49.
+minimum while the center keeps its 24; on a 300-column frame the cap is 49.
 Those 24/20 floors are the `withMinimums($centerMinCols, $sideMinCols)` pair —
 the ladder reads them per frame.
 The mutator stores the **effective** share — read `columnShare($side)` back to
 observe a clamp that fired; hosts that would rather hear about it at the call
 use `withColumnShareExact()`, which refuses a clamped request with
-`InvalidArgumentException` naming the ceiling. The centre stays the primary
+`InvalidArgumentException` naming the ceiling. The center stays the primary
 surface. The comparison is an integer cross-product —
 exact for realistic magnitudes; shares near `PHP_INT_MAX` overflow it into
 float arithmetic and the ceiling can bind incorrectly, while `resolve()`
@@ -444,8 +444,8 @@ columns for a side before the share pass — the "20 columns, always" sidebar th
 share-only surface could not express (1/5 of 100 is 20, of 300 it is 49; fixed
 20 is 20 on both frames). Share-driven sides split the reduced pool with their
 rationals; the `sideMinCols` raise never touches a fixed side (a raise would
-undo the declared exactness), and the centre's floor still outranks exactness:
-a fixed side that starves the centre below `centerMinCols` is dropped by the
+undo the declared exactness), and the center's floor still outranks exactness:
+a fixed side that starves the center below `centerMinCols` is dropped by the
 same degradation ladder that removes share-driven starvers. `$cols = 0`
 returns the side to share-driven planning — the default, and the reason every
 pre-existing shape resolves byte-identically. Fixed widths ride the version-2
@@ -454,7 +454,7 @@ emitting the byte-identical version-1 shape, and `fromArray` accepts both.
 
 **Gutters.** The stack gap is one fixed row (internal constant). The divider
 width is fixed at 1 column with no public configuration:
-`DockLayout::__construct` is private, `new()` takes only the centre pane id
+`DockLayout::__construct` is private, `new()` takes only the center pane id
 (default: the neutral `'center'` — one app's vocabulary is not a library
 fact; pass your own id explicitly) and hardcodes the divider, every `with*()`
 preserves it, and `fromArray()` forces 1 — it is not part of the persisted

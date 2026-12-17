@@ -1327,7 +1327,7 @@ final class DockLayoutTest extends TestCase
         // The list<DockSlot> param annotations are prose only — the runtime
         // guard is the sole gate for hand-built constructions that bypass
         // new()/withSlotAdded(), so it is pinned through the same private-ctor
-        // seam as the centre-collision guard. A relaxation here would let a
+        // seam as the center-collision guard. A relaxation here would let a
         // raw entry fall past this foreach and surface as a property-read
         // TypeError deeper in resolution — the wrong error family.
         $build = \Closure::bind(
