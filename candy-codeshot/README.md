@@ -356,7 +356,12 @@ mis-routes it into the VS Code reader. A file in neither dialect falls to
 the VS Code reader with built-in defaults and says so on stderr.
 An imported VS Code theme repaints the *code* too:
 its `tokenColors` fill the theme's keyword / string / number / comment
-slots, which `CodeHighlighter::forTheme()` reads, and slots the file
+slots, which `CodeHighlighter::forTheme()` reads (the loaders also accept a
+fifth `type` slot — from VS Code's `type` / `entity.name.type` /
+`support.type` scopes and the flat palette's `meta.attribute` — that is
+currently inert: no painter reads it, because sugar-core's `TokenKind` has
+no `Type` case, so an imported type color never paints anything), and slots
+the file
 leaves empty fall back to accents chosen for the theme's brightness (the
 Dracula set on dark backgrounds, a GitHub-Light-ish set on pale ones).
 The five names remain the whole bundled roster — file import is the only

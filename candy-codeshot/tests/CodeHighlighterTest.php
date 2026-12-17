@@ -63,6 +63,81 @@ final class CodeHighlighterTest extends TestCase
         $this->assertSame('#111111', $h->colorFor(TokenKind::Plain));
     }
 
+    /**
+     * Inertness pin: Theme::$type round-trips (both loaders fill it, the
+     * constructor validates it) but NOTHING consumes it — sugar-core's
+     * TokenKind has no Type case, so CodeHighlighter::colorFor has no slot
+     * to route the loaded color to and forTheme() never reads $theme->type.
+     * A theme carrying type:'#ff0000' therefore highlights byte-identically
+     * to one without it TODAY. If a future TokenKind::Type lands and routing
+     * ships, flip this pin to assert the type color paints typed scopes —
+     * the coverage arm below reddens first and stays red until then.
+     */
+    public function testThemeTypeSlotIsInertToday(): void
+    {
+        $mk = static fn(?string $type): Theme => new Theme(
+            background:   '#101010',
+            foreground:   '#f0f0f0',
+            border:       '#303030',
+            shadow:       'rgba(0, 0, 0, 0.2)',
+            lineNumber:   '#808080',
+            windowRed:    '#ff5f56',
+            windowYellow: '#ffbd2e',
+            windowGreen:  '#27c93f',
+            keyword:      '#111111',
+            string:       '#222222',
+            number:       '#333333',
+            comment:      '#444444',
+            type:         $type,
+        );
+        $without = $mk(null);
+        $with    = $mk('#ff0000');
+
+        // The slot is genuinely populated — without these two legs the
+        // equality below would be vacuous: a dropped value would "highlight
+        // identically" too, and a cleanup pass deleting $type as dead config
+        // would silently break the loaders' storage instead.
+        $this->assertSame('#ff0000', $with->type);
+        $this->assertNull($without->type);
+
+        // A fixture that actually produces keyword/string/number/comment
+        // spans, so the comparison exercises the painted path, not just Plain.
+        $code = "<?php\nreturn 'lit' . 42; // done\n";
+        $this->assertSame(
+            CodeHighlighter::forTheme($without)->highlight($code, 'php'),
+            CodeHighlighter::forTheme($with)->highlight($code, 'php'),
+        );
+    }
+
+    /**
+     * Fail-loud drift trap: reflect the upstream TokenKind case list itself
+     * (not a hand-copied roster — testColorForCoversEveryKind above pins the
+     * five mappings by value) and assert colorFor covers each case with a
+     * #rrggbb color. A future case (e.g. Type, which would make Theme::$type's
+     * loaded color paintable) reddens this arm — colorFor's non-exhaustive
+     * match throws UnhandledMatchError on an unmapped case — until a routing
+     * branch ships and the inertness pin flips.
+     */
+    public function testColorForCoversEveryTokenKindCase(): void
+    {
+        $h = new CodeHighlighter(
+            foreground: '#111111',
+            keyword:    '#222222',
+            string:     '#333333',
+            number:     '#444444',
+            comment:    '#555555',
+        );
+        $cases = TokenKind::cases();
+        $this->assertNotEmpty($cases, 'TokenKind must expose its cases for this arm to reflect');
+        foreach ($cases as $case) {
+            $this->assertMatchesRegularExpression(
+                '/^#[0-9a-fA-F]{6}$/',
+                $h->colorFor($case),
+                "colorFor() must map every TokenKind case to a #rrggbb color (uncovered: {$case->name})",
+            );
+        }
+    }
+
     public function testPlainSpansAreEmittedVerbatim(): void
     {
         // Whitespace/operators between tokens are Plain — never SGR-wrapped.
