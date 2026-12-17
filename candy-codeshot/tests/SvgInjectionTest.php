@@ -6,8 +6,8 @@ namespace SugarCraft\CodeShot\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\CodeShot\SvgRenderer;
+use SugarCraft\CodeShot\Tests\Support\HostileTheme;
 use SugarCraft\CodeShot\Tests\Support\SvgOracle;
-use SugarCraft\CodeShot\Theme;
 
 /**
  * the SVG escape/injection suite.
@@ -58,16 +58,21 @@ final class SvgInjectionTest extends TestCase
         // payloads carry all four XML-dangerous characters; the raw
         // break-out substrings must never appear, and the escaped forms
         // (including &apos;, which only ENT_QUOTES produces) must.
-        $theme = new Theme(
-            background:   '#0d1117" onmouseover="evil()',
-            foreground:   "it's\"a&b<c>d",
-            border:       '#30363d/></svg><script>',
-            shadow:       "rgba(0,0,0,'&\")",
-            lineNumber:   '#6e7681" style="x',
-            windowRed:    "#ff5f56'><i>",
-            windowYellow: '&amp;#ffbd2e"y',
-            windowGreen:  '<![CDATA[]]>#27c93f',
-        );
+        //
+        // Since the Theme ctor validates (STEP-03), these payloads are
+        // unrepresentable through the public door — the bypass helper
+        // injects them past it so the ESCAPER stays under test as
+        // defense-in-depth for a future sink or a reopened door.
+        $theme = HostileTheme::bypass([
+            'background'   => '#0d1117" onmouseover="evil()',
+            'foreground'   => "it's\"a&b<c>d",
+            'border'       => '#30363d/></svg><script>',
+            'shadow'       => "rgba(0,0,0,'&\")",
+            'lineNumber'   => '#6e7681" style="x',
+            'windowRed'    => "#ff5f56'><i>",
+            'windowYellow' => '&amp;#ffbd2e"y',
+            'windowGreen'  => '<![CDATA[]]>#27c93f',
+        ]);
         $svg = SvgRenderer::dark()->withTheme($theme)->withLineNumbers(true)->render("line\n");
 
         SvgOracle::assertWellFormed($svg, 'hostile theme colours must not break the document');

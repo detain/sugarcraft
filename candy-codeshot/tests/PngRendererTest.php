@@ -6,6 +6,7 @@ namespace SugarCraft\CodeShot\Tests;
 
 use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\CodeShot\PngRenderer;
+use SugarCraft\CodeShot\Tests\Support\HostileTheme;
 use SugarCraft\CodeShot\Theme;
 use PHPUnit\Framework\TestCase;
 
@@ -193,16 +194,11 @@ final class PngRendererTest extends TestCase
 
     public function testMalformedThemeColourIsRefusedNotPaintedBlack(): void
     {
-        $theme = new Theme(
-            background:   'oops',
-            foreground:   '#c9d1d9',
-            border:       '#30363d',
-            shadow:       'rgba(0, 0, 0, 0.5)',
-            lineNumber:   '#6e7681',
-            windowRed:    '#ff5f56',
-            windowYellow: '#ffbd2e',
-            windowGreen:  '#27c93f',
-        );
+        // The Theme ctor now refuses 'oops' at the door (STEP-03); this pin
+        // is the PNG sink's OWN door — defense-in-depth for a value that
+        // reaches it through the reflective bypass, exactly the future-sink
+        // shape the constructor guarantee is meant to retire.
+        $theme = HostileTheme::bypass(['background' => 'oops']);
 
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage("PNG color must be a 6-digit #rrggbb hex string, got 'oops'");
