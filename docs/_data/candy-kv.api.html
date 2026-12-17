@@ -169,8 +169,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static refuseOversized(?int $bytes, int $maxBytes, string $source): void</code></td><td>Refuse a known size before touching the bytes.</td></tr>
-<tr><td><code>static readStream($stream, int $maxBytes, string $source): ?string</code></td><td>Read a stream up to the ceiling, refusing the moment it grows past it — an unbounded STDIN never reaches the decoder, let alone the OOM killer. Returns null only on a plain read failure (the caller&#039;s door owns that domain message); an over-cap stream throws right here.</td></tr>
+<tr><td><code>static refuseOversized(?int $bytes, int $maxBytes, string $source, string $remedy = self::REMEDY_IMPORT): void</code></td><td>Refuse a known size before touching the bytes.</td></tr>
+<tr><td><code>static readStream($stream, int $maxBytes, string $source, string $remedy = self::REMEDY_IMPORT): ?string</code></td><td>Read a stream up to the ceiling, refusing the moment it grows past it — an unbounded STDIN never reaches the decoder, let alone the OOM killer. Returns null only on a plain read failure (the caller&#039;s door owns that domain message); an over-cap stream throws right here.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-kv-support-ttl"><code>Ttl</code> <small>final class</small></h4>

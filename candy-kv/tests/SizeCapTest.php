@@ -50,6 +50,21 @@ final class SizeCapTest extends TestCase
         }
     }
 
+    public function testStoredValueRemedyNeverNamesTheFlagThatCannotReachIt(): void
+    {
+        // candy-kv-012: the `set` door refuses --max-bytes as an unknown
+        // option, so its ceiling message must not advise raising with it.
+        try {
+            SizeCap::refuseOversized(11, 10, 'The STDIN payload', SizeCap::REMEDY_STORED);
+            $this->fail('over-cap must refuse');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('The STDIN payload is 11 bytes', $e->getMessage());
+            $this->assertStringContainsString('10-byte size ceiling', $e->getMessage());
+            $this->assertStringNotContainsString('--max-bytes', $e->getMessage(), 'a door that rejects the flag must not recommend it');
+            $this->assertStringContainsString('no way to raise it', $e->getMessage(), 'the refusal must state the ceiling is fixed here');
+        }
+    }
+
     public function testZeroMeansNoCeilingAtAll(): void
     {
         SizeCap::refuseOversized(999_999_999_999, 0, 'doc');

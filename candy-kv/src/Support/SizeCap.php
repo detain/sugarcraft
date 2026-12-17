@@ -20,15 +20,30 @@ final class SizeCap
     /** Gate G10 default: 256 MiB is above every realistic personal vault. */
     public const DEFAULT_MAX_BYTES = 268_435_456;
 
+    /**
+     * The remedy sentence for doors that accept `--max-bytes` (the import
+     * arms). Doors that reject the flag pass their own truth instead — an
+     * operator must never be pointed at a remedy the failing command
+     * refuses as unknown (candy-kv-012).
+     */
+    public const REMEDY_IMPORT = ' The import doors raise it with --max-bytes (0 removes it).';
+
+    /** The `set` STDIN door's truth: the ceiling is fixed there and nothing raises it. */
+    public const REMEDY_STORED = ' Stored values must stay under it, and this door has no way to raise it.';
+
     /** Chunk size for bounded stream reads — one buffer, refilled, never a whole-document slurp. */
     private const CHUNK_BYTES = 1_048_576;
 
     /**
      * Refuse a known size before touching the bytes.
      *
+     * The remedy sentence is per-door: only callers whose command actually
+     * accepts `--max-bytes` may cite it, so the door passes one of the
+     * REMEDY_* constants (default: the import sentence).
+     *
      * @throws \RuntimeException when $bytes exceeds the ceiling
      */
-    public static function refuseOversized(?int $bytes, int $maxBytes, string $source): void
+    public static function refuseOversized(?int $bytes, int $maxBytes, string $source, string $remedy = self::REMEDY_IMPORT): void
     {
         if ($maxBytes === 0) {
             return; // explicit uncapped door
@@ -36,10 +51,11 @@ final class SizeCap
         if ($bytes !== null && $bytes > $maxBytes) {
             throw new \RuntimeException(
                 \sprintf(
-                    '%s is %d bytes, which exceeds the %d-byte size ceiling. The import doors raise it with --max-bytes (0 removes it); stored values must stay under it.',
+                    '%s is %d bytes, which exceeds the %d-byte size ceiling.%s',
                     $source,
                     $bytes,
                     $maxBytes,
+                    $remedy,
                 )
             );
         }
@@ -53,7 +69,7 @@ final class SizeCap
      *
      * @param resource $stream
      */
-    public static function readStream($stream, int $maxBytes, string $source): ?string
+    public static function readStream($stream, int $maxBytes, string $source, string $remedy = self::REMEDY_IMPORT): ?string
     {
         $payload = '';
         while (!\feof($stream)) {
@@ -63,7 +79,7 @@ final class SizeCap
             }
             $payload .= $chunk;
             if ($maxBytes !== 0 && \strlen($payload) > $maxBytes) {
-                self::refuseOversized(\strlen($payload), $maxBytes, $source);
+                self::refuseOversized(\strlen($payload), $maxBytes, $source, $remedy);
             }
             if ($chunk === '') {
                 break; // stalled pipe: stop growing, let EOF/timeout own it

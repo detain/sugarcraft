@@ -61,6 +61,10 @@ final class CliContractTest extends TestCase
         foreach (['--binary', '--text', '--sanitize', '--dry-run', '--no-atomic', '--if-exists', '--max-bytes', 'prune'] as $needle) {
             $this->assertStringContainsString($needle, $run['stdout'], "help must document {$needle}");
         }
+        // candy-kv-042: the exit table states one rule (miss → 1) and prune
+        // answers 0 on nothing-expired; the help must document that
+        // exception where the rule lives, not leave scripts guessing.
+        $this->assertStringContainsString('answers 0 when nothing expired', $run['stdout'], 'help must document the prune exit-0 exception');
         $this->assertFalse(\is_dir($this->configHome . '/.config'));
     }
 
@@ -802,6 +806,25 @@ final class CliContractTest extends TestCase
 
         $separated = $this->runKv(['import', 'json', $path, '--max-bytes', '1048576']);
         $this->assertSame(1, $separated['exit'], 'the separated spelling obeys the same gate');
+    }
+
+    public function testSetDoorCeilingRefusalIsWiredToTheRemedyThatCannotNameMaxBytes(): void
+    {
+        // candy-kv-012: the `set` door refuses --max-bytes as an unknown
+        // option (exit 2), so its STDIN ceiling refusal must carry the
+        // stored-value remedy sentence, not the import one. The message
+        // legs are pinned in SizeCapTest; a live over-cap STDIN would make
+        // the child buffer the whole 256 MiB payload (the stat gate the
+        // import file door has is impossible on a stream), so the CLI pin
+        // is structural: the door must pass REMEDY_STORED.
+        $binSource = (string) \file_get_contents(\dirname(__DIR__) . '/bin/candy-kv');
+        $this->assertSame(
+            1,
+            \preg_match('/SizeCap::readStream\(STDIN[^;]*SizeCap::REMEDY_STORED/s', $binSource),
+            'the set STDIN door must pass the stored-value remedy sentence',
+        );
+        $importSource = (string) \file_get_contents(\dirname(__DIR__) . '/src/Cli/ImportCommand.php');
+        $this->assertStringNotContainsString('REMEDY_STORED', $importSource, 'the import door keeps citing the flag it actually parses');
     }
 
     public function testExportMemoryStaysFlatInRowCount(): void
