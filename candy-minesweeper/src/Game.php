@@ -237,6 +237,19 @@ final class Game implements Model
         );
     }
 
+    /**
+     * Boot a game on a preset ladder rung.
+     *
+     * Dated exemption (2026-12-17, candy-minesweeper-015): `with*` is the
+     * reserved prefix for immutable instance withers, and this is a static
+     * factory, not a wither — it never touches `$this` and the mutability
+     * substance of the law is honored: it returns a fresh instance via
+     * {@see start()}. The name stays because `Game::withDifficulty(Difficulty::Expert)`
+     * reads as the board it builds ("a game WITH this difficulty"), and a
+     * rename would churn every call site in bin/, src/ and the suite for
+     * zero behavior win — the counter-precedent for keeping a name behind a
+     * dated note is Difficulty.php's case-shape docblock.
+     */
     public static function withDifficulty(Difficulty $d, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null, ?KeyBindings $keys = null): self
     {
         return self::start($d->width(), $d->height(), $d->mines(), $rand, $stats, $statsPath, $notice, $keys);
@@ -248,6 +261,11 @@ final class Game implements Model
      * validation of its own — callers coming from user input route through
      * {@see \SugarCraft\Minesweeper\Ui\CustomDifficulty::fromInput()} first
      * (the CLI does), which is what makes the alias safe to keep.
+     *
+     * Carries the same dated `with*`-prefix exemption as
+     * {@see withDifficulty()} (2026-12-17, candy-minesweeper-015): a static
+     * factory wearing the reserved wither prefix, named for the board it
+     * builds, never touching `$this`.
      */
     public static function withCustom(int $width, int $height, int $mines, ?\Closure $rand = null, ?Stats $stats = null, ?string $statsPath = null, ?string $notice = null, ?KeyBindings $keys = null): self
     {
