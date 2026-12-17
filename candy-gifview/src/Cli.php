@@ -633,7 +633,7 @@ final class Cli
         }
 
         $renderer = Renderer::withConstraints($cellsH, $cellsW);
-        $player = new Player($frames, paused: $paused, preset: $preset, renderer: $renderer);
+        $player = Player::new(frames: $frames, paused: $paused, preset: $preset, renderer: $renderer);
 
         // Honor the file: null (unauthored or raw 0) keeps the Player's
         // infinite default; N >= 2 stops the schedule after N complete
