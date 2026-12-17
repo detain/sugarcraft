@@ -2273,7 +2273,7 @@ final class EnvironmentBlockTest extends TestCase
         $this->assertStringNotContainsString('File tools', $plain->render(), 'no line until the runtime says which tools it holds');
 
         $free = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_BASH_FREE)->render();
-        $this->assertStringContainsString('File tools (Read, Write, Edit, Grep, Glob, Ls) are confined to ' . $this->tempDir, $free);
+        $this->assertStringContainsString('File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $this->tempDir, $free);
         $this->assertStringContainsString('Bash is not confined.', $free);
 
         $jailed = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_BASH_JAILED)->render();

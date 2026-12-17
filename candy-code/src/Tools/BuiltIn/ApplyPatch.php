@@ -31,6 +31,7 @@ use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\ReadLedger;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tools\FileToolConfinement;
 
 /**
  * Several files changed in one call, from a `*** Begin Patch` patch
@@ -221,7 +222,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
         if ($operation->action === PatchAction::Add) {
             $path = $this->resolveForCreate($operation->path);
             if ($path === null) {
-                return "Error: {$where}{$operation->path} is outside the workspace; no file changed";
+                return $this->outside($where, $operation->path);
             }
             if (ToolOutputSpill::readablePath($path) !== null) {
                 return "Error: {$where}{$path} is saved tool output and is read-only; no file changed";
@@ -240,7 +241,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
 
             return $wouldBe !== null && !file_exists($wouldBe)
                 ? "Error: {$where}file not found: {$operation->path}; use an \"*** Add File:\" section to create it; no file changed"
-                : "Error: {$where}{$operation->path} is outside the workspace; no file changed";
+                : $this->outside($where, $operation->path);
         }
         if (ToolOutputSpill::readablePath($path) !== null) {
             return "Error: {$where}{$path} is saved tool output and is read-only; no file changed";
@@ -287,7 +288,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
         if ($operation->moveTo !== null) {
             $target = $this->resolveForCreate($operation->moveTo);
             if ($target === null) {
-                return "Error: {$where}the move destination {$operation->moveTo} is outside the workspace; no file changed";
+                return $this->outside($where . 'the move destination: ', $operation->moveTo);
             }
             if (ToolOutputSpill::readablePath($target) !== null) {
                 return "Error: {$where}{$target} is saved tool output and is read-only; no file changed";
@@ -660,6 +661,23 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
             isError: false,
             diff: $diffs === [] ? null : implode("\n", $diffs),
         );
+    }
+
+    /**
+     * The refusal of a section whose path is outside the jail, in the same
+     * words Write and Edit refuse with — naming the root (or the worktree,
+     * scratch directory and read-only parent) and whether Bash is held too —
+     * with the patch's own "no file changed" close.
+     */
+    private function outside(string $where, string $path): string
+    {
+        $refusal = match (true) {
+            $this->worktreeJail !== null => FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true),
+            $this->root !== null => FileToolConfinement::outsideRoot($path, $this->root),
+            default => "Error: {$path} is outside the workspace.",
+        };
+
+        return 'Error: ' . $where . substr($refusal, \strlen('Error: ')) . ' No file changed.';
     }
 
     private function resolveExisting(string $path): ?string

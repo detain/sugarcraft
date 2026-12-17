@@ -205,8 +205,33 @@ final class ApplyPatchTest extends TestCase
         $result = $this->apply("*** Begin Patch\n*** Add File: ../escape.txt\n+x\n*** End Patch");
 
         self::assertTrue($result->isError());
-        self::assertStringContainsString('outside the workspace', $result->content());
+        self::assertStringContainsString('path outside workspace root: ../escape.txt is not under ' . $this->dir, $result->content());
+        self::assertStringContainsString('Bash is not confined to it', $result->content());
+        self::assertStringEndsWith('No file changed.', $result->content());
         self::assertFileDoesNotExist(\dirname($this->dir) . '/escape.txt');
+    }
+
+    public function testAWorktreeAgentsPatchIsRefusedOutsideItsJailButLandsInItsScratch(): void
+    {
+        $worktree = $this->dir . '/wt';
+        $scratch = $this->dir . '/scratch';
+        mkdir($worktree);
+        mkdir($scratch);
+        $jail = new \SugarCraft\Code\Agents\PathJail(
+            (string) realpath($worktree),
+            (new \SugarCraft\Code\Agents\PathJailConfig())->withReadRoots([$this->dir])->withScratchDir((string) realpath($scratch)),
+        );
+        $tool = (new ApplyPatch($this->dir))->withWorktreeJail($jail);
+
+        $refused = $tool->execute(['id' => 'p', 'description' => 'test', 'patch' => "*** Begin Patch\n*** Add File: {$this->dir}/main.txt\n+x\n*** End Patch"]);
+        self::assertTrue($refused->isError());
+        self::assertStringContainsString('path outside worktree', $refused->content());
+        self::assertStringContainsString('is read-only for you', $refused->content());
+        self::assertFileDoesNotExist($this->dir . '/main.txt');
+
+        $landed = $tool->execute(['id' => 'p', 'description' => 'test', 'patch' => "*** Begin Patch\n*** Add File: " . realpath($scratch) . "/verdict.md\n+ok\n*** End Patch"]);
+        self::assertFalse($landed->isError(), $landed->content());
+        self::assertFileExists($scratch . '/verdict.md');
     }
 
     public function testAMalformedPatchIsRefusedWithItsLine(): void

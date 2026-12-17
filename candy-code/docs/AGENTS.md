@@ -205,7 +205,10 @@ point at files there. And each run gets a private **scratch directory**,
 `TMPDIR`: the run may write there with `Write`, `Edit` or `Bash`, and the
 directory outlives the tree, so a reviewer's verdict file is not removed
 with an unused worktree. An empty scratch directory is removed when the run
-ends; one with files is kept, and the result names it. Scratch directories
+ends; one with files is kept, and the result names it. Your own `Read`,
+`Grep`, `Glob` and `Ls` reach scratch directories even when
+`CANDY_CODE_WORKTREES_DIR` puts them outside the project, and with the
+sandbox on the scratch directory is bound writable. Scratch directories
 are swept with stale worktrees after `worktreeCleanupPeriodDays`. The Task
 `agent` parameter lists each roster agent's isolation, write access, step
 cap and model, and a background Task result for an isolated agent repeats

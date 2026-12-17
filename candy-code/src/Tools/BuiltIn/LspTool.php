@@ -16,6 +16,7 @@ use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
 use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
+use SugarCraft\Code\Tools\FileToolConfinement;
 
 /**
  * The model-facing door onto `src/LSP/` — go-to-definition, find-references,
@@ -301,7 +302,7 @@ final readonly class LspTool implements Tool, AcceptsWorktreeJail, BuildsFromCat
         if ($jailRoot !== null) {
             $resolved = PathJail::resolve($jailRoot, $path);
             if ($resolved === null) {
-                return self::error($id, 'Error: path outside workspace root');
+                return self::error($id, FileToolConfinement::outsideLspRoot($path, $jailRoot, $this->worktreeJail !== null));
             }
             $path = $resolved;
         }

@@ -48,16 +48,48 @@ final class FileToolConfinement
         ]));
     }
 
+    /**
+     * The path-taking tools the workspace jail holds, as the refusals and the
+     * `<env>` confinement line name them — one spelling, so the two cannot
+     * disagree about which tools a model may expect to be refused.
+     */
+    public const FILE_TOOLS = 'Read, Write, Edit, ApplyPatch, NotebookEdit, Grep, Glob, Ls, Lsp';
+
     /** The refusal of a path outside the session's workspace root. */
     public static function outsideRoot(string $path, string $root): string
     {
         return sprintf(
-            'Error: path outside workspace root: %s is not under %s. Read, Write, Edit, Grep, Glob and Ls work only'
-            . ' inside the workspace root (reads also reach the read-only references, workflow stage captures'
-            . ' and skill directories); Bash is not confined to it, so use Bash for a path elsewhere.',
+            'Error: path outside workspace root: %s is not under %s. The file tools (%s) work only'
+            . ' inside the workspace root (reads also reach the read-only references, workflow stage captures,'
+            . ' skill directories and sub-agent scratch directories); Bash is not confined to it, so use Bash'
+            . ' for a path elsewhere.',
             $path,
             $root,
+            self::FILE_TOOLS,
         );
+    }
+
+    /**
+     * The Lsp tool's refusal: a language server is queried only for files in
+     * the root it was jailed to — never the references, captures, scratch or
+     * parent checkout the read tools reach — so the reads' wording would
+     * promise a reach this tool does not have.
+     */
+    public static function outsideLspRoot(string $path, string $root, bool $worktree): string
+    {
+        return $worktree
+            ? sprintf(
+                'Error: path outside worktree: %s is not under your worktree %s. Lsp queries only files in your'
+                . ' worktree; Read and Grep can still open a path in the parent checkout read-only.',
+                $path,
+                $root,
+            )
+            : sprintf(
+                'Error: path outside workspace root: %s is not under %s. Lsp queries only files inside the'
+                . ' workspace root; Bash is not confined to it, so use Bash for a path elsewhere.',
+                $path,
+                $root,
+            );
     }
 
     /**

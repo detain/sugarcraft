@@ -873,12 +873,12 @@ final readonly class EnvironmentBlock implements PromptSection
         $where = PromptFence::escape($this->cwd);
 
         return match ($this->confinement) {
-            self::CONFINEMENT_BASH_FREE => 'File tools (Read, Write, Edit, Grep, Glob, Ls) are confined to ' . $where
-                . '; reads also reach the read-only references, workflow stage captures and skill directories. Bash is not confined.',
-            self::CONFINEMENT_BASH_JAILED => 'File tools (Read, Write, Edit, Grep, Glob, Ls) and Bash are confined to this worktree, ' . $where
+            self::CONFINEMENT_BASH_FREE => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
+                . '; reads also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories. Bash is not confined.',
+            self::CONFINEMENT_BASH_JAILED => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') and Bash are confined to this worktree, ' . $where
                 . ', and your scratch directory ($TMPDIR); reads also reach the parent checkout (read-only).',
-            self::CONFINEMENT_NO_BASH => 'File tools (Read, Write, Edit, Grep, Glob, Ls) are confined to ' . $where
-                . '; reads also reach the read-only references, workflow stage captures and skill directories.',
+            self::CONFINEMENT_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
+                . '; reads also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.',
             default => null,
         };
     }

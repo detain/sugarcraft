@@ -450,7 +450,8 @@ final class LspToolTest extends TestCase
             ]);
 
             $this->assertTrue($result->isError());
-            $this->assertStringContainsString('outside workspace root', $result->content());
+            $this->assertStringStartsWith('Error: path outside workspace root: ' . $outside . ' is not under ', $result->content());
+            $this->assertStringContainsString('Lsp queries only files inside the workspace root', $result->content());
         } finally {
             @unlink($outside);
         }
@@ -474,10 +475,11 @@ final class LspToolTest extends TestCase
 
             $refused = $tool->execute(['operation' => 'references', 'path' => $mainFile]);
             $this->assertTrue($refused->isError());
-            $this->assertStringContainsString('outside workspace root', $refused->content());
+            $this->assertStringStartsWith('Error: path outside worktree: ' . $mainFile . ' is not under your worktree ' . $worktree, $refused->content());
+            $this->assertStringContainsString('parent checkout read-only', $refused->content(), 'the refusal points at the tool that can read the parent');
 
             $inside = $tool->execute(['operation' => 'references', 'path' => 'Here.php']);
-            $this->assertStringNotContainsString('outside workspace root', $inside->content());
+            $this->assertStringNotContainsString('outside worktree', $inside->content());
         } finally {
             @unlink($worktree . '/Here.php');
             @rmdir($worktree);
