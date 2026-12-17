@@ -106,3 +106,25 @@ comment. No new truncated-flag channel was invented for OSC/SOS/PM/APC;
 `ParserTest` cancelled-OSC bleed test (now asserts truncated-then-clean,
 anti-bleed intent preserved). This is a deliberate, documented deviation
 from charmbracelet/x — recorded in the `Transitions` class docblock tweak list.
+
+## 2026-12-17 — sap-S06: the porting ledger moved out of the README
+
+The README's "Migration map" (~170 lines of P1-14a/P1-14b/P4-9e step tags,
+register finding cites, and `UPSTREAM-PLAN.md`/`reviews/UPSTREAM-TRACE.tsv`
+pointers) was a campaign ledger on a Packagist surface — a consumer cannot
+resolve any of it. It moved to `docs/PORTING.md`; the C0C1 (P4-9e) block
+flipped to a dated COMPLETED record (the class was deleted 2026-12-10 in
+`b878cf55f3`, and the live cites are `ControlNames::c0Name`/`c1Name` at
+`candy-ansi-inspect/src/AnsiHandler.php:465`/`:515`, re-verified 2026-12-17 —
+the README's old :453/:503 numbers had already drifted, which is why the
+ledger now spells cross-package rows as search hints, not line numbers).
+
+**Pattern:** `JargonCensusTest` grew a second tier. `PATTERNS` walks every
+maintained surface (src, tests, examples, README); `LEDGER_PATTERNS` walks
+the PUBLISHED surface (README + examples) only — src/ and tests/ still carry
+register cites as maintenance provenance until their own audit steps retire
+them, so one flat roster would redden the suite on files the step does not
+lock. The exclusion list grows with the walk: `docs/PORTING.md` and
+`CALIBER_LEARNINGS.md` are the ledger's sanctioned homes and the census
+skips both on purpose; a `testThePortingLedgerLivesWhereTheReadmePoints`
+pin keeps the README pointer and the file's existence from rotting apart.

@@ -42,7 +42,7 @@ The lib stops at abstract events: it recognizes bytes and hands them over. Cell 
 
 **OSC 8** — the adapter accepts both the canonical `8;params;uri` form and the backtick-terminated OSC 8 form `8;uri` + `` ` ``; a malformed `8;…` payload closes the current link rather than being dropped. `RecordingOscHandler` ships here as a ready-made `OscHandler` — it stores the window title and tracks the current hyperlink pair — wired as `new HandlerAdapter($csi, new RecordingOscHandler())`. `Parser\OscHandlerImpl` remains loadable here as a deprecated alias of `RecordingOscHandler` (renamed 2026-11-13; the old FQN resolves to the same class through a `class_alias`, pinned by `RecordingOscHandlerTest::testOldNameIsTheSameClass` — new code must name `RecordingOscHandler` directly).
 
-**Known drift surface (retired 2026-11-13)** — `sugar-vterm`'s two sink-class near-copies folded: `Vterm\Parser\DebugHandler` became a deprecated class_alias onto this lib's bounded-ring `DebugHandler` (sap-20 vterm-leg), and `Vterm\Parser\OscHandlerImpl` turned out NOT to be a foldable copy — its pen-sink wiring and typed `Hyperlink` objects are vterm behavior this lib must not absorb — so it was renamed `Vterm\Parser\PenForwardingOscHandler` with the old FQN kept as a deprecated shim (sap-19 vterm-leg). The shared truth here remains the state machine and the interfaces.
+**Known drift surface (retired 2026-11-13)** — `sugar-vterm`'s two sink-class near-copies folded: `Vterm\Parser\DebugHandler` became a deprecated class_alias onto this lib's bounded-ring `DebugHandler`, and `Vterm\Parser\OscHandlerImpl` turned out NOT to be a foldable copy — its pen-sink wiring and typed `Hyperlink` objects are vterm behavior this lib must not absorb — so it was renamed `Vterm\Parser\PenForwardingOscHandler` with the old FQN kept as a deprecated shim. The shared truth here remains the state machine and the interfaces.
 
 Two implementation paths, both supported: the 7-method `Handler` interface is the implement-anywhere sink (every parser event, nothing interpreted — `DebugHandler` shows the full shape), while renderer-shaped consumers implement `CsiHandler` + `OscHandler` and receive filtered events through `HandlerAdapter`. If you need the full byte-level truth *and* the typed callbacks, wire your own `Handler` and forward to the adapter from it (or forward from the adapter to it as `$fallback`).
 
@@ -213,7 +213,7 @@ The parser is positioned for untrusted byte streams; the bounds are the
 product:
 
 - **Payload cap:** DCS/OSC/SOS/PM/APC payload stops accumulating at **64 KiB**
-  (default; constructor arg 3, `$maxStringBuffer`, changes it — any positive
+  (default; the `$maxStringBuffer` constructor argument changes it — any positive
   int, so smaller values tighten the cap — by explicit consumer choice;
   sugar-vterm keeps the default). Past the cap, payload bytes are dropped —
   both the per-byte path and the bulk sweep — and the drop is **signalable**:
@@ -258,14 +258,15 @@ product:
   `Clear` edge resets the slots, so later sequences are unaffected.
   DEC/xterm would ignore the lead and continue collecting the sequence;
   charmbracelet's table abandons it and the parity here is with the table
-  (finding sugar-ansi-parser-015, disclosed deliberately). Pinned behaviorally
+  (a deliberate, disclosed deviation). Pinned behaviorally
   by `ParserTest::testUtf8LeadMidSequenceAbandonsIt`.
 - **UTF-8 is not validated by default:** with `$replaceMalformed = false`
   (the default, and what sugar-vterm passes), structurally-completed rune
   byte-sequences are forwarded **verbatim** to `printChar()` — overlong,
   surrogate and >U+10FFFF encodings included. A handler relying on the
-  interface's "one rune" contract should pass `$replaceMalformed = true`
-  (constructor arg 2) for U+FFFD replacement instead; that mode calls
+  interface's "one rune" contract should pass
+  `$replaceMalformed = true` (e.g. `new Parser($handler, replaceMalformed: true)`)
+  for U+FFFD replacement instead; that mode calls
   `mb_check_encoding()`, whose `ext-mbstring` is declared as a composer
   *suggest* — with the extension absent the constructor throws when the flag
   is requested, so flipping it is never a mid-stream surprise. Dropped with **no**
@@ -330,7 +331,7 @@ handler machine, a C1 byte (0x80–0x9F) is ordinary text here: only the 7-bit
 bare abbreviation (`BEL`, `CSI`, and `DEL` for 0x7F), or `null` for a
 non-control byte. The long labels come from the same table as the mnemonics.
 Every C0 and C1 byte has a mnemonic here, including the 19 C1 bytes that
-candy-ansi-inspect's sanitizer leaves as hex; see the migration map below.
+candy-ansi-inspect's sanitizer leaves as hex; see the [porting ledger](docs/PORTING.md).
 
 ```php
 use SugarCraft\AnsiParser\AnsiTokenizer;
@@ -345,182 +346,23 @@ foreach ($tokenizer->parse("ok\x1b[31m\x07") as $token) {
 }
 ```
 
-### Migration map (P1-14a)
+### Porting ledger
 
-What each replaced copy does, and where that behavior lives now. Nothing is
-deleted in this change. Each copy is removed in the series step named below,
-and its callers move in that step.
+The behavior maps, declared deviations and consumer rosters of the extraction
+series that built this library are maintenance provenance, not user
+documentation; they live in [docs/PORTING.md](docs/PORTING.md).
 
-**Behavior map: sugar-core `Util\Parser`** (kept as a deprecated shim until the follow-up consumer step; the copy is not deleted in P1-14b)
-
-| Behavior of the copy | Where it lives now |
-|---|---|
-| Printable and 8-bit bytes accumulate into one TEXT token | `AnsiTokenizer::parse()`, same |
-| C0 controls and DEL: one CONTROL token per byte | `AnsiTokenizer::parse()`, same |
-| `ESC` plus a byte: two-byte ESC token | `AnsiTokenizer::consumeEsc()`, same for two-byte finals. ESC intermediates (`ESC ( 0`, `ESC # 8`) are a declared change (below). An ESC followed by a C0 byte or a UTF-8 lead is a declared change too (below) |
-| CSI: private marker, parameter bytes, intermediate bytes, final 0x40–0x7E | `AnsiTokenizer::consumeCsi()`, same, except an ESC inside the CSI and a C0 byte inside the CSI (declared changes below) |
-| CSI with an invalid final: bare `ESC [` token, then resynchronize | `consumeCsi()`, same |
-| OSC, DCS, APC, SOS, PM closed by BEL or ST, with `terminator` | `AnsiTokenizer::consumeStTerminated()`, same, except an ESC inside the body (declared change below) |
-| Incomplete sequence held across `parse()` calls | `AnsiTokenizer::$pending`, same |
-| `MAX_PENDING_BYTES` = 65536 | `AnsiTokenizer::MAX_PENDING_BYTES`, same value. `AnsiTokenizer` judges it on the held partial, not the buffer (declared change below). The `Util\Parser` shim still judges the whole buffer, as the copy did |
-| `flush()` returns held bytes as one TEXT token and clears them | `AnsiTokenizer::flush()`, same |
-| Token type constants and field names | `SugarCraft\AnsiParser\Token`, same values |
-| `Token::paramInts()` | `SugarCraft\AnsiParser\Token::paramInts()`, same |
-| Construction `new Parser()` | The `Util\Parser` shim keeps `new Parser()` and delegates to `AnsiTokenizer::new()`. Call sites move in the follow-up consumer step |
-| Cap check on the whole buffer (held bytes plus the chunk) | `Util\Parser::parse()` with `AnsiTokenizer::pendingBytes()` (new, read-only), so the shim keeps the copy's rule |
-
-**Declared behavior change (ESC inside a body).** An `ESC` inside a CSI or a
-string body now ends that sequence, as the VT500 `Parser` does. A CSI cut short by
-an ESC is dropped with no token, and the ESC opens the next sequence. A string cut
-short by an ESC (not `ESC \`) is dispatched with an empty `terminator`, and the ESC
-opens the next token. `ESC ESC` drops the first ESC. The copy in `Util\Parser`
-swallowed the ESC into the body, so `ESC ] 0 ; t ESC [ A` gave one OSC token and
-lost the key press. Pinned by `AnsiTokenizerTest::testEscInsideCsiAbortsTheSequenceAndRestarts`,
-`testEscEscRestartsTheSequence`, `testEscInsideOscAbortsTheStringAndKeepsTheNextKey` and
-`testEscInsideDcsAndApcAbortTheString`.
-
-**Declared behavior change (ESC intermediates).** `ESC` followed by 0x20–0x2F
-bytes and then a final 0x30–0x7E is one ESC token: the final goes in `data` and
-the intermediates in `intermediate`, as the VT500 `Parser` dispatches it. So
-`ESC ( 0` is `data` `0`, intermediate `(`, and `ESC # 8` is `data` `8`,
-intermediate `#`. The copy in `Util\Parser` split these after the first byte, so
-the final came back as TEXT and a DEC graphics switch printed as literal
-characters. A sequence cut short by ESC or a non-final byte is dropped with no
-token, as a CSI is. Pinned by `AnsiTokenizerTest::testEscIntermediateDesignationIsOneEscTokenWithNoTextLeak`,
-`testEscDecalnAndS7c1tCarryTheirIntermediates` and `testEscIntermediateAbandonedByEscOrControlResyncs`.
-
-**Declared behavior change (C0 and UTF-8 after ESC, C0 inside CSI).** The copy
-treated the byte after an `ESC` as the ESC's final, and it read a C0 byte inside a
-CSI as part of the CSI body. `AnsiTokenizer` does neither. A C0 byte after `ESC`
-(`ESC 0x00 x`, `ESC 0x18 [ A`) is a CONTROL token that executes, and the ESC carries
-on to the next byte. For `ESC 0x18`, the ESC is dropped. `ESC` followed by a UTF-8
-lead (`ESC é`, bytes `1B C3 A9`) is dropped, and the rune after it is one TEXT token
-with no ESC token, so an Alt+é arrives as the character rather than as an ESC with a
-stray lead byte. A C0 byte inside a CSI (`ESC [ 3 BEL m`) executes first, and the
-CSI is then dispatched with its parameters. The C0 byte is not inside the
-parameters. DEL inside a CSI is ignored and the sequence continues. Copy output:
-`ESC 0x00 x` gave ESC(0x00) + TEXT `x` and now gives CONTROL(0x00) + ESC `x`.
-`ESC 0x18 [ A` gave ESC(0x18) + TEXT `[A` and now gives CONTROL(0x18) + TEXT `[A`.
-`ESC 0xC3 0xA9` gave ESC(0xC3) + TEXT(0xA9) and now gives TEXT(0xC3A9). `ESC [ 3 BEL m`
-gave ESC `[` + TEXT `3` + CONTROL BEL + TEXT `m` and now gives CONTROL BEL + CSI with
-parameter `3` and final `m`. Pinned by `AnsiTokenizerTest::testC0AfterEscExecutesAndTheEscapeGoesOn`,
-`testC0InsideCsiExecutesBeforeTheCsiIsDispatched`, `testEscBeforeAHighByteDoesNotSplitTheRune`
-and `testDelInsideCsiIsIgnoredAndTheSequenceContinues`.
-
-**Declared behavior change.** A chunk longer than 64 KiB whose tail is a short
-unfinished sequence now holds that tail, as a short chunk does. The copy
-judged the cap on the whole buffer, so it emitted the tail as text and
-resynchronized. Checked on the copy and on this class with a chunk of 70,000 bytes
-followed by `ESC [ 38;5;` (the first call), then a chunk `196m` (the second). `Util\Parser` gives TEXT
-(70,000 bytes), then TEXT (`ESC [ 38;5;`), then TEXT (`196m`). `AnsiTokenizer`
-gives TEXT (70,000 bytes) on the first call, then CSI with params `38;5;196`
-and final `m` on the second. Pinned by
-`AnsiTokenizerTest::testShortPartialAfterALargeChunkIsStillHeld`.
-
-**Declared behavior change (`AnsiTokenizer` only).** A chunk longer than 64 KiB
-whose tail is a short unfinished sequence now holds that tail on
-`AnsiTokenizer`, as a short chunk does. The copy judged the cap on the whole
-buffer, so it emitted the tail as text and resynchronized. `Util\Parser` keeps
-the copy's rule: it judges the cap on the whole buffer and returns the held
-tail as TEXT, so its callers see no change. Checked on the copy, on the shim,
-and on `AnsiTokenizer` with a chunk of 70,000 bytes followed by `ESC [ 38;5;`
-(the first call), then a chunk `196m` (the second). The copy and the shim give
-TEXT (70,000 bytes), then TEXT (`ESC [ 38;5;`), then TEXT (`196m`).
-`AnsiTokenizer` gives TEXT (70,000 bytes) on the first call, then CSI with
-params `38;5;196` and final `m` on the second. The `AnsiTokenizer` behavior is
-pinned by `AnsiTokenizerTest::testShortPartialAfterALargeChunkIsStillHeld`;
-the shim behavior by `ParserTest::testOversizedChunkReturnsShortHeldTailAsTextLikeTheLegacyParser`
-and `ParserTest::testOversizedBacklogCountsBytesHeldFromEarlierFeeds`.
-
-**Behavior map: candy-ansi-inspect `C0C1.php`** (deleted in P4-9e)
-
-- `C0C1::C0`, `C0C1::C1` tables, `c0Name()` and `c1Name()`, including the
-  `C0 0x..` and `C1 0x..` fallbacks → `Codec\ControlNames::C0`, `C1`,
-  `c0Name()`, `c1Name()`. The strings are identical. `ControlNamesTest` pins
-  every label byte for byte.
-
-**Behavior map: candy-ansi-inspect `Inspector::sanitizeLabelBytes()`** (the
-mnemonic arms only, `Inspector.php` around lines 980–1001; the arms stay in the
-Inspector until P4-9e)
-
-- The 46 mnemonic arms (C0 including ESC, DEL, and the C1 bytes IND, NEL, HTS,
-  RI, SS2, SS3, DCS, SOS, CSI, ST, OSC, PM, APC) → `ControlNames::mnemonic()`.
-  Pinned by `ControlNamesTest::testInspectorMnemonicsAreReproduced`.
-- The UTF-8-aware sweep regex and the `\xHH` default arm stay in the Inspector
-  until P4-9e.
-- **Divergence, not yet migrated:** the default arm renders 19 C1 bytes as
-  `\xNN`: 0x80–0x83, 0x86, 0x87, 0x89–0x8C, 0x91–0x97, 0x99, 0x9A.
-  `mnemonic()` names all of them (`mnemonic(0x80) === 'PAD'`). Migrating the
-  Inspector changes its output for these bytes. P4-9e must either keep the hex
-  form for them or change it in its own PR. Pinned by
-  `ControlNamesTest::testC1BytesTheInspectorLeavesAsHexHaveMnemonicsHere`.
-
-**Token types (sugar-core `Util\Token` → this package's `Token`)**
-
-`Util\Token` is not aliased in P1-14b. It stays a separate class, because
-`SgrState::apply*()` is public and typed to `Util\Token`. `Renderer` copies each
-`SugarCraft\AnsiParser\Token` into a `Util\Token` at the boundary
-(`Renderer::legacyToken()`). The alias, and the cut-over of the typed
-callers, wait for the follow-up consumer step. sugar-core already requires
-`sugarcraft/sugar-ansi-parser`, which has no dependencies, so there is no cycle.
-The two classes are still not interchangeable. Files that name `Util\Token` and
-must be checked when the alias lands:
-`sugar-core/src/Renderer.php`, `sugar-core/src/SgrState.php`,
-`sugar-core/tests/SgrStateTest.php`, `sugar-core/tests/Util/ParserTest.php`,
-`candy-code/src/Renderer.php`, and `sugar-flexbox/tests/SgrStateDifferentialTest.php`.
-
-**Unmapped extras (new here, no copy behind them).** `ControlNames::mnemonic()`
-for the 19 C1 bytes listed above, and the public `ControlNames::C0` and
-`ControlNames::C1` tables. Both exist only in this package.
-
-### Consumers the follow-up steps must move (Util\Parser, Util\Token) and P4-9e (C0C1)
-
-Found by `grep -rnF 'Util\Parser'` and `grep -rnF 'C0C1'` over the whole repo
-(excluding `vendor/`), re-run on the P1-14b tree after `sugar-core/src/Renderer.php`
-moved onto `AnsiTokenizer`, so that file no longer appears below. A line listed as
-"use" is an import; "new" is a construction; "doc" is a comment or a `{@see}` link
-with no code use.
-
-Util\Parser (P1-14b):
-
-- Production: `sugar-widgets/src/Help/Help.php:13` (use), `:421` (new);
-  `candy-code/src/Renderer.php:9` (use), `:4519` and `:4557` (new);
-  `sugar-core/src/SgrState.php:401` (doc). `sugar-core/src/Renderer.php` now
-  imports `AnsiTokenizer` and `Util\Token` and has no `Util\Parser` reference.
-- Tests: `sugar-core/tests/RendererTest.php:344` (FQN new);
-  `sugar-core/tests/SgrStateTest.php:8` (use) and 26 `(new Parser())`
-  calls; `sugar-core/tests/Util/ParserTest.php:7` (use) and `:15` (new);
-  `sugar-widgets/tests/Help/HelpTest.php:202` (FQN new);
-  `sugar-widgets/tests/Help/HelpReviewPinsTest.php:9` (use);
-  `candy-code/tests/Renderer/RenderMemoTest.php:13` (use).
-- Docs naming the class: `SECURITY.md:63`.
-
-C0C1 (P4-9e):
-
-- Production: `candy-ansi-inspect/src/AnsiHandler.php:453` (`C0C1::c0Name`) and
-  `:503` (`C0C1::c1Name`).
-- Tests that call the class: `candy-ansi-inspect/tests/C0C1Test.php` (the whole
-  file pins the labels, and `ControlNamesTest` already pins the same strings);
-  `candy-ansi-inspect/tests/SosPmTest.php:8` (use), `:41` and `:46` (calls).
-- Tests that name it only in comments: `candy-ansi-inspect/tests/C1ClassificationSweepTest.php:30`
-  and `candy-ansi-inspect/tests/StreamingInspectorTest.php:295-296`.
-
-### Audit premises corrected by this map
-
-- `candy-ansi-inspect` `C0C1.php` and `Inspector.php:980-1001` are not a
-  duplicate of `Codec\LabelSanitizer`. `LabelSanitizer::clip()` escapes as
-  `\xHH` and clips to a byte limit, and it stays. The duplicate target is
-  `Codec\ControlNames`.
-- `sugar-core` `Util/Parser.php` has callers beyond `Renderer.php`. The list
-  above names every one: production callers in sugar-widgets and candy-code,
-  and the tests.
-- The C0C1.php deletion is P4-9e, not P1-14a. `candy-ansi-inspect` still calls
-  `C0C1` at `AnsiHandler.php:453` and `:503`, and that package is outside this
-  work package's lane. The plan's P1-14 entry, `UPSTREAM-PLAN.md` (section
-  "P1-14"), and the trace row AUD-6 r42 (`reviews/UPSTREAM-TRACE.tsv:223`) still
-  name P1-14a. The move is recorded here and in the PR body's dropped-claim
-  record. Updating the trace row is a planning-tree edit, not part of this
-  branch.
+**C0/C1 control names — COMPLETED (2026-12-10).** The `candy-ansi-inspect`
+`C0C1.php` copy is deleted: its `C0`/`C1` tables, `c0Name()` and `c1Name()` —
+including the `C0 0x..` / `C1 0x..` fallbacks — moved into `Codec\ControlNames`
+here, byte-identical, and the inspector's live call sites now read
+`ControlNames::c0Name($byte)` and `ControlNames::c1Name($byte)` (re-verified
+2026-12-17 at `candy-ansi-inspect/src/AnsiHandler.php:465` / `:515`; cross-package
+line numbers drift — search `ControlNames::c0Name` in that file rather than
+trusting the cite). `ControlNamesTest` pins every label byte for byte, and pins
+that `mnemonic()` names the 19 C1 bytes the inspector's `sanitizeLabelBytes()`
+default arm still renders as `\xNN` (`mnemonic(0x80)` is `PAD`) — that
+divergence, deliberately not migrated, is recorded in the ledger.
 
 ## Decoders (Codec)
 
@@ -537,7 +379,7 @@ bytes ride the paste/IME path and exercise a different parser).
 | Class | Entry point | Reads |
 |---|---|---|
 | `Dcs` | `Dcs::parse(int $final, array $params = [], int $prefix = 0, int $intermediate = 0, string $data = '')` — pass `dcsDispatch()`'s five arguments through | `kind()` reports `sixel` / `xtversion` / `decrqss` / `decrpss` / `tmux` / `truncated` / `dcs`; `final()`, `params()`, `prefix()`, `intermediate()`, `data()`, `isSixel()`, `isTruncated()`, `describe()` |
-| `Iterm1337` | `Iterm1337::parse(string $data)` (the `oscDispatch()` payload; returns `null` when the payload is not 1337 — `malformed()` describes a rejected-as-mine payload, never a not-mine one) and `Iterm1337::fromDcs(int $final, string $data)` for the tmux `ESC P tmux; …` envelope — **out-of-band payloads only**: this lib's parser terminates DCS at `0x1B`, so parser-dispatched data never contains the doubled-ESC introducer; the tmux arm fires only for caller-assembled or externally-produced payloads (finding sugar-ansi-parser-016) | OSC 1337 `File=name=…;size=…;inline=1:‹base64›` plus the control forms; `command()`, `isFile()`, `isPop()`, `args()`, `arg()`, `name()`, `declaredSize()`, `inline()`, `width()`, `height()`, `preserveAspectRatio()`, `type()`, `payloadBase64()`, `payloadLength()`, `estimatedBytes()`, `malformed()` (never throws — malformed input is recorded, parsed fields still exposed), `describe()` |
+| `Iterm1337` | `Iterm1337::parse(string $data)` (the `oscDispatch()` payload; returns `null` when the payload is not 1337 — `malformed()` describes a rejected-as-mine payload, never a not-mine one) and `Iterm1337::fromDcs(int $final, string $data)` for the tmux `ESC P tmux; …` envelope — **out-of-band payloads only**: this lib's parser terminates DCS at `0x1B`, so parser-dispatched data never contains the doubled-ESC introducer; the tmux arm fires only for caller-assembled or externally-produced payloads | OSC 1337 `File=name=…;size=…;inline=1:‹base64›` plus the control forms; `command()`, `isFile()`, `isPop()`, `args()`, `arg()`, `name()`, `declaredSize()`, `inline()`, `width()`, `height()`, `preserveAspectRatio()`, `type()`, `payloadBase64()`, `payloadLength()`, `estimatedBytes()`, `malformed()` (never throws — malformed input is recorded, parsed fields still exposed), `describe()` |
 | `KittyApc` | `KittyApc::parse(string $data)` (the `sosPmApcDispatch()` payload with `kind === 'apc'`; returns `null` when the frame does not open with `G` — that is "not mine", and `malformed()` then marks a `G`-opened frame that is damaged) | kitty graphics frames `Gkey=value,…;payload` (no space after the `G`; `parse()` is byte-literal): `action()`, `imageId()`, `format()`, `control()`, `get()`, `sourceWidth()`/`sourceHeight()`, `columns()`/`rows()`, `x()`/`y()`/`z()`, `more()`, `isChunked()`, `width()`, `height()`, `payload()`, `payloadSize()`, `describe()` |
 | `LabelSanitizer` *(internal — not a fourth decoder, and not covered by semver promises)* | `LabelSanitizer::clip(string $bytes, int $limit): string` (static) | the shared escape-and-clip rule used by all three decoders' `describe()`: clip to `$limit` bytes **first**, then render each byte outside printable ASCII `0x20`–`0x7E` as `\xHH` (uppercase hex) and mark a clipped excerpt with a trailing `…` — so a label can never smuggle a raw control byte or newline into printed output |
 
