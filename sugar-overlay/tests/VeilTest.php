@@ -723,6 +723,40 @@ final class VeilTest extends TestCase
         $this->assertFalse($v2->autoSize());
     }
 
+    public function testDeprecatedAutoSizePairEmitsEUserDeprecationAndBehavesUnchanged(): void
+    {
+        // The pair used to be a silent no-op; each call now emits exactly
+        // one E_USER_DEPRECATED naming the live alternative, while the
+        // behavior contract (new instance, flag round-trips) is unchanged.
+        // expectDeprecation() does not exist in PHPUnit 10.5 (added in 11.5),
+        // so this is the house capture pattern (canonical sugar-colorprofile
+        // ProbeReportTest legacy-shim pin).
+        $raised = [];
+        set_error_handler(static function (int $severity, string $message) use (&$raised): bool {
+            if ($severity === \E_USER_DEPRECATED) {
+                $raised[] = $message;
+
+                return true;
+            }
+
+            return false;
+        });
+
+        try {
+            $v = $this->veil->withAutoSize(true);
+            $flag = $v->autoSize();
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertCount(2, $raised, 'one deprecation per deprecated call');
+        $this->assertStringContainsString('withAutoSize()', $raised[0]);
+        $this->assertStringContainsString('withBorder()', $raised[0], 'the setter notice names the live alternative');
+        $this->assertStringContainsString('Veil::autoSize()', $raised[1]);
+        $this->assertNotSame($this->veil, $v, 'the setter still returns a new instance');
+        $this->assertTrue($flag, 'the flag still round-trips');
+    }
+
     // ─── border chrome ──────────────────────────────────────────────────────
 
     public function testBorderDefaultsToNull(): void

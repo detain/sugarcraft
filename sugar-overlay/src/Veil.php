@@ -269,10 +269,17 @@ final class Veil
      * @deprecated The flag is a no-op: composite() always measures the
      *             foreground (border chrome included) to decide its own
      *             dimensions — there is no fixed width/height mode to opt
-     *             out of. Kept for source compatibility only.
+     *             out of. Kept for source compatibility only; every call
+     *             now emits an E_USER_DEPRECATED notice.
      */
     public function autoSize(): bool
     {
+        \trigger_error(
+            'Veil::autoSize() is deprecated and reads a no-op flag; sugar-overlay has no fixed-size'
+            . ' mode — dimensions always come from the content (removal in 2.0).',
+            \E_USER_DEPRECATED,
+        );
+
         return $this->autoSize;
     }
 
@@ -311,10 +318,18 @@ final class Veil
      *             composite() unconditionally (see withBorder()) and the
      *             overlay is always sized from its content — sugar-overlay
      *             has no fixed-width/height mode. Retained so pre-existing
-     *             call sites keep compiling.
+     *             call sites keep compiling; every call now emits an
+     *             E_USER_DEPRECATED notice.
      */
     public function withAutoSize(bool $enabled = true): self
     {
+        \trigger_error(
+            'Veil::withAutoSize() is deprecated and is a no-op; border chrome applies'
+            . ' unconditionally via withBorder() and the overlay always sizes from its'
+            . ' content — call withBorder() alone (removal in 2.0).',
+            \E_USER_DEPRECATED,
+        );
+
         return $this->mutate(autoSize: $enabled);
     }
 
