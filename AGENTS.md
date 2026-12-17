@@ -55,7 +55,7 @@ cd sugar-core && composer install && vendor/bin/phpunit
 
 ## Adding a lib — checklist
 
-`<slug>/composer.json`+`phpunit.xml`+`README.md`+`CALIBER_LEARNINGS.md`+`src/<Class>.php` · root `composer.json` (require + repositories) · `docs/MATCHUPS.md` · `PROJECT_NAMES.md` · root `README.md` · `docs/index.html` · `docs/_data/<slug>.json`+`docs/_data/<slug>.body.html` then `php tools/gen-docs.php` (regenerates `docs/lib/<slug>.html` — do NOT hand-edit the page) · `media/icons/<slug>.png` · `.github/workflows/vhs.yml` · `codecov.yml`. `ci.yml` auto-discovers via `scripts/affected-libs.php` — only edit `WINDOWS_LIBS`/`MACOS_LIBS` for OS-specific runners.
+`<slug>/composer.json`+`phpunit.xml`+`README.md`+`CALIBER_LEARNINGS.md`+`src/<Class>.php` · root `composer.json` (require + repositories) · `docs/MATCHUPS.md` · `PROJECT_NAMES.md` · root `README.md` · `docs/index.html` · `docs/_data/<slug>.json`+`docs/_data/<slug>.body.html` then `php tools/gen-docs.php` (regenerates `docs/lib/<slug>.html` — do NOT hand-edit the page) · icons: `scripts/generate_icons.py` writes all three of `media/icons/<slug>.png`, `docs/img/icons/<slug>.png` and `<slug>/.assets/icon.png` (the `docs/img/icons/` site-copy leg is guard-enforced today by `tools/check-docs-assets.php`) · `.github/workflows/vhs.yml` · `codecov.yml`. `ci.yml` auto-discovers via `scripts/affected-libs.php` — only edit `WINDOWS_LIBS`/`MACOS_LIBS` for OS-specific runners.
 
 ## PR workflow
 

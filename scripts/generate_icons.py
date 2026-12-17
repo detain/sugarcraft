@@ -32,6 +32,13 @@ Usage
     # see what would happen, don't actually generate
     python scripts/generate_icons.py --dry-run
 
+    # final icon edge length / weight format (defaults: 240 px, bf16)
+    python scripts/generate_icons.py --size 512 --dtype fp16
+
+    # offline monogram badges: deterministic Pillow tiles, no GPU or network;
+    # --only names the slugs and they need not appear in SUBJECTS
+    python scripts/generate_icons.py --badges --only sugar-toast
+
 Hardware
 --------
   Single 48GB GPU            : default works fine. ~5-9s/image with schnell, ~25-40s/image with dev.
