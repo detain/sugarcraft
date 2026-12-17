@@ -320,8 +320,17 @@ final class StreamingWiringTest extends TestCase
         $chat->enqueueToolEvent(new ToolStarted('call-1', 'Read'));
         $chat->enqueueToken('after the call');
 
+        // Pump until the queue settles rather than asserting ONE update: the
+        // drain stops on a wall-clock budget (LiveEventDrain::BUDGET_SECONDS),
+        // and under a loaded parallel run 2,000 folds can outlast it and
+        // correctly re-arm. That budget is pinned with an injected clock in
+        // LiveEventDrainTest; what this test owns is the prefix boundary,
+        // which must hold however many updates the drain takes.
         [$after, $more] = $chat->update(new ToolEventPumpMsg());
-        $this->assertNull($more, 'the run, the call and the delta behind it fold in one update');
+        for ($pumps = 1; $more !== null && $pumps < 2004; $pumps++) {
+            [$after, $more] = $after->update(new ToolEventPumpMsg());
+        }
+        $this->assertNull($more, 'the run, the call and the delta behind it all fold');
         $this->assertSame([], $after->liveToolEvents());
         $this->assertCount(1, $after->history, 'the entry after the folded run was the ToolStarted, applied once');
         $this->assertSame('call-1', $after->history[0]->pendingToolCallId);
