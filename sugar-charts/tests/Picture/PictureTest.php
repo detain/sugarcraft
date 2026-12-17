@@ -77,16 +77,31 @@ final class PictureTest extends TestCase
 
     public function testNoProtocolNoDetectionFallsBackToText(): void
     {
+        // The render auto-detects from the REAL environment (composeView()
+        // calls detect() with no argument), so the guard must read that same
+        // environment: detect([]) is null on every host — `??=` treats [] as
+        // present — and the old vacuous shape let the fixed 'image' assertion
+        // run against sixel bytes on color-terminal dev boxes (sugar-charts-054).
+        $protocol = Picture::detect();
         $out = Picture::fromGrid([[Color::rgb(0, 0, 0)]])
             ->withProtocol(null)
             ->view();
-        // When neither pixel grid path nor detect() lands a protocol,
-        // we get a plain-text fallback. Run with no env hints set:
-        $bareEnv = [];
-        $protocol = Picture::detect($bareEnv);
-        if ($protocol !== null) {
-            $this->markTestSkipped('Detection succeeded; environment leaked.');
+        if ($protocol === null) {
+            $this->assertStringContainsString('image', $out);
+            return;
         }
-        $this->assertStringContainsString('image', $out);
+        // A graphics protocol is live here, so the text fallback is
+        // unreachable. Derive the expectation from the same detection the
+        // render honoured and pin consistency first: a protocol the encoder
+        // cannot honour — or a future enum case with no arm — goes RED, and
+        // only a self-consistent graphics environment skips.
+        match ($protocol) {
+            Protocol::Sixel  => $this->assertStringStartsWith("\x1bPq", $out),
+            Protocol::Kitty,
+            Protocol::ITerm2 => $this->assertStringContainsString('needs PNG bytes', $out),
+        };
+        $this->markTestSkipped(
+            'Detection succeeded (' . $protocol->value . '); the text fallback is not reachable here.'
+        );
     }
 }
