@@ -1,0 +1,2308 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * review-board.php: the review pipeline's board CLI.
+ *
+ * One script owns every mechanical operation on the review-pipeline board
+ * (`reviews/plan_review.queue.tsv`): selection, claiming, booking, release,
+ * promotion and validation. Before it existed, every one of those was model
+ * work: a single orchestrator session spent 882 Bash calls hand-rolling awk
+ * over the board and 460 more grepping prereqs and locks out of a 2 MB plan,
+ * and a hand-written selector let 14 of 40 seats through with unmet prereqs.
+ * A script answers in a few hundred bytes of JSON and cannot drift.
+ *
+ * Every mutation is fail-closed: it takes an exclusive flock, copies the board
+ * to `reviews/board-backups/` first, writes through tmp + rename so a reader
+ * never sees half a file, then mirrors the board to the forensics twin and
+ * proves md5 equality. A mutation that cannot prove the twin exits non-zero.
+ *
+ * The board, seats, ledgers and twin are gitignored working data; only this
+ * script is tracked. Run `php review-board.php --help` for the schema.
+ */
+final class ReviewBoard
+{
+    public const HEADER = [
+        'step_id', 'target', 'severity', 'est_min', 'status', 'prereqs', 'soft_prereqs',
+        'locks', 'round', 'run_id', 'owner', 'seat_file', 'updated',
+    ];
+
+    public const LEGACY_HEADER = ['target', 'step_id', 'severity', 'est_min', 'status'];
+
+    public const STATUSES = ['pending', 'running', 'review', 'fix', 'done', 'done-honest-zero', 'blocked', 'skipped'];
+
+    /** Statuses whose rows will never be dispatched again. */
+    public const TERMINAL = ['done', 'done-honest-zero', 'blocked', 'skipped'];
+
+    /** A prereq in one of these statuses no longer holds its dependents back. */
+    public const SATISFIED = ['done', 'done-honest-zero', 'skipped'];
+
+    /** Rows in these statuses hold their locks: a fixer may still edit the files. */
+    public const ACTIVE = ['running', 'review', 'fix'];
+
+    public const SEVERITIES = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
+
+    /** Waves stay at or under this size so a run fits the background shell's 6 h ceiling. */
+    public const MAX_WAVE = 20;
+
+    public const DEFAULT_WAVE = 15;
+
+    public const MAX_FIX_ROUNDS = 20;
+
+    /** Lock tags that name one fleet-wide resource; every other tag is scoped to its target. */
+    public const GLOBAL_TAGS = ['ci-gate', 'suite-figure', 'durations-tsv', 'web-dist'];
+
+    private const STEP_ID = '[a-z][a-z0-9-]*-STEP-\d+';
+
+    private string $root;
+    private string $reviews;
+    private ?string $twin;
+    private bool $verifyGit;
+
+    /** @var resource|null */
+    private $lock = null;
+
+    public function __construct(string $root, ?string $reviews = null, ?string $twin = null, bool $verifyGit = true)
+    {
+        $this->root = rtrim($root, '/');
+        $this->reviews = rtrim($reviews ?? $this->root . '/reviews', '/');
+        $this->twin = $twin === null ? null : rtrim($twin, '/');
+        $this->verifyGit = $verifyGit;
+    }
+
+    public function __destruct()
+    {
+        if (is_resource($this->lock)) {
+            flock($this->lock, LOCK_UN);
+            fclose($this->lock);
+        }
+    }
+
+    public function boardPath(): string
+    {
+        return $this->reviews . '/plan_review.queue.tsv';
+    }
+
+    // ------------------------------------------------------------------
+    // Board I/O
+    // ------------------------------------------------------------------
+
+    /** @return list<array<string, string>> */
+    public function readBoard(): array
+    {
+        $path = $this->boardPath();
+        $raw = @file_get_contents($path);
+        if ($raw === false) {
+            throw new RuntimeException("board not readable: $path");
+        }
+        $lines = explode("\n", rtrim($raw, "\n"));
+        $header = explode("\t", (string) array_shift($lines));
+        if ($header === self::LEGACY_HEADER) {
+            throw new RuntimeException("board $path still has the legacy 5-column header; run `migrate` first");
+        }
+        if ($header !== self::HEADER) {
+            throw new RuntimeException("board $path header is not the 13-column schema: " . implode(',', $header));
+        }
+        $rows = [];
+        foreach ($lines as $i => $line) {
+            $cells = explode("\t", $line);
+            if (count($cells) !== count(self::HEADER)) {
+                throw new RuntimeException(sprintf('board line %d has %d cells, expected %d', $i + 2, count($cells), count(self::HEADER)));
+            }
+            $rows[] = array_combine(self::HEADER, $cells);
+        }
+
+        return $rows;
+    }
+
+    /** @param list<array<string, string>> $rows */
+    public static function serialize(array $rows): string
+    {
+        $out = implode("\t", self::HEADER) . "\n";
+        foreach ($rows as $row) {
+            $cells = [];
+            foreach (self::HEADER as $col) {
+                $cells[] = self::cell($row[$col] ?? '-');
+            }
+            $out .= implode("\t", $cells) . "\n";
+        }
+
+        return $out;
+    }
+
+    /** One value per cell: no tabs, no newlines, never empty. */
+    public static function cell(string $value): string
+    {
+        $value = trim(preg_replace('/[\t\r\n]+/', ' ', $value) ?? '');
+
+        return $value === '' ? '-' : $value;
+    }
+
+    /**
+     * Write the board: backup, atomic replace, twin mirror, md5 proof.
+     *
+     * @param list<array<string, string>> $rows
+     */
+    public function writeBoard(array $rows, string $op): string
+    {
+        $path = $this->boardPath();
+        if (is_file($path)) {
+            $dir = $this->reviews . '/board-backups';
+            self::ensureDir($dir);
+            $backup = sprintf('%s/plan_review.queue.%s.%s.tsv', $dir, gmdate('Ymd\THis\Z'), preg_replace('/[^a-z0-9-]+/i', '-', $op));
+            if (!copy($path, $backup)) {
+                throw new RuntimeException("could not back up the board to $backup");
+            }
+        }
+        self::atomicWrite($path, self::serialize($rows));
+        $this->mirror($path);
+
+        return md5_file($path) ?: '';
+    }
+
+    /** Mirror one file under reviews/ to the twin, and prove the copy is byte-equal. */
+    public function mirror(string $absPath): void
+    {
+        if ($this->twin === null) {
+            return;
+        }
+        $prefix = $this->reviews . '/';
+        if (!str_starts_with($absPath, $prefix)) {
+            throw new RuntimeException("refusing to mirror a path outside reviews/: $absPath");
+        }
+        $dest = $this->twin . '/' . substr($absPath, strlen($prefix));
+        self::ensureDir(dirname($dest));
+        self::atomicWrite($dest, (string) file_get_contents($absPath));
+        if (md5_file($dest) !== md5_file($absPath)) {
+            throw new RuntimeException("twin md5 mismatch after mirroring $absPath");
+        }
+    }
+
+    public function lockExclusive(): void
+    {
+        self::ensureDir($this->reviews);
+        $handle = fopen($this->reviews . '/.board.lock', 'c');
+        if ($handle === false || !flock($handle, LOCK_EX)) {
+            throw new RuntimeException('could not take the board lock');
+        }
+        $this->lock = $handle;
+    }
+
+    public static function atomicWrite(string $path, string $bytes): void
+    {
+        $tmp = $path . '.tmp.' . getmypid();
+        if (file_put_contents($tmp, $bytes) !== strlen($bytes)) {
+            @unlink($tmp);
+            throw new RuntimeException("short write to $tmp");
+        }
+        if (!rename($tmp, $path)) {
+            @unlink($tmp);
+            throw new RuntimeException("could not rename $tmp over $path");
+        }
+    }
+
+    public static function ensureDir(string $dir): void
+    {
+        if (!is_dir($dir) && !mkdir($dir, 0o775, true) && !is_dir($dir)) {
+            throw new RuntimeException("could not create $dir");
+        }
+    }
+
+    public static function now(): string
+    {
+        return gmdate('Y-m-d\TH:i:s\Z');
+    }
+
+    /** @param array<string, mixed> $event */
+    public function ledger(string $stepId, array $event): void
+    {
+        $base = preg_replace('/^seat:/', '', $stepId) ?? $stepId;
+        $dir = $this->reviews . '/exec/' . $base;
+        self::ensureDir($dir);
+        $path = $dir . '/ledger.jsonl';
+        $line = json_encode(['ts' => self::now(), 'step' => $stepId] + $event, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+        if (file_put_contents($path, $line, FILE_APPEND | LOCK_EX) === false) {
+            throw new RuntimeException("could not append to $path");
+        }
+        $this->mirror($path);
+    }
+
+    /** @return list<array<string, mixed>> */
+    public function ledgerEvents(string $stepId): array
+    {
+        $base = preg_replace('/^seat:/', '', $stepId) ?? $stepId;
+        $path = $this->reviews . '/exec/' . $base . '/ledger.jsonl';
+        if (!is_file($path)) {
+            return [];
+        }
+        $events = [];
+        foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+            $decoded = json_decode($line, true);
+            if (is_array($decoded)) {
+                $events[] = $decoded;
+            }
+        }
+
+        return $events;
+    }
+
+    // ------------------------------------------------------------------
+    // Cell helpers
+    // ------------------------------------------------------------------
+
+    /** @return list<string> */
+    public static function listCell(string $cell): array
+    {
+        if ($cell === '-' || $cell === '') {
+            return [];
+        }
+
+        return array_values(array_filter(array_map('trim', explode(';', $cell)), static fn (string $v): bool => $v !== ''));
+    }
+
+    /** @param list<string> $values */
+    public static function joinCell(array $values): string
+    {
+        $values = array_values(array_unique($values));
+
+        return $values === [] ? '-' : implode(';', $values);
+    }
+
+    /**
+     * @param list<array<string, string>> $rows
+     * @return array<string, int>
+     */
+    public static function index(array $rows): array
+    {
+        $index = [];
+        foreach ($rows as $i => $row) {
+            $index[$row['step_id']] = $i;
+        }
+
+        return $index;
+    }
+
+    /**
+     * @param list<array<string, string>> $rows
+     * @return array<string, int>
+     */
+    public static function census(array $rows): array
+    {
+        $census = array_fill_keys(self::STATUSES, 0);
+        foreach ($rows as $row) {
+            $census[$row['status']] = ($census[$row['status']] ?? 0) + 1;
+        }
+        $census['total'] = count($rows);
+
+        return $census;
+    }
+
+    /** Do two normalized locks name an overlapping resource? */
+    public static function locksConflict(string $a, string $b): bool
+    {
+        if ($a === $b) {
+            return true;
+        }
+        if (str_starts_with($a, '@') || str_starts_with($b, '@')) {
+            return false;
+        }
+        if ((str_ends_with($a, '/') && str_starts_with($b, $a)) || (str_ends_with($b, '/') && str_starts_with($a, $b))) {
+            return true;
+        }
+
+        return (strpbrk($a, '*?[') !== false && fnmatch($a, $b)) || (strpbrk($b, '*?[') !== false && fnmatch($b, $a));
+    }
+
+    // ------------------------------------------------------------------
+    // check
+    // ------------------------------------------------------------------
+
+    /** @return array{ok: bool, errors: list<string>, warnings: list<string>, census: array<string, int>, follow_on_edges: int} */
+    public function check(): array
+    {
+        $errors = [];
+        $warnings = [];
+        $rows = $this->readBoard();
+        $index = [];
+        foreach ($rows as $i => $row) {
+            $line = $i + 2;
+            $id = $row['step_id'];
+            if (!preg_match('/^(?:seat:)?' . self::STEP_ID . '$/', $id)) {
+                $errors[] = "line $line: step_id '$id' is not a canonical <target>-STEP-NN id";
+            }
+            if (isset($index[$id])) {
+                $errors[] = "line $line: duplicate step_id $id (first at line " . ($index[$id] + 2) . ')';
+            }
+            $index[$id] = $i;
+            if (!in_array($row['status'], self::STATUSES, true)) {
+                $errors[] = "line $line: $id status '{$row['status']}' is not in the enum (" . implode(', ', self::STATUSES) . ')';
+            }
+            if (!in_array($row['severity'], self::SEVERITIES, true)) {
+                $errors[] = "line $line: $id severity '{$row['severity']}' is not in the enum";
+            }
+            if (!ctype_digit($row['est_min'])) {
+                $errors[] = "line $line: $id est_min '{$row['est_min']}' is not a whole number";
+            }
+            if (!ctype_digit($row['round'])) {
+                $errors[] = "line $line: $id round '{$row['round']}' is not a whole number";
+            }
+            if (in_array($row['status'], ['running'], true) && $row['run_id'] === '-') {
+                $errors[] = "line $line: $id is running with no run_id";
+            }
+            foreach (self::listCell($row['locks']) as $lock) {
+                if (str_starts_with($lock, '@')) {
+                    if (!preg_match('/^@[a-z0-9-]+(?::[a-z0-9-]+)?$/', $lock)) {
+                        $errors[] = "line $line: $id lock tag '$lock' is malformed";
+                    }
+                } elseif (str_starts_with($lock, '/') || str_contains($lock, '..') || preg_match('/\s/', $lock) || str_starts_with($lock, 'tmp/')) {
+                    $errors[] = "line $line: $id lock '$lock' is not a repo-root-relative path";
+                }
+            }
+            if ($row['seat_file'] !== '-' && !is_file($this->reviews . '/' . $row['seat_file'])) {
+                $errors[] = "line $line: $id seat_file {$row['seat_file']} does not exist";
+            }
+            if ($row['seat_file'] === '-' && !in_array($row['status'], self::TERMINAL, true)) {
+                $errors[] = "line $line: $id is {$row['status']} but has no seat file";
+            }
+        }
+
+        $followOn = $this->followOnIds();
+        $followOnEdges = 0;
+        $graph = [];
+        foreach ($rows as $i => $row) {
+            $line = $i + 2;
+            $id = $row['step_id'];
+            foreach (['prereqs' => true, 'soft_prereqs' => false] as $col => $hard) {
+                foreach (self::listCell($row[$col]) as $p) {
+                    if (str_starts_with($p, 'follow-on:')) {
+                        $fid = substr($p, 10);
+                        if (!isset($followOn[$fid])) {
+                            $errors[] = "line $line: $id $col names $p, which is not a step in reviews/follow-on/";
+                        } elseif (isset($index[$fid])) {
+                            $errors[] = "line $line: $id $col spells $p as follow-on, but it is a board row now; write $fid";
+                        } elseif ($hard && !in_array($row['status'], self::TERMINAL, true)) {
+                            $followOnEdges++;
+                            $errors[] = "line $line: $id needs follow-on step $fid, which is not on the board — promote it (`review-board.php promote $fid`) or have the owner drop the edge";
+                        }
+                        continue;
+                    }
+                    if (!isset($index[$p])) {
+                        $errors[] = "line $line: $id $col names $p, which is neither a board row nor a follow-on: id";
+                        continue;
+                    }
+                    if ($hard) {
+                        $graph[$id][] = $p;
+                    }
+                }
+            }
+        }
+        // Report every cycle: cut the closing edge of each one found and search again.
+        for ($guard = 0; $guard < 50 && ($cycle = self::findCycle($graph)) !== null; $guard++) {
+            $errors[] = 'prereq cycle: ' . implode(' -> ', $cycle);
+            $from = $cycle[count($cycle) - 2];
+            $graph[$from] = array_values(array_diff($graph[$from], [end($cycle)]));
+        }
+
+        $errors = array_merge($errors, $this->checkRulings($index, $followOn, $warnings));
+
+        if ($this->twin !== null) {
+            $twinBoard = $this->twin . '/plan_review.queue.tsv';
+            if (!is_file($twinBoard)) {
+                $errors[] = "twin board missing: $twinBoard";
+            } elseif (md5_file($twinBoard) !== md5_file($this->boardPath())) {
+                $errors[] = "twin board md5 differs from the board (run `review-board.php sync-twin`)";
+            }
+        }
+
+        return [
+            'ok' => $errors === [],
+            'errors' => $errors,
+            'warnings' => $warnings,
+            'census' => self::census($rows),
+            'follow_on_edges' => $followOnEdges,
+        ];
+    }
+
+    /**
+     * @param array<string, list<string>> $graph
+     * @return list<string>|null
+     */
+    public static function findCycle(array $graph): ?array
+    {
+        $state = [];
+        $stack = [];
+        $walk = static function (string $node) use (&$walk, &$state, &$stack, $graph): ?array {
+            $state[$node] = 1;
+            $stack[] = $node;
+            foreach ($graph[$node] ?? [] as $next) {
+                if (($state[$next] ?? 0) === 1) {
+                    return array_merge(array_slice($stack, (int) array_search($next, $stack, true)), [$next]);
+                }
+                if (($state[$next] ?? 0) === 0) {
+                    $found = $walk($next);
+                    if ($found !== null) {
+                        return $found;
+                    }
+                }
+            }
+            array_pop($stack);
+            $state[$node] = 2;
+
+            return null;
+        };
+        foreach (array_keys($graph) as $node) {
+            if (($state[$node] ?? 0) === 0) {
+                $found = $walk((string) $node);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string, int> $index
+     * @param array<string, string> $followOn
+     * @param list<string> $warnings
+     * @return list<string>
+     */
+    private function checkRulings(array $index, array $followOn, array &$warnings): array
+    {
+        $errors = [];
+        $path = $this->reviews . '/RULINGS.tsv';
+        if (!is_file($path)) {
+            $warnings[] = 'reviews/RULINGS.tsv is absent';
+
+            return $errors;
+        }
+        $anchors = $this->decisionAnchors();
+        foreach ($this->rulings() as $n => $r) {
+            $line = $n + 2;
+            if (!in_array($r['source'], ['owner-letter', 'doctrine-flip', 'recommendation', 'halt'], true)) {
+                $errors[] = "RULINGS.tsv line $line: source '{$r['source']}' is not owner-letter|doctrine-flip|recommendation|halt";
+            }
+            if ($r['decision_anchor'] !== '-' && !isset($anchors[$r['decision_anchor']])) {
+                $errors[] = "RULINGS.tsv line $line: anchor {$r['decision_anchor']} is not a heading in reviews/DECISIONS.md";
+            }
+            if (!isset($index[$r['step_id']]) && !isset($followOn[$r['step_id']])) {
+                $warnings[] = "RULINGS.tsv line $line: {$r['step_id']} is neither a board row nor a follow-on step";
+            }
+        }
+
+        return $errors;
+    }
+
+    /** @return list<array<string, string>> */
+    public function rulings(): array
+    {
+        $path = $this->reviews . '/RULINGS.tsv';
+        if (!is_file($path)) {
+            return [];
+        }
+        $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        $header = explode("\t", (string) array_shift($lines));
+        if ($header !== ['step_id', 'decision_anchor', 'resolved', 'source', 'text']) {
+            throw new RuntimeException('RULINGS.tsv header must be step_id, decision_anchor, resolved, source, text');
+        }
+        $out = [];
+        foreach ($lines as $line) {
+            $cells = explode("\t", $line);
+            if (count($cells) !== 5) {
+                throw new RuntimeException("RULINGS.tsv row has " . count($cells) . " cells: $line");
+            }
+            $out[] = array_combine($header, $cells);
+        }
+
+        return $out;
+    }
+
+    /** @return array<string, string> anchor => step id ('' when the row names no step) */
+    public function decisionAnchors(): array
+    {
+        $path = $this->reviews . '/DECISIONS.md';
+        $anchors = [];
+        if (!is_file($path)) {
+            return $anchors;
+        }
+        foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+            if (preg_match('/^### (D:[a-z0-9-]+:\S+)(?:\s+\(step (\S+)\))?\s*$/', $line, $m)) {
+                $anchors[$m[1]] = $m[2] ?? '';
+            }
+        }
+
+        return $anchors;
+    }
+
+    /** The resolved choice a lane must implement, as one short line. */
+    public function rulingFor(string $stepId): string
+    {
+        $parts = [];
+        foreach ($this->rulings() as $r) {
+            if ($r['step_id'] === $stepId) {
+                $parts[] = sprintf('%s [%s, %s]: %s', $r['resolved'], $r['source'], $r['decision_anchor'], $r['text']);
+            }
+        }
+        if ($parts !== []) {
+            return implode(' | ', $parts);
+        }
+        foreach ($this->decisionAnchors() as $anchor => $step) {
+            if ($step === $stepId) {
+                return "No owner letter. Decision row $anchor in reviews/DECISIONS.md: resolve it by the owner decision doctrine (prompt_review.md), then the row's RECOMMENDATION, else halt and report.";
+            }
+        }
+
+        return '(none)';
+    }
+
+    /** @return array<string, string> follow-on step id => file */
+    public function followOnIds(): array
+    {
+        $ids = [];
+        foreach (glob($this->reviews . '/follow-on/*.md') ?: [] as $file) {
+            foreach (file($file, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+                if (preg_match('/^### (' . self::STEP_ID . ')(?=\s|$)/', $line, $m)) {
+                    $ids[$m[1]] ??= basename($file);
+                }
+            }
+        }
+
+        return $ids;
+    }
+
+    // ------------------------------------------------------------------
+    // ready / claim / release
+    // ------------------------------------------------------------------
+
+    /**
+     * @return array{items: list<array<string, mixed>>, census: array<string, int>, blocked_on_follow_on: list<string>}
+     */
+    public function ready(int $n, bool $onePerTarget, string $order, string $lanePrefix): array
+    {
+        if ($n < 1 || $n > self::MAX_WAVE) {
+            throw new RuntimeException(sprintf('--n must be 1..%d: a wave runs in one background shell, which candy-code caps at 6 h', self::MAX_WAVE));
+        }
+        $rows = $this->readBoard();
+        $index = self::index($rows);
+        $activeTargets = [];
+        $activeLocks = [];
+        foreach ($rows as $row) {
+            if (in_array($row['status'], self::ACTIVE, true)) {
+                $activeTargets[$row['target']] = true;
+                foreach (self::listCell($row['locks']) as $lock) {
+                    $activeLocks[] = $lock;
+                }
+            }
+        }
+        $counts = ['pending' => 0, 'eligible' => 0, 'blocked_by_prereq' => 0, 'blocked_on_follow_on' => 0, 'target_busy' => 0, 'lock_conflict' => 0];
+        $followOnBlocked = [];
+        $cands = [];
+        foreach ($rows as $row) {
+            if ($row['status'] !== 'pending' || str_starts_with($row['step_id'], 'seat:')) {
+                continue;
+            }
+            $counts['pending']++;
+            $met = true;
+            foreach (self::listCell($row['prereqs']) as $p) {
+                if (str_starts_with($p, 'follow-on:')) {
+                    $met = false;
+                    $followOnBlocked[] = $row['step_id'] . ' <- ' . $p;
+                    $counts['blocked_on_follow_on']++;
+                    break;
+                }
+                if (!isset($index[$p]) || !in_array($rows[$index[$p]]['status'], self::SATISFIED, true)) {
+                    $met = false;
+                    $counts['blocked_by_prereq']++;
+                    break;
+                }
+            }
+            if (!$met) {
+                continue;
+            }
+            if ($onePerTarget && isset($activeTargets[$row['target']])) {
+                $counts['target_busy']++;
+                continue;
+            }
+            $softWait = 0;
+            foreach (self::listCell($row['soft_prereqs']) as $p) {
+                if (isset($index[$p]) && !in_array($rows[$index[$p]]['status'], self::TERMINAL, true)) {
+                    $softWait = 1;
+                }
+            }
+            $counts['eligible']++;
+            $cands[] = ['row' => $row, 'soft' => $softWait];
+        }
+        usort($cands, static function (array $a, array $b) use ($order): int {
+            $est = (int) $a['row']['est_min'] <=> (int) $b['row']['est_min'];
+
+            return ($a['soft'] <=> $b['soft'])
+                ?: ($order === 'longest' ? -$est : $est)
+                ?: strcmp($a['row']['step_id'], $b['row']['step_id']);
+        });
+        $picked = [];
+        $usedTargets = [];
+        $heldLocks = $activeLocks;
+        foreach ($cands as $cand) {
+            $row = $cand['row'];
+            if ($onePerTarget && isset($usedTargets[$row['target']])) {
+                continue;
+            }
+            $locks = self::listCell($row['locks']);
+            foreach ($locks as $lock) {
+                foreach ($heldLocks as $held) {
+                    if (self::locksConflict($lock, $held)) {
+                        $counts['lock_conflict']++;
+                        continue 3;
+                    }
+                }
+            }
+            $usedTargets[$row['target']] = true;
+            array_push($heldLocks, ...$locks);
+            $picked[] = $row;
+            if (count($picked) >= $n) {
+                break;
+            }
+        }
+        $items = [];
+        foreach ($picked as $i => $row) {
+            $items[] = $this->item($row, $lanePrefix, $i + 1);
+        }
+
+        return ['items' => $items, 'census' => $counts, 'blocked_on_follow_on' => $followOnBlocked];
+    }
+
+    /**
+     * The workflow context item for one row: identifiers and file paths, never seat text.
+     *
+     * @param array<string, string> $row
+     * @return array<string, mixed>
+     */
+    public function item(array $row, string $lanePrefix, int $ordinal): array
+    {
+        $slug = preg_replace('/^(sugar|candy)-/', '', $row['target']) ?? $row['target'];
+        $stepNo = (int) preg_replace('/.*-STEP-(\d+)$/', '$1', $row['step_id']);
+
+        return [
+            'id' => $row['step_id'],
+            'pkg' => $row['target'],
+            'lane' => sprintf('%s-%02d-%s%02d', $lanePrefix, $ordinal, substr((string) preg_replace('/[^a-z0-9]/', '', $slug), 0, 6), $stepNo),
+            'est_min' => (int) $row['est_min'],
+            'severity' => $row['severity'],
+            'round' => (int) $row['round'],
+            'seat_file' => $this->reviews . '/' . $row['seat_file'],
+            'ruling' => $this->rulingFor($row['step_id']),
+        ];
+    }
+
+    /**
+     * @param list<string> $ids
+     * @return list<string> the claimed ids
+     */
+    public function claim(array $ids, string $run, string $owner): array
+    {
+        if ($ids === []) {
+            throw new RuntimeException('claim needs at least one step id');
+        }
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $index = self::index($rows);
+        foreach ($ids as $id) {
+            if (!isset($index[$id])) {
+                throw new RuntimeException("claim: $id is not a board row; nothing was claimed");
+            }
+            $row = $rows[$index[$id]];
+            if (!in_array($row['status'], ['pending', 'fix'], true) || $row['run_id'] !== '-') {
+                throw new RuntimeException("claim: $id is {$row['status']} (run {$row['run_id']}); only an unowned pending or fix row can be claimed; nothing was claimed");
+            }
+        }
+        $now = self::now();
+        foreach ($ids as $id) {
+            $i = $index[$id];
+            $from = $rows[$i]['status'];
+            $rows[$i]['status'] = 'running';
+            $rows[$i]['run_id'] = $run;
+            $rows[$i]['owner'] = $owner;
+            $rows[$i]['updated'] = $now;
+            $this->ledger($id, ['event' => 'claim', 'run' => $run, 'owner' => $owner, 'from' => $from]);
+        }
+        $this->writeBoard($rows, 'claim-' . $run);
+
+        return $ids;
+    }
+
+    /** @return list<string> the released ids */
+    public function release(string $run, string $reason): array
+    {
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $released = [];
+        $now = self::now();
+        foreach ($rows as $i => $row) {
+            if ($row['run_id'] !== $run || !in_array($row['status'], self::ACTIVE, true)) {
+                continue;
+            }
+            $from = $row['status'];
+            if ($from === 'running') {
+                $rows[$i]['status'] = (int) $row['round'] > 0 ? 'fix' : 'pending';
+            }
+            $rows[$i]['run_id'] = '-';
+            $rows[$i]['owner'] = '-';
+            $rows[$i]['updated'] = $now;
+            $released[] = $row['step_id'];
+            $this->ledger($row['step_id'], ['event' => 'release', 'run' => $run, 'from' => $from, 'to' => $rows[$i]['status'], 'reason' => $reason]);
+        }
+        if ($released === []) {
+            throw new RuntimeException("release: no running/review/fix row is owned by run $run");
+        }
+        $this->writeBoard($rows, 'release-' . $run);
+
+        return $released;
+    }
+
+    // ------------------------------------------------------------------
+    // book
+    // ------------------------------------------------------------------
+
+    /**
+     * Book every item of a drive-wave or fix-round capture.
+     *
+     * The capture is the map stage's JSON document. Items are matched to rows
+     * by their `key` (the workflows fan out with `key: /id`), falling back to
+     * the context file by index. Only rows owned by $run are touched: the
+     * board is shared with a human orchestrator, and a row this run does not
+     * own is never rewritten, whatever the capture says about it.
+     *
+     * @return array<string, mixed>
+     */
+    public function bookCapture(string $capturePath, string $run, ?string $contextPath, ?string $waveLog, int $maxRounds): array
+    {
+        $doc = self::decodeCapture($capturePath);
+        $context = $contextPath === null ? [] : json_decode((string) file_get_contents($contextPath), true, 512, JSON_THROW_ON_ERROR);
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $index = self::index($rows);
+        $result = ['booked' => [], 'honest_zero' => [], 'fix' => [], 'blocked' => [], 'review' => [], 'released' => [], 'seat_defects' => [], 'skipped' => []];
+        $fetched = false;
+        foreach ($doc['items'] ?? [] as $n => $item) {
+            $id = is_string($item['key'] ?? null) ? $item['key'] : ($context[$item['index'] ?? $n]['id'] ?? null);
+            if (!is_string($id) || !isset($index[$id])) {
+                $result['skipped'][] = ['item' => $n, 'reason' => 'no board row for item key ' . json_encode($id)];
+                continue;
+            }
+            $i = $index[$id];
+            if ($rows[$i]['run_id'] !== $run) {
+                $result['skipped'][] = ['id' => $id, 'reason' => "row is owned by run {$rows[$i]['run_id']}, not $run"];
+                continue;
+            }
+            if (!$fetched && $this->verifyGit) {
+                $this->git(['fetch', '--quiet', 'origin', 'master']);
+                $fetched = true;
+            }
+            $outcome = $this->judgeItem($id, (array) ($item['steps'] ?? []), (int) $rows[$i]['round'], $maxRounds, (string) ($item['error'] ?? ''));
+            $rows[$i]['status'] = $outcome['status'];
+            $rows[$i]['round'] = (string) $outcome['round'];
+            $rows[$i]['updated'] = self::now();
+            if (in_array($outcome['status'], self::TERMINAL, true) || $outcome['status'] === 'pending' || $outcome['status'] === 'fix') {
+                $rows[$i]['run_id'] = '-';
+                $rows[$i]['owner'] = '-';
+            }
+            $this->ledger($id, ['event' => 'book', 'run' => $run] + $outcome['ledger']);
+            $bucket = match ($outcome['status']) {
+                'done' => 'booked',
+                'done-honest-zero' => 'honest_zero',
+                'fix' => 'fix',
+                'blocked' => 'blocked',
+                'pending' => 'released',
+                default => 'review',
+            };
+            $result[$bucket][] = ['id' => $id, 'sha' => $outcome['ledger']['sha'] ?? null, 'why' => $outcome['why']];
+            foreach ($outcome['seat_defects'] as $defect) {
+                $seatId = 'seat:' . $id;
+                if (!isset($index[$seatId])) {
+                    $rows[] = [
+                        'step_id' => $seatId, 'target' => $rows[$i]['target'], 'severity' => 'LOW', 'est_min' => '5',
+                        'status' => 'pending', 'prereqs' => '-', 'soft_prereqs' => '-',
+                        'locks' => 'reviews/' . $rows[$i]['seat_file'], 'round' => '0', 'run_id' => '-', 'owner' => '-',
+                        'seat_file' => $rows[$i]['seat_file'], 'updated' => self::now(),
+                    ];
+                    $index[$seatId] = count($rows) - 1;
+                }
+                $this->ledger($id, ['event' => 'seat-defect', 'run' => $run, 'text' => $defect]);
+                $result['seat_defects'][] = ['id' => $id, 'text' => mb_substr($defect, 0, 300)];
+            }
+        }
+        $md5 = $this->writeBoard($rows, 'book-' . $run);
+        $result['census'] = self::census($rows);
+        $result['board_md5'] = $md5;
+        $result['twin'] = $this->twin === null ? 'disabled' : 'md5-equal';
+        $this->appendWaveLog($waveLog ?? $this->reviews . "/exec/WAVE-$run.md", $run, $result);
+
+        return $result;
+    }
+
+    /** @return array<string, mixed> */
+    public static function decodeCapture(string $path): array
+    {
+        $raw = @file_get_contents($path);
+        if ($raw === false) {
+            throw new RuntimeException("capture not readable: $path");
+        }
+        $start = strpos($raw, '{');
+        if ($start === false) {
+            throw new RuntimeException("capture $path holds no JSON document");
+        }
+        $body = substr($raw, $start);
+        $decoded = json_decode($body, true);
+        // A minSuccess map may trail a casualty note after the document; cut back to the last brace that parses.
+        $end = strlen($body);
+        while (!is_array($decoded) && ($end = strrpos(substr($body, 0, $end), '}')) !== false) {
+            $decoded = json_decode(substr($body, 0, $end + 1), true);
+        }
+        if (!is_array($decoded) || !isset($decoded['items']) || !is_array($decoded['items'])) {
+            throw new RuntimeException("capture $path is not a map stage document ({\"items\": [...]})");
+        }
+
+        return $decoded;
+    }
+
+    /**
+     * Decide one item's outcome from its step results.
+     *
+     * Step names are read by shape, so the same judge books drive-wave
+     * (impl, rNs/rNe, adjN, fixN, verify) and fix-round (fix, rs, re, adj).
+     *
+     * @param array<string, mixed> $steps
+     * @return array{status: string, round: int, why: string, ledger: array<string, mixed>, seat_defects: list<string>}
+     */
+    public function judgeItem(string $id, array $steps, int $round, int $maxRounds, string $itemError): array
+    {
+        $data = static fn (string $name): ?array => (($steps[$name]['status'] ?? '') === 'completed' && is_array($steps[$name]['data'] ?? null)) ? $steps[$name]['data'] : null;
+        $landings = [];
+        $adjs = [];
+        $verdicts = [];
+        foreach ($steps as $name => $step) {
+            $d = $data((string) $name);
+            if ($d === null) {
+                continue;
+            }
+            if (preg_match('/^(impl|fix\d*)$/', (string) $name) && ($d['landed'] ?? false) === true) {
+                $landings[] = ['step' => $name] + $d;
+            } elseif (preg_match('/^adj\d*$/', (string) $name)) {
+                $adjs[] = ['step' => $name] + $d;
+            } elseif (preg_match('/^(r\d*[se]|verify)$/', (string) $name)) {
+                $verdicts[$name] = array_intersect_key($d, array_flip(['approve', 'critical', 'major', 'minor', 'nit']));
+            }
+        }
+        $ledger = ['verdicts' => $verdicts];
+        $defects = [];
+        foreach ($adjs as $adj) {
+            $brief = (string) ($adj['cure_brief'] ?? '');
+            if (str_contains($brief, 'SEAT-DEFECT')) {
+                $defects[] = $brief;
+            }
+        }
+        $impl = $data('impl');
+        $newRound = $round + count($adjs);
+        // By reference: the landing facts are added to $ledger below, after this closure exists.
+        $out = static function (string $status, string $why, array $extra = []) use (&$ledger, $newRound, $defects): array {
+            return ['status' => $status, 'round' => $newRound, 'why' => $why, 'ledger' => $ledger + $extra + ['why' => $why], 'seat_defects' => $defects];
+        };
+
+        if ($landings === []) {
+            if ($impl !== null && ($impl['phantom'] ?? false) === true) {
+                $verify = $data('verify');
+                if ($verify !== null && ($verify['approve'] ?? false) === true && (int) ($verify['critical'] ?? 1) === 0 && (int) ($verify['major'] ?? 1) === 0) {
+                    return $out('done-honest-zero', 'phantom confirmed by the independent verify step', ['notes' => $impl['notes'] ?? '']);
+                }
+
+                return $out('review', 'implementer reported phantom, but no approving verify verdict exists', ['notes' => $impl['notes'] ?? '']);
+            }
+            if ($impl !== null) {
+                return $out('pending', 'implementer landed nothing (partial or refused); released for a fresh dispatch', ['notes' => $impl['notes'] ?? '']);
+            }
+            if ($round > 0 && isset($steps['fix'])) {
+                // A fixer that timed out or refused leaves the cure order standing: the row waits for the next round.
+                $fix = $data('fix');
+
+                return $out('fix', 'fixer produced no landing: ' . ($fix['notes'] ?? ($itemError ?: 'no structured answer')), ['cure' => $this->latestCure($id)]);
+            }
+
+            return $out('review', 'chain failed before a landing was recorded: ' . ($itemError ?: 'no implementer answer') . ' — probe origin for a landing before re-dispatch');
+        }
+
+        $last = end($landings);
+        $ledger['landings'] = array_map(static fn (array $l): array => array_intersect_key($l, array_flip(['step', 'sha', 'parent', 'patch_id', 'suite_before', 'suite_after'])), $landings);
+        $ledger['sha'] = $last['sha'] ?? null;
+        foreach ($landings as $landing) {
+            $problem = $this->verifyLanding((string) ($landing['sha'] ?? ''), $landing['patch_id'] ?? null);
+            if ($problem !== null) {
+                return $out('review', "disk-verify failed for {$landing['step']}: $problem");
+            }
+        }
+        if ($adjs === []) {
+            return $out('review', 'landed, but no adjudication ran: ' . ($itemError ?: 'chain stopped after the landing'));
+        }
+        $final = end($adjs);
+        if (($final['approve'] ?? false) === true) {
+            return $out('done', "approved by {$final['step']} at round $newRound");
+        }
+        $brief = (string) ($final['cure_brief'] ?? '');
+        if ($newRound >= $maxRounds) {
+            return $out('blocked', "still rejected after $newRound rounds (MAX_FIX_ROUNDS $maxRounds)", ['cure' => $brief]);
+        }
+
+        return $out('fix', "rejected by {$final['step']} at round $newRound; cure order stored", ['cure' => $brief]);
+    }
+
+    /** @return string|null null when the landing passes every disk leg */
+    public function verifyLanding(string $sha, mixed $patchId): ?string
+    {
+        if (!preg_match('/^[0-9a-f]{7,40}$/', $sha)) {
+            return "not a commit sha: '$sha'";
+        }
+        if (!$this->verifyGit) {
+            return null;
+        }
+        if ($this->git(['merge-base', '--is-ancestor', $sha, 'origin/master'], $code) === null || $code !== 0) {
+            return "$sha is not an ancestor of origin/master";
+        }
+        $meta = $this->git(['log', '-1', '--format=%an%x00%ae%x00%cn%x00%ce%x00%s%x00%b', $sha]);
+        if ($meta === null) {
+            return "git log failed for $sha";
+        }
+        [$an, $ae, $cn, $ce, , $body] = array_pad(explode("\0", rtrim($meta, "\n")), 6, '');
+        // Built from parts, as the lane law spells it, so this tracked file carries no address literal.
+        $email = 'detain' . '@' . 'interserver.net';
+        foreach (['author name' => [$an, 'Joe Huss'], 'author email' => [$ae, $email], 'committer name' => [$cn, 'Joe Huss'], 'committer email' => [$ce, $email]] as $leg => [$got, $want]) {
+            if ($got !== $want) {
+                return "$sha $leg is '$got'";
+            }
+        }
+        if (trim($body) !== '') {
+            return "$sha carries a commit body; the law is a one-line subject and an empty body";
+        }
+        if (is_string($patchId) && $patchId !== '') {
+            $show = $this->git(['show', $sha]);
+            $pid = $show === null ? null : $this->pipe(['git', '-C', $this->root, 'patch-id', '--stable'], $show);
+            $actual = $pid === null ? '' : (string) strtok($pid, ' ');
+            if ($actual === '' || !str_starts_with($actual, $patchId) && !str_starts_with($patchId, $actual)) {
+                return "$sha patch-id is '$actual', the lane claimed '$patchId'";
+            }
+        }
+
+        return null;
+    }
+
+    /** @param array<string, mixed> $result */
+    private function appendWaveLog(string $path, string $run, array $result): void
+    {
+        $lines = ["", "## Booking tranche — run $run — " . self::now(), ""];
+        foreach (['booked' => 'done', 'honest_zero' => 'done-honest-zero', 'fix' => 'fix (next round owed)', 'blocked' => 'blocked', 'review' => 'review (orchestrator)', 'released' => 'released to pending'] as $key => $label) {
+            foreach ($result[$key] as $entry) {
+                $lines[] = sprintf('- %s — %s%s — %s', $entry['id'], $label, $entry['sha'] ? ' @ ' . $entry['sha'] : '', $entry['why']);
+            }
+        }
+        foreach ($result['seat_defects'] as $entry) {
+            $lines[] = "- {$entry['id']} — SEAT-DEFECT row seat:{$entry['id']} opened";
+        }
+        foreach ($result['skipped'] as $entry) {
+            $lines[] = '- skipped: ' . json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        $census = $result['census'];
+        $lines[] = '';
+        $lines[] = 'Census: ' . implode(' · ', array_map(static fn ($k, $v) => "$k $v", array_keys($census), $census)) . " · board md5 {$result['board_md5']} ({$result['twin']})";
+        self::ensureDir(dirname($path));
+        if (file_put_contents($path, implode("\n", $lines) . "\n", FILE_APPEND | LOCK_EX) === false) {
+            throw new RuntimeException("could not append the wave log $path");
+        }
+        $this->mirror($path);
+    }
+
+    /**
+     * Book one row by hand (a manual verdict, an honest zero proved outside a run).
+     *
+     * @return array<string, mixed>
+     */
+    public function bookOne(string $id, string $status, ?string $sha, ?string $patchId, ?string $run, string $note, bool $force): array
+    {
+        if (!in_array($status, self::STATUSES, true)) {
+            throw new RuntimeException("book: status '$status' is not in the enum");
+        }
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $index = self::index($rows);
+        if (!isset($index[$id])) {
+            throw new RuntimeException("book: $id is not a board row");
+        }
+        $i = $index[$id];
+        $owner = $rows[$i]['run_id'];
+        if ($owner !== '-' && $owner !== $run && !$force) {
+            throw new RuntimeException("book: $id is owned by run $owner; pass --run $owner (or --force with a reason)");
+        }
+        if ($sha !== null && $status === 'done') {
+            if ($this->verifyGit) {
+                $this->git(['fetch', '--quiet', 'origin', 'master']);
+            }
+            $problem = $this->verifyLanding($sha, $patchId);
+            if ($problem !== null) {
+                throw new RuntimeException("book: disk-verify failed: $problem; nothing was booked");
+            }
+        }
+        $from = $rows[$i]['status'];
+        $rows[$i]['status'] = $status;
+        $rows[$i]['updated'] = self::now();
+        if ($status !== 'running') {
+            $rows[$i]['run_id'] = '-';
+            $rows[$i]['owner'] = '-';
+        }
+        $this->ledger($id, array_filter(['event' => 'book', 'from' => $from, 'to' => $status, 'sha' => $sha, 'run' => $run, 'note' => $note], static fn ($v) => $v !== null && $v !== ''));
+        $md5 = $this->writeBoard($rows, 'book-' . $id);
+
+        return ['id' => $id, 'from' => $from, 'to' => $status, 'board_md5' => $md5];
+    }
+
+    // ------------------------------------------------------------------
+    // next-round / promote / set
+    // ------------------------------------------------------------------
+
+    /** @return array{items: list<array<string, mixed>>, exhausted: list<string>} */
+    public function nextRound(int $n, int $maxRounds, string $lanePrefix): array
+    {
+        if ($n < 1 || $n > self::MAX_WAVE) {
+            throw new RuntimeException(sprintf('--n must be 1..%d', self::MAX_WAVE));
+        }
+        $items = [];
+        $exhausted = [];
+        foreach ($this->readBoard() as $row) {
+            if ($row['status'] !== 'fix' || $row['run_id'] !== '-') {
+                continue;
+            }
+            if ((int) $row['round'] >= $maxRounds) {
+                $exhausted[] = $row['step_id'];
+                continue;
+            }
+            if (count($items) >= $n) {
+                continue;
+            }
+            $cure = $this->latestCure($row['step_id']);
+            $sha = '';
+            foreach ($this->ledgerEvents($row['step_id']) as $event) {
+                if (is_string($event['sha'] ?? null)) {
+                    $sha = $event['sha'];
+                }
+            }
+            if ($cure === '') {
+                $exhausted[] = $row['step_id'] . ' (no cure order in its ledger)';
+                continue;
+            }
+            $item = $this->item($row, $lanePrefix, count($items) + 1);
+            $item['cure_brief'] = $cure;
+            $item['landing'] = $sha === '' ? '(see ledger)' : $sha;
+            $items[] = $item;
+        }
+
+        return ['items' => $items, 'exhausted' => $exhausted];
+    }
+
+    /**
+     * Promote follow-on steps onto the board as pending rows.
+     *
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    public function promote(array $ids): array
+    {
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $index = self::index($rows);
+        $seats = [];
+        foreach (glob($this->reviews . '/follow-on/*.md') ?: [] as $file) {
+            foreach (PlanParser::seats((string) file_get_contents($file), 'follow-on/' . basename($file), basename($file, '.md')) as $seat) {
+                $seats[$seat['id']] ??= $seat;
+            }
+        }
+        $promoted = [];
+        foreach ($ids as $id) {
+            if (isset($index[$id])) {
+                throw new RuntimeException("promote: $id is already a board row");
+            }
+            if (!isset($seats[$id])) {
+                throw new RuntimeException("promote: $id is not a step in reviews/follow-on/");
+            }
+        }
+        $parser = new PlanParser($this->root);
+        foreach ($ids as $id) {
+            $seat = $seats[$id];
+            $seatFile = 'seats/' . $id . '.md';
+            self::ensureDir($this->reviews . '/seats');
+            self::atomicWrite($this->reviews . '/' . $seatFile, PlanParser::seatFileText($seat));
+            $this->mirror($this->reviews . '/' . $seatFile);
+            $edges = $parser->prereqEdges($seat, []);
+            $row = PlanParser::rowFromSeat($seat, $seatFile, $parser->normalizeLocks($seat['annotation']['locks'] ?? '', $seat['target'])['locks'], self::now());
+            $row['prereqs'] = self::joinCell(array_map(static fn (string $p): string => isset($index[$p]) || in_array($p, $ids, true) ? $p : 'follow-on:' . $p, $edges['hard']));
+            $row['soft_prereqs'] = self::joinCell(array_map(static fn (string $p): string => isset($index[$p]) || in_array($p, $ids, true) ? $p : 'follow-on:' . $p, $edges['soft']));
+            $rows[] = $row;
+            $index[$id] = count($rows) - 1;
+            $this->ledger($id, ['event' => 'promote', 'from' => $seat['source'] . ':' . $seat['line']]);
+            $promoted[] = $id;
+        }
+        foreach ($rows as $i => $row) {
+            foreach (['prereqs', 'soft_prereqs'] as $col) {
+                $rows[$i][$col] = self::joinCell(array_map(static fn (string $p): string => str_starts_with($p, 'follow-on:') && in_array(substr($p, 10), $promoted, true) ? substr($p, 10) : $p, self::listCell($row[$col])));
+            }
+        }
+        $this->writeBoard($rows, 'promote');
+
+        return $promoted;
+    }
+
+    /** @return array<string, mixed> */
+    public function set(string $id, string $status, string $reason, ?int $round): array
+    {
+        if (!in_array($status, self::STATUSES, true)) {
+            throw new RuntimeException("set: status '$status' is not in the enum");
+        }
+        if (trim($reason) === '') {
+            throw new RuntimeException('set: --reason is required; the ledger is the only record of why');
+        }
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $index = self::index($rows);
+        if (!isset($index[$id])) {
+            throw new RuntimeException("set: $id is not a board row");
+        }
+        $i = $index[$id];
+        $from = $rows[$i]['status'];
+        $rows[$i]['status'] = $status;
+        if ($round !== null) {
+            $rows[$i]['round'] = (string) $round;
+        }
+        if ($status !== 'running') {
+            $rows[$i]['run_id'] = '-';
+            $rows[$i]['owner'] = '-';
+        }
+        $rows[$i]['updated'] = self::now();
+        $this->ledger($id, ['event' => 'set', 'from' => $from, 'to' => $status, 'round' => $round, 'reason' => $reason]);
+        $md5 = $this->writeBoard($rows, 'set-' . $id);
+
+        return ['id' => $id, 'from' => $from, 'to' => $status, 'board_md5' => $md5];
+    }
+
+    // ------------------------------------------------------------------
+    // status
+    // ------------------------------------------------------------------
+
+    /** @return array<string, mixed> */
+    public function status(bool $offline): array
+    {
+        $rows = $this->readBoard();
+        $anchor = null;
+        if (!$offline) {
+            $out = $this->git(['ls-remote', 'origin', 'refs/heads/master']);
+            $anchor = $out === null ? 'ls-remote failed' : substr(trim($out), 0, 10);
+        }
+        $resume = null;
+        $newest = 0;
+        foreach (glob($this->reviews . '/exec/RESUME-*.md') ?: [] as $file) {
+            if (filemtime($file) > $newest) {
+                $newest = (int) filemtime($file);
+                $resume = $file;
+            }
+        }
+        $active = [];
+        $seatRows = [];
+        foreach ($rows as $row) {
+            if (str_starts_with($row['step_id'], 'seat:') && !in_array($row['status'], self::TERMINAL, true)) {
+                $seatRows[] = $row['step_id'];
+            }
+            if (in_array($row['status'], self::ACTIVE, true) && $row['run_id'] !== '-') {
+                $active[$row['run_id']]['rows'][] = $row['step_id'] . ' (' . $row['status'] . ')';
+                $active[$row['run_id']]['live'] = self::runIsLive($row['run_id']);
+            }
+        }
+        $fixWaiting = count(array_filter($rows, static fn (array $r): bool => $r['status'] === 'fix' && $r['run_id'] === '-'));
+        $check = $this->check();
+
+        return [
+            'anchor' => $anchor,
+            'resume_doc' => $resume,
+            'census' => self::census($rows),
+            'runs' => $active,
+            'fix_rows_waiting_for_a_round' => $fixWaiting,
+            'seat_amendments_owed' => $seatRows,
+            'check' => ['ok' => $check['ok'], 'errors' => count($check['errors']), 'warnings' => count($check['warnings'])],
+            'board_md5' => md5_file($this->boardPath()),
+        ];
+    }
+
+    /** A run is live while a `candy-code workflow run … run=<label>` process exists. */
+    public static function runIsLive(string $run): bool
+    {
+        foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $file) {
+            $argv = explode("\0", (string) @file_get_contents($file));
+            if (in_array('workflow', $argv, true) && preg_grep('/(^|[\s,])run=' . preg_quote($run, '/') . '($|[\s,])/', $argv) !== []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // ------------------------------------------------------------------
+    // process helpers
+    // ------------------------------------------------------------------
+
+    /** @param list<string> $args */
+    public function git(array $args, ?int &$code = null): ?string
+    {
+        return $this->pipe(array_merge(['git', '-C', $this->root], $args), null, $code);
+    }
+
+    /**
+     * @param list<string> $cmd
+     * @param-out int $code
+     */
+    public function pipe(array $cmd, ?string $stdin = null, ?int &$code = null): ?string
+    {
+        $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($proc)) {
+            $code = -1;
+
+            return null;
+        }
+        if ($stdin !== null) {
+            fwrite($pipes[0], $stdin);
+        }
+        fclose($pipes[0]);
+        $out = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
+
+        return $code === 0 ? $out : null;
+    }
+
+    private function latestCure(string $stepId): string
+    {
+        $cure = '';
+        foreach ($this->ledgerEvents($stepId) as $event) {
+            if (is_string($event['cure'] ?? null) && $event['cure'] !== '') {
+                $cure = $event['cure'];
+            }
+        }
+
+        return $cure;
+    }
+}
+
+/**
+ * Reads the legacy plan, the follow-on files and the 5-column queue, and
+ * writes the 13-column board, the per-step seat files and the split-out docs.
+ * Kept separate from ReviewBoard because it is one-shot: after the cut-over
+ * only `promote` still reuses its seat and prereq parsing.
+ */
+final class PlanParser
+{
+    private const SEAT_HEADING = '/^### ([a-z][a-z0-9-]*-STEP-\d+)(?=\s|$)/';
+
+    /** Words that make a body prereq conditional: it orders, it never blocks. */
+    private const SOFT_MARKERS = '/\b(if|or|pointer|either order|recommended|optional|soft|unless|ideally|preferably|coordinate)\b/i';
+
+    /** @var array<string, array<string, string>> target => annotation id => step id */
+    private array $annotationIds = [];
+
+    public function __construct(private readonly string $root)
+    {
+    }
+
+    /**
+     * Split a markdown file into its `### <id>` step sections.
+     *
+     * A seat runs to the next seat heading, the next `## ` heading, or the
+     * target's `_Overflow → …_` footer. Inner `### LOW (DD)`-style headings
+     * stay inside the seat: they are part of its body, and the old selector's
+     * habit of stopping at any `###` silently truncated those seats.
+     *
+     * @return list<array{id: string, target: string, source: string, line: int, text: string, annotation: array<string, string>|null}>
+     */
+    public static function seats(string $markdown, string $source, ?string $onlyTarget = null, int $firstLine = 1): array
+    {
+        $seats = [];
+        $cur = null;
+        foreach (explode("\n", $markdown) as $n => $line) {
+            if (preg_match(self::SEAT_HEADING, $line, $m)) {
+                if ($cur !== null) {
+                    $seats[] = self::finishSeat($cur);
+                }
+                $target = (string) preg_replace('/-STEP-\d+$/', '', $m[1]);
+                $cur = ($onlyTarget !== null && $target !== $onlyTarget)
+                    ? null
+                    : ['id' => $m[1], 'target' => $target, 'source' => $source, 'line' => $n + $firstLine, 'lines' => [$line]];
+                continue;
+            }
+            if (str_starts_with($line, '## ') || str_starts_with($line, '_Overflow → ')) {
+                if ($cur !== null) {
+                    $seats[] = self::finishSeat($cur);
+                }
+                $cur = null;
+                continue;
+            }
+            if ($cur !== null) {
+                $cur['lines'][] = $line;
+            }
+        }
+        if ($cur !== null) {
+            $seats[] = self::finishSeat($cur);
+        }
+
+        return $seats;
+    }
+
+    /**
+     * @param array{id: string, target: string, source: string, line: int, lines: list<string>} $cur
+     * @return array{id: string, target: string, source: string, line: int, text: string, annotation: array<string, string>|null}
+     */
+    private static function finishSeat(array $cur): array
+    {
+        $lines = $cur['lines'];
+        while ($lines !== [] && trim((string) end($lines)) === '') {
+            array_pop($lines);
+        }
+        $annotation = null;
+        foreach ($lines as $l) {
+            if (preg_match('/^- annotation id (.+?) \| covers (.*?) \| bucket (\S+) \| est (\d+) min \| prereqs (.*?) \| locks (.*)$/', $l, $m)) {
+                $annotation = ['aid' => $m[1], 'covers' => $m[2], 'bucket' => $m[3], 'est' => $m[4], 'prereqs' => $m[5], 'locks' => $m[6]];
+                break;
+            }
+        }
+
+        return ['id' => $cur['id'], 'target' => $cur['target'], 'source' => $cur['source'], 'line' => $cur['line'], 'text' => implode("\n", $lines), 'annotation' => $annotation];
+    }
+
+    /**
+     * The seat file body: provenance line, then the section verbatim with retired scratch paths rewritten.
+     *
+     * @param array{id: string, source: string, line: int, text: string} $seat
+     */
+    public static function seatFileText(array $seat): string
+    {
+        $text = str_replace('/tmp/opencode/', '/tmp/rp-<lane>/', $seat['text']);
+
+        return "<!-- seat {$seat['id']} — verbatim from reviews/{$seat['source']}:{$seat['line']}; /tmp/opencode/ scratch paths rewritten to /tmp/rp-<lane>/ -->\n" . $text . "\n";
+    }
+
+    /**
+     * @param array{id: string, target: string, annotation: array<string, string>|null, text: string} $seat
+     * @param list<string> $locks
+     * @return array<string, string>
+     */
+    public static function rowFromSeat(array $seat, string $seatFile, array $locks, string $now): array
+    {
+        $heading = strtok($seat['text'], "\n") ?: '';
+        $severity = 'UNKNOWN';
+        if (preg_match('/\b(CRITICAL|HIGH|MEDIUM|LOW)\b/', $heading, $m)) {
+            $severity = $m[1];
+        } elseif (preg_match('/\[(critical|high|medium|low)\]/', $seat['annotation']['covers'] ?? '', $m)) {
+            $severity = strtoupper($m[1]);
+        }
+
+        return [
+            'step_id' => $seat['id'], 'target' => $seat['target'], 'severity' => $severity,
+            'est_min' => (string) (int) ($seat['annotation']['est'] ?? 0), 'status' => 'pending',
+            'prereqs' => '-', 'soft_prereqs' => '-', 'locks' => ReviewBoard::joinCell($locks), 'round' => '0',
+            'run_id' => '-', 'owner' => '-', 'seat_file' => $seatFile, 'updated' => $now,
+        ];
+    }
+
+    /** @param list<array<string, mixed>> $seats */
+    public function learnAnnotationIds(array $seats): void
+    {
+        foreach ($seats as $seat) {
+            $aid = $seat['annotation']['aid'] ?? null;
+            if (is_string($aid) && !str_contains($aid, ' ') && !preg_match('/^STEP-\d+$/', $aid)) {
+                $this->annotationIds[$seat['target']][$aid] ??= $seat['id'];
+            }
+        }
+    }
+
+    public static function canonical(string $target, string $prefix, string $num): string
+    {
+        $t = $prefix !== '' ? rtrim($prefix, '-') : $target;
+
+        return sprintf('%s-STEP-%02d', $t, (int) $num);
+    }
+
+    /**
+     * Parse a seat's prereqs from BOTH spellings into hard and soft edges.
+     *
+     * The annotation field (`| prereqs <ids> |`) is canonical and always hard.
+     * A body `- Prereq:` line is hard unless it is conditional; ids that only
+     * appear inside parentheses, or that are named by annotation id (S02,
+     * MM07, sap-S06 …) rather than STEP id, are ordering hints and go soft.
+     *
+     * @param array<string, mixed> $seat
+     * @param array<string, true> $known every step id that exists anywhere
+     * @return array{hard: list<string>, soft: list<string>, notes: list<string>, dangling: list<string>}
+     */
+    public function prereqEdges(array $seat, array $known): array
+    {
+        $target = $seat['target'];
+        $hard = [];
+        $soft = [];
+        $notes = [];
+        $field = $seat['annotation']['prereqs'] ?? '—';
+        foreach (preg_split('/\s*[,;]\s*/', trim($field)) ?: [] as $tok) {
+            $tok = trim($tok, " .");
+            if ($tok === '' || $tok === '—' || $tok === '-') {
+                continue;
+            }
+            if (preg_match('/^([a-z][a-z0-9-]*-)STEP-(\d+)$/', $tok, $m)) {
+                $hard[] = self::canonical($target, $m[1], $m[2]);
+            } else {
+                $notes[] = "annotation prereq token '$tok'";
+            }
+        }
+        foreach (explode("\n", $seat['text']) as $line) {
+            if (!preg_match('/^- Prereqs?:\s*(.*)$/', $line, $m)) {
+                continue;
+            }
+            if (preg_match('/^\s*(none|—)(?![a-z])/i', $m[1])) {
+                // "none — but steps 14/29/30 chain AFTER this" names dependents, not prereqs.
+                $notes[] = 'body prereq declares none: ' . $m[1];
+                continue;
+            }
+            [$main, $paren] = self::splitParens($m[1]);
+            foreach (self::stepIds($paren, $target) as $id) {
+                $soft[] = $id;
+            }
+            foreach ($this->annotationRefs($paren . ' ' . $main, $target) as $id) {
+                $soft[] = $id;
+            }
+            $main = (string) preg_replace_callback('/\bSTEPS\s+((?:\d+\s*(?:[,\/]|and)\s*)*\d+)/i', static fn (array $mm): string => 'STEP-' . preg_replace('/\s*(?:[,\/]|and)\s*/', '/', $mm[1]), $main);
+            foreach (preg_split('/\s*(?:[,;+]|\band\b)\s*/', $main) ?: [] as $tok) {
+                $ids = self::stepIds($tok, $target);
+                if ($ids === []) {
+                    $t = trim($tok, " .");
+                    if ($t !== '' && !preg_match('/^(none|—|-)$/i', $t)) {
+                        $notes[] = "body prereq prose '$t'";
+                    }
+                    continue;
+                }
+                if (preg_match(self::SOFT_MARKERS, (string) preg_replace('/(?:[a-z][a-z0-9-]*-)?STEP-\d+(?:\/\d+)*/', '', $tok))) {
+                    array_push($soft, ...$ids);
+                } else {
+                    array_push($hard, ...$ids);
+                }
+            }
+        }
+        $self = $seat['id'];
+        $hard = array_values(array_unique(array_filter($hard, static fn (string $id): bool => $id !== $self)));
+        $soft = array_values(array_unique(array_filter($soft, static fn (string $id): bool => $id !== $self && !in_array($id, $hard, true))));
+        $dangling = $known === [] ? [] : array_values(array_filter(array_merge($hard, $soft), static fn (string $id): bool => !isset($known[$id])));
+        $soft = $known === [] ? $soft : array_values(array_filter($soft, static fn (string $id): bool => isset($known[$id])));
+
+        return ['hard' => $hard, 'soft' => $soft, 'notes' => $notes, 'dangling' => $dangling];
+    }
+
+    /** @return array{0: string, 1: string} text outside parentheses, text inside them */
+    public static function splitParens(string $text): array
+    {
+        $main = '';
+        $paren = '';
+        $depth = 0;
+        foreach (preg_split('//u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $ch) {
+            if ($ch === '(') {
+                $depth++;
+                $paren .= ' ';
+                continue;
+            }
+            if ($ch === ')' && $depth > 0) {
+                $depth--;
+                $paren .= ' ';
+                continue;
+            }
+            if ($depth > 0) {
+                $paren .= $ch;
+            } else {
+                $main .= $ch;
+            }
+        }
+
+        return [$main, $paren];
+    }
+
+    /** @return list<string> */
+    public static function stepIds(string $text, string $target): array
+    {
+        $ids = [];
+        if (preg_match_all('/(?<![a-z0-9-])((?:[a-z][a-z0-9-]*-)?)STEP-(\d+)((?:\/\d+)*)/', $text, $all, PREG_SET_ORDER)) {
+            foreach ($all as $m) {
+                $ids[] = self::canonical($target, $m[1], $m[2]);
+                foreach (array_filter(explode('/', $m[3])) as $more) {
+                    $ids[] = self::canonical($target, $m[1], $more);
+                }
+            }
+        }
+
+        return $ids;
+    }
+
+    /** @return list<string> */
+    private function annotationRefs(string $text, string $target): array
+    {
+        $ids = [];
+        foreach ($this->annotationIds[$target] ?? [] as $aid => $stepId) {
+            if (preg_match('/(?<![A-Za-z0-9-])' . preg_quote($aid, '/') . '(?![A-Za-z0-9])/', $text)) {
+                $ids[] = $stepId;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Normalize a raw `locks` annotation field into repo-root-relative paths and @tags.
+     *
+     * @return array{locks: list<string>, dropped: list<string>}
+     */
+    public function normalizeLocks(string $raw, string $target): array
+    {
+        $locks = [];
+        $dropped = [];
+        $raw = trim($raw);
+        if ($raw === '' || preg_match('/^(—|-)\.?$/', $raw)) {
+            return ['locks' => [], 'dropped' => []];
+        }
+        $targetDir = is_dir($this->root . '/' . $target) ? $target : null;
+        foreach (preg_split('/\s*;\s*|,\s+/', $raw) ?: [] as $tok) {
+            $tok = trim($tok, " .,`'\"");
+            if ($tok === '' || $tok === '—' || $tok === '-') {
+                continue;
+            }
+            $tag = $this->lockTag($tok, $target);
+            if ($tag !== null) {
+                $locks[] = $tag;
+                continue;
+            }
+            $pieces = preg_split('/\s+/', $tok) ?: [];
+            $paths = [];
+            foreach ($pieces as $piece) {
+                $piece = (string) preg_replace('/(\.[A-Za-z0-9]+)(?::[\d:,\-]+|::\S*)$/', '$1', trim($piece, " .,`'\""));
+                $piece = (string) preg_replace('#^/home/sites/sugarcraft/#', '', $piece);
+                if (!preg_match('/^[A-Za-z0-9_.\-\/*{},]+$/', $piece) || str_starts_with($piece, '/') || str_contains($piece, '..')
+                    || !(str_contains($piece, '/') || preg_match('/\.[A-Za-z0-9]+$/', $piece) || is_dir($this->root . '/' . $piece))) {
+                    $paths = null;
+                    break;
+                }
+                $paths[] = $piece;
+            }
+            if ($paths === null || $paths === []) {
+                $dropped[] = $tok;
+                continue;
+            }
+            foreach ($paths as $path) {
+                foreach (self::braceExpand($path) as $expanded) {
+                    $locks[] = $this->rootRelative($expanded, $targetDir);
+                }
+            }
+        }
+
+        return ['locks' => array_values(array_unique($locks)), 'dropped' => $dropped];
+    }
+
+    private function lockTag(string $tok, string $target): ?string
+    {
+        $lower = strtolower($tok);
+        $word = null;
+        if (preg_match('/gen-docs|gen-api-reference/', $lower)) {
+            $word = 'gen-docs';
+        } elseif (preg_match('/^(goldens|lang-fanout|ci-gate|web-dist|suite-figure)$/', $lower, $m)) {
+            $word = $m[1];
+        }
+        if ($word === null) {
+            return null;
+        }
+
+        return in_array($word, ReviewBoard::GLOBAL_TAGS, true) ? '@' . $word : '@' . $word . ':' . $target;
+    }
+
+    private function rootRelative(string $path, ?string $targetDir): string
+    {
+        $exists = fn (string $p): bool => file_exists($this->root . '/' . rtrim($p, '/')) || (strpbrk($p, '*?[') !== false && (glob($this->root . '/' . $p) ?: []) !== []);
+        $first = explode('/', rtrim($path, '/'))[0];
+        $topLevel = $first !== '' && is_dir($this->root . '/' . $first);
+        if ($targetDir !== null && $path !== $targetDir && !str_starts_with($path, $targetDir . '/')) {
+            // Package-relative unless the path only makes sense from the repo root:
+            // prefer whichever spelling exists; a new file under a root dir stays root-relative.
+            $local = $targetDir . '/' . $path;
+            if ($exists($local) || !$topLevel) {
+                $path = $local;
+            }
+        }
+        if (!str_ends_with($path, '/') && strpbrk($path, '*?[') === false && is_dir($this->root . '/' . $path)) {
+            $path .= '/';
+        }
+
+        return $path;
+    }
+
+    /** @return list<string> */
+    public static function braceExpand(string $path): array
+    {
+        if (!preg_match('/^(.*?)\{([^{}]*)\}(.*)$/', $path, $m)) {
+            return [$path];
+        }
+        $out = [];
+        foreach (explode(',', $m[2]) as $alt) {
+            foreach (self::braceExpand($m[1] . $alt . $m[3]) as $expanded) {
+                $out[] = $expanded;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The select-next-40 normalizer, kept only so `migrate` can report which
+     * of its tokens were malformed and what each became.
+     *
+     * @param array{target: string, text: string} $seat
+     * @return list<string>
+     */
+    public static function legacyTokens(array $seat): array
+    {
+        $pkg = $seat['target'];
+        $norm = static function (string $tok) use ($pkg): ?string {
+            $tok = trim((string) preg_replace('/\s*\(.*?\)\s*$/', '', trim($tok)));
+            if ($tok === '' || $tok === '—' || !str_contains($tok, 'STEP-')) {
+                return null;
+            }
+
+            return preg_match('/^(candy|sugar|tooling|docs)-/', $tok) ? $tok : $pkg . '-' . $tok;
+        };
+        $out = [];
+        if (preg_match('/^- Prereq:\s*(.+)$/m', $seat['text'], $m)) {
+            foreach (preg_split('/[,;]\s*/', $m[1]) ?: [] as $t) {
+                $x = $norm($t);
+                if ($x !== null && !preg_match('/^[a-z][a-z0-9-]*-STEP-\d+$/', $x)) {
+                    $out[] = $x;
+                }
+            }
+        }
+
+        return $out;
+    }
+}
+
+/**
+ * One-shot cut-over from the legacy workset to the board + seat-file layout.
+ */
+final class Migrator
+{
+    public function __construct(private readonly ReviewBoard $board, private readonly string $root, private readonly string $reviews)
+    {
+    }
+
+    /** @return array<string, mixed> */
+    public function run(bool $promoteReferenced): array
+    {
+        $boardPath = $this->board->boardPath();
+        $legacy = explode("\n", rtrim((string) file_get_contents($boardPath), "\n"));
+        if (explode("\t", $legacy[0]) !== ReviewBoard::LEGACY_HEADER) {
+            throw new RuntimeException('migrate: the board is not the legacy 5-column queue (already migrated?)');
+        }
+        foreach (['plan_review.full.md', 'plan_review.queue.legacy.tsv', 'DECISIONS.md'] as $f) {
+            if (file_exists($this->reviews . '/' . $f)) {
+                throw new RuntimeException("migrate: reviews/$f already exists; refusing to run twice");
+            }
+        }
+        $planText = (string) file_get_contents($this->reviews . '/plan_review.md');
+        $planLines = explode("\n", $planText);
+        $sections = self::sections($planLines);
+        $parser = new PlanParser($this->root);
+
+        $planSeats = [];
+        foreach ($sections['targets'] as [$name, $from, $to]) {
+            $chunk = implode("\n", array_slice($planLines, $from, $to - $from));
+            foreach (PlanParser::seats($chunk, 'plan_review.full.md', null, $from + 1) as $seat) {
+                $planSeats[$seat['id']] ??= $seat;
+            }
+        }
+        $followSeats = [];
+        foreach (glob($this->reviews . '/follow-on/*.md') ?: [] as $file) {
+            foreach (PlanParser::seats((string) file_get_contents($file), 'follow-on/' . basename($file)) as $seat) {
+                $followSeats[$seat['id']] ??= $seat;
+            }
+        }
+        $parser->learnAnnotationIds(array_values($planSeats));
+        $parser->learnAnnotationIds(array_values($followSeats));
+        $known = array_fill_keys(array_merge(array_keys($planSeats), array_keys($followSeats)), true);
+
+        $now = ReviewBoard::now();
+        $rows = [];
+        $ledger = [];
+        $report = ['legacy_rows' => 0, 'seat_from_plan' => 0, 'seat_from_follow_on' => 0, 'no_seat' => [], 'dropped_lock_tokens' => 0,
+            'prereq_notes' => 0, 'dangling_prereqs' => [], 'legacy_malformed_tokens' => [], 'promoted' => [], 'ledger_rows' => 0];
+        foreach (array_slice($legacy, 1) as $n => $line) {
+            $c = explode("\t", $line);
+            if (count($c) !== 5) {
+                throw new RuntimeException('migrate: legacy line ' . ($n + 2) . ' does not have 5 cells');
+            }
+            [$target, $id, $sev, $est, $col5] = $c;
+            $status = strtok(trim($col5), ' ') ?: '';
+            if (!in_array($status, ReviewBoard::STATUSES, true)) {
+                throw new RuntimeException("migrate: $id status token '$status' is not in the enum");
+            }
+            $seat = $planSeats[$id] ?? $followSeats[$id] ?? null;
+            $report['legacy_rows']++;
+            $row = ['step_id' => $id, 'target' => $target, 'severity' => $sev, 'est_min' => $est, 'status' => $status,
+                'prereqs' => '-', 'soft_prereqs' => '-', 'locks' => '-', 'round' => '0', 'run_id' => '-', 'owner' => '-', 'seat_file' => '-', 'updated' => $now];
+            if ($seat !== null) {
+                $report[isset($planSeats[$id]) ? 'seat_from_plan' : 'seat_from_follow_on']++;
+                $row['seat_file'] = 'seats/' . $id . '.md';
+            } else {
+                $report['no_seat'][] = "$id ($status)";
+            }
+            if (trim($col5) !== $status) {
+                $ledger[$id] = trim($col5);
+            }
+            $rows[$id] = ['row' => $row, 'seat' => $seat];
+        }
+
+        // Promote referenced follow-on steps (transitively) before edges are spelled.
+        $promote = [];
+        if ($promoteReferenced) {
+            $queue = [];
+            foreach ($rows as $id => $r) {
+                if ($r['seat'] !== null && !in_array($r['row']['status'], ReviewBoard::TERMINAL, true)) {
+                    $queue[] = $r['seat'];
+                }
+            }
+            while ($queue !== []) {
+                $seat = array_shift($queue);
+                foreach ($parser->prereqEdges($seat, $known)['hard'] as $p) {
+                    if (!isset($rows[$p]) && !isset($promote[$p]) && isset($followSeats[$p])) {
+                        $promote[$p] = true;
+                        $queue[] = $followSeats[$p];
+                    }
+                }
+            }
+            ksort($promote, SORT_NATURAL);
+            foreach (array_keys($promote) as $p) {
+                $rows[$p] = ['row' => PlanParser::rowFromSeat($followSeats[$p], 'seats/' . $p . '.md', [], $now), 'seat' => $followSeats[$p]];
+                $report['promoted'][] = $p;
+            }
+        }
+
+        $overrides = self::prereqRulings($this->reviews . '/PREREQ-RULINGS.tsv');
+        foreach (array_keys($overrides) as $oid) {
+            if (!isset($rows[$oid])) {
+                throw new RuntimeException("migrate: PREREQ-RULINGS.tsv rules on $oid, which is not a board row");
+            }
+        }
+        $report['prereq_rulings_applied'] = [];
+        $onBoard = array_fill_keys(array_keys($rows), true);
+        foreach ($rows as $id => &$r) {
+            $seat = $r['seat'];
+            if ($seat === null) {
+                continue;
+            }
+            $edges = $parser->prereqEdges($seat, $known);
+            if (isset($overrides[$id])) {
+                // A human ruling replaces the parsed edges outright: the parse is what was wrong.
+                $edges['hard'] = $overrides[$id]['prereqs'];
+                $edges['soft'] = $overrides[$id]['soft_prereqs'];
+                $report['prereq_rulings_applied'][] = $id;
+            }
+            $spell = static fn (string $p): string => isset($onBoard[$p]) ? $p : 'follow-on:' . $p;
+            $r['row']['prereqs'] = ReviewBoard::joinCell(array_map($spell, array_values(array_filter($edges['hard'], static fn (string $p): bool => isset($known[$p])))));
+            $r['row']['soft_prereqs'] = ReviewBoard::joinCell(array_map($spell, $edges['soft']));
+            foreach ($edges['dangling'] as $d) {
+                $report['dangling_prereqs'][] = "$id -> $d";
+            }
+            $report['prereq_notes'] += count($edges['notes']);
+            $locks = $parser->normalizeLocks($seat['annotation']['locks'] ?? '', $r['row']['target']);
+            $r['row']['locks'] = ReviewBoard::joinCell($locks['locks']);
+            $report['dropped_lock_tokens'] += count($locks['dropped']);
+            foreach (PlanParser::legacyTokens($seat) as $tok) {
+                $report['legacy_malformed_tokens'][] = ['step' => $id, 'legacy_token' => $tok, 'prereqs' => $r['row']['prereqs'], 'soft_prereqs' => $r['row']['soft_prereqs']];
+            }
+            $r['dropped_locks'] = $locks['dropped'];
+        }
+        unset($r);
+        if ($report['dangling_prereqs'] !== []) {
+            throw new RuntimeException("migrate: prereqs name steps that exist nowhere; rule on them before migrating:\n  " . implode("\n  ", $report['dangling_prereqs']));
+        }
+
+        // Write everything. The originals survive as plan_review.full.md and plan_review.queue.legacy.tsv.
+        $write = function (string $rel, string $bytes): void {
+            $abs = $this->reviews . '/' . $rel;
+            ReviewBoard::ensureDir(dirname($abs));
+            ReviewBoard::atomicWrite($abs, $bytes);
+            $this->board->mirror($abs);
+        };
+        $write('plan_review.full.md', $planText);
+        $write('plan_review.queue.legacy.tsv', implode("\n", $legacy) . "\n");
+        foreach ($rows as $id => $r) {
+            if ($r['seat'] !== null) {
+                $write($r['row']['seat_file'], PlanParser::seatFileText($r['seat']));
+            }
+        }
+        $write('DECISIONS.md', self::decisions($planLines, $sections['decisions']));
+        foreach ($sections['targets'] as [$name, $from, $to]) {
+            $write("targets/$name.md", self::targetPreamble($planLines, $name, $from, $to));
+        }
+        $write('plan_review.md', self::slimPlan($planLines, $sections));
+        foreach ($ledger as $id => $text) {
+            $this->board->ledger($id, ['event' => 'migrate', 'legacy_status_text' => $text]);
+            $report['ledger_rows']++;
+        }
+        foreach ($report['prereq_rulings_applied'] as $id) {
+            $this->board->ledger($id, ['event' => 'prereq-ruling', 'prereqs' => $overrides[$id]['prereqs'], 'soft_prereqs' => $overrides[$id]['soft_prereqs'], 'reason' => $overrides[$id]['reason']]);
+        }
+        foreach ($report['promoted'] as $p) {
+            $this->board->ledger($p, ['event' => 'promote', 'from' => $followSeats[$p]['source'] . ':' . $followSeats[$p]['line'], 'why' => 'referenced as a hard prereq by a non-terminal row (owner ruling: promote referenced follow-on steps)']);
+        }
+        $md5 = $this->board->writeBoard(array_values(array_map(static fn (array $r): array => $r['row'], $rows)), 'migrate');
+        $report['board_md5'] = $md5;
+        $report['census'] = ReviewBoard::census(array_values(array_map(static fn (array $r): array => $r['row'], $rows)));
+        $report['no_seat_count'] = count($report['no_seat']);
+        $write('exec/BOARD-MIGRATE.json', json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+
+        return $report;
+    }
+
+    /**
+     * Owner/orchestrator rulings on prereq edges the parse cannot get right
+     * (a cycle in the consolidator's own field, prose that reads both ways).
+     *
+     * @return array<string, array{prereqs: list<string>, soft_prereqs: list<string>, reason: string}>
+     */
+    public static function prereqRulings(string $path): array
+    {
+        if (!is_file($path)) {
+            return [];
+        }
+        $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        $header = explode("\t", (string) array_shift($lines));
+        if ($header !== ['step_id', 'prereqs', 'soft_prereqs', 'reason']) {
+            throw new RuntimeException('PREREQ-RULINGS.tsv header must be step_id, prereqs, soft_prereqs, reason');
+        }
+        $out = [];
+        foreach ($lines as $line) {
+            $c = explode("\t", $line);
+            if (count($c) !== 4 || trim($c[3]) === '') {
+                throw new RuntimeException("PREREQ-RULINGS.tsv row needs 4 cells and a reason: $line");
+            }
+            $out[$c[0]] = ['prereqs' => ReviewBoard::listCell($c[1]), 'soft_prereqs' => ReviewBoard::listCell($c[2]), 'reason' => $c[3]];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param list<string> $lines
+     * @return array{decisions: array{0: int, 1: int}, targets: list<array{0: string, 1: int, 2: int}>, tail: int}
+     */
+    public static function sections(array $lines): array
+    {
+        $h2 = [];
+        foreach ($lines as $n => $line) {
+            if (str_starts_with($line, '## ')) {
+                $h2[] = [$n, substr($line, 3)];
+            }
+        }
+        $find = static function (string $prefix) use ($h2): int {
+            foreach ($h2 as [$n, $title]) {
+                if (str_starts_with($title, $prefix)) {
+                    return $n;
+                }
+            }
+            throw new RuntimeException("migrate: plan has no '## $prefix' section");
+        };
+        $next = static function (int $at) use ($h2, $lines): int {
+            foreach ($h2 as [$n]) {
+                if ($n > $at) {
+                    return $n;
+                }
+            }
+
+            return count($lines);
+        };
+        $dec = $find('Decisions for the user');
+        $index = $find('Target-by-target index');
+        $tail = $find('Fleet totals');
+        $targets = [];
+        foreach ($h2 as [$n, $title]) {
+            if ($n > $index && $n < $tail) {
+                $targets[] = [trim($title), $n, $next($n)];
+            }
+        }
+
+        return ['decisions' => [$dec, $next($dec)], 'targets' => $targets, 'tail' => $tail, 'index' => $index];
+    }
+
+    /**
+     * `## Decisions for the user`, re-keyed with stable anchors.
+     *
+     * The rows are copied verbatim; the only additions are a `### D:<target>:<key>`
+     * heading before each row (with the step it governs, when the row names one)
+     * so rulings cite an anchor that survives edits instead of a plan line number.
+     *
+     * @param list<string> $lines
+     * @param array{0: int, 1: int} $range
+     */
+    public static function decisions(array $lines, array $range): string
+    {
+        [$from, $to] = $range;
+        $out = [
+            '# Decisions for the user',
+            '',
+            '<!-- Moved verbatim from reviews/plan_review.md (now plan_review.full.md lines ' . ($from + 1) . '-' . $to . '). The only additions are the',
+            '     `### D:<target>:<key>` anchors: cite those, never a line number. `review-board.php rulings <step>` resolves a step\'s choice. -->',
+            '',
+        ];
+        $target = null;
+        $seen = [];
+        $rowN = 0;
+        foreach (array_slice($lines, $from + 1, $to - $from - 1) as $line) {
+            if (preg_match('/^### ([a-z][a-z0-9-]*)\s*$/', $line, $m)) {
+                $target = $m[1];
+                $out[] = '## ' . $target;
+                continue;
+            }
+            $key = null;
+            $step = null;
+            if ($target !== null) {
+                if (preg_match('/^\*\*(' . '[a-z][a-z0-9-]*-STEP-\d+' . ')\*\* \(annotation/', $line, $m)) {
+                    $key = $m[1];
+                    $step = $m[1];
+                } elseif (preg_match('/^(?:- )?\*\*(D-\d+)\b/', $line, $m)) {
+                    $key = $m[1];
+                    if (preg_match('/\bSTEP-(\d+)\b/', $line, $s) || preg_match('/\(S(\d+)\s*\//', $line, $s)) {
+                        $step = sprintf('%s-STEP-%02d', $target, (int) $s[1]);
+                    }
+                } elseif (preg_match('/^\d+\. \*\*STEP-(\d+)\b/', $line, $m)) {
+                    $step = sprintf('%s-STEP-%02d', $target, (int) $m[1]);
+                    $key = $step;
+                } elseif (preg_match('/^- \*\*(.+?)\*\*/', $line, $m)) {
+                    $rowN++;
+                    if (preg_match('/\(([a-z]{1,4}-S\d+)\)/', $m[1], $s)) {
+                        $key = $s[1];
+                    } elseif (preg_match('/(-\d{3})\b/', $m[1], $s)) {
+                        $key = $target . $s[1];
+                    } else {
+                        $key = 'row-' . $rowN;
+                    }
+                }
+            }
+            if ($key !== null) {
+                $anchor = "D:$target:$key";
+                $seen[$anchor] = ($seen[$anchor] ?? 0) + 1;
+                if ($seen[$anchor] > 1) {
+                    $anchor .= '-' . $seen[$anchor];
+                }
+                $out[] = '';
+                $out[] = '### ' . $anchor . ($step !== null ? " (step $step)" : '');
+            }
+            $out[] = $line;
+        }
+
+        return implode("\n", $out) . "\n";
+    }
+
+    /** @param list<string> $lines */
+    public static function targetPreamble(array $lines, string $name, int $from, int $to): string
+    {
+        $out = ["# $name — target preamble", '', "<!-- The non-seat lines of `## $name` from plan_review.full.md lines " . ($from + 1) . "-$to. Seats live in reviews/seats/. -->", ''];
+        $inSeat = false;
+        foreach (array_slice($lines, $from + 1, $to - $from - 1) as $line) {
+            if (preg_match('/^### [a-z][a-z0-9-]*-STEP-\d+(?=\s|$)/', $line)) {
+                $inSeat = true;
+                continue;
+            }
+            if (str_starts_with($line, '_Overflow → ')) {
+                $inSeat = false;
+            }
+            if (!$inSeat) {
+                $out[] = $line;
+            }
+        }
+
+        return rtrim(implode("\n", $out)) . "\n";
+    }
+
+    /**
+     * @param list<string> $lines
+     * @param array<string, mixed> $sections
+     */
+    public static function slimPlan(array $lines, array $sections): string
+    {
+        $census = [];
+        $inCensus = false;
+        foreach ($lines as $line) {
+            if (str_starts_with($line, '## Census & derivation notes')) {
+                $inCensus = true;
+                continue;
+            }
+            if ($inCensus && str_starts_with($line, '## ')) {
+                break;
+            }
+            if ($inCensus) {
+                $census[] = $line;
+            }
+        }
+        $tail = array_slice($lines, $sections['tail']);
+        $owner = [];
+        $keep = false;
+        foreach ($tail as $line) {
+            if (str_starts_with($line, '## OWNER RULINGS')) {
+                $keep = true;
+            } elseif (str_starts_with($line, '## ')) {
+                $keep = false;
+            }
+            if ($keep) {
+                $owner[] = $line;
+            }
+        }
+        $out = [
+            '# Review pipeline plan (board edition, migrated ' . gmdate('Y-m-d') . ')',
+            '',
+            'This file is the plan\'s header only. It carries no figures: run',
+            '`php /home/sites/sugarcraft/prompt_kit/tools/review-board.php status` for the census, and the program doc',
+            '`reviews/prompt_review.md` for every rule of execution.',
+            '',
+            '| What | Where |',
+            '|---|---|',
+            '| The board (status, prereqs, locks, round, run) | `reviews/plan_review.queue.tsv` — schema: `review-board.php --help` |',
+            '| One step\'s contract | `reviews/seats/<step_id>.md` (verbatim from the original plan) |',
+            '| Decision rows, stable anchors `D:<target>:<key>` | `reviews/DECISIONS.md` |',
+            '| Owner letters and doctrine flips, per step | `reviews/RULINGS.tsv` — `review-board.php rulings <step>` |',
+            '| Per-target register preambles | `reviews/targets/<target>.md` |',
+            '| Per-step history (verdicts, landings, old status notes) | `reviews/exec/<step_id>/ledger.jsonl` |',
+            '| The original 2 MB plan, untouched | `reviews/plan_review.full.md` |',
+            '| Non-queued overflow steps | `reviews/follow-on/<target>.md` |',
+            '',
+            '## Census & derivation notes (generation-time record — the figures here are the 2026-12-15 consolidation\'s, not live)',
+        ];
+        array_push($out, ...$census);
+        $out[] = '## BOT-OPS PRIORITY TIER';
+        $out[] = '';
+        $out[] = 'Drained 20/20; the table and its directive are history in `plan_review.full.md` (section `## BOT-OPS PRIORITY TIER`).';
+        $out[] = '';
+        array_push($out, ...$owner);
+
+        return rtrim(implode("\n", $out)) . "\n";
+    }
+}
+
+/**
+ * Command-line front door.
+ */
+final class ReviewBoardCli
+{
+    private const HELP = <<<'TXT'
+review-board.php — the review pipeline's board CLI (JSON on stdout, exit 1 on any refusal)
+
+  migrate [--promote-referenced]     one-shot: legacy 5-col queue + 2 MB plan -> 13-col board, reviews/seats/,
+                                     DECISIONS.md, targets/, slim plan_review.md (originals kept as *.full.md / *.legacy.tsv)
+  check                              validate the board; exit 1 on any error (run before every dispatch)
+  status [--offline]                 anchor (ls-remote), census, live runs, RESUME doc, seat amendments owed
+  ready [--n N] [--order shortest|longest] [--many-per-target] [--lane-prefix P] [--out ctx.json]
+                                     next eligible wave (default 15, max 20, shortest-first, one per target,
+                                     prereqs met, locks disjoint from active rows); --out writes the workflow context
+  claim <id>... --run R [--owner O] | claim --from ctx.json --run R
+                                     pending/fix -> running, owned by run R (all-or-nothing)
+  release --run R [--reason T]       a dead run's rows: running -> pending (or fix if mid-loop); clears ownership
+  book --from-capture FILE --run R [--context ctx.json] [--wave-log FILE] [--max-rounds 20]
+                                     book a drive-wave / fix-round capture: disk-verify landings (ancestry,
+                                     identity, empty body, patch-id), flip status, write ledgers + wave log
+  book <id> --status S [--sha SHA] [--patch-id P] [--run R] [--note T] [--force]
+                                     book one row by hand (a done with --sha is disk-verified first)
+  next-round [--n N] [--max-rounds 20] [--lane-prefix P] [--out ctx.json]
+                                     rows in `fix` with their stored cure order: the fix-round.yaml context
+  rulings <id>                       the resolved owner/doctrine choice for a step
+  promote <follow-on-id>...          put follow-on steps on the board as pending rows
+  set <id> --status S --reason T [--round N]
+                                     admin override (closes seat:<id> amendment rows, re-opens a row)
+  note <id> --event E --text T       append a ledger event without touching the board
+  sync-twin [<reviews-relative path>...]
+                                     mirror the board (or the named files) to the forensics twin, md5-proved
+
+Global: --root DIR (repo root; default: this script's repo) · --reviews DIR · --twin DIR · --no-twin · --no-git
+
+Board: reviews/plan_review.queue.tsv, TSV, header line 1, line N = row N-1, one value per cell, '-' = empty:
+  step_id  target  severity  est_min  status  prereqs  soft_prereqs  locks  round  run_id  owner  seat_file  updated
+  status        pending | running | review | fix | done | done-honest-zero | blocked | skipped
+                (review = needs the orchestrator; fix = rejected, cure order in the ledger, waiting for next-round)
+  prereqs       hard: canonical ids ';'-separated; `follow-on:<id>` = not on the board, never met until promoted
+  soft_prereqs  ordering only: a row whose soft prereq is unfinished sorts after rows without one; never blocks
+  locks         repo-root-relative paths, or @tags (@gen-docs:<target>, @goldens:<target>, @lang-fanout:<target>,
+                fleet-wide @ci-gate, @suite-figure, @web-dist)
+  round         review rounds adjudicated so far; MAX_FIX_ROUNDS 20 then blocked
+  seat_file     reviews-relative path of the step's contract; seat:<id> rows are seat amendments owed (never dispatched)
+Free text never goes on the board: it lives in reviews/exec/<step_id>/ledger.jsonl.
+TXT;
+
+    /** @param list<string> $argv */
+    public static function main(array $argv): int
+    {
+        array_shift($argv);
+        $opts = ['root' => dirname(__DIR__, 2), 'reviews' => null, 'twin' => '/home/sites/sugarcraft-forensics/review-pipeline-1213/reviews', 'git' => true];
+        $flags = [];
+        $args = [];
+        for ($i = 0; $i < count($argv); $i++) {
+            $a = $argv[$i];
+            if ($a === '--help' || $a === '-h') {
+                fwrite(STDOUT, self::HELP . "\n");
+
+                return 0;
+            }
+            if (in_array($a, ['--no-twin', '--no-git', '--offline', '--promote-referenced', '--many-per-target', '--force'], true)) {
+                $flags[$a] = true;
+                continue;
+            }
+            if (str_starts_with($a, '--')) {
+                if (!array_key_exists($i + 1, $argv)) {
+                    fwrite(STDERR, "review-board: $a needs a value\n");
+
+                    return 2;
+                }
+                $flags[$a] = $argv[++$i];
+                continue;
+            }
+            $args[] = $a;
+        }
+        $root = (string) ($flags['--root'] ?? getenv('REVIEW_BOARD_ROOT') ?: $opts['root']);
+        $twin = isset($flags['--no-twin']) ? null : (string) ($flags['--twin'] ?? getenv('REVIEW_BOARD_TWIN') ?: $opts['twin']);
+        if ($twin !== null && !isset($flags['--twin']) && getenv('REVIEW_BOARD_TWIN') === false && !is_dir($twin)) {
+            $twin = null;
+        }
+        $board = new ReviewBoard($root, isset($flags['--reviews']) ? (string) $flags['--reviews'] : null, $twin, !isset($flags['--no-git']));
+        $cmd = array_shift($args) ?? '';
+        try {
+            $result = self::dispatch($board, $cmd, $args, $flags, $root);
+        } catch (Throwable $e) {
+            fwrite(STDERR, 'review-board ' . $cmd . ': ' . $e->getMessage() . "\n");
+
+            return 1;
+        }
+        fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
+
+        return ($cmd === 'check' && !$result['ok']) ? 1 : 0;
+    }
+
+    /**
+     * @param list<string> $args
+     * @param array<string, string|true> $flags
+     * @return array<string, mixed>
+     */
+    private static function dispatch(ReviewBoard $board, string $cmd, array $args, array $flags, string $root): array
+    {
+        $str = static fn (string $k, ?string $default = null): ?string => isset($flags[$k]) && is_string($flags[$k]) ? $flags[$k] : $default;
+        $need = static function (string $k) use ($str): string {
+            $v = $str($k);
+            if ($v === null || $v === '') {
+                throw new RuntimeException("$k is required");
+            }
+
+            return $v;
+        };
+        $prefix = $str('--lane-prefix', 'rp' . gmdate('md'));
+        switch ($cmd) {
+            case 'migrate':
+                $board->lockExclusive();
+
+                return (new Migrator($board, $root, dirname($board->boardPath())))->run(isset($flags['--promote-referenced']));
+            case 'check':
+                return $board->check();
+            case 'status':
+                return $board->status(isset($flags['--offline']));
+            case 'ready':
+                $res = $board->ready((int) $str('--n', (string) ReviewBoard::DEFAULT_WAVE), !isset($flags['--many-per-target']), $str('--order', 'shortest') === 'longest' ? 'longest' : 'shortest', (string) $prefix);
+
+                return self::maybeOut($res, $str('--out'));
+            case 'next-round':
+                $res = $board->nextRound((int) $str('--n', (string) ReviewBoard::DEFAULT_WAVE), (int) $str('--max-rounds', (string) ReviewBoard::MAX_FIX_ROUNDS), (string) $prefix);
+
+                return self::maybeOut($res, $str('--out'));
+            case 'claim':
+                $ids = $args;
+                if ($str('--from') !== null) {
+                    $ctx = json_decode((string) file_get_contents((string) $str('--from')), true, 512, JSON_THROW_ON_ERROR);
+                    $ids = array_merge($ids, array_map(static fn (array $it): string => (string) $it['id'], $ctx));
+                }
+
+                return ['claimed' => $board->claim($ids, $need('--run'), (string) $str('--owner', 'orchestrator'))];
+            case 'release':
+                return ['released' => $board->release($need('--run'), (string) $str('--reason', 'run is no longer live'))];
+            case 'book':
+                if ($str('--from-capture') !== null) {
+                    return $board->bookCapture((string) $str('--from-capture'), $need('--run'), $str('--context'), $str('--wave-log'), (int) $str('--max-rounds', (string) ReviewBoard::MAX_FIX_ROUNDS));
+                }
+                if (count($args) !== 1) {
+                    throw new RuntimeException('book needs exactly one step id, or --from-capture');
+                }
+
+                return $board->bookOne($args[0], $need('--status'), $str('--sha'), $str('--patch-id'), $str('--run'), (string) $str('--note', ''), isset($flags['--force']));
+            case 'rulings':
+                if (count($args) !== 1) {
+                    throw new RuntimeException('rulings needs one step id');
+                }
+
+                return ['step' => $args[0], 'rulings' => array_values(array_filter($board->rulings(), static fn (array $r): bool => $r['step_id'] === $args[0])), 'resolved' => $board->rulingFor($args[0])];
+            case 'promote':
+                return ['promoted' => $board->promote($args)];
+            case 'set':
+                if (count($args) !== 1) {
+                    throw new RuntimeException('set needs one step id');
+                }
+
+                return $board->set($args[0], $need('--status'), $need('--reason'), $str('--round') === null ? null : (int) $str('--round'));
+            case 'note':
+                if (count($args) !== 1) {
+                    throw new RuntimeException('note needs one step id');
+                }
+                $board->lockExclusive();
+                $board->ledger($args[0], ['event' => $need('--event'), 'text' => $need('--text')]);
+
+                return ['noted' => $args[0]];
+            case 'sync-twin':
+                $board->lockExclusive();
+                $reviews = dirname($board->boardPath());
+                $paths = $args === [] ? ['plan_review.queue.tsv'] : $args;
+                foreach ($paths as $p) {
+                    $board->mirror($reviews . '/' . ltrim($p, '/'));
+                }
+
+                return ['mirrored' => $paths];
+            default:
+                throw new RuntimeException("unknown command '$cmd' (see --help)");
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $res
+     * @return array<string, mixed>
+     */
+    private static function maybeOut(array $res, ?string $out): array
+    {
+        if ($out === null) {
+            return $res;
+        }
+        $json = json_encode($res['items'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+        ReviewBoard::atomicWrite($out, $json . "\n");
+        $res['out'] = $out;
+        $res['ids'] = array_map(static fn (array $it): string => $it['id'], $res['items']);
+        unset($res['items']);
+
+        return $res;
+    }
+}
+
+if (PHP_SAPI === 'cli' && isset($argv[0]) && realpath($argv[0]) === __FILE__) {
+    exit(ReviewBoardCli::main($argv));
+}
