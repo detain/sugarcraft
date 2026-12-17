@@ -84,7 +84,7 @@ final class ActivityRuns
             // row before, whichever hidden row the section actually opens at.
             foreach ($sectionStarts as $start) {
                 if ($start <= $index && ($previous === null || $start > $previous)) {
-                    $current = self::close($current, $history, $runs);
+                    $current = self::closeRun($current, $history, $runs);
 
                     break;
                 }
@@ -92,13 +92,13 @@ final class ActivityRuns
             $previous = $index;
 
             if (!self::isMember($msg)) {
-                $current = self::close($current, $history, $runs);
+                $current = self::closeRun($current, $history, $runs);
 
                 continue;
             }
             $current[] = $index;
         }
-        self::close($current, $history, $runs);
+        self::closeRun($current, $history, $runs);
 
         return $runs;
     }
@@ -231,7 +231,7 @@ final class ActivityRuns
      *
      * @return list<int>
      */
-    private static function close(array $members, array $history, array &$runs): array
+    private static function closeRun(array $members, array $history, array &$runs): array
     {
         if ($members === []) {
             return [];
