@@ -513,6 +513,59 @@ final class BreadcrumbTest extends TestCase
         $this->assertStringContainsString('Hom', $out);
     }
 
+    // ─── MM-13: itemRenderer trust-boundary behavioral pins (sugar-navstack-017) ──
+
+    public function testItemRendererReceivesRawHostileTitleBytes(): void
+    {
+        // Raw-input duty (Breadcrumb class docblock, "a renderer returning
+        // user data verbatim is responsible for sanitizing"): the closure
+        // receives the NavigationItem whose ->title carries the hostile
+        // bytes AS STORED — zone sentinels and CR included. A refactor
+        // that pre-sanitizes the input hands the theme laundered data and
+        // quietly voids that duty; this pin freezes the bytes at the door.
+        $hostile = "Sec\rret\u{E000}crumb-0\u{E001}!";
+        $seen    = [];
+        $bc = (new Breadcrumb())->setItemRenderer(
+            static function ($item) use (&$seen): string {
+                $seen[] = $item->title;
+                return 'X';
+            }
+        );
+        $seen = []; // reset past the assignment probe (NS-17)
+
+        $out = $bc->render((new NavStack())->push($hostile));
+
+        // The EXACT bytes handed to the renderer callback — raw, unsanitized.
+        $this->assertSame([$hostile], $seen);
+        // 21 raw bytes vs the sanitizer's 15 (CR collapses to a space, each
+        // U+E00x sentinel is 3 UTF-8 bytes the sweep deletes): the length
+        // pins the renderer saw the stored title, not its sanitized form.
+        $this->assertSame(21, strlen($seen[0]));
+        $this->assertStringContainsString("\r", $seen[0]);
+        $this->assertStringContainsString("\u{E000}crumb-0\u{E001}", $seen[0]);
+        // And the renderer's return is what paints (single crumb, no zones).
+        $this->assertSame('X', $out);
+    }
+
+    public function testRendererAnsiReachesPaintedOutputUntouched(): void
+    {
+        // The no-re-sanitize path (doRender() consumes the titles the
+        // renderer already produced): a theme's SGR must survive from the
+        // callback return to the painted bytes untouched. Post-sanitizing
+        // the output would strip exactly the styling a theme exists to add.
+        $bc = (new Breadcrumb())->setItemRenderer(
+            static fn ($item): string => "\x1b[1;38;5;204m" . $item->title . "\x1b[0m"
+        );
+
+        $out = $bc->render((new NavStack())->push('Home'));
+
+        $this->assertSame("\x1b[1;38;5;204mHome\x1b[0m", $out);
+        $this->assertStringContainsString("\x1b[1;38;5;204m", $out);
+        // Width math strips SGR before measuring, so the styled crumb still
+        // pays exactly 4 cells — passthrough, not a byte-counting accident.
+        $this->assertSame(4, Width::string($out));
+    }
+
     public function testSeparatorAndTruncatorGetDistinctRefusalMessages(): void
     {
         try {
