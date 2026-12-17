@@ -24,7 +24,10 @@ $h = $panels->horizontal(
 echo "=== Horizontal split (3 panels) ===\n";
 echo $panels->render($h, 50, 5);
 
-// Simple vertical split
+// Simple vertical split — a fresh renderer per layout (the borders.php
+// precedent): reusing one makes the second viewport a resize, and the resize
+// prologue (ESC [ 2J) wipes the first layout off the terminal mid-example.
+$panels = SugarPanels::new();
 $v = $panels->vertical(
     Node::leaf('TOP SECTION')->withMinWidth(20)->withMinHeight(3),
     Node::leaf('BOTTOM SECTION')->withMinWidth(20)->withMinHeight(3),

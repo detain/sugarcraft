@@ -195,6 +195,11 @@ $sized = $panels->leaf('Panel')
 $flat = $panels->noBorder($column);
 
 echo $panels->render($sized, 40, 10);
+
+// A fresh renderer per viewport (the examples/borders.php precedent): reusing
+// one reads the second size as a resize, and the resize prologue wipes the
+// first layout off the terminal mid-snippet.
+$panels = SugarPanels::new();
 echo $panels->render($flat, 40, 4);
 ```
 
