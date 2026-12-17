@@ -129,6 +129,25 @@ final class SessionMetadataTest extends TestCase
         $this->assertNull($session->serverVersion);
     }
 
+    /**
+     * sugar-ssh-server-045: the five parameters carry `= null` defaults, so a
+     * caller who knows two of the five spells them positionally instead of
+     * padding the round with explicit nulls. The untouched three must arrive
+     * null — the defaults are `null`, not a carry of whatever the receiver
+     * already held.
+     */
+    public function testWithProtocolMetadataDefaultsUnsuppliedFieldsToNull(): void
+    {
+        $authenticated = (new Session(user: 'erin'))
+            ->withProtocolMetadata('sess-two', 'publickey');
+
+        $this->assertSame('sess-two', $authenticated->sessionId);
+        $this->assertSame('publickey', $authenticated->authMethod);
+        $this->assertNull($authenticated->keyFingerprint);
+        $this->assertNull($authenticated->clientVersion);
+        $this->assertNull($authenticated->serverVersion);
+    }
+
     public function testWithSizeCarriesEveryOtherFieldIncludingMetadata(): void
     {
         $session = (new Session(

@@ -69,7 +69,7 @@ final class Session
      *
      * Every `with*()` routes through here so the accumulated state
      * (`exitStatus`/`refused`) is carried STRUCTURALLY — the hand-carried
-     * fifteen-arg rebuilds this class used to hold could silently drop any
+     * positional rebuilds this class used to hold could silently drop any
      * field added later, which is the hazard the house `mutate()` rule
      * exists to close (see `SugarCraft\Core\Concerns\Mutable`; the trait
      * itself is not usable verbatim because `get_object_vars()` here would
@@ -219,13 +219,18 @@ final class Session
      * exports (2026-11 audit), which is why they arrive here null on an
      * ordinary host. Middleware sees the fields either way — an empty column
      * is information about the delivery, not a broken reader.
+     *
+     * Every parameter defaults to null (a field left unsupplied arrives null,
+     * never the receiver's previous value); prefer named arguments — the
+     * positional order is an implementation detail of one bucket, and four
+     * trust tiers sit in it.
      */
     public function withProtocolMetadata(
-        ?string $sessionId,
-        ?string $authMethod,
-        ?string $keyFingerprint,
-        ?string $clientVersion,
-        ?string $serverVersion,
+        ?string $sessionId = null,
+        ?string $authMethod = null,
+        ?string $keyFingerprint = null,
+        ?string $clientVersion = null,
+        ?string $serverVersion = null,
     ): self {
         return $this->mutate([
             'sessionId'      => $sessionId,
@@ -250,7 +255,7 @@ final class Session
     /**
      * Status the session accumulated while it was being served.
      *
-     * Deliberately NOT one of the fifteen wire fields above, and
+     * Deliberately NOT one of the wire fields above, and
      * deliberately mutable: the transports hand ONE of these objects down
      * the middleware stack, and every `with*()` rebuild clones from the
      * wire fields, so a fluent `withExitStatus()` would be discarded by
