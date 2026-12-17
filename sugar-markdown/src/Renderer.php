@@ -201,7 +201,7 @@ final class Renderer
     /** Cascading stylesheet for per-depth block styling. */
     private ?StyleSheet $styleSheet = null;
 
-    /** Caller cascade supplied by {@see withStyleSheet()}; null = fresh base per render. */
+    /** Caller cascade supplied by {@see withStyleSheet()}; null = fresh base per render (unset or cleared). */
     private readonly ?StyleSheet $styleSheetOverride;
 
     /**
@@ -893,11 +893,15 @@ final class Renderer
      * Use a caller-supplied block cascade instead of {@see StyleSheet::base()}
      * (M7). The sheet styles whole block kinds per nesting depth; the renderer
      * seeds it fresh at each channel entry, so the default (null) keeps every
-     * existing byte. Mirrors charmbracelet/glamour's cascade option (element style maps).
+     * existing byte. Pass null to clear a previously set override back to the
+     * base cascade (sugar-markdown-033: the parameter used to be non-nullable,
+     * so once an override was set the only way back was a fresh renderer —
+     * null is the same disable door {@see withWordWrap()} uses).
+     * Mirrors charmbracelet/glamour's cascade option (element style maps).
      */
-    public function withStyleSheet(StyleSheet $sheet): self
+    public function withStyleSheet(?StyleSheet $sheet): self
     {
-        return $this->mutate(styleSheetOverride: $sheet);
+        return $this->mutate(styleSheetOverride: $sheet, styleSheetOverrideSet: true);
     }
 
     /**
@@ -1068,12 +1072,28 @@ final class Renderer
     {
         return $this->withStandardStyle($name);
     }
-    public function styleSheet(StyleSheet $sheet): self
+    public function styleSheet(?StyleSheet $sheet): self
     {
         return $this->withStyleSheet($sheet);
     }
 
-    /** @internal mutate-with-overrides for chainable builders. */
+    /**
+     * @internal mutate-with-overrides for chainable builders.
+     *
+     * S-X06 dated exemption (2026-12-17): this carrier hand-builds
+     * `new self(...)` with its fourteen positional inputs rather than
+     * adopting {@see \SugarCraft\Core\Concerns\Mutable}. Trait adoption is
+     * not clean here, and the ruling's own carve-out names the reason — a
+     * class-local mutate() is the sanctioned form where an input is a
+     * lazily-filled memo: the parser bundle ($bundle) is shared across the
+     * whole `with*()` family and re-seated by hand after construction, and
+     * the render-mutable state ($blockStack, $styleSheet, $sourceLines,
+     * $textCase, $inTableCell, $textIsPlain) is not constructor input, so
+     * the trait's get_object_vars() splat would pass every one of those as
+     * a named argument and fatal on the unknown parameter. Every with*() on
+     * this class already routes through this one mutate(), which is what
+     * the S-X06 wither sweep checks.
+     */
     private function mutate(
         ?Theme $theme = null,
         ?int $wrapWidth = null,
@@ -1089,6 +1109,7 @@ final class Renderer
         ?bool $sanitize = null,
         ?bool $fenceColumnBudget = null,
         ?StyleSheet $styleSheetOverride = null,
+        bool $styleSheetOverrideSet = false,
         ?bool $lineNumbers = null,
         ?array $folds = null,
     ): self {
@@ -1104,7 +1125,7 @@ final class Renderer
             $expandEmoji      ?? $this->expandEmoji,
             $sanitize         ?? $this->sanitize,
             $fenceColumnBudget ?? $this->fenceColumnBudget,
-            $styleSheetOverride ?? $this->styleSheetOverride,
+            $styleSheetOverrideSet ? $styleSheetOverride : $this->styleSheetOverride,
             $lineNumbers      ?? $this->lineNumbers,
             $folds            ?? $this->folds,
         );
