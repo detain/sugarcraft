@@ -1,0 +1,325 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\App;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\OpenPermissionModeMenuMsg;
+use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Chat;
+use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
+use SugarCraft\Code\Hooks\HookManager;
+use SugarCraft\Code\Hooks\HookRegistry;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Renderer as LiveRenderer;
+use SugarCraft\Code\Tests\Support\CarriesStandardFrameTrait;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tui\Components\MenuBar;
+use SugarCraft\Code\Tui\Hover\HoverState;
+use SugarCraft\Code\Tui\Menu\MenuNodeKind;
+use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
+use SugarCraft\Code\Tui\Renderer as TuiRenderer;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\MouseAction;
+use SugarCraft\Core\MouseButton;
+use SugarCraft\Core\MouseMode;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseMotionMsg;
+use SugarCraft\Core\Msg\MouseReleaseMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Mouse\Zone;
+
+/**
+ * Clicking the status bar's permission-mode badge opens a list of the modes
+ * the session may switch to, just above the badge; a row runs
+ * `/permissions mode <mode>`, so the typed command's checks and its bypass
+ * warning are the click's too. The same rows are App ▸ Permission mode ▸.
+ *
+ * Every leg is a real press / motion / release sequence through
+ * `App::update()` against frames painted by `TuiRenderer::renderView()`.
+ */
+final class PermissionModeBadgeClickTest extends TestCase
+{
+    use CarriesStandardFrameTrait;
+    use HomeSandboxTrait;
+
+    private ProviderInterface $provider;
+
+    private string $sandbox = '';
+
+    protected function setUp(): void
+    {
+        putenv('CANDY_CODE_DISABLE_MOUSE');
+        putenv('CANDY_CODE_DISABLE_MOUSE_CLICKS');
+        $this->sandbox = sys_get_temp_dir() . '/cc-permmode-' . bin2hex(random_bytes(6));
+        $this->useHomeSandbox($this->sandbox . '/home');
+        $this->provider = $this->createMock(ProviderInterface::class);
+        $this->provider->method('name')->willReturn('TestProvider');
+        $this->reset();
+    }
+
+    protected function tearDown(): void
+    {
+        putenv('CANDY_CODE_DISABLE_MOUSE_CLICKS');
+        $this->reset();
+        TuiRenderer::setSize(200, 60);
+        $this->restoreHomeSandbox();
+        if (is_dir($this->sandbox)) {
+            exec('rm -rf ' . escapeshellarg($this->sandbox));
+        }
+    }
+
+    private function reset(): void
+    {
+        MenuBar::closeMenu();
+        TuiRenderer::chromeScanner()->clear();
+        LiveRenderer::scanner()->clear();
+        LiveRenderer::setZoneOrigin(0, 0);
+        App::resetPaneDragController();
+        HoverState::reset();
+        (new \ReflectionProperty(App::class, 'chromeClickTracker'))->setValue(null, null);
+        (new \ReflectionProperty(Chat::class, 'pressGesture'))->setValue(null, null);
+        (new \ReflectionProperty(Chat::class, 'clickTracker'))->setValue(null, null);
+    }
+
+    public function testClickingTheBadgeOpensTheListWithTheCurrentModeChecked(): void
+    {
+        $app = $this->clickBadge($this->app(PermissionMode::BypassPermissions));
+
+        $list = $app->permissionModeMenu;
+        self::assertNotNull($list, 'the badge click opened the list');
+        self::assertSame(MouseMode::AllMotion, $this->paint($app)->mouseMode, 'the open list wants hover');
+
+        $rows = $list->tree->rows([0]);
+        $ids = array_map(static fn ($n): string => $n->id, array_values(array_filter($rows, static fn ($n): bool => $n->kind !== MenuNodeKind::Separator)));
+        self::assertSame(
+            ['mode:default', 'mode:accept-edits', 'mode:plan', 'mode:auto', 'mode:bypass-permissions'],
+            $ids,
+            'every switchable mode, bypass last',
+        );
+        self::assertSame(MenuNodeKind::Separator, $rows[count($rows) - 2]->kind, 'bypass is set apart by a rule');
+        foreach ($rows as $row) {
+            self::assertSame($row->id === 'mode:bypass-permissions', $row->checked, "{$row->id} check");
+        }
+
+        foreach (['default', 'plan', 'bypass-permissions'] as $mode) {
+            self::assertNotNull(TuiRenderer::chromeScanner()->get(PermissionModeMenu::ROW_ZONE_PREFIX . $mode), "the {$mode} row is clickable");
+        }
+
+        $box = TuiRenderer::chromeScanner()->get(PermissionModeMenu::ROW_ZONE_PREFIX . 'bypass-permissions');
+        self::assertNotNull($box);
+        self::assertSame($this->badgeY() - 2, $box->endRow, 'the list stands just above the badge, its bottom border between');
+        self::assertSame($this->badgeX(), $box->startCol, 'left-aligned with the badge');
+    }
+
+    public function testMovingOntoARowLightsItAndClickingItSwitchesTheMode(): void
+    {
+        $app = $this->clickBadge($this->app(PermissionMode::BypassPermissions));
+        $row = $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'default');
+
+        [$app] = $app->update(new MouseMotionMsg($row->startCol, $row->startRow, MouseButton::None, MouseAction::Motion));
+        $list = $app->permissionModeMenu;
+        self::assertNotNull($list);
+        self::assertSame('mode:default', $list->tree->node($list->menu->cursor->path)?->id, 'motion lights the row');
+
+        $revision = $app->revision();
+        [$same] = $app->update(new MouseMotionMsg($row->startCol + 1, $row->startRow, MouseButton::None, MouseAction::Motion));
+        self::assertSame($revision, $same->revision(), 'motion along the lit row repaints nothing');
+
+        $this->paint($app);
+        $before = count($app->chat->history);
+        $app = $this->click($app, $row->startCol, $row->startRow);
+
+        self::assertNull($app->permissionModeMenu, 'choosing closes the list');
+        self::assertSame(PermissionMode::Default, $app->chat->currentPermissionMode());
+        self::assertStringContainsString(
+            Lang::t('host.permissions.mode_switched', ['from' => 'bypass-permissions', 'mode' => 'default']),
+            implode("\n", array_map(static fn (Message $m): string => $m->content, array_slice($app->chat->history, $before))),
+        );
+    }
+
+    public function testChoosingBypassPrintsTheWarningTheTypedCommandPrints(): void
+    {
+        $app = $this->clickBadge($this->app(PermissionMode::Plan));
+        $row = $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'bypass-permissions');
+        $before = count($app->chat->history);
+
+        $app = $this->click($app, $row->startCol, $row->startRow);
+
+        self::assertSame(PermissionMode::BypassPermissions, $app->chat->currentPermissionMode());
+        self::assertStringContainsString(
+            Lang::t('host.permissions.bypass_warning'),
+            implode("\n", array_map(static fn (Message $m): string => $m->content, array_slice($app->chat->history, $before))),
+        );
+    }
+
+    public function testMidTurnTheChoiceIsRefusedAndTheModeStays(): void
+    {
+        $app = $this->clickBadge($this->app(PermissionMode::Plan));
+        $row = $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'default');
+        $app = $app->withChat($this->chat(PermissionMode::Plan, inFlight: true));
+        $this->paint($app);
+
+        $app = $this->click($app, $row->startCol, $row->startRow);
+
+        self::assertSame(PermissionMode::Plan, $app->chat->currentPermissionMode(), 'a running turn keeps its mode');
+        self::assertNull($app->permissionModeMenu, 'the refused choice still closes the list');
+        self::assertSame(Message::notice('')->role, $app->chat->history[count($app->chat->history) - 1]->role, 'the refusal is said, not swallowed');
+    }
+
+    public function testDontAskIsListedOnlyForASessionLaunchedInIt(): void
+    {
+        $plan = PermissionModeMenu::open($this->chat(PermissionMode::Plan), 1, 20);
+        $dontAsk = PermissionModeMenu::open($this->chat(PermissionMode::DontAsk), 1, 20);
+        self::assertNotNull($plan);
+        self::assertNotNull($dontAsk);
+
+        self::assertNull($plan->tree->pathOf('mode:dont-ask'));
+        self::assertNotNull($dontAsk->tree->pathOf('mode:dont-ask'));
+    }
+
+    public function testEscapeAndAPressElsewhereCloseTheList(): void
+    {
+        $app = $this->clickBadge($this->app(PermissionMode::Plan));
+        [$app] = $app->update(new KeyMsg(KeyType::Down));
+        self::assertNotNull($app->permissionModeMenu, 'arrows move inside the list');
+        [$app] = $app->update(new KeyMsg(KeyType::Escape));
+        self::assertNull($app->permissionModeMenu, 'Esc closes it');
+
+        $app = $this->clickBadge($app);
+        self::assertNotNull($app->permissionModeMenu);
+        [$app] = $app->update(new MouseClickMsg(60, 10, MouseButton::Left, MouseAction::Press));
+        self::assertNull($app->permissionModeMenu, 'a press outside closes it');
+
+        $app = $this->clickBadge($app);
+        self::assertNotNull($app->permissionModeMenu);
+        $app = $this->click($app, $this->badgeX(), $this->badgeY());
+        self::assertNull($app->permissionModeMenu, 'pressing the badge again closes it rather than reopening it');
+    }
+
+    public function testEnterOnTheKeyboardChoosesTheLitRow(): void
+    {
+        $app = $this->clickBadge($this->app(PermissionMode::Plan));
+        [$app] = $app->update(new KeyMsg(KeyType::Up));
+        [$app] = $app->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNull($app->permissionModeMenu);
+        self::assertSame(PermissionMode::AcceptEdits, $app->chat->currentPermissionMode(), 'Up from plan lands on accept-edits');
+    }
+
+    public function testDefaultModePaintsNoBadgeAndClicksOffMarkNone(): void
+    {
+        $this->paint($this->app(PermissionMode::Default));
+        self::assertNull(LiveRenderer::scanner()->get(LiveRenderer::PERMMODE_ZONE), 'no badge in default mode');
+
+        putenv('CANDY_CODE_DISABLE_MOUSE_CLICKS=1');
+        $this->paint($this->app(PermissionMode::Plan));
+        self::assertNull(LiveRenderer::scanner()->get(LiveRenderer::PERMMODE_ZONE), 'no zone with clicks off');
+    }
+
+    public function testTheAppMenuCarriesTheSameRowsAndRunsTheSameSwitch(): void
+    {
+        $app = $this->app(PermissionMode::Default);
+        $path = MenuBar::tree()->pathOf('mode:plan');
+        self::assertNotNull($path, 'App ▸ Permission mode ▸ plan exists');
+        self::assertSame('sub:permission_mode', MenuBar::tree()->node(array_slice($path, 0, 2))?->id);
+
+        MenuBar::activateMenu($path[0] + 1);
+        self::assertTrue(MenuBar::hover('menuitem:' . ($path[1] + 1)));
+        $this->paint($app);
+        $row = $this->zone('menuitem:' . ($path[1] + 1) . '.' . ($path[2] + 1));
+
+        $app = $this->click($app, $row->startCol, $row->startRow);
+
+        self::assertSame(0, MenuBar::activeMenu(), 'a mode row closes the menu');
+        self::assertSame(PermissionMode::Plan, $app->chat->currentPermissionMode());
+    }
+
+    private function chat(PermissionMode $mode, bool $inFlight = false): Chat
+    {
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(new PermissionGateHook(new PermissionGate($mode)));
+
+        return new Chat(
+            history: [Message::user('hello'), Message::assistant('hi')],
+            backend: new EchoBackend(),
+            hooks: $hooks,
+            inFlight: $inFlight,
+        );
+    }
+
+    private function app(PermissionMode $mode): App
+    {
+        TuiRenderer::setSize(self::FRAME_COLS, self::FRAME_ROWS);
+        [$app] = App::new($this->provider, 'test-model')
+            ->withChat($this->chat($mode))
+            ->update(new WindowSizeMsg(self::FRAME_COLS, self::FRAME_ROWS));
+        $this->paint($app);
+
+        return $app;
+    }
+
+    private function paint(App $app): \SugarCraft\Core\View
+    {
+        return TuiRenderer::renderView($app, self::FRAME_COLS, self::FRAME_ROWS);
+    }
+
+    private function badge(): Zone
+    {
+        $zone = LiveRenderer::scanner()->get(LiveRenderer::PERMMODE_ZONE);
+        self::assertNotNull($zone, 'fixture: the status bar paints a clickable mode badge');
+
+        return $zone;
+    }
+
+    private function badgeX(): int
+    {
+        return $this->badge()->startCol + LiveRenderer::zoneOrigin()[0];
+    }
+
+    private function badgeY(): int
+    {
+        return $this->badge()->startRow + LiveRenderer::zoneOrigin()[1];
+    }
+
+    private function zone(string $id): Zone
+    {
+        $zone = TuiRenderer::chromeScanner()->get($id);
+        self::assertNotNull($zone, "fixture: the painted frame marks {$id}");
+
+        return $zone;
+    }
+
+    /** Press and release the badge, run the message it answers, and paint. */
+    private function clickBadge(App $app): App
+    {
+        $this->paint($app);
+        $x = $this->badgeX();
+        $y = $this->badgeY();
+        [$app] = $app->update(new MouseClickMsg($x, $y, MouseButton::Left, MouseAction::Press));
+        [$app, $cmd] = $app->update(new MouseReleaseMsg($x, $y, MouseButton::Left, MouseAction::Release));
+        self::assertInstanceOf(\Closure::class, $cmd, 'the badge click answers a command');
+        $msg = $cmd();
+        self::assertInstanceOf(OpenPermissionModeMenuMsg::class, $msg);
+        [$app] = $app->update($msg);
+        $this->paint($app);
+
+        return $app;
+    }
+
+    private function click(App $app, int $x, int $y): App
+    {
+        [$app] = $app->update(new MouseClickMsg($x, $y, MouseButton::Left, MouseAction::Press));
+        [$app, $cmd] = $app->update(new MouseReleaseMsg($x, $y, MouseButton::Left, MouseAction::Release));
+        $this->paint($app);
+
+        return $app;
+    }
+}

@@ -63,6 +63,14 @@ final class ShellMenu
     private const PANES_CYCLE = '@panes';
 
     /**
+     * Marker: the submenu's rows are the permission modes the session may
+     * switch to ({@see PermissionModeMenu::menuRows()}) — the same rows the
+     * status bar's mode badge opens, and the mouse's way to a mode in
+     * `default` mode, where the bar paints no badge.
+     */
+    private const PERMISSION_MODES = '@modes';
+
+    /**
      * Marker: the rows the registry holds and PLACEMENT never named collect
      * here at runtime, under App. Absent when there are none — a menu that
      * would be empty is not emitted.
@@ -92,6 +100,7 @@ final class ShellMenu
         'layout' => 'tui.menu.sub.layout',
         'status' => 'tui.menu.sub.status',
         'help' => 'tui.menu.sub.help',
+        'permission_mode' => 'tui.menu.sub.permission_mode',
         'more' => 'tui.menu.sub.more',
     ];
 
@@ -157,6 +166,7 @@ final class ShellMenu
         ],
         'app' => [
             'settings', 'permissions',
+            ['permission_mode' => self::PERMISSION_MODES],
             ['status' => ['status', 'doctor', 'budget', 'usage', 'insights', 'notices']],
             ['help' => ['keys', 'help', 'docs']],
             self::RUNTIME_MORE,
@@ -245,9 +255,11 @@ final class ShellMenu
 
                 $subKey = (string) array_key_first($entry);
                 $declared = $entry[$subKey];
-                $children = $declared === self::PANES_CYCLE
-                    ? self::paneRows($a)
-                    : self::commandRows($declared, $specs);
+                $children = match ($declared) {
+                    self::PANES_CYCLE => self::paneRows($a),
+                    self::PERMISSION_MODES => PermissionModeMenu::menuRows($a?->chat),
+                    default => self::commandRows($declared, $specs),
+                };
 
                 if ($children !== []) {
                     // A submenu whose every name ghosted is not emitted —
@@ -370,7 +382,8 @@ final class ShellMenu
 
     /**
      * What the assembled bytes depend on: the registry rows (name and
-     * label), the docked-pane checks when an App is in hand, the
+     * label), the docked-pane checks and the permission-mode rows when an
+     * App is in hand, the
      * screen-reader icons, and the translated menu and submenu titles.
      * Same key, same tree — the memo's whole safety argument. (Rank 45,
      * CC2-CHAT)
@@ -391,6 +404,12 @@ final class ShellMenu
             }
         }
 
+        // The mode rows' checks and the launch-only `dont-ask` row.
+        $modes = '';
+        foreach (PermissionModeMenu::menuRows($a?->chat) as $row) {
+            $modes .= $row->id . ($row->checked ? '+' : '') . ',';
+        }
+
         $titles = [];
         foreach ([self::TITLES, self::SUBS] as $table) {
             foreach ($table as $langKey) {
@@ -399,7 +418,7 @@ final class ShellMenu
         }
 
         return ($a === null ? 'n' : 'a') . (ScreenReaderMode::enabled() ? 'S' : '-')
-            . '|' . $panes . '|' . implode(',', $titles) . '|' . implode(',', $labels);
+            . '|' . $panes . '|' . $modes . '|' . implode(',', $titles) . '|' . implode(',', $labels);
     }
 
     /**

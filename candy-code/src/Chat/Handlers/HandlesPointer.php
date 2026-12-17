@@ -491,6 +491,14 @@ trait HandlesPointer
                 => new \SugarCraft\Code\App\DockPaneMsg('toggle', Pane::Context->value)];
         }
 
+        // The status bar's permission-mode badge opens the shell's list of
+        // modes. Answered with a message, like the meter above: the list is
+        // shell chrome, painted over the frame and anchored at the badge.
+        if ($zoneId === Renderer::PERMMODE_ZONE) {
+            return [$this, static fn (): \SugarCraft\Code\App\OpenPermissionModeMenuMsg
+                => new \SugarCraft\Code\App\OpenPermissionModeMenuMsg()];
+        }
+
         return [$this, null];
     }
 

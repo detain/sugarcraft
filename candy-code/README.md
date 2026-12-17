@@ -491,7 +491,13 @@ the strip) opens that agent's transcript, clicking a session tab switches sessio
 pane, clicking the menu bar's `Currently:` indicator opens View ▸ Panes, whose rows toggle
 docking (see below),
 clicking a palette/picker row selects it, clicking the menu bar opens a
-menu (and clicking a `▸` row opens its submenu), and in the settings view a click on a category tab switches to it, a
+menu (and clicking a `▸` row opens its submenu; with a menu open, moving the
+pointer over another title switches to that menu), clicking the status bar's
+permission-mode badge (`plan mode`, `bypass-permissions mode`, …) opens a list
+of the modes above it — choosing a row runs `/permissions mode <mode>`, so it
+is refused mid-turn and switching to bypass prints the same warning; the same
+list is **App ▸ Permission mode ▸**, the mouse's way in from `default` mode,
+which paints no badge — and in the settings view a click on a category tab switches to it, a
 click on a row highlights it and the wheel moves the highlight. Click-vs-drag is
 discriminated so a text-selection drag does not fire the zone underneath it.
 

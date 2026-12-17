@@ -17,6 +17,7 @@ use SugarCraft\Core\RawMsg;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Menu\MenuNodeKind;
+use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Tui\Menu\ShellMenu;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
@@ -146,6 +147,8 @@ final class MenuReachabilityTest extends TestCase
                 self::assertArrayHasKey(substr($leaf->id, 4), $registryNames, "{$leaf->id} names no registry command");
             } elseif (str_starts_with($leaf->id, 'pane:')) {
                 self::assertNotNull(Pane::tryFrom(substr($leaf->id, 5)), "{$leaf->id} names no pane");
+            } elseif (str_starts_with($leaf->id, PermissionModeMenu::ROW_ID_PREFIX)) {
+                self::assertNotNull(PermissionModeMenu::modeOf($leaf->id), "{$leaf->id} names no permission mode");
             } else {
                 self::fail("unexpected leaf id {$leaf->id}");
             }
@@ -205,8 +208,11 @@ final class MenuReachabilityTest extends TestCase
             $msg = MenuBar::selectItem($clickPath);
             self::assertNotNull($msg, "the click door on menuitem:{$clickPath} does not dispatch at {$cols} cols");
             self::assertSame($leaf->id, $msg->action, 'a clicked row raises exactly the id it paints');
-            if (str_starts_with($leaf->id, 'pane:')) {
-                self::assertSame($path[0] + 1, MenuBar::getActiveMenu(), 'a Panes row click keeps its menu open (R-MENU-3)');
+            if ($leaf->kind === MenuNodeKind::Toggle) {
+                // R-MENU-3 at the bar: a toggle row flips in place. (The
+                // shell closes the menu after a permission-mode row; that
+                // dispatch is App's, not the bar's.)
+                self::assertSame($path[0] + 1, MenuBar::getActiveMenu(), 'a toggle row click keeps its menu open (R-MENU-3)');
             } else {
                 self::assertSame(0, MenuBar::getActiveMenu(), 'a click that chooses closes the menu');
             }

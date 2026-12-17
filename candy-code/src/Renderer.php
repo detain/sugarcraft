@@ -1126,6 +1126,14 @@ final class Renderer
     public const CTXMETER_ZONE = 'ctxmeter';
 
     /**
+     * The status bar's permission-mode badge. Clicking it opens the list of
+     * modes to switch to (the shell's permission-mode popup), so the mode
+     * the badge names is also the door to changing it. Only the label is
+     * zoned, not its trailing separator.
+     */
+    public const PERMMODE_ZONE = 'permmode';
+
+    /**
      * One open or close zone sentinel as {@see \SugarCraft\Mouse\Mark} emits it,
      * matched byte-wise against Mark's id charset (plus the closing `/`).
      */
@@ -2826,18 +2834,20 @@ final class Renderer
         // decides what every tool call does, and the notice that announced a
         // switch scrolls away. Absent in `default` mode and without a gate,
         // so every bar width the sweeps pin is unchanged there.
+        // The badge carries its click zone, so every width below measures
+        // the marker with its sentinels stripped: they are no screen cells.
         $marker .= self::modeBadge($chat, $chat->cols() - Width::of($marker));
         // C-AGT-4.b: the chosen primary agent rides beside the mode badge —
         // a session running narrowed by a preset says so on the same line
         // the mode switch says what it refused. With no agent chosen (the
         // default, and every serve session) the bar is byte-unchanged.
-        $marker .= self::agentBadge($chat, $chat->cols() - Width::of($marker));
+        $marker .= self::agentBadge($chat, $chat->cols() - Width::of(self::stripZoneMarkers($marker)));
         // C-SES-7.c: an incognito launch says so on the bar — a session that
         // will keep nothing is invisible state, and a user who believes it is
         // saved loses the conversation at exit. With the flag unset (every
         // other launch) the segment is empty and the bar is byte-unchanged.
-        $marker .= self::incognitoBadge($chat, $chat->cols() - Width::of($marker));
-        $cols = $chat->cols() - Width::of($marker);
+        $marker .= self::incognitoBadge($chat, $chat->cols() - Width::of(self::stripZoneMarkers($marker)));
+        $cols = $chat->cols() - Width::of(self::stripZoneMarkers($marker));
 
         // The "Ctrl+P menu" hint is the live path's only affordance for
         // Pane::Menu (the palette is what the disconnected App system's
@@ -3122,7 +3132,8 @@ final class Renderer
      * trailing separator: the widest of {@see modeBadgeForms()} that leaves
      * the rest of the bar the floor {@see readOnlyMarker()} leaves it, else
      * the narrowest. '' in `default` mode and for a chat without a gate —
-     * the mode a session starts in says nothing worth a column.
+     * the mode a session starts in says nothing worth a column. The label
+     * carries {@see PERMMODE_ZONE} while clicks are live.
      */
     private static function modeBadge(Chat $chat, int $room): string
     {
@@ -3135,7 +3146,12 @@ final class Renderer
             + Width::of(self::contextIndicator($chat, 0))
             + Width::of(self::stripZoneMarkers(self::fitProcessingHint($chat, 0)));
 
-        return self::firstFitting(self::modeBadgeForms($mode), $room - $restFloor);
+        $badge = self::firstFitting(self::modeBadgeForms($mode), $room - $restFloor);
+        if (!Chat::mouseClicksEnabled() || !str_ends_with($badge, ' · ')) {
+            return $badge;
+        }
+
+        return Mark::zone(self::PERMMODE_ZONE, substr($badge, 0, -strlen(' · '))) . ' · ';
     }
 
     /**

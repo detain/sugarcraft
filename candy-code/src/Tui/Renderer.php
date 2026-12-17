@@ -595,7 +595,7 @@ final class Renderer
             // still on screen left of the child and must still answer there.
             // The composer resolves ownership by the same paint order and
             // spends a clipped panel's `…` continuation row on no item.
-            $composed = PanelZoneComposer::compose(MenuBar::panels($a, $cols, $panelTop), $cols, $frameRows);
+            $composed = PanelZoneComposer::compose(self::floatingPanels($a, $cols, $panelTop), $cols, $frameRows);
             foreach ($composed as $row => $line) {
                 while (count($lines) < $row) {
                     $lines[] = '';
@@ -3119,7 +3119,8 @@ final class Renderer
     }
 
     /**
-     * Paint the open menu's dropdown panels onto an already-composed frame.
+     * Paint the open menu's dropdown panels (and the permission-mode list,
+     * {@see floatingPanels()}) onto an already-composed frame.
      *
      * A floating overlay, in the same spirit as the palette's Veil: it
      * replaces cells rather than inserting rows, so the panes below keep the
@@ -3139,7 +3140,7 @@ final class Renderer
      */
     private static function overlayMenu(App $a, string $frame, int $cols, int $top): string
     {
-        $panels = MenuBar::panels($a, $cols, $top);
+        $panels = self::floatingPanels($a, $cols, $top);
         if ($panels === []) {
             return $frame;
         }
@@ -3177,6 +3178,23 @@ final class Renderer
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Every box floating over the frame, in paint order: the open menu's
+     * panels, then the permission-mode list the status bar's badge opened.
+     * The two never stand together (each opening closes the other), but one
+     * list feeds both the splice and the click map, so they cannot disagree
+     * about which is on top.
+     *
+     * @return list<\SugarCraft\Code\Tui\Menu\MenuPanel>
+     */
+    private static function floatingPanels(App $a, int $cols, int $top): array
+    {
+        return [
+            ...MenuBar::panels($a, $cols, $top),
+            ...($a->permissionModeMenu?->panels($a->theme(), $cols) ?? []),
+        ];
     }
 
     /**

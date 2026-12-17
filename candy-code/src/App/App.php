@@ -77,6 +77,9 @@ use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Tui\Hover\HoverState;
 use SugarCraft\Code\Tui\Menu\MenuPointer;
+use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
+use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tui\KeyboardHandler;
 use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Code\Tui\Pane;
@@ -782,6 +785,14 @@ final class App implements Model, RevisionCapable
          * {@see FirstRunWizard::markDismissed()} so a later launch stays quiet.
          */
         public readonly ?FirstRunWizard $firstRunWizard = null,
+        /**
+         * The permission-mode list the status bar's mode badge opens, or
+         * null while it is shut. Painted over the frame above the badge;
+         * while it stands it owns the keys and the pointer, and a press
+         * anywhere else closes it. Never open beside a menu-bar menu: each
+         * opening closes the other.
+         */
+        public readonly ?PermissionModeMenu $permissionModeMenu = null,
         /**
          * TUIARCH-02 phase 2: the dock band as the LAST frame painted onto
          * this model measured it, or null while no measured frame stands
@@ -3909,6 +3920,7 @@ final class App implements Model, RevisionCapable
                 ? [$this->openDiffReview($msg->review), null]
                 : ($msg->reason === '' ? [$this, null] : [$this->withStatus($msg->reason), null]),
             $msg instanceof OpenMessagePickerMsg => $this->dialMessagePicker(),
+            $msg instanceof OpenPermissionModeMenuMsg => [$this->openPermissionModeMenu(), null],
             $msg instanceof UserInputMsg,
             $msg instanceof SelectPaneMsg,
             $msg instanceof LayoutResetMsg,
@@ -4029,7 +4041,7 @@ final class App implements Model, RevisionCapable
     {
         $steady = Chat::mouseMode();
 
-        return $steady !== MouseMode::Off && MenuBar::activeMenu() > 0
+        return $steady !== MouseMode::Off && (MenuBar::activeMenu() > 0 || $this->permissionModeMenu !== null)
             ? MouseMode::AllMotion
             : $steady;
     }
@@ -4178,6 +4190,13 @@ final class App implements Model, RevisionCapable
         // state under the open panel. Presses and releases keep falling
         // through: a click must still run a row, and a press-drag from a
         // docked row must still arm the dock drag below.
+        if ($this->permissionModeMenu !== null) {
+            $handled = $this->pointPermissionModeMenu($this->permissionModeMenu, $msg);
+            if ($handled !== null) {
+                return $handled;
+            }
+        }
+
         if ($msg instanceof MouseMotionMsg && MenuBar::activeMenu() > 0) {
             if (!MenuPointer::motion(TuiRenderer::chromeZoneAt($msg->x, $msg->y)?->id)) {
                 HoverState::markInert();
@@ -4889,6 +4908,12 @@ final class App implements Model, RevisionCapable
             return $this->driveVideoPlayer(new KeyMsg(KeyType::Char, $digit));
         }
 
+        if (str_starts_with($zoneId, PermissionModeMenu::ROW_ZONE_PREFIX)) {
+            $mode = PermissionModeMenu::modeOf($zoneId);
+
+            return $mode === null ? [$this, null] : $this->closePermissionModeMenu()->choosePermissionMode($mode);
+        }
+
         $titles = MenuBar::MENU_TITLE_ZONE_PREFIX;
         if (str_starts_with($zoneId, $titles)) {
             MenuBar::openMenu((int) substr($zoneId, strlen($titles)));
@@ -5077,6 +5102,119 @@ final class App implements Model, RevisionCapable
     }
 
     /**
+     * Open the permission-mode list above the status bar's mode badge, at
+     * the cell the badge was painted on in the frame that was clicked. A
+     * menu-bar menu closes first: the two never stand together. Nothing
+     * opens without a painted badge or a permission gate to read modes off.
+     */
+    private function openPermissionModeMenu(): self
+    {
+        $badge = Renderer::scanner()->get(Renderer::PERMMODE_ZONE);
+        if ($this->chat === null || $badge === null) {
+            return $this;
+        }
+
+        [$originCol, $originRow] = Renderer::zoneOrigin();
+        $list = PermissionModeMenu::open($this->chat, $badge->startCol + $originCol, $badge->startRow + $originRow - 1);
+        if ($list === null) {
+            return $this;
+        }
+
+        MenuBar::closeMenu();
+
+        return $this->mutate(['permissionModeMenu' => $list]);
+    }
+
+    private function closePermissionModeMenu(): self
+    {
+        return $this->permissionModeMenu === null ? $this : $this->mutate(['permissionModeMenu' => null]);
+    }
+
+    /**
+     * Switch the session's permission mode by running `/permissions mode`,
+     * so a click is the typed command: refused mid-turn, `dont-ask` only for
+     * a session launched in it, and the bypass warning printed beside the
+     * confirmation.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function choosePermissionMode(PermissionMode $mode): array
+    {
+        return $this->runBoundCommand('permissions mode ' . $mode->value);
+    }
+
+    /**
+     * A key while the permission-mode list is open: ↑/↓ (and k/j) move,
+     * Enter chooses, Esc closes. Every other key is swallowed — the list is
+     * modal while it stands.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function keyPermissionModeMenu(PermissionModeMenu $list, KeyMsg $msg): array
+    {
+        $name = match (true) {
+            $msg->type === KeyType::Up => 'up',
+            $msg->type === KeyType::Down => 'down',
+            $msg->type === KeyType::Enter => 'enter',
+            $msg->type === KeyType::Escape => 'escape',
+            $msg->type === KeyType::Char && !$msg->ctrl && !$msg->alt && \in_array($msg->rune, ['j', 'k', 'q'], true) => $msg->rune,
+            default => null,
+        };
+
+        if ($name === null) {
+            return [$this, null];
+        }
+
+        [$next, $mode] = $list->key($name);
+        if ($next === $list) {
+            return [$this, null];
+        }
+
+        $app = $this->mutate(['permissionModeMenu' => $next]);
+
+        return $mode === null ? [$app, null] : $app->choosePermissionMode($mode);
+    }
+
+    /**
+     * The pointer while the permission-mode list is open. Motion over a row
+     * lights it, and motion that lights nothing new is inert. A press on
+     * anything but the list closes it; a press on the badge itself only
+     * closes it (re-pressing the door toggles the list shut, it does not
+     * reopen it); any other press goes on, list closed, to wherever it
+     * landed. Null hands every other event on down the usual path — the
+     * list's own rows and box complete through the chrome tracker.
+     *
+     * @return ?array{0: self, 1: ?\Closure}
+     */
+    private function pointPermissionModeMenu(PermissionModeMenu $list, MouseMsg $msg): ?array
+    {
+        $zone = TuiRenderer::chromeZoneAt($msg->x, $msg->y);
+        $own = $zone !== null && (str_starts_with($zone->id, PermissionModeMenu::ROW_ZONE_PREFIX)
+            || str_starts_with($zone->id, PanelZoneComposer::INERT_PREFIX));
+
+        if ($msg instanceof MouseMotionMsg) {
+            $next = $zone === null ? $list : $list->hover($zone->id);
+            if ($next === $list) {
+                HoverState::markInert();
+
+                return [$this, null];
+            }
+
+            return [$this->mutate(['permissionModeMenu' => $next]), null];
+        }
+
+        if (!$msg instanceof MouseClickMsg || $own) {
+            return null;
+        }
+
+        $closed = $this->closePermissionModeMenu();
+
+        return Chat::zoneAt($msg->x, $msg->y)?->id === Renderer::PERMMODE_ZONE
+            ? [$closed, null]
+            : $closed->handleShellMouse($msg);
+    }
+
+    /**
      * The Context box's side rows (P-CTX.e) — one per body line the keyed
      * layout stamped. The summary line and a category row toggle the box's
      * two view states; the `dump prompt` row runs the same
@@ -5187,6 +5325,15 @@ final class App implements Model, RevisionCapable
      */
     private function handleKey(KeyMsg $msg): array
     {
+        // The permission-mode list is modal while it stands: it takes the
+        // keys before any binding does. The quit chord and the menu key go
+        // past it, closing it on the way (a menu never opens beside it).
+        if ($this->permissionModeMenu !== null) {
+            return self::settingsEditorYields($msg)
+                ? $this->closePermissionModeMenu()->handleKey($msg)
+                : $this->keyPermissionModeMenu($this->permissionModeMenu, $msg);
+        }
+
         // C-EXT-5: a `command:<name>` binding claims its chord HERE, at the
         // very top of the funnel, BEFORE the alias translation below and
         // before every modal gate — the press runs `/<name>` instead of
@@ -5910,6 +6057,12 @@ final class App implements Model, RevisionCapable
                 return $this->togglePaneFromChrome($pane);
             }
 
+            // App ▸ Permission mode ▸: the badge list's rows, run the same way.
+            $mode = PermissionModeMenu::modeOf($selected->action);
+            if ($mode !== null) {
+                return $this->choosePermissionMode($mode);
+            }
+
             return [$this, null];
         }
 
@@ -6234,7 +6387,9 @@ final class App implements Model, RevisionCapable
         // (null) width. Sizing first also means every instance the
         // delegation can hand back (its identity short-circuits included)
         // already carries the new frame, so no re-mutate is needed on the way out.
-        $sized = $this->mutate(['rows' => $msg->rows, 'cols' => $msg->cols]);
+        // The permission-mode list is anchored at the badge's painted cell,
+        // which a resize moves, so it closes rather than float off its badge.
+        $sized = $this->mutate(['rows' => $msg->rows, 'cols' => $msg->cols, 'permissionModeMenu' => null]);
         [$next, $cmd] = $sized->delegateToChat($msg);
 
         // An open Player resizes itself: the same WindowSizeMsg is its own
