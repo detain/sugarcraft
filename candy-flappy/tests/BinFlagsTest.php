@@ -106,15 +106,30 @@ final class BinFlagsTest extends TestCase
         self::assertSame(2, $code);
         self::assertStringNotContainsString(\chr(27), $err, 'no ESC may reach the terminal');
         self::assertStringNotContainsString(\chr(7), $err);
-        // Byte-level fallback branch of the sanitiser (invalid UTF-8 argv):
-        $raw = "--" . chr(27) . "[31mR\x00\x07ED";
-        $fallback = preg_replace('/[\x00-\x1f\x7f]+/', '?', $raw);
-        self::assertStringNotContainsString(chr(0), (string) $fallback);
-        self::assertStringNotContainsString(chr(27), (string) $fallback);
-        self::assertStringContainsString('--?[31mR?ED', (string) $fallback);
         // The introducer is gone, so the surviving CSI parameter text is
         // inert; the run of BEL+NUL collapses to one marker byte.
         self::assertStringContainsString('--?[31mRED?bytes', $err,
             'printable residue must survive so the user sees what was rejected');
+
+        // STEP-39 (flappy-039): the byte-level fallback branch of the
+        // sanitiser, driven through the BIN instead of a local preg_replace
+        // copy of it. A lone 0x80 makes argv invalid UTF-8, so the
+        // category-wise /u replace fails and the ?? arm answers — the old
+        // leg re-implemented that fallback in the test and asserted on its
+        // own output, which stayed green even with the bin's fallback
+        // neutered (mutation receipt: `return $clean ?? $arg;` leaked ESC
+        // and BEL through the refusal while the base test passed).
+        $invalid = "--\x1b[31mR\x80\x07ED";
+        [$code, $out, $err] = self::drive([$invalid]);
+        self::assertSame(2, $code);
+        self::assertSame('', $out);
+        self::assertStringNotContainsString(chr(27), $err, 'the byte fallback must strip ESC');
+        self::assertStringNotContainsString(chr(7), $err, 'the byte fallback must strip BEL');
+        // What the fallback does emit: each control run collapses to one
+        // '?' marker and the printable residue stays readable.
+        self::assertStringContainsString('--?[31mR', $err,
+            'printable residue must survive the byte fallback');
+        self::assertStringContainsString('?ED', $err,
+            'the run before ED must collapse to one marker');
     }
 }

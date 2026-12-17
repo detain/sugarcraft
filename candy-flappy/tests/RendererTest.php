@@ -326,6 +326,15 @@ final class RendererTest extends TestCase
      * P4-3c: word-pack semantics survived the move — runs of whitespace
      * collapse to single spaces, and no wrapped row carries edge padding
      * (the board indents with the joiner, never the words).
+     *
+     * STEP-39 (candy-flappy-001 / TEST-004): the trailing exact-row pin
+     * (`['alpha beta', 'gamma']`) asserted sugar-core's internal packing
+     * choice, not the fold contract flappy consumes — an upstream change
+     * to WHERE the budget breaks these same three words would have
+     * reddened flappy for a harmless formatting drift. The property reads
+     * below keep the teeth that matter: rows trimmed, no double space
+     * inside, every row within budget, and the word sequence intact end
+     * to end (nothing split, dropped or reordered).
      */
     public function testFoldCollapsesWhitespaceRunsAndTrimsEdges(): void
     {
@@ -334,7 +343,11 @@ final class RendererTest extends TestCase
         foreach ($rows as $row) {
             $this->assertSame($row, trim($row), 'no row may carry edge padding');
             $this->assertStringNotContainsString('  ', $row, 'runs must collapse to one space');
+            $this->assertLessThanOrEqual(12, Width::of($row), 'every folded row respects the budget');
         }
-        $this->assertSame(['alpha beta', 'gamma'], $rows);
+        // Boundary law: the fold repacks words, it never splits or drops
+        // one — joined on a single space the rows read back the collapsed
+        // input exactly.
+        $this->assertSame('alpha beta gamma', implode(' ', $rows), 'the word sequence must survive the fold');
     }
 }
