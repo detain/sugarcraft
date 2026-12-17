@@ -34,6 +34,20 @@ use SugarCraft\CellBuffer\Support\SgrEmitter;
  * STRIKE=8 / FAINT=16 / REVERSE=64); bridging consumers map between
  * the two. A shared cross-package enum was considered and not taken.
  *
+ * Hand-carried withers (dated exemption, S-X06 ruling 2026-11-13, stamped
+ * 2026-12-17): this is a seven-input carrier, the threshold at which the
+ * ruling routes `with*()` through one `mutate()` — the deviation here is
+ * deliberate and measured. The `mutate()` path allocated a 7-key array
+ * literal, array-merged it, and re-spread it per call, ~2.1× the cost of
+ * plain construction (measured), and style stamping is the per-composition
+ * hot path for consumers writing cells. Each wither therefore constructs
+ * `new self(...)` directly with named arguments (the ten attribute withers
+ * share one construction through the private `withToggledAttr()` fold
+ * helper), and construction-time validation — slot bounds, saturating
+ * clamp, belt pairing — still runs exactly once, in the constructor. A
+ * lib-local parity test or a widening of the MutateDriftGuard scan to this
+ * package were considered and not taken; enforcement stays report-only.
+ *
  * @readonly
  */
 final class Style implements \JsonSerializable
@@ -253,12 +267,14 @@ final class Style implements \JsonSerializable
 
     // ─── Fluent builders ────────────────────────────────────────────────
     //
-    // Each setter constructs the new pen directly with named arguments:
-    // the old mutate(['field' => …]) path allocated a 7-key array literal,
-    // array_merged it, and re-spread it per call (~2.1× the cost of plain
-    // construction, measured) — this is the per-composition hot path for
-    // consumers stamping styles onto cells. Construction-time validation
-    // (slots, clamp, belt) stays exactly once, in the constructor.
+    // Dated exemption (S-X06 ruling 2026-11-13, stamped 2026-12-17; full
+    // wording in the class docblock). Each setter constructs the new pen
+    // directly with named arguments: the old mutate(['field' => …]) path
+    // allocated a 7-key array literal, array_merged it, and re-spread it
+    // per call (~2.1× the cost of plain construction, measured) — this is
+    // the per-composition hot path for consumers stamping styles onto
+    // cells. Construction-time validation (slots, clamp, belt) stays
+    // exactly once, in the constructor.
 
     /**
      * Sets the RGB foreground and discards palette-slot identity (the two
