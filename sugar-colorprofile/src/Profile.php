@@ -15,6 +15,8 @@ namespace SugarCraft\ColorProfile;
  * TrueColor/Ascii/NoTTY are real cases; ANSI256/ANSI are deprecated constant
  * aliases. New code must name ColorProfile directly.
  *
- * @see https://github.com/charmbracelet/colorprofile
+ * Mirrors charmbracelet/colorprofile.Profile: the upstream color-depth
+ * vocabulary is itself the Profile type, and this alias keeps that exact
+ * spelling resolvable through the deprecation window.
  */
 class_alias(ColorProfile::class, 'SugarCraft\ColorProfile\Profile');

@@ -76,6 +76,13 @@ use SugarCraft\ColorProfile\Probe\TerminfoReplayProbe;
  * child runs on it, loopless the report resolves in place through that
  * sync door — which is not deprecated (cp-S37/-019).
  *
+ * Provenance (cp-S16, 2026-12-17): no upstream counterpart — original work.
+ * charmbracelet/colorprofile queries terminfo synchronously inside
+ * Detect/Terminfo and ships no event-loop surface; a ReactPHP child-process
+ * probe with a bounded SIGTERM→SIGKILL ladder, slot cap and settled-answer
+ * memo is this library's own design, so no method-level Mirrors cite exists
+ * that would be true here.
+ *
  * @see Probe for the synchronous baseline detection (chain + terminfo leg)
  */
 final class AsyncProbe

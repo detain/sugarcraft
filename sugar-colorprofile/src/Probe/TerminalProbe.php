@@ -70,7 +70,14 @@ use SugarCraft\ColorProfile\Env;
  * finally-path TERM and KILL with their own await windows — up to
  * 5 s + 5 × 1 s = 10 s. The child is bounded and reaped on every path.
  *
- * @see https://github.com/charmbracelet/colorprofile
+ * Mirrors charmbracelet/colorprofile.Terminfo on the phase-2 rung: upstream
+ * queries the terminfo database for the Tc/RGB capabilities and upgrades the
+ * color depth from that answer; this door asks the same question of the same
+ * capability names (via the bounded InfocmpBinary exec seam rather than a Go
+ * terminfo binding). The extended capability report around that rung —
+ * Sixel, KittyKeyboard, ITerm2, Hyperlinks and the TERM_PROGRAM upgrade
+ * table — has no upstream counterpart.
+ *
  * @see https://sw.kovidgoyal.net/kitty/graphics-protocol/
  */
 class TerminalProbe

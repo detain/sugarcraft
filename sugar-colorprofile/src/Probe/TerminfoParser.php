@@ -18,6 +18,13 @@ namespace SugarCraft\ColorProfile\Probe;
  * This matcher is the hardened form of TerminalProbe::terminfoHasSixel(),
  * extracted so the Sixel, TrueColor and async paths share ONE parser instead
  * of three drifting copies.
+ *
+ * Provenance (cp-S16, 2026-12-17): no upstream counterpart — original work.
+ * charmbracelet/colorprofile reads the terminfo database through a Go
+ * binding (its Terminfo() never shells out to infocmp, so it has no dump to
+ * parse); the name-position matcher and its CP-27 exact-lowercase law are
+ * this library's own parse surface, and no method-level Mirrors cite would
+ * be true here.
  */
 final class TerminfoParser
 {
