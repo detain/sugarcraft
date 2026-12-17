@@ -69,8 +69,14 @@ final class ServerMethods
         $resume = $params->object('resume');
         // ISS-058: a resumed session whose cursor the log can no longer serve
         // resets from a snapshot; page it so one huge transcript cannot make
-        // the whole hello answer outgrow a server frame.
-        $snapshotLimit = $params->optionalInt('snapshotLimit', 1, SessionSnapshot::MAX_PAGE_ROWS);
+        // the whole hello answer outgrow a server frame. ccweb-parity-001:
+        // hello has no unpaged route — a client that sends no snapshotLimit
+        // gets the cap by default, because a too_large hello answer is
+        // replaced whole by Dispatcher::answer and refuses the handshake:
+        // the client retries a doomed snapshot until the ladder runs out.
+        // (session.subscribe keeps null-means-whole: a refused subscribe
+        // frame is one dead call, not a bricked connection.)
+        $snapshotLimit = $params->optionalInt('snapshotLimit', 1, SessionSnapshot::MAX_PAGE_ROWS) ?? SessionSnapshot::MAX_PAGE_ROWS;
 
         $call->client->initialize($info, $caps);
 
