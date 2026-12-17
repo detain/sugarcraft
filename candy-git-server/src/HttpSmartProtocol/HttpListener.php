@@ -120,6 +120,11 @@ final class HttpListener
         private readonly float $absoluteDeadlineSeconds = self::ABSOLUTE_DEADLINE_SECONDS,
         private readonly int $maxClients = self::MAX_CLIENTS,
         ?WorkerFork $workers = null,
+        // GS-018: the access log is the shipped consumer of the
+        // `log_format` knob — Config parses the value through the same
+        // LogSafety vocabulary, so this field can only ever hold a shape
+        // the boundary renders.
+        private readonly string $logFormat = LogSafety::DEFAULT_FORMAT,
     ) {
         $this->loop = $loop;
         $this->workers = $workers;
@@ -692,7 +697,7 @@ final class HttpListener
         $elapsedMs = (\hrtime(true) - $startedNs) / 1_000_000;
         \fwrite(
             \STDERR,
-            self::accessLogLine($peer, $method, $path, (int) $result['status'], \strlen((string) $result['body']), $elapsedMs) . "\n"
+            $this->accessLogEntry($peer, $method, $path, (int) $result['status'], \strlen((string) $result['body']), $elapsedMs) . "\n"
         );
 
         $reason = self::REASON_PHRASES[$result['status']] ?? 'Unknown';
@@ -737,6 +742,34 @@ final class HttpListener
         $colon = \strrpos($name, ':');
 
         return $colon === false ? $name : \substr($name, 0, $colon);
+    }
+
+    /**
+     * The served-request entry as the operator log receives it: the
+     * facts shaped by {@see self::accessLogLine()} (text) or as one JSON
+     * object per line, per the `log_format` knob (GS-018). The JSON
+     * fields carry the SAME neutralized tokens — the format maps the
+     * line shape, never the content hygiene.
+     */
+    private function accessLogEntry(?string $peer, string $method, string $path, int $status, int $bytes, float $elapsedMs): string
+    {
+        $safePeer = LogSafety::token($peer ?? '-');
+        $safeMethod = LogSafety::token($method);
+        $safePath = LogSafety::token($path);
+
+        return LogSafety::entry(
+            $this->logFormat,
+            self::accessLogLine($peer, $method, $path, $status, $bytes, $elapsedMs),
+            [
+                'event' => 'access',
+                'peer' => $safePeer,
+                'method' => $safeMethod,
+                'path' => $safePath,
+                'status' => $status,
+                'bytes' => $bytes,
+                'elapsed_ms' => \round($elapsedMs, 1),
+            ]
+        );
     }
 
     /**

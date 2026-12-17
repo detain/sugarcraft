@@ -6,6 +6,7 @@ namespace SugarCraft\GitServer;
 
 use SugarCraft\GitServer\Lang;
 use SugarCraft\GitServer\Support\AtomicWriter;
+use SugarCraft\GitServer\Support\LogSafety;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -237,7 +238,12 @@ final class Config
         // expected (e.g. an unquoted `:8080` in flow style parses as int
         // 8080) — cast string fields defensively rather than TypeError.
         $this->name = (string) ($data['name'] ?? 'CandyGitServer');
-        $this->logFormat = (string) ($data['log_format'] ?? 'text');
+        // GS-018: this knob was parsed, stored, and consulted by nothing.
+        // It now names the operator-log line shape and runs through the
+        // boundary's own strict vocabulary — a typo'd format refuses at
+        // load (same law as parseUserTrustMode) instead of quietly being
+        // the shape nobody configured.
+        $this->logFormat = LogSafety::normalizeFormat((string) ($data['log_format'] ?? LogSafety::DEFAULT_FORMAT));
 
         $ssh = $data['ssh'] ?? [];
         $this->sshListenAddr    = (string) ($ssh['listen_addr'] ?? ':23231');

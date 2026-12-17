@@ -64,6 +64,29 @@ final class ConfigTest extends TestCase
         $this->assertSame('text', $c->logFormat);
     }
 
+    public function testLoadMapsLogFormatOntoTheBoundaryVocabulary(): void
+    {
+        // GS-018: the knob stopped being decoration — it now names the
+        // access-log line shape, so a case- or whitespace-messy roster
+        // value normalizes rather than refusing.
+        $configPath = $this->tmpDir . '/fmt.yaml';
+        \file_put_contents($configPath, "name: FmtTest\nlog_format: \" JSON \"\n");
+
+        $this->assertSame('json', Config::load($configPath)->logFormat);
+    }
+
+    public function testLoadRefusesAnUnknownLogFormat(): void
+    {
+        // Fail-loud law: a typo'd format must stop the launch by name —
+        // an operator who asked for json and silently got the text line
+        // is the silent-drop this refuses.
+        $configPath = $this->tmpDir . '/badfmt.yaml';
+        \file_put_contents($configPath, "name: BadFmtTest\nlog_format: syslog\n");
+
+        $this->expectException(\InvalidArgumentException::class);
+        Config::load($configPath);
+    }
+
     public function testFromDefaultsSshConfig(): void
     {
         $c = Config::fromDefaults();

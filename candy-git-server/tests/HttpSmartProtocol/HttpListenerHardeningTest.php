@@ -476,6 +476,50 @@ final class HttpListenerHardeningTest extends TestCase
         self::assertStringContainsString('<empty>', $empty, 'a fully-control path still prints as a bounded placeholder, not as blank');
     }
 
+    public function testAccessLogEntryHonorsTheLogFormatKnob(): void
+    {
+        // GS-018: `log_format` stopped being decoration — the access log
+        // is its shipped consumer, so the listener's rendered entry must
+        // actually change shape with the field. A regression that drops
+        // the logFormat argument at the bin wiring, or ignores it in the
+        // listener, fails here rather than only in an operator's tail.
+        $json = new HttpListener(
+            $this->makeServer(null),
+            '127.0.0.1',
+            0,
+            logFormat: 'json',
+        );
+        $text = new HttpListener(
+            $this->makeServer(null),
+            '127.0.0.1',
+            0,
+        );
+
+        $render = static function (HttpListener $listener): string {
+            // Scope-bound so the private render door is reachable; `self`
+            // inside a rebound closure follows the new scope, so nothing
+            // here may name it.
+            $bound = \Closure::bind(
+                static fn (): string => $listener->accessLogEntry('127.0.0.1', 'GET', "/r\nforged", 404, 20, 0.5),
+                null,
+                HttpListener::class,
+            );
+
+            return (string) $bound();
+        };
+
+        $line = $render($text);
+        self::assertStringStartsWith('access ', $line, 'the default shape stays the daemon-style human line');
+        self::assertStringNotContainsString("\n", $line, 'the text shape keeps the 027 one-line law');
+
+        $entry = $render($json);
+        self::assertStringStartsWith('{', $entry, 'json_format emits a JSON object per line');
+        $decoded = \json_decode($entry, true, 512, \JSON_THROW_ON_ERROR);
+        self::assertSame('access', $decoded['event']);
+        self::assertSame(404, $decoded['status']);
+        self::assertStringNotContainsString("\n", (string) $decoded['path'], 'the json shape carries the SAME neutralized tokens — the format maps the line shape, never the content hygiene');
+    }
+
     public function testFramingDecisionIsParsedOnceAndRidesTheSeat(): void
     {
         // 047: the head parse lands exactly once per connection. The

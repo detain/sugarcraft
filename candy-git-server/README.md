@@ -254,7 +254,7 @@ nothing.
 | Key | Parsed by `Config` | Consumed by |
 |---|---|---|
 | `name` | yes | the example script only — identity string |
-| `log_format` | yes | **dead** |
+| `log_format` | yes | the HTTP access-log line shape: `text` (default, daemon-style) or `json` (one JSON object per line); anything else refuses at load |
 | `ssh.listen_addr`, `ssh.public_url`, `ssh.key_path`, `ssh.client_key_path`, `ssh.max_timeout`, `ssh.idle_timeout` | yes | **dead** (`serve --ssh` reads none of them — the absent embedded listener would use them; identity and key arrive via sshd's `SSH_USER`/`SSH_AUTH_INFO_0`) |
 | `git.listen_addr` | yes | `GitDaemon::serve()`/`serveAsync()` bind |
 | `git.max_timeout` | yes | smart-HTTP stateless git-child deadline |
@@ -879,12 +879,13 @@ everywhere, and the extension manifest. What remains open:
    `Jobs\MirrorPuller` has no built-in host (call `runOnce()` from cron
    or `attach()` to your loop), and `StatsServer` does not start with the
    listener.
-4. **Dead config keys.** `log_format`, every `ssh.*` key and
-   `lfs.ssh_enabled` are parsed but read by nothing; `name` reaches only
+4. **Dead config keys.** Every `ssh.*` key and `lfs.ssh_enabled` are
+   parsed but read by nothing; `name` reaches only
    the example script; `http.listen_addr` is parsed but `serve --http`
    binds from its CLI flags alone; a `db:` block is not even parsed —
    `Config` has no database concept. The Configuration table above is
    the authoritative census. Live keys worth knowing:
+   `log_format` (HTTP access-log shape, `text` or `json`),
    `git.allow_anonymous_read` (default false), `git.max_timeout`
    (stateless child deadline), `git.listen_addr`/`git.idle_timeout`/
    `git.max_connections` (daemon bind, idle timer, capacity),

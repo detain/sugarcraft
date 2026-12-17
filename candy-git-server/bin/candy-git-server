@@ -435,7 +435,10 @@ function cmdServeHttp(array $args): int
         \fwrite(\STDERR, "candy-git-server: worker_per_request is off — serving SERIALLY: one wedged request delays every other client\n");
     }
 
-    $listener = new \SugarCraft\GitServer\HttpSmartProtocol\HttpListener($server, $host, $port, workers: $pool);
+    // GS-018: the access log is the shipped consumer of log_format —
+    // the value arrived already mapped through LogSafety's vocabulary,
+    // so serve cannot launch on a format the boundary would not render.
+    $listener = new \SugarCraft\GitServer\HttpSmartProtocol\HttpListener($server, $host, $port, workers: $pool, logFormat: $config->logFormat);
     try {
         $listener->start();
     } catch (\RuntimeException $e) {
@@ -713,6 +716,13 @@ function cmdInit(array $args): int
     // "## Configuration" is the authority for the live/dead census).
     $configYaml = <<<YAML
 name: "CandyGitServer"
+
+# LIVE (serve --http): shape of each access-log line on STDERR —
+# `text` (the default, git-daemon style human line) or `json` (one
+# JSON object per line, for log shippers). Any other value refuses
+# at config load; the SSH face and the fault lines stay plain text
+# either way.
+log_format: text
 
 # ---- git:// daemon (serve --git) ----
 git:
