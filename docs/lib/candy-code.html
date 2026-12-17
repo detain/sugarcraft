@@ -910,6 +910,7 @@ You said:
 <tr><td><code>withMessage(Message $msg): self</code></td><td>Add a message to the conversation.</td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td>The startup Cmd: ask the terminal what colour it paints on and what keyboard protocol it speaks, batched with whatever the hosted Chat wants to run.</td></tr>
 <tr><td><code>update(CoreMsg $msg): array</code></td><td>Update the state from a message. Returns [newApp, command] where command is a Cmd to execute or null.</td></tr>
+<tr><td><code>revision(): int</code></td><td>The view revision sugar-core&#039;s Program memoizes this App&#039;s frame under: while it stays the same, the next frame repaints the last view() result instead of rendering the transcript again.</td></tr>
 <tr><td><code>frameMouseMode(): MouseMode</code></td><td>The mouse-tracking mode this shell&#039;s frames declare to the runtime.</td></tr>
 <tr><td><code>static chromeClickTracker(): ZoneClickTracker</code></td><td></td></tr>
 <tr><td><code>static paneDragController(): PaneDragController</code></td><td></td></tr>
@@ -1272,7 +1273,7 @@ You said:
 <li><code>SugarCraft\Code\Acp</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Agents</code>: 54 public types</li>
 <li><code>SugarCraft\Code\Agents\Board</code>: 7 public types</li>
-<li><code>SugarCraft\Code\Agents\Live</code>: 17 public types</li>
+<li><code>SugarCraft\Code\Agents\Live</code>: 18 public types</li>
 <li><code>SugarCraft\Code\App</code>: 64 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\App\Tabs</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
@@ -1302,7 +1303,7 @@ You said:
 <li><code>SugarCraft\Code\Events</code>: 14 public types</li>
 <li><code>SugarCraft\Code\Format</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Goal</code>: 5 public types</li>
-<li><code>SugarCraft\Code\Hooks</code>: 18 public types</li>
+<li><code>SugarCraft\Code\Hooks</code>: 19 public types</li>
 <li><code>SugarCraft\Code\Hooks\BuiltIn</code>: 17 public types</li>
 <li><code>SugarCraft\Code\Host</code>: 30 public types</li>
 <li><code>SugarCraft\Code\Host\ClientTools</code>: 3 public types</li>
@@ -1354,7 +1355,7 @@ You said:
 <li><code>SugarCraft\Code\Tools\Script</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Tools\UserTools</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Tools\Web\Search</code>: 8 public types</li>
-<li><code>SugarCraft\Code\Tui</code>: 39 public types</li>
+<li><code>SugarCraft\Code\Tui</code>: 40 public types</li>
 <li><code>SugarCraft\Code\Tui\Commands</code>: 11 public types</li>
 <li><code>SugarCraft\Code\Tui\Components</code>: 19 public types</li>
 <li><code>SugarCraft\Code\Tui\DiffReview</code>: 5 public types</li>
