@@ -144,6 +144,112 @@ final class GitGuardTest extends TestCase
         $git->stashPop('--drop');
     }
 
+    // -- candy-git-006: revision grammar beyond the leading dash ----------
+
+    public function testCheckoutRejectsBlobAddressingAndReflogSelectors(): void
+    {
+        // The pre-fix leading-dash refusal alone let `foo:bar` (blob
+        // addressing outside the branch namespace) and `@{0}` / `HEAD@{u}`
+        // (reflog selectors) reach argument validation: a probe at the
+        // pre-fix tip showed `checkout('@{0}')` detaching HEAD onto the
+        // current reflog entry. Each refusal rides the existing translated
+        // git.bad_ref wording (no lang mint); asserting that wording — not
+        // merely an exception — keeps a git-side failure from passing the
+        // pin when the guard is reverted.
+        $git = new Git($this->cwd);
+        foreach (['foo:bar', '@{0}', 'HEAD@{u}'] as $bad) {
+            try {
+                $git->checkout($bad);
+                $this->fail('accepted ' . var_export($bad, true));
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString("cannot start with", $e->getMessage(), 'the refusal rides git.bad_ref, not git stderr');
+                $this->assertStringContainsString($bad, $e->getMessage(), 'the refusal names the ref');
+            }
+        }
+    }
+
+    public function testDestructiveVerbsRejectExtendedRevisionGrammar(): void
+    {
+        // reset/revert/cherry-pick/merge are the arms the UI dispatches on
+        // destructive keybinds; each must refuse the same grammar checkout
+        // does, before any argv is built.
+        $git = new Git($this->cwd);
+        $battery = [
+            ['resetHard', 'stash@{0}'],
+            ['revert', 'HEAD@{1}'],
+            ['cherryPick', 'main:file.txt'],
+            ['merge', '@{0}'],
+            ['deleteBranch', 'feat:cool'],
+            ['createBranch', 'a@{b}'],
+        ];
+        foreach ($battery as [$verb, $bad]) {
+            try {
+                $git->$verb($bad);
+                $this->fail($verb . ' accepted ' . var_export($bad, true));
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString("cannot start with", $e->getMessage(), $verb . ': refusal rides git.bad_ref');
+            }
+        }
+    }
+
+    public function testStashSlotRefIsTheOnlyReflogSelectorTheStashVerbsAccept(): void
+    {
+        // The documented narrower allowance: the UI's own stash vocabulary
+        // is StashEntry::stashRef()'s `stash@{N}` shape, so the stash verbs
+        // gate on exactly that regex. The positive leg applies a REAL stash
+        // and reads the worktree back — a blanket `@{` refusal (the naive
+        // cure) reddens it; the negative legs refuse foreign selectors and
+        // suffix grammar that would silently re-point the verb elsewhere.
+        self::gitMust(['-C', $this->cwd, '-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'first']);
+        file_put_contents($this->cwd . '/tracked.txt', "one\n");
+        self::gitMust(['-C', $this->cwd, 'add', 'tracked.txt']);
+        self::gitMust(['-C', $this->cwd, '-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'commit', '-m', 'add file']);
+        file_put_contents($this->cwd . '/tracked.txt', "two\n");
+        self::gitMust(['-C', $this->cwd, '-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'stash', 'push']);
+
+        $git = new Git($this->cwd);
+        $git->stashApply('stash@{0}');
+        $this->assertSame("two\n", file_get_contents($this->cwd . '/tracked.txt'), 'the slot ref passed the gate and git applied the stash');
+
+        $git->stashDrop('stash@{0}');
+        $this->assertSame([], $git->stashList(), 'drop rode the same gate and emptied the stash');
+
+        foreach (['@{0}', 'HEAD@{u}', 'stash@{0}^{}', 'stash@{0}:evil', ''] as $bad) {
+            try {
+                $git->stashApply($bad);
+                $this->fail('stashApply accepted ' . var_export($bad, true));
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString("cannot start with", $e->getMessage(), 'stash gate refusal rides git.bad_ref');
+            }
+        }
+    }
+
+    public function testPlainAnchorsAndRangesStayAccepted(): void
+    {
+        // The gate is shape-based, not a character whitelist: `HEAD~1` (the
+        // parent anchor) and `HEAD~1..HEAD` (a range) pass validation and
+        // reach git, where they resolve for real. Pinning acceptance keeps
+        // a whitelist-cure (refuse anything with ~ or .) from reddening
+        // silently.
+        self::gitMust(['-C', $this->cwd, '-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'first']);
+        self::gitMust(['-C', $this->cwd, '-c', 'user.email=test@example.com', '-c', 'user.name=Test', 'commit', '--allow-empty', '-m', 'second']);
+
+        $git = new Git($this->cwd);
+        $details = $git->commitDetails('HEAD~1..HEAD');
+        $this->assertNotEmpty($details, 'the range reached git and git showed the range');
+
+        // Read the parent's sha BEFORE the checkout: once HEAD detaches onto
+        // it, `HEAD~1` no longer resolves and the comparison would chase a
+        // moving anchor.
+        $parent = self::gitStdout(['-C', $this->cwd, 'rev-parse', 'HEAD~1']);
+        $git->checkout('HEAD~1');
+        $this->assertSame(
+            $parent,
+            self::gitStdout(['-C', $this->cwd, 'rev-parse', 'HEAD']),
+            'the parent anchor checkout landed on the previous commit',
+        );
+    }
+
     // -- candy-git-035: the untracked file lanes keep the same refusals ----
 
     public function testUntrackedDiffRejectsEscapingAndAbsolutePaths(): void

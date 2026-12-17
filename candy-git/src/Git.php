@@ -526,11 +526,12 @@ final class Git implements GitDriver
 
     public function checkout(string $branch): void
     {
-        $this->guardRef($branch);
+        $this->guardRevision($branch);
         // NO `--` separator: everything after it is parsed as a PATHSPEC, and a
         // branch name is never a path — `checkout -- main` fails "pathspec
         // 'main' did not match" so branch switching (Space on the branches
-        // pane) could never succeed. guardRef already refuses leading-dash refs.
+        // pane) could never succeed. guardRevision already refuses leading-dash
+        // and reflog/blob-grammar refs.
         $this->run(['checkout', $branch]);
     }
 
@@ -542,7 +543,7 @@ final class Git implements GitDriver
      */
     public function checkoutRemote(string $remoteBranch): void
     {
-        $this->guardRef($remoteBranch);
+        $this->guardRevision($remoteBranch);
         $this->run(['checkout', '--track', $remoteBranch]);
     }
 
@@ -804,13 +805,13 @@ final class Git implements GitDriver
 
     public function createBranch(string $name, ?string $from = null): void
     {
-        $this->guardRef($name);
+        $this->guardRevision($name);
         $args = ['checkout', '-b', $name];
         // candy-git-038: `n` from the log pane branches from the selected
         // commit rather than HEAD. Empty/null start point keeps the old
         // HEAD-shaped argv byte-for-byte.
         if ($from !== null && $from !== '') {
-            $this->guardRef($from);
+            $this->guardRevision($from);
             $args[] = $from;
         }
         $this->run($args);
@@ -826,7 +827,7 @@ final class Git implements GitDriver
      */
     public function commitDetails(string $ref): array
     {
-        $this->guardRef($ref);
+        $this->guardRevision($ref);
 
         return $this->run(['show', '--stat', '--format=full', '--patch', '--no-color', $ref]);
     }
@@ -837,7 +838,7 @@ final class Git implements GitDriver
      */
     public function revert(string $ref): void
     {
-        $this->guardRef($ref);
+        $this->guardRevision($ref);
         $this->run(['revert', '--no-edit', $ref]);
     }
 
@@ -847,7 +848,7 @@ final class Git implements GitDriver
      */
     public function resetHard(string $ref): void
     {
-        $this->guardRef($ref);
+        $this->guardRevision($ref);
         $this->run(['reset', '--hard', $ref]);
     }
 
@@ -856,7 +857,7 @@ final class Git implements GitDriver
         // Same option-injection door as every other ref-taking method: an
         // unguarded leading dash reaches `git branch -d -sneaky` and git
         // parses it as flags.
-        $this->guardRef($name);
+        $this->guardRevision($name);
         $this->run(['branch', '-d', $name]);
     }
 
@@ -869,14 +870,14 @@ final class Git implements GitDriver
      */
     public function restoreBranch(string $name, string $sha): void
     {
-        $this->guardRef($name);
-        $this->guardRef($sha);
+        $this->guardRevision($name);
+        $this->guardRevision($sha);
         $this->run(['branch', $name, $sha]);
     }
 
     public function merge(string $branch): void
     {
-        $this->guardRef($branch);
+        $this->guardRevision($branch);
         // --no-edit: a merge that needs a commit message must never open
         // $EDITOR inside the TUI (the editor would inherit our terminal).
         $this->run(['merge', '--no-edit', '--', $branch]);
@@ -944,7 +945,7 @@ final class Git implements GitDriver
         if ($branch === '') {
             throw new \RuntimeException(Lang::t('remote.detached'));
         }
-        $this->guardRef($branch);
+        $this->guardRevision($branch);
         $this->run(['push', '--set-upstream', 'origin', $branch]);
     }
 
@@ -977,13 +978,13 @@ final class Git implements GitDriver
 
     public function stashApply(string $stashRef): void
     {
-        $this->guardRef($stashRef);
+        $this->guardStashRef($stashRef);
         $this->run(['stash', 'apply', $stashRef]);
     }
 
     public function stashDrop(string $stashRef): void
     {
-        $this->guardRef($stashRef);
+        $this->guardStashRef($stashRef);
         $this->run(['stash', 'drop', $stashRef]);
     }
 
@@ -1023,7 +1024,7 @@ final class Git implements GitDriver
      */
     public function stashSha(string $stashRef): string
     {
-        $this->guardRef($stashRef);
+        $this->guardStashRef($stashRef);
 
         return trim(implode('', $this->run(['rev-parse', $stashRef])));
     }
@@ -1036,7 +1037,7 @@ final class Git implements GitDriver
      */
     public function stashSubject(string $stashRef): string
     {
-        $this->guardRef($stashRef);
+        $this->guardStashRef($stashRef);
 
         return trim(implode('', $this->run(['log', '-g', '--format=%gs', '-1', $stashRef])));
     }
@@ -1067,7 +1068,7 @@ final class Git implements GitDriver
 
     public function cherryPick(string $commit): void
     {
-        $this->guardRef($commit);
+        $this->guardRevision($commit);
         $this->run(['cherry-pick', $commit]);
     }
 
@@ -1098,7 +1099,7 @@ final class Git implements GitDriver
             $this->run(['worktree', 'add', $resolved]);
             return;
         }
-        $this->guardRef($branch);
+        $this->guardRevision($branch);
         $this->run(['worktree', 'add', '-b', $branch, $resolved]);
     }
 
@@ -1157,6 +1158,52 @@ final class Git implements GitDriver
             // a localized 'git: {stderr}' half-translates every locale
             // (candy-git-071).
             throw new \RuntimeException(Lang::t('git.error', ['stderr' => Lang::t('git.bad_ref', ['ref' => $ref])]));
+        }
+    }
+
+    /**
+     * Reject a revision beyond the plain-ref grammar the UI dispatches.
+     *
+     * candy-git-006: the leading-dash refusal alone lets `foo:bar` (blob
+     * addressing outside the branch namespace) and `@{0}` / `HEAD@{u}`
+     * (reflog selectors) reach the destructive verbs — a probe at the
+     * pre-fix tip showed `checkout('@{0}')` detaching HEAD onto the current
+     * reflog entry. No shell injection exists (argv-array spawn); this
+     * closes namespace-scoping sloppiness only, and the refusal rides the
+     * existing translated git.bad_ref wording (no lang mint). Callers that
+     * legitimately need extended grammar are the stash verbs, gated by
+     * {@see self::guardStashRef()} instead; path-taking callers keep the
+     * plain {@see self::guardRef()} — a worktree path may lawfully contain
+     * a colon. The gate is shape-based, not a character whitelist: other
+     * anchors git itself resolves (`HEAD~1`) pass through untouched.
+     *
+     * @throws \RuntimeException
+     */
+    private function guardRevision(string $rev): void
+    {
+        $this->guardRef($rev);
+        if (str_contains($rev, ':') || str_contains($rev, '@{')) {
+            throw new \RuntimeException(Lang::t('git.error', ['stderr' => Lang::t('git.bad_ref', ['ref' => $rev])]));
+        }
+    }
+
+    /**
+     * The stash verbs' documented narrower allowance: exactly `stash@{N}`.
+     *
+     * The UI's own vocabulary for a stash entry is the shape
+     * StashEntry::stashRef() composes — a blanket `@{` refusal inside
+     * guardRevision would break every stash arm — so this gate accepts
+     * `stash@{<digits>}` and nothing else. Suffix grammar (`stash@{0}^{}`,
+     * `stash@{0}:evil`) and foreign selectors (`HEAD@{u}`) never reach
+     * `git stash apply/drop`; the refusal rides the same translated
+     * git.bad_ref message (candy-git-006).
+     *
+     * @throws \RuntimeException
+     */
+    private function guardStashRef(string $stashRef): void
+    {
+        if (preg_match('#^stash@\{\d+\}$#', $stashRef) !== 1) {
+            throw new \RuntimeException(Lang::t('git.error', ['stderr' => Lang::t('git.bad_ref', ['ref' => $stashRef])]));
         }
     }
 
