@@ -638,6 +638,17 @@ Beyond `mark()` / `scan()` / `get()`:
 
 ### Package-level facade
 
+Deprecated on 2026-12-17 (sugar-mouse-012): the Phase-5 decision for this
+facade is **deprecated with a sunset, not adopted**. The fleet audit found
+zero consumers outside this package, and the global-state hazard stands —
+the shared default manager is one process-wide slot, so two programs in one
+process interfere through it. New code owns its scope: build a
+`ZoneRegistry` (or an explicit `Manager::newUnprefixed()`) per program and
+pass it around. The facade ships behavior-unchanged for existing callers
+until the sunset ledger removes it; the static `Manager::newPrefix()` routes
+through this class's registry, so that door must be relocated first. What
+follows documents the surface as shipped:
+
 `SugarCraft\Mouse\Zones\Zones` follows the package-level surface of
 bubblezone, Go names camelCased into PHP statics over a single shared
 `Manager`: `defaultManager()` / `setDefaultManager()` / `mark()` /
@@ -1027,7 +1038,7 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 | `Manager` | `anyInBoundsAndUpdate(model, msg)` | Dispatch `MsgZoneInBounds` into a Model |
 | `Manager` | `clear(?id)` / `close()` | Drop one zone by plain name or prefixed wire id (what `mark()` stamps, what `get()` reads) / wipe the registry and flip to pass-through — recovery steps under Manager API |
 | `Zone` | `toMouseEvent(mouseMsg)` | Core→primitive action/button bridge |
-| `Zones` (static) | `mark` / `scan` / `get` / `clear` / `close` / `setEnabled` / `isEnabled` / `newPrefix` / `anyInBounds*` | Package-level facade over the default manager |
+| `Zones` (static) | `mark` / `scan` / `get` / `clear` / `close` / `setEnabled` / `isEnabled` / `newPrefix` / `anyInBounds*` | @deprecated package-level facade over the default manager (sunset planned, 2026-12-17); new code owns a `ZoneRegistry` per program |
 | `Zones` (static) | `defaultManager()` | Read the shared default `Manager` the package-level facade routes through (`Manager::newUnprefixed()` builds a different, independent instance) |
 | `Zones` (static) | `registry()` / `setRegistry(?registry)` | The process `ZoneRegistry` holding the facade's state / replace or reset it |
 | `ZoneRegistry` | `new()` / `isolated()` / `defaultManager()` / `setDefaultManager(?m)` / `newPrefix(prefix)` / `newUnprefixed()` / `successor()` | Per-app home of the default manager — inject one instead of relying on statics; `new()` registries share the process-wide prefix counter, `isolated()` keeps its own; `successor()` is an empty registry whose auto prefixes continue after this one's |

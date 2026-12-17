@@ -39,6 +39,24 @@ use SugarCraft\Core\Msg;
  * wholesale. The slot holding it and the process-wide auto prefix counter
  * every {@see ZoneRegistry::new()} registry shares are the only static
  * state in the Zones layer.
+ *
+ * **Phase-5 decision (2026-12-17, sugar-mouse-012): deprecated with a
+ * sunset, not adopted.** The fleet audit found zero consumers of this
+ * facade outside this package, and the global-state hazard stands
+ * unsolved: one process-wide registry slot plus the shared auto-prefix
+ * counter means two programs living in one process interfere through
+ * `mark()` / `scan()` / `get()`. New code owns its scope — build a
+ * {@see ZoneRegistry} (or an explicit {@see Manager::newUnprefixed()})
+ * per program and pass it around, as the note above already advises.
+ * The class ships behavior-unchanged for existing callers until the
+ * sunset ledger removes it; {@see newPrefix()} below names the one door
+ * that sunset must relocate first.
+ *
+ * @deprecated Since 2026-12-17 (sugar-mouse-012). Not a rename — there is
+ *             no single replacement symbol; the replacement is the
+ *             discipline of owning a {@see ZoneRegistry} per program.
+ *             Removal is a gated BC decision tracked by the sunset
+ *             ledger, not an accident.
  */
 final class Zones
 {
@@ -156,6 +174,12 @@ final class Zones
      * default. Draws from the process registry's counter, with the same
      * {@see ZoneRegistry::isolated()} injection caveat as
      * {@see Manager::newPrefix()}.
+     *
+     * Routing note for the facade's sunset: the static
+     * {@see Manager::newPrefix()} door routes through {@see registry()}
+     * on this class, so removing the facade wholesale first requires
+     * relocating that registry slot (and the process-wide counter behind
+     * it) onto {@see ZoneRegistry} itself.
      */
     public static function newPrefix(string $prefix = ''): Manager
     {
