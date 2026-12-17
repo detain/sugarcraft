@@ -572,7 +572,7 @@ candy-code/tests/Cli/BootstrapLaunchFormatConstantsTest.php	1.273	18
 candy-code/tests/ToolResultRenderModeTest.php	1.271	21
 candy-code/tests/Skills/ProposedSkillsTest.php	1.253	14
 candy-code/tests/Workflows/WorkflowIncludeComposeTest.php	1.246	8
-candy-code/tests/Tools/TaskToolPromoteToBackgroundTest.php	1.245	3
+candy-code/tests/Tools/TaskToolPromoteToBackgroundTest.php	1.245	7
 candy-code/tests/Tools/ShellOutputTest.php	1.236	13
 candy-code/tests/Protocol/SessionFeedSubagentsTest.php	1.232	3
 candy-code/tests/Backend/ScaledClockHelperSeamTest.php	1.231	6
@@ -585,6 +585,7 @@ candy-code/tests/Server/Push/PushRevokeRotationTest.php	1.210	1
 candy-code/tests/Workflows/WorkflowAnnouncementsTest.php	1.208	8
 candy-code/tests/Backend/TurnInboxDrainTest.php	1.205	8
 candy-code/tests/Memory/NoteParseMemoTest.php	1.203	8
+candy-code/tests/Session/IncrementalTranscriptSaveTest.php	1.200	10
 candy-code/tests/Server/InternalErrorLoggingTest.php	1.197	22
 candy-code/tests/StdinConstantReaderCensusTest.php	1.193	23
 candy-code/tests/Server/RevokeClosesSocketsTest.php	1.180	2
@@ -968,6 +969,7 @@ candy-code/tests/Cli/BootstrapMcpLivenessTest.php	0.219	11
 candy-code/tests/Tui/Settings/SettingsFilesAndProfilesTest.php	0.219	16
 candy-code/tests/SessionSaveLockTest.php	0.216	2
 candy-code/tests/Support/SecretEnvScrubTest.php	0.213	35
+candy-code/tests/Agents/Live/ForegroundDetachTest.php	0.210	4
 candy-code/tests/Chat/HistorySearchMouseSelectTest.php	0.209	9
 candy-code/tests/Workflows/WorkflowStallRestartTest.php	0.209	8
 candy-code/tests/Host/Commands/EffortHostCommandTest.php	0.206	10
