@@ -34,15 +34,15 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private string $flowDirection = 'top-bottom';
 
     public function __construct(
-        private readonly ?int $maxNodes = null,
-        private readonly ?Color $processColor = null,
-        private readonly ?Color $decisionColor = null,
-        private readonly ?Color $startEndColor = null,
-        private readonly ?Color $ioColor = null,
-        private readonly ?Color $arrowColor = null,
-        private readonly ?Color $textColor = null,
-        private readonly ?Color $backgroundColor = null,
-        private readonly string $style = 'rounded',
+        private ?int $maxNodes = null,
+        private ?Color $processColor = null,
+        private ?Color $decisionColor = null,
+        private ?Color $startEndColor = null,
+        private ?Color $ioColor = null,
+        private ?Color $arrowColor = null,
+        private ?Color $textColor = null,
+        private ?Color $backgroundColor = null,
+        private string $style = 'rounded',
     ) {}
 
     /**
@@ -301,15 +301,19 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private function renderFlowNode(FlowchartNode $node, int $width): string
     {
         $label = $this->showLabels ? $node->label : $node->id;
-        $shortLabel = mb_substr($label, 0, $width - 4);
+        // Local floors (sugar-dashboard-230): render()'s entry guard bounds the
+        // TOTAL only, so every per-box count derived from this layout cell width
+        // must floor at 0 itself — the same max(0,…) convention renderArrow()
+        // already keeps. render() must never throw.
+        $shortLabel = mb_substr($label, 0, max(0, $width - 4));
 
         $box = match ($node->type) {
-            FlowchartNodeType::Process => '┌' . str_repeat('─', $width - 2) . "┐\n│ " . str_pad($shortLabel, $width - 4) . " │\n└" . str_repeat('─', $width - 2) . '┘',
-            FlowchartNodeType::Decision => '┌' . str_repeat('─', $width - 2) . "┐\n│◆ " . str_pad($shortLabel, $width - 5) . " │\n└" . str_repeat('─', $width - 2) . '┘',
-            FlowchartNodeType::StartEnd => '╭' . str_repeat('─', $width - 2) . "╮\n│ " . str_pad($shortLabel, $width - 4) . " │\n╰" . str_repeat('─', $width - 2) . '╯',
-            FlowchartNodeType::InputOutput => '┌' . str_repeat('─', $width - 2) . "┐\n│/ " . str_pad($shortLabel, $width - 5) . " /│\n└" . str_repeat('─', $width - 2) . '┘',
-            FlowchartNodeType::Connector => '○ ' . str_pad($shortLabel, $width - 4) . ' ',
-            FlowchartNodeType::Data => '┌' . str_repeat('─', $width - 2) . "┐\n│▤ " . str_pad($shortLabel, $width - 5) . " │\n└" . str_repeat('─', $width - 2) . '┘',
+            FlowchartNodeType::Process => '┌' . str_repeat('─', max(0, $width - 2)) . "┐\n│ " . str_pad($shortLabel, max(0, $width - 4)) . " │\n└" . str_repeat('─', max(0, $width - 2)) . '┘',
+            FlowchartNodeType::Decision => '┌' . str_repeat('─', max(0, $width - 2)) . "┐\n│◆ " . str_pad($shortLabel, max(0, $width - 5)) . " │\n└" . str_repeat('─', max(0, $width - 2)) . '┘',
+            FlowchartNodeType::StartEnd => '╭' . str_repeat('─', max(0, $width - 2)) . "╮\n│ " . str_pad($shortLabel, max(0, $width - 4)) . " │\n╰" . str_repeat('─', max(0, $width - 2)) . '╯',
+            FlowchartNodeType::InputOutput => '┌' . str_repeat('─', max(0, $width - 2)) . "┐\n│/ " . str_pad($shortLabel, max(0, $width - 5)) . " /│\n└" . str_repeat('─', max(0, $width - 2)) . '┘',
+            FlowchartNodeType::Connector => '○ ' . str_pad($shortLabel, max(0, $width - 4)) . ' ',
+            FlowchartNodeType::Data => '┌' . str_repeat('─', max(0, $width - 2)) . "┐\n│▤ " . str_pad($shortLabel, max(0, $width - 5)) . " │\n└" . str_repeat('─', max(0, $width - 2)) . '┘',
         };
 
         return $box . "\n";
@@ -327,7 +331,12 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $i = 0;
         foreach ($node->nextIds as $nextId) {
             $label = $branchLabels[$i] ?? ('→' . ($i + 1));
-            $branchText = '┌' . str_repeat('─', $branchWidth - 2) . '┐│' . str_pad($label, $branchWidth - 2) . '│└' . str_repeat('─', $branchWidth - 2) . '┘';
+            // The untraced site sugar-dashboard-230 names: branchWidth is a
+            // layout division of the cell width by the branch count, so it
+            // drops under 2 whenever a wide fan-out meets a narrow cell —
+            // floor both str_repeat counts at 0 instead of crashing.
+            $branchFill = max(0, $branchWidth - 2);
+            $branchText = '┌' . str_repeat('─', $branchFill) . '┐│' . str_pad($label, $branchFill) . '│└' . str_repeat('─', $branchFill) . '┘';
             $result .= $branchText;
             $i++;
         }
@@ -372,17 +381,9 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withProcessColor(?Color $color): self
     {
-        return new self(
-            maxNodes: $this->maxNodes,
-            processColor: $color,
-            decisionColor: $this->decisionColor,
-            startEndColor: $this->startEndColor,
-            ioColor: $this->ioColor,
-            arrowColor: $this->arrowColor,
-            textColor: $this->textColor,
-            backgroundColor: $this->backgroundColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->processColor = $color;
+        return $clone;
     }
 
     /**
@@ -390,17 +391,9 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDecisionColor(?Color $color): self
     {
-        return new self(
-            maxNodes: $this->maxNodes,
-            processColor: $this->processColor,
-            decisionColor: $color,
-            startEndColor: $this->startEndColor,
-            ioColor: $this->ioColor,
-            arrowColor: $this->arrowColor,
-            textColor: $this->textColor,
-            backgroundColor: $this->backgroundColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->decisionColor = $color;
+        return $clone;
     }
 
     /**
@@ -408,17 +401,9 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStartEndColor(?Color $color): self
     {
-        return new self(
-            maxNodes: $this->maxNodes,
-            processColor: $this->processColor,
-            decisionColor: $this->decisionColor,
-            startEndColor: $color,
-            ioColor: $this->ioColor,
-            arrowColor: $this->arrowColor,
-            textColor: $this->textColor,
-            backgroundColor: $this->backgroundColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->startEndColor = $color;
+        return $clone;
     }
 
     /**
@@ -426,17 +411,9 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIoColor(?Color $color): self
     {
-        return new self(
-            maxNodes: $this->maxNodes,
-            processColor: $this->processColor,
-            decisionColor: $this->decisionColor,
-            startEndColor: $this->startEndColor,
-            ioColor: $color,
-            arrowColor: $this->arrowColor,
-            textColor: $this->textColor,
-            backgroundColor: $this->backgroundColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->ioColor = $color;
+        return $clone;
     }
 
     /**
@@ -444,17 +421,9 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withArrowColor(?Color $color): self
     {
-        return new self(
-            maxNodes: $this->maxNodes,
-            processColor: $this->processColor,
-            decisionColor: $this->decisionColor,
-            startEndColor: $this->startEndColor,
-            ioColor: $this->ioColor,
-            arrowColor: $color,
-            textColor: $this->textColor,
-            backgroundColor: $this->backgroundColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->arrowColor = $color;
+        return $clone;
     }
 
     /**
@@ -462,17 +431,9 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
-            maxNodes: $this->maxNodes,
-            processColor: $this->processColor,
-            decisionColor: $this->decisionColor,
-            startEndColor: $this->startEndColor,
-            ioColor: $this->ioColor,
-            arrowColor: $this->arrowColor,
-            textColor: $color,
-            backgroundColor: $this->backgroundColor,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->textColor = $color;
+        return $clone;
     }
 
     /**
@@ -480,17 +441,9 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
-            maxNodes: $this->maxNodes,
-            processColor: $this->processColor,
-            decisionColor: $this->decisionColor,
-            startEndColor: $this->startEndColor,
-            ioColor: $this->ioColor,
-            arrowColor: $this->arrowColor,
-            textColor: $this->textColor,
-            backgroundColor: $color,
-            style: $this->style,
-        );
+        $clone = clone $this;
+        $clone->backgroundColor = $color;
+        return $clone;
     }
 
     /**
@@ -498,16 +451,8 @@ final class Flowchart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
-            maxNodes: $this->maxNodes,
-            processColor: $this->processColor,
-            decisionColor: $this->decisionColor,
-            startEndColor: $this->startEndColor,
-            ioColor: $this->ioColor,
-            arrowColor: $this->arrowColor,
-            textColor: $this->textColor,
-            backgroundColor: $this->backgroundColor,
-            style: $style,
-        );
+        $clone = clone $this;
+        $clone->style = $style;
+        return $clone;
     }
 }
