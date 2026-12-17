@@ -1066,6 +1066,11 @@ Pre-1.0 gaps to be aware of, mostly on the async (ReactPHP) query path:
   that fall back to it) is unchanged: `:tx` / `:tx begin` open the session
   behind the `[TX]` status badge, `:tx commit` closes it, and `:tx rollback`
   discards it behind the same two-press confirm destructive SQL gets.
+  The colon namespace carries no other verbs: a leading-colon statement
+  outside this grammar (`:help`, a typo like `:hepl`, any `:foo`) is refused
+  client-side — the run consumes the editor line and answers on the status
+  line with the `tx.unknown` message — so it never reaches the
+  destructive-statement gate, history, or the server as SQL.
 - **No prepared-statement cache.** Every query is sent as raw SQL text;
   repeated statements are re-parsed by the server each time.
 - **Async cancellation is cooperative and driver-dependent.**
