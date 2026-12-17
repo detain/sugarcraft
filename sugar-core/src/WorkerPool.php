@@ -91,6 +91,17 @@ final class WorkerPool
     private const STDERR_TAIL_BYTES = 4096;
 
     /**
+     * sugar-core-011: ceiling for one unterminated stdout line. A child
+     * that never writes a newline grows WorkerState::$buffer on every poll
+     * and, before this cap, that growth was unbounded — a corrupt or
+     * hostile worker could OOM the parent through the pipe alone. Past the
+     * cap the frame is refused BY NAME and the worker takes the standard
+     * death path ({@see guardUnterminatedLine()}). 8 MiB is generous
+     * against legitimate serialized result frames while bounding
+     * worst-case pool memory to cap x concurrency.
+     */
+    private const MAX_WORKER_LINE_BYTES = 8 * 1024 * 1024;
+    /**
      * sc-33 (ASYNC-RC-17): soft cap on outstanding work — pending + queued.
      * The maps were unbounded, so a caller dispatching in a hot loop grew
      * memory and work the pool could never finish. Reaching the cap refuses
@@ -330,6 +341,7 @@ final class WorkerPool
         if ($chunk !== false && $chunk !== '') {
             $worker->buffer .= $chunk;
             $this->drainWorkerLines($worker);
+            $this->guardUnterminatedLine($worker);
         }
     }
 
@@ -352,6 +364,7 @@ final class WorkerPool
         if ($chunk !== '') {
             $worker->buffer .= $chunk;
             $this->drainWorkerLines($worker);
+            $this->guardUnterminatedLine($worker);
 
             return;
         }
@@ -407,6 +420,29 @@ final class WorkerPool
         }
     }
 
+    /**
+     * sugar-core-011: cap the unterminated stdout remainder. Called after
+     * every append+drain in the poll paths — at that point $worker->buffer
+     * holds only the partial line still waiting for its newline — so a
+     * remainder past MAX_WORKER_LINE_BYTES can never become a legitimate
+     * frame. The worker is refused by name through the standard death
+     * path: pending job rejected, queue refilled, child reaped. Length and
+     * a crc32 digest identify the frame; raw protocol bytes never ride
+     * into an exception message (sc-29 doctrine, same redaction as
+     * worker.malformed_response).
+     */
+    private function guardUnterminatedLine(WorkerState $worker): void
+    {
+        $length = strlen($worker->buffer);
+        if ($length <= self::MAX_WORKER_LINE_BYTES) {
+            return;
+        }
+        $this->handleWorkerDeath($worker, Lang::t('worker.line_too_long', [
+            'cap'    => self::MAX_WORKER_LINE_BYTES,
+            'length' => $length,
+            'digest' => sprintf('%08x', crc32($worker->buffer)),
+        ]));
+    }
     private function handleWorkerLine(WorkerState $worker, string $line): void
     {
         if ($line === '' || $line === 'READY') {
