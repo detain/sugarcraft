@@ -322,7 +322,9 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * Provide an autocomplete pool that is filtered and ranked by fuzzy
      * substring match (Smith-Waterman scoring) against the current input
      * value. The user picks from the ranked suggestion list via arrow keys.
-     * Mirrors charmbracelet/huh.`WithFuzzySuggestions([]string)`.
+     * Mirrors no upstream symbol: huh has no fuzzy surface (SugarCraft
+     * extension, modelled on prompt-toolkit's FuzzyWordCompleter — see the
+     * research doc §2.3, docs/research/libraries/sugar-forms-huh-research.md).
      *
      * @param list<string> $candidates
      */
@@ -361,7 +363,9 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
     /**
      * Async suggestions via a callable that returns a Promise.
      * Debounces for $debounceMs after each keystroke, then calls the fetcher.
-     * Mirrors charmbracelet/huh.async suggestion pattern.
+     * Mirrors no upstream symbol: huh has no async suggestion surface
+     * (SugarCraft extension; the cancellation shape follows prompt-toolkit's
+     * AbortSignal pattern — see the research doc §2.3).
      *
      * WORKER POOL STATUS: the fetch runs on the MAIN event loop —
      * {@see scheduleAsyncSuggestions()} debounces via {@see Loop::addTimer()}

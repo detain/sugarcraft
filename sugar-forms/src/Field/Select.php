@@ -142,7 +142,9 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * Provide a candidate pool that is filtered and ranked by fuzzy
      * substring match (Smith-Waterman scoring) against the user's
      * filter keystrokes. The suggestion list ranks by score; user picks
-     * via arrow keys. Mirrors charmbracelet/huh.`WithFuzzySuggestions([]string)`.
+     * via arrow keys. Mirrors no upstream symbol: huh has no fuzzy surface
+     * (SugarCraft extension, modelled on prompt-toolkit's FuzzyWordCompleter —
+     * see the research doc §2.3, docs/research/libraries/sugar-forms-huh-research.md).
      *
      * @param list<string> $candidates
      */
@@ -159,7 +161,9 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * Async suggestions via a callable that returns a Promise.
      * Debounces for $debounceMs after each filter keystroke, then calls the fetcher.
      * The fetcher receives the current filter text and returns a promise of suggestions.
-     * Mirrors charmbracelet/huh.async suggestion pattern.
+     * Mirrors no upstream symbol: huh has no async suggestion surface
+     * (SugarCraft extension; the cancellation shape follows prompt-toolkit's
+     * AbortSignal pattern — see the research doc §2.3).
      *
      * WORKER POOL STATUS: the fetch runs on the MAIN event loop —
      * {@see scheduleAsyncSuggestions()} debounces via {@see Loop::addTimer()}
