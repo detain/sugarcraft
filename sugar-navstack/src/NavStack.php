@@ -374,9 +374,15 @@ final class NavStack
      * The second argument is the crumb's stack index — pair it with
      * {@see Url::deriveTo()} to link each ancestor to its prefix path.
      * Callbacks typed for the item ALONE keep working: extra arguments are
-     * tolerated by callable semantics. The callback MUST return a validated
-     * absolute path or allow-listed-scheme URL — or you can make the
-     * library enforce it: pass `$allowSchemes` (NS-06).
+     * tolerated by callable semantics. The RETURN contract is string|null
+     * and it is enforced at the door: an answer of any other type throws
+     * `InvalidArgumentException` naming what came back — the same NS-17
+     * loud-refusal law {@see BreadcrumbSettings::withItemRenderer()} applies
+     * by smoke call, applied per crumb here because a render-time callback
+     * has no assignment moment to probe. A `null` answer stays legal and
+     * takes the plain-text leg. The URL itself MUST be a validated absolute
+     * path or allow-listed-scheme URL — or you can make the library enforce
+     * it: pass `$allowSchemes` (NS-06).
      *
      * `$allowSchemes` gates the URL STRINGS the callback returns:
      *  - `null` (default): today's byte-stable behavior — the callback is
@@ -396,6 +402,9 @@ final class NavStack
      *
      * @param (callable(NavigationItem, int): ?string)|null $href — called with the crumb and its stack index; 1-arg callables remain acceptable
      * @param list<string>|null                        $allowSchemes scheme tokens ('http','https', …) plus '/' for paths; null = trust the callback (legacy bytes)
+     * @throws \InvalidArgumentException Raised per crumb when the $href
+     *                                   callback answers with a non-string,
+     *                                   non-null value (NS-17 door law)
      */
     public function viewHtml(?callable $href = null, string $label = 'Breadcrumb', ?array $allowSchemes = null): string
     {
@@ -414,6 +423,14 @@ final class NavStack
                 continue;
             }
             $url  = $href !== null ? $href($item, $i) : null;
+            if ($url !== null && \is_string($url) === false) {
+                // NS-17 door law (sugar-navstack-025): a broken return type
+                // is a misconfiguration, refused loudly — never silently
+                // demoted to a plain-text crumb.
+                throw new \InvalidArgumentException(
+                    'viewHtml() $href rejected by return contract: callback returned ' . \get_debug_type($url) . ', expected string|null'
+                );
+            }
             if (\is_string($url) && !self::schemeAllowed($url, $allowSchemes)) {
                 $url = null; // rejected by the allow-list: plain-text crumb (NS-06)
             }

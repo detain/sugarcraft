@@ -341,4 +341,39 @@ final class NavStackHtmlTest extends TestCase
         // current page, which is deliberately text, not an anchor.
         $this->assertStringNotContainsString('/Home/Settings/Settings', $html);
     }
+
+    /**
+     * NS-17 door law (sugar-navstack-025): an $href callback that answers
+     * with a non-string, non-null value is a misconfiguration and throws —
+     * it is never silently demoted to a plain-text crumb. The message names
+     * the offending type via get_debug_type, reusing the withItemRenderer()
+     * smoke-call vocabulary. The null leg stays legal (plain text) and is
+     * pinned by the last arm.
+     */
+    public function testViewHtmlHrefRejectsNonStringReturnAtTheDoor(): void
+    {
+        $stack = $this->threeDeep();
+
+        try {
+            $stack->viewHtml(static fn ($item): mixed => 42);
+            $this->fail('an int-returning $href callback must throw InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame(
+                'viewHtml() $href rejected by return contract: callback returned int, expected string|null',
+                $e->getMessage()
+            );
+        }
+
+        try {
+            $stack->viewHtml(static fn ($item): mixed => ['/mixed-in']);
+            $this->fail('an array-returning $href callback must throw InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('returned array, expected string|null', $e->getMessage());
+        }
+
+        // null remains a legal answer: plain-text crumb, no exception.
+        $html = $stack->viewHtml(static fn ($item): ?string => null);
+        $this->assertStringContainsString('<li>Home</li>', $html);
+        $this->assertStringNotContainsString('<a ', $html);
+    }
 }
