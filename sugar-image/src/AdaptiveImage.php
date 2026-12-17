@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Image;
 
+use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 
 /**
@@ -22,11 +23,30 @@ use React\Promise\PromiseInterface;
  */
 final class AdaptiveImage
 {
+    /**
+     * Per-blob byte ceiling for the memo: an encode whose result exceeds
+     * it is delivered to its callers but never stored, so the slot cap
+     * (maxCache) can never be multiplied by an arbitrarily large blob.
+     *
+     * No number was named in the finding (sugar-image-082), so this is a
+     * documented choice dated 2026-12-17: 8 MiB per entry, sized so the
+     * default 4-slot cache tops out at 32 MiB — the lib's recurring
+     * byte-budget figure (DecodedImageCache::BYTE_BUDGET and
+     * ChafaRenderer::MAX_STDOUT_BYTES are both 32 MiB).
+     */
+    public const MAX_CACHE_BYTES = 8 * 1024 * 1024;
+
     /** @var array<string, string>  key: "wxh", value: encoded bytes */
     private array $cache = [];
 
     /** @var list<string>  LRU ordering (front = most recent) */
     private array $lru = [];
+
+    /**
+     * @var array<string, PromiseInterface>  key: "wxh", in-flight encodes
+     *      handed verbatim to every caller that arrives before the settle.
+     */
+    private array $pending = [];
 
     /** Effective cache capacity, normalised at the boundary (>= 1). */
     private readonly int $maxCache;
@@ -102,6 +122,15 @@ final class AdaptiveImage
      *
      * Requires withAsync() to have been called first; throws otherwise.
      *
+     * Concurrent calls at the same cell size share ONE in-flight encode:
+     * the first caller starts it and every later call until the settle
+     * receives the same pending promise (in-flight dedupe, finding
+     * sugar-image-082). Results over {@see self::MAX_CACHE_BYTES} are
+     * delivered but not memoized; the slot cap (maxCache) is unchanged.
+     * An entry evicted mid-encode is still resurrected by the resolve
+     * handler (re-trimmed, bounds hold — churn only; the DATA
+     * verified-sound semantics, pinned unchanged).
+     *
      * @throws \BadMethodCallException if no async renderer is configured.
      */
     public function renderAsync(int $cellWidth, int $cellHeight): PromiseInterface
@@ -124,13 +153,58 @@ final class AdaptiveImage
             return \React\Promise\resolve($this->cache[$key]);
         }
 
-        return $this->asyncRenderer->renderAsync($this->image, $cellWidth, $cellHeight)
-            ->then(function (string $bytes) use ($key, $cellWidth, $cellHeight): string {
-                $this->cache[$key] = $bytes;
-                $this->touchLru($key);
+        // In-flight dedupe (sugar-image-082): without this, N concurrent
+        // same-WxH calls each kicked a full encode — an unbounded fan-out
+        // on the async path (the sync path never overlaps). Handing every
+        // caller the SAME pending promise collapses the cohort to one
+        // encode and one shared result.
+        if (isset($this->pending[$key])) {
+            return $this->pending[$key];
+        }
 
-                return $bytes;
-            });
+        // The shared promise is a Deferred registered in $pending BEFORE
+        // the encode's handlers attach: a backend that resolves
+        // synchronously would run the settle handler inside this call,
+        // and the unset below must already see the slot it is releasing —
+        // otherwise the settled promise would leak into $pending forever.
+        $deferred = new Deferred();
+        $this->pending[$key] = $deferred->promise();
+
+        try {
+            $this->asyncRenderer->renderAsync($this->image, $cellWidth, $cellHeight)
+                ->then(function (string $bytes) use ($key, $deferred): void {
+                    // The memo slot is released before the store so a cache
+                    // write that resurrects an evicted key (the verified-sound
+                    // mid-encode eviction semantics) still runs through the
+                    // same touchLru re-trim as before.
+                    unset($this->pending[$key]);
+
+                    // Byte ceiling: the slot cap bounds HOW MANY entries
+                    // survive, not how big each is; refuse the cache for an
+                    // over-budget blob while still delivering it to callers.
+                    if (strlen($bytes) <= self::MAX_CACHE_BYTES) {
+                        $this->cache[$key] = $bytes;
+                        $this->touchLru($key);
+                    }
+
+                    $deferred->resolve($bytes);
+                }, function (\Throwable $e) use ($key, $deferred): void {
+                    // A failed encode must not pin the key to the stale
+                    // rejection: drop the slot so the next call re-encodes.
+                    unset($this->pending[$key]);
+
+                    $deferred->reject($e);
+                });
+        } catch (\Throwable $e) {
+            // A backend that throws synchronously never produced an
+            // encode to share: release the slot and let the throw reach
+            // this caller exactly as it did before the memo existed.
+            unset($this->pending[$key]);
+
+            throw $e;
+        }
+
+        return $deferred->promise();
     }
 
     /**

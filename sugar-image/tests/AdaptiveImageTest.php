@@ -5,13 +5,194 @@ declare(strict_types=1);
 namespace SugarCraft\Image\Tests;
 
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\Loop;
+use React\Promise\Deferred;
+use React\Promise\PromiseInterface;
 use SugarCraft\Image\AdaptiveImage;
+use SugarCraft\Image\AsyncRenderer;
 use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\Mosaic;
 use SugarCraft\Image\PrecomputedImage;
 
 final class AdaptiveImageTest extends TestCase
 {
+    /**
+     * A counting async backend: every renderAsync() call bumps the encode
+     * counter and hands back a Deferred the test settles by hand, so the
+     * cohort overlap is fully deterministic (no loop timing involved).
+     */
+    private function countingRenderer(): AsyncRenderer
+    {
+        return new class implements AsyncRenderer {
+            public int $encodes = 0;
+
+            /** @var list<Deferred> */
+            public array $deferreds = [];
+
+            public function renderAsync(ImageSource $image, int $width, int $height): PromiseInterface
+            {
+                $this->encodes++;
+
+                $deferred = new Deferred();
+                $this->deferreds[] = $deferred;
+
+                return $deferred->promise();
+            }
+        };
+    }
+
+    /**
+     * Drive the loop until the promise settles; returns both settle slots
+     * so rejection paths assert without expectException() swallowing the
+     * follow-up statements.
+     *
+     * @return array{value: ?string, error: ?\Throwable}
+     */
+    private function awaitSettled(PromiseInterface $promise): array
+    {
+        $settled = ['value' => null, 'error' => null];
+
+        $promise->then(
+            function (?string $bytes) use (&$settled): void {
+                $settled['value'] = $bytes;
+                Loop::stop();
+            },
+            function (\Throwable $e) use (&$settled): void {
+                $settled['error'] = $e;
+                Loop::stop();
+            },
+        );
+
+        Loop::run();
+
+        return $settled;
+    }
+
+    public function testConcurrentRenderAsyncDedupesToOneEncode(): void
+    {
+        // Finding sugar-image-082: N concurrent same-WxH renderAsync() calls
+        // each kicked a FULL async encode (unbounded fan-out). With the
+        // pending-promise memo the first call owns the encode and every
+        // later call until it settles receives the SAME promise.
+        $mosaic   = Mosaic::sixel();
+        $image    = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
+        $renderer = $this->countingRenderer();
+
+        $adaptive = (new AdaptiveImage($image, $mosaic))->withAsync($renderer);
+
+        $p1 = $adaptive->renderAsync(4, 2);
+        $p2 = $adaptive->renderAsync(4, 2);
+        $p3 = $adaptive->renderAsync(4, 2);
+
+        $this->assertSame(1, $renderer->encodes, 'the concurrent cohort kicks ONE encode');
+        $this->assertSame($p1, $p2, 'the cohort shares the pending promise object');
+        $this->assertSame($p1, $p3, 'the cohort shares the pending promise object');
+
+        $renderer->deferreds[0]->resolve("\x1b[42mOK\x1b[0m");
+
+        $this->assertSame("\x1b[42mOK\x1b[0m", $this->awaitSettled($p1)['value']);
+        $this->assertSame("\x1b[42mOK\x1b[0m", $this->awaitSettled($p2)['value']);
+        $this->assertSame("\x1b[42mOK\x1b[0m", $this->awaitSettled($p3)['value']);
+        $this->assertSame(1, $renderer->encodes, 'the shared result costs no further encodes');
+        $this->assertSame(1, $adaptive->cacheSize());
+
+        // After settle the entry is cached, so a fresh call is a cache hit,
+        // not a second encode.
+        $this->assertSame(
+            "\x1b[42mOK\x1b[0m",
+            $this->awaitSettled($adaptive->renderAsync(4, 2))['value'],
+        );
+        $this->assertSame(1, $renderer->encodes);
+    }
+
+    public function testOverBudgetBlobResolvesButIsNotCached(): void
+    {
+        // The byte ceiling (sugar-image-082's byte-blind half): an encode
+        // whose result exceeds MAX_CACHE_BYTES is delivered to the caller
+        // but refused by the memo; the slot cap (maxCache) keeps bounding
+        // how many entries survive, untouched.
+        $mosaic   = Mosaic::sixel();
+        $image    = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
+        $renderer = $this->countingRenderer();
+
+        $adaptive = (new AdaptiveImage($image, $mosaic))->withAsync($renderer);
+
+        $over = str_repeat('x', AdaptiveImage::MAX_CACHE_BYTES + 1);
+        $p1   = $adaptive->renderAsync(4, 2);
+        $renderer->deferreds[0]->resolve($over);
+
+        $this->assertSame($over, $this->awaitSettled($p1)['value'], 'the caller still gets its bytes');
+        $this->assertSame(0, $adaptive->cacheSize(), 'the over-budget blob is not retained');
+
+        // Refusing the cache means the next call re-encodes...
+        $p2 = $adaptive->renderAsync(4, 2);
+        $this->assertSame(2, $renderer->encodes);
+
+        // ...while an under-budget result at a different size IS retained.
+        $renderer->deferreds[1]->resolve('small');
+        $this->assertSame('small', $this->awaitSettled($p2)['value']);
+        $this->assertSame(1, $adaptive->cacheSize(), 'under-budget blobs keep caching');
+
+        // Boundary: exactly at the ceiling is within budget (<=), not over it.
+        $p3 = $adaptive->renderAsync(8, 4);
+        $renderer->deferreds[2]->resolve(str_repeat('y', AdaptiveImage::MAX_CACHE_BYTES));
+        $this->awaitSettled($p3);
+        $this->assertSame(2, $adaptive->cacheSize(), 'a blob at exactly the ceiling is cached');
+    }
+
+    public function testEvictionMidEncodeResurrectionSemanticsUnchanged(): void
+        // Preservation pin (DATA verified-sound list): an entry evicted
+        // while its encode is in flight is still resurrected by the resolve
+        // handler, which re-stores it and re-trims via touchLru — bounds
+        // hold, churn only. This test documents that si-S12 did NOT change
+        // that behaviour.
+    {
+        $mosaic   = Mosaic::sixel();
+        $image    = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
+        $renderer = $this->countingRenderer();
+
+        $adaptive = (new AdaptiveImage($image, $mosaic, maxCache: 1))->withAsync($renderer);
+
+        $pending = $adaptive->renderAsync(4, 2);   // encode A in flight
+        $adaptive->render(8, 4);                     // sync B takes the one slot
+        $this->assertSame(1, $adaptive->cacheSize());
+
+        $renderer->deferreds[0]->resolve('A-bytes');
+        $this->assertSame('A-bytes', $this->awaitSettled($pending)['value']);
+
+        // A resurrects into the memo and touchLru re-trims: the slot cap
+        // still holds and B is the casualty.
+        $this->assertSame(1, $adaptive->cacheSize());
+        $this->assertSame('A-bytes', $adaptive->render(4, 2), 'the resurrected entry serves from the memo');
+        $this->assertSame(1, $renderer->encodes, 'and it needs no re-encode');
+    }
+
+    public function testRejectedEncodeClearsPendingSoTheNextCallReEncodes(): void
+    {
+        // The memo slot must not outlive a failed encode: without the
+        // rejection-arm cleanup every later call at that size would be
+        // pinned to the stale rejected promise.
+        $mosaic   = Mosaic::sixel();
+        $image    = ImageSource::fromFile(__DIR__ . '/fixtures/4x2.png');
+        $renderer = $this->countingRenderer();
+
+        $adaptive = (new AdaptiveImage($image, $mosaic))->withAsync($renderer);
+
+        $p1   = $adaptive->renderAsync(4, 2);
+        $boom = new \RuntimeException('encode died');
+        $renderer->deferreds[0]->reject($boom);
+
+        $settled = $this->awaitSettled($p1);
+        $this->assertSame($boom, $settled['error']);
+        $this->assertSame(0, $adaptive->cacheSize());
+
+        $p2 = $adaptive->renderAsync(4, 2);
+        $this->assertSame(2, $renderer->encodes, 'the failed key kicks a fresh encode');
+        $renderer->deferreds[1]->resolve('retry');
+        $this->assertSame('retry', $this->awaitSettled($p2)['value']);
+        $this->assertSame(1, $adaptive->cacheSize());
+    }
+
     public function testMaxCacheBelowOneBehavesAsOne(): void
     {
         $mosaic = Mosaic::sixel();
