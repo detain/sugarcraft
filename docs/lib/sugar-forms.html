@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SugarCraft — SugarForms</title>
-<meta name="description" content="SugarForms: canonical form engine (port of charmbracelet/huh) and foundation lib for form and input primitives — TextInput, TextArea, ItemList, Viewport, FilePicker, Field interface, Confirm, Form; sugar-widgets re-exports it via class_alias shims. Field types: Field\{Input, Text, Confirm, Select, MultiSelect, Note, FilePicker, Date, Slider, Color, NumberField, RadioPills\}.">
+<meta name="description" content="SugarForms: canonical form engine (port of charmbracelet/huh) and foundation lib for form and input primitives — TextInput, TextArea, ItemList, Viewport, FilePicker, Field interface, Confirm, Form; formerly re-exported by sugar-widgets (facade removed 2026-12, P2-6). Field types: Field\{Input, Text, Confirm, Select, MultiSelect, Note, FilePicker, Date, Slider, Color, NumberField, RadioPills\}.">
 <meta property="og:title" content="SugarCraft — SugarForms">
-<meta property="og:description" content="Form engine (port of charmbracelet/huh) plus the raw component implementations that sugar-widgets re-exports — Groups, themes, validators, fuzzy / async suggestions.">
+<meta property="og:description" content="Form engine (port of charmbracelet/huh) plus the raw component implementations formerly re-exported by sugar-widgets (facade removed 2026-12, P2-6) — Groups, themes, validators, fuzzy / async suggestions.">
 <meta property="og:image" content="https://sugarcraft.github.io/img/icons/sugar-forms.png">
 <link rel="canonical" href="https://sugarcraft.github.io/lib/sugar-forms.html">
 <meta property="og:type" content="website">
@@ -206,7 +206,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">Form engine built on SugarCraft — multi-page Group wizards, seven themes, per-field validators, conditional hide predicates. The form is itself a Model — drop it into a Program. Also the foundation for the raw form / input primitives that <code>sugar-widgets</code> re-exports, folded together with the interactive form library into a single standalone dependency.</p>
+<p class="lede" style="margin-top: 28px;">Form engine built on SugarCraft — multi-page Group wizards, seven themes, per-field validators, conditional hide predicates. The form is itself a Model — drop it into a Program. Also the foundation for the raw form / input primitives that <code>sugar-widgets</code> formerly re-exported (facade removed 2026-12, P2-6), folded together with the interactive form library into a single standalone dependency.</p>
 
     <h3 id="install" style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-forms</code></pre>
