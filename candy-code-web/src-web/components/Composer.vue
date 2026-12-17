@@ -252,7 +252,7 @@ async function onPaste(event: ClipboardEvent): Promise<void> {
  * C-WEB-4.a: dropping files over the composer is a paste that arrived by
  * mouse — a DataTransfer satisfies `ClipboardFiles` structurally, so the
  * drop shares the paste's reader, the MAX_PASTED_IMAGES strip, and (through
- * the image chips) the same busy/command refusals on send. C-WEB-4.e adds
+ * the image chips) the same command refusal on send. C-WEB-4.e adds
  * the document twin: the same drop fills the PDF strip under its own cap.
  *
  * Only a Files drag is ours to claim. Cancelling every drop would silently
@@ -282,8 +282,10 @@ async function onDrop(event: DragEvent): Promise<void> {
 /**
  * Server laws mirrored as a disabled button, so a refusal never appears as a
  * mystery: attachments never ride a `/command` or `!bang` (the images leg
- * answers first, as the server checks it first), and never a delivery that
- * does not start a turn.
+ * answers first, as the server checks it first). Every delivery carries them
+ * mid-turn — the host queue holds attachments, so `queue` sends the whole
+ * message at the settle and `steer` steers the text in with the attachments
+ * following at the settle — so a running turn is no reason to block.
  */
 const blockedReason = computed(() => {
     if (images.value.length === 0 && documents.value.length === 0) return "";
@@ -292,8 +294,6 @@ const blockedReason = computed(() => {
             return t("web.composer.blocked_docs");
         return t("web.composer.blocked_images");
     }
-    if (props.busy && delivery.value !== "interrupt")
-        return t("web.composer.blocked_turn");
     return "";
 });
 

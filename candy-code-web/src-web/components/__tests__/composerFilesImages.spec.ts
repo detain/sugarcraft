@@ -101,21 +101,43 @@ describe('Composer image paste (WEB-5b)', () => {
     expect(wrapper.find('[data-testid="paste-chips"]').exists()).toBe(false)
   })
 
-  it('mirrors the server laws: busy non-interrupt and /commands refuse the send outright', async () => {
-    const busy = mountComposer({ modelValue: 'look', busy: true })
-    await busy.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
-    await flushPromises()
-    const send = busy.find('[data-testid="composer-send"]')
-    expect(send.attributes('disabled')).toBeDefined()
-    expect(send.attributes('title')).toContain('interrupt')
-    await busy.find('[data-testid="composer-delivery"]').setValue('interrupt')
-    await flushPromises()
-    expect(busy.find('[data-testid="composer-send"]').attributes('disabled')).toBeUndefined()
+  it('mid-turn a pasted image rides queue and steer as well as interrupt', async () => {
+    for (const delivery of ['queue', 'steer', 'interrupt'] as const) {
+      const busy = mountComposer({ modelValue: 'look', busy: true })
+      await busy.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
+      await flushPromises()
+      await busy.find('[data-testid="composer-delivery"]').setValue(delivery)
+      await flushPromises()
+      const send = busy.find('[data-testid="composer-send"]')
+      expect(send.attributes('disabled')).toBeUndefined()
+      await send.trigger('click')
+      const emitted = busy.emitted('send')?.[0]
+      expect(emitted?.[1]).toBe(delivery)
+      expect(emitted?.[2]).toEqual([{ name: 'shot.png', mime: 'image/png', data: btoa(String.fromCharCode(...PNG_BYTES)) }])
+    }
+  })
 
-    const command = mountComposer({ modelValue: '/model sonnet' })
-    await command.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
+  it('mid-turn the image cap and the kind filter still hold', async () => {
+    const busy = mountComposer({ modelValue: 'look', busy: true })
+    const svg = new File(['<svg/>'], 'art.svg', { type: 'image/svg+xml' })
+    const items = [clipboardItem(svg), ...['1', '2', '3', '4', '5'].map((n) => clipboardItem(pngFile(`${n}.png`)))]
+    await busy.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items } })
     await flushPromises()
-    expect(command.find('[data-testid="composer-send"]').attributes('disabled')).toBeDefined()
+    await busy.find('[data-testid="composer-delivery"]').setValue('queue')
+    await busy.find('[data-testid="composer-send"]').trigger('click')
+    const images = busy.emitted('send')?.[0]?.[2] as Array<{ name: string }>
+    expect(images.map((image) => image.name)).toEqual(['1.png', '2.png', '3.png', '4.png'])
+  })
+
+  it('mirrors the server law: an image never rides a /command, busy or idle', async () => {
+    for (const busy of [false, true]) {
+      const command = mountComposer({ modelValue: '/model sonnet', busy })
+      await command.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
+      await flushPromises()
+      const send = command.find('[data-testid="composer-send"]')
+      expect(send.attributes('disabled')).toBeDefined()
+      expect(send.attributes('title')).toBe('Images ride a prose prompt; a /command or !bang takes none.')
+    }
   })
 })
 

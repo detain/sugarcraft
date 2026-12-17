@@ -12,9 +12,10 @@ type SendEmit = [text: string, delivery: Delivery, images: PastedImage[], docume
 /**
  * C-WEB-4.e: PDF attachments in the browser. A dropped, pasted or picked PDF
  * fills its own strip under the server's cap (two), rides `session.send`'s
- * fourth emit slot beside the images, and shares the images' busy/command
- * refusals — the composer mirrors the `documents_while_busy` and
- * `documents_with_command` laws so a refusal never appears as a mystery.
+ * fourth emit slot beside the images, and shares the images' command
+ * refusal — the composer mirrors the `documents_with_command` law so a
+ * refusal never appears as a mystery. Mid-turn every delivery carries them:
+ * the host queue holds attachments, so `queue` and `steer` are no refusal.
  */
 
 const PDF_BYTES = Uint8Array.from(new TextEncoder().encode('%PDF-1.7 hello world'))
@@ -137,20 +138,59 @@ describe('Composer document attachments (C-WEB-4.e)', () => {
     expect(wrapper.find('[data-testid="composer-send"]').attributes('title')).toBe('Images ride a prose prompt; a /command or !bang takes none.')
   })
 
-  it('mid-turn a document blocks queue and steer but interrupt is admitted', async () => {
-    const wrapper = mountComposer({ modelValue: 'urgent', busy: true })
+  it('mid-turn a document rides every delivery: queue, steer and interrupt', async () => {
+    for (const delivery of ['queue', 'steer', 'interrupt'] as const) {
+      const wrapper = mountComposer({ modelValue: 'urgent', busy: true })
+      await dropOnto(wrapper, [clipboardItem(pdfFile())])
+      await wrapper.find('[data-testid="composer-delivery"]').setValue(delivery)
+      const send = wrapper.find('[data-testid="composer-send"]')
+      expect(send.attributes('disabled')).toBeUndefined()
+      expect(send.attributes('title')).toBe('')
+      expect(wrapper.find('[data-testid="composer-send-blocked"]').exists()).toBe(false)
+      await send.trigger('click')
+      const emitted = wrapper.emitted<SendEmit>('send')?.[0]
+      expect(emitted?.[1]).toBe(delivery)
+      expect(emitted?.[3]).toEqual([{ name: 'paper.pdf', mime: 'application/pdf', data: encoded(PDF_BYTES) }])
+    }
+  })
+
+  it('mid-turn the busy default delivery carries the document without a switch', async () => {
+    const wrapper = mountComposer({ modelValue: 'later', busy: true, defaultDelivery: 'queue' })
     await dropOnto(wrapper, [clipboardItem(pdfFile())])
+    await wrapper.find('[data-testid="composer-send"]').trigger('click')
+    const emitted = wrapper.emitted<SendEmit>('send')?.[0]
+    expect(emitted?.[1]).toBe('queue')
+    expect(emitted?.[3]).toMatchObject([{ name: 'paper.pdf' }])
+  })
+
+  it('mid-turn the count cap, the kind filter and the command law still hold', async () => {
+    const svg = new File(['<svg/>'], 'art.svg', { type: 'image/svg+xml' })
+    const txt = new File(['hello'], 'notes.txt', { type: 'text/plain' })
+    const wrapper = mountComposer({ modelValue: 'a stack', busy: true })
+    await wrapper.find('[data-testid="composer-delivery"]').setValue('steer')
+    await dropOnto(wrapper, [
+      clipboardItem(svg),
+      clipboardItem(txt),
+      clipboardItem(pdfFile('a.pdf')),
+      clipboardItem(pdfFile('b.pdf')),
+      clipboardItem(pdfFile('c.pdf')),
+    ])
+    const chips = wrapper.findAll('[data-testid="document-chips"] .doc-chip')
+    expect(chips.map((chip) => chip.find('.doc-name').text())).toEqual(['a.pdf', 'b.pdf'])
+    expect(wrapper.find('[data-testid="paste-chips"]').exists()).toBe(false)
+
+    await wrapper.setProps({ modelValue: '/model sonnet' })
     const send = wrapper.find('[data-testid="composer-send"]')
     expect(send.attributes('disabled')).toBeDefined()
-    expect(send.attributes('title')).toContain('switch delivery to interrupt')
+    expect(send.attributes('title')).toBe('Documents ride a prose prompt; a /command or !bang takes none.')
     await send.trigger('click')
     expect(wrapper.emitted('send')).toBeUndefined()
-    await wrapper.find('[data-testid="composer-delivery"]').setValue('interrupt')
-    expect(send.attributes('disabled')).toBeUndefined()
+
+    await wrapper.setProps({ modelValue: 'a stack' })
     await send.trigger('click')
     const emitted = wrapper.emitted<SendEmit>('send')?.[0]
-    expect(emitted?.[1]).toBe('interrupt')
-    expect(emitted?.[3]?.[0]).toMatchObject({ name: 'paper.pdf' })
+    expect(emitted?.[1]).toBe('steer')
+    expect(emitted?.[3]?.map((doc) => doc.name)).toEqual(['a.pdf', 'b.pdf'])
   })
 
   it('an accepted send (draft cleared by the parent) empties the document strip too', async () => {

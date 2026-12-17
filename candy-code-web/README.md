@@ -154,7 +154,9 @@ documents the protocol and the UI).
   servers, and `@agent:` delegations from the sub-agent roster — and a
   leading `#` is the TUI's todo quick-add. Pasting or
   dragging images files them as chips that ride the send, and PDFs/documents
-  ride the same surface within the server's per-message document budget.
+  ride the same surface within the server's per-message document budget —
+  mid-turn too, on every delivery (a queued send goes out whole at the settle;
+  a steer steers the text in and the attachments follow at the settle).
   Ctrl+↑/↓ walks the prompt history back and forth and Ctrl+G searches it
   (TUI semantics:
   Enter fills the draft, Esc restores yours); a paste over the TUI's

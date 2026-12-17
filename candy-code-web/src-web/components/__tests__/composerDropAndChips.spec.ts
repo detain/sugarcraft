@@ -223,8 +223,8 @@ describe('Composer blocked-send announcement (M44)', () => {
     localStorage.clear()
   })
 
-  it('busy with a non-interrupt delivery announces the refusal as a status row', async () => {
-    const wrapper = mountComposer({ modelValue: 'look', busy: true })
+  it('an attachment on a /command announces the refusal as a status row', async () => {
+    const wrapper = mountComposer({ modelValue: '/model sonnet' })
     // The refusal only exists once something is attached — the mirror of the
     // server law (blockedReason answers '' on a bare draft).
     await wrapper.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
@@ -233,19 +233,31 @@ describe('Composer blocked-send announcement (M44)', () => {
     expect(row.exists()).toBe(true)
     expect(row.attributes('role')).toBe('status')
     expect(row.attributes('aria-live')).toBe('polite')
-    expect(row.text()).toBe('A turn is running — switch delivery to interrupt, or wait for it to end.')
+    expect(row.text()).toBe('Images ride a prose prompt; a /command or !bang takes none.')
     expect(wrapper.find('[data-testid="composer-send"]').attributes('aria-describedby')).toBe('composer-send-blocked')
   })
 
-  it('switching the delivery mode to interrupt removes the row and the reference', async () => {
-    const wrapper = mountComposer({ modelValue: 'look', busy: true })
+  it('turning the draft into prose removes the row and the reference', async () => {
+    const wrapper = mountComposer({ modelValue: '/model sonnet' })
     await wrapper.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
     await flushPromises()
     expect(wrapper.find('[data-testid="composer-send-blocked"]').exists()).toBe(true)
-    await wrapper.find('[data-testid="composer-delivery"]').setValue('interrupt')
+    await wrapper.setProps({ modelValue: 'look' })
     await flushPromises()
     expect(wrapper.find('[data-testid="composer-send-blocked"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="composer-send"]').attributes('aria-describedby')).toBeUndefined()
+  })
+
+  it('a running turn is no refusal: queue and steer carry the attachment silently', async () => {
+    for (const delivery of ['queue', 'steer'] as const) {
+      const wrapper = mountComposer({ modelValue: 'look', busy: true })
+      await wrapper.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
+      await flushPromises()
+      await wrapper.find('[data-testid="composer-delivery"]').setValue(delivery)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="composer-send-blocked"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="composer-send"]').attributes('aria-describedby')).toBeUndefined()
+    }
   })
 
   it('a quiet send has nothing to announce', async () => {
