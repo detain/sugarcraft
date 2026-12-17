@@ -223,6 +223,27 @@ final class BashEscapeDenyHookTest extends TestCase
             'env-wrapped executable' => ['env FOO=1 /bin/sh -c true', false],
             'non-executable absolute path in command position' => ['/etc/passwd', true],
 
+            // Program text is not a path (worktree-lane false positives).
+            'sed address range after a pipe' => ["git cat-file commit HEAD | sed -n '/^\$/,\$p'", false],
+            'sed function-range script' => ["sed -n '/private function log(/,/^    }/p' src/App.php", false],
+            'awk pattern program' => ["awk '/private static function compareSortKeys/{f=1} f' src/App.php", false],
+            'grep pattern starting with a slash' => ["grep -n '/^### candy-scriptui-' notes.md", false],
+            'grep -e pattern' => ["grep -rn -e '/api/' src", false],
+            'php -r code' => ["php -r 'preg_match(\"/X static funct/\", \"\");'", false],
+            'perl -ne cluster code' => ["perl -ne 'print if /^\/usr/' notes.txt", false],
+            'python -c code' => ["python3 -c 'print(\"/etc\")'", false],
+            'sed -i suffix does not hide the script' => ["sed -i.ref '/^x/d' notes.txt", false],
+            'awk -F value then program' => ["awk -F: '/^root/{print \$1}' notes.txt", false],
+            'sed file operand outside' => ['sed -n p /etc/passwd', true],
+            'sed -e then file operand outside' => ["sed -e 's/a/b/' /etc/hosts", true],
+            'awk program file outside' => ['awk -f /etc/prog.awk notes.txt', true],
+            'grep file operand outside' => ['grep root /etc/passwd', true],
+            'grep -f pattern file outside' => ['grep -f /etc/patterns notes.txt', true],
+            'perl script file outside' => ['perl /etc/x.pl', true],
+            'interpreter script arguments are not its options' => ['perl x.pl -e /etc/shadow', true],
+            'jq slurpfile outside' => ["jq --slurpfile x /etc/passwd '.' notes.json", true],
+            'jq input file outside' => ["jq '.a' /etc/x.json", true],
+
             // In-root work that must stay allowed.
             'relative path' => ['cat src/App.php', false],
             'absolute path inside the root' => ['cat {root}/notes.txt', false],
@@ -251,6 +272,17 @@ final class BashEscapeDenyHookTest extends TestCase
             $result->isDenied(),
             ($denied ? 'should deny: ' : 'should allow: ') . $command . ' — ' . $result->message,
         );
+    }
+
+    public function testAnExtraRootIsInsideLikeTheRoot(): void
+    {
+        $scratch = \dirname($this->root) . '/bash_escape_scratch_' . uniqid('', true);
+        $hook = new BashEscapeDenyHook($this->root, '/home/escape-test-user', [$scratch]);
+
+        $this->assertTrue($hook->execute($this->context("echo verdict > {$scratch}/verdict.md"))->isAllowed());
+        $this->assertTrue($hook->execute($this->context("cat {$scratch}/../elsewhere"))->isDenied());
+        $this->assertTrue((new BashEscapeDenyHook($this->root, '/home/escape-test-user'))
+            ->execute($this->context("echo verdict > {$scratch}/verdict.md"))->isDenied());
     }
 
     public function testTildeInsideTheRootIsAllowedWhenHomeContainsIt(): void

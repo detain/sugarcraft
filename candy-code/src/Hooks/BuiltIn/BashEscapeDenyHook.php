@@ -41,11 +41,21 @@ use SugarCraft\Code\Permissions\ShellWords;
  * - the value of a `--opt=/path` flag is judged; a bare flag is not;
  * - `/dev/null`, `/dev/std{in,out,err}`, `/dev/fd/N` and the read-only random
  *   devices are allowed, as is an absolute path to an existing EXECUTABLE in
- *   command position (`/usr/bin/php -v` runs a program, it names no data).
+ *   command position (`/usr/bin/php -v` runs a program, it names no data);
+ * - the PROGRAM TEXT of a text-processing tool or interpreter is not a path:
+ *   the first operand of `awk`/`sed`/`grep`/`rg`/`jq`, and the value of
+ *   `sed -e`, `grep -e`, `perl -e`, `php -r`, `python -c`, `ruby -e` and
+ *   `node -e` ({@see PROGRAM_TEXT}). `sed -n '/^$/,$p'` and
+ *   `awk '/function log(/{f=1}'` were denied as paths `/^$/,$p` and
+ *   `/function`, which cost worktree agents most of their Bash calls. A
+ *   script FILE (`awk -f prog.awk`, `perl script.pl`) is still judged;
+ * - the extra roots the hook is built with ({@see $extraRoots}: a worktree
+ *   agent's private scratch directory) are inside, like the root itself.
  *
  * WHAT STILL EVADES IT, stated so nobody reads the list above as containment:
  * a variable it cannot know (`X=/etc; cat $X/passwd` — only a `..` beside an
- * unknown expansion is denied), a symlink inside the root pointing out, a
+ * unknown expansion is denied), a path named inside program text
+ * (`awk '{system("cat /etc/x")}'`, `php -r 'readfile("/etc/x");'`), a symlink inside the root pointing out, a
  * path built at run time (`printf`, `xargs`, a script file), a here-doc body
  * fed to an interpreter, glued short options (`-o/tmp/x`), and anything a
  * program opens on its own. Relative paths are judged against the root even
@@ -73,6 +83,114 @@ final readonly class BashEscapeDenyHook implements HookInterface
      */
     private const WRAPPERS = ['env', 'command', 'exec', 'nohup', 'time', 'sudo', 'builtin'];
 
+    /**
+     * Programs whose command line carries PROGRAM TEXT (a regex, a sed script,
+     * an awk program, inline code) beside file operands, keyed by a pattern
+     * on the program's basename:
+     *
+     * - `values`: options that take following words (unless glued as
+     *   `-Fx`/`--opt=x`), and how many; any other dash word is a flag;
+     * - `text`: options whose value is program text, never judged as a path;
+     * - `textFile`: options that name the program's FILE — present, there is
+     *   no positional program text;
+     * - `positional`: the first non-option operand is program text when no
+     *   `text`/`textFile` option was given (awk, sed, grep, rg, jq); for an
+     *   interpreter it is a script FILE and is judged;
+     * - `stopAtOperand`: options end at the first operand (an interpreter's
+     *   script arguments are not its own options — `perl x.pl -e /etc/y`);
+     * - `glued` (optional): flags whose optional argument is the rest of the
+     *   cluster (`sed -i.ref`, `perl -pi.bak`), so no later letter of that
+     *   word is read as an option.
+     *
+     * A value-taking option missing from `values` errs toward judging more
+     * words as paths, never fewer.
+     */
+    private const PROGRAM_TEXT = [
+        '/^[gmn]?awk$/' => [
+            'values' => ['-F' => 1, '-v' => 1, '-f' => 1, '-i' => 1, '-l' => 1, '-E' => 1,
+                '--field-separator' => 1, '--assign' => 1, '--file' => 1, '--include' => 1, '--load' => 1, '--exec' => 1],
+            'text' => [],
+            'textFile' => ['-f', '--file', '-E', '--exec'],
+            'positional' => true,
+            'stopAtOperand' => false,
+        ],
+        '/^g?sed$/' => [
+            'values' => ['-e' => 1, '-f' => 1, '-l' => 1, '--expression' => 1, '--file' => 1, '--line-length' => 1],
+            'text' => ['-e', '--expression'],
+            'textFile' => ['-f', '--file'],
+            'positional' => true,
+            'stopAtOperand' => false,
+            'glued' => ['-i'],
+        ],
+        '/^[ef]?grep$/' => [
+            'values' => ['-e' => 1, '-f' => 1, '-m' => 1, '-A' => 1, '-B' => 1, '-C' => 1, '-d' => 1, '-D' => 1,
+                '--regexp' => 1, '--file' => 1, '--max-count' => 1, '--after-context' => 1, '--before-context' => 1,
+                '--context' => 1, '--directories' => 1, '--devices' => 1, '--label' => 1, '--binary-files' => 1,
+                '--include' => 1, '--exclude' => 1, '--exclude-dir' => 1, '--exclude-from' => 1, '--color' => 0],
+            'text' => ['-e', '--regexp'],
+            'textFile' => ['-f', '--file'],
+            'positional' => true,
+            'stopAtOperand' => false,
+        ],
+        '/^rg$/' => [
+            'values' => ['-e' => 1, '-f' => 1, '-g' => 1, '-t' => 1, '-T' => 1, '-m' => 1, '-A' => 1, '-B' => 1,
+                '-C' => 1, '-j' => 1, '-M' => 1, '-d' => 1, '-E' => 1, '-r' => 1, '--regexp' => 1, '--file' => 1,
+                '--glob' => 1, '--iglob' => 1, '--type' => 1, '--type-not' => 1, '--type-add' => 1,
+                '--max-count' => 1, '--max-depth' => 1, '--max-columns' => 1, '--threads' => 1, '--encoding' => 1,
+                '--replace' => 1, '--pre' => 1, '--sort' => 1, '--sortr' => 1, '--after-context' => 1,
+                '--before-context' => 1, '--context' => 1],
+            'text' => ['-e', '--regexp'],
+            'textFile' => ['-f', '--file'],
+            'positional' => true,
+            'stopAtOperand' => false,
+        ],
+        '/^jq$/' => [
+            'values' => ['-f' => 1, '-L' => 1, '--from-file' => 1, '--indent' => 1, '--arg' => 2, '--argjson' => 2,
+                '--slurpfile' => 2, '--rawfile' => 2],
+            'text' => [],
+            'textFile' => ['-f', '--from-file'],
+            'positional' => true,
+            'stopAtOperand' => false,
+        ],
+        '/^perl[\d.]*$/' => [
+            'values' => ['-e' => 1, '-E' => 1],
+            'text' => ['-e', '-E'],
+            'textFile' => [],
+            'positional' => false,
+            'stopAtOperand' => true,
+            'glued' => ['-i', '-I', '-M', '-m', '-x', '-C', '-d', '-D'],
+        ],
+        '/^php[\d.]*$/' => [
+            'values' => ['-r' => 1, '-R' => 1, '-B' => 1, '-E' => 1, '-d' => 1, '-c' => 1, '-f' => 1, '-F' => 1,
+                '-z' => 1, '-t' => 1, '-S' => 1],
+            'text' => ['-r', '-R', '-B', '-E'],
+            'textFile' => [],
+            'positional' => false,
+            'stopAtOperand' => true,
+        ],
+        '/^python[\d.]*$/' => [
+            'values' => ['-c' => 1, '-m' => 1, '-W' => 1, '-X' => 1],
+            'text' => ['-c'],
+            'textFile' => [],
+            'positional' => false,
+            'stopAtOperand' => true,
+        ],
+        '/^ruby[\d.]*$/' => [
+            'values' => ['-e' => 1, '-r' => 1, '-I' => 1, '-C' => 1],
+            'text' => ['-e'],
+            'textFile' => [],
+            'positional' => false,
+            'stopAtOperand' => true,
+        ],
+        '/^node(js)?$/' => [
+            'values' => ['-e' => 1, '-p' => 1, '-r' => 1, '--eval' => 1, '--print' => 1, '--require' => 1],
+            'text' => ['-e', '-p', '--eval', '--print'],
+            'textFile' => [],
+            'positional' => false,
+            'stopAtOperand' => true,
+        ],
+    ];
+
     /** Recursion bound for `sh -c`, `eval` and substitution bodies. */
     private const MAX_DEPTH = 4;
 
@@ -83,10 +201,15 @@ final readonly class BashEscapeDenyHook implements HookInterface
      * @param ?string $home the directory `~` and `$HOME` expand to; null reads
      *        `HOME` from the environment the Bash child inherits. An empty or
      *        unknown home makes every `~`/`$HOME` path a denial, never a pass.
+     * @param list<string> $extraRoots further absolute directories a command
+     *        may name, judged exactly like the root — a worktree agent's
+     *        private scratch directory, where it writes notes and verdicts
+     *        that must outlive its worktree.
      */
     public function __construct(
         private string $root,
         private ?string $home = null,
+        private array $extraRoots = [],
     ) {}
 
     public function name(): string
@@ -201,11 +324,15 @@ final readonly class BashEscapeDenyHook implements HookInterface
 
         $program = basename($words[$commandAt]);
         $innerScript = null;
+        $programText = $this->programTextIndexes($program, $words, $commandAt);
 
         foreach ($words as $i => $word) {
             $isExpandable = $expandable[$i] ?? false;
             if ($i < $commandAt && $this->isAssignment($word)) {
                 continue; // an environment assignment names no file
+            }
+            if (isset($programText[$i])) {
+                continue; // a regex, script or inline program — text, not a path
             }
 
             if ($i === $commandAt) {
@@ -441,6 +568,115 @@ final readonly class BashEscapeDenyHook implements HookInterface
         return preg_match('/^[A-Za-z_][A-Za-z0-9_]*\+?=/', $word) === 1;
     }
 
+    /**
+     * The indexes of the words in a command that are PROGRAM TEXT for the
+     * program it runs ({@see PROGRAM_TEXT}): option values like `sed -e X`,
+     * whole words carrying glued text (`-e'…'`, `--expression=…`), and the
+     * positional program of awk/sed/grep/rg/jq when no option supplied one.
+     *
+     * @param list<string> $words
+     * @return array<int, true>
+     */
+    private function programTextIndexes(string $program, array $words, int $commandAt): array
+    {
+        $spec = null;
+        foreach (self::PROGRAM_TEXT as $pattern => $candidate) {
+            if (preg_match($pattern, $program) === 1) {
+                $spec = $candidate;
+
+                break;
+            }
+        }
+        if ($spec === null) {
+            return [];
+        }
+
+        $skip = [];
+        $programGiven = false;
+        $endOfOptions = false;
+        $count = count($words);
+        $i = $commandAt + 1;
+        while ($i < $count) {
+            $word = $words[$i];
+            if (!$endOfOptions && $word === '--') {
+                $endOfOptions = true;
+                $i++;
+
+                continue;
+            }
+            if (!$endOfOptions && str_starts_with($word, '-') && $word !== '-') {
+                $values = 0;
+                if (str_starts_with($word, '--')) {
+                    $eq = strpos($word, '=');
+                    $name = $eq === false ? $word : substr($word, 0, $eq);
+                    $values = $spec['values'][$name] ?? 0;
+                    if (in_array($name, $spec['text'], true)) {
+                        $programGiven = true;
+                        if ($eq !== false) {
+                            $skip[$i] = true;
+                        } elseif ($values > 0) {
+                            $skip[$i + 1] = true;
+                        }
+                    }
+                    if (in_array($name, $spec['textFile'], true)) {
+                        $programGiven = true;
+                    }
+                    if ($eq !== false && $values > 0) {
+                        $values--;
+                    }
+                } else {
+                    // A short cluster (`-ne`, `-lne`, `-F:`): the first
+                    // value-taking letter takes the rest of the word, or the
+                    // next word when nothing follows it.
+                    $letters = substr($word, 1);
+                    $length = strlen($letters);
+                    for ($k = 0; $k < $length; $k++) {
+                        $option = '-' . $letters[$k];
+                        if (in_array($option, $spec['glued'] ?? [], true)) {
+                            break;
+                        }
+                        if (!isset($spec['values'][$option])) {
+                            continue;
+                        }
+                        $values = $spec['values'][$option];
+                        $glued = $k + 1 < $length;
+                        if (in_array($option, $spec['text'], true)) {
+                            $programGiven = true;
+                            if ($glued) {
+                                $skip[$i] = true;
+                            } else {
+                                $skip[$i + 1] = true;
+                            }
+                        }
+                        if (in_array($option, $spec['textFile'], true)) {
+                            $programGiven = true;
+                        }
+                        if ($glued) {
+                            $values--;
+                        }
+
+                        break;
+                    }
+                }
+                $i += 1 + max(0, $values);
+
+                continue;
+            }
+
+            // An operand.
+            if ($spec['positional'] && !$programGiven) {
+                $skip[$i] = true;
+                $programGiven = true;
+            }
+            if ($spec['stopAtOperand']) {
+                break;
+            }
+            $i++;
+        }
+
+        return $skip;
+    }
+
     /** `-c`, or a cluster carrying it (`-lc`, `-ec`). */
     private function isDashC(string $word): bool
     {
@@ -538,18 +774,25 @@ final readonly class BashEscapeDenyHook implements HookInterface
     }
 
     /**
-     * The root as written AND as resolved: a path spelled through the
-     * symlinked form (`/home/me/proj` when `/home` links to `/data/home`) is
-     * as inside as the canonical one.
+     * The root and every extra root, each as written AND as resolved: a path
+     * spelled through the symlinked form (`/home/me/proj` when `/home` links
+     * to `/data/home`) is as inside as the canonical one.
      *
      * @return list<string>
      */
     private function roots(): array
     {
-        $written = $this->normalize($this->root);
-        $real = realpath($this->root);
+        $roots = [];
+        foreach ([$this->root, ...$this->extraRoots] as $root) {
+            $written = $this->normalize($root);
+            $real = realpath($root);
+            $roots[] = $written;
+            if ($real !== false && $real !== $written) {
+                $roots[] = $real;
+            }
+        }
 
-        return $real === false || $real === $written ? [$written] : [$written, $real];
+        return $roots;
     }
 
     private function hasDotDot(string $path): bool
