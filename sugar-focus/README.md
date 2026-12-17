@@ -36,7 +36,10 @@ $ring->current();             // 'grid'
 $ring->isFocused('grid');     // true
 ```
 
-Wire it into a sugar-core model's `update()`:
+Wire it into a sugar-core model's `update()`. Which traversal pair you
+call depends on who owns the cursor. When the ring owns it — focus lives
+in the `FocusRing` and you store the new ring — map Tab/Shift-Tab to the
+movers:
 
 ```php
 use SugarCraft\Core\KeyType;
@@ -48,6 +51,27 @@ if ($msg instanceof KeyMsg && $msg->type === KeyType::Tab
     return [$this->withRing($ring), null];
 }
 ```
+
+When your model owns the cursor — it already tracks the focused id and
+the ring is just the traversal table — ask the pure queries instead, and
+the ring never moves:
+
+```php
+if ($msg instanceof KeyMsg && $msg->type === KeyType::Tab
+    && !$msg->ctrl && !$msg->alt) {
+    $landed = $msg->shift
+        ? $this->ring->previousOf($this->paneId)
+        : $this->ring->nextOf($this->paneId);
+    return [$landed === null ? $this : $this->withPaneId($landed), null];
+}
+```
+
+`nextOf()` / `previousOf()` are pure queries: the id focus would land on
+stepping forward / backward from `$id`, without moving focus. `null`
+answers exactly when `$id` is not registered, so the null answer doubles
+as the membership test — no `has()` guard, no nullable `current()`
+unwrapping. They mirror `next()` / `previous()` including the no-op
+shape: an id with nowhere enabled to go answers with itself.
 
 On the wire, **Shift+Tab** arrives as `Tab` with `shift: true` — sugar-core's
 `InputReader` decodes `ESC [ Z` (CSI-Z, the literal "Backtab" sequence
