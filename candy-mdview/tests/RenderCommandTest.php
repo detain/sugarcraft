@@ -864,6 +864,133 @@ final class RenderCommandTest extends TestCase
         }
     }
 
+    /**
+     * Flat-schema fixture with EXACTLY $levels open brace/bracket levels
+     * under the depth convention of MAX_THEME_CONFIG_DEPTH: the root object
+     * plus a `paragraph` slot nesting $levels-2 deeper objects.
+     */
+    private function nestedThemeConfig(int $levels): string
+    {
+        return '{"paragraph":' . str_repeat('{"a":', $levels - 2) . '{"b":1}' . str_repeat('}', $levels - 2) . '}';
+    }
+
+    private function writeTempConfig(string $prefix, string $json): string
+    {
+        $path = tempnam(sys_get_temp_dir(), $prefix);
+        $this->assertNotFalse($path);
+        file_put_contents($path, $json);
+
+        return $path;
+    }
+
+    public function testThemeConfigDepthGuardLoadsThisCheckoutNotAPackagistCopy(): void
+    {
+        // Monorepo trap: a symlinked sibling or a stale Packagist copy of
+        // candy-mdview would make every depth-guard pin below green against
+        // bytes this lane never wrote. Prove the loaded class IS this file.
+        $loaded = (new \ReflectionClass(RenderCommand::class))->getFileName();
+        $this->assertNotFalse($loaded);
+        $this->assertSame(
+            realpath(__DIR__ . '/../src/RenderCommand.php'),
+            realpath($loaded),
+            'the suite must exercise this checkout, not a vendor copy'
+        );
+    }
+
+    public function testThemeConfigDepthExceededRefusesBeforeDecode(): void
+    {
+        // Finding 006: the byte ceiling bounds payload size, not structure.
+        // A 200-level, 1.2 KB document used to sail through to the decoder
+        // (FUZZ-4 measured its deep shape at rc=0). The pre-decode depth
+        // scan refuses it with the same "unrecognized" answer the post-
+        // decode schema door gives — at the parent this fixture renders at
+        // rc=0, so the pin reddens there.
+        $path = $this->writeTempConfig('mdview-deep-', $this->nestedThemeConfig(200));
+        try {
+            [$rc, $msg] = $this->runUsageRun("# doc\n", $this->optionMap(['theme-config' => $path]));
+            $this->assertSame(Command::INVALID, $rc);
+            $this->assertStringContainsString('neither the flat nor the glamour schema', $msg);
+            $this->assertStringContainsString('mdview-deep-', $msg, 'the refusal names the path');
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testThemeConfigDepthRefusalPrecedesTheDecodeRefusal(): void
+    {
+        // The pre-decode proof: a TRUNCATED 200-level document is invalid
+        // JSON, so at the parent the decode door answers 'invalid JSON in
+        // theme file'. The depth guard runs first and answers 'unrecognized'
+        // instead — the message swap is what proves json_decode never saw
+        // the document.
+        $path = $this->writeTempConfig('mdview-trunc-', '{"paragraph":' . str_repeat('{"a":', 199));
+        try {
+            [$rc, $msg] = $this->runUsageRun("# doc\n", $this->optionMap(['theme-config' => $path]));
+            $this->assertSame(Command::INVALID, $rc);
+            $this->assertStringContainsString('neither the flat nor the glamour schema', $msg);
+            $this->assertStringNotContainsString('invalid JSON', $msg, 'the refusal must come from the depth door, not the decoder');
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testThemeConfigDepthBoundaryPinsBothSidesOfTheCap(): void
+    {
+        // MAX_THEME_CONFIG_DEPTH = 32 means "32 levels of open brace/bracket
+        // are accepted, 33 are not". 32 levels load (rc 0); 33 refuse on
+        // DEPTH — the 33-level document is otherwise a valid flat shape
+        // (recognised top-level slot), so at the parent, which has no depth
+        // door, it renders rc=0 and this pin reddens.
+        $at   = $this->writeTempConfig('mdview-at32-', $this->nestedThemeConfig(32));
+        $over = $this->writeTempConfig('mdview-over33-', $this->nestedThemeConfig(33));
+        try {
+            [$atRc, $atPayload] = $this->runPrint("# doc\n", $this->optionMap(['theme-config' => $at]));
+            $this->assertSame(Command::SUCCESS, $atRc, 'exactly-at-cap nesting must load');
+            $this->assertStringContainsString('doc', $atPayload);
+
+            [$overRc, $overMsg] = $this->runUsageRun("# doc\n", $this->optionMap(['theme-config' => $over]));
+            $this->assertSame(Command::INVALID, $overRc, 'one level over the cap must refuse');
+            $this->assertStringContainsString('neither the flat nor the glamour schema', $overMsg);
+        } finally {
+            unlink($at);
+            unlink($over);
+        }
+    }
+
+    public function testThemeConfigBracesInsideStringsDoNotTripTheDepthGuard(): void
+    {
+        // The scan is string-state-aware: `{` and `[` inside a JSON string
+        // VALUE are content, not structure. A shallow (depth 2) theme whose
+        // comment color is a 4 KB brace bomb must load — a naive
+        // substr_count('{') scan refuses it, which is the regression this
+        // pin exists to catch.
+        $path = $this->writeTempConfig('mdview-str-', json_encode([
+            'paragraph' => ['foreground' => '#ff0000', 'bold' => true],
+            'comment'   => ['foreground' => str_repeat('{[}{[{{[', 500)],
+        ], JSON_THROW_ON_ERROR));
+        try {
+            [$rc, $payload] = $this->runPrint("# doc\n", $this->optionMap(['theme-config' => $path]));
+            $this->assertSame(Command::SUCCESS, $rc, 'braces inside string values are not nesting');
+            $this->assertStringContainsString('doc', $payload);
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testShippedThemeConfigsStillLoadUnderTheDepthGuard(): void
+    {
+        // Every shipped theme JSON measures depth 2 under the open-token
+        // convention — three orders of magnitude under the cap. If the
+        // guard's convention drifted from the docblock's, this reddens.
+        foreach (['github', 'monokai', 'solarized'] as $name) {
+            $path = __DIR__ . '/../themes/' . $name . '.json';
+            $this->assertFileExists($path);
+            [$rc, $payload] = $this->runPrint("# doc\n", $this->optionMap(['theme-config' => $path]));
+            $this->assertSame(Command::SUCCESS, $rc, "shipped theme {$name} must still load");
+            $this->assertStringContainsString('doc', $payload);
+        }
+    }
+
     public function testGlamourConfigWithInjectedDecorationExitsTwoAndPaintsNothing(): void
     {
         // Finding 005 across the CLI door: the evil style file used to

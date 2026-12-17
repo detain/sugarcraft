@@ -53,6 +53,19 @@ final class RenderCommand extends Command
      */
     private const MAX_THEME_CONFIG_BYTES = StyleGuide::MAX_CONFIG_BYTES;
 
+    /**
+     * Hard cap on `--theme-config` JSON nesting depth, measured over the read
+     * bytes before the decode. The byte ceiling bounds payload size, not
+     * structure: a 16 KB file can still stack hundreds of levels. Both
+     * accepted schemas are shallow by construction — the flat shape is
+     * slot → style (depth 2), and every shipped theme JSON measures depth 2 —
+     * so anything past this ceiling matches neither schema however it is
+     * spelled, and 32 leaves an order of magnitude of headroom for a real
+     * glamour file. Finding 006: FUZZ-4 drove a 200-level, under-cap document
+     * through the door that today only bounds bytes.
+     */
+    private const MAX_THEME_CONFIG_DEPTH = 32;
+
     /** glow's own default document width — the ceiling of the auto ladder. */
     public const AUTO_WIDTH_MAX = 80;
 
@@ -847,6 +860,17 @@ final class RenderCommand extends Command
             ]));
         }
 
+        // Finding 006: the byte ceiling bounds payload size, not structure —
+        // a 1.2 KB document can stack 200 nesting levels and reach the
+        // decoder (FUZZ-4 measured 16.20 s on its under-cap deep shape).
+        // Both accepted schemas are depth 2 by construction, so anything
+        // past the cap matches neither however it is spelled: the refusal
+        // reuses the same "unrecognized" answer the post-decode schema door
+        // below gives, the depth scan being its cheap pre-decode form.
+        if (self::themeConfigNestingDepth($raw) > self::MAX_THEME_CONFIG_DEPTH) {
+            throw new \InvalidArgumentException(Lang::t('render.theme_config_unrecognized', ['path' => $path]));
+        }
+
         $decoded = json_decode($raw, associative: true);
         if (is_array($decoded) && StyleGuide::isGlamourSchema($decoded)) {
             return StyleGuide::fromDecoded(GlamourDecorationGate::admit($decoded))->theme();
@@ -863,6 +887,49 @@ final class RenderCommand extends Command
         }
 
         return Theme::fromJsonString($raw);
+    }
+
+    /**
+     * Maximum JSON nesting depth of the raw config bytes, counted as open
+     * `{`/`[` tokens outside string literals (the matching closes decrement
+     * the run). This is the same convention the {@see self::MAX_THEME_CONFIG_DEPTH}
+     * docblock states: the flat schema `{"slot":{"k":"v"}}` measures 2.
+     *
+     * The scan is string-state-aware — braces inside a JSON string VALUE are
+     * content, not structure, and a backslash escape (`\"`, `\\`) never ends
+     * the string — so a shallow theme whose color names or comments carry
+     * `{`/`[` reads its true depth instead of tripping the guard.
+     */
+    private static function themeConfigNestingDepth(string $raw): int
+    {
+        $depth = 0;
+        $max   = 0;
+        $inString = false;
+        $escaped  = false;
+
+        for ($i = 0, $n = strlen($raw); $i < $n; $i++) {
+            $c = $raw[$i];
+            if ($inString) {
+                if ($escaped) {
+                    $escaped = false;
+                } elseif ($c === '\\') {
+                    $escaped = true;
+                } elseif ($c === '"') {
+                    $inString = false;
+                }
+                continue;
+            }
+            if ($c === '"') {
+                $inString = true;
+            } elseif ($c === '{' || $c === '[') {
+                $depth++;
+                $max = max($max, $depth);
+            } elseif ($c === '}' || $c === ']') {
+                $depth--;
+            }
+        }
+
+        return $max;
     }
 
     /**
