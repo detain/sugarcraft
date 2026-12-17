@@ -103,4 +103,71 @@ final class TableStyleFuncFunnelTest extends TestCase
         // echoed — the string arm passing through means PARSED, honoured.
         $this->assertStringContainsString('205;0;0', $styled);
     }
+
+    /**
+     * ST-05 (finding 066), valid-grammar regression guard: the multi-
+     * parameter form the contract docblock promises must keep styling
+     * byte-correct — bold and red compose into one opening SGR.
+     */
+    public function testMultiParameterGrammarStillStyles(): void
+    {
+        $styled = $this->table()
+            ->withStyleFunc(static fn (): string => '1;31')
+            ->view();
+
+        // Red canonicalises to 38;2;205;0;0 and bold rides immediately
+        // after it in the composed open — one contiguous run proves both
+        // parameters survived the funnel + re-parse.
+        $this->assertStringContainsString('38;2;205;0;0;1', $styled);
+    }
+
+    /**
+     * ST-05 (finding 066), refusal arm: an already-rendered SGR sequence
+     * is not the documented grammar. It used to pass through untouched and
+     * collapse under parseAnsiToStyle's (int) casts to code 0 — a full
+     * RESET, the cell losing every inherited style with no signal.
+     */
+    public function testEscapeWrappedStringThrowsNamingTheValue(): void
+    {
+        $t = $this->table()->withStyleFunc(static fn (): string => "\e[31m");
+
+        $this->expectException(\InvalidArgumentException::class);
+        // The value is echoed control-character-escaped (a raw ESC in the
+        // message would itself open a terminal sequence).
+        $this->expectExceptionMessage('styleFunc(0, 0) must return bare semicolon-separated SGR parameters (e.g. "1;31"), got "\033[31m"');
+        $t->view();
+    }
+
+    /** ST-05 (finding 066): a style NAME is not SGR-parameter grammar either. */
+    public function testStyleNameWordThrowsNamingTheValue(): void
+    {
+        $t = $this->table()->withStyleFunc(static fn (): string => 'bold');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('got "bold"');
+        $t->view();
+    }
+
+    /**
+     * ST-05: the zebra setters share this funnel (their docblocks promise
+     * "the same shapes as the styleFunc funnel"), so the grammar is decided
+     * once for the door, not per caller — the same character-class
+     * rejection guards constructed stripe styles too.
+     */
+    public function testZebraDoorSharesTheGrammar(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('got "\033[31m"');
+        $this->table()->withZebraStyleEven("\e[31m");
+    }
+
+    /** ST-05: bare stripe parameters keep flowing through the shared door. */
+    public function testZebraDoorStillAcceptsBareParameters(): void
+    {
+        // withSelectable(false): the ST-19 law suppresses the stripe under
+        // the cursor band, and the default table parks the cursor on row 0.
+        $t = $this->table()->withSelectable(false)->withZebra()->withZebraStyleEven('30;47');
+
+        $this->assertStringContainsString('38;2;0;0;0;48;2;229;229;229', $t->view());
+    }
 }

@@ -1018,11 +1018,17 @@ final class Table implements Model
      * When not set, existing baseStyle/column style/row style/cell style
      * precedence is used as before.
      *
-     * The return is funnelled by exactly one rule (audit ST-23): an ANSI SGR
+     * The return is funnelled by exactly one rule (audit ST-23): a bare SGR
      * string, a SugarCraft\CellBuffer\Style, or a declarative
      * SugarCraft\Style\Style — anything else throws InvalidArgumentException
      * naming the (row, col) cell, so a mistyped or forgotten return is
      * announced at the first frame instead of silently inheriting styles.
+     * The string arm is grammar-checked (ST-05, finding 066): the accepted
+     * form is semicolon-separated decimal SGR parameters matching
+     * /^\d{1,3}(;\d{1,3})*$/ — "31", "1;31", "38;2;255;0;0". An
+     * already-rendered escape sequence ("\e[31m") or a style name ("bold")
+     * is refused, not silently reset: neither is what the table's own
+     * parser consumes.
      *
      * @param callable|null $fn (int $row, int $col, string $value): Style|string — $col is the 0-based column index, not the key
      */
@@ -4051,16 +4057,38 @@ final class Table implements Model
 
     /**
      * The single type funnel for styleFunc results (audit ST-23, finding
-     * 023): an ANSI SGR string passes through, a SugarCraft\CellBuffer\Style
-     * converts via styleToAnsi(), and a declarative SugarCraft\Style\Style
-     * is flattened to its opening attribute codes — every other type THROWS
-     * naming the offending cell, so a typo'd return (int, bool, array,
-     * forgotten return) can no longer be silently swallowed into the
-     * inherited style (the trap this replaces: garbage read as "no opinion").
+     * 023): a bare SGR-parameter string passes through, a
+     * SugarCraft\CellBuffer\Style converts via styleToAnsi(), and a
+     * declarative SugarCraft\Style\Style is flattened to its opening
+     * attribute codes — every other type THROWS naming the offending cell,
+     * so a typo'd return (int, bool, array, forgotten return) can no longer
+     * be silently swallowed into the inherited style (the trap this
+     * replaces: garbage read as "no opinion").
+     *
+     * The string arm is grammar-checked too (ST-05, finding 066): the
+     * documented vocabulary is bare semicolon-separated SGR parameters
+     * ("31", "1;31", "38;2;255;0;0"), which is exactly what
+     * parseAnsiToStyle consumes. An escape-wrapped sequence ("\e[31m") or a
+     * style name ("bold") used to pass through untouched and then collapse
+     * under parseAnsiToStyle's (int) casts to a leading 0 — the RESET case —
+     * so the cell rendered unstyled: a silent reset, the same trap the type
+     * funnel closed, one grammar level down. Now it throws naming the value.
      */
     private function normalizeStyleResult(mixed $result, int $row, int $col): string
     {
         if (\is_string($result)) {
+            if ($result !== '' && !\preg_match('/^\d{1,3}(?:;\d{1,3})*$/', $result)) {
+                // The value is echoed control-character-escaped: the whole
+                // point is naming an ESC-carrying string, and a raw ESC in
+                // the message would itself open a terminal sequence.
+                throw new \InvalidArgumentException(\sprintf(
+                    'styleFunc(%d, %d) must return bare semicolon-separated SGR parameters (e.g. "1;31"), got "%s"',
+                    $row,
+                    $col,
+                    \addcslashes($result, "\x00..\x1f\x7f")
+                ));
+            }
+
             return $result;
         }
 
