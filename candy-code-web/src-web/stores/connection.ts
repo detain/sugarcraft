@@ -163,12 +163,17 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   /**
-   * The two server-scope events no session owns (ISS-052). An overflow means
-   * this client fell behind for one session (`data.sessionId` — the feed
-   * buffer and the dead workspace host name it; the per-socket queue drop
-   * does not and so costs every followed session a resync): re-subscribe
-   * fresh for the named sessions before the silence reads as a dead pane.
-   * A shutdown is named and counted for the banner.
+   * The server-scope events that ride no session's own feed (ISS-052). An
+   * overflow means this client fell behind for one session (`data.sessionId`
+   * — the feed buffer and the dead workspace host name it; the per-socket
+   * queue drop does not and so costs every followed session a resync):
+   * re-subscribe fresh for the named sessions before the silence reads as a
+   * dead pane. A shutdown is named and counted for the banner. A
+   * `session.updated` is the host's summary announcement — a permission-mode
+   * flip made elsewhere (the TUI, another client) — and its envelope carries
+   * a null `sessionId` with the id INSIDE the summary, so flush()'s generic
+   * follower gate can never route it: forward it here by `data.id` or an
+   * open pane's mode chip freezes at its last-known mode (ccweb-parity-003).
    */
   function handleServerEvent(envelope: EventEnvelope): void {
     switch (envelope.type) {
@@ -183,6 +188,16 @@ export const useConnectionStore = defineStore('connection', () => {
         const reason = typeof envelope.data.reason === 'string' ? envelope.data.reason : ''
         const graceSeconds = typeof envelope.data.graceSeconds === 'number' ? envelope.data.graceSeconds : 0
         shutdown.value = { reason, graceSeconds }
+        return
+      }
+      case 'session.updated': {
+        // ccweb-parity-003: match on the summary's own `data.id` — the
+        // envelope's sessionId is null on this wire shape. The sidebar
+        // index already hears the event through its own onEvent listener
+        // (sessions.ts); this leg is the pane's fold, delivered exactly as
+        // a session event would be so the follower's cursor rules apply.
+        const id = envelope.data.id
+        if (typeof id === 'string') followers.get(id)?.event(envelope)
         return
       }
       default:

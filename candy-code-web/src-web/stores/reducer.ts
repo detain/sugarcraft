@@ -863,6 +863,14 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
 
     case 'session.updated': {
       const { data } = envelope
+      // ccweb-parity-003: the server-scope announcement carries the whole
+      // SessionSummary with a null envelope sessionId, so the identity to
+      // match is data.id, not the envelope slot the old arm assumed (which
+      // is why this fold never fired on the real wire shape). The spine
+      // (connection.handleServerEvent) forwards only to the named session's
+      // follower; the fold keeps its own gate so a summary for another
+      // session can never re-pin this pane's chip.
+      if (data.id !== state.sessionId) break
       if (data.permissionMode !== undefined) state.permissionMode = data.permissionMode ?? null
       break
     }
