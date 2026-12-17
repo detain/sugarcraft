@@ -94,7 +94,7 @@ echo $stack-&gt;compositeAll($baseView);</code></pre>
       <li><strong>Redraws show ghost cells after a cursor desync.</strong> Call <code>resetPreviousFrame()</code> to force a full frame, or <code>withoutSession()</code> for a full frame from a new session.</li>
     </ul>
     <h3 style="margin-top: 32px;">Upstream mapping</h3>
-    <p>The surface mirrors the Go antecedent, <a href="https://github.com/rmhubbert/bubbletea-overlay">rmhubbert/bubbletea-overlay</a>. Two branches of its <code>Composite()</code> are deliberately not mirrored, and the README's Divergences section pins both with <code>CompositeDeltaLawTest</code>.</p>
+    <p>The <code>Composite()</code> core mirrors the Go antecedent, <a href="https://github.com/rmhubbert/bubbletea-overlay">rmhubbert/bubbletea-overlay</a>; the backdrop dim, animation, z-index stacking and hit-test layers above that core have no antecedent counterpart — they are this lib's own work. Two branches of <code>Composite()</code> are deliberately not mirrored, and the README's Divergences section pins both with <code>CompositeDeltaLawTest</code>.</p>
     <table class="api-table">
     <tr><th>Upstream behavior (Go)</th><th>SugarOverlay</th></tr>
     <tr><td>Single-line foreground returned raw, ignoring placement</td><td>Laid out like any other frame. <code>"HI"</code> over <code>"abcd"</code> yields <code>HIcd</code>.</td></tr>
