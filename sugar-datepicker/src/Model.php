@@ -165,13 +165,21 @@ final class Model implements \SugarCraft\Core\Model
      * documents for layout owners).
      *
      * Left button only; press-only in v1 (no drag state). A hit aims the
-     * cursor via moveToDate — inheriting its parity law that a jump never
-     * parks on a dimmed day — and then applies the Enter arm, so single
-     * select, range legs, and refused selections (whole clicked month
-     * outside the min/max window: the cursor stays put and Enter refuses
-     * there) announce through the exact keyboard event channels. Clicks
-     * over chrome, outside the grid band, or on blank lead-in/trailing
-     * cells change nothing and record nothing.
+     * cursor at the cell under it via moveToDate EVEN WHEN that day is
+     * dimmed out of the min/max window: gridIndexOf() consults no bounds,
+     * and moveToDate's first-valid-day re-aim fires only for dates
+     * outside the viewed month, which hitTest() never returns. The Enter
+     * arm applied next is what refuses: selectDate() hands back the
+     * picker unchanged on a bounds violation, so single select, range
+     * legs and refused selections all announce through the exact
+     * keyboard event channels. This mirrors the arrow-key rest policy
+     * (DatePicker's Cursor movement note): the cursor may rest on a
+     * dimmed cell, selection never lands there. WHY: a picker viewed on
+     * 2026-05 with minDate 2026-05-20 leaves moveToDate('2026-05-05')
+     * parked at cursorIndex 9 on the dimmed 2026-05-05 (inBounds false);
+     * Enter there refuses with out_of_bounds. Clicks over chrome,
+     * outside the grid band, or on blank lead-in/trailing cells change
+     * nothing and record nothing.
      */
     private function applyClick(MouseClickMsg $msg): array
     {
