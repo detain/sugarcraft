@@ -100,7 +100,9 @@ use SugarCraft\Code\Support\WindowsShell;
  * limit from the settled sink size either way ({@see sinkCapped()}). Corpses are swept:
  * with the cap and the kernel leash below, shell files this launch no longer
  * tracks are dead weight, and {@see start()} unlinks any whose row is gone and
- * that have not changed for {@see CORPSE_RETENTION_SECONDS}.
+ * that have not changed for {@see CORPSE_RETENTION_SECONDS}; a dead launch's
+ * whole directory goes after {@see DEAD_LAUNCH_RETENTION_SECONDS}, swept at
+ * {@see start()} and at {@see teardown()}.
  *
  * LIFETIMES ARE BOUNDED. A shell may not outlive the max-lifetime wall
  * unnoticed: {@see status()}, {@see read()} and {@see stop()} enforce it
@@ -259,6 +261,17 @@ final class BackgroundShellRegistry
      * sweeps; retention is stated here so the sweep is a policy, not a hunch).
      */
     public const CORPSE_RETENTION_SECONDS = 86400;
+
+    /**
+     * Silence after which a DEAD launch's whole `launch-<pid>` directory is
+     * swept ({@see sweepDeadLaunchDirs()}). Shorter than
+     * {@see CORPSE_RETENTION_SECONDS} because nothing can ever read those
+     * files again: the table that addressed them died with its launch, and
+     * every background Task lane is a launch of its own, so a busy day left
+     * a hundred such directories behind under the day-long rule. An hour
+     * still covers a hand post-mortem of a launch that just crashed.
+     */
+    public const DEAD_LAUNCH_RETENTION_SECONDS = 3600;
 
     /**
      * How long the trailer gives the sink recorders to drain before the exit
@@ -849,9 +862,9 @@ final class BackgroundShellRegistry
      * capped-but-useless trios, and without this the session directory grows
      * for the life of the disk. A row still in the table owns its files, live
      * or settled: deleting under a reader's cursor is not cleaning. Sibling
-     * launch directories get the same mercy-period rule from the outside: a
-     * dead pid's whole directory is dead weight once the retention passes,
-     * {@see sweepDeadLaunchDirs()}.
+     * launch directories get a mercy period from the outside too, the shorter
+     * {@see DEAD_LAUNCH_RETENTION_SECONDS}: a dead pid's whole directory is
+     * dead weight once it passes, {@see sweepDeadLaunchDirs()}.
      */
     private function sweepCorpseFiles(): void
     {
@@ -874,7 +887,7 @@ final class BackgroundShellRegistry
             }
         }
 
-        $this->sweepDeadLaunchDirs($ceiling);
+        $this->sweepDeadLaunchDirs(\microtime(true) - self::DEAD_LAUNCH_RETENTION_SECONDS);
     }
 
     /**
@@ -1162,6 +1175,15 @@ final class BackgroundShellRegistry
         // proc_close(): reaping belongs to the launch's wait machinery, and a
         // blocking close here would couple teardown to a child's schedule.
         $this->handles = [];
+        // A launch that started shells also reclaims its dead siblings on the
+        // way out, not only when a later launch starts its next shell: lane
+        // daemons start a shell or two and exit, so waiting for "the next
+        // start" let their directories pile up. Only a launch that owns a
+        // directory here sweeps, so a teardown with nothing started touches
+        // no disk.
+        if (\is_dir($this->directory)) {
+            $this->sweepDeadLaunchDirs(\microtime(true) - self::DEAD_LAUNCH_RETENTION_SECONDS);
+        }
     }
 
     /** @return list<string> the ids in the table, insertion order */

@@ -285,6 +285,34 @@ final class SkillToolAssetTest extends TestCase
         $this->assertStringContainsString('## Skill: victim', $result->content());
     }
 
+    /**
+     * A guessed asset path names what the skill does bundle, or that it
+     * bundles nothing (the session review's `references/stage-shapes.md` on a
+     * built-in skill with no assets), so the next call is not another guess.
+     */
+    public function testAMissingAssetNamesTheAssetsThatExist(): void
+    {
+        $dir = $this->skillTree('asset-list', "Body.\n", ['scripts/real.sh' => "r\n", 'references/guide.md' => "g\n"]);
+        $result = $this->toolFor('asset-list', $dir . '/SKILL.md')->execute([
+            'id' => 'l1',
+            'name' => 'asset-list',
+            'asset' => 'references/stage-shapes.md',
+        ]);
+
+        $this->assertTrue($result->isError());
+        $this->assertStringContainsString("This skill's assets: references/guide.md, scripts/real.sh", $result->content());
+
+        $bare = $this->skillTree('asset-none', "Body.\n", []);
+        $none = $this->toolFor('asset-none', $bare . '/SKILL.md')->execute([
+            'id' => 'l2',
+            'name' => 'asset-none',
+            'asset' => 'references/stage-shapes.md',
+        ]);
+
+        $this->assertTrue($none->isError());
+        $this->assertStringContainsString('This skill bundles no assets', $none->content());
+    }
+
     public function testPathGateRefusalFoldsANewlineBearingPathIntoOneLine(): void
     {
         // The other refusal that quotes the model's value: the gate answering a
