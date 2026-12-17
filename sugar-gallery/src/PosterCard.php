@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Gallery;
 
 use InvalidArgumentException;
+use SugarCraft\Core\Concerns\Mutable;
 use SugarCraft\Core\ImageOverlay;
 use SugarCraft\Core\Util\Width;
 
@@ -22,15 +23,24 @@ use SugarCraft\Core\Util\Width;
  * Title sizing is ANSI-aware (via sugar-core {@see Width}): an optional
  * pre-styled title (e.g. a fuzzy-highlighted one set with {@see withStyledTitle()})
  * keeps its escape sequences and still pads to the correct *visible* cell width.
+ *
+ * House-law carrier (S-X06, sugar-gallery-STEP-19): ten constructor inputs put this
+ * class in the ≥7-field family, so it uses sugar-core {@see Mutable} with a
+ * class-local {@see mutate()} override — the form the trait's own usage note
+ * prescribes when the generic splat cannot express a coupling; here it is the
+ * poster↔posterHash recompute of sugar-gallery-014. Every `with*()` flows through
+ * that one path; {@see carrying()} remains as its reflection-pinned alias.
  */
 final readonly class PosterCard
 {
+    use Mutable;
+
     /**
      * md5 of the raw {@see $poster} bytes, computed ONCE at construction
      * (sugar-gallery-014: the fit-memo key used to hash the whole poster — a
      * 24 KB art payload — on every bodyRows() call, i.e. per rendered cell
      * per frame). A readonly instance makes that stored hash content-stable;
-     * {@see carrying()} recomputes it exactly when a carrier moves the poster
+     * {@see mutate()} recomputes it exactly when a carrier moves the poster
      * under it, so every ingress (constructor, new(), withPoster(),
      * withSafePoster()) ends up with the same hash for the same bytes.
      */
@@ -111,7 +121,7 @@ final readonly class PosterCard
      */
     public function withFailed(bool $failed = true): self
     {
-        return $this->carrying(['failed' => $failed]);
+        return $this->mutate(['failed' => $failed]);
     }
 
     /**
@@ -123,7 +133,7 @@ final readonly class PosterCard
      */
     public function withTitle(string $title): self
     {
-        return $this->carrying(['title' => $title]);
+        return $this->mutate(['title' => $title]);
     }
 
     /** Whether the last fetch for this cell failed (see {@see withFailed()}). */
@@ -139,7 +149,7 @@ final readonly class PosterCard
      */
     public function withPoster(string $ansi): self
     {
-        return $this->carrying(['poster' => $ansi]);
+        return $this->mutate(['poster' => $ansi]);
     }
 
     /**
@@ -174,7 +184,7 @@ final readonly class PosterCard
     {
         $lines = preg_split('/\r\n|\r|\n/', $ansi) ?: [''];
 
-        return $this->carrying(['poster' => implode("\n", array_map(
+        return $this->mutate(['poster' => implode("\n", array_map(
             static fn (string $line): string => AnsiGuard::sanitize($line),
             $lines,
         ))]);
@@ -192,7 +202,7 @@ final readonly class PosterCard
      */
     public function withImage(string $bytes, int $id): self
     {
-        return $this->carrying(['posterImage' => $bytes, 'imageId' => $id]);
+        return $this->mutate(['posterImage' => $bytes, 'imageId' => $id]);
     }
 
     /**
@@ -217,7 +227,7 @@ final readonly class PosterCard
             ));
         }
 
-        return $this->carrying(['progress' => $progress]);
+        return $this->mutate(['progress' => $progress]);
     }
 
     /**
@@ -257,7 +267,7 @@ final readonly class PosterCard
             self::assertSafeAnsi($ansi);
         }
 
-        return $this->carrying(['styledTitle' => $ansi]);
+        return $this->mutate(['styledTitle' => $ansi]);
     }
 
     /**
@@ -271,16 +281,22 @@ final readonly class PosterCard
      * the constructor flows through automatically and a typo in an override
      * name fails loud).
      *
-     * @param array<string, mixed> $overrides constructor parameter name => new value
+     * Class-local override of the {@see Mutable} trait's generic splat, in
+     * the form its usage note prescribes for state the splat cannot express:
+     * the poster↔posterHash coupling (sugar-gallery-014) rides the rebuild —
+     * the generic merge would hand the stale hash back to the constructor,
+     * which only recomputes when the hash arrives empty.
      *
-     * @throws InvalidArgumentException when an override names no constructor field
+     * @param array<string, mixed> $changes constructor parameter name => new value
+     *
+     * @throws InvalidArgumentException when a change names no constructor field
      */
-    private function carrying(array $overrides): self
+    private function mutate(array $changes): self
     {
-        foreach (array_keys($overrides) as $name) {
+        foreach (array_keys($changes) as $name) {
             if (!property_exists($this, (string) $name)) {
                 throw new InvalidArgumentException(sprintf(
-                    'PosterCard::carrying(): "%s" is not a constructor field of %s.',
+                    'PosterCard::mutate(): "%s" is not a constructor field of %s.',
                     (string) $name,
                     self::class,
                 ));
@@ -291,10 +307,24 @@ final readonly class PosterCard
             get_object_vars($this),
             // A carrier that moves the poster moves its stored hash with it
             // (sugar-gallery-014) — md5 runs once per ingress, never per frame.
-            array_key_exists('poster', $overrides)
-                ? $overrides + ['posterHash' => md5((string) $overrides['poster'])]
-                : $overrides,
+            array_key_exists('poster', $changes)
+                ? $changes + ['posterHash' => md5((string) $changes['poster'])]
+                : $changes,
         ));
+    }
+
+    /**
+     * Alias of {@see mutate()} under the name the single-carrier law was
+     * pinned (sugar-gallery-STEP-19 renamed the choke point to the house-law
+     * spelling; {@see PosterCardCarriersTest} reaches this one by reflection,
+     * and it stays as the discriminating set's handle). No src path calls it
+     * — every with*-mutator goes to mutate() directly.
+     *
+     * @param array<string, mixed> $overrides constructor parameter name => new value
+     */
+    private function carrying(array $overrides): self
+    {
+        return $this->mutate($overrides);
     }
 
     /**

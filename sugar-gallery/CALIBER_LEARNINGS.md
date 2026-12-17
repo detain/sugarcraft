@@ -30,6 +30,16 @@ Patterns and anti-patterns specific to this lib. Treat as project-specific rules
   `synced()` is the single choke point for cursor-clamp + scroll-follow; every
   navigation method routes through it and returns `$this` on a no-op so callers
   can detect "didn't move" by identity. `PosterCard`/`Rail` stay `readonly`.
+- **≥7-field carriers adopt `Concerns\Mutable` (2026-12-17, sugar-gallery-STEP-19 /
+  sugar-gallery-047).** `PosterCard` (10 constructor inputs) now `use Mutable;` with
+  a class-local `private mutate()` override — the trait's own usage note prescribes
+  the override where the generic `get_object_vars` splat cannot express a coupling,
+  and the poster↔posterHash recompute (sugar-gallery-014) is exactly that: the
+  generic merge hands the stale hash to a constructor that only recomputes on an
+  empty one. The renamed choke point keeps `carrying()` as a one-line alias because
+  `PosterCardCarriersTest` pins the single-carrier law against that name by
+  reflection. `Rail` (5 fields) stays under the sweep arity and hand-rolls its
+  `carrying()`; `PosterGrid` rides the clone-mutate form above.
 - **sugar-mouse marks survive Layout joins.** Marking each cell `cell:<index>`
   *before* `Layout::joinHorizontal/joinVertical` works — the bubblezone-style
   markers are preserved through the joins and resolve correctly after `scan()`
