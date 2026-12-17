@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => '未送信の編集があります - 破棄するには Ctrl+Q をもう一度押してください',
     'tui.attach_hint' => 'カンマ区切りのファイルパス',
     'tui.not_a_terminal' => '作成フォームには対話型ターミナルが必要です (stdin と stdout の両方が TTY である必要があります)。',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => '送信の途中でキャンセルされました',
+    'send.timed_out' => '送信が完了する前にタイムアウトしました',
+    'send.transport_failed' => 'エラーテキストなしでメール転送が失敗しました',
+    'send.envelope_refused' => '送信ワーカーが送信前にメッセージエンベロープを拒否しました。何も送信されていません',
 ];

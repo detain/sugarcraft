@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => 'Neodeslané úpravy - dalším stisknutím Ctrl+Q je zahodíte',
     'tui.attach_hint' => 'cesty k souborům oddělené čárkami',
     'tui.not_a_terminal' => 'Formulář pro psaní vyžaduje interaktivní terminál (stdin i stdout musí být TTY).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Odeslání zrušeno během přenosu',
+    'send.timed_out' => 'Časový limit odeslání vypršel před dokončením',
+    'send.transport_failed' => 'Transport pošt selhal bez textu chyby',
+    'send.envelope_refused' => 'Proces odesílání zamítl obálku zprávy před odesláním; nic nebylo odesláno',
 ];

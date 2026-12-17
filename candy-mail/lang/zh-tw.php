@@ -122,4 +122,9 @@ return [
     'tui.quit_confirm' => '有未傳送的修改 - 再按一次 Ctrl+Q 即可捨棄',
     'tui.attach_hint' => '以逗號分隔的檔案路徑',
     'tui.not_a_terminal' => '撰寫表單需要互動式終端機（stdin 與 stdout 都必須是 TTY）。',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => '傳送過程中已取消',
+    'send.timed_out' => '傳送完成前已逾時',
+    'send.transport_failed' => '郵件傳輸失敗，未傳回錯誤文字',
+    'send.envelope_refused' => '傳送程序在發出前拒絕訊息信封；未傳送任何內容',
 ];

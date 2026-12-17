@@ -261,7 +261,14 @@ final class ComposeModel implements Model
             if ($offLoop && $result instanceof PromiseInterface) {
                 // The child carries the dial; the settled outcome (or its
                 // failure text) re-enters update() as the very same
-                // SendResultMsg the synchronous seam produces.
+                // SendResultMsg the synchronous seam produces. The rejection
+                // text is already the user's-locale copy: every state this
+                // relay can echo (cancelled, timed out, the envelope sentinel,
+                // the empty-stderr fallback) is Lang::t-authored at the
+                // OffLoopSender::map choke, and a text the child itself wrote
+                // was localized in the child's own process — so wrapping it in
+                // tui.send_failed below is the only framing this leg ever adds
+                // (candy-mail-006).
                 return new AsyncCmd($result->then(
                     static fn (?string $transport): SendResultMsg => new SendResultMsg(null, (string) $transport),
                     static fn (\Throwable $e): SendResultMsg => new SendResultMsg($e->getMessage()),

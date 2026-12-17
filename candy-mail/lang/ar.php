@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => 'تعديلات غير مرسلة - اضغط Ctrl+Q مرة أخرى لتجاهلها',
     'tui.attach_hint' => 'مسارات ملفات مفصولة بفواصل',
     'tui.not_a_terminal' => 'يحتاج نموذج الإنشاء إلى طرفية تفاعلية (يجب أن يكون stdin وstdout كلاهما TTY).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'تم إلغاء الإرسال أثناء نقله',
+    'send.timed_out' => 'تجاوز وقت الإرسال قبل إكماله',
+    'send.transport_failed' => 'فشل ناقل البريد دون إرجاع نص خطأ',
+    'send.envelope_refused' => 'رفض عامل الإرسال مظروف الرسالة قبل الإرسال؛ لم يُرسل أي شيء',
 ];

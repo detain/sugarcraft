@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => '有未发送的修改 - 再按一次 Ctrl+Q 即可放弃',
     'tui.attach_hint' => '以逗号分隔的文件路径',
     'tui.not_a_terminal' => '撰写表单需要交互式终端（stdin 和 stdout 都必须是 TTY）。',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => '发送过程中已取消',
+    'send.timed_out' => '发送完成前已超时',
+    'send.transport_failed' => '邮件传输失败，未返回错误文本',
+    'send.envelope_refused' => '发送进程在发出前拒绝了消息信封；未发送任何内容',
 ];

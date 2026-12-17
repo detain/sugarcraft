@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => 'Niewysłane zmiany - naciśnij ponownie Ctrl+Q, aby je odrzucić',
     'tui.attach_hint' => 'ścieżki plików oddzielone przecinkami',
     'tui.not_a_terminal' => 'Formularz tworzenia wymaga interaktywnego terminala (stdin i stdout muszą być TTY).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Wysyłanie anulowane w trakcie transferu',
+    'send.timed_out' => 'Przekroczono limit czasu wysyłania przed zakończeniem',
+    'send.transport_failed' => 'Transport poczty nie działa, brak tekstu błędu',
+    'send.envelope_refused' => 'Proces wysyłania odrzucił kopertę wiadomości przed wysłaniem; nic nie wysłano',
 ];

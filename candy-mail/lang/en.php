@@ -127,4 +127,9 @@ return [
     'tui.quit_confirm' => 'Unsent edits - press Ctrl+Q again to discard them',
     'tui.attach_hint' => 'comma-separated file paths',
     'tui.not_a_terminal' => 'The compose form needs an interactive terminal (stdin and stdout must both be a TTY).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Send canceled while it was in flight',
+    'send.timed_out' => 'Send timed out before it completed',
+    'send.transport_failed' => 'Mail transport failed with no error text from the send',
+    'send.envelope_refused' => 'The send worker refused the message envelope before sending; nothing was sent',
 ];

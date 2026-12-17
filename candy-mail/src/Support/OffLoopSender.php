@@ -8,6 +8,7 @@ use SugarCraft\Async\ChildResult;
 use SugarCraft\Async\ChildRun;
 use SugarCraft\Mail\Attachment;
 use SugarCraft\Mail\Email;
+use SugarCraft\Mail\Lang;
 use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
@@ -29,6 +30,13 @@ final class OffLoopSender
 {
     /** Machine verb handled by bin/candy-mail; never advertised in --help. */
     public const WORKER_VERB = 'mail-send-child';
+
+    /**
+     * Machine sentinel the worker writes on STDERR when the envelope fails its
+     * shape checks. It rides the parent/child wire only: map() maps it to the
+     * localized send.envelope_refused copy before any human surface sees it.
+     */
+    public const ENVELOPE_REFUSAL = 'BAD-ENVELOPE';
 
     /**
      * @param array<string, mixed>       $opts parsed transport flags (same shape buildTransport reads)
@@ -116,7 +124,18 @@ final class OffLoopSender
         return $env;
     }
 
-    /** Turns one settled child into the transport name, or into the send failure. */
+    /**
+     * Turns one settled child into the transport name, or into the send failure.
+     *
+     * Every failure copy authored HERE rides `Lang::t` (candy-mail-006): this
+     * is the single choke where the machine states (cancelled, timed out, the
+     * envelope sentinel) become human text, and both consumers — the CLI's
+     * bare print seam and the TUI's `tui.send_failed` relay — inherit the
+     * localized result. The text the CHILD writes is already localized in the
+     * child's own process: `main()` pins `T::setLocale(T::detect())` before
+     * the `mail-send-child` dispatch, and `childEnvironment()` forwards
+     * `LANG`/`LC_ALL`/`LC_CTYPE`, so it rides the wire translated.
+     */
     private static function map(ChildResult $result): string
     {
         if ($result->succeeded()) {
@@ -124,16 +143,23 @@ final class OffLoopSender
         }
 
         if ($result->cancelled()) {
-            throw new \RuntimeException('send canceled');
+            throw new \RuntimeException(Lang::t('send.cancelled'));
         }
 
         if ($result->timedOut()) {
-            throw new \RuntimeException('send timed out');
+            throw new \RuntimeException(Lang::t('send.timed_out'));
         }
 
         $message = self::sanitize($result->stderr);
 
-        throw new \RuntimeException($message !== '' ? $message : 'mail transport failed');
+        // The envelope refusal is a machine-to-machine sentinel; it never
+        // reaches a human surface — mapped to catalog copy here (the wire
+        // between parent and child still carries the raw token).
+        if ($message === self::ENVELOPE_REFUSAL) {
+            throw new \RuntimeException(Lang::t('send.envelope_refused'));
+        }
+
+        throw new \RuntimeException($message !== '' ? $message : Lang::t('send.transport_failed'));
     }
 
     /** Wire text is never a control stream: sweep every C0/DEL byte to a space. */

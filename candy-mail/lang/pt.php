@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => 'Alterações por enviar - prima Ctrl+Q novamente para as descartar',
     'tui.attach_hint' => 'caminhos de ficheiro separados por vírgulas',
     'tui.not_a_terminal' => 'O formulário de escrita precisa de um terminal interativo (stdin e stdout têm de ser TTY).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Envio cancelado durante a transmissão',
+    'send.timed_out' => 'O envio expirou antes de ser concluído',
+    'send.transport_failed' => 'O transporte de correio falhou sem texto de erro',
+    'send.envelope_refused' => 'O processo de envio recusou o envelope da mensagem antes de enviar; nada foi enviado',
 ];

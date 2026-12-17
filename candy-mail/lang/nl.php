@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => 'Niet-verzonden wijzigingen - druk nogmaals op Ctrl+Q om ze te verwerpen',
     'tui.attach_hint' => 'bestandspaden gescheiden door komma\'s',
     'tui.not_a_terminal' => 'Het opstelformulier heeft een interactieve terminal nodig (stdin en stdout moeten beide een TTY zijn).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Verzending geannuleerd tijdens de overdracht',
+    'send.timed_out' => 'Verzending verlopen voordat deze voltooid was',
+    'send.transport_failed' => 'E-mailtransport mislukt zonder fouttekst',
+    'send.envelope_refused' => 'Het verzendproces wees de berichtomslag af vóór het verzenden; er is niets verzonden',
 ];

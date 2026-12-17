@@ -80,7 +80,8 @@ final class OffLoopSenderTest extends TestCase
     public function testAFailureWithoutStderrTextFallsBackToTheTransportMessage(): void
     {
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('mail transport failed');
+        // candy-mail-006: the fallback is catalog copy now, not a raw fragment.
+        $this->expectExceptionMessage('Mail transport failed with no error text from the send');
 
         $this->sendWith([PHP_BINARY, '-r', 'exit(1);']);
     }

@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => '전송하지 않은 편집이 있습니다 - 버리려면 Ctrl+Q를 한 번 더 누르세요',
     'tui.attach_hint' => '쉼표로 구분한 파일 경로',
     'tui.not_a_terminal' => '작성 폼에는 대화형 터미널이 필요합니다 (stdin과 stdout이 모두 TTY여야 합니다).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => '전송 도중 취소되었습니다',
+    'send.timed_out' => '전송이 완료되기 전에 시간 초과되었습니다',
+    'send.transport_failed' => '오류 텍스트 없이 메일 전송에 실패했습니다',
+    'send.envelope_refused' => '전송 프로세스가 전송 전에 메시지 봉투를 거부했습니다. 전송된 항목이 없습니다',
 ];

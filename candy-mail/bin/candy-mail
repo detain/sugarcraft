@@ -341,7 +341,11 @@ function main(array $argv): int
         // Protocol/transport failures announce themselves — SmtpTransport
         // wraps its whole conversation in smtp.send_failed and the Resend
         // arms name the provider — so re-wrapping here printed the double
-        // 'Send failed: SMTP send failed: …' lie. They ride bare.
+        // 'Send failed: SMTP send failed: …' lie. They ride bare, and they
+        // ride localized: every throw site in this package authors its copy
+        // through Lang::t (candy-mail-006 closed the last bare-English
+        // family, the OffLoopSender::map states), so the bare print here is
+        // already the user's-locale text.
         fwrite(STDERR, Sanitize::untrusted($e->getMessage()) . "\n");
         return 1;
     } catch (\Throwable $e) {
@@ -483,10 +487,17 @@ function runMailSendChild(): int
     return 0;
 }
 
-/** Malformed envelope: a protocol refusal, not a transport failure. */
+/**
+ * Malformed envelope: a protocol refusal, not a transport failure.
+ *
+ * The sentinel is machine-to-machine copy — it rides the parent/child wire
+ * only. The parent's OffLoopSender::map() maps it to the localized
+ * send.envelope_refused catalog entry before any human surface (CLI STDERR,
+ * TUI status line) sees it, so the token itself never reaches a user.
+ */
 function mailSendChildRefuse(): int
 {
-    \fwrite(\STDERR, "BAD-ENVELOPE\n");
+    \fwrite(\STDERR, OffLoopSender::ENVELOPE_REFUSAL . "\n");
 
     return 1;
 }

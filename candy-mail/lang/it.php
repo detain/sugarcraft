@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => 'Modifiche non inviate - premi di nuovo Ctrl+Q per scartarle',
     'tui.attach_hint' => 'percorsi di file separati da virgole',
     'tui.not_a_terminal' => 'Il modulo di scrittura richiede un terminale interattivo (stdin e stdout devono essere entrambi TTY).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Invio annullato durante la trasmissione',
+    'send.timed_out' => 'Invio scaduto prima del completamento',
+    'send.transport_failed' => 'Il trasporto della posta non ha funzionato senza testo di errore',
+    'send.envelope_refused' => 'Il processo di invio ha rifiutato l’involucro del messaggio prima di inviare; nulla è stato inviato',
 ];

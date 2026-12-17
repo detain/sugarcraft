@@ -127,4 +127,9 @@ return [
     'tui.quit_confirm' => 'Modifications non envoyées - appuyez de nouveau sur Ctrl+Q pour les abandonner',
     'tui.attach_hint' => 'chemins de fichiers séparés par des virgules',
     'tui.not_a_terminal' => 'Le formulaire de rédaction nécessite un terminal interactif (stdin et stdout doivent être des TTY).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Envoi annulé pendant son exécution',
+    'send.timed_out' => 'L’envoi a expiré avant d’être terminé',
+    'send.transport_failed' => 'Échec du transport de messagerie sans texte d’erreur',
+    'send.envelope_refused' => 'Le processus d’envoi a refusé l’enveloppe du message avant l’envoi ; rien n’a été envoyé',
 ];

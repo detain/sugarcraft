@@ -120,4 +120,9 @@ return [
     'tui.quit_confirm' => 'Gönderilmemiş değişiklikler - atmak için Ctrl+Q tuşuna yeniden basın',
     'tui.attach_hint' => 'virgülle ayrılmış dosya yolları',
     'tui.not_a_terminal' => 'Yazma formu etkileşimli bir terminal gerektirir (stdin ve stdout ikisi de TTY olmalıdır).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Gönderim aktarım sırasında iptal edildi',
+    'send.timed_out' => 'Gönderim tamamlanmadan zaman aşımına uğradı',
+    'send.transport_failed' => 'Posta taşıma hatası: hata metni döndürülmedi',
+    'send.envelope_refused' => 'Gönderme işçisi göndermeden önce mesaj zarfını reddetti; hiçbir şey gönderilmedi',
 ];

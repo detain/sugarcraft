@@ -127,4 +127,9 @@ return [
     'tui.quit_confirm' => 'Ungesendete Änderungen - drücken Sie erneut Strg+Q, um sie zu verwerfen',
     'tui.attach_hint' => 'Dateipfade, durch Kommas getrennt',
     'tui.not_a_terminal' => 'Das Verfassen-Formular benötigt ein interaktives Terminal (stdin und stdout müssen beide ein TTY sein).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Versand während der Übertragung abgebrochen',
+    'send.timed_out' => 'Zeitüberschreitung beim Versand vor Abschluss',
+    'send.transport_failed' => 'Mail-Transport fehlgeschlagen, ohne Fehlertext zurückzugeben',
+    'send.envelope_refused' => 'Der Versandprozess hat die Nachrichtenhülle vor dem Senden abgelehnt; es wurde nichts gesendet',
 ];

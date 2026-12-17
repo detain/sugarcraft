@@ -127,4 +127,9 @@ return [
     'tui.quit_confirm' => 'Cambios sin enviar - pulse Ctrl+Q otra vez para descartarlos',
     'tui.attach_hint' => 'rutas de archivo separadas por comas',
     'tui.not_a_terminal' => 'El formulario de redacción necesita un terminal interactivo (stdin y stdout deben ser TTY).',
+    // src/Support/OffLoopSender.php
+    'send.cancelled' => 'Envío cancelado durante la transmisión',
+    'send.timed_out' => 'El envío expiró antes de completarse',
+    'send.transport_failed' => 'El transporte de correo falló sin devolver texto de error',
+    'send.envelope_refused' => 'El proceso de envío rechazó el sobre del mensaje antes de enviar; no se envió nada',
 ];
