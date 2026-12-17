@@ -25,7 +25,7 @@ observe:
   offending token, instead of being silently ignored (a typo'd `--ttl300`
   used to store a forever-secret with no warning).
 - **`--` end-of-options sentinel** added; `set k -- --ttl=60` stores the
-  literal value. A bare `-` still means STDIN.
+  literal value. A bare `-` still means STDIN **for `import`**; elsewhere it is literal data.
 - **`--ttl` bounds.** Values must be positive whole seconds
   (`1..999999999`); `--ttl 0` is now a usage error (it used to mean
   "forever" at the CLI while `setWithTtl(<=0)` meant "store nothing" —
