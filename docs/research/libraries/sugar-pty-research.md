@@ -100,8 +100,8 @@ golang.org/x/sys v0.36.0
 **Key Functions:**
 
 ```go
-// Open — returns the master Pty and the slave file handle
-func Open() (pty *pty.Pty, tty *os.File, err error)
+// Open — returns (master, slave) file handles
+func Open() (master, slave *os.File, err error)
 
 // Start — spawns cmd with PTY, sets controlling terminal via Setsid+Setctty
 func Start(cmd *exec.Cmd) (*os.File, error)
@@ -112,8 +112,8 @@ func StartWithSize(cmd *exec.Cmd, ws *Winsize) (*os.File, error)
 // StartWithAttrs — full control over SysProcAttr
 func StartWithAttrs(c *exec.Cmd, sz *Winsize, attrs *syscall.SysProcAttr) (*os.File, error)
 
-// InheritSize — for SIGWINCH handler (reads f0's winsize, applies it to f1)
-func InheritSize(f0, f1 *os.File) error
+// InheritSize — for SIGWINCH handler (gets size from pty, applies to tty)
+func InheritSize(pty, tty *os.File) error
 
 // Getsize / Setsize
 func Getsize(t *os.File) (rows, cols int, err error)
@@ -451,23 +451,21 @@ ch <- syscall.SIGWINCH // Initial resize
 
 **creack/pty InheritSize Pattern:**
 ```go
-func InheritSize(f0, f1 *os.File) error {
-    size, err := GetsizeFull(f0)
+func InheritSize(pty, tty *os.File) error {
+    size, err := GetsizeFull(pty)
     if err != nil { return err }
-    return Setsize(f1, size)
+    return Setsize(tty, size)
 }
 ```
 
-This copies the size from f0 (the host terminal, e.g. `os.Stdin`) onto f1 (the PTY master) — the same direction as the usage example above (`pty.InheritSize(os.Stdin, ptmx)`). When a terminal resize occurs:
+This copies the size from the PTY master to the terminal (stdin). When a terminal resize occurs:
 
 1. Host receives SIGWINCH
-2. Handler reads new size from the host terminal via `GetsizeFull`
-3. Handler writes new size to the PTY master via `Setsize`
-4. The child (on the slave side) sees the new size when it does `ioctl(TIOCGWINSZ)` itself
+2. Handler reads new size from PTY master via `GetsizeFull`
+3. Handler writes new size to terminal via `Setsize`
+4. The child (reading from terminal) sees the new size
 
-`sugar-pty`'s `SignalForwarder::attachSigwinch()` already mirrors this pattern: its `$sizeProvider()` reads the host terminal size and the handler applies it to the master via `$master->resize()` (`sugar-pty/src/SignalForwarder.php`).
-
-> **Correction (2026-12-17):** This section's first transcription inverted the copy direction — it had the handler reading the master and writing the host terminal, with a parameter shape creack/pty does not use — and drew from that inversion a claim that the port needed its own terminal handle to forward sizes into. Both are withdrawn: upstream reads the host tty and writes the master, exactly what the shipped `attachSigwinch()` already does, so no redesign is needed.
+**sugar-pty equivalent would need:** A separate `/dev/tty` or stdin reference to forward sizes to — not the PTY itself.
 
 ---
 
@@ -573,9 +571,17 @@ pid_t waitpid(pid_t pid, int *status, int options);
 
 ### 4.2 Medium Priority
 
-#### 4.2.1 Size forwarding example mirroring creack/pty InheritSize — WITHDRAWN (2026-12-17)
+#### 4.2.1 Add size forwarding example that mirrors creack/pty InheritSize pattern
 
-This recommendation was drafted from §3.3's first transcription, which had `InheritSize` inverted. Upstream `InheritSize(f0, f1)` reads f0's winsize (the host terminal, e.g. `os.Stdin`) and writes it to f1 (the PTY master) — the direction `SignalForwarder::attachSigwinch()` already ships. The child sits on the slave side of that same master, so its `ioctl(TIOCGWINSZ)` sees the new size with no extra forwarding step. There is no creack/pty behavior left to mirror here, and the proposed `attachSigwinchWithTTY()` variant would resize a terminal upstream never resizes — sugar-pty-original work, not a port. Withdrawn.
+**Rationale:** The current `SignalForwarder::attachSigwinch()` forwards host size to PTY master. But the creack/pty pattern forwards to the child's controlling terminal (`/dev/tty` or stdin). 
+
+**Current sugar-pty behavior:** Resize goes to PTY master; child sees new size only when it queries TIOCGWINSZ.
+
+**creack/pty behavior:** Resize goes to PTY master AND to the child's terminal via `InheritSize(pty, tty)`.
+
+**Proposed enhancement:** Add `SignalForwarder::attachSigwinchWithTTY($pty, $sizeProvider, $ttyFd)` variant that also does `ioctl($ttyFd, TIOCSWINSZ, $winsize)`.
+
+**Effort:** Medium. Requires new FFI binding for `/dev/tty` open.
 
 ---
 
@@ -659,7 +665,9 @@ This recommendation was drafted from §3.3's first transcription, which had `Inh
    - Effort: Medium (3-5 days)
    - Risk: Medium (termios struct layout differs on Linux/macOS, need verification)
 
-4. ~~**Add size forwarding to `/dev/tty`** — Mirror creack/pty's `InheritSize` pattern~~ — **Withdrawn (2026-12-17):** `InheritSize` copies host tty → master, which `SignalForwarder::attachSigwinch()` already does; see §3.3 and §4.2.1.
+4. **Add size forwarding to `/dev/tty`** — Mirror creack/pty's `InheritSize` pattern
+   - Effort: Medium (2-3 days)
+   - Risk: Low (additive variant of existing API)
 
 ### 5.3 Medium-term
 
@@ -680,7 +688,7 @@ This recommendation was drafted from §3.3's first transcription, which had `Inh
 | Add openpty() FFI binding | High | 1-2 | Low |
 | Add waitpid() FFI binding | High | 1 | Low |
 | Add termios raw mode | Medium | 3-5 | Medium |
-| ~~Size forwarding to /dev/tty~~ | Withdrawn (2026-12-17) | — | — |
+| Size forwarding to /dev/tty | Medium | 2-3 | Low |
 | Async I/O via ReactPHP | Medium | 3-4 | Medium |
 | Interface-based refactor | Medium | 3-5 | Medium |
 | Windows ConPTY support | Low | 8+ | High |
