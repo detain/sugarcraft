@@ -46,7 +46,7 @@ final class Graph implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // the six withers below must clone-and-overwrite like every other setter
     // in this file. Rebuilding via `new self(...)` silently dropped all
     // accumulated data/series/labels/size/state (finding D-06 CRITICAL), and a
-    // clone cannot re-initialise readonly promoted properties.
+    // clone cannot re-initialize readonly promoted properties.
     public function __construct(
         private readonly ?int $maxDataPoints = null,
         private GraphType $graphType = GraphType::Line,

@@ -76,7 +76,7 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Fill styles accepted by withFillStyle(): 'foreground' paints each filled
-     * cell as a segment-coloured `█` glyph (the classic per-cell toFg wrap),
+     * cell as a segment-colored `█` glyph (the classic per-cell toFg wrap),
      * 'background' paints filled runs as plain spaces under the segment's
      * background SGR — the gapless trick already used by Canvas::render() and
      * Bar::render(), immune to the hairline seams adjacent `█` glyphs leave on
@@ -87,7 +87,7 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     /**
      * Render modes accepted by withRenderMode(): 'filled' paints the annulus
-     * cells (the classic S4-S6 behaviour, byte-identical default), 'wireframe'
+     * cells (the classic S4-S6 behavior, byte-identical default), 'wireframe'
      * draws only the outline primitives — tangent-bucketed rim runes, one
      * radial divider per segment boundary, and a hub cell — so the chart reads
      * on B/W terminals and at small sizes where block fills smear into a blob.
@@ -240,7 +240,7 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * which later warns inside array_sum(). Fail loud at the boundary
      * instead (house law), mirroring the withAspect() throw precedent.
      * NaN/INF stay numeric and keep riding the existing max()/empty-ring
-     * sanitisation pinned by DonutTest.
+     * sanitization pinned by DonutTest.
      *
      * @param mixed $value
      */
@@ -365,14 +365,14 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         // Render the grid. In background mode a fully filled cell becomes a
         // space under its segment's background SGR, merged with its contiguous
-        // same-colour neighbours into one run carrying exactly one open/reset
+        // same-color neighbours into one run carrying exactly one open/reset
         // pair (the Canvas/Bar house idiom) — hence the gapless fill. Quadrant
-        // runes and uncoloured cells cannot take a background paint, so they
+        // runes and uncolored cells cannot take a background paint, so they
         // keep the foreground glyph path and close any open run first.
         $backgroundFill = $this->fillStyle === self::FILL_BACKGROUND;
         $result = '';
         for ($y = 0; $y < $size; $y++) {
-            /** @var Color|null $runColor identity of the open background run's colour */
+            /** @var Color|null $runColor identity of the open background run's color */
             $runColor = null;
             for ($x = 0; $x < $size; $x++) {
                 $cell = $grid[$y][$x];
@@ -470,7 +470,7 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         $maxCount = max($coverage);
         $winners = array_keys(array_filter($coverage, static fn(int $count): bool => $count === $maxCount));
 
-        // Majority quadrant wins the cell colour; ties fall back to the
+        // Majority quadrant wins the cell color; ties fall back to the
         // segment the legacy per-cell centre pick would have chosen.
         $segmentIndex = count($winners) === 1
             ? $winners[0]
@@ -782,7 +782,7 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // ellipse effectively turns a box corner) the sharper ARC_CHARS corner
         // is the honest glyph instead. (The atan2 below is forward math —
         // direction→point, like $ellipseCell and the divider sweep's fmod —
-        // not the inverse sector lookup segmentAt() owns, which the colour
+        // not the inverse sector lookup segmentAt() owns, which the color
         // pick underneath still uses.)
         foreach (self::WIRE_CORNERS as $corner) {
             [$ux, $uy, $roundRune, $arcIndex] = $corner;
@@ -805,7 +805,7 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // segments draw exactly N spokes (N=2 → the two 180°-apart halves of
         // one diameter). Bresenham runs in cell space from the hub to the rim
         // cell on the same aspect-scaled angle the ring test uses; each cell
-        // takes the line's dominant direction and the colour of the segment
+        // takes the line's dominant direction and the color of the segment
         // the spoke opens on — the same fg-SGR wrap the filled path emits.
         /** @var list<string> $dividerRunes */
         $dividerRunes = [];
@@ -849,8 +849,8 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             'color' => $this->segments[0]['color'],
         ];
 
-        // Same foreground wrap as the filled mode: a coloured cell opens the
-        // segment colour, prints its rune, and closes it; blanks stay blank.
+        // Same foreground wrap as the filled mode: a colored cell opens the
+        // segment color, prints its rune, and closes it; blanks stay blank.
         $result = '';
         foreach ($grid as $row) {
             foreach ($row as $cell) {
@@ -1072,18 +1072,18 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      *
      * 'foreground' (default) keeps the classic `█` glyph per cell wrapped in
      * the segment's foreground SGR — byte-identical to every pre-S6 render.
-     * 'background' instead emits each run of consecutive same-colour filled
+     * 'background' instead emits each run of consecutive same-color filled
      * cells as plain spaces under one background SGR opened at the run start
      * and closed with a single {@see Ansi::reset()} at its end (the
      * Canvas::render()/Bar::render() house idiom): fills stay gapless on
      * fonts/line-spacings where adjacent `█` glyphs show hairline seams.
      *
      * Interaction with withSmoothRim(): a cell carries only one background
-     * colour, so sub-cell quadrant runes (▘▝▖▗▀▄▌▐▚▞▛▜▙▟) cannot be painted
+     * color, so sub-cell quadrant runes (▘▝▖▗▀▄▌▐▚▞▛▜▙▟) cannot be painted
      * by background fill — they keep the foreground glyph path even in
      * 'background' mode and split the surrounding runs. Fully covered (mask
      * 15 → `█`) cells are indistinguishable from legacy fill and do fold into
-     * background runs. Uncoloured segments have no background to emit, so
+     * background runs. Uncolored segments have no background to emit, so
      * their `█` blocks stay literal.
      *
      * @throws \InvalidArgumentException on an unknown style name
@@ -1123,7 +1123,7 @@ final class Donut implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * draws the palette doc's "segmented outline circle" instead: tangent
      * rim runes, one radial divider per segment boundary, and a hub rune —
      * no fills, no legend, no centre text, so the shape alone stays legible
-     * on colourless terminals and at small sizes where block fills smear.
+     * on colorless terminals and at small sizes where block fills smear.
      *
      * @throws \InvalidArgumentException on an unknown mode name
      */

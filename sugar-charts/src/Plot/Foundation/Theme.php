@@ -9,12 +9,12 @@ use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Core\Util\Palettes;
 
 /**
- * Sugar-dash inline-termui Theme (9 colour slots + name, accessors,
+ * Sugar-dash inline-termui Theme (9 color slots + name, accessors,
  * color()/fg()/bg() helpers, and one wither per slot). Foundation
  * layer: it depends on nothing in this library above Foundation —
  * widgets that want themed styling are built by their own layers
  * (see Bar::themed()), never by a factory here (finding 138).
- * Intentionally distinct from \SugarCraft\Style\Theme (13 colour
+ * Intentionally distinct from \SugarCraft\Style\Theme (13 color
  * slots: adds muted, info, border, separator, cursor; readonly
  * properties only, no helper methods). Both are canonical for their lib.
  *

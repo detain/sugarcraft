@@ -23,9 +23,9 @@ use SugarCraft\Charts\Plot\Chart\AxisLabelFormatter;
  * - LineChart: connected points with lines
  * - ScatterPlot: unconnected points only
  *
- * Colour precedence (finding sugar-dashboard-234): the global colour set
- * via {@see self::withColor()} always wins; a per-cell colour carries
- * through to both entry paths only when no global colour is set.
+ * Color precedence (finding sugar-dashboard-234): the global color set
+ * via {@see self::withColor()} always wins; a per-cell color carries
+ * through to both entry paths only when no global color is set.
  *
  * Both entry paths paint the SAME geometry (findings sugar-dashboard-183/
  * 184): {@see self::buildPlot()} owns the gutter, the window and the
@@ -210,8 +210,8 @@ final class Plot implements SizedItem, Drawable
 
             $rune = BrailleMatrix::rune($bits);
 
-            // Global colour always wins; the per-cell colour applies only
-            // when no global colour is set (documented in the class block).
+            // Global color always wins; the per-cell color applies only
+            // when no global color is set (documented in the class block).
             $style = ($cellColor !== null && $this->color === null)
                 ? $globalStyle->withForeground($cellColor)
                 : $globalStyle;

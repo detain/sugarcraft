@@ -189,7 +189,7 @@ final class GaugeCircle implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         // Initialize grid. Each cell carries its rune plus the Color that
         // paints it: quadrant-rim cells (D3) can share a mask rune between
-        // filled and remainder sweeps, so colour identity must live on the
+        // filled and remainder sweeps, so color identity must live on the
         // cell, not be re-derived from the rune.
         $blank = ['char' => ' ', 'color' => null];
         $grid = array_fill(0, $diameter, array_fill(0, $diameter, $blank));

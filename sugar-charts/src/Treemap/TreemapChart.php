@@ -48,7 +48,7 @@ use SugarCraft\Core\Util\Width;
  *    starve later tiles to width 0 — honest, no invented area.
  *  - `view()` paints each column in a block glyph chosen by VALUE RANK
  *    (largest = '█', cycling the ['█','▓','▒','░'] ladder), with the label
- *    cell-truncated across the top row of its own column. Colour plumbing
+ *    cell-truncated across the top row of its own column. Color plumbing
  *    is out of scope (mono-safe on purpose).
  *
  * Standalone like the rest of the family (immutable with* clones, memoized

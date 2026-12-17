@@ -281,7 +281,7 @@ final class Sparkline
         // excludes the data now throws instead of drawing a fake flat line.
         [$min, $max] = Range::resolve($this->min, $this->max, min($points), max($points), 'value');
         // A pinned max is used verbatim; with no pin the window's
-        // max rescales. Behaviour is byte-identical to the pre-removal
+        // max rescales. Behavior is byte-identical to the pre-removal
         // no-op toggle (sugar-charts withNoAutoMaxValue shim, retired).
         return [$w, $points, (float) $min, $max - $min];
     }

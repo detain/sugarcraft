@@ -26,7 +26,7 @@ final class RenderBar
      * @param string $empty Character for empty portion
      * @param Color|null $filledColor Color for filled portion
      * @param Color|null $emptyColor Color for empty portion
-     * @param ColorProfile|null $profile Colour tier to emit for; null follows
+     * @param ColorProfile|null $profile Color tier to emit for; null follows
      *        the process-wide `ColorMode` capability — the single funnel
      *        every renderer in the library asks (finding M-7), so NO_COLOR
      *        strips the escapes instead of this helper overriding the user's
@@ -53,7 +53,7 @@ final class RenderBar
 
         $result = '';
 
-        // Add filled portion with color; when the profile carries no colour
+        // Add filled portion with color; when the profile carries no color
         // (NO_COLOR ⇒ Ascii, where toFg() answers '') emit neither the open
         // nor its reset — a lone SGR 0 would contradict the user's request.
         if ($filledWidth > 0) {
@@ -93,7 +93,7 @@ final class RenderBar
      * @param float $percentage 0.0 to 1.0
      * @param int $width Total width in cells
      * @param Color|null $color Color for the bar
-     * @param ColorProfile|null $profile Colour tier to emit for; null follows
+     * @param ColorProfile|null $profile Color tier to emit for; null follows
      *        the process-wide `ColorMode` capability.
      * @return string Rendered bar
      */
@@ -115,7 +115,7 @@ final class RenderBar
         $fullBlocks = (int) floor($percentage * $width * 8);
         $result = '';
 
-        // Same open/reset pairing law as render(): no colour tier, no SGR bytes.
+        // Same open/reset pairing law as render(): no color tier, no SGR bytes.
         $open = $color !== null ? $color->toFg($profile) : '';
         if ($open !== '') {
             $result .= $open;
