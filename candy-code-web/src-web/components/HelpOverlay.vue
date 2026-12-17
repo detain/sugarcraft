@@ -60,6 +60,15 @@ const shortcuts = computed(() => {
 function displayName(command: CommandInfo): string {
   return command.name.startsWith('/') ? command.name : `/${command.name}`
 }
+
+/**
+ * ccweb-parity-016 (GAP-3): the `docs` command is null-host, so a web-only
+ * user hitting a `ui_only` refusal had no in-app route to the full product
+ * docs. The footer anchor is that route; the site URL stays a web constant
+ * (the register's optional host server-scope constant is deliberately not
+ * taken — nothing on the host side needs this string).
+ */
+const DOCS_URL = 'https://sugarcraft.github.io/'
 </script>
 
 <template>
@@ -105,7 +114,10 @@ function displayName(command: CommandInfo): string {
         </li>
       </ul>
 
-      <p class="muted foot">{{ t('web.chrome.help.footer') }}</p>
+      <p class="muted foot">
+        {{ t('web.chrome.help.footer') }}
+        <a class="docs-link" :href="DOCS_URL" target="_blank" rel="noopener noreferrer" data-testid="help-docs-link">{{ t('web.chrome.help.docs') }}</a>
+      </p>
     </div>
   </div>
 </template>
@@ -204,6 +216,10 @@ li {
 }
 .foot {
   margin: 0.75rem 0 0;
+}
+.docs-link {
+  color: var(--accent);
+  margin-left: 0.5rem;
 }
 .link {
   background: none;

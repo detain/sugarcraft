@@ -206,6 +206,21 @@ describe('help overlay listing (C-WEB-4.b)', () => {
   })
 
   /**
+   * ccweb-parity-016 (GAP-3): `docs` is null-host, so the footer anchor is the
+   * web user's only in-app route to the full product docs. It carries the
+   * site URL (a web constant) with the safe external-link shape, and its label
+   * rides the generated bundle like the rest of the chrome.
+   */
+  it('links the docs site from the footer', async () => {
+    const view = mount(HelpOverlay, { props: { open: true, commands: [] } })
+    const link = view.find('[data-testid="help-docs-link"]')
+    expect(link.attributes('href')).toBe('https://sugarcraft.github.io/')
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(link.text()).toBe(WEB_STRINGS_EN['web.chrome.help.docs'])
+  })
+
+  /**
    * B-38 (CW-UX-B F16): the overlay must list the keys the app really consumes
    * outside the rebindable set — composer completion cycling, the Tab hijack,
    * the ghost-prompt accept, the y/a/n approval answers, and the numbered
