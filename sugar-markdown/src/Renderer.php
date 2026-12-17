@@ -354,6 +354,9 @@ final class Renderer
      * their render bundle — Environment, extension set, parsed
      * references — is built once and reused by every call (SM-S53);
      * custom themes get the historic one-shot instance.
+     *
+     * The output carries the {@see render()} trailing-newline law:
+     * consumers may rely on this; no defensive rtrim is needed.
      */
     public static function renderMarkdown(string $markdown, ?Theme $theme = null): string
     {
@@ -412,6 +415,10 @@ final class Renderer
      * any rendering work happens, and a failed or short write throws once
      * the write is attempted.
      *
+     * The bytes that land are exactly {@see render()}'s — the
+     * trailing-newline law holds at this door too: consumers may rely
+     * on this; no defensive rtrim is needed.
+     *
      * @param resource|mixed $output Writable stream resource; default STDOUT.
      * @return int Bytes written.
      */
@@ -443,6 +450,12 @@ final class Renderer
      * output. For every split of the same input bytes into string chunks,
      *   implode('', iterator_to_array($r->stream($chunks))) === $r->render($bytes)
      * holds byte-for-byte.
+     *
+     * The trailing-newline law of {@see render()} rides the whole
+     * concatenation in every regime — the deferred single-chunk path
+     * delivers the theme's own tail bytes verbatim, the incremental
+     * path drops the final newline run exactly as render() does — so
+     * consumers may rely on this; no defensive rtrim is needed.
      *
      * Input is buffered only until the next PROVABLE top-level boundary:
      * a column-0 ATX heading outside fenced and raw-HTML blocks, either
@@ -704,6 +717,11 @@ final class Renderer
      * supplied (SM-S33: the caller's fallback was previously forced to
      * be ansi, which could not be expressed through this door).
      * Mirrors charmbracelet/glamour.RenderWithEnvironmentConfig.
+     *
+     * The full answer range — and the law that the environment is read
+     * at call time, per call — is {@see Theme::fromEnvironment()}'s to
+     * state; re-use that door rather than re-implementing the ladder
+     * beside this factory.
      */
     public static function fromEnvironment(?Theme $default = null): self
     {
@@ -1073,6 +1091,19 @@ final class Renderer
         return $derived;
     }
 
+    /**
+     * Render a whole Markdown document to composed ANSI bytes.
+     *
+     * Trailing-newline law (sugar-markdown-055): the document's final
+     * newline run is rtrimmed once at document end and no emitted line
+     * keeps trailing whitespace, so the output never ends in "\n" or a
+     * space — consumers may rely on this; no defensive rtrim is needed.
+     * The one exception is theme decoration that re-appends AFTER the
+     * trim ({@see Theme::$documentMargin}, or a
+     * {@see Theme::$documentBlockSuffix} of its own): under such a theme
+     * the last bytes are the theme's, and a bare rtrim() would shave
+     * real content.
+     */
     public function render(string $markdown): string
     {
         // Encoding repair runs regardless of sanitize: CommonMark refuses to

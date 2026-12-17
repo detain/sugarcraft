@@ -530,6 +530,17 @@ final class Theme
      * ## Accessibility). Note that `new Renderer()` keeps its own
      * `ansi()` hard default — honouring the environment is exactly what
      * this factory is for.
+     *
+     * The full answer range, and the whole point of calling this door:
+     * {@see plain()} (NO_COLOR), {@see dark()} or {@see notty()} (auto,
+     * by `stream_isatty(STDOUT)`), any {@see byName()} stock theme —
+     * `ascii` included, as a named preset — or `$default ?? ansi()`.
+     * `CLICOLOR`/`CLICOLOR_FORCE`/`FORCE_COLOR` are deliberately not
+     * consulted. The variables are read at call time, per call, and
+     * every answer is a memoised stock instance, so identity comparison
+     * on the result is sound: wrappers may re-use this method as the
+     * env ladder's single source rather than re-implement the tiers
+     * beside it (sugar-markdown-055).
      */
     public static function fromEnvironment(?self $default = null): self
     {
