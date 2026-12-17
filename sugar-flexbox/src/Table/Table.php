@@ -85,13 +85,38 @@ final class Table
      * allRows indices in settled sort order, carried across settles under
      * $permKey (sort state) for $permRows rows — the append path extends it
      * by binary insertion instead of re-running the decorate-sort
-     * (sugar-flexbox-003).
+     * (sugar-flexbox-003). The carry runs only while every column feeding
+     * the comparator stays single-lane ($keyLaneMask / $secKeyLaneMasks);
+     * see settledOrder() for the homogeneity gate (sugar-flexbox-STEP-02).
      *
      * @var list<int>|null
      */
     private ?array $perm = null;
     private string $permKey = '';
     private int $permRows = 0;
+
+    /**
+     * Comparator lane classes — the three arms of compareSortKeys().
+     * Each arm is a total preorder on its own; the union is not:
+     * '2' < '10' (digit arm) < '1a' (fold arm) < '2' (fold arm) is a
+     * strict cycle, so a permutation carried over a cross-lane column
+     * sorts differently depending on the settle HISTORY it was fed in.
+     */
+    private const LANE_DIGIT   = 1; // ctype_digit cells — exact decimal arm
+    private const LANE_NUMERIC = 2; // is_numeric, not digit-only — float arm
+    private const LANE_TEXT    = 4; // everything else — folded strcmp arm
+
+    /**
+     * Bitmask of the lane classes seen so far in the primary sort column
+     * (and, per column, in the authored secondaries), extended one OR per
+     * appended key — O(1) per settle row. A single set bit means the
+     * column is homogeneous and the permutation carry is sound; more
+     * than one class is sticky until the next re-key on sort-state
+     * change (allRows is append-only, classes can only be added).
+     */
+    private int $keyLaneMask = 0;
+    /** @var array<int, int> secondary column index => lane-class bitmask */
+    private array $secKeyLaneMasks = [];
 
     /** Style for cursor row (ANSI string). */
     private string $cursorStyle = '';
@@ -913,7 +938,16 @@ final class Table
      * valid prefix of the comparator once row m lands — new rows ride in
      * by binary insertion at the upper bound (ties land after every equal
      * older row, which is exactly what the stable usort produced; PHP 8
-     * sorts are stable). The caches re-key on the sort STATE:
+     * sorts are stable). The carry is gated on LANE-HOMOGENEITY: the
+     * prefix law needs a total preorder, compareSortKeys() is not one
+     * across lanes ('2' < '10' < '1a' < '2' is a strict cycle), and
+     * binary insertion under a cyclic comparator answers by settle
+     * HISTORY (sugar-flexbox-STEP-02 r1). While every column feeding the
+     * comparator stays single-class the warm path runs; once a second
+     * lane lands the column cold-decorates every settle — the same full
+     * per-settle sort the pre-carry parent ran, which is what keeps the
+     * frame bytes parent-identical on cycle-straddling data. The caches
+     * re-key on the sort STATE:
      * (sortColIndex, authored secondary declarations) for the key
      * vectors, plus direction for the permutation — a column or
      * declaration move rebuilds what it can no longer trust, a filter
@@ -934,33 +968,56 @@ final class Table
             static fn (array $s): string => $s['col'] . ':' . $s['dir'] . ':' . $s['priority'],
             $secs
         ));
+        // MINOR-1 disclosure: the $keyVecRows > $n shrink guard is
+        // unreachable through the public API today — allRows has no
+        // row-removal door — it is defense-in-depth for a future
+        // REMOVE/REWRITE door, so a silently shrinking row set can
+        // never serve stale memo state.
         if ($this->keyVecKey !== $keySig || $this->keyVecRows > $n) {
-            $this->keyVec     = [];
-            $this->secKeyVecs = [];
-            $this->keyVecRows = 0;
-            $this->keyVecKey  = $keySig;
+            $this->keyVec          = [];
+            $this->secKeyVecs      = [];
+            $this->keyVecRows      = 0;
+            $this->keyVecKey       = $keySig;
+            $this->keyLaneMask     = 0;
+            $this->secKeyLaneMasks = [];
         }
         // Decorate: one precomputed key per row per sort column, built
         // only for indices the memo has not seen (finding-055: comparing
         // against a re-folded cell inside every comparison was ~250 ms
-        // per 20k of pure re-normalisation churn).
+        // per 20k of pure re-normalisation churn). Each new key also ORs
+        // its lane class into its column's bitmask — the O(1) homogeneity
+        // ledger the carry gate below reads.
         for ($i = $this->keyVecRows; $i < $n; $i++) {
             $row    = $this->allRows[$i];
             $folded = $this->foldedRow($i);
-            $this->keyVec[$i] =
-                $this->sortKey($row[$this->sortColIndex] ?? '', $folded[$this->sortColIndex] ?? '');
+            $key = $this->sortKey($row[$this->sortColIndex] ?? '', $folded[$this->sortColIndex] ?? '');
+            $this->keyVec[$i] = $key;
+            $this->keyLaneMask |= self::keyLane($key);
             foreach ($secs as $sec) {
-                $this->secKeyVecs[$sec['col']][$i] =
-                    $this->sortKey($row[$sec['col']] ?? '', $folded[$sec['col']] ?? '');
+                $secKey = $this->sortKey($row[$sec['col']] ?? '', $folded[$sec['col']] ?? '');
+                $this->secKeyVecs[$sec['col']][$i] = $secKey;
+                $this->secKeyLaneMasks[$sec['col']] =
+                    ($this->secKeyLaneMasks[$sec['col']] ?? 0) | self::keyLane($secKey);
             }
         }
         $this->keyVecRows = $n;
 
         $permKey = $keySig . ':' . ($this->sortAscending ? 'a' : 'd');
-        if ($this->perm === null || $this->permKey !== $permKey || $this->permRows > $n) {
-            // Cold (or sort state moved): decorate-sort from scratch over
-            // the index range. Ties keep index order through PHP 8's
-            // stable sort, the same law the old per-settle usort applied.
+        // The $permRows > $n leg is the same defense-in-depth shrink
+        // guard as the keyVec one above (MINOR-1): unreachable until a
+        // row-removal door exists.
+        if (
+            $this->perm === null
+            || $this->permKey !== $permKey
+            || $this->permRows > $n
+            || !$this->lanesHomogeneous($secs)
+        ) {
+            // Cold (sort state moved, or a cross-lane column the carry
+            // cannot be trusted on): decorate-sort from scratch over the
+            // index range. Ties keep index order through PHP 8's stable
+            // sort, the same law the old per-settle usort applied — on
+            // cycle-straddling data this per-settle full sort IS the
+            // parent behavior, which is what keeps the bytes identical.
             $perm = $n === 0 ? [] : \range(0, $n - 1);
             \usort($perm, fn (int $a, int $b): int => $this->compareSettled($a, $b, $secs));
         } else {
@@ -985,6 +1042,46 @@ final class Table
         $this->permKey  = $permKey;
         $this->permRows = $n;
         return $perm;
+    }
+
+    /**
+     * Which comparator arm a decorated key belongs to: digit-only cells
+     * ride the exact-decimal arm, other numeric cells the float arm,
+     * everything else the folded-text arm — the three branches of
+     * compareSortKeys(), whose semantics this only classifies, never
+     * changes.
+     *
+     * @param array{digit: ?string, num: ?float, fold: string} $key
+     */
+    private static function keyLane(array $key): int
+    {
+        if ($key['digit'] !== null) {
+            return self::LANE_DIGIT;
+        }
+        return $key['num'] !== null ? self::LANE_NUMERIC : self::LANE_TEXT;
+    }
+
+    /**
+     * Is every column feeding compareSettled() single-lane? While a
+     * column's bitmask carries one class (or none, for the empty table)
+     * all its pairwise comparisons stay inside one total preorder and
+     * the permutation carry is sound; a second class opens the
+     * cross-lane cycle, so the warm path must not run on it.
+     *
+     * @param list<array{col: int, dir: int, priority: int}> $secs
+     */
+    private function lanesHomogeneous(array $secs): bool
+    {
+        if (($this->keyLaneMask & ($this->keyLaneMask - 1)) !== 0) {
+            return false;
+        }
+        foreach ($secs as $sec) {
+            $mask = $this->secKeyLaneMasks[$sec['col']] ?? 0;
+            if (($mask & ($mask - 1)) !== 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

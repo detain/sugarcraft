@@ -1350,14 +1350,20 @@ final class TableTest extends TestCase
         // batch build + single sort produces — including the tie law
         // (equal keys keep insertion order; the binary upper-bound
         // insertion lands a new row after every equal older row).
+        // NIT-2 (sugar-flexbox-STEP-02 r1): the sort column mixes
+        // digit-only cells with alnum-numeric ones — '1a' is not
+        // is_numeric, '2.5' is not digit-only — so the oracle runs over
+        // cross-lane data: the carry gate parks this column on the cold
+        // decorate-sort every settle, and the tie law (the two '10's)
+        // is answered by the stable full usort.
         $rows = [
-            ['Ann', '10'], ['straße', '2'], ['Ärger', '1'], ['Zoe', '100'],
-            ['strasse', '3'], ['amy', '7'], ['BO', '22'], ['Änn', '10'],
+            ['Ann', '10'], ['straße', '2'], ['Ärger', '1a'], ['Zoe', '100'],
+            ['strasse', '3'], ['amy', '7'], ['BO', '2.5'], ['Änn', '10'],
         ];
         $feed = Table::new()
             ->withColumn(Column::new('Name', 9))
             ->withColumn(Column::new('N', 5))
-            ->withSort(0, true);
+            ->withSort(1, true);
         foreach ($rows as $r) {
             $feed = $feed->withRow($r);
             $feed->rowCount(); // settle every append
@@ -1368,7 +1374,7 @@ final class TableTest extends TestCase
         foreach ($rows as $r) {
             $batch = $batch->withRow($r);
         }
-        $batch = $batch->withSort(0, true);
+        $batch = $batch->withSort(1, true);
         $this->assertSame($batch->render(), $feed->render());
 
         // A mid-feed state cycle (direction flip, filter, clear) driven
@@ -1376,14 +1382,14 @@ final class TableTest extends TestCase
         $cycled = Table::new()
             ->withColumn(Column::new('Name', 9))
             ->withColumn(Column::new('N', 5))
-            ->withSort(0, true);
+            ->withSort(1, true);
         foreach ($rows as $i => $r) {
             $cycled = $cycled->withRow($r);
             $cycled->rowCount();
             if ($i === 2) {
-                $cycled = $cycled->withSort(0, false);
+                $cycled = $cycled->withSort(1, false);
                 $cycled->rowCount();
-                $cycled = $cycled->withSort(0, true);
+                $cycled = $cycled->withSort(1, true);
             }
             if ($i === 4) {
                 $cycled = $cycled->withFilter('str');
@@ -1393,6 +1399,82 @@ final class TableTest extends TestCase
         }
         $cycled->rowCount();
         $this->assertSame($batch->render(), $cycled->render(), 'the transient cycle must leave no residue in the caches');
+
+        // The homogeneous arm: the all-text Name column stays inside one
+        // comparator lane, so the warm carry remains live there — and
+        // the binary-insertion path must still byte-match its batch
+        // twin, fold ties included ('Ann'/'Änn' and 'straße'/'strasse'
+        // tie folded and keep insertion order).
+        $warmFeed = Table::new()
+            ->withColumn(Column::new('Name', 9))
+            ->withColumn(Column::new('N', 5))
+            ->withSort(0, true);
+        foreach ($rows as $r) {
+            $warmFeed = $warmFeed->withRow($r);
+            $warmFeed->rowCount();
+        }
+        $warmBatch = Table::new()
+            ->withColumn(Column::new('Name', 9))
+            ->withColumn(Column::new('N', 5));
+        foreach ($rows as $r) {
+            $warmBatch = $warmBatch->withRow($r);
+        }
+        $warmBatch = $warmBatch->withSort(0, true);
+        $this->assertSame($warmBatch->render(), $warmFeed->render(), 'the gated warm path stays byte-identical on homogeneous data');
+    }
+
+    public function testWarmFeedSettlesIdenticallyToColdBuildOnCycleStraddlingColumns(): void
+    {
+        // sugar-flexbox-STEP-02 r1 (MAJOR): compareSortKeys() is not
+        // transitive ACROSS its three lanes — '2' < '10' < '1a' < '2' is
+        // a strict cycle — so the warm binary-insertion carry used to
+        // answer with a settle-HISTORY-dependent order on cross-lane
+        // columns (repro: set ['10','1a','2','100'] cold [10,1a,2,100]
+        // vs warm [10,100,1a,2]; set ['2','1a','10','2b'] cold
+        // [10,1a,2,2b] vs warm [1a,2,10,2b]). The carry is now gated on
+        // lane-homogeneity, so both witnesses must settle the same
+        // however the feed was split, frame bytes included.
+        $sets = [['10', '1a', '2', '100'], ['2', '1a', '10', '2b']];
+        foreach ($sets as $s => $set) {
+            $cold = Table::new()
+                ->withColumn(Column::new('K', 6))
+                ->withSort(0, true);
+            foreach ($set as $v) {
+                $cold = $cold->withRow([$v]);
+            }
+            $cold->rowCount(); // ONE settle at the end: the parent shape
+
+            $everyPrefix = Table::new()
+                ->withColumn(Column::new('K', 6))
+                ->withSort(0, true);
+            foreach ($set as $v) {
+                $everyPrefix = $everyPrefix->withRow([$v]);
+                $everyPrefix->rowCount(); // settle after every append
+            }
+
+            $lateOnly = Table::new()
+                ->withColumn(Column::new('K', 6))
+                ->withSort(0, true);
+            foreach ($set as $i => $v) {
+                $lateOnly = $lateOnly->withRow([$v]);
+                if ($i === 2) {
+                    $lateOnly->rowCount(); // one mid-feed settle, then coast
+                }
+            }
+            $lateOnly->rowCount();
+
+            $this->assertSame(
+                $this->dataColumn($cold),
+                $this->dataColumn($everyPrefix),
+                "cycle set {$s}: a per-append feed must not sort differently from a single settle"
+            );
+            $this->assertSame(
+                $this->dataColumn($cold),
+                $this->dataColumn($lateOnly),
+                "cycle set {$s}: a coarser settle schedule must not sort differently either"
+            );
+            $this->assertSame($cold->render(), $everyPrefix->render(), "cycle set {$s}: frame bytes");
+        }
     }
 
     public function testUnsortedStreamingFeedSettlesInIdentity(): void
