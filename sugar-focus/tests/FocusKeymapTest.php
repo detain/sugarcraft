@@ -471,6 +471,120 @@ final class FocusKeymapTest extends TestCase
         FocusKeymap::restore(['bindings' => []]);
     }
 
+    public function testRestoreRejectsAnEmptyRegionName(): void
+    {
+        $hostile = chr(27) . '[31mEVE' . chr(7);
+
+        try {
+            FocusKeymap::restore(['regions' => ['', $hostile]]);
+            self::fail('expected the empty-region-name refusal on the restore path');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame('A region name cannot be empty.', $e->getMessage(), 'the bare message carries no forged name');
+            self::assertStringNotContainsString(chr(27), $e->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A region name cannot be empty.');
+
+        FocusKeymap::restore(['regions' => ['']]);
+    }
+
+    public function testRestoreRejectsADuplicateRegionName(): void
+    {
+        $hostile = chr(27) . '[31mEVE' . chr(7);
+
+        try {
+            FocusKeymap::restore(['regions' => [$hostile, $hostile]]);
+            self::fail('expected the duplicate-region refusal on the restore path');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame('A region can only be registered once.', $e->getMessage(), 'the bare message carries no forged name');
+            self::assertStringNotContainsString(chr(27), $e->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A region can only be registered once.');
+
+        FocusKeymap::restore(['regions' => ['a', 'a']]);
+    }
+
+    public function testRestoreRejectsNonArrayBindings(): void
+    {
+        $hostile = chr(27) . '[31mEVE' . chr(7);
+
+        try {
+            FocusKeymap::restore(['regions' => [$hostile], 'bindings' => $hostile]);
+            self::fail('expected the bindings-shape refusal');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame('The snapshot bindings must be a map of region names to key maps.', $e->getMessage(), 'the bare message carries no forged text');
+            self::assertStringNotContainsString(chr(27), $e->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('The snapshot bindings must be a map of region names to key maps.');
+
+        FocusKeymap::restore(['regions' => ['a'], 'bindings' => 'nope']);
+    }
+
+    public function testRestoreRejectsANonArrayKeyMap(): void
+    {
+        $hostile = chr(27) . '[31mEVE' . chr(7);
+
+        try {
+            FocusKeymap::restore(['regions' => [$hostile], 'bindings' => [$hostile => 42]]);
+            self::fail('expected the key-map-shape refusal');
+        } catch (InvalidArgumentException $e) {
+            $msg = $e->getMessage();
+            self::assertStringStartsWith('Each snapshot key map must be an associative array of non-empty keys to actions.', $msg, 'the fixed-sentence core is unchanged');
+            self::assertStringContainsString('Region with the malformed key map: "\033[31mEVE\a"', $msg, 'the hostile region arrives as an escaped descriptor');
+            self::assertStringNotContainsString(chr(27), $msg);
+            self::assertStringNotContainsString(chr(7), $msg);
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Each snapshot key map must be an associative array of non-empty keys to actions. Region with the malformed key map: "a"');
+
+        FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => 42]]);
+    }
+
+    public function testRestoreRejectsAnEmptyBindingKey(): void
+    {
+        $hostile = chr(27) . '[31mEVE' . chr(7);
+
+        try {
+            FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => ['' => 'v', $hostile => 'v']]]);
+            self::fail('expected the empty-key refusal on the restore path');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame('A keymap binding needs a non-empty key.', $e->getMessage(), 'the bare message carries no forged key');
+            self::assertStringNotContainsString(chr(27), $e->getMessage());
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A keymap binding needs a non-empty key.');
+
+        FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => ['' => 'v']]]);
+    }
+
+    public function testRestoreRejectsAnEmptyStringAction(): void
+    {
+        $hostile = chr(27) . '[31mEVE' . chr(7);
+
+        try {
+            FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => [$hostile => '']]]);
+            self::fail('expected the empty-action refusal');
+        } catch (InvalidArgumentException $e) {
+            $msg = $e->getMessage();
+            self::assertStringStartsWith('Every snapshot binding needs a non-empty string action.', $msg, 'the fixed-sentence core is unchanged');
+            self::assertStringContainsString('Key with the malformed action: "\033[31mEVE\a"', $msg, 'the hostile key arrives as an escaped descriptor');
+            self::assertStringNotContainsString(chr(27), $msg);
+            self::assertStringNotContainsString(chr(7), $msg);
+        }
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Every snapshot binding needs a non-empty string action. Key with the malformed action: "k"');
+
+        FocusKeymap::restore(['regions' => ['a'], 'bindings' => ['a' => ['k' => '']]]);
+    }
+
     public function testTotalBindingsCountsAcrossRegions(): void
     {
         $map = FocusKeymap::of('a', 'b')
