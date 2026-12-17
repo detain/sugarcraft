@@ -444,6 +444,30 @@ final class ProgramRenderSchedulingTest extends TestCase
         self::assertGreaterThanOrEqual($slow, $durationSeenAfterSlowFrame, 'lastFrameDuration() reports the slow frame');
     }
 
+    /**
+     * The backoff after a slow frame is capped: a lone 2 s frame holds the
+     * next one a quarter second, not another 2 s. Read off the delay itself,
+     * right after the frame, so nothing here waits on a clock.
+     */
+    public function testTheBackoffAfterAVerySlowFrameIsCapped(): void
+    {
+        [$input] = $this->pair();
+        $output = fopen('php://memory', 'w+');
+        $this->held[] = $output;
+        $program = $this->program(new CountingModel(), $output, $input, new StreamSelectLoop(), 60.0);
+        $delay = static function (float $frame) use ($program): float {
+            (new \ReflectionProperty($program, 'lastFrameDuration'))->setValue($program, $frame);
+            (new \ReflectionProperty($program, 'lastRenderAt'))->setValue($program, hrtime(true));
+
+            return (new \ReflectionMethod($program, 'nextFrameDelay'))->invoke($program);
+        };
+
+        self::assertLessThanOrEqual(Program::FRAME_BACKOFF_CAP_SECONDS, $delay(2.0));
+        self::assertGreaterThan(Program::FRAME_BACKOFF_CAP_SECONDS / 2, $delay(2.0), 'still backed off');
+        self::assertLessThanOrEqual(Program::FRAME_BACKOFF_FACTOR * 0.1, $delay(0.1), 'under the cap the factor rules as before');
+        self::assertGreaterThan(0.05, $delay(0.1));
+    }
+
     public function testFrameTimingAccessorsStartAtZeroAndLoopLagCountsALateFrameTimer(): void
     {
         [$input] = $this->pair();

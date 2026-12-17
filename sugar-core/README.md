@@ -1109,12 +1109,22 @@ $program = new Program(new Counter());
 $program->run();
 echo $program->lastFrameDuration();  // 0.0 before first render, >0 after
 echo $program->lastLoopLag();        // 0.0 until a frame timer fires
+echo $program->lastViewDuration();   // the view() share of the last frame
+echo $program->renderedFrames();     // frames finished so far
+var_dump($program->lastBlockingWork()); // ['kind' => 'update', 'label' => 'KeyMsg', 'seconds' => …] or null
 ```
+
+`lastBlockingWork()` names the slowest `update()` (by the message's short class
+name) or Cmd (by the short name of the class whose code built it) that ran
+between the two frame timers before the last one fired, so a reader of a high
+`lastLoopLag()` can say what held the loop.
 
 A frame slower than half the frame interval paces the next one: it waits at
 least `Program::FRAME_BACKOFF_FACTOR` (1.0) times the slow frame's duration
-after it ends, so input, timers and queued messages get loop time between
-paints. Faster views keep the configured framerate.
+after it ends, capped at `Program::FRAME_BACKOFF_CAP_SECONDS` (0.25 s), so input,
+timers and queued messages get loop time between paints without a lone slow
+frame freezing the screen for as long again. Faster views keep the configured
+framerate.
 
 ## ProgressReporter
 

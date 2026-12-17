@@ -82,6 +82,16 @@ final class Program
      */
     public const FRAME_BACKOFF_FACTOR = 1.0;
 
+    /**
+     * The most the backoff ({@see FRAME_BACKOFF_FACTOR}) holds the next frame,
+     * in seconds. Past a quarter second, holding longer no longer buys input
+     * a fair share: it only doubles a lone spike. A 1.7 s frame (a terminal
+     * resize refitting a long transcript) left the screen frozen for another
+     * 1.7 s before the frame that showed the result of the input queued
+     * behind it.
+     */
+    public const FRAME_BACKOFF_CAP_SECONDS = 0.25;
+
     private Model $model;
     private readonly LoopInterface $loop;
     /** @var resource */
@@ -488,8 +498,9 @@ final class Program
      * Return the duration in seconds of the last rendered frame: the view()
      * call plus the paint. It is 0.0 before the first frame. A frame that
      * outlasts the frame interval pushes the next one back by
-     * {@see FRAME_BACKOFF_FACTOR} times this duration, so a slow view leaves
-     * the loop time for input and queued messages between paints.
+     * {@see FRAME_BACKOFF_FACTOR} times this duration, up to
+     * {@see FRAME_BACKOFF_CAP_SECONDS}, so a slow view leaves the loop time
+     * for input and queued messages between paints.
      */
     public function lastFrameDuration(): float
     {
@@ -939,16 +950,17 @@ final class Program
      * - the framerate cap, `1/framerate - lastFrameDuration`, which puts the
      *   next frame one interval after the last one STARTED, so a view faster
      *   than the interval keeps exactly the cadence it always had;
-     * - the backoff, `FRAME_BACKOFF_FACTOR * lastFrameDuration`, so a frame
-     *   slower than the interval is followed by at least as much loop time
-     *   again. Without it a 3 s view painted back to back: each loop
-     *   iteration handled one queued Msg and then repainted, and input and
-     *   event backlogs grew faster than they drained.
+     * - the backoff, `FRAME_BACKOFF_FACTOR * lastFrameDuration` up to
+     *   {@see FRAME_BACKOFF_CAP_SECONDS}, so a frame slower than the
+     *   interval is followed by loop time of its own. Without it a 3 s view
+     *   painted back to back: each loop iteration handled one queued Msg and
+     *   then repainted, and input and event backlogs grew faster than they
+     *   drained.
      */
     private function nextFrameDelay(): float
     {
         $interval = 1.0 / max(1.0, $this->options->framerate);
-        $wait = max($interval - $this->lastFrameDuration, self::FRAME_BACKOFF_FACTOR * $this->lastFrameDuration);
+        $wait = max($interval - $this->lastFrameDuration, min(self::FRAME_BACKOFF_FACTOR * $this->lastFrameDuration, self::FRAME_BACKOFF_CAP_SECONDS));
         $sinceLastFrame = (hrtime(true) - $this->lastRenderAt) / 1e9;
         return max(0.0, $wait - $sinceLastFrame);
     }
