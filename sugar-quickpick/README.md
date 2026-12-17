@@ -43,14 +43,22 @@ composer require sugarcraft/sugar-quickpick
   width — or call `invalidateAutoWidth()` yourself once per resize (one
   call invalidates the whole clone family; the width holder is shared).
 - **A UTF-8 capable terminal** — the built-in chrome draws U+2195 `↕`
-  (overflow marker), U+2500 `─` (separator), U+258F `▏` (filter caret) and
-  U+22EF `⋯` (filter-cap overflow); a legacy non-UTF-8 terminal shows them
-  as mojibake. Host-substitutable vs fixed: the cursor bullet (`● `) and
+  (overflow marker), U+2500 `─` (separator), U+258F `▏` (filter caret),
+  U+22EF `⋯` (filter-cap overflow) and U+2502 `│` (the HelpBar entry
+  separator, which ships with the shared sugar-style bar primitive, not a
+  locale key); a legacy non-UTF-8 terminal shows them as mojibake.
+  Host-substitutable vs fixed: the cursor bullet (`● `) and
   the ordinal prefix are your `withItemFormatter`'s bytes — pick any ASCII
-  if you must — while the separator, caret and marker live in the lang
-  catalogue (`Lang::t('filter_caret')`, `'showing_range'`, …), measured
+  if you must — while the chrome rows live in the lang
+  catalogue — `showing_range`, `no_matches`, `no_items`, `anchor_hidden`,
+  `anchor_hidden_inline` and `window_too_short` (`lang/en.php:19-24`),
+  plus the glyph keys `filter_caret` and `filter_overflow` — measured
   with `Width::of()` cell maths, and are not re-flowed for narrower
-  locales by the frame arithmetic. The catalogue ships for the full
+  locales by the frame arithmetic. The `─` separator rule is NOT
+  catalogued: it is a hardcoded `str_repeat('─', …)` in `src/QuickPick.php`,
+  and a bordered frame repeats the host Border's own glyph instead —
+  minting a `header_separator` lang key to make it locale-swappable is an
+  owner call, not taken here. The catalogue ships for the full
   sixteen-locale family (`ar cs de en es fr it ja ko nl pl pt-br pt ru tr
   zh-cn`); `T::setLocale()`/`T::detect()` choose the chrome rows and an
   unresolved locale falls back through the base language to `en`.
@@ -179,7 +187,7 @@ A custom `withFilterFn()` predicate still applies on top of the ranker.
 | **Border & Style composition** | `withBorder()` and `withStyle()` compose `sugar-style` `Border` and `Style` for window decoration |
 | **HelpBar / StatusBar** | `withHelpBar()` and `withStatusBar()` attach keyboard-shortcut and status-line renders below the overlay |
 | **SIGWINCH resize** | `withOnResize()` + `attachSigwinch()` forwards terminal resize events via `SignalForwarder::attachSigwinchToFd` |
-| **Colorless by design** | The frame itself emits no color: selection rides the `●` cursor dot and position rides plain ordinals — two cues that need no color at all (`withItemFormatter()` replaces both wholesale). SGR appears only where the host opts in (`withMatchStyle()`, the item formatter, `withStyle()`) — and once opted in, those escapes go out unconditionally: honoring `NO_COLOR`/`CLICOLOR` is the host's job (skip the opt-ins on dumb terminals) |
+| **Colorless by design** | The frame itself emits no color: selection rides the `●` cursor dot and position rides plain ordinals — two cues that need no color at all (`withItemFormatter()` replaces both wholesale). The `●` is a visual cue only — assistive tech voices it as "black circle" or drops it, never "selected" — so screen-reader-serving hosts should emit a word-form indicator through `withItemFormatter()`. SGR appears only where the host opts in (`withMatchStyle()`, the item formatter, `withStyle()`) — and once opted in, those escapes go out unconditionally: honoring `NO_COLOR`/`CLICOLOR` is the host's job (skip the opt-ins on dumb terminals) |
 
 ## Architecture
 
@@ -238,7 +246,8 @@ public function withMatchStyle(string $ansiStyle): self
 // (1-based window of rows ACTUALLY PAINTED, on overflow), the anchor-bias
 // disclosure — folded into the marker row when both fire, `  N hidden by
 // anchor bias` on its own otherwise —, `  no matches` when a non-empty
-// filter matches nothing, and `  N hidden — window too short` when the
+// filter matches nothing, `  no items` when the filter is empty and the
+// list is too, and `  N hidden — window too short` when the
 // budget cannot afford a single item row while items exist (-002/-004).
 // All are pad-only — never intentionally truncated — so on a frame
 // narrower than the text they keep their full length: over an empty
