@@ -1486,6 +1486,7 @@ echo var_export($cmd !== null, true), "\n";</code></pre>
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public mixed $result, public ?\Throwable $error = null, public int $workerId = 0)</code></td><td></td></tr>
+<tr><td><code>ok(): bool</code></td><td>True when the job completed without a failure: the conjunction is exactly <code>$error === null</code> — no exit code to agree with, unlike ExecMsg::ok(). Under the exclusivity law stated on the constructor, a non-null $error always rides result: null, so ok() false means the $error carries the reason; and by the single-channel law (resolveJob rejects rather than resolves on error) a message a model actually receives is always ok() true.</td></tr>
 </tbody>
 </table>
 <h3 id="sugarcraft-core-programoptions">SugarCraft\Core\ProgramOptions</h3>

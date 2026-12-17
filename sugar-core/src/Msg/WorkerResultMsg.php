@@ -14,7 +14,31 @@ final readonly class WorkerResultMsg implements Msg
 {
     /**
      * @param mixed $result The serialized return value of the worker callable
-     * @param ?\Throwable $error Any exception thrown inside the worker
+     * @param ?\Throwable $error The failure accompanying this job, never both
+     *                           with a non-null $result (exclusivity law: the
+     *                           child writes result-or-error, never both —
+     *                           WorkerPool.php:1002-1004 — and every
+     *                           pool-synthesised error carries result: null).
+     *                           A throw made inside the worker survives the
+     *                           wire ONLY if its class is named in the
+     *                           closed, name-exact allow-list at
+     *                           WorkerPool.php:437-447 (\Throwable,
+     *                           \Exception, \Error, \RuntimeException,
+     *                           \InvalidArgumentException and the four
+     *                           SugarCraft\Core\Exception\* classes — matched
+     *                           by name, not by lineage); an off-roster class
+     *                           never arrives as itself — the frame is
+     *                           rejected with a worker.incomplete_result
+     *                           RuntimeException (WorkerPool.php:475-482),
+     *                           beside the pool's own synthesised
+     *                           malformed_response (WorkerPool.php:449-465)
+     *                           and task-serialization-failure
+     *                           (WorkerPool.php:571-588) errors. Note that
+     *                           resolveJob() rejects the promise whenever
+     *                           $error is non-null (WorkerPool.php:524-528),
+     *                           so a message delivered to a model's update()
+     *                           always carries error === null; failures
+     *                           travel to the model as ExceptionMsg instead.
      * @param int $workerId Which worker processed this job (for debugging/logging)
      */
     public function __construct(
@@ -22,5 +46,19 @@ final readonly class WorkerResultMsg implements Msg
         public ?\Throwable $error = null,
         public int $workerId = 0,
     ) {
+    }
+
+    /**
+     * True when the job completed without a failure: the conjunction is
+     * exactly `$error === null` — no exit code to agree with, unlike
+     * {@see ExecMsg::ok()}. Under the exclusivity law stated on the
+     * constructor, a non-null $error always rides result: null, so ok()
+     * false means the $error carries the reason; and by the single-channel
+     * law (resolveJob rejects rather than resolves on error) a message a
+     * model actually receives is always ok() true.
+     */
+    public function ok(): bool
+    {
+        return $this->error === null;
     }
 }

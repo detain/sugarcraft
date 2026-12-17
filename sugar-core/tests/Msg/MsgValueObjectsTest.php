@@ -31,6 +31,7 @@ use SugarCraft\Core\Msg\ResumeMsg;
 use SugarCraft\Core\Msg\SuspendMsg;
 use SugarCraft\Core\Msg\TerminalVersionMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\Msg\WorkerResultMsg;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Util\ColorProfile;
 use PHPUnit\Framework\TestCase;
@@ -213,6 +214,21 @@ final class MsgValueObjectsTest extends TestCase
         $msg = new ExecMsg(0, new \RuntimeException('runner died'));
         $this->assertSame(0, $msg->exitCode);
         $this->assertFalse($msg->ok());
+    }
+
+    public function testWorkerResultMsgOkIsErrorNullConjunction(): void
+    {
+        // sc-36 (findings sugar-core-059/065): ok() mirrors ExecMsg's
+        // pattern minus the exit code — the conjunction is exactly
+        // error===null. A result riding with a Throwable (constructible
+        // here, though the pool's exclusivity law never synthesises it)
+        // must not read as success, and the plain success shape does.
+        $ok = new WorkerResultMsg('payload');
+        $this->assertTrue($ok->ok());
+
+        $failed = new WorkerResultMsg('payload', new \RuntimeException('worker threw'));
+        $this->assertSame('payload', $failed->result);
+        $this->assertFalse($failed->ok());
     }
 
 }
