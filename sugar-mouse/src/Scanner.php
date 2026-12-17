@@ -134,8 +134,8 @@ final class Scanner
      * candidates of one bucket instead of every zone. The index is built once
      * on the first call after a scan and reused until the zone set changes.
      *
-     * @param int $col Terminal column (1-based).
-     * @param int $row Terminal row (1-based).
+     * @param int $col Terminal column (1-based) — (col, row) order.
+     * @param int $row Terminal row (1-based) — (col, row) order.
      */
     public function hit(int $col, int $row): ?Zone
     {
@@ -150,6 +150,9 @@ final class Scanner
      * Every zone covering cell (col, row), innermost first (ascending area,
      * equal areas in registration order) — the full stack {@see hit()} picks
      * the head of.
+     *
+     * @param int $col Terminal column (1-based) — (col, row) order.
+     * @param int $row Terminal row (1-based) — (col, row) order.
      *
      * @return list<Zone>
      */

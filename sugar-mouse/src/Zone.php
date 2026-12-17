@@ -29,6 +29,11 @@ final class Zone
     /**
      * House `::new()` factory - same signature as the public
      * constructor, which stays public for BC.
+     *
+     * @param int $startCol Leftmost column (1-based) — (col, row) order.
+     * @param int $startRow Topmost row (1-based) — (col, row) order.
+     * @param int $endCol Rightmost column (1-based, inclusive) — (col, row) order.
+     * @param int $endRow Lowest row (1-based, inclusive) — (col, row) order.
      */
     public static function new(string $id, int $startCol, int $startRow, int $endCol, int $endRow): self
     {
@@ -37,10 +42,10 @@ final class Zone
 
     /**
      * @param string $id      Zone identifier — matches the id passed to {@see Mark::wrap()}.
-     * @param int    $startCol Leftmost column (1-based).
-     * @param int    $startRow Topmost row (1-based).
-     * @param int    $endCol   Rightmost column (1-based, inclusive).
-     * @param int    $endRow   Lowest row (1-based, inclusive).
+     * @param int    $startCol Leftmost column (1-based) — (col, row) order.
+     * @param int    $startRow Topmost row (1-based) — (col, row) order.
+     * @param int    $endCol   Rightmost column (1-based, inclusive) — (col, row) order.
+     * @param int    $endRow   Lowest row (1-based, inclusive) — (col, row) order.
      */
     public function __construct(
         public readonly string $id,

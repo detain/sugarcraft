@@ -113,6 +113,9 @@ final class ZoneGrid
      * The zone that owns cell ($col, $row), 1-based: the smallest covering
      * area, ties to the first registered. Null when no zone covers it.
      *
+     * @param int $col Terminal column (1-based) — (col, row) order.
+     * @param int $row Terminal row (1-based) — (col, row) order.
+     *
      * @return T|null
      */
     public function smallestAt(int $col, int $row): Zone|ZonesZone|null
@@ -134,6 +137,9 @@ final class ZoneGrid
     /**
      * Every zone covering cell ($col, $row), innermost first: ascending
      * area, equal areas in registration order (PHP's sort is stable).
+     *
+     * @param int $col Terminal column (1-based) — (col, row) order.
+     * @param int $row Terminal row (1-based) — (col, row) order.
      *
      * @return list<T>
      */

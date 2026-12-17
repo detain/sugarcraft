@@ -59,7 +59,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static new(int $x, int $y, int $button, PrimitiveAction $action): self</code></td><td>House <code>::new()</code> factory - same signature as the public constructor, which stays public for BC.</td></tr>
-<tr><td><code>__construct(public int $x, public int $y, public int $button, public PrimitiveAction $action)</code></td><td></td></tr>
+<tr><td><code>__construct(public int $x, public int $y, public int $button, public PrimitiveAction $action)</code></td><td>Terminal (x, y) is (col, row) order — the transpose into the row-first Selection island belongs to Selection::beginEvent(), never to a hand-rolled call site.</td></tr>
 <tr><td><code>static press(int $x, int $y, int $button = 0): self</code></td><td>Convenience factory for a press event.</td></tr>
 <tr><td><code>static release(int $x, int $y, int $button = 0): self</code></td><td>Convenience factory for a release event.</td></tr>
 <tr><td><code>static drag(int $x, int $y, int $button = 0): self</code></td><td>Convenience factory for a drag event.</td></tr>

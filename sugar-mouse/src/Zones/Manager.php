@@ -455,6 +455,9 @@ final class Manager
      * arbitrary position without fabricating a MouseMsg.
      *
      * Staleness: same last-scan() contract as {@see anyInBounds()}.
+     *
+     * @param int $col Terminal column (1-based) — (col, row) order.
+     * @param int $row Terminal row (1-based) — (col, row) order.
      */
     public function zoneAt(int $col, int $row): ?Zone
     {
@@ -482,6 +485,11 @@ final class Manager
      * monorepo's container-frame extension.
      *
      * Staleness: same last-scan() contract as {@see zoneAt()}.
+     *
+     * @param int $localCol  Container-local column (1-based) — (col, row) order.
+     * @param int $localRow  Container-local row (1-based) — (col, row) order.
+     * @param int $originCol Absolute screen column of the container's top-left — (col, row) order.
+     * @param int $originRow Absolute screen row of the container's top-left — (col, row) order.
      */
     public function zoneAtOrigin(int $localCol, int $localRow, int $originCol, int $originRow): ?Zone
     {

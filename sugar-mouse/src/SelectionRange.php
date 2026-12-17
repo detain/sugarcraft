@@ -58,10 +58,10 @@ final class SelectionRange
      * {@see Selection::range()} arrives with the region's text column
      * instead, so its middle rows sweep whole.
      *
-     * @param int      $rowA    row of the first cell (e.g. the gesture's anchor)
-     * @param int      $colA    column of the first cell
-     * @param int      $rowB    row of the second cell (e.g. the gesture's head)
-     * @param int      $colB    column of the second cell
+     * @param int      $rowA    row of the first cell (e.g. the gesture's anchor) — (row, col) order.
+     * @param int      $colA    column of the first cell — (row, col) order.
+     * @param int      $rowB    row of the second cell (e.g. the gesture's head) — (row, col) order.
+     * @param int      $colB    column of the second cell — (row, col) order.
      * @param int|null $edgeFrom left edge of the region's text column; null defaults to the left endpoint,
      *                           and an explicit edge crossing right of the end cell is clamped to it
      * @param int|null $edgeTo   right edge of the region's text column; null defaults to the right endpoint,
@@ -102,6 +102,9 @@ final class SelectionRange
      * The inclusive [fromCol, toCol] this range covers on $row, or null when
      * $row lies outside it.
      *
+     * @param int $row the line to measure (1-based) — (row, col) order, the
+     *                 island's spelling; its pair surface is {@see cellContains()}.
+     *
      * @return array{0:int,1:int}|null
      */
     public function spanOnRow(int $row): ?array
@@ -121,6 +124,10 @@ final class SelectionRange
      * not merely by the bounding rectangle. A cell on the first row left of
      * the start (or on the last row right of the end) sits inside the bbox
      * yet was never swept, and copying or highlighting it would be a lie.
+     *
+     * @param int $row cell's row (1-based) — (row, col) order, the opposite
+     *                 of {@see Scanner::hit()}'s (col, row).
+     * @param int $col cell's column (1-based) — (row, col) order.
      */
     public function cellContains(int $row, int $col): bool
     {

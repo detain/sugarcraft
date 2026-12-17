@@ -55,10 +55,10 @@ final class Selection
      * Inventing selectable cells out of a degenerate viewport would simply
      * be wrong.
      *
-     * @param int $rowFrom region's first row    (1-based, inclusive)
-     * @param int $rowTo   region's last row     (1-based, inclusive)
-     * @param int $colFrom region's left column  (1-based, inclusive)
-     * @param int $colTo   region's right column (1-based, inclusive)
+     * @param int $rowFrom region's first row    (1-based, inclusive) — (row, col) order.
+     * @param int $rowTo   region's last row     (1-based, inclusive) — (row, col) order.
+     * @param int $colFrom region's left column  (1-based, inclusive) — (row, col) order.
+     * @param int $colTo   region's right column (1-based, inclusive) — (row, col) order.
      */
     public static function new(int $rowFrom, int $rowTo, int $colFrom, int $colTo): self
     {
@@ -110,6 +110,11 @@ final class Selection
      * $shiftExtend the previous selection survives instead: a shift-press on
      * chrome is declined, not acted on.
      *
+     * @param int  $row       pressed cell's row (1-based) — (row, col) order,
+     *                        the opposite of {@see MouseEvent}'s (col, row):
+     *                        feed events through {@see beginEvent()}, never
+     *                        a hand-rolled transpose.
+     * @param int  $col       pressed cell's column (1-based) — (row, col) order.
      * @param bool $shiftExtend keep the existing anchor and move the head
      *                          (extend); with no anchor the press starts a
      *                          fresh selection like plain — extend-from-
@@ -150,6 +155,12 @@ final class Selection
      * dragTo starts one at the pointer (some terminals report the first
      * swept cell as a drag with no preceding press). A shift-drag has
      * nothing to extend, so it is declined.
+     *
+     * @param int  $row       pointer cell's row (1-based) — (row, col) order;
+     *                        events arrive through {@see dragToEvent()},
+     *                        which owns the transpose from (col, row).
+     * @param int  $col       pointer cell's column (1-based) — (row, col) order.
+     * @param bool $shiftExtend what a motion with no gesture behind it means.
      */
     public function dragTo(int $row, int $col, bool $shiftExtend = false): bool
     {

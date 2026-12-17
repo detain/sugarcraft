@@ -272,6 +272,15 @@ so construction from a `range()` result is unambiguous. And every cell is
 ("got 0 for parameter colA — clamp or rebase the pointer before building
 a range").
 
+The transposition trap: both orders are bare `int, int`, so a transposed
+call compiles, passes every guard, and silently resolves the wrong cell —
+a hit turns into a miss, or the wrong zone — and `selection.off_terminal`
+catches only the transpositions that fall off the terminal. Every public
+coordinate `@param` now states its order literally; when you hold a mouse
+event, route it through `Selection::beginEvent()` / `dragToEvent()`, which
+own the single (col, row) → (row, col) transpose, instead of hand-rolling
+one at the call site.
+
 ## Accessibility
 
 Zone tags are private-use-area codepoints: screen readers announce them as

@@ -38,12 +38,23 @@ final readonly class MouseEvent
     /**
      * House `::new()` factory - same signature as the public
      * constructor, which stays public for BC.
+     *
+     * @param int $x Terminal column (1-based) — (col, row) order.
+     * @param int $y Terminal row (1-based) — (col, row) order.
      */
     public static function new(int $x, int $y, int $button, PrimitiveAction $action): self
     {
         return new self($x, $y, $button, $action);
     }
 
+    /**
+     * Terminal (x, y) is (col, row) order — the transpose into the
+     * row-first Selection island belongs to {@see Selection::beginEvent()},
+     * never to a hand-rolled call site.
+     *
+     * @param int $x Terminal column (1-based) — (col, row) order.
+     * @param int $y Terminal row (1-based) — (col, row) order.
+     */
     public function __construct(
         public int $x,
         public int $y,
@@ -54,6 +65,9 @@ final readonly class MouseEvent
 
     /**
      * Convenience factory for a press event.
+     *
+     * @param int $x Terminal column (1-based) — (col, row) order.
+     * @param int $y Terminal row (1-based) — (col, row) order.
      */
     public static function press(int $x, int $y, int $button = 0): self
     {
@@ -62,6 +76,9 @@ final readonly class MouseEvent
 
     /**
      * Convenience factory for a release event.
+     *
+     * @param int $x Terminal column (1-based) — (col, row) order.
+     * @param int $y Terminal row (1-based) — (col, row) order.
      */
     public static function release(int $x, int $y, int $button = 0): self
     {
@@ -70,6 +87,9 @@ final readonly class MouseEvent
 
     /**
      * Convenience factory for a drag event.
+     *
+     * @param int $x Terminal column (1-based) — (col, row) order.
+     * @param int $y Terminal row (1-based) — (col, row) order.
      */
     public static function drag(int $x, int $y, int $button = 0): self
     {
@@ -78,6 +98,9 @@ final readonly class MouseEvent
 
     /**
      * Convenience factory for a scroll event.
+     *
+     * @param int $x Terminal column (1-based) — (col, row) order.
+     * @param int $y Terminal row (1-based) — (col, row) order.
      */
     public static function scroll(int $x, int $y, int $button = 0): self
     {
