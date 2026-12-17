@@ -1480,7 +1480,15 @@ final class Toast
      * still fits ({@see stackFits()}, fold row included), fold the rest into a `+N hidden` row
      * placed at the far end of the stack. Which alerts survive follows the
      * overflow policy — DropNewest keeps the OLDEST (the queue the host
-     * committed to), every other policy keeps the NEWEST. At least one box
+     * committed to), every other policy keeps the NEWEST. The keep-rule is
+     * queue order and nothing else: no severity or priority term enters the
+     * choice, so under the default DropOldest policy an Error pushed first
+     * CAN be the alert behind the fold row while two later Infos paint
+     * (queue order is the parity law; the hazard is published in the
+     * README's Stacking & The Frame, which steers severity-critical hosts
+     * to withMaxConcurrent() or dismiss-and-resurface). Hidden alerts stay
+     * live in activeAlerts()/history — pinned by
+     * ToastStackingRecoveryTest. At least one box
      * always paints: a single alert taller than the canvas is the host's
      * problem to size, not a reason to show nothing.
      *

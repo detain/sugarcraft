@@ -182,7 +182,15 @@ rest into one dim `+N hidden` row at the far end of the stack (locale-aware,
 the `hidden` lang key). Which alerts survive follows the overflow policy —
 `DropNewest` keeps the oldest, every other policy keeps the newest — and at
 least one box always paints (an alert taller than the canvas is the host's
-to size). Hidden alerts are not dismissed: they stay in `activeAlerts()` and
+to size). The keep-rule is queue order and nothing else — no severity or
+priority term enters the choice — so under the default `DropOldest` policy
+an `Error` pushed first CAN be the thing behind `+N hidden` while two later
+`Info`s paint. The visible hierarchy inverts severity with no hint on
+screen; nothing is lost (hidden alerts read back through `activeAlerts()`),
+but hosts that cannot tolerate the inversion cap `withMaxConcurrent()` so
+nothing folds, or dismiss-and-resurface: `dismiss()` the stack, then
+re-`alert()` the critical message so it paints again. Hidden alerts are not
+dismissed: they stay in `activeAlerts()` and
 return when the stack shrinks, and `actionRects()` `alertIndex` values stay in
 `activeAlerts()` space across a fold. A stack that fits paints byte-for-byte
 as it always did; the fold row carries no button and never lands in
