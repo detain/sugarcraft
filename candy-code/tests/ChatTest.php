@@ -5775,20 +5775,72 @@ final class ChatTest extends TestCase
         $supervisor->addSession($this->bgSession('s1', BackgroundSessionStatus::Running));
         $busy = new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: 1, backgroundSupervisor: $supervisor);
 
-        $producer = static function (Chat $chat): \Closure {
+        $producers = static function (Chat $chat): array {
+            $byId = [];
             foreach ($chat->subscriptions()?->all() ?? [] as $sub) {
-                if ($sub->id === 'code.background-poll') {
-                    return $sub->produce;
-                }
+                $byId[$sub->id] = $sub->produce;
             }
-            self::fail('the background poll is armed mid-turn');
+
+            return $byId;
         };
-        $first = $producer($busy);
+        $first = $producers($busy);
         [$pumped] = $busy->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
 
         $this->assertTrue($pumped->inFlight);
-        $this->assertSame($first, $producer($pumped), 'the same producer, so the Program keeps the live timer');
-        $this->assertSame($first, $producer($busy));
+        $this->assertArrayHasKey('code.background-poll', $first, 'the background poll is armed mid-turn');
+        $this->assertArrayHasKey('code.tool-event-poll', $first);
+        $this->assertSame($first, $producers($pumped), 'the same producers, so the Program keeps every live timer');
+        $this->assertSame($first, $producers($busy));
+    }
+
+    /**
+     * Every tick Chat declares goes through SteadyTick, so no producer is
+     * rebuilt per call: a census of the source, because most ticks arm only
+     * in states a unit test cannot cheaply reach (an attached window, an OTel
+     * carry-over, a second window's lock).
+     */
+    public function testEverySubscriptionProducerChatDeclaresIsSteady(): void
+    {
+        $method = new \ReflectionMethod(Chat::class, 'subscriptions');
+        $lines = file((string) $method->getFileName());
+        $this->assertIsArray($lines);
+        $source = '<?php ' . implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+        $tokens = token_get_all($source);
+
+        $producers = [];
+        foreach ($tokens as $i => $token) {
+            if (!is_array($token) || $token[0] !== T_STRING || !in_array($token[1], ['withTick', 'withKey', 'withSignal', 'withCustom'], true)) {
+                continue;
+            }
+            $depth = 0;
+            $args = [''];
+            for ($j = $i + 1; $j < count($tokens); $j++) {
+                $text = is_array($tokens[$j]) ? $tokens[$j][1] : $tokens[$j];
+                if ($text === '(' || $text === '[') {
+                    $depth++;
+                    if ($depth === 1) {
+                        continue;
+                    }
+                } elseif ($text === ')' || $text === ']') {
+                    $depth--;
+                    if ($depth === 0) {
+                        break;
+                    }
+                } elseif ($text === ',' && $depth === 1) {
+                    $args[] = '';
+                    continue;
+                }
+                $args[count($args) - 1] .= $text;
+            }
+            $producer = trim((string) preg_replace('~//[^\n]*~', '', $token[1] === 'withKey' ? $args[1] : $args[2]));
+            $producers[] = $producer;
+            $this->assertMatchesRegularExpression(
+                '/\AChat\\\\SteadyTick::(producer|bound)\(/',
+                $producer,
+                "{$token[1]}() in Chat::subscriptions() takes a producer built per call; route it through Chat\\SteadyTick",
+            );
+        }
+        $this->assertGreaterThanOrEqual(11, count($producers), 'the census found the ticks');
     }
 
     public function testSteadyTickRefusesAProducerThatCapturesState(): void
@@ -5796,6 +5848,15 @@ final class ChatTest extends TestCase
         $id = 'test.steady-' . bin2hex(random_bytes(4));
         $kept = \SugarCraft\Code\Chat\SteadyTick::producer($id, static fn (): BackgroundTickMsg => new BackgroundTickMsg());
         $this->assertSame($kept, \SugarCraft\Code\Chat\SteadyTick::producer($id, static fn (): BackgroundTickMsg => new BackgroundTickMsg(true)));
+
+        // bound(): one producer per owner, holding it weakly.
+        $owner = new \ArrayObject(['tick' => true]);
+        $boundTick = \SugarCraft\Code\Chat\SteadyTick::bound($id, $owner, static fn (\ArrayObject $o): ?BackgroundTickMsg => $o['tick'] ? new BackgroundTickMsg() : null);
+        $this->assertSame($boundTick, \SugarCraft\Code\Chat\SteadyTick::bound($id, $owner, static fn (\ArrayObject $o): ?BackgroundTickMsg => null));
+        $this->assertInstanceOf(BackgroundTickMsg::class, $boundTick());
+        $this->assertNotSame($boundTick, \SugarCraft\Code\Chat\SteadyTick::bound($id, new \ArrayObject(), static fn (\ArrayObject $o): ?BackgroundTickMsg => null), 'another owner, another producer');
+        unset($owner);
+        $this->assertNull($boundTick(), 'the tick does not keep its owner alive');
 
         $chain = 7;
         $this->expectException(\InvalidArgumentException::class);

@@ -21,12 +21,17 @@ namespace SugarCraft\Code\Chat;
  * ONLY FOR PRODUCERS THAT CAPTURE NOTHING. The first closure given for an
  * id is the one every later call gets, so a producer that read `$this` or a
  * `use` variable would keep producing from the first call's values. Such a
- * closure is refused.
+ * closure is refused. A producer that needs an object (a watcher, a
+ * backend) takes it as its argument through {@see bound()}, which keeps one
+ * producer per object instead.
  */
 final class SteadyTick
 {
     /** @var array<string, \Closure> */
     private static array $producers = [];
+
+    /** @var \WeakMap<object, array<string, \Closure>>|null */
+    private static ?\WeakMap $bound = null;
 
     private function __construct()
     {
@@ -43,11 +48,47 @@ final class SteadyTick
         if (isset(self::$producers[$id])) {
             return self::$producers[$id];
         }
+        self::refuseCaptures($id, $produce);
+
+        return self::$producers[$id] = $produce;
+    }
+
+    /**
+     * The producer kept for $id and $owner: one that calls $produce with
+     * $owner, the same closure for as long as $owner lives. It holds $owner
+     * only weakly, so a dropped backend or watcher is not kept alive by its
+     * tick, and it produces nothing once $owner is gone.
+     *
+     * @template T of object
+     * @param T                                        $owner
+     * @param \Closure(T): ?\SugarCraft\Core\Msg $produce
+     * @throws \InvalidArgumentException when $produce is bound to an object or captures variables
+     */
+    public static function bound(string $id, object $owner, \Closure $produce): \Closure
+    {
+        self::$bound ??= new \WeakMap();
+        $kept = self::$bound[$owner] ?? [];
+        if (isset($kept[$id])) {
+            return $kept[$id];
+        }
+        self::refuseCaptures($id, $produce);
+        $weak = \WeakReference::create($owner);
+        $kept[$id] = static function () use ($weak, $produce): ?\SugarCraft\Core\Msg {
+            $owner = $weak->get();
+
+            return $owner === null ? null : $produce($owner);
+        };
+        self::$bound[$owner] = $kept;
+
+        return $kept[$id];
+    }
+
+    /** @throws \InvalidArgumentException when $produce is bound to an object or captures variables */
+    private static function refuseCaptures(string $id, \Closure $produce): void
+    {
         $reflection = new \ReflectionFunction($produce);
         if ($reflection->getClosureThis() !== null || $reflection->getClosureUsedVariables() !== []) {
             throw new \InvalidArgumentException("The producer for {$id} captures state; only a static closure that captures nothing can be kept.");
         }
-
-        return self::$producers[$id] = $produce;
     }
 }

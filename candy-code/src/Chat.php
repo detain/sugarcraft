@@ -19353,7 +19353,7 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 self::TOOL_EVENT_POLL_SUBSCRIPTION,
                 self::TOOL_EVENT_POLL_SECONDS,
-                static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg(),
+                Chat\SteadyTick::producer(self::TOOL_EVENT_POLL_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg()),
             );
         } elseif ($this->agentStripLingers()) {
             // Between turns, only while a FINISHED run is still lingering on
@@ -19364,7 +19364,7 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 self::AGENT_STRIP_SUBSCRIPTION,
                 self::AGENT_STRIP_TICK_SECONDS,
-                static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg(),
+                Chat\SteadyTick::producer(self::AGENT_STRIP_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg()),
             );
         }
 
@@ -19425,7 +19425,7 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 self::TRANSCRIPT_FLUSH_SUBSCRIPTION,
                 $this->transcriptWriter->delaySeconds(),
-                static fn (): \SugarCraft\Core\Msg => new TranscriptFlushMsg(),
+                Chat\SteadyTick::producer(self::TRANSCRIPT_FLUSH_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new TranscriptFlushMsg()),
             );
         }
 
@@ -19441,7 +19441,7 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 self::SESSION_LOCK_RETRY_SUBSCRIPTION,
                 self::SESSION_LOCK_RETRY_SECONDS,
-                static fn (): \SugarCraft\Core\Msg => new SessionLockRetryMsg(),
+                Chat\SteadyTick::producer(self::SESSION_LOCK_RETRY_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new SessionLockRetryMsg()),
             );
         }
 
@@ -19455,7 +19455,7 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 self::RUNTIME_NOTICE_SUBSCRIPTION,
                 self::RUNTIME_NOTICE_POLL_SECONDS,
-                static fn (): \SugarCraft\Core\Msg => new RuntimeNoticePumpMsg(),
+                Chat\SteadyTick::producer(self::RUNTIME_NOTICE_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new RuntimeNoticePumpMsg()),
             );
         }
 
@@ -19475,7 +19475,7 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 self::STATUS_LINE_SUBSCRIPTION,
                 StatusLineCommand::REFRESH_SECONDS,
-                static fn (): \SugarCraft\Core\Msg => new StatusLineTickMsg(),
+                Chat\SteadyTick::producer(self::STATUS_LINE_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new StatusLineTickMsg()),
             );
         }
 
@@ -19505,11 +19505,11 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 \SugarCraft\Code\Support\AiCommentWatcher::SUBSCRIPTION,
                 \SugarCraft\Code\Support\AiCommentWatcher::POLL_SECONDS,
-                static function () use ($watcher): ?\SugarCraft\Core\Msg {
+                Chat\SteadyTick::bound(\SugarCraft\Code\Support\AiCommentWatcher::SUBSCRIPTION, $watcher, static function (\SugarCraft\Code\Support\AiCommentWatcher $watcher): ?\SugarCraft\Core\Msg {
                     $prompt = $watcher->poll();
 
                     return $prompt === null ? null : new InitialPromptMsg($prompt);
-                },
+                }),
             );
         }
 
@@ -19525,7 +19525,7 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 self::OTEL_RETRY_SUBSCRIPTION,
                 self::OTEL_RETRY_TICK_SECONDS,
-                static fn (): \SugarCraft\Core\Msg => new \SugarCraft\Code\App\TelemetryRetryTickMsg(),
+                Chat\SteadyTick::producer(self::OTEL_RETRY_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new \SugarCraft\Code\App\TelemetryRetryTickMsg()),
             );
         }
 
@@ -19542,11 +19542,11 @@ final class Chat implements Model
             $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
                 'remote.feed',
                 \SugarCraft\Code\Backend\RemoteBackend::FEED_PUMP_SECONDS,
-                static function () use ($feedBackend): ?\SugarCraft\Core\Msg {
-                    return $feedBackend->remoteFeedPending()
+                Chat\SteadyTick::bound('remote.feed', $feedBackend, static function (\SugarCraft\Code\Backend\RemoteBackend $feed): ?\SugarCraft\Core\Msg {
+                    return $feed->remoteFeedPending()
                         ? new \SugarCraft\Code\App\RemoteFeedPumpMsg()
                         : null;
-                },
+                }),
             );
         }
 
