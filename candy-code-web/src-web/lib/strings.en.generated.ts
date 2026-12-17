@@ -261,7 +261,6 @@ export const WEB_STRINGS_EN: Record<string, string> = {
     "web.composer.attach_title": "Attach images or PDFs to this prompt",
     "web.composer.blocked_docs": "Documents ride a prose prompt; a /command or !bang takes none.",
     "web.composer.blocked_images": "Images ride a prose prompt; a /command or !bang takes none.",
-    "web.composer.blocked_turn": "A turn is running — switch delivery to interrupt, or wait for it to end.",
     "web.composer.delivery_aria": "Delivery",
     "web.composer.history_aria": "Search prompt history",
     "web.composer.history_hint": "Enter fills the draft, Esc restores yours, Ctrl+G cycles the next match.",
