@@ -414,7 +414,9 @@ $picked = $range?->extract($lines) ?? '';</code></pre>
 <tr><td><code>withEnabled(bool $enabled): self</code></td><td>Return a new Mark with the given enabled state.</td></tr>
 <tr><td><code>wrap(string $id, string $content): string</code></td><td>Wrap $content with start / end sentinels for $id.</td></tr>
 <tr><td><code>static isValidId(string $id): bool</code></td><td>Whether $id is a zone id wrap() would accept: non-empty, within self::MAX_ID_BYTES, and every byte inside self::ID_PATTERN.</td></tr>
-<tr><td><code>static untrusted(string $content): string</code></td><td>Sweep zone sentinels out of an UNTRUSTED string before it is composed into a marked frame.</td></tr>
+<tr><td><code>static stripZoneSentinels(string $content): string</code></td><td>Sweep the two zone-sentinel codepoints out of a string before it is composed into a marked frame.</td></tr>
+<tr><td><code>static untrusted(string $content): string</code></td><td></td></tr>
+<tr><td><code>static maskForeignMarkers(string $frame): string</code></td><td>Blank every Private-Use codepoint that is NOT part of a well-formed zone tag, for a scan copy of the frame — the image-marker mask the README&#039;s lone-sentinel rule documents as a consumer-side duty.</td></tr>
 <tr><td><code>static escapeForMessage(string $value): string</code></td><td>Quoted single-line repr of $value for exception messages. Printable ASCII passes through (with quote/backslash escapes and \n \r \t); every other byte becomes \xHH. var_export() and print_r() re-emit control and UTF-8 bytes raw into the message, so a hostile id could smuggle terminal traffic into every log or terminal that later prints the refusal. This function escapes everything that is not printable ASCII instead.</td></tr>
 <tr><td><code>static zone(string $id, string $content): string</code></td><td>Static convenience alias — creates a temporary instance and calls wrap(). Uses an enabled instance so sentinel output is always produced.</td></tr>
 </tbody>

@@ -326,25 +326,45 @@ final class MarkTest extends TestCase
         self::assertSame(!$valid, $threw, 'isValidId() must be the exact predicate wrap() enforces');
     }
 
-    // ─── untrusted sweep tool + hex-safe refusal messages ───────────────────
+    // ─── sentinel sweep, foreign-marker mask, hex-safe refusals ─────────────
 
     /**
-     * Mark::untrusted() is the mechanical half of the consumer sweep duty:
-     * it removes exactly the U+E000/U+E001 sentinel bytes — turning a
+     * Mark::stripZoneSentinels() is the mechanical half of the consumer sweep
+     * duty: it removes exactly the U+E000/U+E001 sentinel bytes — turning a
      * charset-valid forged tag into inert text — and leaves everything else,
      * including other private-use codepoints (U+E002 … U+F8FF icon glyphs,
      * image-overlay markers) and ANSI, byte-for-byte untouched.
      */
-    public function testUntrustedSweepsOnlyTheSentinelCodepoints(): void
+    public function testStripZoneSentinelsSweepsOnlyTheSentinelCodepoints(): void
     {
         $forged = Sentinel::OPEN . 'steal' . Sentinel::CLOSE . 'PAYLOAD' . Sentinel::OPEN . '/steal' . Sentinel::CLOSE;
 
         // Only the sentinel framing bytes go; the id text remains but is inert
         // text with no sentinels around it (surgical strip, sugar-core law).
-        self::assertSame('stealPAYLOAD/steal', Mark::untrusted($forged));
+        self::assertSame('stealPAYLOAD/steal', Mark::stripZoneSentinels($forged));
 
         $mixed = "café \x1b[31mred\x1b[0m icon:\u{e002} nerd:\u{f0156} end:\u{f8ff}";
-        self::assertSame($mixed, Mark::untrusted($mixed), 'legitimate PUA and ANSI must survive');
+        self::assertSame($mixed, Mark::stripZoneSentinels($mixed), 'legitimate PUA and ANSI must survive');
+    }
+
+    /**
+     * The deprecated `Mark::untrusted()` spelling must delegate byte-for-byte
+     * to the honest name until it retires — a consumer mid-migration cannot
+     * see two different sweeps — and the alias must carry its @deprecated
+     * notice naming the replacement for tooling and for the next reader.
+     */
+    public function testDeprecatedUntrustedAliasDelegatesByteIdentical(): void
+    {
+        $forged = Sentinel::OPEN . 'steal' . Sentinel::CLOSE . 'PAYLOAD' . Sentinel::OPEN . '/steal' . Sentinel::CLOSE;
+        $mixed = "café \x1b[31mred\x1b[0m icon:\u{e002} end:\u{f8ff}";
+
+        self::assertSame(Mark::stripZoneSentinels($forged), Mark::untrusted($forged));
+        self::assertSame(Mark::stripZoneSentinels($mixed), Mark::untrusted($mixed), 'passthrough arm, both spellings');
+
+        $doc = (new \ReflectionMethod(Mark::class, 'untrusted'))->getDocComment();
+        self::assertIsString($doc);
+        self::assertStringContainsString('@deprecated', $doc, 'the old spelling must stay marked deprecated');
+        self::assertStringContainsString('stripZoneSentinels', $doc, 'the notice must name the replacement');
     }
 
     /**
@@ -353,16 +373,94 @@ final class MarkTest extends TestCase
      * click-steal e2e); swept first, the label is just text: the real zone
      * parses alone.
      */
-    public function testUntrustedMakesForgedTagInertBeforeWrapping(): void
+    public function testStripZoneSentinelsMakesForgedTagInertBeforeWrapping(): void
     {
         $unswept = (new Mark())->wrap('real', 'A' . Sentinel::OPEN . 'ghost' . Sentinel::CLOSE . 'B' . Sentinel::OPEN . '/ghost' . Sentinel::CLOSE);
         // Close-order registration: ghost closes before real does.
         self::assertSame(['ghost', 'real'], array_keys(Scan::parse($unswept)));
 
-        $swept = (new Mark())->wrap('real', Mark::untrusted('A' . Sentinel::OPEN . 'ghost' . Sentinel::CLOSE . 'B' . Sentinel::OPEN . '/ghost' . Sentinel::CLOSE));
+        $swept = (new Mark())->wrap('real', Mark::stripZoneSentinels('A' . Sentinel::OPEN . 'ghost' . Sentinel::CLOSE . 'B' . Sentinel::OPEN . '/ghost' . Sentinel::CLOSE));
         $zones = Scan::parse($swept);
         self::assertSame(['real'], array_keys($zones));
         self::assertSame('AghostB/ghost', Scan::strip($swept), 'swept residue is inert plain text');
+    }
+
+    /**
+     * Mask door, the documented image-marker case (sugar-mouse-001 (b)): a
+     * frame carrying forged U+E002-arena markers comes out clean for the
+     * scan copy — every marker cell becomes one space, every well-formed
+     * zone tag survives byte-for-byte, and the scanner reads the same zones
+     * off the masked copy it reads off the original.
+     */
+    public function testMaskForeignMarkersBlanksTheImageArenaAndKeepsZones(): void
+    {
+        $mark = new Mark();
+        $frame = $mark->wrap('a', 'AA') . "\u{e002}\u{e005}" . $mark->wrap('b', 'BB') . "\u{f8ff}";
+
+        $masked = Mark::maskForeignMarkers($frame);
+
+        self::assertStringNotContainsString("\u{e002}", $masked, 'forged image markers must not reach the scan copy');
+        self::assertStringNotContainsString("\u{f8ff}", $masked);
+        self::assertStringContainsString($mark->wrap('a', 'AA'), $masked, 'real zone markup passes untouched');
+        self::assertStringContainsString($mark->wrap('b', 'BB'), $masked);
+        self::assertSame(['a', 'b'], array_keys(Scan::parse($masked)), 'masked frame scans identically');
+    }
+
+    /**
+     * Width law: the mask charges what the scanner charges. U+E002+ markers
+     * are one visible cell each and come back as one space each; a lone
+     * sentinel (which Scan::strip consumes without charging a cell) is
+     * deleted, not substituted — and mask and strip land on one string.
+     */
+    public function testMaskForeignMarkersIsWidthNeutralAgainstStrip(): void
+    {
+        self::assertSame('x y z', Mark::maskForeignMarkers("x\u{e002}y\u{f8ff}z"));
+
+        // A lone sentinel (the field after it carries a byte outside the id
+        // charset) is consumed by the scanner without charging a cell — the
+        // mask deletes it too, landing on the same bytes as Scan::strip.
+        $lone = 'A' . Sentinel::OPEN . ' B' . Sentinel::CLOSE . 'C';
+        self::assertSame('A BC', Scan::strip($lone));
+        self::assertSame(Scan::strip($lone), Mark::maskForeignMarkers($lone), 'lock-step with the strip door');
+
+        // A well-formed forged tag is indistinguishable from real markup:
+        // the mask keeps it whole — it is a scan-copy mask, not a sweep
+        // (disarming forged tags is stripZoneSentinels' lane, pinned above).
+        $forged = 'A' . Sentinel::OPEN . 'B' . Sentinel::CLOSE . 'C';
+        self::assertSame($forged, Mark::maskForeignMarkers($forged));
+    }
+
+    /**
+     * Lock-step with the tag predicate: an empty-id span is a tag parse
+     * consumes whole, so the mask keeps it; a charset-valid but oversized
+     * span is NOT a tag, so the mask drops its sentinels and keeps the id
+     * text visible — the same bytes Scan::strip reports.
+     */
+    public function testMaskForeignMarkersKeepsLockStepWithTheTagPredicate(): void
+    {
+        $emptyTag = Sentinel::OPEN . Sentinel::CLOSE;
+        self::assertSame($emptyTag, Mark::maskForeignMarkers($emptyTag), 'empty-id span is a tag, kept whole');
+
+        $oversized = Sentinel::OPEN . str_repeat('i', Mark::MAX_ID_BYTES + 1) . Sentinel::CLOSE;
+        self::assertSame(str_repeat('i', Mark::MAX_ID_BYTES + 1), Mark::maskForeignMarkers($oversized));
+        self::assertSame(Scan::strip($oversized), Mark::maskForeignMarkers($oversized), 'oversized span: mask and strip agree');
+    }
+
+    /**
+     * Fail-closed law: invalid UTF-8 refuses the `/u` walk, and the fallback
+     * still removes both sentinel byte sequences verbatim — malformed input
+     * must not be able to turn the mask into a no-op and leave a forged tag
+     * standing for the scanner.
+     */
+    public function testMaskForeignMarkersFailsClosedOnInvalidUtf8(): void
+    {
+        $hostile = 'ok' . Sentinel::OPEN . 'evil' . Sentinel::CLOSE . "\xff\xfe";
+
+        $masked = Mark::maskForeignMarkers($hostile);
+
+        self::assertStringNotContainsString(Sentinel::OPEN, $masked);
+        self::assertStringNotContainsString(Sentinel::CLOSE, $masked);
+        self::assertStringContainsString('evil', $masked, 'only the framing bytes go; the id text was never tag material');
     }
 
     public function testEscapeForMessageQuotesAndNeverLeaksRawBytes(): void

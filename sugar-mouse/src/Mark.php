@@ -130,7 +130,7 @@ final class Mark
      * is a supported pattern.  That same freedom means content that carries
      * foreign sentinels (pasted glyphs, upstream renders, reflected model
      * output) will forge zones at parse time. Sweeping untrusted text is the
-     * consumer's duty, and {@see self::untrusted()} is the tool. Pass any
+     * consumer's duty, and {@see self::stripZoneSentinels()} is the tool. Pass any
      * untrusted string through it before wrapping it (or before composing it
      * into a marked frame). This seam follows the fleet trust-boundary story,
      * documented at docs/TRUST-BOUNDARY.md in the sugarcraft monorepo — a
@@ -203,23 +203,99 @@ final class Mark
     }
 
     /**
-     * Sweep zone sentinels out of an UNTRUSTED string before it is composed
-     * into a marked frame.
+     * Sweep the two zone-sentinel codepoints out of a string before it is
+     * composed into a marked frame.
      *
      * This is the mechanical half of the consumer sweep duty documented on
      * {@see wrap()}: paste, model output, or any upstream render can carry
      * U+E000 / U+E001 bytes (or full forged tags with charset-valid ids), and
      * a bare {@see Scan::parse()} will register them as live zones. Passing
-     * each untrusted leaf through here removes exactly the two sentinel
+     * each foreign leaf through here removes exactly the two sentinel
      * codepoints and changes nothing else — ids, ANSI, ordinary private-use
      * glyphs outside U+E000/U+E001, and legitimate nested {@see wrap()}
      * output from a trusted component all survive byte-for-byte where they
      * should. (Delegates to sugar-core's surgical
      * {@see \SugarCraft\Core\Util\Sanitize::stripZoneSentinels()}.)
+     *
+     * A strip, not a trust decision: it authenticates nothing, and the name
+     * says what it removes. {@see maskForeignMarkers()} is the sibling door
+     * for the rest of the Private-Use arena.
+     */
+    public static function stripZoneSentinels(string $content): string
+    {
+        return Sanitize::stripZoneSentinels($content);
+    }
+
+    /**
+     * @deprecated Renamed to {@see self::stripZoneSentinels()} (sugar-mouse-001,
+     *             2026-12-17): Mark::untrusted was a misnomer — the method is
+     *             a pure sentinel strip, not a trust boundary, and the old
+     *             name invited callers to treat a `str_replace` as an
+     *             authentication seam (while sitting a hair from sugar-core's
+     *             ANSI-stripping `Sanitize::untrusted()`, a different sweep
+     *             entirely). The alias delegates byte-for-byte; removal is a
+     *             gated BC decision, not an accident.
      */
     public static function untrusted(string $content): string
     {
-        return Sanitize::stripZoneSentinels($content);
+        return self::stripZoneSentinels($content);
+    }
+
+    /**
+     * Blank every Private-Use codepoint that is NOT part of a well-formed
+     * zone tag, for a scan copy of the frame — the image-marker mask the
+     * README's lone-sentinel rule documents as a consumer-side duty.
+     *
+     * The arena is shared: U+E002+ image-overlay markers and Nerd Font /
+     * powerline glyphs live in the same Private-Use block as the zone
+     * sentinels, count as one visible cell each to {@see Scan::parse()}, and
+     * must not reach it as tag material. Each such codepoint becomes a
+     * single space — one cell for one cell, so every zone's column
+     * arithmetic is unchanged. Well-formed tags pass through byte-for-byte:
+     * the tag rule is the lock-step predicate {@see Scan::strip()} and
+     * {@see Scan::parse()} apply — an empty id (with or without the close
+     * slash) or an id {@see isValidId()} accepts — so the mask disarms
+     * foreign markup, never legitimate zone traffic.
+     *
+     * What is not a tag follows the scanner's own accounting: a lone
+     * sentinel costs its own three bytes and nothing more, so it is deleted
+     * rather than substituted (a space here would charge a cell the scanner
+     * does not); a charset-valid but oversized span (id beyond
+     * {@see MAX_ID_BYTES}) loses its sentinels and keeps its id text, which
+     * was always visible.
+     *
+     * This is a mask for width math on the scan copy, not a sweep for
+     * composition: foreign leaves go through {@see stripZoneSentinels()}
+     * before marking. candy-code's private `Renderer::maskImageMarkers()` is
+     * the hand-rolled precedent this door generalises; its adoption is a
+     * separate lane.
+     *
+     * Invalid UTF-8 refuses the `/u` walk, and the fallback fails closed:
+     * both sentinel byte sequences go verbatim (`str_replace`, the same law
+     * as sugar-core's {@see \SugarCraft\Core\Util\Sanitize::stripZoneSentinels()})
+     * rather than handing the frame back with its forgery material intact.
+     */
+    public static function maskForeignMarkers(string $frame): string
+    {
+        $masked = preg_replace_callback(
+            '/(\x{E000}(\/?[A-Za-z0-9._:-]*)\x{E001})|\x{E000}|\x{E001}|[\x{E002}-\x{F8FF}]/u',
+            static function (array $m): string {
+                if (($m[1] ?? '') !== '') {
+                    $field = $m[2];
+                    if ($field === '' || $field === '/') {
+                        return $m[1]; // empty-id span: a tag, consumed whole
+                    }
+                    $id = $field[0] === '/' ? substr($field, 1) : $field;
+                    // Valid tag: kept. Oversized: not a tag — sentinels go,
+                    // id text stays visible, exactly as the scanner charges it.
+                    return self::isValidId($id) ? $m[1] : $field;
+                }
+                return ($m[0] === Sentinel::OPEN || $m[0] === Sentinel::CLOSE) ? '' : ' ';
+            },
+            $frame,
+        );
+
+        return $masked ?? str_replace([Sentinel::OPEN, Sentinel::CLOSE], '', $frame);
     }
 
     /**

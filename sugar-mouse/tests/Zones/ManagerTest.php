@@ -617,8 +617,8 @@ final class ManagerTest extends TestCase
      * embedded in an untrusted label registers as a live zone and — being
      * smaller than its carrier — WINS anyInBounds over the real zone at the
      * forged cell. That is the documented parse-side reality behind the
-     * consumer sweep duty; Mark::untrusted() at the label boundary removes
-     * the framing bytes and the steal becomes impossible.
+     * consumer sweep duty; Mark::stripZoneSentinels() at the label boundary
+     * removes the framing bytes and the steal becomes impossible.
      */
     public function testForgedZoneInsideUnsweptLabelStealsClicksAndSweepPreventsIt(): void
     {
@@ -631,7 +631,7 @@ final class ManagerTest extends TestCase
         $this->assertSame('evil', $unswept->anyInBounds($this->click(5, 1))?->id);
 
         $swept = Manager::newUnprefixed();
-        $swept->scan($swept->mark('save', Mark::untrusted($forgedLabel)));
+        $swept->scan($swept->mark('save', Mark::stripZoneSentinels($forgedLabel)));
         $this->assertNull($swept->get('evil'));
         $this->assertSame('save', $swept->anyInBounds($this->click(5, 1))?->id);
     }

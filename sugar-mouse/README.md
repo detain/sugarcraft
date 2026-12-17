@@ -103,7 +103,7 @@ their constructors are private, so their factories are the only door.
 | `Mark` | `wrap(id, content)` | Encode one zone on an instance (honors its enabled flag) |
 | `Mark` | `withEnabled(bool)` | Fork with the emit flag flipped (bytes still validated) |
 | `Mark` | `isValidId(id)` | The id grammar predicate shared by encoder and decoder |
-| `Mark` | `untrusted(text)` | Sweep foreign sentinel framing bytes off labels you did not render |
+| `Mark` | `stripZoneSentinels(text)` | Sweep foreign sentinel framing bytes off labels you did not render — formerly spelled `untrusted()`, which remains as a deprecated alias |
 | `Mark` | `escapeForMessage(id)` | Render a hostile id safely inside an error message |
 | `Scan` | `parse(rendered, ?width, ?cache)` | Static decode: `id => Zone` bounding boxes (width clamps, zero-paint rects drop); an optional `LineWidthCache` skips re-measuring unchanged inert lines, same result |
 | `Scan` | `strip(rendered)` | Byte-wise tag removal — same rule `parse()` decodes, so bounds and bytes stay in lock-step |
@@ -194,7 +194,7 @@ buried inside one is inert. But an unterminated CSI/OSC run swallows the rest
 of its frame — including *legitimate* markers — by design, so hostile input
 can still disturb recorded geometry. Sweeping untrusted bytes before
 composition is therefore the consumer-side duty spelled out under **The
-consumer's duty** below (`Mark::untrusted()` /
+consumer's duty** below (`Mark::stripZoneSentinels()` /
 `Sanitize::untrustedForMarkedFrames()`). But the PUA is not empty space: pasted foreign frames,
 image-overlay payloads and Nerd Font / powerline glyph runs all live in the
 private-use area. Content that already contains `U+E000 <id> U+E001` is
@@ -230,15 +230,17 @@ structurally indistinguishable from a marker this lib emitted — the sentinels
 
 **The consumer's duty.** Anything pasted or otherwise untrusted must be
 swept *before* it is composed into a marked frame. This package re-exports
-the surgical sweep as `Mark::untrusted()`, which **is** sugar-core's
+the surgical sweep as `Mark::stripZoneSentinels()`, which **is** sugar-core's
 `Sanitize::stripZoneSentinels()` — a `str_replace` of the two sentinel
 codepoints and nothing else. `Sanitize::untrustedForMarkedFrames()` is a
 larger, composed operation instead: it runs the ANSI/C0 sweep of
 `Sanitize::untrusted()` first, then the sentinel sweep
 (`stripZoneSentinels(untrusted($s))`). That composed policy is what
 candy-code's renderer runs on its input path. Mind the
-near-miss names: `Mark::untrusted()` strips *sentinels only*, while
-`Sanitize::untrusted()` strips *ANSI* — different sweeps, one word. Any other host of marked frames owns the same responsibility —
+difference: `Mark::stripZoneSentinels()` strips *sentinels only*, while
+`Sanitize::untrusted()` strips *ANSI* — different sweeps (the Mark door was
+formerly spelled `untrusted()`; the near-miss name is why it was renamed, and
+the alias stays until a gated BC decision retires it). Any other host of marked frames owns the same responsibility —
 the fleet-wide write-up is `docs/TRUST-BOUNDARY.md` in the sugarcraft
 monorepo. The reservation is fleet-wide: by construction, image-overlay
 markers were moved to U+E002+, so they can never collide **as tags** with
@@ -519,7 +521,7 @@ enum (with the X10 button constants). Same class name, different namespaces
 
 Never mark text you did not author without sweeping it first: a label that
 already contains `U+E000 <id> U+E001` is structurally a tag, so
-`$z->mark('item', Mark::untrusted($userLabel))` strips the framing bytes
+`$z->mark('item', Mark::stripZoneSentinels($userLabel))` strips the framing bytes
 before wrapping — neither sentinel is in the id charset, so what survives
 cannot re-form a tag.
 
@@ -993,7 +995,7 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 |---|---|---|
 | `Scan` | `strip(rendered)` | Public byte-wise removal of well-formed tags |
 | `Scanner` | `idsStartingWith(prefix)` | Zones whose ids begin with `$prefix` — the reading side of the prefix vocabulary (`newPrefix()` stamps, this selects); formerly spelled `prefixed()`, which remains as a deprecated alias |
-| `Mark` | `untrusted(text)` | Sweep foreign sentinel framing bytes off untrusted labels |
+| `Mark` | `stripZoneSentinels(text)` | Sweep foreign sentinel framing bytes off untrusted labels — formerly spelled `untrusted()`, kept as a deprecated alias |
 | `Zone` | `inBounds(mouseMsg)` | Test if mouse is inside zone |
 
 **Zones layer (`SugarCraft\Mouse\Zones`)**
