@@ -1,7 +1,7 @@
 import type { Events, MediaRef, PendingAsk, PermissionMode, ProtocolEvent, QueueEntry, SessionSnapshot, Usage } from '../protocol/generated'
 import { utf8Length } from '../protocol/jsonrpc'
 import { keepStarted } from './agents/tree'
-import { isPainted, isSettledNarration, paintedIndexes } from './stepNarration'
+import { isPainted, isSettledNarration, leadContext, paintedIndexes } from './stepNarration'
 
 /**
  * The session reducer (Appendix O §7.5): what one session's events do to its
@@ -136,6 +136,13 @@ export interface SessionState {
   hasMoreOlder: boolean
   /** Exclusive bound to ask the next older page with; null when the server never named one. */
   olderCursor: number | null
+  /**
+   * The saved rows at the head of what the client holds, up to the first one
+   * that ends an activity run (`leadContext`): an older page's last step
+   * narration is settled against them, so a stopped turn's reply copy on
+   * this side of the page boundary does not show its words a second time.
+   */
+  leadRows: Record<string, unknown>[]
   /** C-CTX-2.d: the served settle's one-line follow-up suggestion (`prompt.suggested`),
    *  offered as a ghost prompt until the next turn starts. Live-only: never an item,
    *  and every snapshot starts it back at null. */
@@ -176,6 +183,7 @@ export function createState(sessionId: string): SessionState {
     lastStop: null,
     hasMoreOlder: false,
     olderCursor: null,
+    leadRows: [],
     suggestedPrompt: null,
     turnStartedAt: null,
   }
@@ -311,6 +319,7 @@ function narrowSubAgent(raw: Record<string, unknown>): SubAgent | null {
 export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): void {
   const painted = paintedIndexes(snapshot.messages)
   state.items = snapshot.messages.flatMap((row, i) => painted.has(i) ? itemsFromRow(row, i) : [])
+  state.leadRows = leadContext(snapshot.messages)
   const paging = readPaging(snapshot)
   state.hasMoreOlder = paging.hasMoreOlder
   state.olderCursor = paging.cursor
@@ -428,7 +437,8 @@ export function applyOlderPage(state: SessionState, page: SessionSnapshot, start
   // whose id equalled such a prefix was falsely marked as already shown.
   const present = new Set(state.items.map((item) => item.key))
   const older: TranscriptItem[] = []
-  const painted = paintedIndexes(page.messages)
+  const painted = paintedIndexes(page.messages, state.leadRows)
+  state.leadRows = leadContext([...page.messages, ...state.leadRows])
   let skipped = 0
   page.messages.forEach((row, i) => {
     // An unpainted row adds nothing, and counts as a hidden row always has.

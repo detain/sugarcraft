@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionSnapshot } from '../../protocol/generated'
 import { applyOlderPage, applySnapshot, createState, itemsFromRow } from '../reducer'
-import { isPainted, isSettledNarration, LIVE_STEP_ID, paintedIndexes } from '../stepNarration'
+import { isPainted, isSettledNarration, leadContext, LIVE_STEP_ID, paintedIndexes } from '../stepNarration'
 
 type Row = Record<string, unknown>
 
@@ -91,5 +91,42 @@ describe('step narration: the model\'s prose between tool calls', () => {
     ]), 0)
     expect(state.items.map((item) => item.kind)).toEqual(['user', 'assistant', 'tool', 'assistant'])
     expect(state.items[1]).toMatchObject({ content: 'Prose before the call.' })
+  })
+
+  it('a stopped turn\'s reply copy on the newer side of a page boundary still shows its words once', () => {
+    for (const copyStep of ['s_c_2', undefined]) {
+      const state = createState('s1')
+      applySnapshot(state, snapshot([
+        { role: 'assistant', content: 'One more write.', uiOnly: true, id: 'r1', ...(copyStep ? { stepId: copyStep } : {}) },
+        { role: 'system', content: 'Stopped at the step ceiling.', uiOnly: true, id: 'n1' },
+      ]))
+      applyOlderPage(state, snapshot([
+        { role: 'user', content: 'go', id: 'u1' },
+        step('Looking.', 's_c_1', { id: 'h1' }),
+        tool('w1', 's_c_1'),
+        step('One more write.', 's_c_2', { id: 'h2' }),
+        tool('w2', 's_c_2'),
+      ]), 0)
+      const texts = state.items.map((item) => 'content' in item ? String(item.content) : '')
+      expect(texts.filter((text) => text === 'One more write.')).toHaveLength(1)
+      expect(texts).toContain('Looking.')
+    }
+  })
+
+  it('the boundary context reaches across pages and stops at the first row that ends a run', () => {
+    const copy = { role: 'assistant', content: 'Last words.', uiOnly: true }
+    expect([...paintedIndexes([step('Last words.', 's_d_1'), tool('w1', 's_d_1')], [copy])]).toEqual([1])
+    expect([...paintedIndexes([step('Other words.', 's_d_1'), tool('w1', 's_d_1')], [copy])]).toEqual([0, 1])
+    const hidden = { role: 'user', content: '<turn-context>', userVisible: false }
+    expect(leadContext([tool('w2', 's_d_2'), hidden, copy, { role: 'user', content: 'next' }])).toEqual([tool('w2', 's_d_2'), hidden, copy])
+  })
+
+  it('an older page settled against an older page still finds the copy two pages up', () => {
+    const state = createState('s1')
+    applySnapshot(state, snapshot([{ role: 'assistant', content: 'Final step.', uiOnly: true, id: 'r1' }]))
+    applyOlderPage(state, snapshot([tool('w2', 's_e_2'), tool('w3', 's_e_2')]), 0)
+    applyOlderPage(state, snapshot([{ role: 'user', content: 'go', id: 'u1' }, step('Final step.', 's_e_2', { id: 'h1' })]), 2)
+    const texts = state.items.map((item) => 'content' in item ? String(item.content) : '')
+    expect(texts.filter((text) => text === 'Final step.')).toHaveLength(1)
   })
 })

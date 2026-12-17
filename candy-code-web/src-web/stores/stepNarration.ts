@@ -79,18 +79,25 @@ function echoes(row: Row, narration: Row): boolean {
     && text(row) === text(narration)
 }
 
-/** The indexes of `rows` the person reads, in order (see the module docblock). */
-export function paintedIndexes(rows: readonly Row[]): Set<number> {
+/**
+ * The indexes of `rows` the person reads, in order (see the module docblock).
+ * `following` is what the client already holds after `rows` (an older page's
+ * newer neighbor, see `leadContext`): it is read only to settle whether the
+ * last narration of `rows` is repeated by a reply copy on the other side of
+ * the page boundary, and none of its indexes is returned.
+ */
+export function paintedIndexes(rows: readonly Row[], following: readonly Row[] = []): Set<number> {
   const out = new Set<number>()
   const narrated = new Set<string>()
   let open: number | null = null
-  rows.forEach((row, index) => {
+  const all = following.length === 0 ? rows : [...rows, ...following]
+  all.forEach((row, index) => {
     if (!isPainted(row)) return
     const narration = isSettledNarration(row)
     const step = stepIdOf(row)
     if (narration && step !== undefined && narrated.has(step)) return
     if (open !== null && !isActivity(row)) {
-      if (echoes(row, rows[open] as Row)) out.delete(open)
+      if (echoes(row, all[open] as Row)) out.delete(open)
       open = null
     }
     if (narration && step !== undefined) {
@@ -99,5 +106,20 @@ export function paintedIndexes(rows: readonly Row[]): Set<number> {
     }
     out.add(index)
   })
+  if (all !== rows) for (let i = rows.length; i < all.length; i++) out.delete(i)
   return out
+}
+
+/**
+ * The leading rows of `rows` an older page's last narration can be settled
+ * against: everything up to and including the first row the person reads
+ * that no activity run holds (the row a narration's echo check stops at).
+ */
+export function leadContext(rows: readonly Row[]): Row[] {
+  const lead: Row[] = []
+  for (const row of rows) {
+    lead.push(row)
+    if (isPainted(row) && !isActivity(row)) break
+  }
+  return lead
 }
