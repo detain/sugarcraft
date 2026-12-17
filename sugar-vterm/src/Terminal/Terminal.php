@@ -125,10 +125,48 @@ final class Terminal
     }
 
     /**
-     * @deprecated use `Terminal::new()` instead
+     * One-shot latch for the {@see self::create()} deprecation notice —
+     * once per process, mirroring the house pattern in
+     * sugar-style's SolverFactory (static bool + env-gated trigger_error);
+     * the test pins re-arm it via ReflectionProperty.
+     */
+    private static bool $createNoticeEmitted = false;
+
+    /**
+     * The house debug flag: `SUGAR_VTERM_DEBUG` set to any value other than
+     * empty or "0" opts the process in. Read per call — `create()` is a
+     * boot-time factory, not a hot path, so there is nothing to memoize.
+     */
+    private static function debugFlagSet(): bool
+    {
+        $value = \getenv('SUGAR_VTERM_DEBUG');
+
+        return $value !== false && $value !== '' && $value !== '0';
+    }
+
+    /**
+     * Legacy factory kept for source compatibility — the name is the
+     * forbidden `create()` spelling (AGENTS.md: factories are `::new()`).
+     *
+     * @deprecated use `Terminal::new()` instead. Every call still behaves
+     *     identically (the delegation below is the whole body). With
+     *     `SUGAR_VTERM_DEBUG` set (non-empty, not "0") the first call per
+     *     process emits a one-shot E_USER_DEPRECATED naming `new()` as the
+     *     live alternative; the default run stays silent so hosts that
+     *     escalate warnings (PHPUnit `failOnWarning`) never trip on it.
+     *     REMOVED-IN: 2.0.0.
      */
     public static function create(int $cols = 80, int $rows = 24): self
     {
+        if (!self::$createNoticeEmitted && self::debugFlagSet()) {
+            self::$createNoticeEmitted = true;
+            \trigger_error(
+                'SugarCraft\Vterm\Terminal\Terminal::create() is deprecated; use Terminal::new()'
+                . ' instead (removal in 2.0). This notice fires once per process.',
+                \E_USER_DEPRECATED,
+            );
+        }
+
         return self::new($cols, $rows);
     }
 
