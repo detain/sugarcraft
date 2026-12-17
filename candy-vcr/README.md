@@ -133,7 +133,7 @@ implement the `Format` interface (`JsonlFormat`, `CompressedJsonlFormat`,
 | Format | File extension | When to pick it | Trade-offs |
 |--------|----------------|-----------------|-----------|
 | **`JsonlFormat`** (default) | `.cas`, `.jsonl`, `.cassette` | Tests, version control, day-to-day recording. | One JSON document per line, absolute timestamps (`t`). Human-readable, diff-friendly, no compression. |
-| **`CompressedJsonlFormat`** | `.cas.gz` | Long recordings, CI artifact storage. | Gzipped JSONL. 5–10× smaller on disk; a batch write of a complete `Cassette` (the gzip pump is incremental inside `write()`, but the cassette object must exist first — live recording rides plain JSONL). Loses git-diff friendliness. |
+| **`CompressedJsonlFormat`** | `.cas.gz` | Long recordings, CI artifact storage. | Gzipped JSONL. Several times smaller on disk; a batch write of a complete `Cassette` (the gzip pump is incremental inside `write()`, but the cassette object must exist first — live recording rides plain JSONL). Loses git-diff friendliness. |
 | **`RelativeFormat`** | `.cas` (with `dt` field) | Deterministic replay; cassettes meant to be edited by hand. | Delta timestamps (interval since previous event). Easier to reason about edits — no need to re-shift downstream `t` values. |
 | **`YamlFormat`** | `.yaml`, `.yml` | Test fixtures where the cassette is hand-authored. | Human-editable, indented. Largest on disk; slowest to parse. Lowest priority for production recordings. |
 | **`AsciinemaFormat`** | `.cast` | Importing existing asciinema recordings. | Read-only importer (not a `Format`): accepts cast v2 (asciinema's own output, top-level `width`/`height`) and the v3 header that nests them under `term`. Stdin events become raw-byte inputs; unknown event types are skipped. Never writes `.cast`. |
@@ -231,7 +231,7 @@ $format->write($cassette, '/tmp/session.cas.gz');
 $cassette = $format->read('/tmp/session.cas.gz');
 ```
 
-Compressed cassettes are typically 5–10× smaller than plain JSONL,
+Compressed cassettes are typically several times smaller than plain JSONL,
 making them suitable for CI storage and git repositories. Compression is a
 **batch** operation: `CompressedJsonlFormat::write()` receives a complete
 `Cassette` value object, so gzip happens once the recording exists, not as
