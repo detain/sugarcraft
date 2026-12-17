@@ -1041,7 +1041,7 @@ What works today:
 
 What is not offered: no high-contrast mode, no reduced-motion toggle (the 2-second admin poll, loading spinner and Dashboard gauges keep running with no off switch), and no screen-reader pass — the truecolor borders, `│`/`─` grids and four simultaneous panes are a visual layout.
 
-Plain-text alternative: embed the library instead of driving the TUI — `ResultTable::renderPlain()` is the escape-sequence-free grid, with a runnable no-database demo under `examples/` (`php examples/headless.php`).
+Plain-text alternative: embed the library instead of driving the TUI — `ResultTable::renderPlain()` is the escape-sequence-free grid, and the runnable demos under `examples/` need no terminal or server: `php examples/headless.php` renders with no database at all, `php examples/export.php` writes a CSV and a SQL dump through `Db\Export\CsvExporter` and `Db\Export\SqlExporter`, and `php examples/history.php` records and reads back status snapshots through `Admin\History\SqliteHistoryStore` and `Admin\History\HistoryRecorder`.
 
 ## Known limitations
 
