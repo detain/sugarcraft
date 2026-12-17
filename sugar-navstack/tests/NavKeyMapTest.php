@@ -184,6 +184,40 @@ final class NavKeyMapTest extends TestCase
         }
     }
 
+    public function testCharEntriesRequireRuneAtBothDoors(): void
+    {
+        // sugar-navstack-011: a rune-less Char chord is a catch-all that
+        // permanently removes every typed letter from the host's input
+        // pipeline — refused at the doors, never wildcarded.
+        try {
+            new NavKeyMap([NavKeyMap::FOCUS_NEXT => [['type' => KeyType::Char, 'ctrl' => false]]]);
+            $this->fail('a rune-less Char entry must be refused at the ctor');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame('Nav action focusNext Char chords need a "rune".', $e->getMessage());
+        }
+
+        try {
+            NavKeyMap::new()->withAction(NavKeyMap::FOCUS_NEXT, [['type' => KeyType::Char]]);
+            $this->fail('a rune-less Char entry must be refused at withAction()');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame('Nav action focusNext Char chords need a "rune".', $e->getMessage());
+        }
+
+        try {
+            NavKeyMap::new()->withActions([NavKeyMap::FOCUS_NEXT => [['type' => KeyType::Char]]]);
+            $this->fail('withActions() rebuilds through the ctor door — it must refuse too');
+        } catch (InvalidArgumentException $e) {
+            $this->assertSame('Nav action focusNext Char chords need a "rune".', $e->getMessage());
+        }
+
+        // The door is narrow: the same entry WITH a rune still builds and
+        // matches, and the modifier-wildcard law above is untouched.
+        $map = NavKeyMap::new()->withAction(NavKeyMap::FOCUS_NEXT, [
+            ['type' => KeyType::Char, 'rune' => 'n'],
+        ]);
+        $this->assertSame(NavKeyMap::FOCUS_NEXT, $map->match(new KeyMsg(KeyType::Char, 'n')));
+    }
+
     public function testRosterHelpersRefuseUnknownActions(): void
     {
         $map = NavKeyMap::new();

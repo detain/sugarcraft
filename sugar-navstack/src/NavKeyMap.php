@@ -34,7 +34,11 @@ use function implode;
  * The entry shape mirrors sugar-forms (and, through it, sugar-core's
  * serialized key-binding form): `array{type: KeyType, rune?: string,
  * ctrl?: bool, alt?: bool, shift?: bool}`. A listed modifier must match
- * exactly; an omitted modifier is a wildcard on that leg.
+ * exactly; an omitted modifier is a wildcard on that leg — and that law
+ * covers MODIFIERS only: a `KeyType::Char` entry REQUIRES `rune`, refused
+ * at both doors. A rune-less Char chord would be a catch-all swallowing
+ * every typed character out of the host's input pipeline, and a
+ * four-verb movement map has no legitimate action for that.
  *
  * Mirrors nothing upstream — charmbracelet's crumb bar has no key layer.
  */
@@ -80,6 +84,12 @@ final class NavKeyMap
                 if (! is_array($chord) || ! ($chord['type'] ?? null) instanceof KeyType) {
                     throw new InvalidArgumentException(
                         'Nav action ' . $action . ' chords need an array with a KeyType "type".'
+                    );
+                }
+
+                if ($chord['type'] === KeyType::Char && ! isset($chord['rune'])) {
+                    throw new InvalidArgumentException(
+                        'Nav action ' . $action . ' Char chords need a "rune".'
                     );
                 }
             }
@@ -145,6 +155,12 @@ final class NavKeyMap
             if (! is_array($chord) || ! ($chord['type'] ?? null) instanceof KeyType) {
                 throw new InvalidArgumentException(
                     'Nav action ' . $action . ' chords need an array with a KeyType "type".'
+                );
+            }
+
+            if ($chord['type'] === KeyType::Char && ! isset($chord['rune'])) {
+                throw new InvalidArgumentException(
+                    'Nav action ' . $action . ' Char chords need a "rune".'
                 );
             }
         }
