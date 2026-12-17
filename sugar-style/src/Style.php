@@ -449,7 +449,7 @@ final class Style
      */
     public function withCompleteForeground(CompleteColor $triple): self
     {
-        return $this->with(fgComplete: $triple, fgCompleteSet: true);
+        return $this->with(fgComplete: $triple, fgCompleteSet: true, propsAdded: ['fgComplete']);
     }
 
     /** Value-object twin of {@see backgroundComplete()}. */

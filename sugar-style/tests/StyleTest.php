@@ -523,6 +523,82 @@ final class StyleTest extends TestCase
         $this->assertSame("\x1b[48;2;255;0;0mhi\x1b[0m", $vo->render('hi'));
     }
 
+    public function testWithCompleteForegroundLedgerSurvivesInherit(): void
+    {
+        // Finding 001 (st-S02): the VO setter used to write the slot and
+        // its set-flag but skip the propsAdded ledger leg, so inherit()
+        // — which probes the ledger, not the field — silently dropped
+        // the child's triple to the parent's null. render() never saw it
+        // (its collapse only asks whether the concrete fg is set), which
+        // is why the byte-parity pin above stayed green over the defect.
+        $vo = Style::new()
+            ->colorProfile(ColorProfile::Ansi256)
+            ->withCompleteForeground(new CompleteColor(Color::hex('#ff0000'), Color::ansi256(202), Color::ansi(1)));
+        $this->assertTrue($vo->isSet('fgComplete'));
+        $flat = Style::new()
+            ->colorProfile(ColorProfile::Ansi256)
+            ->foregroundComplete(Color::hex('#ff0000'), Color::ansi256(202), Color::ansi(1));
+        $this->assertSame(
+            $flat->inherit(Style::new()->bold(true))->render('hi'),
+            $vo->inherit(Style::new()->bold(true))->render('hi'),
+        );
+        $this->assertSame("\x1b[1m\x1b[38;5;202mhi\x1b[0m", $vo->inherit(Style::new()->bold(true))->render('hi'));
+    }
+
+    public function testWithCompleteBackgroundLedgerSurvivesInherit(): void
+    {
+        // Ledger-parity pin for the bg complete twin (same defect class;
+        // this leg was already wired at :458 — the pin keeps it that way).
+        $vo = Style::new()
+            ->colorProfile(ColorProfile::Ansi256)
+            ->withCompleteBackground(new CompleteColor(Color::hex('#ff0000'), Color::ansi256(202), Color::ansi(1)));
+        $this->assertTrue($vo->isSet('bgComplete'));
+        $flat = Style::new()
+            ->colorProfile(ColorProfile::Ansi256)
+            ->backgroundComplete(Color::hex('#ff0000'), Color::ansi256(202), Color::ansi(1));
+        $this->assertSame(
+            $flat->inherit(Style::new()->bold(true))->render('hi'),
+            $vo->inherit(Style::new()->bold(true))->render('hi'),
+        );
+        $this->assertSame("\x1b[1m\x1b[48;5;202mhi\x1b[0m", $vo->inherit(Style::new()->bold(true))->render('hi'));
+    }
+
+    public function testWithAdaptiveForegroundLedgerSurvivesInherit(): void
+    {
+        // Ledger-parity pin for the fg adaptive twin: inherit() keeps the
+        // child pair, so the resolve ritual after inheritance still paints
+        // the designer's pick next to the parent's bold.
+        $vo = Style::new()
+            ->colorProfile(ColorProfile::TrueColor)
+            ->withAdaptiveForeground(new AdaptiveColor(Color::hex('#000000'), Color::hex('#ffffff')));
+        $this->assertTrue($vo->isSet('fgAdaptive'));
+        $flat = Style::new()
+            ->colorProfile(ColorProfile::TrueColor)
+            ->foregroundAdaptive(Color::hex('#000000'), Color::hex('#ffffff'));
+        $this->assertSame(
+            $flat->inherit(Style::new()->bold(true))->resolveAdaptive(isDark: true)->render('hi'),
+            $vo->inherit(Style::new()->bold(true))->resolveAdaptive(isDark: true)->render('hi'),
+        );
+        $this->assertSame("\x1b[1m\x1b[38;2;255;255;255mhi\x1b[0m", $vo->inherit(Style::new()->bold(true))->resolveAdaptive(isDark: true)->render('hi'));
+    }
+
+    public function testWithAdaptiveBackgroundLedgerSurvivesInherit(): void
+    {
+        // Ledger-parity pin for the bg adaptive twin.
+        $vo = Style::new()
+            ->colorProfile(ColorProfile::TrueColor)
+            ->withAdaptiveBackground(new AdaptiveColor(Color::hex('#eeeeee'), Color::hex('#111111')));
+        $this->assertTrue($vo->isSet('bgAdaptive'));
+        $flat = Style::new()
+            ->colorProfile(ColorProfile::TrueColor)
+            ->backgroundAdaptive(Color::hex('#eeeeee'), Color::hex('#111111'));
+        $this->assertSame(
+            $flat->inherit(Style::new()->bold(true))->resolveAdaptive(isDark: true)->render('hi'),
+            $vo->inherit(Style::new()->bold(true))->resolveAdaptive(isDark: true)->render('hi'),
+        );
+        $this->assertSame("\x1b[1m\x1b[48;2;17;17;17mhi\x1b[0m", $vo->inherit(Style::new()->bold(true))->resolveAdaptive(isDark: true)->render('hi'));
+    }
+
     public function testNamedArgumentConstructionMakesMisorderInvisible(): void
     {
         // Writing the slots in scrambled textual order while naming each
