@@ -18,6 +18,7 @@ use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Core\Util\Width;
 
 /**
@@ -43,6 +44,7 @@ final class DoctorHostCommandTest extends TestCase
 
     protected function tearDown(): void
     {
+        LoopHealth::attach(null);
         foreach (glob($this->scratch . '/*') ?: [] as $leftover) {
             @unlink((string) $leftover);
         }
@@ -161,6 +163,57 @@ final class DoctorHostCommandTest extends TestCase
     }
 
     // ---- fixtures -------------------------------------------------------------
+
+    /**
+     * The two rows only a running session has: the terminal loop's last frame
+     * and its lag, each WARN above the slow line, and neither able to change
+     * the install verdict.
+     */
+    public function testTheLoopRowsReportBothFiguresAndWarnAboveTheSlowLine(): void
+    {
+        LoopHealth::attach(static fn (): array => ['frame' => 0.012, 'lag' => 0.3]);
+        $host = $this->doctorHost();
+        $host->submit('/doctor');
+        $report = (string) $host->history()[1]->content;
+        $host->release();
+
+        $frameRow = self::rowOf($report, DoctorHostCommand::FRAME_CHECK);
+        $lagRow = self::rowOf($report, DoctorHostCommand::LAG_CHECK);
+        self::assertStringContainsString('OK', $frameRow);
+        self::assertStringContainsString(Lang::t('host.doctor.loop_frame', ['ms' => 12]), $frameRow);
+        self::assertStringContainsString('WARN', $lagRow);
+        self::assertStringContainsString(Lang::t('host.doctor.loop_lag', ['ms' => 300]), $lagRow);
+        self::assertStringContainsString(self::expectedVerdict(), $report, 'a slow UI is a WARN, never a failed install');
+    }
+
+    public function testWithoutATerminalLoopTheRowsSayNotMeasured(): void
+    {
+        LoopHealth::attach(null);
+        $host = $this->doctorHost();
+        $host->submit('/doctor');
+        $report = (string) $host->history()[1]->content;
+        $host->release();
+
+        self::assertStringContainsString(DoctorHostCommand::FRAME_CHECK, $report);
+        self::assertStringContainsString(DoctorHostCommand::LAG_CHECK, $report);
+        self::assertSame(2, substr_count(self::unwrapped($report), Lang::t('host.doctor.loop_unmeasured')));
+    }
+
+    private static function rowOf(string $report, string $label): string
+    {
+        foreach (explode("\n", $report) as $line) {
+            if (str_contains($line, $label)) {
+                return $line;
+            }
+        }
+        self::fail("no {$label} row in the report");
+    }
+
+    /** The report with the table's wrapped cells joined back up, for whole-sentence checks. */
+    private static function unwrapped(string $report): string
+    {
+        return (string) preg_replace('/\s+/u', ' ', $report);
+    }
 
     private function doctorHost(): SessionHost
     {

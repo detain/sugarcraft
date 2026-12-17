@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host\Commands;
 use SugarCraft\Code\Cli\DoctorChecks;
 use SugarCraft\Code\Commands\TranscriptTable;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Tui\LoopHealth;
 
 /**
  * `/doctor` — the install checks, read from inside the running session.
@@ -21,8 +22,10 @@ use SugarCraft\Code\Lang;
  * is the model-facing tool for that, and it reads this same roster through the
  * CLI it shells out to.
  *
- * Every row comes from {@see DoctorChecks::run()}, so the two surfaces cannot
- * disagree: this method only formats. Arguments are IGNORED, for the reason
+ * Every install row comes from {@see DoctorChecks::run()}, so the two surfaces
+ * cannot disagree: this method only formats. Two rows follow that only a
+ * running session can answer ({@see loopChecks()}): how long the terminal
+ * UI's last frame took and how late its loop is running. Arguments are IGNORED, for the reason
  * `/status` states — the report is already total, and an operand that asked for
  * LESS would read as a different answer from the same command rather than a
  * narrower one. A FAIL changes the verdict line, not the result: a command that
@@ -32,6 +35,12 @@ use SugarCraft\Code\Lang;
  */
 final class DoctorHostCommand implements HostCommand
 {
+    /** Row label of the last frame's duration. */
+    public const FRAME_CHECK = 'tui frame';
+
+    /** Row label of the loop lag. */
+    public const LAG_CHECK = 'tui loop lag';
+
     /**
      * Column ids are ENGLISH and never localised — the keys of
      * {@see self::headers()}; widths are the natural budget, overridable by
@@ -59,7 +68,7 @@ final class DoctorHostCommand implements HostCommand
      */
     private function report(CommandContext $context): string
     {
-        $checks = DoctorChecks::run($context->root);
+        $checks = [...DoctorChecks::run($context->root), ...self::loopChecks()];
         $failed = \array_filter($checks, static fn (array $check): bool => $check['status'] === 'FAIL');
 
         $labels = self::headers();
@@ -85,6 +94,39 @@ final class DoctorHostCommand implements HostCommand
                 1 => Lang::t('cli.doctor.failed.one', ['count' => 1]),
                 default => Lang::t('cli.doctor.failed.many', ['count' => \count($failed)]),
             });
+    }
+
+    /**
+     * The terminal loop's two figures ({@see LoopHealth}), each WARN above
+     * {@see LoopHealth::WARN_SECONDS}. Never FAIL: a slow UI is a diagnosis,
+     * not a broken install, so the verdict line stays the install's. A
+     * process with no terminal loop (serve, a headless host) says so instead
+     * of reporting a zero it never measured.
+     *
+     * @return list<array{label: string, status: string, detail: string}>
+     */
+    private static function loopChecks(): array
+    {
+        $sample = LoopHealth::sample();
+        if ($sample === null) {
+            $detail = Lang::t('host.doctor.loop_unmeasured');
+
+            return [
+                ['label' => self::FRAME_CHECK, 'status' => 'OK', 'detail' => $detail],
+                ['label' => self::LAG_CHECK, 'status' => 'OK', 'detail' => $detail],
+            ];
+        }
+
+        $row = static fn (string $label, float $seconds, string $key): array => [
+            'label' => $label,
+            'status' => $seconds > LoopHealth::WARN_SECONDS ? 'WARN' : 'OK',
+            'detail' => Lang::t($key, ['ms' => (int) round($seconds * 1000)]),
+        ];
+
+        return [
+            $row(self::FRAME_CHECK, $sample['frame'], 'host.doctor.loop_frame'),
+            $row(self::LAG_CHECK, $sample['lag'], 'host.doctor.loop_lag'),
+        ];
     }
 
     /**

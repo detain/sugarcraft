@@ -511,6 +511,53 @@ final class TaskToolProgressFramesTest extends TestCase
         $this->assertStringContainsString((string) $finished->resumeId, $result->content());
     }
 
+    /**
+     * Every frame carries the run's seconds per phase, and on a clock that
+     * moves they land in the phases the run actually went through: waiting
+     * for each step's reply, streaming the report, the Grep call, and the
+     * frame writes to the parent.
+     */
+    public function testFramesCarryTheRunsTimePerPhase(): void
+    {
+        $probe = self::probe('probe');
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('call_1', 'Grep', ['pattern' => 'Login', 'path' => 'src/'])], tokensUsed: 300),
+            new CompleteResponse(content: 'the report', tokensUsed: 200),
+        ]);
+        $grep = self::probe('Grep');
+        $manager = self::manager([$probe, $grep], RosterAgent::named('coder', ['probe', 'Grep'], maxTurns: 5));
+        $engine = EngineBackend::new($provider, 'm')->withTools([$probe, $grep]);
+
+        /** @var list<SubAgentActivity> $frames */
+        $frames = [];
+        $result = (new TaskTool($manager, suspended: $this->store))
+            ->withEngine($engine, null, static function (SubAgentActivity $a) use (&$frames): void {
+                $frames[] = $a;
+            })
+            ->withActivityClock(self::eagerClock())
+            ->execute(self::call(['id' => 'tc_parent']));
+
+        $this->assertFalse($result->isError(), $result->content());
+        foreach ($frames as $frame) {
+            foreach (SubAgentActivity::STAT_PHASE_KEYS as $key) {
+                $this->assertArrayHasKey($key, $frame->stats, "every frame carries {$key}");
+            }
+        }
+        $finished = end($frames);
+        $this->assertSame(SubAgentActivity::OP_FINISHED, $finished->op);
+        $this->assertGreaterThan(0.0, $finished->stats[SubAgentActivity::STAT_WAIT_SECONDS]);
+        $this->assertGreaterThan(0.0, $finished->stats[SubAgentActivity::STAT_STREAM_SECONDS]);
+        $this->assertGreaterThan(0.0, $finished->stats[SubAgentActivity::STAT_TOOL_SECONDS]);
+        $this->assertGreaterThan(0.0, $finished->stats[SubAgentActivity::STAT_PARENT_SECONDS], 'the frame writes are the parent\'s time');
+        // The totals only grow from frame to frame: they are running sums.
+        $previous = 0.0;
+        foreach ($frames as $frame) {
+            $sum = array_sum(array_map(static fn (string $key): float => $frame->stats[$key], SubAgentActivity::STAT_PHASE_KEYS));
+            $this->assertGreaterThanOrEqual($previous, $sum);
+            $previous = $sum;
+        }
+    }
+
     public function testAFailedRunFinishesWithAFailedOutcomeAndItsReason(): void
     {
         $probe = self::probe('probe');

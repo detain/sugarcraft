@@ -40,7 +40,8 @@ use SugarCraft\Code\Agents\Live\ActivityItem;
  *  - $description: the Task call's own `description` argument;
  *  - $items: what the run did since its previous frame, coalesced child-side
  *    by {@see \SugarCraft\Code\Agents\Live\SubAgentActivityBuffer};
- *  - $stats: step, maxSteps, tools, tokensIn, tokensOut, costUsd, startedAt;
+ *  - $stats: step, maxSteps, tools, tokensIn, tokensOut, costUsd, startedAt,
+ *    and the seconds per phase ({@see STAT_PHASE_KEYS});
  *  - on finished: the real $outcome, $error and $resumeId — a failed run
  *    used to project as complete;
  *  - the `queued` op: a Task member waiting for a delegation slot (step
@@ -103,9 +104,32 @@ final readonly class SubAgentActivity
     /** Byte ceiling on $error and $description as carried on the wire. */
     public const MAX_TEXT_BYTES = 512;
 
+    /**
+     * The stat keys of the run's time per phase, in seconds
+     * ({@see \SugarCraft\Code\Agents\Live\AgentPhaseClock}): waiting for a
+     * request's first byte, streaming it, running tools, running the tool
+     * hooks, and blocked writing a frame to the parent. They tell a run that
+     * is slow at the provider from one that is slow in its own tools, which
+     * the `[working]` row alone cannot.
+     */
+    public const STAT_WAIT_SECONDS = 'waitSeconds';
+    public const STAT_STREAM_SECONDS = 'streamSeconds';
+    public const STAT_TOOL_SECONDS = 'toolSeconds';
+    public const STAT_HOOK_SECONDS = 'hookSeconds';
+    public const STAT_PARENT_SECONDS = 'parentSeconds';
+
+    /** The phase keys above, in display order. */
+    public const STAT_PHASE_KEYS = [
+        self::STAT_WAIT_SECONDS,
+        self::STAT_STREAM_SECONDS,
+        self::STAT_TOOL_SECONDS,
+        self::STAT_HOOK_SECONDS,
+        self::STAT_PARENT_SECONDS,
+    ];
+
     /** The integer keys of {@see $stats}, then the float ones. */
     public const STAT_INT_KEYS = ['step', 'maxSteps', 'tools', 'tokensIn', 'tokensOut'];
-    public const STAT_FLOAT_KEYS = ['costUsd', 'startedAt'];
+    public const STAT_FLOAT_KEYS = ['costUsd', 'startedAt', ...self::STAT_PHASE_KEYS];
 
     /** A tool call's state in {@see $calls}. */
     public const CALL_RUNNING = 'running';
@@ -144,7 +168,7 @@ final readonly class SubAgentActivity
      * @param string|null $parentAgentId the delegating run's id when nested; null at depth 1.
      * @param string $description the Task call's `description` argument.
      * @param list<ActivityItem> $items what the run did since its previous frame.
-     * @param array{step?: int, maxSteps?: int, tools?: int, tokensIn?: int, tokensOut?: int, costUsd?: float, startedAt?: float} $stats
+     * @param array{step?: int, maxSteps?: int, tools?: int, tokensIn?: int, tokensOut?: int, costUsd?: float, startedAt?: float, waitSeconds?: float, streamSeconds?: float, toolSeconds?: float, hookSeconds?: float, parentSeconds?: float} $stats
      *                     the run's figures as of this frame; [] when unknown (v1).
      * @param string $outcome one of the OUTCOME_* constants on finished; '' otherwise.
      * @param string|null $error why a run that did not complete ended.
@@ -372,7 +396,7 @@ final readonly class SubAgentActivity
     /**
      * Keep only the known stat keys, each a non-negative number of its type.
      *
-     * @return array{step?: int, maxSteps?: int, tools?: int, tokensIn?: int, tokensOut?: int, costUsd?: float, startedAt?: float}
+     * @return array{step?: int, maxSteps?: int, tools?: int, tokensIn?: int, tokensOut?: int, costUsd?: float, startedAt?: float, waitSeconds?: float, streamSeconds?: float, toolSeconds?: float, hookSeconds?: float, parentSeconds?: float}
      */
     private static function stats(mixed $stats): array
     {

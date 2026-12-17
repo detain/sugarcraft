@@ -31,6 +31,7 @@ use SugarCraft\Code\Server\DiscoveryFile;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Support\HomeDirectory;
+use SugarCraft\Code\Tui\LoopHealth;
 
 /**
  * `candy-code attach [<session>] [--url <url>]` — the TUI as a client of a
@@ -336,11 +337,15 @@ final class Attach
             // window the guard covered stays covered.
             $program = new Program($app, Chat::programOptions());
             $program->armTerminalRelease();
+            // The attached TUI paints the transcript itself, so its own loop
+            // is the one `/doctor` and the slow-UI warning report.
+            LoopHealth::attach(static fn (): array => ['frame' => $program->lastFrameDuration(), 'lag' => $program->lastLoopLag()]);
             $program->run();
             \fwrite(\STDOUT, Ansi::popKittyKeyboard());
         } finally {
             $host->close('detached');
             RemoteSessionHost::useForLaunch(null);
+            LoopHealth::attach(null);
         }
 
         return NonInteractive::EXIT_OK;

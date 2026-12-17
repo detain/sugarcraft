@@ -29,10 +29,11 @@ use SugarCraft\Style\Style;
  *   `agent:<runId>`: the strip shows the same runs in the same frame, and two
  *   zones with one id make the scan throw.
  * - The status is {@see AgentActivityLine::glyph()}'s glyph plus a word, then
- *   the step, the clock, the tokens and the cost the frames reported.
+ *   the step, the clock, the tokens and the cost the frames reported, and the
+ *   run's time per phase when its frames carried one.
  *
  * WIDTH-SAFE BY CONSTRUCTION, like {@see AgentActivityLine}: the figures are
- * dropped (cost, tokens, step, clock), then the hint, then the sibling
+ * dropped (phases, cost, tokens, step, clock), then the hint, then the sibling
  * counter, and the name is clipped to what is left — the row is never wider
  * than its width. Zones are marked only after that layout, so none is cut.
  *
@@ -127,6 +128,14 @@ final class AgentViewHeader
             }
             if ($state->costUsd > 0.0) {
                 $figures[] = [0, sprintf('$%.4f', $state->costUsd)];
+            }
+            // Where the run's time went (waiting for a first byte, streaming,
+            // tools, hooks, blocked on the parent): what tells a run held up
+            // at the provider from one held up in its own tools. The longest
+            // figure, so the first one a narrow row drops.
+            $phases = self::phases($state);
+            if ($phases !== '') {
+                $figures[] = [-1, $phases];
             }
         }
 
@@ -267,6 +276,38 @@ final class AgentViewHeader
         }
 
         return Mark::zone($zoneId, $painted);
+    }
+
+    /**
+     * The run's time per phase as one figure, or '' when its frames carried
+     * none or every phase is still zero.
+     */
+    public static function phases(AgentLiveState $state): string
+    {
+        if ($state->phases === [] || array_sum($state->phases) <= 0.0) {
+            return '';
+        }
+
+        return Lang::t('tui.agent_view.phases', [
+            'wait' => self::duration($state->phases[SubAgentActivity::STAT_WAIT_SECONDS] ?? 0.0),
+            'stream' => self::duration($state->phases[SubAgentActivity::STAT_STREAM_SECONDS] ?? 0.0),
+            'tool' => self::duration($state->phases[SubAgentActivity::STAT_TOOL_SECONDS] ?? 0.0),
+            'hook' => self::duration($state->phases[SubAgentActivity::STAT_HOOK_SECONDS] ?? 0.0),
+            'parent' => self::duration($state->phases[SubAgentActivity::STAT_PARENT_SECONDS] ?? 0.0),
+        ]);
+    }
+
+    /** Tenths below ten seconds, where a hook or a frame write lives; m:ss from a minute. */
+    private static function duration(float $seconds): string
+    {
+        if ($seconds < 10.0) {
+            return sprintf('%.1fs', $seconds);
+        }
+        if ($seconds < 60.0) {
+            return sprintf('%ds', (int) $seconds);
+        }
+
+        return self::clock($seconds);
     }
 
     private static function clock(float $seconds): string

@@ -13,7 +13,12 @@ candy-code doctor --output-format json  # the same, machine-readable
 
 Typing `/doctor` in a session prints the same rows as a table: the roster lives
 in one place, `Cli/DoctorChecks.php`, and the two readers cannot drift from each
-other. It is read-only, so it answers in a read-only window too — the box where
+other. Two rows follow them that only a running session has: `tui frame` (the
+last frame's duration) and `tui loop lag` (how late the last frame timer
+fired). Either above 250 ms is a `WARN`, and the status bar then shows
+`⚠ slow UI <ms> ms` until a frame is fast again. In the Agent View, the header
+row of a delegated run adds where its time went: waiting for a first byte,
+streaming, tools, hooks, and blocked on the parent. It is read-only, so it answers in a read-only window too — the box where
 most other commands are refused.
 
 ---

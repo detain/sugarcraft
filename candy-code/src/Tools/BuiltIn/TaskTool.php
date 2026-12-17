@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\BlankReturnResume;
 use SugarCraft\Code\Agents\ConversationFork;
 use SugarCraft\Code\Agents\Effort;
 use SugarCraft\Code\Agents\Live\ActivityItem;
+use SugarCraft\Code\Agents\Live\AgentPhaseClock;
 use SugarCraft\Code\Agents\Live\SubAgentActivityBuffer;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\Live\ToolSummary;
@@ -1855,7 +1856,11 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         };
 
         $orphanGuard = ParentProcessGuard::capture('turn that delegated it');
-        $heartbeat = $this->heartbeat;
+        // Where the run's time goes, phase by phase; the totals ride every
+        // frame's stats. The heartbeat and the frame emitter write to the
+        // parent, so a parent that stops reading shows up as `parent` time.
+        $phases = AgentPhaseClock::new($this->activityClock);
+        $heartbeat = $this->heartbeat === null ? null : self::chargedToParent($phases, $this->heartbeat);
         $onProgress = static function () use ($orphanGuard, $heartbeat): void {
             $orphanGuard();
             if ($heartbeat !== null) {
@@ -1875,7 +1880,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             }
         };
 
-        $emit = $this->subAgentEmitter;
+        $emit = $this->subAgentEmitter === null ? null : self::chargedToParent($phases, $this->subAgentEmitter);
         // The engine above is already on the run's model (4.1-1), so the row
         // names the model the requests actually go to.
         $subAgent->runModel = $engine->model();
@@ -1887,7 +1892,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // over it; forked, the parent's projected row already flips on the
         // first progress frame). Only from RUNNING: a terminal row is never
         // reopened by a late delta.
-        $markStreaming = static function () use ($subAgent): void {
+        $markStreaming = static function () use ($subAgent, $phases): void {
+            $phases->streamed();
             if ($subAgent->status === SubAgent::STATUS_RUNNING) {
                 $subAgent->status = SubAgent::STATUS_STREAMING;
             }
@@ -1933,12 +1939,13 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // (tail, recent calls) keep their own bounds.
         $parentAgentId = $this->parentAgentId;
         $frame = static function (string $op, array $extra = []) use (
-            $subAgent, $agentName, $toolCallId, $description, $buffer, &$seq, &$lines, &$stats, $logPath, $parentSessionId, $parentAgentId,
+            $subAgent, $agentName, $toolCallId, $description, $buffer, &$seq, &$lines, &$stats, $logPath, $parentSessionId, $parentAgentId, $phases,
         ): SubAgentActivity {
             // P-C1: the log and the parent session ride the two frames that
             // bracket the run, not every progress beat.
             $bracket = $op === SubAgentActivity::OP_STARTED || $op === SubAgentActivity::OP_FINISHED;
             $stats['costUsd'] = $subAgent->costUsd;
+            $stats = array_merge($stats, $phases->seconds());
             $build = static fn (array $items): SubAgentActivity => new SubAgentActivity(
                 $op,
                 $subAgent->id,
@@ -2308,7 +2315,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // narrower type made every sub-agent Bash that printed
                         // output die with a TypeError after the command had
                         // started. A tail frame only proves the run is alive.
-                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use ($onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog): void {
+                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use ($onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog, $phases): void {
                             if ($event instanceof \SugarCraft\Code\Events\ContextLedgerChanged) {
                                 return;
                             }
@@ -2338,6 +2345,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                                 return;
                             }
                             if ($event instanceof ToolStarted) {
+                                $phases->toolStarted();
                                 $closeThought();
                                 $flushLog();
                                 $log?->toolCall($event->toolCallId, $event->toolName, $event->arguments);
@@ -2351,6 +2359,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
 
                                 return;
                             }
+                            $phases->toolFinished();
                             $closeThought();
                             $log?->toolResult($event->toolCallId, $event->toolName, !$event->result->isError(), $event->result->content());
                             self::trackCall($subAgent, $event);
@@ -2424,11 +2433,12 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // last step leave now rather than after a long call.
                         // The step count and token totals stay with the usage
                         // observer, which bills each step as it lands.
-                        onStep: static function (\SugarCraft\Code\Events\StepStarted|\SugarCraft\Code\Events\UsageUpdated $event) use (&$stats, $flushIfDue, $stopIfCancelled, $stopIfControlled): void {
+                        onStep: static function (\SugarCraft\Code\Events\StepStarted|\SugarCraft\Code\Events\UsageUpdated $event) use (&$stats, $flushIfDue, $stopIfCancelled, $stopIfControlled, $phases): void {
                             if ($event instanceof \SugarCraft\Code\Events\StepStarted) {
                                 $stopIfCancelled();
                                 // The step boundary: where a pause holds.
                                 $stopIfControlled(true);
+                                $phases->requestSent();
                                 $stats['maxSteps'] = $event->maxSteps;
                             }
                             $flushIfDue();
@@ -2941,6 +2951,19 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         }
 
         return $grown;
+    }
+
+    /**
+     * $write with its time charged to the run's `parent` phase. Both of the
+     * run's writers to its parent go through this: a frame write blocks when
+     * the parent has stopped draining the socket, and that wait is the
+     * parent's, not the run's.
+     */
+    private static function chargedToParent(AgentPhaseClock $phases, \Closure $write): \Closure
+    {
+        return static function (mixed ...$args) use ($phases, $write): void {
+            $phases->during(SubAgentActivity::STAT_PARENT_SECONDS, static fn (): mixed => $write(...$args));
+        };
     }
 
     /**

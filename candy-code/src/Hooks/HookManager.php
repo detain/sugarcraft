@@ -374,7 +374,8 @@ final class HookManager
         // (`hook failed: <class>: <message>`, refusedBy = the hook) and the
         // user turn continues with that refusal as the tool result, instead of
         // the exception escaping the gate and killing the turn.
-        return $this->noteHalt($this->registry->executeHooks(HookEvent::PreToolUse->value, $context, failClosedOnThrow: true));
+        // Timed for a delegated run's `hook` phase ({@see HookClock}).
+        return HookClock::measure(fn (): HookResult => $this->noteHalt($this->registry->executeHooks(HookEvent::PreToolUse->value, $context, failClosedOnThrow: true)));
     }
 
     /**
@@ -485,7 +486,7 @@ final class HookManager
      */
     public function postToolUse(HookContext $context): HookResult
     {
-        return $this->noteHalt($this->registry->executeHooks(HookEvent::PostToolUse->value, $context, failClosedOnThrow: true));
+        return HookClock::measure(fn (): HookResult => $this->noteHalt($this->registry->executeHooks(HookEvent::PostToolUse->value, $context, failClosedOnThrow: true)));
     }
 
     /**

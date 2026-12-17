@@ -110,6 +110,15 @@ final readonly class AgentLiveState
          * had a resolver to ask.
          */
         public ?string $color = null,
+        /**
+         * The run's seconds per phase as its latest frame reported them,
+         * keyed by {@see SubAgentActivity::STAT_PHASE_KEYS}; [] until a frame
+         * carried them (a v1 frame, an older child). The child keeps the
+         * running totals, so the newest frame is the whole truth.
+         *
+         * @var array<string, float>
+         */
+        public array $phases = [],
     ) {
     }
 
@@ -239,6 +248,7 @@ final readonly class AgentLiveState
             // run must not drop the word, and a resolver seeded after the
             // first fold still reaches the run on its next beat.
             'color' => $this->color ?? ($colorResolver !== null ? ($colorResolver)($activity->name) : null),
+            'phases' => self::phasesOf($stats) ?? $this->phases,
         ]);
     }
 
@@ -300,6 +310,25 @@ final readonly class AgentLiveState
         }
 
         return max(0.0, ($this->finishedAt ?? $now) - $this->startedAt);
+    }
+
+    /**
+     * The phase totals a frame's stats carry, every phase present, or null
+     * when the frame carried none.
+     *
+     * @param array<string, int|float> $stats
+     * @return array<string, float>|null
+     */
+    private static function phasesOf(array $stats): ?array
+    {
+        $phases = [];
+        $carried = false;
+        foreach (SubAgentActivity::STAT_PHASE_KEYS as $key) {
+            $carried = $carried || isset($stats[$key]);
+            $phases[$key] = (float) ($stats[$key] ?? 0.0);
+        }
+
+        return $carried ? $phases : null;
     }
 
     /**
