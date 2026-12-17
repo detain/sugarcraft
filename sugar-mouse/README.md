@@ -68,7 +68,9 @@ if ($click !== null) {
 
 Every class that takes constructor arguments exposes the canonical
 `::new()` factory (same signature; the constructor stays public for BC —
-the house convention from AGENTS.md, landed in SM-S31).
+the house convention from AGENTS.md, landed in SM-S31). The tabled
+`Selection`, `ZoneId`, `ZoneGrid` and `ZoneRouter` are the exception:
+their constructors are private, so their factories are the only door.
 
 | Class | Role |
 |---|---|
@@ -90,6 +92,7 @@ the house convention from AGENTS.md, landed in SM-S31).
 | `ClickResult` | The agreed press+release pair `ZoneClickTracker::track()` returns on a confirmed click |
 | `Lang` | Refusal-message lookup for this package's catalogue (`lang/`, seven bare keys under Lang namespace `mouse`; the `sugar-mouse:` label rides inside each message) |
 | `Zones\MsgZoneInBounds` | Zone-bound Msg emitted by `Manager::anyInBoundsAndUpdate()` into a Model's `update()` — the only Zones-layer message that lives outside the `Msg\` namespace |
+
 ### Primitive API (member census)
 
 | Class | Member | When to use it |
@@ -111,7 +114,7 @@ the house convention from AGENTS.md, landed in SM-S31).
 | `Scanner` | `hitAll(col, row)` | Every zone under a cell, innermost first |
 | `Scanner` | `zone(ZoneId)` | One zone by typed id |
 | `Scanner` | `lineWidths()` | The `LineWidthCache` the scanner carries between scans |
-| `Scanner` | `all()` | Every recorded zone (ids this frame and earlier registered) |
+| `Scanner` | `all()` | Every zone the latest `scan()` recorded — the registry holds exactly that frame (the `Manager` registry merges instead) |
 | `Scanner` | `idsStartingWith(prefix)` | The reading side of the prefix vocabulary (`newPrefix()` stamps, this selects) |
 | `Scanner` | `prefixed(prefix)` | @deprecated alias of `idsStartingWith()`; kept for live external callers |
 | `Scanner` | `clear()` | Empty the registry |
@@ -121,11 +124,11 @@ the house convention from AGENTS.md, landed in SM-S31).
 | `Zone` | `isZero()` | Degenerate zone (no cell painted) — scans drop these |
 | `MouseEvent` | `press/release/drag/scroll(col, row, button)` | Statics for the four actions |
 | `ZoneClickTracker` | `track(event, ?zone)` | Press arms, release confirms — `?ClickResult` |
-| `ZoneClickTracker` | `observeRelease(event, ?zone)` | Non-consuming agreement predicate (see Two-call click confirmation) |
-| `ZoneClickTracker` | `setPressZone(zone)` | @deprecated order-coupled vestige of the two-call setter flow; prefer `track()`'s zone argument |
+| `ZoneClickTracker` | `observeRelease(event, ?zone)` | Non-consuming agreement predicate (see [Event vocabularies](#event-vocabularies)) |
+| `ZoneClickTracker` | `setPressZone(zone, button)` | @deprecated order-coupled vestige of the two-call setter flow; prefer `track()`'s zone argument |
 | `Selection` | `new(rowFrom, ..., colTo)` | Private ctor, static factory (row-first!) |
 | `Selection` | `begin(row, col)` / `dragTo(row, col)` | Press anchors; move extends (row-first!) |
-| `Selection` | `beginEvent(event, select)` / `dragToEvent(event, select)` | MouseMsg-shaped doors onto the same two steps (transpose col-first internally) |
+| `Selection` | `beginEvent(event, shiftExtend)` / `dragToEvent(event, shiftExtend)` | MouseMsg-shaped doors onto the same two steps (transpose col-first internally) |
 | `Selection` | `clear()` | End the gesture (anchor and head released) |
 | `Selection` | `range()` | The covered `SelectionRange` while active, else null |
 | `Selection` | `active()` | A gesture holds an anchor (press until `clear()`) |
@@ -175,7 +178,7 @@ release/copy record.
 The `Zones` layer (`Manager`, `Zones`, `Zone` adapter, `ZoneHoverTracker`,
 `DragTracker`, `MultiClickTracker`) is documented in its own section below.
 
-## Sentinel design and trust boundary
+## Sentinel design & trust boundary
 
 Zone markers are two three-byte Unicode **private-use** codepoints:
 U+E000 (open) and U+E001 (close), anchored to sugar-core's
@@ -216,7 +219,7 @@ structurally indistinguishable from a marker this lib emitted — the sentinels
   the recorded geometry one cell. That masking is a consumer-side duty
   like the sweep below (candy-code's `maskImageMarkers` is the precedent).
 - **Bounded work.** `Mark::MAX_ID_BYTES` (256) is checked before any
-  substring is materialized, so an attacker-sized span between a stray
+  substring is materialized, so an attacker-controlled span between a stray
   `U+E000` and a distant `U+E001` is rejected in O(1).
   `Mark::MAX_CONTENT_BYTES` (1 MiB) caps what `Mark` will emit around a
   chunk. Both caps bound the EMIT side. Parsing has no cap of its own: feed
@@ -303,8 +306,8 @@ Concrete parity rules:
 
 ## Scan rules
 
-The instance method `parse()` (call it on a `new Scan()`, or go through
-`Scanner::new()->scan()`) decodes exactly the grammar `Mark` encodes: a tag
+The static `Scan::parse()` — what `Scanner::new()->scan()` calls — decodes
+exactly the grammar `Mark` encodes: a tag
 is `U+E000 [/] <id> U+E001` with an id `Mark::isValidId()` accepts, and every
 byte of a tag is zero-width. Anything else is measured as text, so a stray
 sentinel cannot re-rectangle the zones after it (see the identity-vs-width
@@ -322,17 +325,19 @@ tags — the public half of the parse/strip pair:
 
 Line endings: `\n` and `\r\n` both start a new row. A lone `\r` returns to
 column 1 on the same row, as a terminal does. A zone that paints again
-after it widens its bounding box to start at column 1. A zone that
-opened mid-row but painted nothing before the `\r` (a progress-bar
-redraw) covers only the cells it painted after it. The same holds for a leading `\n`: a zone
-that painted nothing before the newline starts on the first row it paints,
-at column 1, whatever column it opened on — `'123456789' . zone("\nabc")`
-and a bare `zone("\nabc")` opened at column 1 are both cols 1-3 of row 2.
-This departs from bubblezone's behavior, which keeps the open position.
-Opened past the content's last column, it reports an inverted rectangle
-no click ever matches. Opened short of it (`'12' . zone("\nabcdef")`),
-it claims unpainted cols 3-6 of row 1 while missing the painted cols 1-2
-of row 2. Opened at column 1, its box also spans the unpainted row 1.
+after a lone `\r` widens its bounding box to start at column 1. A zone
+that opened mid-row but painted nothing before the `\r` (a progress-bar
+redraw) covers only the cells it painted after the `\r`. The same holds
+for a leading `\n`: a zone that painted nothing before the newline starts
+on the first row it paints, at column 1, whatever column it opened on —
+`'123456789' . zone("\nabc")` and a bare `zone("\nabc")` opened at column
+1 are both cols 1-3 of row 2.
+The re-anchor departs from bubblezone, which keeps the open position. A
+bubblezone zone opened past its content's last column reports an inverted
+rectangle no click ever matches. A bubblezone zone opened short of it
+(`'12' . zone("\nabcdef")`) claims unpainted cols 3-6 of row 1 while
+missing the painted cols 1-2 of row 2. A bubblezone zone opened at
+column 1 gets a box that also spans unpainted row 1.
 
 **Grapheme clustering follows the host's Unicode tables.** Cell columns
 advance one grapheme cluster at a time, so how a cluster *ends* decides where
@@ -474,12 +479,12 @@ is the app-facing surface. The marker scheme and its parser live once in
 the primitive `Mark` / `Scan` classes of this same package, reused by
 every SugarCraft zone consumer. `mark()` encodes through
 `SugarCraft\Mouse\Mark::wrap()` on an instance carrying the manager's
-enabled flag (not the `Mark::zone()` static convenience, which is
-always-enabled — inlining that while `setEnabled(false)` emits markers the
-manager's `scan()` suppresses), and `scan()`
-takes its bounding boxes from the instance `parse()` method of a constructed
-`SugarCraft\Mouse\Scan`, then strips
-the markers so the returned frame is display-ready.
+enabled flag — not the always-enabled `Mark::zone()` static convenience.
+The distinction matters once `setEnabled(false)` has flipped the manager
+off: `scan()` is then identity and strips nothing, so a marker the static
+would still have emitted would leak into the printed frame. `scan()`
+takes its bounding boxes from the static `SugarCraft\Mouse\Scan::parse()`
+and strips the markers so the returned frame is display-ready.
 
 ```php
 use SugarCraft\Core\MouseButton;
@@ -521,7 +526,7 @@ cannot re-form a tag.
 Markers are **private-use-area sentinel tags** — zero-width *to the
 scanner* and not ANSI, so they never affect the recorded layout; hosts may
 still render unknown PUA codepoints, see
-[Sentinel design and trust boundary](#sentinel-design-and-trust-boundary)
+[Sentinel design & trust boundary](#sentinel-design--trust-boundary)
 for the full threat model:
 
 ```
@@ -601,6 +606,13 @@ Beyond `mark()` / `scan()` / `get()`:
   raw factory with no counter bookkeeping.
 - `zone(ZoneId)` — the typed spelling of `get()`; `lineWidths()` — the
   manager's `LineWidthCache`.
+- `zoneAtOrigin(localCol, localRow, originCol, originRow)` — hit-test a
+  container-LOCAL cell (the coordinate a sub-view paints) against the
+  absolute screen registry: a pane that knows its screen origin resolves
+  "what is under my list's third row" without hand-shifting every call
+  site. A local point below-left of the origin is outside the container
+  and returns null rather than hitting through the pane's top-left wall
+  into a neighbor's zones.
 - `prefix()` — read-only accessor for the prefix string.
 - `get($id)` / `all()` / `clear(?$id)` — single-zone lookup, every
   zone, and targeted-or-wipe-all clear.
@@ -630,7 +642,7 @@ use SugarCraft\Mouse\Zones\Zones;
 
 $header = 'Dashboard';            // the content to make clickable
 $marked = Zones::mark('header', $header);
-$cleaned = Zones::scan($marked);  // registers 'header', returns the echo frame
+$cleaned = Zones::scan($marked);  // registers 'header', returns the display-ready frame
 $mouse = new MouseMsg(4, 1, MouseButton::None, MouseAction::Motion);
 if (Zones::get('header')?->inBounds($mouse)) { /* … */ }
 ```
@@ -954,13 +966,13 @@ you can tell the first cause from the other two. The two-call
 - Organic shapes (ASCII art) report a rectangular bounding box —
   the marker pair only carries 4 corners' worth of information.
 - Exception and refusal messages resolve through `SugarCraft\Mouse\Lang`
-  against `lang/en.php`. Five keys carry bare names under the Lang
+  against `lang/en.php`. Seven keys carry bare names under the Lang
   namespace `mouse`. The `sugar-mouse:` label rides inside each
   message value, not in the keys. The package ships `en` only.
 - `scan()` is synchronous (no background worker), so
   `close()` is purely a state reset / disable rather than a thread
   join.
-- `scan()` strips exactly the tags the primitive `Scan`'s instance `parse()`
+- `scan()` strips exactly the tags the static primitive `Scan::parse()`
   decodes:
   `U+E000 [/] <id> U+E001` where `<id>` passes `Mark::isValidId()` (or is
   empty) is removed whole. Any other sentinel — an open `U+E000` with no
@@ -1000,6 +1012,7 @@ the Zones rows answer "what does the app-facing manager and its trackers do".
 | `Manager` | `motionTrackingAnsi(bool)` | Return paired CSI 1003+1006 enable / LIFO disable sequence (bytes only, emits nothing; formerly the `setMotionTracking` setter) |
 | `Manager` | `allInBounds(mouseMsg)` | Every covering zone, smallest area first |
 | `Manager` | `zoneAt(col, row)` | Cell hit-test without a mouse message |
+| `Manager` | `zoneAtOrigin(localCol, localRow, originCol, originRow)` | Container-local cell hit-test against the absolute registry; null below-left of the origin |
 | `Manager` | `idsAbsentFromFrame(ids)` | Registered ids missing from the ids a frame painted — the prune seam |
 | `Manager` | `anyInBoundsAndUpdate(model, msg)` | Dispatch `MsgZoneInBounds` into a Model |
 | `Manager` | `clear(?id)` / `close()` | Drop one zone by plain name or prefixed wire id (what `mark()` stamps, what `get()` reads) / wipe the registry and flip to pass-through — recovery steps under Manager API |
