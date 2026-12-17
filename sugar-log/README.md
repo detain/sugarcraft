@@ -568,7 +568,11 @@ assert(count($hot) === 1 && $hot[0]->message === 'oven hot');
 unlink($path);
 ```
 
-Reading across rotation is not part of the reader yet.
+Rotation is understood on the read side too — see [Rotation](#rotation):
+`tail()` walks the kept generations (`path.1`, `path.2`, …) back from the
+oldest line of the current file when it holds fewer lines than asked, and
+`follow()` notices a file renamed to `.1` and serves the rest of that
+generation together with the current file as one continuous chunk.
 
 The reader drops every carriage return at the end of a line, before its
 newline, and skips blank and whitespace-only lines by default
