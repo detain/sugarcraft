@@ -17,8 +17,10 @@ The plain-text surfaces that exist on purpose:
 
 - `--help` (also `-h`): flags, the shipped key card derived from the live
   bindings, and the terminal floor read from the renderer's own constants.
-- The refusal line and the per-launch record line on stderr, which name
-  what happened in sentences.
+- The refusal line on stderr, which names what happened in a sentence, and
+  a plain sentence there whenever the key map or the record store is
+  corrupt or unreadable — the game then starts fresh on defaults without
+  touching the old file. A clean launch writes nothing to stderr.
 - With `NO_COLOR` or `CLICOLOR=0` the whole frame renders with zero SGR:
   shape carries every fact color used to carry, and empty cells render as
   `·` so the grid stays readable as text-ish structure.
