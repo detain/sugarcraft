@@ -94,7 +94,7 @@ final class ReadmeSnippetsTest extends TestCase
     #[DataProvider('scriptProvider')]
     public function testEveryDocumentedSnippetCompiles(string $kind, string $body): void
     {
-        $file = $this->materialise($kind, $body);
+        $file = $this->materialize($kind, $body);
         [$status] = $this->runPhp(['-l', $file]);
         $this->assertSame(0, $status, $kind . ' does not lint: ' . $body);
     }
@@ -102,7 +102,7 @@ final class ReadmeSnippetsTest extends TestCase
     #[DataProvider('scriptProvider')]
     public function testEveryDocumentedSnippetRunsToCompletion(string $kind, string $body): void
     {
-        $file = $this->materialise($kind, $body);
+        $file = $this->materialize($kind, $body);
         [$status, $stdout, $stderr] = $this->runPhp([
             '-d', 'max_execution_time=' . self::RUN_TIMEOUT_SECONDS,
             '-d', 'display_errors=stderr',
@@ -116,10 +116,10 @@ final class ReadmeSnippetsTest extends TestCase
 
     /**
      * Snippets run as extracted; examples run in place (their __DIR__-relative
-     * autoload stays intact). Both get the same absolute-path materialisation
+     * autoload stays intact). Both get the same absolute-path materialization
      * so the scratch copy never shadows a real file.
      */
-    private function materialise(string $kind, string $body): string
+    private function materialize(string $kind, string $body): string
     {
         if ($kind === 'example') {
             \assert(\is_file($body));
@@ -238,7 +238,7 @@ final class ReadmeSnippetsTest extends TestCase
         }
         $this->assertNotNull($body, 'the README flex recipe fence is gone — this arm would run vacuously');
 
-        $file = $this->materialise('snippet', $body);
+        $file = $this->materialize('snippet', $body);
         $raw = (string) \shell_exec(\escapeshellarg(PHP_BINARY) . ' ' . \escapeshellarg($file) . ' 2>/dev/null');
 
         $this->assertStringStartsWith("\x1b[H", $raw, 'a first render opens with the cursor home');

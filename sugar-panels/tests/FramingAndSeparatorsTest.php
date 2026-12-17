@@ -23,12 +23,12 @@ final class FramingAndSeparatorsTest extends TestCase
     use ReadsFrames;
 
     /**
-     * A spacing-0 divider used to overwrite the last cell of its neighbour,
+     * A spacing-0 divider used to overwrite the last cell of its neighbor,
      * which is exactly the cell the renderer parks an auto-reset in when a line
-     * leaves a style open — so the neighbour's span bled through the divider and
+     * leaves a style open — so the neighbor's span bled through the divider and
      * into the rest of the row. The divider closes it instead.
      */
-    public function testTheDividerClosesTheNeighboursSpan(): void
+    public function testTheDividerClosesTheNeighborsSpan(): void
     {
         $style = Style::new()->fg(Color::ansi(1));
         $layout = Node::horizontal(
@@ -49,12 +49,12 @@ final class FramingAndSeparatorsTest extends TestCase
     }
 
     /**
-     * The divider landed on a bordered neighbour's own edge column and shaved the
+     * The divider landed on a bordered neighbor's own edge column and shaved the
      * corner glyphs off the frame it had just drawn: ╮/╯ became │ runs and the
-     * stacked case wiped ╰───╯ into a bare dash. A neighbour that paints its own
+     * stacked case wiped ╰───╯ into a bare dash. A neighbor that paints its own
      * edge IS the divider, so it is left alone.
      */
-    public function testABorderedNeighboursCornersSurviveASpacingZeroDivider(): void
+    public function testABorderedNeighborsCornersSurviveASpacingZeroDivider(): void
     {
         $layout = Node::horizontal(
             Node::leaf('AA'),
@@ -70,8 +70,8 @@ final class FramingAndSeparatorsTest extends TestCase
         $this->assertSame('╰──────╯╰──────╯', $rows[2]);
     }
 
-    /** @see testABorderedNeighboursCornersSurviveASpacingZeroDivider() stacked. */
-    public function testAStackedBorderedNeighboursEdgeSurvives(): void
+    /** @see testABorderedNeighborsCornersSurviveASpacingZeroDivider() stacked. */
+    public function testAStackedBorderedNeighborsEdgeSurvives(): void
     {
         $layout = Node::vertical(
             Node::leaf('TOP'),
@@ -91,10 +91,10 @@ final class FramingAndSeparatorsTest extends TestCase
     }
 
     /**
-     * A borderless neighbour has no edge of its own, so the divider is still the
+     * A borderless neighbor has no edge of its own, so the divider is still the
      * only thing separating the two — the skip must not swallow it.
      */
-    public function testABorderlessNeighbourStillGetsItsDivider(): void
+    public function testABorderlessNeighborStillGetsItsDivider(): void
     {
         $layout = Node::horizontal(
             Node::leaf('AAAA')->withBorder(false),
@@ -182,7 +182,7 @@ final class FramingAndSeparatorsTest extends TestCase
     /**
      * Titles went through none of the content path's safety machinery: the
      * trailing escape run was dropped on the floor, so a styled title left the
-     * terminal in the title's colour for the rest of the row and beyond, and a
+     * terminal in the title's color for the rest of the row and beyond, and a
      * single grapheme cluster could carry an unbounded payload into one cell.
      */
     public function testAStyledTitleClosesItsOwnSpan(): void
@@ -197,7 +197,7 @@ final class FramingAndSeparatorsTest extends TestCase
         $this->assertStringContainsString('T', $row);
         // …and the row it shares with plain frame characters is neutral again:
         // a reset has been placed at the last title cell, so nothing after the
-        // title inherits the colour.
+        // title inherits the color.
         $this->assertStringContainsString("\x1b[0m", $frame);
         $boundary = \strpos($frame, 'T');
         $this->assertIsInt($boundary);
@@ -208,7 +208,7 @@ final class FramingAndSeparatorsTest extends TestCase
     }
 
     /**
-     * The earlier skip rule asked the neighbouring NODE whether it was bordered,
+     * The earlier skip rule asked the neighboring NODE whether it was bordered,
      * which only saw the direct child: a borderless container of bordered panels
      * still ran its divider across the grandchildren's corners. Asking the grid
      * fixes every depth, and the README's own sketches are pinned here so the
@@ -262,12 +262,12 @@ final class FramingAndSeparatorsTest extends TestCase
     /**
      * At spacing 0 the divider has no gap of its own. A free column still gets
      * it; a column that already shows a glyph does not, which is what keeps a
-     * neighbour's text and corners intact.
+     * neighbor's text and corners intact.
      */
     /**
      * A padded tail is not an invitation. At spacing 0 the divider lands on the
      * previous child's last row, where a short line has left blank cells behind;
-     * cell-by-cell it cut a rule through the middle of the neighbour's text row.
+     * cell-by-cell it cut a rule through the middle of the neighbor's text row.
      * The verdict is per span, so a row that carries text is left intact while a
      * genuinely free row still gets its separator.
      */
@@ -291,7 +291,7 @@ final class FramingAndSeparatorsTest extends TestCase
             $hasRule = str_contains($row, '─');
             self::assertFalse(
                 $hasRule && $visible !== '',
-                'a divider cut through a neighbour\'s text row: ' . $row,
+                'a divider cut through a neighbor\'s text row: ' . $row,
             );
         }
     }
@@ -314,7 +314,7 @@ final class FramingAndSeparatorsTest extends TestCase
         // Four columns split two-and-two: the divider's column belongs to the
         // left leaf, so nothing is painted over and both words survive.
         $this->assertSame('AABB', \rtrim($this->rows($fresh->render($occupied, 4, 1))[0]),
-            'a divider may not eat a neighbour\'s glyph');
+            'a divider may not eat a neighbor\'s glyph');
     }
 
     /**

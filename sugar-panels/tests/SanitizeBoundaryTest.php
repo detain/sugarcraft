@@ -68,7 +68,7 @@ final class SanitizeBoundaryTest extends TestCase
     public function testOtherPrivateUseCodepointsStillPassThrough(): void
     {
         // U+E002 is an image-overlay marker and the rest of the BMP Private Use
-        // Area carries Nerd Font glyphs; only the sentinel pair is neutralised.
+        // Area carries Nerd Font glyphs; only the sentinel pair is neutralized.
         $marker = "\u{E002}";
         $icon = "\u{F0132}";
 
@@ -122,7 +122,7 @@ final class SanitizeBoundaryTest extends TestCase
      * arrive (a rewritten pattern, PCRE terminated mid-run) is silent again,
      * and a frame-diff renderer paints a stripped-to-nothing cell as a
      * legitimately blank row. The pin is not vacuous: the sweep's real
-     * behaviour is pinned by {@see testUnpaintableControlsAreRemoved} and the
+     * behavior is pinned by {@see testUnpaintableControlsAreRemoved} and the
      * rest of this class.
      */
     public function testPcreFailureThrowsInsteadOfSwallowingEmpty(): void
@@ -213,7 +213,7 @@ final class SanitizeBoundaryTest extends TestCase
 
     public function testC1ControlsAreRemovedBecauseTheyAreSmuggledEscapes(): void
     {
-        // U+0080-U+009F are the 8-bit twins of C0: xterm, VTE and kitty honour
+        // U+0080-U+009F are the 8-bit twins of C0: xterm, VTE and kitty honor
         // U+009B exactly as ESC [ , so a surviving 8-bit CSI is a styling
         // command smuggled past a "control-free" guarantee — and even an inert
         // C1 charges a column it never paints. The core untrusted() helper
@@ -254,7 +254,7 @@ final class SanitizeBoundaryTest extends TestCase
         // Declared limitation: the sweep is byte-wise and has no parser, so a
         // lone BEL (a beep, not a terminator) passes through. Content is
         // TRUSTED text — the README trust boundary is where hostile markup is
-        // neutralised; this boundary only guarantees grid-structural safety.
+        // neutralized; this boundary only guarantees grid-structural safety.
         $this->assertSame("\x07ok", Sanitize::painted("\x07ok"));
     }
 
@@ -298,7 +298,7 @@ final class SanitizeBoundaryTest extends TestCase
 
         $once = Sanitize::painted($hostile);
 
-        $this->assertSame($once, Sanitize::painted($once), 'a host may pre-sanitise and still round-trip');
+        $this->assertSame($once, Sanitize::painted($once), 'a host may pre-sanitize and still round-trip');
     }
 
     public function testEveryTextChannelOfTheNodeEntersThroughTheSweep(): void
@@ -319,7 +319,7 @@ final class SanitizeBoundaryTest extends TestCase
         }
     }
 
-    public function testSanitisingDoesNotChangeAnOrdinaryFrame(): void
+    public function testSanitizingDoesNotChangeAnOrdinaryFrame(): void
     {
         // Negative control: the common path (plain text, box characters, no
         // controls) is byte-for-byte what it was before the boundary existed.

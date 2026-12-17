@@ -284,7 +284,7 @@ final class FlexLayoutTest extends TestCase
         $grown = $this->panels->leaf('B')->withGrow()->withMinWidth(100);
 
         // Claimed footprint: 100 (the floor) + 2 (its own frame) — a number the
-        // 50-column host can never honour. totalWidth() over-states it honestly
+        // 50-column host can never honor. totalWidth() over-states it honestly
         // only because the README row says so; this is that promise pinned.
         $this->assertSame(102, $grown->totalWidth());
 

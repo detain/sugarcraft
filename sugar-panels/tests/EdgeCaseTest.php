@@ -727,7 +727,7 @@ final class EdgeCaseTest extends TestCase
         $result = self::body($this->panels->render($layout, 12, 3));
         // Vertical separator (rounded fallback) runs the full height at col 5.
         // The cell is read with the styling runs stripped: a separator now opens
-        // with ESC [ 0 m so it cannot inherit the neighbour's span (M9).
+        // with ESC [ 0 m so it cannot inherit the neighbor's span (M9).
         $rows = \explode("\n", Ansi::strip($result));
         $this->assertCount(3, $rows);
         foreach ($rows as $r) {
@@ -1186,18 +1186,18 @@ final class EdgeCaseTest extends TestCase
     {
         $m = new \ReflectionMethod($this->panels, 'sgrLeavesStyleOpen');
 
-        // Colon truecolour opener: old [0-9;]* regex never even matched it.
+        // Colon truecolor opener: old [0-9;]* regex never even matched it.
         $this->assertTrue($m->invoke($this->panels, "\x1b[38:2:1:255:0:0m", false));
         // Colon opener followed by reset closes again.
         $this->assertFalse($m->invoke($this->panels, "\x1b[38:2:1:255:0:0m\x1b[0m", false));
-        // Colon extended colour with index 0 must NOT read as a reset.
+        // Colon extended color with index 0 must NOT read as a reset.
         $this->assertTrue($m->invoke($this->panels, "\x1b[38:5:0m", false));
         // Semicolon canonical form keeps working (skip lands past the params).
         $this->assertTrue($m->invoke($this->panels, "\x1b[38;2;255;0;0m", false));
         $this->assertFalse($m->invoke($this->panels, "\x1b[0m", true));
         // Documented pre-existing quirk (unchanged by the colon fix): the
         // non-canonical 6-part semicolon form 38;2;cs;r;g;b reads its CS slot
-        // as colour-type and lands one short, so a 0 component scores reset.
+        // as color-type and lands one short, so a 0 component scores reset.
         // No terminal emits it; the colon form above is the one that matters.
         $this->assertFalse($m->invoke($this->panels, "\x1b[38;2;1;255;0;0m", false));
     }

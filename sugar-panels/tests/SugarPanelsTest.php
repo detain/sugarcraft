@@ -451,7 +451,7 @@ final class SugarPanelsTest extends TestCase
      * Regression for the FIX-3 deferred-buffer change.
      *
      * The diff-buffer build is now deferred from frame 1 to the first subsequent
-     * same-dimension render. Public behaviour must be IDENTICAL to before:
+     * same-dimension render. Public behavior must be IDENTICAL to before:
      *  (a) a fresh SugarPanels's first render() returns the FULL output;
      *  (b) a REUSED instance's second same-dim render() returns a DELTA (not the full
      *      output) for a small change;
@@ -523,7 +523,7 @@ final class SugarPanelsTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
-    // Steps 8-11: Regression & render-behaviour tests
+    // Steps 8-11: Regression & render-behavior tests
     // -------------------------------------------------------------------------
 
     public function testWithContentPreservesNodeState(): void
@@ -773,7 +773,7 @@ final class SugarPanelsTest extends TestCase
      * cache is a WeakMap keyed by the Style OBJECT, so a freed style's entry is
      * evicted automatically. The prior int-keyed (spl_object_id) array never
      * evicted, so a later, DIFFERENT style reusing the freed id would have
-     * aliased this dead style's stale prefix (wrong colour). Auto-eviction is the
+     * aliased this dead style's stale prefix (wrong color). Auto-eviction is the
      * mechanism that makes that aliasing impossible.
      */
     public function testSgrPrefixCacheEvictsFreedStyle(): void

@@ -120,7 +120,7 @@ final class SplitterTest extends TestCase
         $this->assertTrue($hover->isDragging());
     }
 
-    public function testDragClampsBothNeighboursToTheMinimumAndTouchesOnlyThem(): void
+    public function testDragClampsBothNeighborsToTheMinimumAndTouchesOnlyThem(): void
     {
         $split = Splitter::horizontal(Node::leaf('a'), Node::leaf('b'), Node::leaf('c'))
             ->withBounds(0, 0, 30, 4)

@@ -464,7 +464,7 @@ final class Node
         $childNoFrames = $noFrames || $this->kind === self::NOBORDER;
 
         // For HORIZONTAL, children sit side-by-side so width is their SUM plus
-        // one spacing gap between neighbours; the border is shared once. The
+        // one spacing gap between neighbors; the border is shared once. The
         // child sum is computed only on this branch — VERTICAL never uses it,
         // so summing there was a wasted full subtree traversal (it already
         // re-walks the children for the max).

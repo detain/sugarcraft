@@ -19,9 +19,9 @@ sugar-panels — a box-drawing layout engine that composes terminal content into
 
 - **H/V composition** — build arbitrary layouts by nesting `horizontal()` and `vertical()` panels
 - **Box-drawing borders** — Unicode box-drawing glyphs (╭ ╮ ╰ ╯ │ ─), any sugar-style `Border` style
-- **No-border mode** — `noBorder()` flattens a subtree: neither its frames nor its dividers are painted, so adjacent panels touch (to hide one box's own frame without touching its neighbours' rules, use `withBorder(false)`)
+- **No-border mode** — `noBorder()` flattens a subtree: neither its frames nor its dividers are painted, so adjacent panels touch (to hide one box's own frame without touching its neighbors' rules, use `withBorder(false)`)
 - **Leaf padding** — inner whitespace around painted content; containers ignore it, their children fill the box
-- **ANSI-aware content** — styled/coloured leaf text **is placed** by *visible* columns: escape sequences ride with the grapheme they style (zero width), wide graphemes keep their two columns, and a clipped or unbalanced span is auto-reset so colour never bleeds past the box
+- **ANSI-aware content** — styled/colored leaf text **is placed** by *visible* columns: escape sequences ride with the grapheme they style (zero width), wide graphemes keep their two columns, and a clipped or unbalanced span is auto-reset so color never bleeds past the box
 - **Word-wrap at paint time** — a leaf line wider than its region is re-wrapped to fit at cell boundaries; over-long words split at grapheme boundaries, and only height overflow is dropped (see *Small viewports*)
 - **Flex / grow children** — `withFlex(int)` / `withGrow()`: a fixed child claims its **natural size** (widest visible line, floored by `minWidth`), a flex child fills the leftover by weight — so "sidebar = fixed, content = FILL" works without hand-counting columns. Upstream's custom-distribution `SizeFunc` callback maps onto these flex weights — there is no caller-callback hatch, so a port that supplied its own size function expresses the intent through relative weights instead
 - **Dimension hints** — `min*` floors the natural size, `max*` caps the node's **total footprint** (frame + padding + content), and the cap is what a flex basis claims
@@ -226,7 +226,7 @@ $node = $node->withBorderStyle(Border::rounded());  // ╭ ╮ ╰ ╯ │
 $node = $node->withBorderStyle(Border::double());   // ╔ ╗ ╚ ╝ ║ ═
 $node = $node->withBorderStyle(null);               // clear explicit style
 
-// Apply foreground/background colours and attributes via Style
+// Apply foreground/background colors and attributes via Style
 // (Style's constructor is private — build through the fluent API)
 $node = $node->withStyle(Style::new()->fg(Color::parse('cyan'))->bg(Color::parse('black')));
 
@@ -248,7 +248,7 @@ echo $panels->render($node, 40, 10);
 ```
 
 A container's `withBorderStyle()` picks the glyphs of its own frame; `withStyle()`
-colours only leaf content — a style set on a container never reaches the frame
+colors only leaf content — a style set on a container never reaches the frame
 glyphs, they are always painted unstyled. Content styling belongs to the leaf.
 The one exception is the focus frame (see *Focus, scrolling and cells*).
 
@@ -357,7 +357,7 @@ and the panes stay recoverable through the divider on their other side.
 | `->withFlex(int)` | Fill leftover space by weight (0 = fixed, natural size) |
 | `->withGrow()` | Shorthand for `withFlex(1)` |
 | `->withBorderStyle(?Border)` | Border char set from sugar-style |
-| `->withStyle(?Style)` | Style (colour, attributes) from sugar-style; styles the leaf content, not the frame |
+| `->withStyle(?Style)` | Style (color, attributes) from sugar-style; styles the leaf content, not the frame |
 | `->withTitle(string)` | Box title text, painted into the top border (one line; newlines are flattened) |
 | `->withMargin(int $top, ...)` | Outer margin (top/right/bottom/left) |
 | `->withAlignH(?Align)` | Horizontal text alignment (null clears) |
@@ -384,13 +384,13 @@ and the panes stay recoverable through the divider on their other side.
 
 ### `Sanitize`
 
-Applied on every node in — `Node::leaf()` / `withContent()` / `withTitle()` normalise their text through it before it reaches the grid.
+Applied on every node in — `Node::leaf()` / `withContent()` / `withTitle()` normalize their text through it before it reaches the grid.
 
 | Method | Description |
 |--------|-------------|
-| `Sanitize::painted(string)` | Normalise content destined for the grid (UTF-8 repair, CR/TAB collapse, unpaintable-control removal) |
+| `Sanitize::painted(string)` | Normalize content destined for the grid (UTF-8 repair, CR/TAB collapse, unpaintable-control removal) |
 | `Sanitize::paintedTitle(string)` | Same, with line feeds additionally flattened to spaces — a title paints on one row |
-| both | Idempotent: feeding output back in changes nothing, so a host may pre-sanitise and round-trip content unchanged |
+| both | Idempotent: feeding output back in changes nothing, so a host may pre-sanitize and round-trip content unchanged |
 
 ## Border Characters
 
@@ -403,7 +403,7 @@ Applied on every node in — `Node::leaf()` / `withContent()` / `withTitle()` no
 
 Each panel draws its own frame — the renderer does **not** merge adjacent
 borders into the junction glyphs (├ ┤ ┬ ┴ ┼) sketched above. Where two bordered
-panels meet, the neighbour's left/top edge characters stand in for the join, so a
+panels meet, the neighbor's left/top edge characters stand in for the join, so a
 nested layout reads as doubled `││` seams rather than crosses.
 
 **Divergences from the antecedent (recorded 2026-11):** this per-node framing is
@@ -414,8 +414,8 @@ edge cannot express.
 
 At `withSpacing(0)` the divider has no gap of its own and shares the previous
 child's boundary. It never paints over a visible glyph, and the verdict is taken
-for the whole span at once: a bordered neighbour's own edge is the separator (its
-`╮`/`╯` corners survive), a neighbour whose line simply ended early keeps its text
+for the whole span at once: a bordered neighbor's own edge is the separator (its
+`╮`/`╯` corners survive), a neighbor whose line simply ended early keeps its text
 row intact instead of collecting half a rule across the padding, and in a
 borderless layout the divider appears where a column or row is genuinely free —
 which means a zero-gap layout can legitimately show no divider at all.
@@ -492,7 +492,7 @@ the whole grid.
 
 ## Input ranges
 
-| Input | Behaviour |
+| Input | Behavior |
 |-------|-----------|
 | `render()` viewport width/height | Negative, or larger than `MAX_VIEWPORT_DIMENSION` per side, or more than `MAX_VIEWPORT_CELLS` in total → `InvalidArgumentException` **before** anything is allocated. A viewport is host input (a winsize read, a tmux resize), so the failure is loud rather than an out-of-memory death |
 | `render()` zero width or height | Valid: nothing paints, no escape bytes are emitted, and no diff state is left behind — a collapsed pane cannot poison the next size. The raw shape is degenerate though: zero height returns the empty string, zero width returns `height - 1` bare newlines — still no protocol, but a host that writes them to a real terminal will scroll |
@@ -517,7 +517,7 @@ warn on and a TUI host repainting per frame does not want one. One hazard rides
 the reflow. A line that already fits passes through verbatim, but a line that
 needed re-wrapping is re-joined with single spaces. The consequence is therefore
 that an intentional run of whitespace (column alignment in a table, padded key
-bindings in a hint) collapses on wrapped lines and not on their neighbours. If
+bindings in a hint) collapses on wrapped lines and not on their neighbors. If
 alignment matters, pre-wrap content narrower than the region.
 
 Ask the TEA model (the application-state object returned by `update()`) first:
@@ -538,7 +538,7 @@ bytes of every clipped frame — and is left as a product decision.
 Leaf and title content is treated as **trusted input**: escape sequences are
 preserved (they ride in the cell of the grapheme they style), exactly as the
 ANSI-aware feature above promises. Do not embed text from untrusted sources
-without sanitising it first — e.g. `SugarCraft\Core\Util\Sanitize::untrusted()`
+without sanitizing it first — e.g. `SugarCraft\Core\Util\Sanitize::untrusted()`
 (or strip control sequences) before handing it to `leaf()` / `withTitle()` —
 otherwise a payload can forge SGR, OSC-8 hyperlinks, or other terminal control
 strings. See the fleet-wide [trust-boundary notes](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md).
@@ -557,13 +557,13 @@ content and titles as they enter a `Node`:
   through.
 - `CR` and `CRLF` become `LF`, and `TAB` becomes `sugar-core`'s tab stop. A
   carriage return reaching the grid repaints the frame's own rows from column
-  zero, which erases borders and spills panel text into neighbouring panes.
+  zero, which erases borders and spills panel text into neighboring panes.
 - Remaining C0 controls and `DEL` are removed. `ESC`, `LF` and `BEL` are spared:
   `ESC` is the feature, `LF` is the line break, and `BEL` cannot be told apart
   from the terminator of a preceding OSC sequence — sweeping it would turn a
   terminated sequence into an unterminated one.
 - C1 controls (`U+0080`–`U+009F`) are removed. They are the 8-bit twins of the
-  spared vocabulary's introducers — xterm, VTE and kitty honour 8-bit CSI as
+  spared vocabulary's introducers — xterm, VTE and kitty honor 8-bit CSI as
   `ESC [`, 8-bit OSC as `ESC ]` and DCS as `ESC P` — so one smuggled C1
   codepoint would reach the host's parser with full escape authority, and even
   an inert C1 charges a column the painter never advances.
@@ -572,7 +572,7 @@ content and titles as they enter a `Node`:
 
 Two consequences worth knowing. An **unterminated OSC** genuinely has no end: the
 renderer treats the rest of the line as its payload, which is what a terminal does
-too, so an unterminated sequence swallows the remainder of its row — sanitise
+too, so an unterminated sequence swallows the remainder of its row — sanitize
 untrusted text rather than relying on the layout to survive it. And the
 hostile-size containment is **fail-soft by design**: the per-cell carry budget and
 the pending-escape budget drop styling bytes past the cap. Geometry stays intact —
@@ -594,14 +594,14 @@ written.
   CJK or emoji is rectangular in cells yet ragged in bytes, and SGR spans ride
   inside the rows until `SugarCraft\Core\Util\Ansi::strip()` reduces them to plain
   text.
-- **Framing is not colour.** `Border::hidden()` and a borderless layout at
+- **Framing is not color.** `Border::hidden()` and a borderless layout at
   `withSpacing(1)` draw no visible boundary, so structure is conveyed by position
   alone. If a layout's meaning depends on which box content belongs to, keep a
   visible frame or a title on it.
 - **Focus is a frame, not a model.** sugar-panels paints; it has no cursor or
   selection, and it does not decide which panel is active. A host marks the
   active panel with `withFocused(true)`: the frame switches to the focus border
-  set (`Border::thick()` by default), so the cue survives without colour, and
+  set (`Border::thick()` by default), so the cue survives without color, and
   `withFocusStyle()` adds a pen on top. `withStyle()` still never reaches a frame.
 
 ## Examples

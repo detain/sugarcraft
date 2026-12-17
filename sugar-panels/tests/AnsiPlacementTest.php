@@ -33,7 +33,7 @@ final class AnsiPlacementTest extends TestCase
 
     /**
      * Assert no SGR style is left dangling: if the output carries any SGR
-     * sequence, the LAST one must be a reset, so colour can't bleed past the
+     * sequence, the LAST one must be a reset, so color can't bleed past the
      * content (the reset may sit before trailing pad spaces — that is correct,
      * the pad is intentionally unstyled).
      */
@@ -81,7 +81,7 @@ final class AnsiPlacementTest extends TestCase
         $this->assertNotFalse($posR);
         $this->assertNotFalse($posG);
         $this->assertNotFalse($posB);
-        $this->assertTrue($posR < $posG && $posG < $posB, 'colour escapes kept their source order');
+        $this->assertTrue($posR < $posG && $posG < $posB, 'color escapes kept their source order');
         $this->assertSame('RGB     ', self::strip($out));
     }
 
@@ -97,7 +97,7 @@ final class AnsiPlacementTest extends TestCase
     public function testClippedReverseSpanIsNotLeaked(): void
     {
         // Open reverse, NO reset, content wider than the region. Truncation must
-        // close the span so colour never bleeds into the border / next row.
+        // close the span so color never bleeds into the border / next row.
         $out = $this->renderLine("\e[7mLONGTEXT", 4);
 
         $this->assertSame('LONG', self::strip($out));   // truncated by visible columns
@@ -115,9 +115,9 @@ final class AnsiPlacementTest extends TestCase
         $this->assertNoDanglingStyle($out);
     }
 
-    public function testTruncated256ColourSpanIsClosed(): void
+    public function testTruncated256ColorSpanIsClosed(): void
     {
-        // 38;5;0 is a 256-colour selector (fg = index 0), NOT a reset — the
+        // 38;5;0 is a 256-color selector (fg = index 0), NOT a reset — the
         // trailing 0 must not be mistaken for one, so the clipped span still
         // gets a reset.
         $out = $this->renderLine("\e[38;5;0mDARKLONG", 4);
@@ -126,9 +126,9 @@ final class AnsiPlacementTest extends TestCase
         $this->assertNoDanglingStyle($out);
     }
 
-    public function testTruncatedTruecolourSpanIsClosed(): void
+    public function testTruncatedTruecolorSpanIsClosed(): void
     {
-        // 38;2;r;g;b truecolour selector — five params consumed, style open.
+        // 38;2;r;g;b truecolor selector — five params consumed, style open.
         $out = $this->renderLine("\e[38;2;10;20;30mRGBLONG", 3);
 
         $this->assertSame('RGB', self::strip($out));
@@ -312,7 +312,7 @@ final class AnsiPlacementTest extends TestCase
     public function testStyledLineInsideBorderedBoxDoesNotLeakIntoBorder(): void
     {
         // End-to-end: a reverse-video body line in a bordered leaf. The right
-        // border cell must stay an unstyled box character (no colour bleed).
+        // border cell must stay an unstyled box character (no color bleed).
         $layout = Node::leaf("\e[7mhighlighted")->withBorder(true)->withMinWidth(8)->withMinHeight(1);
         $out = self::body($this->panels->render($layout, 12, 3));
 

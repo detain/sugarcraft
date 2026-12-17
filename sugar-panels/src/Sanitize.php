@@ -17,7 +17,7 @@ use SugarCraft\Core\Util\Width;
  * exists to carry, and {@see CoreSanitize::untrusted()} deliberately spares
  * TAB, LF and CR, so a host that dutifully follows the README's advice still
  * hands the renderer the two bytes that break a grid. What panels needs is the
- * complement: neutralise everything that cannot survive a cell, keep the
+ * complement: neutralize everything that cannot survive a cell, keep the
  * styling vocabulary intact.
  *
  * Per leg, why it is here:
@@ -54,10 +54,10 @@ use SugarCraft\Core\Util\Width;
  *   removal quietly erases the text that followed it.
  * - **C1 (U+0080-U+009F) is removed too.** It is not spared like its ASCII
  *   relatives, because sparing it would spare the *commands* they introduce:
- *   xterm, VTE and kitty honour 8-bit CSI (U+009B) exactly as `ESC [`, 8-bit
+ *   xterm, VTE and kitty honor 8-bit CSI (U+009B) exactly as `ESC [`, 8-bit
  *   OSC (U+009D) as `ESC ]`, and DCS (U+0090) as `ESC P` — one smuggled
  *   codepoint reaches the host's parser with full escape authority. Even an
- *   C1 that no emulator honours charges a column the painter never advances,
+ *   C1 that no emulator honors charges a column the painter never advances,
  *   so it lies about width. The core `Sanitize::untrusted()` helper strips C1
  *   for the same reason; this sweep is the floor the README's trust boundary
  *   mandates, so it must not be weaker than the helper it points at.
@@ -79,9 +79,9 @@ final class Sanitize
      * LF (\x0a, the content line separator) and BEL (\x07, the OSC terminator —
      * see the pin that an OSC closed by BEL still reaches the grid whole).
      * The C1 codepoints are the 8-bit twins of that vocabulary's introducers —
-     * xterm, VTE and kitty honour U+009B as ESC [ — so they can never be
+     * xterm, VTE and kitty honor U+009B as ESC [ — so they can never be
      * spared; see their bullet in the class docblock.
-     * CR and TAB are normalised by their own legs above, before this sweep
+     * CR and TAB are normalized by their own legs above, before this sweep
      * runs, so they never reach it.
      */
     private const UNPAINTABLE_CONTROLS = '/[\x00-\x06\x08\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f\x{80}-\x{9f}]/u';
@@ -91,10 +91,10 @@ final class Sanitize
     }
 
     /**
-     * Normalise text destined for the grid into text the grid can paint.
+     * Normalize text destined for the grid into text the grid can paint.
      *
      * Idempotent: feeding output back in changes nothing, which is what lets a
-     * host pre-sanitise and still round-trip a node through `withContent()`.
+     * host pre-sanitize and still round-trip a node through `withContent()`.
      *
      * @throws \RuntimeException If the control sweep fails. Unreachable by
      *         construction (see the guard in the body); it throws rather than
@@ -109,7 +109,7 @@ final class Sanitize
         $text = \str_replace("\t", \str_repeat(' ', Width::TAB_WIDTH), $text);
 
         // Fail loud, not drop-on-error (sugar-panels-035): the class docblock
-        // claims normalisation semantics, and the old null-coalescing swallow
+        // claims normalization semantics, and the old null-coalescing swallow
         // — the literal is deliberately not spelled out here, because
         // SanitizeBoundaryTest pins its absence from this method's source —
         // turned a PCRE failure into unannounced total content loss dressed
@@ -133,7 +133,7 @@ final class Sanitize
     }
 
     /**
-     * Normalise a box title.
+     * Normalize a box title.
      *
      * A title is painted onto one row: unlike content, it is never split on
      * line feeds, so the LF that {@see painted()} leaves standing (because the

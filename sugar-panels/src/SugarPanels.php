@@ -120,7 +120,7 @@ final class SugarPanels
      * spl_object_id keying, which had a latent correctness bug — PHP reuses an
      * object id immediately after the object dies, so a later, DIFFERENT style
      * allocated into that same id slot would alias the dead style's stale prefix
-     * and render with the wrong colour/attributes. The old int-keyed array also
+     * and render with the wrong color/attributes. The old int-keyed array also
      * never evicted, growing unbounded on a long-lived instance. Keying by the
      * object identity fixes both without changing a single rendered byte.
      *
@@ -362,7 +362,7 @@ final class SugarPanels
         // invariant the runtime already guarantees.
         \assert($this->previousCells !== null);
 
-        // Materialise the previous buffer lazily (exactly ONCE — cached in
+        // Materialize the previous buffer lazily (exactly ONCE — cached in
         // $previousFrame): fresh-instance callers never build one.
         if ($this->previousFrame === null || $this->previousCellList === null) {
             $this->previousCellList = $this->cellList($this->previousCells, $width, $height);
@@ -911,7 +911,7 @@ final class SugarPanels
      * of the previous child: a borderless child loses its final cell there, and
      * a bordered one is skipped entirely because its own right edge already is
      * the divider (painting over it used to shave the corner glyphs off the
-     * neighbouring frame). Use spacing >= 1 to reserve a visual gap.
+     * neighboring frame). Use spacing >= 1 to reserve a visual gap.
      *
      * @param Node                           $node  Node to render
      * @param int                            $x     Left offset
@@ -997,7 +997,7 @@ final class SugarPanels
      * Render a vertical (top-to-bottom) panel layout.
      *
      * @see renderHorizontal() for the separator law: at spacing 0 the divider
-     * overwrites the previous child's LAST ROW, and a neighbour that paints its
+     * overwrites the previous child's LAST ROW, and a neighbor that paints its
      * own bottom edge there is left alone so its frame survives intact.
      *
      * @param Node                           $node  Node to render
@@ -1060,7 +1060,7 @@ final class SugarPanels
                 $oh = \min($oh, $child->maxHeight + $child->marginHeight());
             }
             // A stacked child is capped on its COLUMNS too. Only the horizontal
-            // layout used to honour maxWidth, so the same setter silently meant
+            // layout used to honor maxWidth, so the same setter silently meant
             // 'row height' in a vertical stack and 'box width' anywhere else.
             $ow = $availableW;
             if ($child->maxWidth > 0) {
@@ -1293,7 +1293,7 @@ final class SugarPanels
      * (CJK/emoji) grapheme occupies its two columns with a blanked continuation
      * cell.
      *
-     * Reset safety: a colour/attribute left open — whether the source span was
+     * Reset safety: a color/attribute left open — whether the source span was
      * unbalanced or a reverse-video span got clipped by the width — is terminated
      * with an SGR reset on the last placed cell, so style never bleeds past the
      * content region into the border or the next row.
@@ -1385,7 +1385,7 @@ final class SugarPanels
      * Each returned cell is "(zero or more leading escape sequences) + one
      * visible grapheme". Escape sequences trailing the final grapheme (an SGR
      * reset, say) are returned separately so the caller can re-attach them and
-     * avoid colour bleed.
+     * avoid color bleed.
      *
      * @return array{cells: list<string>, trailing: string}
      */
@@ -1434,7 +1434,7 @@ final class SugarPanels
      * The grammar is a lib-local port of sugar-core's Ansi::strip trio
      * (stripEscape / stripCsi / stripString) so the painter charges exactly the
      * bytes the width oracle removes. Five string-sequence introducers are
-     * recognised: OSC (ESC ]) — closed by BEL or ST — plus the DCS (ESC P),
+     * recognized: OSC (ESC ]) — closed by BEL or ST — plus the DCS (ESC P),
      * SOS (ESC X), PM (ESC ^) and APC (ESC _) family, which run to ST only.
      * A CSI (ESC [ …) closes on a final byte 0x40-0x7e; an ESC mid-run cancels
      * and rescans as a fresh introducer, and CAN/SUB (0x18/0x1a) cancel
@@ -1531,9 +1531,9 @@ final class SugarPanels
     /**
      * Track SGR open/closed state across the escape sequences in $s, returning
      * whether a style is left open afterwards. ESC[0m / ESC[m close; any other
-     * attribute opens. The parameters of extended-colour selectors
+     * attribute opens. The parameters of extended-color selectors
      * (38/48 ; 5 ; n and 38/48 ; 2 ; r ; g ; b, plus their colon sub-parameter
-     * forms 38:5:n / 38:2:cs:r:g:b) are skipped so a colour index of
+     * forms 38:5:n / 38:2:cs:r:g:b) are skipped so a color index of
      * 0 isn't mistaken for a reset.
      */
     private function sgrLeavesStyleOpen(string $s, bool $open): bool
@@ -1550,10 +1550,10 @@ final class SugarPanels
                 continue;
             }
             // Colon sub-parameter form (ITU T.416 / kitty-style: 38:2:cs:r:g:b)
-            // carries one MORE parameter than the semicolon form: the colour
-            // space sits between the type and the components. Normalise the
-            // separators, then skip 5 (truecolour: cs r g b + the extra) or 3
-            // (indexed: cs n + the extra) so the walk lands past the colour
+            // carries one MORE parameter than the semicolon form: the color
+            // space sits between the type and the components. Normalize the
+            // separators, then skip 5 (truecolor: cs r g b + the extra) or 3
+            // (indexed: cs n + the extra) so the walk lands past the color
             // instead of reading a component (or the CS) as a plain SGR code —
             // which is how 38:2:1:255:0:0m used to score as a reset.
             $codes = \explode(';', \str_replace(':', ';', $params));
@@ -1564,7 +1564,7 @@ final class SugarPanels
                     $k += $semicolonForm
                         ? (((int) $codes[$k + 1]) === 2 ? 4 : 2)
                         : (((int) $codes[$k + 1]) === 2 ? 5 : 3);
-                    $open = true; // a colour is being set
+                    $open = true; // a color is being set
                     continue;
                 }
                 $open = $code !== 0;
@@ -1776,7 +1776,7 @@ final class SugarPanels
             }
             // A truncated title loses its own closing run (it sits in $trailing,
             // past the break), and a title that never closes its SGR would
-            // recolour the rest of the border row and every cell after it. The
+            // recolor the rest of the border row and every cell after it. The
             // content path closes its spans the same way.
             if ($lastCell >= 0) {
                 $openAfterTrailing = $trailing !== '' ? $this->sgrLeavesStyleOpen($trailing, $styleOpen) : $styleOpen;
@@ -1926,7 +1926,7 @@ final class SugarPanels
     /**
      * Append to the cell at ($x, $y) — the carry/escape/reset legs that grow an
      * already-placed cell rather than replace it. Bounds-checked exactly like
-     * {@see setChar}: an out-of-region append is dropped instead of materialising
+     * {@see setChar}: an out-of-region append is dropped instead of materializing
      * a stray column or row (a raw `$cells[..] .=` on a missing index would
      * create one), which is what keeps every in-region assumption in the callers
      * from turning a future relaxation into a silent grid-widening write.
