@@ -159,12 +159,16 @@ score, not its next piece.
 
 The computer opponent uses weighted heuristics (board height, holes, gaps,
 lines) to pick the best move available to it — a one-piece greedy search
-scored by its weights, not provably optimal play. The plan and the step machine
-that walks it can disagree about a jammed board: a plan leg that never
-becomes executable counts a stall, and past the ceiling (eight re-evaluations)
-the piece locks where it rests — a resting piece always fits, so the duel
-can never hang on an unreachable plan. If both boards top out on the same tick, the
-computer wins: the player's field is checked first.
+scored by its weights, not provably optimal play. The plan records the ideal
+placement, while the step machine that walks it can only execute legs the
+piece can physically reach, so on a jammed board the two can disagree. A tick
+whose planned rotation or slide is blocked counts one stall: the plan is
+dropped and re-evaluated from the real board on the next tick, and any leg
+that does execute resets the count. Eight consecutive blocked ticks trip the
+ceiling (`PLAN_STALL_LIMIT`), and the piece locks where it rests — a resting
+piece always fits, so the duel can never hang on an unreachable plan. If both
+boards top out on the same tick, the computer wins: the player's field is
+checked first.
 
 ## Controls
 
