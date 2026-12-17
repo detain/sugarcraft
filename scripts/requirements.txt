@@ -1,16 +1,25 @@
-# Pinned to versions that are known-good for FLUX.1 in late 2026.
-# codacy ignore Trivy_vulnerability_high,Trivy_vulnerability_critical
-# Tested on CUDA 12.4 with Hopper (H100) and Blackwell (RTX 6000) drivers >= 560.
+# Pinned to == versions that are known-good for FLUX.1 in late 2026.
+# Re-verified against PyPI on 2026-12-17: each pin is the highest stable
+# release in the series the former lower bound opened (the old torch 2.4
+# floor -> 2.4.1, and so on), so the header claim is true to content and
+# every image build is reproducible. The blanket Trivy high/critical
+# scanner-suppression directive this file used to carry is retired
+# (tooling-019): silencing the very scan that would flag stale dependencies
+# was the defect. A future advisory against a pinned version is answered by
+# bumping the pin, or by a DATED adjudication naming that specific advisory
+# and why it is accepted — never by a wholesale suppression.
+# Tested on CUDA 12.4 with Hopper (H100) and Blackwell (RTX 6000) drivers
+# 560 or newer.
 # If you have a Blackwell card and torch 2.4 wheels error out, install the
 # nightly that ships sm_100 kernels:  pip install --pre torch --index-url https://download.pytorch.org/whl/nightly/cu124
 
-torch>=2.4
-diffusers>=0.32
-transformers>=4.45
-accelerate>=0.34
-safetensors>=0.4.5
-sentencepiece>=0.2.0
-protobuf>=4.25
-huggingface_hub>=0.25
-Pillow>=10.4
-tqdm>=4.66
+torch==2.4.1
+diffusers==0.32.2
+transformers==4.45.2
+accelerate==0.34.2
+safetensors==0.4.5
+sentencepiece==0.2.3
+protobuf==4.25.9
+huggingface_hub==0.25.2
+Pillow==10.4.0
+tqdm==4.66.6
