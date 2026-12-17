@@ -206,8 +206,11 @@ final class ReadmeSnippetsTest extends TestCase
             $readme,
             'README must state the real per-side ceiling (SugarPanels::MAX_VIEWPORT_DIMENSION)',
         );
+        // sp-S18 re-pin (sugar-panels-017): the README groups the budget in
+        // comma form for the reader and quotes the exception's bare print
+        // separately, so the derived needle follows the comma grouping.
         $this->assertMatchesRegularExpression(
-            '/' . \preg_quote(\number_format(SugarPanels::MAX_VIEWPORT_CELLS, 0, ' ', ' '), '/') . '/',
+            '/' . \preg_quote(\number_format(SugarPanels::MAX_VIEWPORT_CELLS, 0, '.', ','), '/') . '/',
             $readme,
             'README must state the real cell budget (SugarPanels::MAX_VIEWPORT_CELLS)',
         );

@@ -19,16 +19,16 @@ sugar-panels — a box-drawing layout engine that composes terminal content into
 
 - **H/V composition** — build arbitrary layouts by nesting `horizontal()` and `vertical()` panels
 - **Box-drawing borders** — Unicode box-drawing glyphs (╭ ╮ ╰ ╯ │ ─), any sugar-style `Border` style
-- **No-border mode** — `noBorder()` flattens a subtree: neither its frames nor its dividers are painted, so adjacent panels touch (to hide one box's own frame without touching its neighbors' rules, use `withBorder(false)`)
+- **No-border mode** — `noBorder()` flattens a subtree: neither its frames nor its dividers are painted, so adjacent panels touch. To hide one box's own frame without flattening the subtree, use `withBorder(false)` instead
 - **Leaf padding** — inner whitespace around painted content; containers ignore it, their children fill the box
 - **ANSI-aware content** — styled/colored leaf text **is placed** by *visible* columns: escape sequences ride with the grapheme they style (zero width), wide graphemes keep their two columns, and a clipped or unbalanced span is auto-reset so color never bleeds past the box
 - **Word-wrap at paint time** — a leaf line wider than its region is re-wrapped to fit at cell boundaries; over-long words split at grapheme boundaries, and only height overflow is dropped (see *Small viewports*)
-- **Flex / grow children** — `withFlex(int)` / `withGrow()`: a fixed child claims its **natural size** (widest visible line, floored by `minWidth`), a flex child fills the leftover by weight — so "sidebar = fixed, content = FILL" works without hand-counting columns. Upstream's custom-distribution `SizeFunc` callback maps onto these flex weights — there is no caller-callback hatch, so a port that supplied its own size function expresses the intent through relative weights instead
+- **Flex / grow children** — `withFlex(int)` / `withGrow()`: a fixed child claims its **natural size** (widest visible line, floored by `minWidth`), a flex child fills the leftover by weight — so "sidebar = fixed, content = FILL" works without hand-counting columns. Upstream's custom-distribution `SizeFunc` callback maps onto these flex weights. sugar-panels accepts no caller size function, so a port that supplied its own expresses the intent through relative weights instead
 - **Dimension hints** — `min*` floors the natural size, `max*` caps the node's **total footprint** (frame + padding + content), and the cap is what a flex basis claims
 - **Natural sizing** — `totalWidth()` / `totalHeight()` report the footprint a node asks for, measured from content
 - **Constraint-solved sizing** — flex distribution and the legacy `min*` hint split share one engine, two parity modes (default + compat): `SugarCraft\Constraints\GreedySolver` from `sugarcraft/sugar-constraints` solves the hint path in its default configuration and the flex pass in compat mode
 - **Leaf content** — leaf nodes take `string` (cast a `Stringable` yourself; the signature is strict)
-- **Stateful diff renderer** — first paint and every resize emit the full frame; later same-size renders emit only diff ops from the per-instance frame cache. Every frame with at least one column is self-positioning (see *Frame protocol*). Call `resetPreviousFrame()` whenever terminal state may be unknown (clear, alt-screen switch, text capture). Outputs plain ANSI strings; works with any TUI framework
+- **Stateful diff renderer** — first paint and every resize emit the full frame; later same-size renders emit only diff ops from the per-instance frame cache, and every frame with at least one column is self-positioning (see *Frame protocol*). Outputs plain ANSI strings; works with any TUI framework. Practical rule: call `resetPreviousFrame()` whenever terminal state may be unknown (clear, alt-screen switch, text capture)
 - **Immutable nodes** — every `with*()` returns a *new* `Node`; an existing node is never modified, so keep the chained result
 
 ## Where it fits
@@ -37,7 +37,7 @@ Nothing in this monorepo requires sugar-panels today — the in-repo consumer
 count is zero, and the only sibling references are comments (a sugar-image
 block-rendering regression test, the sugar-flexbox test parity roster, and a
 sugar-table docblock using a panels content box as its example). It ships for
-*your* application, as the pane composer of the ecosystem.
+*your* application, as the pane-composing layout layer of the ecosystem.
 
 When an adjacent library does a similar-looking job:
 
@@ -60,7 +60,7 @@ composer require sugarcraft/sugar-panels
 
 Snippets assume the Composer autoloader (`require 'vendor/autoload.php';`).
 
-## Quick Start
+## Quick start
 
 ```php
 use SugarCraft\Panels\SugarPanels;
@@ -80,8 +80,8 @@ echo $panels->render($layout, 40, 5);
 
 The `Node` statics (`Node::leaf()`, `Node::horizontal()`,
 `Node::vertical()`) are the canonical constructors; the `$panels->leaf()`
-helpers used above are sugar over them, so tree-building is never
-renderer-dependent.
+helpers used above are a convenience wrapper over them, so tree-building is
+never renderer-dependent.
 
 That prints (protocol and styling stripped — see *Frame protocol*):
 
@@ -126,14 +126,13 @@ Bottom bar
 
 The horizontal row carries `withGrow()`, so it flexes to six of the seven rows
 while `Bottom bar` — the fixed child — claims its measured natural single row at
-the bottom. That claiming runs on the flex pass and needs at least one flexing
-sibling; with no flex child at all the split is proportional instead (see *Flex
-and natural sizes*). Every row the renderer emits is padded to the viewport
-width, `Bottom bar`'s included.
+the bottom. This natural-size claiming runs only on the flex pass, and needs
+at least one growing sibling; with no flex child at all the split is
+proportional instead (see *Flex and natural sizes*). Every row the renderer
+emits is padded to the viewport width — `Bottom bar` included.
 
-The doubled `││` seam between the boxes is the documented frame rule (each panel
-draws its own edge; borders are never merged into junction glyphs — the
-divergence from the antecedent is deliberate, see *Border Characters*).
+The doubled `││` seam is expected: every box draws its own frame and edges are
+never shared (see *Border characters*).
 
 ## Flex and natural sizes
 
@@ -311,9 +310,10 @@ divider, else the nearest one). `Splitter::vertical()` stacks the panes and
 drags by row. `node()` is an ordinary `Node` tree: the dividers are the usual
 spacing-0 separators, or the panes' own frame edges.
 
-`update()` answers in the house TEA tuple, but its second element is always
-null — no command is ever issued, so read the new sizes from the returned
-splitter rather than branching on a command that can never arrive.
+`update()` answers in the house TEA (The Elm Architecture) tuple, but its
+second element is always null — no command is ever issued, so read the new
+sizes from the returned splitter rather than branching on a command that can
+never arrive.
 
 `withMinPaneSize()` is best-effort under a tight viewport: when the span
 cannot hold every pane at the minimum, the fit partitions honestly instead —
@@ -323,7 +323,7 @@ hit-tests as grabbable. `minHonored()` reports which regime is live. A pair
 of zero-cell panes cannot pay for a drag: that move declines deterministically
 and the panes stay recoverable through the divider on their other side.
 
-## API Reference
+## API reference
 
 ### `SugarPanels`
 
@@ -334,10 +334,10 @@ and the panes stay recoverable through the divider on their other side.
 | `$panels->vertical(Node ...)` | Vertical (column) layout |
 | `$panels->noBorder(Node)` | Flatten a subtree: no frames, no dividers (contrast `withBorder(false)`, which hides one box's frame only) |
 | `$panels->render(Node, int $width, int $height)` | Paint one frame; throws `InvalidArgumentException` on a viewport outside the documented ranges |
-| `$panels->resetPreviousFrame()` | Drop the frame cache — next `render()` repaints full, without erasing |
+| `$panels->resetPreviousFrame()` | Drop the frame cache — next `render()` repaints in full, without erasing |
 | `$panels->paintedLeaves()` | Leaves the last `render()` painted: all of them on a full frame or a layout change, only the changed ones on a same-layout frame |
 | `SugarPanels::MAX_VIEWPORT_DIMENSION` | 4096 cells — largest viewport side accepted |
-| `SugarPanels::MAX_VIEWPORT_CELLS` | 1 000 000 cells — largest viewport area accepted (printed as 1000000 in the exception message) |
+| `SugarPanels::MAX_VIEWPORT_CELLS` | 1,000,000 cells — largest viewport area accepted (the exception message prints it bare: `1000000`) |
 
 ### `Node`
 
@@ -384,7 +384,7 @@ and the panes stay recoverable through the divider on their other side.
 
 ### `Sanitize`
 
-Applied on every node in — `Node::leaf()` / `withContent()` / `withTitle()` normalize their text through it before it reaches the grid.
+Applied to every piece of text you put into a node: `Node::leaf()`, `withContent()` and `withTitle()` normalize their text through it before it reaches the grid.
 
 | Method | Description |
 |--------|-------------|
@@ -392,7 +392,7 @@ Applied on every node in — `Node::leaf()` / `withContent()` / `withTitle()` no
 | `Sanitize::paintedTitle(string)` | Same, with line feeds additionally flattened to spaces — a title paints on one row |
 | both | Idempotent: feeding output back in changes nothing, so a host may pre-sanitize and round-trip content unchanged |
 
-## Border Characters
+## Border characters
 
 ```
 ╭────┬────╮   ← top-left, top horiz, top-right, cross
@@ -453,8 +453,9 @@ changed cells. The result is the grid a full repaint would produce, cell for
 cell; a changed layout (or a flex overflow that lands one box on another)
 repaints every leaf. `paintedLeaves()` reports which path the last frame took.
 
-**Frame protocol — every frame with at least one column is self-positioning.**
-Such a frame opens
+### Frame protocol
+
+Every frame with at least one column is self-positioning. Such a frame opens
 with a cursor home (`ESC [ H`), because diff ops address cells absolutely and the
 encoder omits the move when the first change is already at (0,0): without the
 home, a frame paints wherever the last one happened to leave the cursor. A full
@@ -466,10 +467,10 @@ that owns a region did not ask to wipe it.
 
 **Region hosts:** that home is the absolute screen row 1 column 1, and a *delta*
 addresses every run with absolute CUPs — deltas are only safe when the renderer
-owns the whole viewport. A host painting a sub-region of a bigger terminal (a
-band in a dashboard, a pane beside another renderer's output) must call
+owns the whole viewport. If you paint a sub-region of a bigger terminal — a
+band in a dashboard, a pane beside another renderer's output — call
 `resetPreviousFrame()` before every render, strip the leading `ESC [ H` (and the
-`ESC [ 2J` resize prologue when present), prepend its own cursor move to the
+`ESC [ 2J` resize prologue when present), prepend your own cursor move to the
 region origin, and write the rest verbatim: a full frame positions relatively
 after that one token — cells contiguous, rows newline-separated — so it cannot
 pull the cursor out of the region.
@@ -495,7 +496,7 @@ the whole grid.
 | Input | Behavior |
 |-------|-----------|
 | `render()` viewport width/height | Negative, or larger than `MAX_VIEWPORT_DIMENSION` per side, or more than `MAX_VIEWPORT_CELLS` in total → `InvalidArgumentException` **before** anything is allocated. A viewport is host input (a winsize read, a tmux resize), so the failure is loud rather than an out-of-memory death |
-| `render()` zero width or height | Valid: nothing paints, no escape bytes are emitted, and no diff state is left behind — a collapsed pane cannot poison the next size. The raw shape is degenerate though: zero height returns the empty string, zero width returns `height - 1` bare newlines — still no protocol, but a host that writes them to a real terminal will scroll |
+| `render()` zero width or height | Valid: nothing paints, no escape bytes are emitted, and no diff state is left behind — a collapsed pane cannot poison the next size. The raw shape is degenerate though: zero height returns the empty string, zero width returns `height - 1` bare newlines — still no protocol, but each bare newline scrolls a real terminal down one line, so write these frames to a private region or handle width 0 in the host |
 | `withMin*` / `withMax*` / `withPadding` / `withSpacing` / `withMargin` / `withFlex` | Negative values clamp to `0`; `max*` of `0` means "no cap". Nothing throws — a hint is a hint. The one exception in the library is `Splitter::withSizes()`: a size is not a hint there, so negatives **and** a list whose length does not match the pane count both throw `InvalidArgumentException` (only `withSizes()` throws; the Node-side knobs above still clamp) |
 | A container whose children collapse to zero columns | The container's own frame is painted first, then the children are skipped, so the layout still reads as a panel |
 | Leaf / title content | Repaired, not rejected (see *Trust boundary*) |
@@ -512,36 +513,38 @@ consume the row budget, and lines past the interior height are not painted at
 all. A bordered box given fewer than two rows or two columns declines to draw its
 frame at all — a box one cell wide or tall paints nothing — yet its parent still
 counts the one-cell slot the node measured, so the space goes to an invisible
-box rather than degrading to a visibly truncated rule. Nothing warns, because the renderer has no channel to
-warn on and a TUI host repainting per frame does not want one. One hazard rides
-the reflow. A line that already fits passes through verbatim, but a line that
-needed re-wrapping is re-joined with single spaces. The consequence is therefore
-that an intentional run of whitespace (column alignment in a table, padded key
-bindings in a hint) collapses on wrapped lines and not on their neighbors. If
+box rather than degrading to a visibly truncated rule. Nothing warns: the renderer
+exposes no warning channel, and a host repainting every frame would not want
+one anyway.
+One hazard rides the reflow: a line that already fits passes through verbatim,
+but a line that needed re-wrapping is re-joined with single spaces. Intentional
+runs of whitespace — column alignment in a table, padded key bindings in a
+hint — collapse on wrapped lines, while their unwrapped neighbors keep them. If
 alignment matters, pre-wrap content narrower than the region.
 
-Ask the TEA model (the application-state object returned by `update()`) first:
-`totalWidth()` / `totalHeight()` return the footprint a node
-claims **before word-wrap** — the unwrapped rectangle. The renderer reflows long
-lines at paint time and rows past the interior height are simply not painted, so
-a host that sized the viewport to the claim can still render into silence: a
-leaf whose natural size the solver measured as 3 rows × 201 columns (content
-plus its own border and padding) was given a 10-column-wide pane and overflowed
-to 28 painted rows (measured). Size the region to
-`totalWidth()` first and the wrap stays cosmetic; when it must be narrower,
-budget `ceil(claimedWidth / interiorWidth)` rows for the wrapped continuations.
+Ask the node first: `totalWidth()` / `totalHeight()` return the footprint a
+node claims **before word-wrap** — the unwrapped rectangle. A TEA host keeps
+the node tree in its application model, so this is the measurement to take in
+`update()`, before any viewport is chosen. The renderer reflows long lines at
+paint time and rows past the interior height are simply not painted, so a host
+that sized the viewport to the claim can still render into silence: a leaf
+whose natural size the solver measured as 3 rows × 201 columns (content plus
+its own border and padding) was given a 10-column-wide pane and overflowed to
+28 painted rows (measured). Size the region to `totalWidth()` first and the
+wrap stays cosmetic; when it must be narrower, budget
+`ceil(claimedWidth / interiorWidth)` rows for the wrapped continuations.
 A visible degradation cue is deliberately not invented here — it would change the
 bytes of every clipped frame — and is left as a product decision.
 
 ## Trust boundary
 
 Leaf and title content is treated as **trusted input**: escape sequences are
-preserved (they ride in the cell of the grapheme they style), exactly as the
+preserved and ride in the cell of the grapheme they style, exactly as the
 ANSI-aware feature above promises. Do not embed text from untrusted sources
-without sanitizing it first — e.g. `SugarCraft\Core\Util\Sanitize::untrusted()`
-(or strip control sequences) before handing it to `leaf()` / `withTitle()` —
-otherwise a payload can forge SGR, OSC-8 hyperlinks, or other terminal control
-strings. See the fleet-wide [trust-boundary notes](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md).
+without sanitizing it first — `SugarCraft\Core\Util\Sanitize::untrusted()` is
+the tool for that. Handing unsanitized text to `leaf()` / `withTitle()` lets a
+payload forge SGR, OSC-8 hyperlinks, or other terminal control strings. See the
+fleet-wide [trust-boundary notes](https://github.com/detain/sugarcraft/blob/master/docs/TRUST-BOUNDARY.md).
 
 What the library does guarantee is enforced at its own choke, in
 `SugarCraft\Panels\Sanitize::painted()` and `Sanitize::paintedTitle()`, applied to
@@ -562,23 +565,23 @@ content and titles as they enter a `Node`:
   `ESC` is the feature, `LF` is the line break, and `BEL` cannot be told apart
   from the terminator of a preceding OSC sequence — sweeping it would turn a
   terminated sequence into an unterminated one.
-- C1 controls (`U+0080`–`U+009F`) are removed. They are the 8-bit twins of the
-  spared vocabulary's introducers — xterm, VTE and kitty honor 8-bit CSI as
-  `ESC [`, 8-bit OSC as `ESC ]` and DCS as `ESC P` — so one smuggled C1
-  codepoint would reach the host's parser with full escape authority, and even
-  an inert C1 charges a column the painter never advances.
+- C1 controls (`U+0080`–`U+009F`) are removed. They are the 8-bit equivalents
+  of the escape introducers this sanitizer spares: xterm, VTE and kitty read
+  8-bit CSI as `ESC [`, 8-bit OSC as `ESC ]`, and DCS as `ESC P`. One smuggled
+  C1 therefore reaches the terminal's parser with full escape authority — and
+  even a C1 an emulator ignores still occupies a column the renderer counted
+  as zero.
 - In a title, `LF` becomes a space: titles paint on one row of the border, and a
   newline there moves the cursor mid-frame.
 
 Two consequences worth knowing. An **unterminated OSC** genuinely has no end: the
-renderer treats the rest of the line as its payload, which is what a terminal does
-too, so an unterminated sequence swallows the remainder of its row — sanitize
-untrusted text rather than relying on the layout to survive it. And the
-hostile-size containment is **fail-soft by design**: the per-cell carry budget and
-the pending-escape budget drop styling bytes past the cap. Geometry stays intact —
-columns, clipping and the frame are computed from visible width — but a payload
-that relied on more than the budget of styling bytes will not look the way it was
-written.
+renderer treats the rest of the line as its payload, exactly as a terminal does,
+so the sequence swallows the remainder of its row — sanitize untrusted text
+rather than relying on the layout to survive it. And the hostile-size
+containment is **fail-soft by design**: the per-cell carry budget and the
+pending-escape budget drop the styling bytes past the cap, so an over-budget
+payload paints its text with its styling lost. Geometry stays intact — columns,
+clipping and the frame are computed from visible width.
 
 ## Accessibility and text extraction
 
@@ -634,6 +637,6 @@ base locale → `en` → raw key.
 
 MIT
 
-## Credits & inspiration
+## Credits and inspiration
 
-Design antecedent: [treilik/bubbleboxer](https://github.com/treilik/bubbleboxer); SugarCraft is developed as a native PHP project.
+Upstream: [treilik/bubbleboxer](https://github.com/treilik/bubbleboxer); SugarCraft is developed as a native PHP project.
