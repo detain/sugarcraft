@@ -489,7 +489,7 @@
 <tr><td><code>unsubscribe(): void</code></td><td></td></tr>
 <tr><td><code>isActive(): bool</code></td><td></td></tr>
 <tr><td><code>isPending(): bool</code></td><td>True while a trailing call waits for the window to close.</td></tr>
-<tr><td><code>flush(): void</code></td><td>Run a pending trailing call now instead of waiting for the window to close, and end the cooldown. With nothing pending this starts nothing. The call&#039;s outcome reaches whoever the suppressed call answered — the promise returned by that call — so flush() itself returns void.</td></tr>
+<tr><td><code>flush(): ?PromiseInterface</code></td><td>Run a pending trailing call now instead of waiting for the window to close, and end the cooldown. Returns the fire&#039;s promise when a call was queued — the same promise the queued call answered — and null when nothing was pending, in which case this starts nothing. The sibling Debounced::flush() hands back its burst&#039;s promise the same way; give the returned promise a rejection handler, or a rejecting fire dies silently.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-async-timeoutexception"><code>TimeoutException</code> <small>final class</small></h4>

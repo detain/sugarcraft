@@ -333,10 +333,16 @@ final class DebouncedThrottledTest extends TestCase
         $handle('lead');
         $queued = $handle('t');
 
-        $handle->flush();
+        $flushed = $handle->flush();
 
         self::assertSame(['lead', 't'], $calls);
-        self::assertSame('t', $this->outcome($queued), 'the outcome arrives on the suppressed call promise');
+        self::assertInstanceOf(
+            PromiseInterface::class,
+            $flushed,
+            'flush() hands back the trailing fire promise (sibling symmetry with Debounced)',
+        );
+        self::assertSame('t', $this->outcome($flushed), 'the trailing fire is observable through flush()');
+        self::assertSame('t', $this->outcome($queued), 'the outcome arrives on the suppressed call promise too');
         self::assertFalse($handle->isPending());
         self::assertSame([], $this->live, 'flush must release the armed cooldown timer');
 
@@ -359,12 +365,12 @@ final class DebouncedThrottledTest extends TestCase
             trailing: true,
         );
 
-        $handle->flush(); // nothing queued, nothing cooling
+        self::assertNull($handle->flush(), 'nothing pending — flush answers null'); // nothing queued, nothing cooling
         self::assertSame([], $calls);
         self::assertSame([], $this->live, 'an idle flush arms nothing');
 
         $handle('lead');
-        $handle->flush(); // leading already fired; nothing was superseded
+        self::assertNull($handle->flush(), 'a leading fire that superseded nothing leaves flush null'); // leading already fired; nothing was superseded
         self::assertSame(['lead'], $calls);
         self::assertSame([], $this->live, 'flush ends the cooldown even with nothing queued');
     }

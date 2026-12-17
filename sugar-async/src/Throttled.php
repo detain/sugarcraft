@@ -140,14 +140,17 @@ final class Throttled implements Subscription
 
     /**
      * Run a pending trailing call now instead of waiting for the window to
-     * close, and end the cooldown. With nothing pending this starts nothing.
-     * The call's outcome reaches whoever the suppressed call answered — the
-     * promise returned by that call — so flush() itself returns void.
+     * close, and end the cooldown. Returns the fire's promise when a call was
+     * queued — the same promise the queued call answered — and null when
+     * nothing was pending, in which case this starts nothing. The sibling
+     * {@see Debounced::flush()} hands back its burst's promise the same way;
+     * give the returned promise a rejection handler, or a rejecting fire
+     * dies silently.
      */
-    public function flush(): void
+    public function flush(): ?PromiseInterface
     {
         if ($this->active === false) {
-            return;
+            return null;
         }
 
         if ($this->cooldownTimer !== null) {
@@ -156,7 +159,7 @@ final class Throttled implements Subscription
         }
         $this->cooling = false;
 
-        $this->runTrailing();
+        return $this->runTrailing();
     }
 
     private function startWindow(): void
@@ -178,10 +181,10 @@ final class Throttled implements Subscription
         });
     }
 
-    private function runTrailing(): void
+    private function runTrailing(): ?PromiseInterface
     {
         if ($this->trailingDeferred === null) {
-            return;
+            return null;
         }
 
         $deferred = $this->trailingDeferred;
@@ -190,6 +193,8 @@ final class Throttled implements Subscription
         $this->trailingArguments = null;
 
         $this->run($arguments, $deferred);
+
+        return $deferred->promise();
     }
 
     /** @param list<mixed> $arguments */
