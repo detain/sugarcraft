@@ -162,7 +162,7 @@ final class Select implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
      * Debounces for $debounceMs after each filter keystroke, then calls the fetcher.
      * The fetcher receives the current filter text and returns a promise of suggestions.
      * Mirrors no upstream symbol: huh has no async suggestion surface
-     * (SugarCraft extension; the cancellation shape follows prompt-toolkit's
+     * (SugarCraft extension; the cancellation shape follows inquirer.js's
      * AbortSignal pattern — see the research doc §2.3).
      *
      * WORKER POOL STATUS: the fetch runs on the MAIN event loop —

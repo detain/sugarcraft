@@ -364,7 +364,7 @@ final class Input implements \SugarCraft\Forms\Field, \SugarCraft\Forms\AsyncVal
      * Async suggestions via a callable that returns a Promise.
      * Debounces for $debounceMs after each keystroke, then calls the fetcher.
      * Mirrors no upstream symbol: huh has no async suggestion surface
-     * (SugarCraft extension; the cancellation shape follows prompt-toolkit's
+     * (SugarCraft extension; the cancellation shape follows inquirer.js's
      * AbortSignal pattern — see the research doc §2.3).
      *
      * WORKER POOL STATUS: the fetch runs on the MAIN event loop —
