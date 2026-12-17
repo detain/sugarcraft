@@ -1135,22 +1135,22 @@ function build_prefix(string $slug, string $title, string $desc, string $ogTitle
                 <ul class="nav-items">
                     <li class="nav-item"><a href="/">Home</a></li>
                     <li class="nav-item">
-                        <button class="nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Libraries <span class="nav-caret" aria-hidden="true">▾</span></button>
-                        <div class="nav-drop nav-drop-wide">
+                        <button class="nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-libraries">Libraries <span class="nav-caret" aria-hidden="true">▾</span></button>
+                        <div id="nav-libraries" class="nav-drop nav-drop-wide">
                             <a class="nav-drop-all" href="/libraries.html">All libraries →</a>
                             {$sugarNav}
                         </div>
                     </li>
                     <li class="nav-item">
-                        <button class="nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Apps <span class="nav-caret" aria-hidden="true">▾</span></button>
-                        <div class="nav-drop nav-drop-wide">
+                        <button class="nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-apps">Apps <span class="nav-caret" aria-hidden="true">▾</span></button>
+                        <div id="nav-apps" class="nav-drop nav-drop-wide">
                             <a class="nav-drop-all" href="/apps.html">All apps →</a>
                             {$candyNav}
                         </div>
                     </li>
                     <li class="nav-item nav-item-drop-right">
-                        <button class="nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false">Docs <span class="nav-caret" aria-hidden="true">▾</span></button>
-                        <div class="nav-drop">
+                        <button class="nav-drop-toggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="nav-docs">Docs <span class="nav-caret" aria-hidden="true">▾</span></button>
+                        <div id="nav-docs" class="nav-drop">
                             <a href="/#architecture">Architecture</a>
                             <a href="/#quickstart">Quickstart</a>
                             <a href="/compare.html">Compare</a>
