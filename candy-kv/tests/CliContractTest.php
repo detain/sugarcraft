@@ -698,11 +698,30 @@ final class CliContractTest extends TestCase
     {
         // "Nothing to prune" would be a LIE about a database that does not
         // exist — the typo class is exactly what this verb used to hide.
+        // Language-blind by design (candy-kv-006): the refusal shape, the
+        // typo and the named survivor are what this pins; the WORDING is
+        // locale-owned and pinned in Czech by the sibling test below.
         $this->seedExpiredRow('live', 'in-default');
-        $run = $this->runKv(['prune', '--db', 'othes']);
+        $run = $this->runKv(['prune', '--db', 'defeult']);
         $this->assertSame(1, $run['exit']);
-        $this->assertStringContainsString("does not exist", $run['stderr']);
+        $this->assertStringContainsString('defeult', $run['stderr'], 'the refusal must name the typo');
         $this->assertStringContainsString('default', $run['stderr'], 'the refusal must name what IS present');
+    }
+
+    public function testPruneUnknownDatabaseMissSpeaksTheLocale(): void
+    {
+        // candy-kv-006: the prune db-miss door used to fwrite hand-rolled
+        // English inside the surface the README Language section sells as
+        // translated. The sibling of the de-wave pins above: LC_ALL=cs must
+        // render the cli.db_not_found/cli.db_did_you_mean family, and the
+        // old English sentence must be GONE (mutation: restoring the raw
+        // fwrite reddens this arm — the language-blind pin cannot see it).
+        $this->seedExpiredRow('live', 'in-default');
+        $run = self::spawnKv(['prune', '--db', 'defeult'], $this->configHome, null, ['LC_ALL' => 'cs', 'LANG' => 'cs']);
+        $this->assertSame(1, $run['exit'], $run['stderr']);
+        $this->assertStringContainsString('Databáze nenalezena: defeult', $run['stderr']);
+        $this->assertStringContainsString("Mysleli jste databázi 'default'?", $run['stderr']);
+        $this->assertStringNotContainsString('does not exist', $run['stderr'], 'no untranslated English may leak into the translated surface');
     }
 
     public function testPruneReservedSettingsDatabaseStillRefusedThroughNewDoors(): void

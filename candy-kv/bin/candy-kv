@@ -402,13 +402,14 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
         } elseif (!\in_array($db, $store->listDatabases(), true) && !$store->isReservedDatabase($db)) {
             // The named db simply is not there. Answering 'Nothing to
             // prune' would launder a typo into success, so this refuses
-            // (exit 1, the miss class) and names what IS present. A
-            // reserved name skips this door: it exists behind the listing,
-            // and pruneDatabase() gives the informative reserved refusal.
-            $present = $store->listDatabases();
-            fwrite(STDERR, 'Database ' . Store::sanitizeForTty($db) . ' does not exist.'
-                . ($present === [] ? '' : ' Known: ' . Store::sanitizeForTty(implode(', ', $present))) . "\n");
-            exit(1);
+            // through the localized db-miss family (candy-kv-006: the old
+            // hand-rolled English fwrite stood inside the surface the
+            // README Language section sells as translated) — exit 1, the
+            // miss class, naming the nearest present db via did-you-mean.
+            // A reserved name skips this door: it exists behind the
+            // listing, and pruneDatabase() gives the informative reserved
+            // refusal.
+            reportDatabaseMiss($store, $db);
         } else {
             $n = $store->pruneDatabase($db);
         }
@@ -435,9 +436,9 @@ function run(Store $store, string $cmd, array $argv, string $bin): void
             $targets = $opts['all'] ? $present : [$opts['db'] ?? $store->defaultDatabase()];
             if (!$opts['all'] && $opts['db'] !== null
                 && !\in_array($opts['db'], $present, true) && !$store->isReservedDatabase($opts['db'])) {
-                fwrite(STDERR, 'Database ' . Store::sanitizeForTty($opts['db']) . ' does not exist.'
-                    . ($present === [] ? '' : ' Known: ' . Store::sanitizeForTty(implode(', ', $present))) . "\n");
-                exit(1);
+                // Same db-miss class as the prune door above (candy-kv-006):
+                // localized render, not a hand-rolled English fwrite.
+                reportDatabaseMiss($store, $opts['db']);
             }
             if ($opts['dryRun']) {
                 // Loud by default: bare encrypt lands here and rewrites

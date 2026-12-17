@@ -143,6 +143,40 @@ final class CliEncryptVerbTest extends TestCase
         self::assertStringNotContainsString(ValueCipher::PREFIX, $result['stderr'] . $result['stdout'], 'the refusal must not echo envelope bytes');
     }
 
+    public function testEncryptUnknownDatabaseMissSpeaksTheLocale(): void
+    {
+        if (!ValueCipher::cryptoAvailable()) {
+            $this->markTestSkipped('The encrypt db-miss door sits behind the openssl gate.');
+        }
+
+        // Seed a real database so the miss render has a nearest name to
+        // suggest, and arm the key gate with a PATH-shimmed secret-tool:
+        // the shim shadows the system binary for this child only, so the
+        // lookup is deterministic without touching any real keyring.
+        $plain = new Store($this->xdg . '/skate');
+        $plain->set('k', 'v');
+        $shim = $this->tmpDir . '/bin';
+        \mkdir($shim, 0o700, true);
+        \file_put_contents($shim . '/secret-tool', "#!/bin/sh\nprintf 's3cret-shim\\n'\n");
+        \chmod($shim . '/secret-tool', 0o700);
+
+        // candy-kv-006: the encrypt db-miss door used to fwrite hand-rolled
+        // English inside the surface the README Language section sells as
+        // translated (the prune twin is pinned in CliContractTest).
+        // Mutation: restoring the raw fwrite reddens this arm — no
+        // language-blind encrypt pin can see it.
+        $result = self::spawnKv(['encrypt', '--db', 'defeult'], $this->xdg, null, [
+            'LC_ALL' => 'cs',
+            'LANG' => 'cs',
+            'PATH' => $shim . ':' . ((string) \getenv('PATH')),
+        ]);
+
+        self::assertSame(1, $result['exit'], $result['stderr']);
+        self::assertStringContainsString('Databáze nenalezena: defeult', $result['stderr']);
+        self::assertStringContainsString("Mysleli jste databázi 'default'?", $result['stderr']);
+        self::assertStringNotContainsString('does not exist', $result['stderr'], 'no untranslated English may leak into the translated surface');
+    }
+
     /**
      * Environment in which SecretStore cannot reach any backend: an
      * unparseable session-bus address plus an owned HOME, so a real
