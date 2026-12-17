@@ -29,9 +29,15 @@ use SugarCraft\Testing\Snapshot\GoldenFile;
  *  - serialize_precision is forced to -1 (shortest round-trip): the same ini
  *    set to 17 makes json_encode(0.3) emit 0.29999999999999999 and BOTH
  *    goldens fail.
- * Remaining caveat (devops N1): last-ULP libm answers (sin/cos/pow) are
- * deterministic per platform; these goldens are recorded on Linux — re-record
- * per platform before the spring trajectory joins the Windows/macOS legs.
+ * Remaining caveat (devops N1, tripwire sharpened by SP-20/sugar-spring-030):
+ * last-ULP libm answers (sin/cos/pow) are deterministic per platform, and
+ * these goldens are recorded on Linux. What keeps them green is a CI
+ * exclusion, not a cross-platform guarantee: sugar-spring is in neither
+ * WINDOWS_LIBS nor MACOS_LIBS in scripts/affected-libs.php — the
+ * hand-maintained opt-in pools for the OS-specific CI legs — so no Windows or
+ * macOS runner ever byte-compares these fixtures. Widening either roster
+ * reddens these goldens with zero code change; re-record per platform
+ * (UPDATE_GOLDENS=1) before adding sugar-spring to either pool.
  *
  * Mirrors the spring physics of charmbracelet/harmonica.
  *
