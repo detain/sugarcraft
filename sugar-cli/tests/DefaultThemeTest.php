@@ -13,6 +13,7 @@ use SugarCraft\Cli\Section;
 use SugarCraft\Cli\Stage;
 use SugarCraft\Cli\StatusLine;
 use SugarCraft\Cli\Theme;
+use SugarCraft\Cli\Tests\Support\BoundedChild;
 use SugarCraft\Cli\Tests\Support\SandboxTerminalColumns;
 use SugarCraft\Style\Style;
 
@@ -235,7 +236,7 @@ final class DefaultThemeTest extends TestCase
      * Run tests/Support/closed-stdout-probe.php in a child that closes its
      * own STDOUT (an in-process fclose would take PHPUnit's output with it).
      *
-     * The child is bounded by `timeout -s KILL` so a wedged probe dies with a
+     * The child is bounded by BoundedChild so a wedged probe dies with a
      * loud exit code (137) instead of blocking the drain below forever.
      *
      * @param array<string, string> $extraEnv
@@ -254,23 +255,16 @@ final class DefaultThemeTest extends TestCase
         $env = $extraEnv + $env;
 
         try {
-            $process = proc_open(
-                [
-                    'timeout', '-s', 'KILL', (string) self::PROBE_WALL_CLOCK_BUDGET_SECONDS,
-                    \PHP_BINARY, $probe, $resultFile,
-                ],
+            $result = BoundedChild::run(
+                [\PHP_BINARY, $probe, $resultFile],
                 [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                $pipes,
+                self::PROBE_WALL_CLOCK_BUDGET_SECONDS,
                 null,
                 $env,
             );
-            self::assertIsResource($process, 'could not start the closed-stdout probe');
-            fclose($pipes[1]);
-            $stderr = (string) stream_get_contents($pipes[2]);
-            fclose($pipes[2]);
-            $exit = proc_close($process);
 
-            self::assertSame(0, $exit, "closed-stdout probe failed.\nstderr: " . $stderr);
+            self::assertArrayHasKey(2, $result['streams'], 'BoundedChild must drain the stderr pipe');
+            self::assertSame(0, $result['exit'], "closed-stdout probe failed.\nstderr: " . $result['streams'][2]);
             $raw = (string) file_get_contents($resultFile);
             $decoded = json_decode($raw, true);
             self::assertIsArray($decoded, 'closed-stdout probe wrote no JSON: ' . $raw);

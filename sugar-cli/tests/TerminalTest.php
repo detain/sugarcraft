@@ -6,6 +6,7 @@ namespace SugarCraft\Cli\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Cli\Terminal;
+use SugarCraft\Cli\Tests\Support\BoundedChild;
 use SugarCraft\Cli\Tests\Support\SandboxTerminalColumns;
 
 final class TerminalTest extends TestCase
@@ -80,25 +81,17 @@ final class TerminalTest extends TestCase
         $env = getenv();
         unset($env['COLUMNS'], $env['LINES']);
 
-        $process = proc_open(
-            [
-                'timeout', '-s', 'KILL', (string) self::WALL_CLOCK_BUDGET_SECONDS,
-                self::SCRIPT_BINARY, '-qec', $command, '/dev/null',
-            ],
+        $result = BoundedChild::run(
+            [self::SCRIPT_BINARY, '-qec', $command, '/dev/null'],
             [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
+            self::WALL_CLOCK_BUDGET_SECONDS,
             null,
             $env,
         );
-        self::assertIsResource($process, 'could not start script(1)');
 
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $exit = proc_close($process);
-
-        self::assertSame(0, $exit, "pty probe failed: {$stderr}");
+        self::assertArrayHasKey(1, $result['streams'], 'BoundedChild must drain the stdout pipe');
+        $stdout = $result['streams'][1];
+        self::assertSame(0, $result['exit'], "pty probe failed: " . $result['streams'][2]);
         self::assertIsString($stdout);
         self::assertSame(['stdout' => 123, 'memory' => null], json_decode(trim($stdout), true), $stdout);
     }
