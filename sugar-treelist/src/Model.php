@@ -113,6 +113,9 @@ final class Model
     private int $lineOffset = 5;    // how many lines before cursor to show
     private int $wrap = 0;          // max lines per item (0 = unlimited)
 
+    /** What one page budgets in the page movers (sugar-treelist-011). */
+    private PageUnit $pageUnit = PageUnit::items;
+
     /** How many distinct styles the splice memo keeps (FIFO eviction). */
     private const SGR_SPLICE_MEMO_SLOTS = 4;
 
@@ -351,6 +354,8 @@ final class Model
 
     public function wrap(): int { return $this->wrap; }
 
+    public function pageUnit(): PageUnit { return $this->pageUnit; }
+
     /** @return (\Closure(\Stringable, \Stringable): int)|null */
     public function lessFunc(): ?\Closure { return $this->lessFunc; }
 
@@ -457,6 +462,21 @@ final class Model
      *             REMOVED-IN: 2.0.0
      */
     public function setWrap(int $maxLines): self { return $this->withWrap($maxLines); }
+
+    /**
+     * Choose what one page budgets: ITEMS (the upstream default — a page
+     * spans `height` items however tall each renders) or ROWS (a page spans
+     * `height` RENDERED rows, counted with the lib's own row math, so
+     * multi-line and wrapped items consume their rows instead of jumping).
+     *
+     * Additive knob (sugar-treelist-011): existing hosts page exactly as
+     * before until they opt into ROWS. Phase-5 decision row: flipping the
+     * default to ROWS is breaking — the shipped choice is items + this knob.
+     */
+    public function withPageUnit(PageUnit $unit): self
+    {
+        return $this->mutate(fn($m) => $m->pageUnit = $unit);
+    }
 
     public function withPrefixer(Prefixer $p): self
     {
@@ -1220,12 +1240,16 @@ final class Model
     public function cursorDown(int $n = 1): self { return $this->withCursorDown($n); }
 
     /**
-     * Page size for withCursorPageUp()/withCursorPageDown(): one viewport height worth
-     * of ITEMS (not displayed lines — multi-line items advance by one per page
-     * unit; this is the documented upstream semantic). A zero-height viewport —
+     * Page size for the ITEMS unit (the default): one viewport height worth
+     * of ITEMS — not displayed lines; multi-line items advance by one per
+     * page unit, the documented upstream semantic. A zero-height viewport —
      * legal before any resize, only the render doors refuse it — pages by one
      * item, the same max(1, height) floor the overflow guards use, so the
      * movers never silently freeze while Up/Down still walk the list.
+     *
+     * The ROWS unit is the other arm of {@see self::pageUnit()}: it budgets
+     * `height` RENDERED rows per page instead and lives in
+     * {@see self::rowPageSpan()} (sugar-treelist-011).
      */
     private function pageSpan(int $pages): int
     {
@@ -1242,16 +1266,60 @@ final class Model
     }
 
     /**
+     * Page size for the ROWS unit: the number of ITEMS whose rendered rows
+     * fill `height * $pages` rows, walked from the cursor outward with the
+     * lib's own row math (renderItem() — the same layout lines() paints, so
+     * multi-line and wrapped items cost their real rows).
+     *
+     * Returns the item count in the requested direction ($up = toward lower
+     * indices); a negative $pages reverses the direction exactly as a
+     * negative ITEMS span does at the movers. The walk is bounded by the
+     * list ends, so a saturated budget lands on the end of the list rather
+     * than overflowing. renderItem() lays out one item at a time and every
+     * item renders at least one row, so the walk is O(items crossed) with
+     * the per-item cost already capped by MAX_ITEM_RENDER_BYTES.
+     */
+    private function rowPageSpan(int $pages, bool $up): int
+    {
+        $negative = $pages < 0;
+        // PHP_INT_MIN has no positive magnitude on a 64-bit int; saturate it.
+        $magnitude = $negative ? ($pages === \PHP_INT_MIN ? \PHP_INT_MAX : -$pages) : $pages;
+        if ($magnitude === 0) {
+            return 0;
+        }
+        $factor = max(1, $this->height);
+        $budget = $magnitude > \intdiv(\PHP_INT_MAX, $factor) ? \PHP_INT_MAX : $factor * $magnitude;
+
+        $dir = ($up !== $negative) ? -1 : 1;
+        $count = \count($this->items);
+        $rows = 0;
+        $steps = 0;
+        for ($i = $this->cursorIndex + $dir; $i >= 0 && $i < $count; $i += $dir) {
+            $steps++;
+            $rows += \count($this->renderItem($i));
+            if ($rows >= $budget) {
+                break;
+            }
+        }
+        return $negative ? -$steps : $steps;
+    }
+
+    /**
      * Move cursor up by one viewport height (page up).
      *
-     * CONCRETE SHAPE (sugar-treelist-031): a page spans `height` ITEMS, not
-     * displayed rows — the upstream semantic. On a height-10 viewport whose
-     * items each wrap to two rows, one PageUp moves the cursor ten items:
-     * twenty visible rows, a landing place arbitrary in row terms. Hosts
-     * that page by displayed rows must map rows back to items themselves.
+     * CONCRETE SHAPE (sugar-treelist-031): a page spans `height` ITEMS by
+     * default, not displayed rows — the upstream semantic. On a height-10
+     * viewport whose items each wrap to two rows, one PageUp moves the
+     * cursor ten items: twenty visible rows, a landing place arbitrary in
+     * row terms. Hosts that page by displayed rows used to have to map rows
+     * back to items themselves; {@see self::withPageUnit()} PageUnit::rows
+     * now does that mapping with the lib's own row math (sugar-treelist-011).
      */
     public function withCursorPageUp(int $pages = 1): self
     {
+        if ($this->pageUnit === PageUnit::rows) {
+            return $this->withCursorUp($this->rowPageSpan($pages, up: true));
+        }
         return $this->withCursorUp($this->pageSpan($pages));
     }
 
@@ -1267,10 +1335,15 @@ final class Model
      *
      * Item-not-row semantics exactly as {@see self::withCursorPageUp()}
      * (sugar-treelist-031): a PgDn over wrapped multi-line items jumps a
-     * visually arbitrary number of rows.
+     * visually arbitrary number of rows — unless the model runs the ROWS
+     * unit set by {@see self::withPageUnit()} (sugar-treelist-011), which
+     * budgets `height` rendered rows per page instead.
      */
     public function withCursorPageDown(int $pages = 1): self
     {
+        if ($this->pageUnit === PageUnit::rows) {
+            return $this->withCursorDown($this->rowPageSpan($pages, up: false));
+        }
         return $this->withCursorDown($this->pageSpan($pages));
     }
 

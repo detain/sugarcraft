@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\TreeList\Tests;
 
 use SugarCraft\Core\Util\Width;
-use SugarCraft\TreeList\{DefaultPrefixer, DefaultSuffixer, FilterState, FuzzyMatch, Lang, Model, Prefixer, ScoringProfile, StringItem, Suffixer};
+use SugarCraft\TreeList\{DefaultPrefixer, DefaultSuffixer, FilterState, FuzzyMatch, Lang, Model, PageUnit, Prefixer, ScoringProfile, StringItem, Suffixer};
 use SugarCraft\TreeList\Tests\Support\RowDeltaAssertions;
 use PHPUnit\Framework\TestCase;
 
@@ -1346,6 +1346,56 @@ final class ModelTest extends TestCase
         $this->assertSame(0, $m->withCursorPageUp(5)->cursorIndex());
         $this->assertSame(3, $m->withCursorPageDown()->cursorIndex());
         $this->assertSame(3, $m->withCursorPageDown(5)->cursorIndex());
+    }
+
+    /**
+     * sugar-treelist-011, ITEMS arm of the page-unit pin: the DEFAULT unit is
+     * items (BC), so on a height-10 viewport of two-row items one PageDown
+     * still jumps TEN items — twenty visible rows, the arbitrary landing the
+     * sugar-treelist-031 note documents. Swapping the default arm to rows
+     * reddens exactly this pin (the five-item landing below would move).
+     */
+    public function testPageUnitItemsDefaultPagesMultiLineListByItems(): void
+    {
+        $m = Model::new()->withViewport(80, 10);
+        for ($i = 0; $i < 12; $i++) {
+            $m = $m->withItem(new StringItem("item $i\ntail"));
+        }
+
+        $this->assertSame(PageUnit::items, $m->pageUnit());
+
+        $down = $m->withCursor(0)->withCursorPageDown();
+        $this->assertSame(10, $down->cursorIndex());
+        $this->assertSame(0, $down->withCursorPageUp()->cursorIndex());
+    }
+
+    /**
+     * sugar-treelist-011, ROWS arm of the page-unit pin: with the additive
+     * withPageUnit(PageUnit::rows) knob one page budgets `height` RENDERED
+     * rows using the lib's own row math, so two-row items consume two rows
+     * each and one PageDown lands FIVE items down, not ten. Swapping this
+     * arm to items reddens exactly this pin (the landing would be ten).
+     */
+    public function testPageUnitRowsPagesMultiLineListByRenderedRows(): void
+    {
+        $m = Model::new()->withViewport(80, 10);
+        for ($i = 0; $i < 12; $i++) {
+            $m = $m->withItem(new StringItem("item $i\ntail"));
+        }
+        $rows = $m->withPageUnit(PageUnit::rows);
+        // Fluent BC contract: the knob clones; the receiver keeps items.
+        $this->assertSame(PageUnit::rows, $rows->pageUnit());
+        $this->assertSame(PageUnit::items, $m->pageUnit());
+
+        $down = $rows->withCursor(0)->withCursorPageDown();
+        $this->assertSame(5, $down->cursorIndex());
+        // Two pages budget twenty rows: ten items deep.
+        $this->assertSame(10, $rows->withCursor(0)->withCursorPageDown(2)->cursorIndex());
+        // Symmetric on the way up.
+        $this->assertSame(0, $down->withCursorPageUp()->cursorIndex());
+        // Saturates at the list end like the items unit: the walk stops at
+        // the last item long before the row budget is spent.
+        $this->assertSame(11, $rows->withCursor(0)->withCursorPageDown(50)->cursorIndex());
     }
 
     public function testCursorToStart(): void

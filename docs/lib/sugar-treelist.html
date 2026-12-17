@@ -401,6 +401,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>cursorOffset(): int</code></td><td></td></tr>
 <tr><td><code>lineOffset(): int</code></td><td></td></tr>
 <tr><td><code>wrap(): int</code></td><td></td></tr>
+<tr><td><code>pageUnit(): PageUnit</code></td><td></td></tr>
 <tr><td><code>lessFunc(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>equalsFunc(): ?\Closure</code></td><td></td></tr>
 <tr><td><code>prefixer(): ?Prefixer</code></td><td></td></tr>
@@ -417,6 +418,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>setCursorOffset(int $n): self</code></td><td></td></tr>
 <tr><td><code>withWrap(int $maxLines): self</code></td><td>Maximum rendered lines per item (0 = unlimited, subject to the viewport).</td></tr>
 <tr><td><code>setWrap(int $maxLines): self</code></td><td></td></tr>
+<tr><td><code>withPageUnit(PageUnit $unit): self</code></td><td>Choose what one page budgets: ITEMS (the upstream default — a page spans <code>height</code> items however tall each renders) or ROWS (a page spans <code>height</code> RENDERED rows, counted with the lib&#039;s own row math, so multi-line and wrapped items consume their rows instead of jumping).</td></tr>
 <tr><td><code>withPrefixer(Prefixer $p): self</code></td><td></td></tr>
 <tr><td><code>setPrefixer(Prefixer $p): self</code></td><td></td></tr>
 <tr><td><code>withSuffixer(Suffixer $s): self</code></td><td></td></tr>
@@ -438,6 +440,8 @@ if (!$model->isEmpty()) {
 <tr><td><code>withItemsFromArray(array $values): self</code></td><td>Add multiple items from a plain array.</td></tr>
 <tr><td><code>addItemsFromArray(array $values): self</code></td><td></td></tr>
 <tr><td><code>removeItem(int $index): self</code></td><td>Remove an item by its VISIBLE index. Cursor is re-anchored by identity.</td></tr>
+<tr><td><code>tryRemoveItem(int $index): ?self</code></td><td>Remove an item by its VISIBLE index, or return null when the index is out of range.</td></tr>
+<tr><td><code>withItemsRemoved(array $indices): self</code></td><td>Remove several items by their VISIBLE indices in one call (sugar-treelist-033).</td></tr>
 <tr><td><code>clear(): self</code></td><td>Clear all items and reset cursor.</td></tr>
 <tr><td><code>sort(): self</code></td><td>Sort items using the configured LessFunc.</td></tr>
 <tr><td><code>cursorIndex(): int</code></td><td></td></tr>
@@ -471,6 +475,10 @@ if (!$model->isEmpty()) {
 <tr><td><code>resetPreviousFrame(): void</code></td><td>Reset the previous-frame row memo, forcing the next view() to emit a full frame (used on window resize or cursor-position-lost events).</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-treelist-pageunit"><code>PageUnit</code> <small>enum</small></h4>
+<p>What one page of Model::withCursorPageUp()/ Model::withCursorPageDown() budgets: ITEMS or RENDERED ROWS.</p>
+<p>Cases: <code>items</code> · <code>rows</code></p>
+<p>PHP also provides <code>cases()</code>.</p>
 <h4 id="api-sugarcraft-treelist-prefixer"><code>Prefixer</code> <small>interface</small></h4>
 <p>Generates a per-line prefix string for list rendering.</p>
 <table class="api-table">
