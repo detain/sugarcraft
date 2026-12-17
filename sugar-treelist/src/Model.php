@@ -472,6 +472,11 @@ final class Model
      * Additive knob (sugar-treelist-011): existing hosts page exactly as
      * before until they opt into ROWS. Phase-5 decision row: flipping the
      * default to ROWS is breaking — the shipped choice is items + this knob.
+     *
+     * Caveat: a ROWS-mode mover lays items out through renderItem(), so it
+     * inherits the render door — on a viewport whose gutters consume every
+     * column it can throw RuntimeException('list.no_content_width') where the
+     * ITEMS movers are total; view() still degrades to the swept error frame.
      */
     public function withPageUnit(PageUnit $unit): self
     {
@@ -1278,6 +1283,11 @@ final class Model
      * than overflowing. renderItem() lays out one item at a time and every
      * item renders at least one row, so the walk is O(items crossed) with
      * the per-item cost already capped by MAX_ITEM_RENDER_BYTES.
+     *
+     * Caveat: the walk calls renderItem() per item, so a gutter-overrun
+     * viewport throws RuntimeException('list.no_content_width') from the mover
+     * itself, where the ITEMS movers are total and view() degrades to the
+     * swept error frame instead.
      */
     private function rowPageSpan(int $pages, bool $up): int
     {

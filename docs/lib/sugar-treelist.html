@@ -299,7 +299,7 @@ if (!$model->isEmpty()) {
 <tr><td><code>Model</code></td><td><code>withPrefixer(Prefixer)</code> / <code>withSuffixer(Suffixer)</code></td><td>Attach the gutter classes that build each row's prefix and suffix.</td></tr>
 <tr><td><code>Model</code></td><td><code>withLineStyle(string)</code> / <code>withCurrentStyle(string)</code></td><td>Set the SGR parameters for ordinary and cursor rows. Non-SGR input is refused.</td></tr>
 <tr><td><code>Model</code></td><td><code>withCursor(int)</code> / <code>withCursorUp(int = 1)</code> / <code>withCursorDown(int = 1)</code></td><td>Move the cursor by item index. Each one clamps to the list ends.</td></tr>
-<tr><td><code>Model</code></td><td><code>withCursorPageUp(int = 1)</code> / <code>withCursorPageDown(int = 1)</code></td><td>Move by whole pages of <code>height</code> items, not displayed lines.</td></tr>
+<tr><td><code>Model</code></td><td><code>withCursorPageUp(int = 1)</code> / <code>withCursorPageDown(int = 1)</code></td><td>Move by whole pages. By default a page spans <code>height</code> items, not displayed lines; <code>withPageUnit(PageUnit::rows)</code> makes a page span <code>height</code> rendered rows.</td></tr>
 <tr><td><code>Model</code></td><td><code>withCursorToStart()</code> / <code>withCursorToEnd()</code></td><td>Jump to the first or last item.</td></tr>
 <tr><td><code>Model</code></td><td><code>cursorIndex()</code> / <code>cursorItem()</code> / <code>tryCursorItem()</code></td><td>The cursor's item index, the item itself (throws on an empty list), or the item or <code>null</code>.</td></tr>
 <tr><td><code>Model</code></td><td><code>withFilterFn(\Closure)</code> / <code>withoutFilter()</code></td><td>Project the list through a predicate, and restore it. <code>withoutFilter()</code> returns <code>$this</code> when no filter is active.</td></tr>
@@ -523,7 +523,7 @@ if (!$model->isEmpty()) {
 <caption>Model options and their defaults</caption>
 <thead><tr><th scope="col">Option</th><th scope="col">Setter</th><th scope="col">Default</th><th scope="col">Effect</th></tr></thead>
 <tr><td>Width</td><td><code>withWidth(int)</code></td><td>80</td><td>Viewport width in cells. Long items wrap to fit it, and the terminal width is never detected.</td></tr>
-<tr><td>Height</td><td><code>withHeight(int)</code></td><td>24</td><td>Viewport height in lines. A page is this many items.</td></tr>
+<tr><td>Height</td><td><code>withHeight(int)</code></td><td>24</td><td>Viewport height in lines. By default a page is this many items; <code>withPageUnit(PageUnit::rows)</code> makes a page span this many rendered rows.</td></tr>
 <tr><td>Cursor offset</td><td><code>withCursorOffset(int)</code></td><td>5</td><td>Gap kept between the cursor and the viewport edge. Render clamps it so it never exceeds the viewport.</td></tr>
 <tr><td>Line offset</td><td><code>withLineOffset(int)</code></td><td>5</td><td>How many lines above the cursor the view shows.</td></tr>
 <tr><td>Wrap cap</td><td><code>withWrap(int)</code></td><td>0</td><td>Maximum lines per item. <code>0</code> means no cap.</td></tr>
@@ -599,7 +599,7 @@ vendor/bin/phpunit</code></pre>
     <p>The port follows <a href="https://github.com/charmbracelet/bubbles/tree/main/list">charmbracelet/bubbles/list</a> for the cursor, filter and render surface. The gutter vocabulary comes from <a href="https://github.com/treilik/bubblelister">treilik/bubblelister</a>. SugarCraft is developed as a native PHP project, so the mapping is a port of behavior, not of Go code.</p>
 <table class="api-table">
 <tr><th scope="col">Upstream (bubbles/list or bubblelister)</th><th scope="col">SugarCraft</th><th scope="col">Notes</th></tr>
-<tr><td>Cursor movement and paging</td><td><code>Model::withCursor*()</code>, <code>withCursorPageUp()</code>, <code>withCursorPageDown()</code></td><td>Movement saturates at the list ends. A page is <code>height</code> items.</td></tr>
+<tr><td>Cursor movement and paging</td><td><code>Model::withCursor*()</code>, <code>withCursorPageUp()</code>, <code>withCursorPageDown()</code></td><td>Movement saturates at the list ends. By default a page spans <code>height</code> items; <code>withPageUnit(PageUnit::rows)</code> makes it span <code>height</code> rendered rows.</td></tr>
 <tr><td>Filter input and filter function</td><td><code>Model::withFilterFn()</code>, <code>withFuzzyFilter()</code>, <code>FilterState</code></td><td>The host owns the text box. The library owns the projection.</td></tr>
 <tr><td>Gutter and item rendering</td><td><code>Prefixer</code>, <code>Suffixer</code>, <code>DefaultPrefixer</code>, <code>DefaultSuffixer</code></td><td>The box-drawing gutter comes from bubblelister.</td></tr>
 <tr><td>Fuzzy matching</td><td><code>FuzzyMatch</code> over sugar-fuzzy</td><td>The Smith-Waterman core lives in sugar-fuzzy, which is the source of truth.</td></tr>
