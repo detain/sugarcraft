@@ -1000,12 +1000,10 @@ final class BufferTest extends TestCase
 
         $ansi = $buf->toAnsi();
 
-        // URL appears in the OSC 8 opening sequence
-        $this->assertStringContainsString('https://example.com', $ansi);
-        // OSC 8 close sequence is present
-        $this->assertStringContainsString("\x1b]8;;\x1b\\", $ansi);
-        // The rune is emitted between open and close
-        $this->assertStringContainsString('L', $ansi);
+        // Byte-exact (sugar-cellbuffer-032): OSC 8 open in the id-less
+        // double-semicolon form, the rune, OSC 8 close. toAnsi() carries no
+        // CUP preamble — the three substring pins let all of that drift.
+        $this->assertSame("\x1b]8;;https://example.com\x1b\\L\x1b]8;;\x1b\\", $ansi);
     }
 
     public function testToAnsiMultiRowSeparator(): void
@@ -1296,10 +1294,12 @@ final class BufferTest extends TestCase
 
         $ansi = $buf->toAnsi();
 
-        // Both URLs must appear; close before switching links
-        $this->assertStringContainsString('https://a.com', $ansi);
-        $this->assertStringContainsString('https://b.com', $ansi);
-        $this->assertStringContainsString("\x1b]8;;\x1b\\", $ansi);
+        // Byte-exact (sugar-cellbuffer-032): open(a), L, close before
+        // switching, open(b), M, close, then the unlinked N.
+        $this->assertSame(
+            "\x1b]8;;https://a.com\x1b\\L\x1b]8;;\x1b\\\x1b]8;;https://b.com\x1b\\M\x1b]8;;\x1b\\N",
+            $ansi
+        );
     }
 
     public function testToAnsiResetBetweenRows(): void
@@ -1326,10 +1326,9 @@ final class BufferTest extends TestCase
 
         $ansi = $buf->toAnsi();
 
-        // Hyperlink opens at L; since subsequent cells have no link,
-        // the link is closed before them.
-        $this->assertStringContainsString("\x1b]8;;\x1b\\", $ansi);
-        $this->assertStringContainsString('https://example.com', $ansi);
+        // Byte-exact (sugar-cellbuffer-032): the link closes immediately
+        // after L and the two blank cells ride outside the hyperlink.
+        $this->assertSame("\x1b]8;;https://example.com\x1b\\L\x1b]8;;\x1b\\  ", $ansi);
     }
 
     public function testToAnsiRowWithAllBlankCells(): void
@@ -1722,9 +1721,11 @@ final class BufferTest extends TestCase
 
         $bytes = (new DiffEncoder())->encode($curr->diff($prev));
 
-        // Close + re-open carrying the new id: url-only tracking dropped this.
-        $this->assertStringContainsString("\x1b]8;;\x1b\\", $bytes);
-        $this->assertStringContainsString("\x1b]8;id=v2;https://i.dev\x1b\\", $bytes);
+        // Byte-exact (sugar-cellbuffer-032): CUP home, open carrying the new
+        // id, the rune, then the end-of-stream close flush. The old comment's
+        // "close + re-open" ordering was fiction the substring pins allowed —
+        // a fresh encoder has no live link to close, so the open stands alone.
+        $this->assertSame("\x1b[1;1H\x1b]8;id=v2;https://i.dev\x1b\\A\x1b]8;;\x1b\\", $bytes);
         $this->assertStringNotContainsString("v1", $bytes);
     }
 

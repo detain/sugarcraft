@@ -301,10 +301,10 @@ final class DiffEncoderTest extends TestCase
         ];
         $bytes = $this->encoder->encode($ops);
 
-        // OSC 8 open, rune, OSC 8 close
-        $this->assertStringContainsString('https://example.com', $bytes);
-        $this->assertStringContainsString("\x1b]8;;\x1b\\", $bytes);
-        $this->assertStringContainsString('L', $bytes);
+        // Byte-exact (sugar-cellbuffer-032): CUP home, OSC 8 open (id-less
+        // double-semicolon form), rune, OSC 8 close. The SetCellOp carries
+        // the same link the stream already opened, so it re-emits nothing.
+        $this->assertSame("\x1b[1;1H\x1b]8;;https://example.com\x1b\\L\x1b]8;;\x1b\\", $bytes);
     }
 
     public function testEncodeMoveCursorZeroPositionIsNoOp(): void
@@ -355,10 +355,13 @@ final class DiffEncoderTest extends TestCase
 
         $bytes = $this->encoder->encode($ops);
 
-        // Should contain both URLs and close before switching
-        $this->assertStringContainsString('https://a.com', $bytes);
-        $this->assertStringContainsString('https://b.com', $bytes);
-        $this->assertStringContainsString("\x1b]8;;\x1b\\", $bytes);
+        // Byte-exact (sugar-cellbuffer-032): CUP home, open(a), A, close
+        // before switching, open(b), B, trailing close flush for the link
+        // still open at stream end.
+        $this->assertSame(
+            "\x1b[1;1H\x1b]8;;https://a.com\x1b\\A\x1b]8;;\x1b\\\x1b]8;;https://b.com\x1b\\B\x1b]8;;\x1b\\",
+            $bytes
+        );
     }
 
     // ─── B1 (lane A3a) — trailing SGR reset on the delta wire ────────────
