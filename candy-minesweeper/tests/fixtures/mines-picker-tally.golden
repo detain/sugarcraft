@@ -1,0 +1,7 @@
+[1m[38;2;167;139;250mchoose a board[0m
+[38;2;214;205;234m1 · easy · 9×9 · 10 mines · 2 played · 2 won · 100%[0m
+[38;2;214;205;234m2 · standard · 10×10 · 12 mines · 5 played · 2 won · 40%[0m
+[38;2;214;205;234m3 · medium · 16×16 · 40 mines · 0 played · 0 won · 0%[0m
+[38;2;214;205;234m4 · expert · 30×16 · 99 mines · 3 played · 1 won · 33.3%[0m
+[38;2;214;205;234mc · custom[0m
+[38;2;125;110;152mpress 1-4 to start · c for a custom shape · q / Esc back[0m
