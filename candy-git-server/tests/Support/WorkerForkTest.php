@@ -263,6 +263,169 @@ final class WorkerForkTest extends TestCase
         $this->assertSame(0, $pool->live(), 'the alarmed-out worker must reap out of the pool');
     }
 
+    /**
+     * GS-021: a stream_select FAILURE (false) used to take the same break as
+     * a clean idle and exit 0 — a poll error reported itself as a healthy
+     * shutdown: no status for the supervisor, no farewell for the client,
+     * nothing for the operator. The arm now writes the 503 on step 3's
+     * channel, names the errno on STDERR, and exits
+     * WorkerFork::POLL_FAILURE_EXIT_STATUS.
+     *
+     * Determinism: the failure is FORCED through the signal seam the pool
+     * already drives. The worker's first tick replaces the ceiling alarm's
+     * exiting $bye with a handler that re-arms and RETURNS; PHP's
+     * stream_select does not restart on EINTR (probed: a delivered signal
+     * whose handler returns yields false), so the alarm edge landing inside
+     * the 1 s poll — the worker's steady state — is a poll FAILURE, not a
+     * cooperative death. The forever-handler returns true, so ONLY the
+     * select-false arm can end this worker; the re-armed alarm guarantees
+     * the edge arrives within ~2 s. The pcntl_waitpid below is an event
+     * wait, and the 5 s read bound is a safety ceiling, not the race.
+     */
+    public function testFailedPollExitsNonZeroAndLeavesA503OnTheClientSocket(): void
+    {
+        $pool = new WorkerFork(maxWorkers: 64, ceilingSeconds: 1.0);
+        [$near, $far] = $this->pair();
+
+        $spawned = $pool->fork(static function ($client): bool {
+            \pcntl_signal(\SIGALRM, static function (): void {
+                \pcntl_alarm(1); // knock again until an edge lands inside select
+            });
+            // fork() does not surface the child pid; the worker reports its
+            // own through the connection (the death-driver's pattern).
+            \fwrite($client, 'ARMED ' . \getmypid() . "\n");
+            \fflush($client);
+
+            return true; // never finishes on its own
+        }, $far);
+        $this->assertTrue($spawned);
+        \fclose($far);
+
+        $got = '';
+        \stream_set_blocking($near, false);
+        $until = \microtime(true) + 5.0;
+        while (\microtime(true) < $until && !\str_contains($got, "\n")) {
+            $chunk = \fread($near, 4096);
+            if ($chunk === false || ($chunk === '' && \feof($near))) {
+                break;
+            }
+            $got .= $chunk;
+            \usleep(10_000);
+        }
+        if (!\preg_match('/^ARMED (\d+)\n/', $got, $m)) {
+            $pool->terminateAll();
+            \fclose($near);
+            $this->fail('the worker must announce itself before the induced failure: ' . $got);
+        }
+        $pid = (int) $m[1];
+
+        // The poisoned poll ends the worker; wait for THAT event, not a clock.
+        $status = 0;
+        $reaped = \pcntl_waitpid($pid, $status);
+        $this->assertSame($pid, $reaped, 'the failed-poll worker must exit on its own alarm edge');
+        $this->assertTrue(\pcntl_wifexited($status), 'the worker must exit, not die on a signal');
+        $this->assertSame(
+            WorkerFork::POLL_FAILURE_EXIT_STATUS,
+            \pcntl_wexitstatus($status),
+            'a poll FAILURE must not report the exit(0) of a clean idle'
+        );
+
+        // And the client it left must hold step 3's wire answer, not a bare FIN.
+        $body = \substr($got, \strlen($m[0]));
+        $until = \microtime(true) + 5.0;
+        while (\microtime(true) < $until && !\str_contains($body, "\r\n\r\n")) {
+            $chunk = \fread($near, 4096);
+            if ($chunk === false || ($chunk === '' && \feof($near))) {
+                break;
+            }
+            $body .= $chunk;
+            \usleep(10_000);
+        }
+        \fclose($near);
+        $this->assertStringStartsWith('HTTP/1.1 503 Service Unavailable', $body, 'the failed-poll worker must farewell before dying');
+
+        $until = \microtime(true) + 5.0;
+        while (\microtime(true) < $until && $pool->live() > 0) {
+            \usleep(10_000);
+        }
+        $this->assertSame(0, $pool->live(), 'a non-zero exit must still reap out of the pool');
+    }
+
+    /**
+     * GS-021's other leg: the CLEAN idle path is untouched. A silent
+     * connection whose handler finishes on a select TIMEOUT (0, not false)
+     * still exits 0 and still sends NOTHING — a 503 on a completed request
+     * would be its own defect. Default 300 s ceiling: no alarm edge can fire
+     * inside this window, so the only expiry the worker sees is the loop's
+     * own clean 1 s poll timeout; the pcntl_waitpid is an event wait.
+     */
+    public function testCleanIdleExpiryStillExitsZeroAndSendsNothing(): void
+    {
+        $pool = new WorkerFork();
+        [$near, $far] = $this->pair();
+
+        $ticks = 0; // mutated in the CHILD's copy only; the parent never reads it
+        $spawned = $pool->fork(static function ($client) use (&$ticks): bool {
+            $ticks++;
+            if ($ticks === 1) {
+                \fwrite($client, 'ARMED ' . \getmypid() . "\n");
+                \fflush($client);
+
+                return true; // hold the seat through one clean expiry
+            }
+
+            return false; // request finished on the timeout tick
+        }, $far);
+        $this->assertTrue($spawned);
+        \fclose($far);
+
+        $got = '';
+        \stream_set_blocking($near, false);
+        $until = \microtime(true) + 5.0;
+        while (\microtime(true) < $until && !\str_contains($got, "\n")) {
+            $chunk = \fread($near, 4096);
+            if ($chunk === false || ($chunk === '' && \feof($near))) {
+                break;
+            }
+            $got .= $chunk;
+            \usleep(10_000);
+        }
+        if (!\preg_match('/^ARMED (\d+)\n/', $got, $m)) {
+            $pool->terminateAll();
+            \fclose($near);
+            $this->fail('the worker must announce itself: ' . $got);
+        }
+
+        $status = 0;
+        $reaped = \pcntl_waitpid((int) $m[1], $status);
+        $this->assertSame((int) $m[1], $reaped, 'the finished worker must exit on its own');
+        $this->assertTrue(\pcntl_wifexited($status));
+        $this->assertSame(0, \pcntl_wexitstatus($status), 'a clean idle must keep exit 0');
+
+        // Everything after the announce line is what the idle path SENT: nothing.
+        $after = '';
+        $until = \microtime(true) + 5.0;
+        while (\microtime(true) < $until) {
+            $chunk = \fread($near, 4096);
+            if ($chunk === false || ($chunk === '' && \feof($near))) {
+                break;
+            }
+            if ($chunk === '') {
+                \usleep(10_000);
+                continue;
+            }
+            $after .= $chunk;
+        }
+        \fclose($near);
+        $this->assertSame('', $after, 'the clean idle path must not farewell — that is the failure arm alone');
+
+        $until = \microtime(true) + 5.0;
+        while (\microtime(true) < $until && $pool->live() > 0) {
+            \usleep(10_000);
+        }
+        $this->assertSame(0, $pool->live(), 'the manually-waited worker must drop its seat via the ECHILD branch');
+    }
+
     /** @return array{0: resource, 1: resource} */
     private function pair(): array
     {

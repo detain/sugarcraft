@@ -32,6 +32,12 @@ namespace SugarCraft\GitServer\Support;
  *    exits. (stream_select returns early on signals, so the alarm bites
  *    even mid-poll.)
  *
+ * GS-021 (2026-12-17): a stream_select FAILURE (false, not the 0 of a clean
+ * timeout) is a third, non-cooperative death: the worker fares well on the
+ * client socket, names the errno on STDERR and exits
+ * self::POLL_FAILURE_EXIT_STATUS, so a poll error never reports itself as
+ * the exit(0) of the two cooperative cues above.
+ *
  * GS-020 adjudication (2026-12-17): the worker has no self-kill — it
  * never signals itself, with SIGKILL or anything else (probed: no
  * getmypid/posix_kill self-target in any revision of this class). Its
@@ -65,6 +71,16 @@ final class WorkerFork
 
     /** Grace between SIGTERM and SIGKILL in terminateAll(). */
     public const TERM_GRACE_SECONDS = 1.0;
+
+    /**
+     * Exit status a worker leaves when its poll FAILED (GS-021). A failed
+     * stream_select is an I/O error, not a clean idle, and the exit status
+     * is the worker's only health signal to anything watching the wait.
+     * Nothing inside the pool reads worker statuses (reap() only
+     * collects), so the non-zero exit is inert to the parent and honest to
+     * an external observer.
+     */
+    public const POLL_FAILURE_EXIT_STATUS = 1;
 
     private const POLL_SECONDS = 0.01;
 
@@ -196,7 +212,28 @@ final class WorkerFork
             $except = null;
             $ready = @\stream_select($read, $write, $except, 1);
             if ($ready === false) {
-                break; // signal-interrupted or dead fd; the alarm/EOF is the contract
+                // GS-021: a FAILED poll is not a clean idle. Two shapes
+                // reach here — EINTR whose handler returned without exiting
+                // (PHP's stream_select does not restart on EINTR) and a dead
+                // descriptor (EBADF). A signal-triggered CLEAN shutdown
+                // never does: TERM/INT/ALRM run $bye, which writes the
+                // farewell and exits in signal context. So everything that
+                // lands in this arm is an anomaly a client may still be
+                // waiting on, and it owes the world three things: the 503
+                // on step 3's channel (best-effort one-shot — delivered
+                // whole or the peer is gone, both honest), an operator line
+                // naming the errno (STEP-03 r1 N2: worker death was
+                // invisible on STDERR), and a NON-ZERO exit so the health
+                // signal stops lying — inert to the parent (reap() only
+                // collects, nothing keys off worker statuses) and visible
+                // to any watcher. The clean arms — handler-finished and
+                // client-EOF — keep exit(0) and send NOTHING: a 503 on a
+                // completed request would be its own defect.
+                $fault = @\error_get_last();
+                self::farewell($client);
+                \fwrite(\STDERR, 'candy-git-server: worker poll failed: '
+                    . ($fault['message'] ?? 'stream_select returned false without an error record') . "\n");
+                exit(self::POLL_FAILURE_EXIT_STATUS);
             }
             foreach ($read as $stream) {
                 if ($stream === $deathPipe) {
