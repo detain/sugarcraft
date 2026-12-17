@@ -820,12 +820,18 @@ final class Table implements Model
      * Only affects non-frozen columns. Frozen columns (set via withFrozenCols)
      * are always visible regardless of scrollX.
      *
+     * The offset is clamped to `0`..`maxScrollX()`: negatives land on 0 (same
+     * coercion polarity as withScrollY — clamp, not throw) and anything past
+     * the right-most legal offset lands on it, so the last scrollable column
+     * is always in the window and an out-of-range offset can never scroll the
+     * table blank.
+     *
      * @param int $offset Number of non-frozen columns to skip in rendering
      */
     public function withScrollX(int $offset): self
     {
         $clone = clone $this;
-        $clone->scrollX = \max(0, $offset);
+        $clone->scrollX = \max(0, \min($offset, $this->maxScrollX()));
         return $clone;
     }
 
@@ -1518,6 +1524,29 @@ final class Table implements Model
     public function scrollX(): int
     {
         return $this->scrollX;
+    }
+
+    /**
+     * The largest scrollX the current view can show — exactly the offset a
+     * scrollRight() chain reaches and stops on.
+     *
+     * Without a width budget that is the position where the last scrollable
+     * column becomes the window's first: `count(columns) -
+     * count(frozenCols) - 1`, floored at 0 (an all-frozen table never
+     * scrolls). With `withMaxTotalWidth()` the pan stops earlier, at the
+     * first offset where nothing overflows right any more — the same edge
+     * {@see self::firstFullyShownScrollX()} derives for the one-shot pan in
+     * self::stepColumns(). Public so hosts can drive paging UI from it
+     * instead of re-deriving the geometry, mirroring maxScrollY();
+     * withScrollX() clamps ingress to it.
+     */
+    public function maxScrollX(): int
+    {
+        if ($this->maxTotalWidth > 0) {
+            return \max(0, $this->firstFullyShownScrollX());
+        }
+
+        return \max(0, \count($this->columns) - \count($this->frozenCols) - 1);
     }
 
     /** Pan one scrollable column left; clamps at 0. */

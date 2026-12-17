@@ -561,8 +561,10 @@ These edge cases render predictable output instead of crashing:
   away, the line reads `No rows match your filter` (`no_matches`) instead:
   the rows exist and the needle excludes them, so an empty store and an
   over-strict filter never look identical.
-- **Scrolled past the end** — `withScrollX()` at or beyond the number of scrollable
-  (non-frozen) columns leaves none visible: with no frozen prefix the whole table
+- **Scrolled past the end** — `withScrollX()` clamps to `maxScrollX()`, so the
+  offset itself can no longer scroll past the last scrollable column. The blank
+  window is still reachable one way: when the columns inside the clamped window
+  are all hidden (`withHiddenCols()`), with no frozen prefix the whole table
   renders as the empty string; with one, only the frozen columns paint.
 
 Pinned by `tests/TableEmptyStateTest.php`.
@@ -761,18 +763,24 @@ $t = $t->withMaxTotalWidth(40)      // columns + gaps budget; the rest sit off-s
 
 `withMaxTotalWidth()` windows the scrollable columns by their declared widths
 (frozen columns always stay, one scrollable column is always kept);
-`scrollRight()` stops once nothing overflows; `scrollX()` reads the offset.
-Arrows are opt-in and replace one title cell of the header cell they sit on.
+`scrollRight()` stops once nothing overflows; `scrollX()` reads the offset and
+`maxScrollX()` reports the right-most offset that stop condition reaches —
+without a width budget, the position where the last scrollable column is the
+window's first. Arrows are opt-in and replace one title cell of the header
+cell they sit on.
 
 ### How It Works
 
 - **scrollX** skips `$offset` non-frozen columns from the left of the scrollable region
 - **Frozen columns** (if any) are always visible regardless of scrollX
-- **Negative values** are clamped to 0 automatically
-- **Scrolling past the end empties the view**: at or beyond the number of
-  scrollable columns, no scrollable column remains — without a frozen prefix the
-  table renders as the empty string; with one, only the frozen columns paint
-  (see Empty States)
+- **`withScrollX()` clamps to `maxScrollX()`**: negatives are clamped to 0
+  automatically (the same coercion polarity as `withScrollY()`), and an offset
+  past the right-most legal one lands on `maxScrollX()` — the last scrollable
+  column stays in the window and the setter can never scroll the table blank
+- **A blank window still has one door**: when the columns inside the clamped
+  window are all hidden (`withHiddenCols()`), no scrollable column remains —
+  without a frozen prefix the table renders as the empty string; with one,
+  only the frozen columns paint (see Empty States)
 
 ### Interaction with Frozen Columns
 

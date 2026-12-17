@@ -106,14 +106,18 @@ final class TableFrozenColsTest extends TestCase
 
     public function testTwoFrozenColumnsStaysVisibleWithScrollX(): void
     {
-        // Table with 3 columns, first two frozen, scrollX=1 should hide
-        // the third column but keep first two (frozen) visible
+        // Table with 4 columns, first two frozen, scrollX=1 should hide
+        // the third column but keep first two (frozen) visible. The fourth
+        // column keeps scrollX=1 inside 0..maxScrollX() — sugar-table-017
+        // clamps the setter, so a 3-column fixture would land the 1 back on
+        // the sole scrollable column's legal ceiling of 0.
         $t = Table::fromColumns([
             Column::new('id',   'ID',     5),
             Column::new('name', 'Name',  10),
             Column::new('city', 'City',   8),
+            Column::new('note', 'Note',   8),
         ])->withRows([
-            Row::new(RowData::from(['id' => '1', 'name' => 'Alice',   'city' => 'NYC'])),
+            Row::new(RowData::from(['id' => '1', 'name' => 'Alice',   'city' => 'NYC', 'note' => 'nn'])),
         ])->withFrozenCols([0, 1])
           ->withScrollX(1);
 
@@ -309,11 +313,16 @@ final class TableFrozenColsTest extends TestCase
 
     public function testDataRowsRespectFrozenColumns(): void
     {
+        // Three columns with one frozen: scrollX=1 skips Name but stays
+        // inside 0..maxScrollX() (sugar-table-017 clamps the setter, so the
+        // two-column shape this test shipped with would land the 1 back on
+        // the ceiling of 0).
         $t = Table::fromColumns([
             Column::new('id',   'ID',   5),
             Column::new('name', 'Name', 10),
+            Column::new('city', 'City',  8),
         ])->withRows([
-            Row::new(RowData::from(['id' => '1', 'name' => 'Alice'])),
+            Row::new(RowData::from(['id' => '1', 'name' => 'Alice', 'city' => 'NYC'])),
         ])->withFrozenCols([0])
           ->withScrollX(1);
 
@@ -371,8 +380,13 @@ final class TableFrozenColsTest extends TestCase
         );
     }
 
-    public function testExcessiveScrollXSkipsAllNonFrozen(): void
+    public function testExcessiveScrollXClampsToTheRightmostLegalOffset(): void
     {
+        // sugar-table-017: withScrollX() used to accept any offset past the
+        // last scrollable column and blank every non-frozen one. The setter
+        // now clamps to maxScrollX(), so an excessive scroll lands on the
+        // offset where the LAST scrollable column is the window's first —
+        // Col2 stays visible, Col1 is skipped.
         $t = Table::fromColumns([
             Column::new('id',   'ID',     5),
             Column::new('col1', 'Col1',  8),
@@ -380,7 +394,9 @@ final class TableFrozenColsTest extends TestCase
         ])->withRows([
             Row::new(RowData::from(['id' => '1', 'col1' => 'A', 'col2' => 'B'])),
         ])->withFrozenCols([0])
-          ->withScrollX(999); // Excessive scroll
+          ->withScrollX(999); // Excessive scroll - clamped to maxScrollX()
+
+        $this->assertSame(1, $t->scrollX(), 'the clamp parks the offset on maxScrollX()');
 
         $view = $t->view();
 
@@ -391,11 +407,11 @@ final class TableFrozenColsTest extends TestCase
         );
         $this->assertFalse(
             $this->headerContains($view, 'Col1'),
-            'Col1 should be hidden with excessive scrollX'
+            'Col1 should be hidden at the clamped offset'
         );
-        $this->assertFalse(
+        $this->assertTrue(
             $this->headerContains($view, 'Col2'),
-            'Col2 should be hidden with excessive scrollX'
+            'Col2 (the last scrollable column) must stay visible: the clamp never blanks it'
         );
     }
 
