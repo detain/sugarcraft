@@ -311,6 +311,10 @@ divider, else the nearest one). `Splitter::vertical()` stacks the panes and
 drags by row. `node()` is an ordinary `Node` tree: the dividers are the usual
 spacing-0 separators, or the panes' own frame edges.
 
+`update()` answers in the house TEA tuple, but its second element is always
+null — no command is ever issued, so read the new sizes from the returned
+splitter rather than branching on a command that can never arrive.
+
 `withMinPaneSize()` is best-effort under a tight viewport: when the span
 cannot hold every pane at the minimum, the fit partitions honestly instead —
 at least one cell per pane that fits, zeros only at the tail — so
@@ -373,7 +377,7 @@ and the panes stay recoverable through the divider on their other side.
 | `->withSizes(int ...)` / `->withMinPaneSize(int)` | Explicit pane sizes (fitted to the span; throws on a negative size or a list whose length does not match the pane count) / smallest size a drag leaves — best-effort under a tight viewport (see `minHonored()`) |
 | `->withPanes(Node ...)` | Replace the panes (sizes kept when the count is unchanged) |
 | `->withDividerDrag(int $position, ?int $divider = null)` | Move a divider to a screen column (row) |
-| `->update(Msg): array{Splitter, ?Closure}` | Left press on a divider grabs it, motion moves it, release lets go |
+| `->update(Msg): array{Splitter, null}` | Left press on a divider grabs it, motion moves it, release lets go; the second element is always null |
 | `->dividerAt(int $col, int $row)` / `->dividerPositions()` / `->isDragging()` | Hit test and divider positions |
 | `->minHonored(): bool` | Whether every pane currently sits at or above the minimum (false exactly when a tight viewport or a clamped drag has pushed the partition under the floor) |
 | `->node()` | The `Node` tree for the current sizes |

@@ -267,9 +267,12 @@ final class Splitter
      * button-less hover motion never moves a divider. A press off any divider
      * with nothing grabbed, and every other message, leaves the splitter
      * unchanged so the host can route the event onward. No command is ever
-     * issued: the new sizes are on the returned splitter.
+     * issued: the new sizes are on the returned splitter. The class carries no
+     * sugar-core `Model` contract, so the command slot is annotated honestly
+     * dead rather than widened to the TEA `?\Closure` shape the runtime
+     * interface pins elsewhere.
      *
-     * @return array{0: self, 1: ?\Closure}
+     * @return array{0: self, 1: null}
      */
     public function update(Msg $msg): array
     {
