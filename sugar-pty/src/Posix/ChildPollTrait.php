@@ -596,6 +596,10 @@ trait ChildPollTrait
      * keeps it in a private `$signals` property. A loop without one (a
      * wrapper, a foreign implementation) cannot be told apart from a second
      * loop, so it is treated as not holding it and takes the poll.
+     *
+     * The `$signals` name is the coupling: an upstream rename would drop
+     * every poll onto the fallback path invisibly, so it is pinned by
+     * tests/Posix/ReactLoopSignalsPinTest.php (sugar-pty-025).
      */
     private static function loopHoldsSignals(LoopInterface $loop, \React\EventLoop\SignalsHandler $handler): bool
     {
