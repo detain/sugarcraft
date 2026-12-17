@@ -529,6 +529,7 @@
 <tr><td><code>withDirAllowed(bool $on): self</code></td><td></td></tr>
 <tr><td><code>withFileAllowed(bool $on): self</code></td><td></td></tr>
 <tr><td><code>withHeight(int $h): self</code></td><td></td></tr>
+<tr><td><code>withMaxEntries(int $limit): self</code></td><td>Entry cap of the picker&#039;s synchronous walk: at most $limit candidates are kept per refresh and the rest are counted, not stat-ed, and reported as a trailing &quot;… N more&quot; row; 0 means unbounded (the widget default is 512). A negative $limit is rejected by the underlying widget with <code>InvalidArgumentException</code> — the proxy forwards it unchanged, before any new instance is built.</td></tr>
 <tr><td><code>title(string $t): self</code></td><td></td></tr>
 <tr><td><code>desc(string $d): self</code></td><td></td></tr>
 <tr><td><code>showHidden(bool $on): self</code></td><td></td></tr>
@@ -536,6 +537,7 @@
 <tr><td><code>dirAllowed(bool $on): self</code></td><td></td></tr>
 <tr><td><code>fileAllowed(bool $on): self</code></td><td></td></tr>
 <tr><td><code>height(int $h): self</code></td><td></td></tr>
+<tr><td><code>maxEntries(int $limit): self</code></td><td></td></tr>
 <tr><td><code>key(): string</code></td><td></td></tr>
 <tr><td><code>value(): mixed</code></td><td></td></tr>
 <tr><td><code>path(): ?string</code></td><td>Selected path (the self::value() read under its domain name).</td></tr>

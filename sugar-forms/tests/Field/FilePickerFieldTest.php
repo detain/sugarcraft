@@ -69,4 +69,38 @@ final class FilePickerFieldTest extends TestCase
         // Only .md files would be visible — we put none, so list is empty.
         $this->assertSame([], $f->picker->entries);
     }
+
+    public function testMaxEntriesReachesWidgetWalk(): void
+    {
+        $f = FilePicker::new('file', $this->root);
+        $g = $f->withMaxEntries(1);
+        // Round-trip: the cap lands on the widget and binds its walk —
+        // two files in the directory, one kept in scan order, the other
+        // counted as truncated rather than stat-ed.
+        $this->assertSame(1, $g->picker->maxEntries);
+        $this->assertCount(1, $g->picker->entries);
+        $this->assertSame(1, $g->picker->truncated);
+        // The proxy returns a new instance; the original keeps the widget
+        // default (FilePicker::DEFAULT_MAX_ENTRIES).
+        $this->assertNotSame($f, $g);
+        $this->assertSame(512, $f->picker->maxEntries);
+    }
+
+    public function testMaxEntriesZeroMeansUnbounded(): void
+    {
+        // 0 is the documented escape hatch, forwarded unchanged.
+        $f = FilePicker::new('file', $this->root)->withMaxEntries(0);
+        $this->assertSame(0, $f->picker->maxEntries);
+        $this->assertCount(2, $f->picker->entries);
+        $this->assertSame(0, $f->picker->truncated);
+    }
+
+    public function testMaxEntriesNegativeRejectedByUnderlyingWidget(): void
+    {
+        // The proxy adds no coercion of its own: a negative cap is refused
+        // by src/FilePicker/FilePicker.php::withMaxEntries() before any
+        // new instance is built, and the exception surfaces unchanged.
+        $this->expectException(\InvalidArgumentException::class);
+        FilePicker::new('file', $this->root)->withMaxEntries(-1);
+    }
 }

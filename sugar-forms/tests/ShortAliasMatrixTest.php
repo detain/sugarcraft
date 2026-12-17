@@ -235,6 +235,7 @@ final class ShortAliasMatrixTest extends TestCase
             'withDirAllowed'        => 'dirAllowed',
             'withFileAllowed'       => 'fileAllowed',
             'withHeight'            => 'height',
+            'withMaxEntries'        => 'maxEntries',
             'withValidator'         => 'validator',
             'withHideFunc'          => 'hideFunc',
             'withTitleFunc'         => 'titleFunc',

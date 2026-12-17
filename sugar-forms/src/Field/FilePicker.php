@@ -64,6 +64,19 @@ final class FilePicker implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hyd
     public function withDirAllowed(bool $on): self  { return $this->mutate(picker: $this->picker->withDirAllowed($on)); }
     public function withFileAllowed(bool $on): self { return $this->mutate(picker: $this->picker->withFileAllowed($on)); }
     public function withHeight(int $h): self        { return $this->mutate(picker: $this->picker->withHeight($h)); }
+    /**
+     * Entry cap of the picker's synchronous walk: at most $limit
+     * candidates are kept per refresh and the rest are counted, not
+     * stat-ed, and reported as a trailing "… N more" row; 0 means
+     * unbounded (the widget default is 512). A negative $limit is
+     * rejected by the underlying widget with `InvalidArgumentException`
+     * — the proxy forwards it unchanged, before any new instance is
+     * built.
+     */
+    public function withMaxEntries(int $limit): self
+    {
+        return $this->mutate(picker: $this->picker->withMaxEntries($limit));
+    }
 
     // Short-form aliases.
     public function title(string $t): self            { return $this->withTitle($t); }
@@ -74,6 +87,7 @@ final class FilePicker implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hyd
     public function dirAllowed(bool $on): self        { return $this->withDirAllowed($on); }
     public function fileAllowed(bool $on): self       { return $this->withFileAllowed($on); }
     public function height(int $h): self              { return $this->withHeight($h); }
+    public function maxEntries(int $limit): self      { return $this->withMaxEntries($limit); }
 
     public function key(): string  { return $this->key; }
     public function value(): mixed { return $this->picker->selected(); }
