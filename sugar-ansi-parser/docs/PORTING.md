@@ -107,9 +107,9 @@ and `ParserTest::testOversizedBacklogCountsBytesHeldFromEarlierFeeds`.
   `c0Name()`, `c1Name()`. The strings are identical. `ControlNamesTest` pins
   every label byte for byte.
 - The inspector's live call sites are `ControlNames::c0Name($byte)` and
-  `ControlNames::c1Name($byte)` in `candy-ansi-inspect/src/AnsiHandler.php`
-  (re-verified 2026-12-17 at :465 and :515; search `ControlNames::c0Name` in
-  that file rather than trusting the numbers).
+  `ControlNames::c1Name($byte)` in `candy-ansi-inspect/src/AnsiHandler.php`,
+  one call each — re-verified 2026-12-17; search those two strings in that
+  file rather than trusting any line number.
 - `candy-ansi-inspect/tests/C0C1Test.php` no longer exists — its label pins
   live on as `ControlNamesTest` here, and `SosPmTest.php` imports
   `ControlNames` directly.
@@ -127,26 +127,48 @@ for the 19 C1 bytes listed above, and the public `ControlNames::C0` and
 
 ## Consumers the follow-up steps must move (Util\Parser, Util\Token)
 
-Found by `grep -rnF 'Util\Parser'` over the whole repo (excluding `vendor/`),
-re-run on the P1-14b tree after `sugar-core/src/Renderer.php` moved onto
-`AnsiTokenizer`, so that file no longer appears below. A line listed as
-"use" is an import; "new" is a construction; "doc" is a comment or a
-`{@see}` link with no code use. The line numbers are as of that re-run and
-drift — they are search hints, not contracts.
+Found by `grep -rnF 'Util\Parser'` over the whole repo (excluding `vendor/`).
+The census was re-run 2026-12-17 at tip `3352dfcc38` and the roster below is
+what it returned. `sugar-core/src/Renderer.php` does not appear: it moved onto
+`AnsiTokenizer` in P1-14b and imports `Util\Token` only. Rows carry no line
+numbers — no test here can guard a foreign package's layout, and a bare
+`:NNN` is the one form of cite that rots silently: five of the fourteen the
+roster carried had drifted by this re-run, and no test here could have said so.
+Search the quoted string in the named file instead. A line listed as "use" is
+an import; "new" is a construction; "doc" is a comment or a `{@see}` link with
+no code use.
 
 Util\Parser (P1-14b):
 
-- Production: `sugar-widgets/src/Help/Help.php:13` (use), `:421` (new);
-  `candy-code/src/Renderer.php:9` (use), `:4519` and `:4557` (new);
-  `sugar-core/src/SgrState.php:401` (doc). `sugar-core/src/Renderer.php` now
-  imports `AnsiTokenizer` and `Util\Token` and has no `Util\Parser` reference.
-- Tests: `sugar-core/tests/RendererTest.php:344` (FQN new);
-  `sugar-core/tests/SgrStateTest.php:8` (use) and 26 `(new Parser())`
-  calls; `sugar-core/tests/Util/ParserTest.php:7` (use) and `:15` (new);
-  `sugar-widgets/tests/Help/HelpTest.php:202` (FQN new);
-  `sugar-widgets/tests/Help/HelpReviewPinsTest.php:9` (use);
-  `candy-code/tests/Renderer/RenderMemoTest.php:13` (use).
-- Docs naming the class: `SECURITY.md:63`.
+- Production:
+  - `sugar-widgets/src/Help/Help.php` — search `use SugarCraft\Core\Util\Parser`
+    (one import) and `new Parser()` (one construction, in the help-text walk).
+  - `candy-code/src/Renderer.php` — search `use SugarCraft\Core\Util\Parser`
+    (one import) and `new Parser()` (two constructions).
+  - `candy-code/src/Tui/Transcript/TranscriptLayout.php` — search
+    `use SugarCraft\Core\Util\Parser` (one import) and `exitParsers` (the
+    `array<int, Parser>` typed property, which puts the shim's type on that
+    struct's public surface). New here: the P1-14b census missed this caller.
+  - `sugar-core/src/SgrState.php` — search `Util\Parser` (doc only: the
+    `{@see}` in the `apply*()` BEL-inside-a-frame comment, no code use).
+- Tests:
+  - `sugar-core/tests/RendererTest.php` — search
+    `new \SugarCraft\Core\Util\Parser` (one FQN construction).
+  - `sugar-core/tests/SgrStateTest.php` — search `use SugarCraft\Core\Util\Parser`
+    (one import) and `new Parser()` (26 constructions; the count is the figure
+    a follow-up step has to satisfy, the lines are not).
+  - `sugar-core/tests/Util/ParserTest.php` — search `use SugarCraft\Core\Util\Parser`
+    (one import) and `new Parser()` (the shim's own suite; it retires with the
+    shim).
+  - `sugar-widgets/tests/Help/HelpTest.php` — search
+    `new \SugarCraft\Core\Util\Parser` (one FQN construction).
+  - `sugar-widgets/tests/Help/HelpReviewPinsTest.php` — search
+    `use SugarCraft\Core\Util\Parser` (one import).
+  - `candy-code/tests/Renderer/RenderMemoTest.php` — search
+    `use SugarCraft\Core\Util\Parser` (one import).
+- Docs naming the class: root `SECURITY.md` (search `Util\Parser` — the "Input
+  parsing" attack-surface bullet) and this package's `README.md` (search
+  `Util\Parser` — the Consumers paragraph).
 
 **Token types (sugar-core `Util\Token` → this package's `Token`).**
 `Util\Token` is not aliased in P1-14b. It stays a separate class, because
@@ -156,15 +178,18 @@ Util\Parser (P1-14b):
 callers, wait for the follow-up consumer step. sugar-core already requires
 `sugarcraft/sugar-ansi-parser`, which has no dependencies, so there is no cycle.
 The two classes are still not interchangeable. Files that name `Util\Token` and
-must be checked when the alias lands:
+must be checked when the alias lands — re-derived 2026-12-17 with
+`grep -rnE 'Core\\Util\\Token\b'` over the repo excluding `vendor/`, and
+complete at that tip:
 `sugar-core/src/Renderer.php`, `sugar-core/src/SgrState.php`,
 `sugar-core/tests/SgrStateTest.php`, `sugar-core/tests/Util/ParserTest.php`,
 `candy-code/src/Renderer.php`, and `sugar-flexbox/tests/SgrStateDifferentialTest.php`.
 
 ## Audit premises corrected by this map
 
-- `candy-ansi-inspect` `C0C1.php` and `Inspector.php:980-1001` were not a
-  duplicate of `Codec\LabelSanitizer`. `LabelSanitizer::clip()` escapes as
+- `candy-ansi-inspect` `C0C1.php` and `Inspector.php`'s `sanitizeLabelBytes()`
+  (search that name in the file) were not a duplicate of
+  `Codec\LabelSanitizer`. `LabelSanitizer::clip()` escapes as
   `\xHH` and clips to a byte limit, and it stays. The duplicate target was
   `Codec\ControlNames` — that cutover completed 2026-12-10 (above).
 - `sugar-core` `Util/Parser.php` has callers beyond `Renderer.php`. The list
