@@ -312,12 +312,31 @@ final class DiffEncoderTest extends TestCase
         // MM04 (sugar-cellbuffer-016): the SetStyleOp redundant-skip has a
         // hyperlink twin — re-asserting the live link (same url+id VALUE)
         // emits nothing, so the stream carries one open plus the end-of-
-        // stream close flush.
-        $link = Hyperlink::new('https://a.com');
+        // stream close flush. Three DISTINCT equal instances, not one shared
+        // reference: a shared instance only ever rides valuesEqual()'s
+        // identity short-circuit, so it pins nothing about value equality.
         $bytes = $this->encoder->encode([
-            new SetHyperlinkOp($link),
-            new SetHyperlinkOp($link),
-            new SetHyperlinkOp($link),
+            new SetHyperlinkOp(Hyperlink::new('https://a.com')),
+            new SetHyperlinkOp(Hyperlink::new('https://a.com')),
+            new SetHyperlinkOp(Hyperlink::new('https://a.com')),
+        ]);
+
+        $this->assertSame("\x1b[1;1H\x1b]8;;https://a.com\x1b\\\x1b]8;;\x1b\\", $bytes);
+    }
+
+    public function testASetHyperlinkOpEqualByValueToTheLiveLinkEmitsNothing(): void
+    {
+        // Value equality, not identity: the hyperlink twin of
+        // testASetStyleOpEqualByValueToTheCellJustWrittenEmitsNothing. The
+        // re-assert arrives as a separate instance carrying the same url+id,
+        // so it clears the identity short-circuit and must still be read as
+        // no transition by Hyperlink::valuesEqual() — one open plus the
+        // end-of-stream close flush. Without this pin an identity-hoist
+        // refactor of DiffEncoder::encodeSetHyperlink() restores the
+        // double-open bug (sugar-cellbuffer-016) on a green suite.
+        $bytes = $this->encoder->encode([
+            new SetHyperlinkOp(Hyperlink::new('https://a.com')),
+            new SetHyperlinkOp(Hyperlink::new('https://a.com')),
         ]);
 
         $this->assertSame("\x1b[1;1H\x1b]8;;https://a.com\x1b\\\x1b]8;;\x1b\\", $bytes);
