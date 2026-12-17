@@ -21,6 +21,8 @@ use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 use SugarCraft\Code\Workflows\WorkflowLinter;
+use SugarCraft\Code\Workflows\WorkflowLoadException;
+use SugarCraft\Code\Workflows\WorkflowNotFoundException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
@@ -277,7 +279,7 @@ final class WorkflowCommand implements HostCommand
             return null;
         }
 
-        return WorkflowLinter::lint($workflow, $runContext, self::toolUniverse($context), self::includeResolver($context), self::presetNames($workflow, $context));
+        return WorkflowLinter::lint(self::lintView($workflow, $context), $runContext, self::toolUniverse($context), self::includeResolver($context), self::presetNames($workflow, $context), self::modelProbe($context));
     }
 
     /**
@@ -809,12 +811,11 @@ final class WorkflowCommand implements HostCommand
 
         // C11: the include-compose edges resolve against the same two tiers
         // the engine will load through at run time, so `lint` by name or by
-        // .yaml path sees the cycle/depth the run would hit. A name the
-        // registry cannot load stays silent here — load()'s run-start
-        // refusal owns that verdict, and the linter must not invent it.
+        // .yaml path sees the cycle/depth the run would hit, and a name
+        // neither tier holds is the error the run would meet at that stage.
         $includeResolver = self::includeResolver($context);
 
-        $report = WorkflowLinter::lint($workflow, [], self::toolUniverse($context), $includeResolver, self::presetNames($workflow, $context));
+        $report = WorkflowLinter::lint(self::lintView($workflow, $context), [], self::toolUniverse($context), $includeResolver, self::presetNames($workflow, $context), self::modelProbe($context));
 
         // The framing is localised (S-H08); the plan table, findings and
         // verdictLine() content stay machine-side English by design — they
@@ -879,8 +880,9 @@ final class WorkflowCommand implements HostCommand
 
     /**
      * C11: the `uses:` edge walker's registry view for
-     * {@see WorkflowLinter::lint()} — a name loads or it yields null, and
-     * null means "no verdict from here", never "no edge".
+     * {@see WorkflowLinter::lint()} — a name loads, or its load refusal (which
+     * names the directories searched) becomes a lint error; any other failure
+     * yields null, "no verdict from here".
      */
     private static function includeResolver(CommandContext $context): callable
     {
@@ -889,10 +891,34 @@ final class WorkflowCommand implements HostCommand
         return static function (string $name) use ($registry): ?Workflow {
             try {
                 return $registry->load($name);
+            } catch (WorkflowLoadException|WorkflowNotFoundException $e) {
+                throw $e;
             } catch (\Throwable) {
                 return null;
             }
         };
+    }
+
+    /**
+     * The plan as the run will see it — each `preset:` merged under its task
+     * by the session's own engine — so the lint judges a preset's tools and
+     * model, and the plan table shows what each step runs as. Without an
+     * engine the plan is linted as written.
+     */
+    private static function lintView(Workflow $workflow, CommandContext $context): Workflow
+    {
+        return $context->workflowEngine instanceof WorkflowEngine ? $context->workflowEngine->lintView($workflow) : $workflow;
+    }
+
+    /**
+     * How the session answers a model ask, for the lint's model leg; null
+     * (leg skipped) on a context without an engine backend.
+     *
+     * @return ?\Closure(string): ?array{runsOn: string, why: ?string}
+     */
+    private static function modelProbe(CommandContext $context): ?\Closure
+    {
+        return $context->backend instanceof EngineBackend ? WorkflowEngine::modelProbeFor($context->backend) : null;
     }
 
     /**

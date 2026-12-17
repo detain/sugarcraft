@@ -588,6 +588,7 @@ candy-code/tests/Workflows/WorkflowAnnouncementsTest.php	1.208	8
 candy-code/tests/Backend/TurnInboxDrainTest.php	1.205	8
 candy-code/tests/Memory/NoteParseMemoTest.php	1.203	8
 candy-code/tests/Session/IncrementalTranscriptSaveTest.php	1.200	10
+candy-code/tests/Workflows/WorkflowConfigPreflightTest.php	1.200	5
 candy-code/tests/Server/InternalErrorLoggingTest.php	1.197	22
 candy-code/tests/StdinConstantReaderCensusTest.php	1.193	23
 candy-code/tests/Server/RevokeClosesSocketsTest.php	1.180	2

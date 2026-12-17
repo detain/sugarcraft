@@ -72,14 +72,23 @@ final class WorkflowLinter
      *        C11: loads a `uses:` name to its workflow so the include edges can
      *        be walked before the run is billed; null (the default) skips the
      *        walk entirely — a caller with no registry view keeps byte-identical
-     *        pre-C11 verdicts. An edge whose name the resolver cannot load is
-     *        left to load()'s own refusal, not guessed at here.
+     *        pre-C11 verdicts. A resolver that throws {@see WorkflowNotFoundException}
+     *        or {@see WorkflowLoadException} for a name (not found in any tier it searched, or unloadable) makes
+     *        that edge a lint ERROR carrying the loader's message, which names
+     *        the directories searched; one that returns null has no verdict.
      * @param ?list<string> $presetNames P1-6: the agent-preset roster the run
      *        will resolve `preset:` against; null = roster unknown => only the
      *        spelling is checked (the engine still refuses an unknown preset
      *        before dispatch).
+     * @param ?\Closure(string): ?array{runsOn: string, why: ?string} $modelProbe
+     *        how this session answers a model ask ({@see WorkflowEngine::modelProbeFor()}):
+     *        the plan table shows `asked → model` for a substituted name, and
+     *        a name the session cannot serve is one WARNING per name (the run
+     *        goes ahead on the session's model). Null skips that leg.
+     *        Hand the linter the preset-merged plan ({@see WorkflowEngine::lintView()})
+     *        so a preset's model and tools are judged too.
      */
-    public static function lint(Workflow $workflow, array $seedContext = [], ?array $toolNames = null, ?callable $resolver = null, ?array $presetNames = null): self
+    public static function lint(Workflow $workflow, array $seedContext = [], ?array $toolNames = null, ?callable $resolver = null, ?array $presetNames = null, ?\Closure $modelProbe = null): self
     {
         $findings = [];
         $planRows = [];
@@ -111,7 +120,7 @@ final class WorkflowLinter
             if (self::checkMinSuccess($type, $stageName, $stage, $workflow, $findings)) {
                 $failedProducers[$stageName] = $ordinal;
             }
-            self::notePlanRow($type, $stageName, $stage, $workflow->timeout, $planRows);
+            self::notePlanRow($type, $stageName, $stage, $workflow->timeout, $planRows, $modelProbe);
         }
 
         $ordinal = 0;
@@ -143,6 +152,7 @@ final class WorkflowLinter
         // here, before the run that would refuse them burns a single agent.
         self::checkIncludes($workflow, $findings, $resolver);
         self::checkPresets($workflow, $presetNames, $findings);
+        self::checkModels($workflow, $modelProbe, $findings);
         self::checkBudgetAndAnnounce($workflow, $findings);
 
         return new self($workflow->name, $findings, $planRows);
@@ -559,6 +569,74 @@ final class WorkflowLinter
     }
 
     /**
+     * Model asks, judged the way the run will judge them. A name with
+     * whitespace or control bytes is not a model id at all: an ERROR, since
+     * the author meant something else. A name the session cannot serve is ONE
+     * WARNING per name (case-insensitive), listing every step that asks for
+     * it: the run goes ahead on the session's model, so it is not an error,
+     * but the author should know before 40 items run on a stand-in.
+     *
+     * @param list<array{severity: string, stage: string, message: string}> $findings
+     * @param ?\Closure(string): ?array{runsOn: string, why: ?string} $modelProbe
+     */
+    private static function checkModels(Workflow $workflow, ?\Closure $modelProbe, array &$findings): void
+    {
+        /** @var array<string, array{asked: string, where: list<string>, presets: list<string>}> $asks */
+        $asks = [];
+        $walk = static function (mixed $node, string $stageName) use (&$walk, &$asks, &$findings): void {
+            if ($node instanceof WorkflowTask) {
+                if ($node->model === null || trim($node->model) === '' || trim($node->model) === 'inherit') {
+                    return;
+                }
+                $where = $node->name === null || $node->name === '' ? $stageName : "{$stageName}/{$node->name}";
+                if (preg_match('/[\s[:cntrl:]]/', trim($node->model)) === 1) {
+                    self::add($findings, 'error', $where, sprintf('model "%s" is not a model id (it contains spaces or control characters).', trim($node->model)));
+
+                    return;
+                }
+                $key = strtolower(trim($node->model));
+                $asks[$key] ??= ['asked' => trim($node->model), 'where' => [], 'presets' => []];
+                $asks[$key]['where'][] = $where;
+                if ($node->preset !== null) {
+                    $asks[$key]['presets'][] = $node->preset;
+                }
+
+                return;
+            }
+            if (is_array($node)) {
+                foreach ($node as $child) {
+                    $walk($child, $stageName);
+                }
+            }
+        };
+        foreach ($workflow->stages as $stage) {
+            if (is_array($stage)) {
+                $walk($stage, is_string($stage['name'] ?? null) && $stage['name'] !== '' ? $stage['name'] : 'unknown');
+            }
+        }
+
+        if ($modelProbe === null) {
+            return;
+        }
+        foreach ($asks as $ask) {
+            $runs = $modelProbe($ask['asked']);
+            if ($runs === null || $runs['why'] === null) {
+                continue;
+            }
+            $presets = array_values(array_unique($ask['presets']));
+            $origin = ($presets === [] ? '' : 'preset ' . implode(', ', $presets) . '; ')
+                . 'asked by ' . implode(', ', array_values(array_unique($ask['where'])));
+            self::add($findings, 'warning', $ask['where'][0], sprintf(
+                'model "%s" (%s), %s; at run time these agents run on "%s". Map it under modelAliases in your config, or give the preset `model: inherit`.',
+                $ask['asked'],
+                $origin,
+                $runs['why'],
+                $runs['runsOn'],
+            ));
+        }
+    }
+
+    /**
      * @param list<array{severity: string, stage: string, message: string}> $findings
      */
     private static function add(array &$findings, string $severity, string $stage, string $message): void
@@ -570,7 +648,7 @@ final class WorkflowLinter
      * @param array<array-key, mixed> $stage
      * @param list<array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string}> $planRows
      */
-    private static function notePlanRow(string $type, string $stageName, array $stage, ?int $workflowTimeout, array &$planRows): void
+    private static function notePlanRow(string $type, string $stageName, array $stage, ?int $workflowTimeout, array &$planRows, ?\Closure $modelProbe = null): void
     {
         if ($type === 'pipeline') {
             foreach (is_array($stage['stages'] ?? null) ? $stage['stages'] : [] as $stepIndex => $step) {
@@ -578,7 +656,7 @@ final class WorkflowLinter
                     ? $step['name']
                     : $stageName . '_' . ($stepIndex + 1);
                 $tasks = self::taskList(is_array($step) ? $step : []);
-                $planRows[] = self::planRowCells("{$stageName}/{$stepName}", 'pipeline-step', $tasks, $workflowTimeout);
+                $planRows[] = self::planRowCells("{$stageName}/{$stepName}", 'pipeline-step', $tasks, $workflowTimeout, $modelProbe);
             }
 
             return;
@@ -589,20 +667,20 @@ final class WorkflowLinter
                 [$stage['task'] ?? null, $stage['verifier'] ?? null],
                 static fn (mixed $t): bool => $t instanceof WorkflowTask,
             ));
-            $planRows[] = self::planRowCells($stageName, 'verification', $tasks, $workflowTimeout);
+            $planRows[] = self::planRowCells($stageName, 'verification', $tasks, $workflowTimeout, $modelProbe);
 
             return;
         }
 
         if ($type === 'map') {
             foreach (self::mapSteps($stage) as [$stepName, $pairs]) {
-                $planRows[] = self::planRowCells("{$stageName}/{$stepName}", 'map-step', array_column($pairs, 1), $workflowTimeout);
+                $planRows[] = self::planRowCells("{$stageName}/{$stepName}", 'map-step', array_column($pairs, 1), $workflowTimeout, $modelProbe);
             }
 
             return;
         }
 
-        $planRows[] = self::planRowCells($stageName, $type, self::taskList($stage), $workflowTimeout);
+        $planRows[] = self::planRowCells($stageName, $type, self::taskList($stage), $workflowTimeout, $modelProbe);
     }
 
     /**
@@ -627,18 +705,21 @@ final class WorkflowLinter
      *
      * @return array{0: string, 1: string, 2: string, 3: string, 4: string, 5: string}
      */
-    private static function planRowCells(string $stage, string $type, array $tasks, ?int $workflowTimeout): array
+    private static function planRowCells(string $stage, string $type, array $tasks, ?int $workflowTimeout, ?\Closure $modelProbe = null): array
     {
         $agents = [];
         $tools = 0;
         $model = '';
         $timeout = null;
         foreach ($tasks as $task) {
-            $agentType = $task->agentType !== '' ? $task->agentType : '?';
+            // A preset is what the step runs as; the bare agent type is only
+            // a label once one is named.
+            $agentType = $task->preset ?? ($task->agentType !== '' ? $task->agentType : '?');
             $agents[] = $task->name === null || $task->name === '' ? $agentType : "{$agentType}:{$task->name}";
             $tools += count($task->tools);
             if ($task->model !== null && $task->model !== '') {
-                $model = $task->model;
+                $runs = $modelProbe === null ? null : $modelProbe($task->model);
+                $model = $runs === null ? $task->model : "{$task->model} → {$runs['runsOn']}";
             }
             if ($task->timeout !== null) {
                 $timeout = $task->timeout;
@@ -1249,7 +1330,13 @@ final class WorkflowLinter
             return;
         }
 
-        $inner = $resolver($included);
+        try {
+            $inner = $resolver($included);
+        } catch (WorkflowLoadException|WorkflowNotFoundException $e) {
+            self::add($findings, 'error', $stageName, "uses: {$included} cannot be loaded: {$e->getMessage()} The stage fails when the run reaches it.");
+
+            return;
+        }
 
         if ($inner === null) {
             return;

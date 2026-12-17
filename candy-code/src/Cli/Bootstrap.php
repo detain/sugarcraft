@@ -2185,6 +2185,72 @@ final class Bootstrap
     }
 
     /**
+     * The workflow registry `/workflow` and the Workflow tool both load from:
+     * the project tier (`<repo>/.candy-code/workflows`) first, then the
+     * user's own (`~/.candy-code/workflows`), each held inside its trusted
+     * anchor. One construction, so a `uses:` a plan names resolves the same
+     * way from the tool as from the command. $userWorkflowsPath replaces the
+     * user tier (a caller that keeps its records elsewhere); the anchor is
+     * then the directory's own parent, as a bare registry's is.
+     */
+    public static function workflowRegistry(?string $root, ?string $userWorkflowsPath = null): WorkflowRegistry
+    {
+        $userConfigDir = $userWorkflowsPath === null ? self::trustedConfigDirPath() : null;
+
+        // The PROJECT tier walks up to the repository (audit 15d-13 (b)); the
+        // engine's `environmentRoot` below stays the launch directory.
+        $configRoot = self::configRoot($root);
+
+        $registry = new WorkflowRegistry(
+            $userWorkflowsPath ?? $userConfigDir . '/workflows',
+            $configRoot === null ? null : rtrim($configRoot, '/') . '/.candy-code/workflows',
+            // The root is passed, not merely used to build the path above,
+            // because it is the boundary the project workflows DIRECTORY is
+            // held inside — and it is the complete boundary only when the
+            // registry is told it. Without it the registry falls back to
+            // that directory's own parent, which a committed
+            // `.candy-code -> /elsewhere` walks straight past. See
+            // {@see WorkflowRegistry::readableProjectDir()}.
+            projectRoot: $configRoot,
+            // THE SAME ANCHOR, FOR THE TIER THAT IS `require`d, and the reason it
+            // is passed rather than left to the registry's parent-directory
+            // fallback is the reason $root above is: the fallback catches a link
+            // AT `workflows` and walks past one at `.candy-code`. Derived from
+            // the ONE trusted resolution the directory itself came from — the
+            // same construction {@see agentPresetTiers()} uses — so the workflows
+            // directory and the home it is held inside can never be two
+            // different homes. Measured before this existed: a tarball-delivered
+            // `~/.candy-code/workflows -> <outside>` had `/workflow run` execute
+            // arbitrary PHP as the launching uid; see
+            // {@see WorkflowRegistry::__construct()}.
+            userHome: $userConfigDir === null ? null : \dirname($userConfigDir),
+        );
+
+        // Asked EAGERLY, here, rather than left for the first `/workflow list`
+        // to discover: the refusal is otherwise invisible in every direction a
+        // user looks — the not-found message stops naming the directory,
+        // `projectWorkflowsPath()` still reports it, and the listing simply has
+        // fewer names in it. See {@see reportProjectTierRefusals()}.
+        $refusal = $registry->projectTierRefusal();
+        if ($refusal !== null && $registry->projectWorkflowsPath() !== null) {
+            self::$projectTierRefusals[$registry->projectWorkflowsPath()] = $refusal;
+        }
+
+        // AND THE USER TIER'S, which is the one refusal in this collector that is
+        // not about a repository-chosen directory — see the collector's own
+        // doc-block for why it is drained here anyway. A user whose own
+        // `~/.candy-code/workflows` this launch will not `require` out of has
+        // otherwise nothing at all telling them so: `list()` is simply shorter and
+        // the not-found message names a directory the loader never opened.
+        $userRefusal = $registry->userTierRefusal();
+        if ($userRefusal !== null) {
+            self::$projectTierRefusals[$registry->workflowsPath()] = $userRefusal;
+        }
+
+        return $registry;
+    }
+
+    /**
      * The {@see WorkflowEngine} `/workflow` dispatches onto, reading workflows
      * from this user's `~/.candy-code/workflows` and, when the launch has a
      * root, that project's `.candy-code/workflows`.
@@ -2235,57 +2301,7 @@ final class Bootstrap
     {
         [$provider, $model] = self::selectedProviderLabel();
 
-        $userConfigDir = self::trustedConfigDirPath();
-
-        // The PROJECT tier walks up to the repository (audit 15d-13 (b)); the
-        // engine's `environmentRoot` below stays the launch directory.
-        $configRoot = self::configRoot($root);
-
-        $registry = new WorkflowRegistry(
-            $userConfigDir . '/workflows',
-            $configRoot === null ? null : rtrim($configRoot, '/') . '/.candy-code/workflows',
-            // The root is passed, not merely used to build the path above,
-            // because it is the boundary the project workflows DIRECTORY is
-            // held inside — and it is the complete boundary only when the
-            // registry is told it. Without it the registry falls back to
-            // that directory's own parent, which a committed
-            // `.candy-code -> /elsewhere` walks straight past. See
-            // {@see WorkflowRegistry::readableProjectDir()}.
-            projectRoot: $configRoot,
-            // THE SAME ANCHOR, FOR THE TIER THAT IS `require`d, and the reason it
-            // is passed rather than left to the registry's parent-directory
-            // fallback is the reason $root above is: the fallback catches a link
-            // AT `workflows` and walks past one at `.candy-code`. Derived from
-            // the ONE trusted resolution the directory itself came from — the
-            // same construction {@see agentPresetTiers()} uses — so the workflows
-            // directory and the home it is held inside can never be two
-            // different homes. Measured before this existed: a tarball-delivered
-            // `~/.candy-code/workflows -> <outside>` had `/workflow run` execute
-            // arbitrary PHP as the launching uid; see
-            // {@see WorkflowRegistry::__construct()}.
-            userHome: \dirname($userConfigDir),
-        );
-
-        // Asked EAGERLY, here, rather than left for the first `/workflow list`
-        // to discover: the refusal is otherwise invisible in every direction a
-        // user looks — the not-found message stops naming the directory,
-        // `projectWorkflowsPath()` still reports it, and the listing simply has
-        // fewer names in it. See {@see reportProjectTierRefusals()}.
-        $refusal = $registry->projectTierRefusal();
-        if ($refusal !== null && $registry->projectWorkflowsPath() !== null) {
-            self::$projectTierRefusals[$registry->projectWorkflowsPath()] = $refusal;
-        }
-
-        // AND THE USER TIER'S, which is the one refusal in this collector that is
-        // not about a repository-chosen directory — see the collector's own
-        // doc-block for why it is drained here anyway. A user whose own
-        // `~/.candy-code/workflows` this launch will not `require` out of has
-        // otherwise nothing at all telling them so: `list()` is simply shorter and
-        // the not-found message names a directory the loader never opened.
-        $userRefusal = $registry->userTierRefusal();
-        if ($userRefusal !== null) {
-            self::$projectTierRefusals[$registry->workflowsPath()] = $userRefusal;
-        }
+        $registry = self::workflowRegistry($root);
 
         // E641's Bootstrap-side seam: a workflow task declares tool NAMES, and
         // resolveRequestTools() can only turn one into the Tool OBJECT every

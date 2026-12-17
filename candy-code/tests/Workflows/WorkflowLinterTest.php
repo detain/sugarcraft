@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowLinter;
+use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowTask;
 
 /**
@@ -346,7 +347,7 @@ final class WorkflowLinterTest extends TestCase
         self::assertStringContainsString('uses-chain too deep: a -> b -> c -> d', $report->renderFindings());
     }
 
-    public function testUnresolvableIncludeEdgeStaysSilentForLoadTime(): void
+    public function testAnIncludeEdgeTheResolverHasNoVerdictOnStaysSilent(): void
     {
         $plan = new Workflow('a', 'ghost edge', [
             self::linterStage('call', [], ['uses' => 'ghost']),
@@ -354,7 +355,59 @@ final class WorkflowLinterTest extends TestCase
 
         $report = WorkflowLinter::lint($plan, [], self::UNIVERSE, self::includeResolver([]));
 
-        self::assertFalse($report->hasFindings(), 'an unknown name is load()\'s verdict, not the linter\'s');
+        self::assertFalse($report->hasFindings(), 'a null answer is no verdict from here');
+    }
+
+    /** A name no tier holds is the error the run would meet at that stage; the loader's message names the tiers searched. */
+    public function testAnIncludeNoTierHoldsIsALintError(): void
+    {
+        $plan = new Workflow('a', 'ghost edge', [
+            self::linterStage('call', [], ['uses' => 'ghost']),
+        ]);
+        $resolver = static function (string $name): ?Workflow {
+            throw new WorkflowLoadException("Workflow '{$name}' not found at /p/.candy-code/workflows/{$name}.yaml, /h/.candy-code/workflows/{$name}.yaml");
+        };
+
+        $report = WorkflowLinter::lint($plan, [], self::UNIVERSE, $resolver);
+
+        self::assertSame(1, $report->errorCount());
+        self::assertStringContainsString("[call] uses: ghost cannot be loaded: Workflow 'ghost' not found at /p/.candy-code/workflows/ghost.yaml, /h/.candy-code/workflows/ghost.yaml", $report->renderFindings());
+    }
+
+    /** One warning per unservable name, every asking step listed, and the plan table shows the substitution. */
+    public function testAnUnservableModelIsOneWarningAndTheTableShowsWhatRuns(): void
+    {
+        $plan = new Workflow('m', 'models', [
+            self::linterStage('a', [new WorkflowTask('coder', 'one', name: 'r1s', model: 'sonnet', preset: 'reviewer')]),
+            self::linterStage('b', [new WorkflowTask('coder', 'two', name: 'r2s', model: 'Sonnet')]),
+            self::linterStage('c', [new WorkflowTask('coder', 'three', model: 'served/x')]),
+        ]);
+        $probe = static fn (string $asked): ?array => match (strtolower($asked)) {
+            'sonnet' => ['runsOn' => 'qwen', 'why' => 'a Claude Code tier name no sglang model answers to'],
+            default => null,
+        };
+
+        $report = WorkflowLinter::lint($plan, [], self::UNIVERSE, null, null, $probe);
+
+        self::assertSame(0, $report->errorCount(), $report->renderFindings());
+        self::assertSame(1, $report->warningCount(), $report->renderFindings());
+        self::assertStringContainsString('model "sonnet" (preset reviewer; asked by a/r1s, b/r2s), a Claude Code tier name no sglang model answers to; at run time these agents run on "qwen"', $report->renderFindings());
+        $table = $report->renderPlanTable();
+        self::assertStringContainsString('reviewer:r1s', $table, 'a preset names what the step runs as');
+        self::assertStringContainsString('sonnet → qwen', $table);
+        self::assertStringContainsString('served/x', $table);
+    }
+
+    public function testAModelThatIsNotAnIdIsALintError(): void
+    {
+        $plan = new Workflow('m', 'models', [
+            self::linterStage('a', [new WorkflowTask('coder', 'one', model: 'two words')]),
+        ]);
+
+        $report = WorkflowLinter::lint($plan, [], self::UNIVERSE);
+
+        self::assertSame(1, $report->errorCount());
+        self::assertStringContainsString('model "two words" is not a model id', $report->renderFindings());
     }
 
     public function testWithoutAResolverTheIncludeLegIsSkippedEntirely(): void

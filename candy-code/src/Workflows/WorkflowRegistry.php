@@ -2958,6 +2958,18 @@ final class WorkflowRegistry
         }
 
         if (is_string($value)) {
+            // A bare word that names one of the file's own `schemas:` reads as
+            // a file path below and fails with the headless flag's wording;
+            // the author meant the named schema, so say how to write it.
+            $bare = trim($value);
+            if (array_key_exists($bare, $this->namedSchemas) && !is_file($bare)) {
+                throw new WorkflowLoadException(sprintf(
+                    '%s "outputSchema": a bare name is read as a file path; to use schemas.%s write `outputSchema: {$ref: %s}`',
+                    $where,
+                    $bare,
+                    $bare,
+                ));
+            }
             try {
                 $decoded = JsonSchemaArgument::decode($value);
             } catch (\InvalidArgumentException $e) {

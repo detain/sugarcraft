@@ -1036,6 +1036,102 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return $this->stagePresets[$name] = StagePreset::resolve($name, $roster);
     }
 
+    /**
+     * The plan a lint should judge: every `preset:` merged under its task the
+     * way the run merges it, so the dry-run table and the tool and model
+     * checks see what each step will really run as (a preset's tools and
+     * model included), not the bare task. An unknown preset is left as
+     * written — the linter's own preset check reports it.
+     */
+    public function lintView(Workflow $workflow): Workflow
+    {
+        if (self::presetsNamedBy($workflow) === []) {
+            return $workflow;
+        }
+        $roster = $this->presetRoster();
+
+        return $roster === null ? $workflow : self::withPresetsFrom($workflow, $roster);
+    }
+
+    /**
+     * {@see lintView()} for a caller with a roster and no engine (the CLI
+     * lint): each named preset merged under its task, an unknown one skipped.
+     *
+     * @param AgentManager|iterable<mixed> $roster
+     */
+    public static function withPresetsFrom(Workflow $workflow, AgentManager|iterable $roster): Workflow
+    {
+        $agents = $roster instanceof AgentManager ? $roster : (is_array($roster) ? $roster : iterator_to_array($roster, false));
+        $presets = [];
+        $changed = false;
+        $walk = static function (mixed &$node) use (&$walk, &$presets, &$changed, $agents): void {
+            if ($node instanceof WorkflowTask) {
+                if ($node->preset === null) {
+                    return;
+                }
+                if (!array_key_exists($node->preset, $presets)) {
+                    try {
+                        $presets[$node->preset] = StagePreset::resolve($node->preset, $agents);
+                    } catch (\InvalidArgumentException) {
+                        $presets[$node->preset] = null;
+                    }
+                }
+                $preset = $presets[$node->preset];
+                if ($preset !== null) {
+                    $merged = self::mergePreset($node, $preset);
+                    $changed = $changed || $merged !== $node;
+                    $node = $merged;
+                }
+
+                return;
+            }
+            if (is_array($node)) {
+                foreach ($node as &$child) {
+                    $walk($child);
+                }
+                unset($child);
+            }
+        };
+
+        $stages = $workflow->stages;
+        foreach ($stages as &$stage) {
+            $walk($stage);
+        }
+        unset($stage);
+
+        return $changed ? $workflow->withStages($stages) : $workflow;
+    }
+
+    /**
+     * What a lint needs to know about a model ask on this engine: null when
+     * the name runs as written, else the model it really runs on and — when
+     * that is a fallback rather than a `modelAliases` route — why. The same
+     * {@see \SugarCraft\Code\Agents\ModelChoice} ladder the run consults,
+     * so the dry-run table shows `sonnet → <session model>` exactly when the
+     * run would substitute it.
+     *
+     * @return \Closure(string): ?array{runsOn: string, why: ?string}
+     */
+    public static function modelProbeFor(EngineBackend $engine, ?ModelAliases $aliases = null): \Closure
+    {
+        $aliases ??= ModelAliases::current();
+
+        return static function (string $asked) use ($engine, $aliases): ?array {
+            $asked = trim($asked);
+            if ($asked === '' || $asked === ModelAliases::INHERIT) {
+                return null;
+            }
+            $decision = \SugarCraft\Code\Agents\ModelChoice::resolveAsk($engine, $asked, '', $aliases);
+            $session = $engine->servedModel() ?? $engine->model();
+            if ($decision->fellBack()) {
+                return ['runsOn' => $session, 'why' => $decision->why()];
+            }
+            $runsOn = $decision->pin ?? $session;
+
+            return $runsOn === $asked ? null : ['runsOn' => $runsOn, 'why' => null];
+        };
+    }
+
     /** P1-6: a task with its preset merged under it — the task's own keys win. */
     private static function mergePreset(WorkflowTask $task, StagePreset $preset): WorkflowTask
     {
@@ -3751,7 +3847,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         float $totalCost,
         \DateTimeImmutable $startedAt,
     ): ?WorkflowResult {
-        $refusal = $this->firstDeclarationRefusal($workflow) ?? $this->firstRejectMisuse($workflow);
+        $refusal = $this->firstDeclarationRefusal($workflow)
+            ?? $this->firstRejectMisuse($workflow)
+            ?? $this->firstConfigRefusal($workflow);
 
         if ($refusal === null) {
             return null;
@@ -5229,6 +5327,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         throw new \LogicException('verifier panel settled no round');
     }
 
+    /** A message as one control-free line, whole: an item's failure reason is read, not skimmed. */
+    private static function flatLine(string $text): string
+    {
+        return trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $text));
+    }
+
     /** A message as one control-free line, clipped like a matched verdict line. */
     private static function oneLine(string $text): string
     {
@@ -5430,7 +5534,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function announceCasualties(string $stageName, array $casualties, int $total, int $required, array $minSuccess, string $unit): void
     {
-        $names = array_map(static fn (array $c): string => self::oneLine("{$c[0]} ({$c[1]})"), array_slice($casualties, 0, 10));
+        $names = array_map(static fn (array $c): string => self::flatLine("{$c[0]} ({$c[1]})"), array_slice($casualties, 0, 10));
         $more = count($casualties) - count($names);
         $this->announce(sprintf(
             "Stage '%s': %d of %d %s failed, minSuccess %s %s; failed: %s%s",
@@ -6172,17 +6276,25 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $concurrency = $chunk !== null ? ($width === null ? $chunk : min($width, $chunk)) : $width;
         $failFast = $workflow->stopOnFirstFailure && $minSuccess === null;
 
-        /** @var array<int, array{row: array<string, mixed>, agents: list<AgentResult>, ceiling: ?string}> $outcomes */
+        /** @var array<int, array{row: array<string, mixed>, agents: list<AgentResult>, ceiling: ?string, configRefusal?: ?string}> $outcomes */
         $outcomes = [];
         $halt = false;
         $ceiling = null;
+        $configRefusal = null;
         $running = [];
         $next = 0;
 
-        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, $failFast): void {
+        // A configuration refusal (an undeclared or denied tool) fails every
+        // item the same way, so the first one stops admitting items: one
+        // preset typo must not land N items' earlier steps first.
+        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast): void {
             $outcomes[$i] = $outcome;
             if ($outcome['ceiling'] !== null) {
                 $ceiling ??= $outcome['ceiling'];
+                $halt = true;
+            }
+            if (($outcome['configRefusal'] ?? null) !== null) {
+                $configRefusal ??= $outcome['configRefusal'];
                 $halt = true;
             }
             if ($failFast && $outcome['row']['status'] !== 'completed') {
@@ -6190,9 +6302,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         };
         $crashed = static fn (int $i, \Throwable $e): array => [
-            'row' => ['key' => $keys[$i], 'index' => $i, 'status' => 'failed', 'steps' => new \stdClass(), 'error' => self::oneLine($e->getMessage())],
+            'row' => ['key' => $keys[$i], 'index' => $i, 'status' => 'failed', 'steps' => new \stdClass(), 'error' => self::flatLine($e->getMessage())],
             'agents' => [],
             'ceiling' => $e instanceof AgentCeilingReachedException ? $e->getMessage() : null,
+            'configRefusal' => $e instanceof StageConfigRefusal ? self::flatLine($e->getMessage()) : null,
         ];
 
         $previousBatch = $this->batchDispatch;
@@ -6289,7 +6402,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         ]];
         if ($minSuccess !== null) {
             $failedNames = array_column($casualties, 0);
-            if ($casualties !== [] && $ceiling === null) {
+            if ($casualties !== [] && $ceiling === null && $configRefusal === null) {
                 $this->announceCasualties($stageName, $casualties, $count, WorkflowBuilder::requiredSuccesses($minSuccess, $count), $minSuccess, 'items');
             }
         }
@@ -6300,6 +6413,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($ceiling !== null) {
             $status = WorkflowStatus::Failed;
             $error = $ceiling;
+        } elseif ($configRefusal !== null) {
+            $status = WorkflowStatus::Failed;
+            $error = sprintf(
+                "Map stage '%s' stopped admitting items: %s — a configuration error fails every item the same way (%d of %d items had started)",
+                $stageName,
+                $configRefusal,
+                count($outcomes),
+                $count,
+            );
         } elseif ($casualties !== [] && $minSuccess === null) {
             $status = WorkflowStatus::Failed;
             $error = sprintf("Map stage '%s': %d of %d items failed: %s", $stageName, count($casualties), $count, $listed);
@@ -6351,6 +6473,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $status = 'completed';
         $error = null;
         $ceiling = null;
+        $configRefusal = null;
 
         foreach ($steps as $step) {
             $name = (string) $step['name'];
@@ -6383,6 +6506,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 if ($e instanceof AgentCeilingReachedException) {
                     $ceiling = $e->getMessage();
                 }
+                if ($e instanceof StageConfigRefusal) {
+                    $configRefusal = "step '{$name}': " . self::flatLine($e->getMessage());
+                }
             }
 
             // The map is one stage to the run loop, which counts retries off
@@ -6413,7 +6539,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
 
             if ($result->isFailure()) {
-                $row['error'] = self::oneLine((string) ($result->error ?? 'the step did not complete'));
+                // Whole, not clipped: the reason is usually one sentence, and
+                // a clipped one has hidden the cause before.
+                $row['error'] = self::flatLine((string) ($result->error ?? 'the step did not complete'));
                 $stepRows[$name] = $row;
                 $status = 'failed';
                 $error = "step '{$name}' failed: " . $row['error'];
@@ -6429,7 +6557,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $row['error'] = $error;
         }
 
-        return ['row' => $row, 'agents' => $agents, 'ceiling' => $ceiling];
+        return ['row' => $row, 'agents' => $agents, 'ceiling' => $ceiling, 'configRefusal' => $configRefusal];
     }
 
     /**
@@ -7074,7 +7202,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $declared = [];
         foreach ($taskTools as $tool) {
             if (!is_string($tool) || $tool === '') {
-                throw new \RuntimeException(sprintf(
+                throw new StageConfigRefusal(sprintf(
                     'A workflow task declares a tool that is not a non-empty tool name (%s); it cannot be resolved against the tool registry.',
                     StageCondition::plainKind($tool),
                 ));
@@ -7113,7 +7241,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         foreach (array_keys($declared) as $name) {
             if (!isset($matched[$name])) {
-                throw new \RuntimeException(sprintf(
+                throw new StageConfigRefusal(sprintf(
                     'A workflow task declares tool "%s", which this session\'s tool registry does not contain. The stage cannot be dispatched with a smaller roster than its prompt describes.',
                     $name,
                 ));
@@ -7134,7 +7262,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     {
         $reason = PermissionRule::patternRejectionReason($declaration);
         if ($reason !== null) {
-            throw new \RuntimeException(sprintf(
+            throw new StageConfigRefusal(sprintf(
                 'A workflow task declares the tool pattern "%s", which %s.',
                 $declaration,
                 $reason,
@@ -7217,7 +7345,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // examined. CONTRIBUTING.md's "no silent failures" applies with
             // extra force here.
             if (!is_string($tool) || $tool === '') {
-                throw new \RuntimeException(sprintf(
+                throw new StageConfigRefusal(sprintf(
                     '%s declares a tool that is not a non-empty tool name (%s), so its permissions cannot be checked.',
                     $where,
                     StageCondition::plainKind($tool),
@@ -7225,7 +7353,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
 
             if ($this->permissionGate->refuses(new ToolDeclaration(self::declaredToolName($tool)))) {
-                throw new \RuntimeException(sprintf(
+                throw new StageConfigRefusal(sprintf(
                     '%s declares tool "%s", which this session\'s permission mode (%s) denies.',
                     $where,
                     $tool,
@@ -7319,6 +7447,78 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         return null;
+    }
+
+    /**
+     * Whole-workflow pre-flight for what the definition and this session's
+     * engine alone decide, on EVERY task and map step — not only the
+     * permission question {@see firstDeclarationRefusal()} answers: a tool
+     * the registry does not hold (or a malformed tool pattern), and an
+     * `outputSchema` on a provider that cannot make the tool call the schema
+     * is enforced through. Either fails every agent that reaches it, so a run
+     * that would meet one refuses before anything is dispatched rather than
+     * after earlier stages (or 40 map items' first steps) did real work.
+     *
+     * A model ask is resolved here too: a name the session cannot serve is
+     * not a refusal, but its one fallback notice is made now, before the
+     * first agent starts.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private function firstConfigRefusal(Workflow $workflow): ?array
+    {
+        $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
+        $engine = $executor instanceof EngineExecutor ? $executor->engine() : null;
+
+        foreach (self::everyTask($workflow) as [$stageName, $task]) {
+            try {
+                $this->resolveRequestTools($task->tools);
+            } catch (StageConfigRefusal $e) {
+                return [$stageName, "Stage '{$stageName}': {$e->getMessage()} Nothing was dispatched."];
+            }
+            if ($task->outputSchema !== null && $engine !== null && !$engine->provider()->supportsFunctionCalling()) {
+                return [$stageName, sprintf(
+                    "Stage '%s' task \"%s\" declares an outputSchema, but its provider (%s) cannot make tool calls, so it cannot constrain the answer to a schema; nothing was dispatched",
+                    $stageName,
+                    $task->name ?? $task->agentType,
+                    $engine->provider()->name(),
+                )];
+            }
+            if ($task->model !== null) {
+                $this->stageModel($task, $this->stageAgent($task, ''));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Every task a workflow's stages hold, at any depth (a stage's tasks, a
+     * parallel stage's agents, pipeline and map steps, a verification
+     * stage's task and verifier), paired with its top-level stage's name.
+     *
+     * @return \Generator<int, array{0: string, 1: WorkflowTask}>
+     */
+    private static function everyTask(Workflow $workflow): \Generator
+    {
+        $walk = static function (mixed $node, string $stageName) use (&$walk): \Generator {
+            if ($node instanceof WorkflowTask) {
+                yield [$stageName, $node];
+
+                return;
+            }
+            if (is_array($node)) {
+                foreach ($node as $child) {
+                    yield from $walk($child, $stageName);
+                }
+            }
+        };
+
+        foreach ($workflow->stages as $stage) {
+            if (is_array($stage)) {
+                yield from $walk($stage, (string) ($stage['name'] ?? 'unknown'));
+            }
+        }
     }
 
     /**

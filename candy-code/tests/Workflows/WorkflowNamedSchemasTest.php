@@ -117,6 +117,17 @@ final class WorkflowNamedSchemasTest extends TestCase
         }
     }
 
+    /** A bare schema name reads as a file path; the refusal says how to write the named schema. */
+    public function testABareSchemaNameExplainsTheRefSpelling(): void
+    {
+        try {
+            (new WorkflowRegistry(sys_get_temp_dir()))->fromYamlString("name: s\nschemas:\n  impl: {type: object}\nstages:\n  - {name: one, prompt: p, outputSchema: impl}\n");
+            self::fail('a bare schema name loaded');
+        } catch (WorkflowLoadException $e) {
+            self::assertStringContainsString('a bare name is read as a file path; to use schemas.impl write `outputSchema: {$ref: impl}`', $e->getMessage());
+        }
+    }
+
     public function testTheIdentityHashDigestsTheResolvedSchemaNotItsName(): void
     {
         $stage = "  - name: one\n    prompt: p\n    outputSchema: {\$ref: verdict}\n";

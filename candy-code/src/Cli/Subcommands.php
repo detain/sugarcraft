@@ -7591,14 +7591,7 @@ final class Subcommands
         ?string $root,
         \SugarCraft\Code\Backend $backend,
     ): ?\SugarCraft\Code\Workflows\WorkflowLinter {
-        $userConfigDir = Bootstrap::trustedConfigDirPath();
-        $configRoot = LaunchContext::configRoot($root);
-        $registry = new \SugarCraft\Code\Workflows\WorkflowRegistry(
-            $userConfigDir . '/workflows',
-            $configRoot === null ? null : rtrim($configRoot, '/') . '/.candy-code/workflows',
-            projectRoot: $configRoot,
-            userHome: \dirname($userConfigDir),
-        );
+        $registry = Bootstrap::workflowRegistry($root);
 
         try {
             $workflow = $registry->load($name);
@@ -7606,9 +7599,13 @@ final class Subcommands
             return null;
         }
 
+        // A `uses:` name neither tier holds is the lint error the run would
+        // meet at that stage; any other failure is no verdict from here.
         $resolver = static function (string $used) use ($registry): ?\SugarCraft\Code\Workflows\Workflow {
             try {
                 return $registry->load($used);
+            } catch (\SugarCraft\Code\Workflows\WorkflowLoadException|\SugarCraft\Code\Workflows\WorkflowNotFoundException $e) {
+                throw $e;
             } catch (\Throwable) {
                 return null;
             }
@@ -7620,20 +7617,27 @@ final class Subcommands
         // C5: an unknown `preset:` is a lint error here too — the roster is
         // built only when the plan names one (it reads preset files).
         $presetNames = null;
+        $linted = $workflow;
         if (\SugarCraft\Code\Workflows\WorkflowEngine::presetsNamedBy($workflow) !== []) {
             try {
                 [$provider, $model] = Bootstrap::selectedProviderLabel();
+                $roster = Bootstrap::agentRoster($root ?? (\getcwd() ?: '.'), $provider, $model);
                 $presetNames = \array_values(\array_unique(\array_map(
                     static fn (\SugarCraft\Code\Agents\Agent $agent): string => $agent->name,
-                    Bootstrap::agentRoster($root ?? (\getcwd() ?: '.'), $provider, $model),
+                    $roster,
                 )));
                 \sort($presetNames);
+                // Linted as the run will merge it: a preset's tools and model count.
+                $linted = \SugarCraft\Code\Workflows\WorkflowEngine::withPresetsFrom($workflow, $roster);
             } catch (\Throwable) {
                 $presetNames = null;
             }
         }
+        $modelProbe = $backend instanceof \SugarCraft\Code\Backend\EngineBackend
+            ? \SugarCraft\Code\Workflows\WorkflowEngine::modelProbeFor($backend)
+            : null;
 
-        return \SugarCraft\Code\Workflows\WorkflowLinter::lint($workflow, $context, $tools, $resolver, $presetNames);
+        return \SugarCraft\Code\Workflows\WorkflowLinter::lint($linted, $context, $tools, $resolver, $presetNames, $modelProbe);
     }
 
     /** @return array{errors: int, warnings: int, findings: list<string>} */

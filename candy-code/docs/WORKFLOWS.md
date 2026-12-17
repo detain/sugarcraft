@@ -180,7 +180,13 @@ template) and on PHP's `->tools([...])`:
 - **A non-empty list** is exactly the agent's tool set, each call held to its
   declaration by the grant hook (argument-scoped entries included — see
   [Running from the CLI](#running-from-the-cli-headless) for the up-front
-  check).
+  check). Two scopes of one tool (`["Bash(git *)", "Bash(awk *)"]`) are both
+  honoured; the tool goes on the request once.
+- **Checked before anything runs.** The run pre-flight resolves every task's
+  and map step's tools (its preset's included) against the session's tool
+  registry, and refuses a plan with an `outputSchema:` on a provider that
+  cannot make tool calls — before the first agent, not when that stage (or
+  each map item) reaches it.
 
 ### Width, the fan-out ceiling and the agent budget
 
@@ -737,14 +743,23 @@ task in a `tasks:` list) — or `->model($id)` on a PHP task — dials **that
 agent** on a named model instead of the session's. The value is trimmed and
 must name something at load; whether the session can actually SERVE the name
 is decided at dispatch by the same ladder a delegation consults (`TaskTool`'s
-model choice — one shared copy: session equality, Claude tier names, and the
-provider's real capability).
+model choice — one shared copy: session equality, the `modelAliases` setting,
+Claude tier names, and the provider's real capability).
 
-- **A stage refuses; a delegation degrades.** When the ask cannot be
-  honoured, a delegated run says so in its result and continues on the
-  session's model — but a STAGE fails loudly, before the model is dialed at
-  all (`the run was not started`). A plan author who pinned a model's answer
-  never silently gets another model's.
+- **Both degrade, with one notice per run.** When the ask cannot be honoured
+  — `model: sonnet` (often from a preset copied out of Claude Code) on a
+  self-hosted server, or an id the server does not serve — the stage runs on
+  the session's model, and the run announces it ONCE per asked name, however
+  many agents ask: a 40-item map whose preset says `sonnet` makes one notice,
+  not forty. Nothing refuses on model grounds. `/workflow lint` and a dry run
+  warn about such a name ahead of time.
+- **`modelAliases` routes names.** The user-config map
+  (`"modelAliases": {"sonnet": "<served id>", "haiku": "inherit"}`, see
+  [SETTINGS.md](SETTINGS.md)) is consulted before anything else judges the
+  name: a mapped name dials its target (and is reported under it); a target
+  of `inherit` runs on the session's model without a notice; a target the
+  server does not serve falls back with a notice naming the entry. Names
+  match case-insensitively, and a target is never looked up again.
 - **The ladder:** the stage's ask wins; `inherit` defers to the agent's own
   preset model; naming the session's model pins nothing and changes nothing.
   A task without `model:` dials exactly what it dials today, byte for byte.
@@ -1051,9 +1066,14 @@ stages:
 `with:` is the inner run's START context: each value interpolates against the
 outer run's settled stages before the inner run begins, and nothing the inner
 workflow names flows back out — later outer stages read the composed body
-through `draft.output` like any other stage's output. The included name is
-resolved through the registry's ordinary tiers, the same lookup `run` performs,
-so a checked-in plan composes with a personal library exactly as it runs alone.
+through `draft.output` like any other stage's output. The inner run does not
+see the outer run's context — only its `with:` values, each a string. The
+included name is resolved through the registry's ordinary tiers —
+`<project>/.candy-code/workflows/<name>.yaml`, then
+`~/.candy-code/workflows/<name>.yaml` — the same lookup `run` performs, from
+`/workflow` and from the `Workflow` tool alike, so a checked-in plan composes
+with a personal library exactly as it runs alone. A name in neither tier is a
+lint error that names the directories searched.
 
 Two placement rules hold the recursion safe, and both read the whole chain, not
 just one hop. Depth counts workflows, outer one included, up to three: `a -> b
@@ -1299,7 +1319,14 @@ candy's own `pipeline` is the sequential one-item chain (see the
   `stopOnFirstFailure` without `minSuccess` admits no item after the first
   casualty, and in-flight chains stop before their next step as `cancelled`.
   An agent-ceiling refusal stops admitting items and fails the stage whatever
-  `minSuccess` says; items not yet started record `cancelled`.
+  `minSuccess` says; items not yet started record `cancelled`. So does a
+  **configuration refusal** — a tool the session's registry does not hold, a
+  tool the permission mode denies, a malformed tool pattern — because it
+  fails every item the same way: the stage fails at once with that one reason
+  (`Map stage 'per' stopped admitting items: step 'r1s': …`) instead of
+  landing every item's earlier steps first. (The run pre-flight normally
+  refuses such a plan before any agent starts; this is the second net.) An
+  item's `error` is the whole reason, never clipped.
 - **Output.** The stage output, its typed row under the stage name and
   `{{per_finding.results}}` are one JSON document:
 
@@ -1696,7 +1723,8 @@ registry. ERRORS: unsupported stage types, unknown or forward `.results` and
 keys, `reject` or panel keys (`votes`/`lenses`/`quorum`) outside the verifier
 slot, a panel whose lens count differs from `votes` or whose quorum is out of
 range, non-compiling PCRE, out-of-universe or unregistered tool declarations,
-a `uses:` chain that cycles or runs too deep, a `loop:` on a pipeline or
+a `uses:` chain that cycles or runs too deep or names a workflow neither tier
+holds, a model id with spaces or control characters, a `loop:` on a pipeline or
 `uses:` stage, `{dry: N}` without `accumulate:`, a `from.stage` that is not a
 prior stage, `minSuccess` off a parallel/map stage or above a static agent
 count, a `{{X.failed}}` reading a `minSuccess` stage at or after its own
@@ -1711,7 +1739,9 @@ two or more agents of a parallel stage that can write the shared checkout
 `rejectMinOccurrences`, retries above the warn ceiling, `maxConcurrent: 0`
 (no cap), `{dry: N}` with N not below `max`, `stopOnFirstFailure` beside
 `minSuccess`, a panel with no `reject:`, `{{lens}}` with no lenses, a
-`{{X.failed}}` naming no `minSuccess` stage, and a map step `when:` that
+`{{X.failed}}` naming no `minSuccess` stage, a model the session cannot serve
+(one warning per name, listing the steps that ask for it; the run goes ahead
+on the session's model), and a map step `when:` that
 reads neither an earlier step nor an earlier stage, and an `until:
 {budgetBelow}` or a `{{budget.remaining}}` in a plan with no
 `config.maxTokens`. Engine-injected tokens
@@ -1727,8 +1757,7 @@ or a writer in its own worktree, does not count:
 N agents in this parallel stage can write the shared checkout (no worktree isolation); concurrent file edits can clobber each other. Narrow their tools to read-class ones or set isolation: worktree.
 ```
 
-An agent *can write* when its `tools:` is absent (the session's tools — a
-`preset:` is not resolved at lint time), when it declares a Write-class tool
+An agent *can write* when its `tools:` is absent (the session's tools), when it declares a Write-class tool
 (`Bash`, `Edit`, `Write`, `ApplyPatch`, `NotebookEdit`, …; the name half of
 `Bash(git *)` counts), or when it declares a name the tool catalog cannot
 classify (an MCP bridge tool or a glob cannot be vouched for). `tools: []` and
@@ -1742,7 +1771,10 @@ warning — keep its items disjoint yourself.
 through the same tiers `/workflow lint` uses and lints it with the run's own
 `key=value` pairs as the context seed, the session's tool universe, the
 `uses:` resolver and — when the plan names a `preset:` — the session's preset
-names. Errors refuse the run with an error row naming them
+names, on the plan with each preset merged under its task (so a preset's tools
+and model are judged, and the plan table's Agents column names the preset and
+its Model column shows `asked → model` for a name the session substitutes).
+Errors refuse the run with an error row naming them
 (``**Error:** workflow `<name>` was not run: lint found N error(s), M
 warning(s) (nothing was dispatched).`` followed by the findings) — no stage
 starts and the turn is not held. Warnings never block: they are listed under
@@ -2473,9 +2505,10 @@ made, and the stage text names the tree and branch when work was kept, as
 describes.
 `model()` — spelled `model:` in YAML — reaches `SubAgent::$model`, and
 `EngineExecutor` decides it with the same `ModelChoice` ladder `TaskTool`
-uses for a delegated run: a servable name pins the stage's dial and the run
-reports it, an unservable one fails the stage loudly before anything is
-dialed — a stage that names a model means that model, as
+uses for a delegated run (the engine resolves it in the parent, before
+dispatch): a servable name pins the stage's dial and the run reports it, an
+unservable one runs on the session's model with one announcement per asked
+name per run, as
 [`model` runs one stage on a different model](#model-runs-one-stage-on-a-different-model)
 describes.
 `resource()` and `lockWaitSeconds()` — spelled `resource:` and

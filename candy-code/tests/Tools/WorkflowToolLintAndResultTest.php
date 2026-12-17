@@ -100,6 +100,49 @@ final class WorkflowToolLintAndResultTest extends TestCase
         $this->assertSame([], $provider->requests);
     }
 
+    /** The dry run tables what each step runs as: its preset, the preset's tools, and the model the session will really use. */
+    public function testADryRunResolvesPresetsAndShowsTheModelThatRuns(): void
+    {
+        $provider = new ScriptedProvider([]);
+        $roster = static fn (): array => [new \SugarCraft\Code\Agents\Agent(
+            name: 'reviewer',
+            description: 'reviews',
+            prompt: 'You review.',
+            model: 'sonnet',
+            provider: 'x',
+            tools: ['Write'],
+            skillNames: [],
+            hooks: [],
+            isActive: false,
+        )];
+
+        $result = $this->tool($provider)->withAgentRoster($roster)->execute([
+            'dryRun' => true,
+            'plan' => "stages:\n  - name: a\n    prompt: x\n    preset: reviewer\n",
+        ]);
+
+        $this->assertStringContainsString('reviewer', $result->content());
+        $this->assertStringContainsString('sonnet → m', $result->content(), 'the session cannot serve "sonnet"');
+        $this->assertStringContainsString('model "sonnet" (preset reviewer; asked by a)', $result->content());
+        $this->assertStringContainsString('tool "Write"', $result->content(), "the preset's tools are linted against the session's");
+        $this->assertSame([], $provider->requests);
+    }
+
+    /** A `uses:` name neither tier holds is a lint error naming where it looked. */
+    public function testAnUnloadableUsesIsALintErrorNamingTheTiersSearched(): void
+    {
+        $provider = new ScriptedProvider([]);
+        $tool = $this->tool($provider);
+        $ghost = 'ghost-' . bin2hex(random_bytes(4));
+
+        $result = $tool->execute(['dryRun' => true, 'plan' => "stages:\n  - name: a\n    uses: {$ghost}\n"]);
+
+        $this->assertTrue($result->isError(), $result->content());
+        $this->assertStringContainsString("uses: {$ghost} cannot be loaded", $result->content());
+        $this->assertStringContainsString('.candy-code/workflows', $result->content());
+        $this->assertSame([], $provider->requests);
+    }
+
     public function testANonBooleanDryRunIsRefused(): void
     {
         $result = $this->tool(new ScriptedProvider([]))->execute(['dryRun' => 'yes', 'plan' => "stages:\n  - name: a\n    prompt: x\n"]);

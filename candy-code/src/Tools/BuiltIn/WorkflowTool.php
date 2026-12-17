@@ -24,6 +24,7 @@ use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowGrammarGlossary;
 use SugarCraft\Code\Workflows\WorkflowLinter;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
+use SugarCraft\Code\Workflows\WorkflowNotFoundException;
 use SugarCraft\Code\Workflows\WorkflowNarration;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
@@ -187,7 +188,11 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             . 'Stages run one after another and the run stops at the first stage that fails. The plan is linted '
             . 'before anything runs: lint errors refuse the run (nothing is dispatched) and come back in the '
             . 'result, lint warnings ride the result\'s header. `dryRun: true` lints and returns the stage rows '
-            . 'without dispatching. The result is a one-line headline plus a ```json block '
+            . 'without dispatching; it resolves `preset:` first, so a row shows the preset, tools and model the step really '
+            . 'runs with, and a model this session cannot serve shows as `asked → model` with a warning. '
+            . '`uses: <name>` loads a saved workflow from `<project>/.candy-code/workflows` then `~/.candy-code/workflows` '
+            . '(a name in neither is a lint error); the included run sees only its `with:` values (strings, interpolated '
+            . 'here), not this plan\'s context, and nothing flows back but its stage result. The result is a one-line headline plus a ```json block '
             . '`{status, runId, carried, budget, announcements, stages:[{name, status, error, attempts, tokens, cost, carried?, data?, output?, capture?, dispatch?}]}`: '
             . '`data` is a schema\'d stage\'s decoded JSON, never clipped; `output` is prose, its middle elided '
             . 'past ' . self::STAGE_OUTPUT_MAX_BYTES . ' bytes, and the elision marker names the `capture` file that holds every stage\'s full output. '
@@ -284,8 +289,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             }
         }
 
-        // No resolved directory keeps the registry's own default user tier.
-        $registry = $this->workflowsPath === null ? new WorkflowRegistry() : new WorkflowRegistry($this->workflowsPath);
+        $registry = $this->registry();
         try {
             $workflow = $registry->fromYamlString($plan, self::PLAN_SOURCE);
         } catch (WorkflowLoadException $e) {
@@ -322,8 +326,19 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         // P0-4: lint BEFORE the first dispatch. The engine's own pre-flights
         // catch tools and reject placement only; an unresolved `{{token}}`
         // would otherwise reach the agent verbatim and be billed for.
+        // The preset-merged plan is what is linted and tabled, so the dry
+        // run shows what each step really runs as (its preset's tools and
+        // model), and the model probe says which names the session would
+        // substitute.
         $presetNames = WorkflowEngine::presetsNamedBy($workflow) === [] ? null : $workflows->presetNames();
-        $lint = WorkflowLinter::lint($workflow, $context, self::toolNamesOf($engine), self::includeResolver($registry), $presetNames);
+        $lint = WorkflowLinter::lint(
+            $workflows->lintView($workflow),
+            $context,
+            self::toolNamesOf($engine),
+            self::includeResolver($registry),
+            $presetNames,
+            WorkflowEngine::modelProbeFor($engine),
+        );
 
         if ($dryRun) {
             return new ToolResult($toolCallId, self::dryRunReport($workflow, $lint), $lint->hasErrors());
@@ -495,9 +510,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     }
 
     /**
-     * `uses:` edges resolve through the registry the run itself loads from; a
-     * name it cannot load is "no verdict from here", never "no edge" (the
-     * run-start refusal owns that).
+     * `uses:` edges resolve through the registry the run itself loads from.
+     * A name it cannot load is the lint error the run would otherwise meet
+     * only at that stage — the loader's message names every directory it
+     * searched; anything else stays "no verdict from here".
      *
      * @return callable(string): ?Workflow
      */
@@ -506,10 +522,35 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         return static function (string $name) use ($registry): ?Workflow {
             try {
                 return $registry->load($name);
+            } catch (WorkflowLoadException|WorkflowNotFoundException $e) {
+                throw $e;
             } catch (\Throwable) {
                 return null;
             }
         };
+    }
+
+    /**
+     * The registry a plan's `uses:` loads from: the project tier
+     * (`<repo>/.candy-code/workflows`) then the user's — the same two tiers
+     * `/workflow run` reads ({@see Bootstrap::workflowRegistry()}). A tool
+     * pointed at its own records directory ({@see withWorkflowsPath()})
+     * keeps that as its user tier; with no home to anchor to, the bare
+     * registry default stands in.
+     */
+    private function registry(): WorkflowRegistry
+    {
+        try {
+            $trustedUser = Bootstrap::trustedConfigDirPath() . '/workflows';
+        } catch (\Throwable) {
+            $trustedUser = null;
+        }
+        $override = $this->workflowsPath === $trustedUser ? null : $this->workflowsPath;
+        if ($override === null && $trustedUser === null) {
+            return new WorkflowRegistry();
+        }
+
+        return Bootstrap::workflowRegistry($this->root, $override);
     }
 
     private static function lintCounts(WorkflowLinter $lint): string

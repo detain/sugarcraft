@@ -155,6 +155,13 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
 | verification | `type: verification` + `task:` + `verifier:` | the task, then a verifier (or a vote panel) judges it |
 | include | `uses: <workflow>` + `with: {k: "{{x.output}}"}` | another saved workflow as this stage's body (depth ≤ 3, no cycles) |
 
+- `uses:` loads `<project>/.candy-code/workflows/<name>.yaml`, then `~/.candy-code/workflows/<name>.yaml`;
+  a name in neither is a lint error. The included run sees **only** its `with:` values (strings,
+  interpolated in this plan's scope), not this plan's context, and nothing flows back except the
+  stage's result.
+- `dryRun` resolves presets: the table's Agents/Tools/Model columns show what each step will
+  really run as, and a model the provider cannot serve shows as `asked → session model` with a
+  warning (the run goes ahead on the session's model; map the name under `modelAliases`).
 - In a parallel `agents:` entry the label is spelled `type:`; `agent:` there is refused.
 - A **map step** is a task map (task keys plus `when:`) or `type: verification` with
   `task:`/`verifier:`. Parallel, map, pipeline and `uses:` steps are refused, as are `loop`,

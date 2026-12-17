@@ -280,16 +280,18 @@ final class WorkflowAgentResultsTest extends TestCase
 
     public function testAThrowAfterAnAgentRanKeepsThatAgentsTokens(): void
     {
-        // An empty tool registry refuses any declaration, and a pipeline
-        // resolves each step's tools only when it reaches that step — so step 2
-        // throws with step 1 already done.
-        $engine = new WorkflowEngine($this->registry, new AgentWorkerPool(1, $this->executor()), toolRegistry: []);
+        // A one-agent ceiling is checked as each dispatch is reached, so the
+        // pipeline's step 2 throws with step 1 already done. (A tool the
+        // registry cannot resolve no longer serves here: the run pre-flight
+        // refuses it before step 1.)
+        $engine = new WorkflowEngine($this->registry, new AgentWorkerPool(1, $this->executor()));
 
         $result = $engine->runFromPhp(static fn (): Workflow => (new WorkflowBuilder())
             ->name('half')
+            ->maxAgents(1)
             ->pipeline('steps', [
                 Tasks::agent('coder')->name('draft')->prompt('write'),
-                Tasks::agent('coder')->name('polish')->prompt('polish')->tools(['Read']),
+                Tasks::agent('coder')->name('polish')->prompt('polish'),
             ])
             ->build());
 
