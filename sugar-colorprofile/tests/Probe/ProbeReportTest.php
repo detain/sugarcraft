@@ -297,4 +297,99 @@ final class ProbeReportTest extends TestCase
         /** @phpstan-ignore-next-line intentionally invalid */
         $unknown = $report->capabilitiesTwo;
     }
+
+    /**
+     * cp-S08: with() adds a capability, carries detectedAt over unchanged
+     * and returns a new instance — the original report never sees the add.
+     */
+    public function testWithAddsCapabilityPreservingDetectedAt(): void
+    {
+        $detectedAt = new \DateTimeImmutable('2026-12-17 12:00:00');
+        $report = new ProbeReport([Capability::TrueColor->value => 'env:COLORTERM'], $detectedAt);
+
+        $added = $report->with(Capability::Sixel, 'terminfo:Sx');
+
+        $this->assertNotSame($report, $added);
+        $this->assertTrue($added->has(Capability::Sixel));
+        $this->assertSame('terminfo:Sx', $added->source(Capability::Sixel));
+        $this->assertTrue($added->has(Capability::TrueColor));
+        $this->assertFalse($report->has(Capability::Sixel), 'the original report is untouched');
+        $this->assertSame($detectedAt, $added->detectedAt);
+    }
+
+    public function testWithReplacesTheSourceOfAnAlreadyDetectedCapability(): void
+    {
+        $report = new ProbeReport([Capability::Color256->value => 'terminfo:Tc']);
+
+        $changed = $report->with(Capability::Color256, 'env:COLORTERM=256');
+
+        $this->assertSame('env:COLORTERM=256', $changed->source(Capability::Color256));
+        $this->assertSame('terminfo:Tc', $report->source(Capability::Color256));
+    }
+
+    /**
+     * cp-S08: without() drops every named capability, keeps the rest with
+     * their sources, preserves detectedAt, and leaves the original whole —
+     * the shape sugar-video's kitty-confirmation leg hand-replicated.
+     */
+    public function testWithoutRemovesNamedCapabilitiesAndKeepsTheRest(): void
+    {
+        $detectedAt = new \DateTimeImmutable('2026-12-17 12:00:00');
+        $report = new ProbeReport([
+            Capability::TrueColor->value => 'env:COLORTERM',
+            Capability::Color256->value => 'terminfo:Tc',
+            Capability::Sixel->value => 'terminfo:Sx',
+        ], $detectedAt);
+
+        $trimmed = $report->without(Capability::TrueColor, Capability::Sixel);
+
+        $this->assertNotSame($report, $trimmed);
+        $this->assertSame([Capability::Color256], $trimmed->all());
+        $this->assertSame(['terminfo:Tc'], array_values($trimmed->allWithSource()));
+        $this->assertTrue($report->has(Capability::TrueColor), 'the original report is untouched');
+        $this->assertTrue($report->has(Capability::Sixel));
+        $this->assertSame($detectedAt, $trimmed->detectedAt);
+    }
+
+    public function testWithoutAnUnheldCapabilityIsANoOpCopy(): void
+    {
+        $report = new ProbeReport([Capability::Color256->value => 'terminfo:Tc']);
+
+        $trimmed = $report->without(Capability::Sixel);
+
+        $this->assertNotSame($report, $trimmed);
+        $this->assertSame($report->allWithSource(), $trimmed->allWithSource());
+        $this->assertSame($report->detectedAt, $trimmed->detectedAt);
+    }
+
+    /**
+     * cp-S08 "no shared-array leak": the edited copy's map is its own value
+     * — a with() and a without() taken from one report never move each
+     * other's or the parent's allWithSource().
+     */
+    public function testWithAndWithoutDoNotShareTheirCapabilityMaps(): void
+    {
+        $report = new ProbeReport([Capability::TrueColor->value => 'env:COLORTERM']);
+
+        $with = $report->with(Capability::Sixel, 'terminfo:Sx');
+        $without = $report->without(Capability::TrueColor);
+
+        $this->assertSame([Capability::TrueColor->value => 'env:COLORTERM'], $report->allWithSource());
+        $this->assertCount(2, $with->allWithSource());
+        $this->assertSame([], $without->allWithSource());
+    }
+
+    /**
+     * The withers rebuild through the constructor, so the source
+     * sanitization boundary stays armed for hand-edited reports: no
+     * control byte rides through a with() source into whatever prints it.
+     */
+    public function testWithSanitizesItsSourceThroughTheCtorBoundary(): void
+    {
+        $report = new ProbeReport([]);
+
+        $edited = $report->with(Capability::Color256, "terminfo:Tc\x1b]0;hostile\x07");
+
+        $this->assertSame('terminfo:Tc]0;hostile', $edited->source(Capability::Color256));
+    }
 }

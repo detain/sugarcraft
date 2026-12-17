@@ -241,6 +241,8 @@
 <tr><td><code>source(Capability $cap): ?string</code></td><td>Get the source string for a detected capability.</td></tr>
 <tr><td><code>all(): array</code></td><td>Return all detected capabilities as a list.</td></tr>
 <tr><td><code>allWithSource(): array</code></td><td>Return all detected capabilities with their sources.</td></tr>
+<tr><td><code>with(Capability $cap, string $source): self</code></td><td>Return a copy of this report with one capability added, or its source replaced when the capability is already detected.</td></tr>
+<tr><td><code>without(Capability ...$caps): self</code></td><td>Return a copy of this report with the given capabilities removed; capabilities the report never held are no-ops. The detection timestamp is carried over unchanged and the result is a new instance, so the original report keeps every claim it was built with. This is the canonical &quot;drop one claim&quot; edit that consumers previously replicated by hand as <code>new ProbeReport($report-&gt;allWithSource() minus a key, $report-&gt;detectedAt)</code> (cp-S08; e.g. sugar-video&#039;s kitty-confirmation leg).</td></tr>
 <tr><td><code>__get(string $name): mixed</code></td><td>One-release deprecation shim for the pre-CP-51 public map read (<code>$report-&gt;capabilities</code>) — answers the map and raises E_USER_DEPRECATED. Removal target: 2.0. New code must use all() or allWithSource(); writes never answered here (the class is readonly, so <code>$report-&gt;capabilities = …</code> throws regardless of this shim).</td></tr>
 <tr><td><code>hasTrueColor(): bool</code></td><td>Check if the probe detected TrueColor support.</td></tr>
 <tr><td><code>hasColor256(): bool</code></td><td>Check if the probe detected 256-color support.</td></tr>

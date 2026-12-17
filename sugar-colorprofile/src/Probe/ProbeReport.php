@@ -133,6 +133,43 @@ final readonly class ProbeReport
     }
 
     /**
+     * Return a copy of this report with one capability added, or its source
+     * replaced when the capability is already detected.
+     *
+     * The detection timestamp is carried over unchanged: an edited report
+     * still states when the probe actually ran. The new map is rebuilt
+     * through the constructor, so hand-editing a report cannot bypass the
+     * key-validation and source-sanitization boundary (cp-S08).
+     */
+    public function with(Capability $cap, string $source): self
+    {
+        $capabilities = $this->capabilities;
+        $capabilities[$cap->value] = $source;
+
+        return new self($capabilities, $this->detectedAt);
+    }
+
+    /**
+     * Return a copy of this report with the given capabilities removed;
+     * capabilities the report never held are no-ops. The detection
+     * timestamp is carried over unchanged and the result is a new
+     * instance, so the original report keeps every claim it was built
+     * with. This is the canonical "drop one claim" edit that consumers
+     * previously replicated by hand as
+     * `new ProbeReport($report->allWithSource() minus a key, $report->detectedAt)`
+     * (cp-S08; e.g. sugar-video's kitty-confirmation leg).
+     */
+    public function without(Capability ...$caps): self
+    {
+        $capabilities = $this->capabilities;
+        foreach ($caps as $cap) {
+            unset($capabilities[$cap->value]);
+        }
+
+        return new self($capabilities, $this->detectedAt);
+    }
+
+    /**
      * One-release deprecation shim for the pre-CP-51 public map read
      * (`$report->capabilities`) — answers the map and raises
      * E_USER_DEPRECATED. Removal target: 2.0. New code must use
