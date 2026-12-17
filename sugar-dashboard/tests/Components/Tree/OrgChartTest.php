@@ -110,4 +110,34 @@ final class OrgChartTest extends TestCase
         $rendered = $orgChart->render();
         $this->assertSame('', $rendered);
     }
+
+    public function testDenseReportsRenderWithoutThrowing(): void
+    {
+        // sugar-dashboard-002: the vertical-connector fill pads with
+        // $width - strlen($vLine), but $vLine's '│' is 3 bytes against a
+        // one-cell glyph, so a dense report row drives the count negative
+        // (width=20 → content width 18, 18 reports → reportWidth 1, the
+        // index-16 connector needs 18-19 = -1) and str_repeat threw
+        // ValueError, taking the whole render down.
+        $orgChart = OrgChart::new()->setSize(20, 8);
+        for ($i = 0; $i < 18; $i++) {
+            $orgChart = $orgChart->withReport('R' . $i);
+        }
+        $rendered = $orgChart->render();
+        $this->assertNotSame('', $rendered);
+        $this->assertStringContainsString('│', $rendered);
+    }
+
+    public function testTinyWidthWithReportsRendersWithoutThrowing(): void
+    {
+        // The seat's literal repro: width=8 is fenced by render()'s
+        // width<20 early return, so it renders empty rather than throwing —
+        // pinned so a future change to that fence cannot re-expose the
+        // connector fill through this geometry.
+        $orgChart = OrgChart::new()
+            ->setSize(8, 12)
+            ->withReport('Alice', 'CTO')
+            ->withReport('Bob', 'CFO');
+        $this->assertSame('', $orgChart->render());
+    }
 }

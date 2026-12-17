@@ -168,7 +168,7 @@ final class OrgChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         // Connection line down
         if (!$this->collapsed && $this->root->reports !== []) {
             $connectorX = intval($width / 2);
-            $lines[] = str_repeat(' ', $connectorX) . '│';
+            $lines[] = str_repeat(' ', max(0, $connectorX)) . '│';
 
             // Render reports
             $reportWidth = intval($width / count($this->root->reports));
@@ -191,8 +191,12 @@ final class OrgChart implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
                 // Vertical connector
                 if (!$isLast) {
-                    $vLine = str_repeat(' ', $reportX) . '│';
-                    $lines[] = mb_substr($vLine . str_repeat(' ', $width - strlen($vLine)), 0, $width);
+                    $vLine = str_repeat(' ', max(0, $reportX)) . '│';
+                    // The fill counts '│' as 3 bytes against the cell width,
+                    // so a dense report row (reportWidth < 3) drives the
+                    // remainder negative and str_repeat threw ValueError,
+                    // taking the whole render down (sugar-dashboard-002).
+                    $lines[] = mb_substr($vLine . str_repeat(' ', max(0, $width - strlen($vLine))), 0, $width);
                 }
             }
         }
