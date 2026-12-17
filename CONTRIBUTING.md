@@ -198,10 +198,16 @@ cd sugar-core && vendor/bin/phpunit --coverage-text
 
 ## Bootstrapping the sugarcraft org repos
 
-The `sync-sugarcraft.yml` workflow assumes a repo at `sugarcraft/<lib>`
-exists for every monorepo subdirectory it pushes. To create the
-missing repos (one-shot, idempotent — already-existing repos are
-skipped):
+The `sync-sugarcraft.yml` workflow self-heals a missing split repo: its
+`ensure_repo` preflight (`.github/workflows/sync-sugarcraft.yml:262-281`,
+called at :337 ahead of every push) auto-creates an absent
+`sugarcraft/<lib>` on its first sync, and refuses loudly if its token
+cannot create rather than letting the retry loop stand in for the repo.
+`bootstrap-org-repos.sh` is therefore the one-shot bulk-provisioning path
+for a cold org, not a prerequisite: it creates every repo at once and
+additionally applies the per-repo settings the preflight does not (issues,
+discussions, merge policy; idempotent — already-existing repos are
+skipped). To seed the repos ahead of the first sync:
 
 ```bash
 gh auth login                              # as a user with admin on the sugarcraft org
@@ -213,12 +219,11 @@ gh workflow run sync-sugarcraft.yml -R detain/sugarcraft
 
 Each script derives its repo roster from the same discovery rule CI uses
 (`php scripts/affected-libs.php --all`), so adding a lib needs **no edit
-here**: its `composer.json` `"description"` is the metadata SSOT the
-scripts read, and the sync workflow auto-creates a missing
-`sugarcraft/<lib>` repo on its first push. `bootstrap-org-repos.sh`'s
-inline `DESCRIPTIONS` map is an optional phrasing override only. To make
-step 3 unnecessary for *future* repos, set the org-wide default-branch
-name to `master` in
+here**: its `composer.json` `"description"` is the metadata SSOT both the
+scripts and the `ensure_repo` auto-create read, and
+`bootstrap-org-repos.sh`'s inline `DESCRIPTIONS` map is an optional
+phrasing override only. To make step 3 unnecessary for *future* repos, set
+the org-wide default-branch name to `master` in
 <https://github.com/organizations/sugarcraft/settings/repository-defaults>.
 
 ## License
