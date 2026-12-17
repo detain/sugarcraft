@@ -188,8 +188,9 @@ an `Error` pushed first CAN be the thing behind `+N hidden` while two later
 `Info`s paint. The visible hierarchy inverts severity with no hint on
 screen; nothing is lost (hidden alerts read back through `activeAlerts()`),
 but hosts that cannot tolerate the inversion cap `withMaxConcurrent()` so
-nothing folds, or dismiss-and-resurface: `dismiss()` the stack, then
-re-`alert()` the critical message so it paints again. Hidden alerts are not
+the stack always fits the canvas, or dismiss-and-resurface: `dismiss()` the
+stack, `clear()` to resume queueing, then re-`alert()` the critical message
+so it paints again. Hidden alerts are not
 dismissed: they stay in `activeAlerts()` and
 return when the stack shrinks, and `actionRects()` `alertIndex` values stay in
 `activeAlerts()` space across a fold. A stack that fits paints byte-for-byte
