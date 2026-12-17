@@ -276,8 +276,23 @@ space `hitTest` answers (layout hosts subtract the zone origin before
 forwarding, mirroring the forms precedent); wheel, motion, release and non-left
 buttons answer unchanged with zero events. A day click aims the cursor via
 `moveToDate` then runs the Enter leg, so out-of-bounds clicks announce
-`selection_refused` in parity with the keyboard, and range mode walks
-start/complete/restart legs per click.
+`selection_refused` in parity with the keyboard.
+
+Range selection by mouse is **click→click, not press-drag-release**: the v1
+mouse seam is deliberately press-only (no drag state — the
+`Model::applyClick` docblock), so each left click is exactly one keyboard
+Enter and range mode walks the same three legs per click. The first click
+arms the anchor; the second click on any in-bounds day completes the range,
+and the pair is normalized rather than sequenced — a second click EARLIER
+than the anchor swaps the two, so the ends may be picked in either order.
+The trap is the third click: once a range is complete, another in-bounds
+click does not extend it — it discards the finished range and arms the
+clicked day as the anchor of a fresh one (the `range_restarted` event).
+Chrome and blank cells never restart anything (they change nothing and
+record nothing), and an out-of-bounds day only refuses as above; Escape
+cancels a pending range and never the selection. A host that wants true
+press-drag-release selection composes it from the public pieces —
+`hitTest()` under its own press-drag-release stream feeding `withRange()`.
 
 ## Styling
 
@@ -375,7 +390,7 @@ channels' vocabularies, in one table (dp-10, printables added by dp-36):
 | Jump to today | — (Model channel only) | bare rune `t` on `KeyType::Char` |
 | Toggle selection (no-move Enter) | — (Model channel only) | `space` — `KeyType::Space` or `KeyType::Char` with `rune=' '`; single mode only |
 | Year jump | programmatic only: `goToPreviousYear()`, `goToNextYear()` | — |
-| Day selection (mouse, P2-11) | — (no wire spelling) | `MouseClickMsg` with `MouseButton::Left` |
+| Day selection (mouse, P2-11); range mode: second click completes, third restarts | — (no wire spelling) | `MouseClickMsg` with `MouseButton::Left` |
 
 The same vocabulary ships as machine-readable rows via `Model::keymap()` —
 keys label plus English action, fourteen rows including the mouse line; hosts
