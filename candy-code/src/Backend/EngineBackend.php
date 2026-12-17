@@ -1107,7 +1107,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
 
     /**
      * The same engine with its provider bound to the host gate's current
-     * mode (C-PRV-4.a). A provider that carries no permission dial of its
+     * mode. A provider that carries no permission dial of its
      * own rides the copy EXACTLY as it is — the object is shared, never
      * touched — so this seam can stand at every turn entry without ever
      * disturbing an HTTP provider's bytes.

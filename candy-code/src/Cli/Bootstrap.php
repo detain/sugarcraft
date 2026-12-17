@@ -10813,8 +10813,8 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * The advisor backend (C-PRV-3.d, roadmap W24), or null — and null is the
-     * DEFAULT answer, deliberately, unlike its two siblings.
+     * The advisor backend, or null — and null is the DEFAULT answer,
+     * deliberately, unlike its two siblings.
      *
      * {@see titleBackend()} falls back down a ladder (cheap auxiliary default,
      * then the provider's own) because an unnamed session and an un-consulted
