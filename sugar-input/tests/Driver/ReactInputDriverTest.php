@@ -687,7 +687,7 @@ final class ReactInputDriverTest extends TestCase
     }
 
     /**
-     * The remainder flush honours the same ordering law as the event drain:
+     * The remainder flush honors the same ordering law as the event drain:
      * a paused listener still receives the resolved keystroke before 'end'
      * (no resume can follow an ended stream), and parked bytes-order events
      * arrive ahead of it.
