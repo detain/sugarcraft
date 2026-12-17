@@ -5,30 +5,28 @@ declare(strict_types=1);
 namespace SugarCraft\ColorProfile\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\ColorProfile\AsyncProbe;
 use SugarCraft\ColorProfile\ColorProfile;
 use SugarCraft\ColorProfile\Probe;
 use SugarCraft\ColorProfile\Probe\InfocmpBinary;
 
 /**
  * @covers \SugarCraft\ColorProfile\Probe
+ *
+ * cp-S06 (sugar-colorprofile-003): every row answers from a hermetic injected
+ * map — a NON-EMPTY array REPLACES the ambient environment entirely
+ * ({@see \SugarCraft\ColorProfile\Env::resolve()}), so this suite no longer
+ * mutates the real process environment at all. The old setUp/tearDown saved,
+ * unset and restored twelve keys through the process-environment API; a pin
+ * that forgot the dance (or a developer shell exporting FORCE_COLOR) could
+ * leak a verdict into the next test. With injected maps each case carries its
+ * own world and the ambient one is never touched.
  */
 final class ProbeTest extends TestCase
 {
-    private array $savedEnv = [];
-
     protected function setUp(): void
     {
         parent::setUp();
-
-        // Preserve original env values so tearDown can restore them.
-        // FORCE_COLOR joins the list (CP-26): a developer/CI shell
-        // exporting it outranks every TERM rung asserted below.
-        $keys = ['CLICOLOR_FORCE', 'NO_COLOR', 'CLICOLOR', 'TERM', 'COLORTERM', 'FORCE_COLOR', 'WT_SESSION', 'GOOGLE_CLOUD_SHELL', 'TMUX', 'STY', 'REDUCE_MOTION', 'PREFERS_REDUCED_MOTION'];
-        foreach ($keys as $key) {
-            $this->savedEnv[$key] = $_ENV[$key] ?? null;
-            unset($_ENV[$key]);
-            putenv($key);
-        }
 
         // CP-02 hermeticity: drain the shared exec statics (without this the
         // per-TERM dump memo survives method — and file — boundaries) and
@@ -48,36 +46,10 @@ final class ProbeTest extends TestCase
     {
         parent::tearDown();
 
-        // Restore original env values
-        foreach ($this->savedEnv as $key => $value) {
-            if ($value === null) {
-                unset($_ENV[$key]);
-                putenv($key);
-            } else {
-                $_ENV[$key] = $value;
-                putenv("{$key}={$value}");
-            }
-        }
-
         // Drain the stuffed sentinel + any recorded miss so the next suite
         // inherits a clean door (the in-suite hermetic idiom, CP-26 wave).
         Probe::resetForTesting();
-    }
-
-    /**
-     * Sets an env var for the test duration.
-     * Always uses putenv() so both $_ENV and getenv() agree.
-     */
-    private function env(string $key, ?string $value): void
-    {
-        if ($value === null) {
-            unset($_ENV[$key]);
-            putenv($key);
-        } else {
-            $_ENV[$key] = $value;
-            // putenv() so getenv() also returns the right value
-            putenv("{$key}={$value}");
-        }
+        AsyncProbe::resetForTesting();
     }
 
     /**
@@ -202,9 +174,12 @@ final class ProbeTest extends TestCase
                 ColorProfile::Ansi,
             ],
 
-            // 11. Default (no TERM set) → colorless floor (CP-10)
+            // 11. Default (no TERM set) → colorless floor (CP-10). The
+            // explicit null spells "TERM absent" HERMETICALLY: a bare []
+            // would mean the ambient world under Env::resolve()'s grammar,
+            // and this row must answer identically on every host.
             'default (no term set) floors colorless' => [
-                [],
+                ['TERM' => null],
                 ColorProfile::Ascii,
             ],
             // CP-10 known-family parity: vt/linux ride the widened step-13 leg.
@@ -221,11 +196,7 @@ final class ProbeTest extends TestCase
      */
     public function testColorProfile(array $env, ColorProfile $expected): void
     {
-        foreach ($env as $key => $value) {
-            $this->env($key, $value);
-        }
-
-        $this->assertSame($expected, Probe::colorProfile());
+        $this->assertSame($expected, Probe::colorProfile($env));
     }
 
     /**
@@ -233,16 +204,13 @@ final class ProbeTest extends TestCase
      */
     public function testIsNoColor(): void
     {
-        $this->env('NO_COLOR', null);
-        $this->assertFalse(Probe::isNoColor());
+        $this->assertFalse(Probe::isNoColor(['NO_COLOR' => null]));
 
-        $this->env('NO_COLOR', '1');
-        $this->assertTrue(Probe::isNoColor());
+        $this->assertTrue(Probe::isNoColor(['NO_COLOR' => '1']));
 
-        $this->env('NO_COLOR', '');
         // no-color.org: set-but-empty means UNSET (MT2 cure; the old pin
         // disabled color for an exported empty variable).
-        $this->assertFalse(Probe::isNoColor());
+        $this->assertFalse(Probe::isNoColor(['NO_COLOR' => '']));
     }
 
     /**
@@ -250,31 +218,24 @@ final class ProbeTest extends TestCase
      */
     public function testIsForceColor(): void
     {
-        $this->env('CLICOLOR_FORCE', null);
-        $this->assertFalse(Probe::isForceColor());
+        $this->assertFalse(Probe::isForceColor(['CLICOLOR_FORCE' => null]));
 
-        $this->env('CLICOLOR_FORCE', '1');
-        $this->assertTrue(Probe::isForceColor());
+        $this->assertTrue(Probe::isForceColor(['CLICOLOR_FORCE' => '1']));
 
-        $this->env('CLICOLOR_FORCE', '0');
-        $this->assertFalse(Probe::isForceColor());
+        $this->assertFalse(Probe::isForceColor(['CLICOLOR_FORCE' => '0']));
 
         // CP-08 (XPLAT-02): the termenv/chafa grammar — the old literal
         // '1'-only reading silently stripped color for the spellings real
         // dotfiles and CI images export.
-        $this->env('CLICOLOR_FORCE', 'true');
-        $this->assertTrue(Probe::isForceColor());
+        $this->assertTrue(Probe::isForceColor(['CLICOLOR_FORCE' => 'true']));
 
-        $this->env('CLICOLOR_FORCE', 'yes');
-        $this->assertTrue(Probe::isForceColor());
+        $this->assertTrue(Probe::isForceColor(['CLICOLOR_FORCE' => 'yes']));
 
-        $this->env('CLICOLOR_FORCE', 'on');
-        $this->assertTrue(Probe::isForceColor());
+        $this->assertTrue(Probe::isForceColor(['CLICOLOR_FORCE' => 'on']));
 
         // The empty export is the unset spelling (no-color.org semantics
         // shared with NO_COLOR); '0' stays the only falsy word.
-        $this->env('CLICOLOR_FORCE', '');
-        $this->assertFalse(Probe::isForceColor());
+        $this->assertFalse(Probe::isForceColor(['CLICOLOR_FORCE' => '']));
     }
 
     /**
@@ -282,20 +243,77 @@ final class ProbeTest extends TestCase
      */
     public function testReducedMotion(): void
     {
-        $this->env('REDUCE_MOTION', null);
-        $this->env('PREFERS_REDUCED_MOTION', null);
-        $this->assertFalse(Probe::reducedMotion());
+        $this->assertFalse(Probe::reducedMotion([
+            'REDUCE_MOTION' => null,
+            'PREFERS_REDUCED_MOTION' => null,
+        ]));
 
-        $this->env('REDUCE_MOTION', '1');
-        $this->assertTrue(Probe::reducedMotion());
+        $this->assertTrue(Probe::reducedMotion(['REDUCE_MOTION' => '1']));
 
-        $this->env('REDUCE_MOTION', '0');
-        $this->env('PREFERS_REDUCED_MOTION', '1');
-        $this->assertTrue(Probe::reducedMotion());
+        // One variable does not cancel the other: the falsy REDUCE_MOTION
+        // spelling yields to the positive PREFERS_REDUCED_MOTION (the
+        // accessibility bias, intentional).
+        $this->assertTrue(Probe::reducedMotion([
+            'REDUCE_MOTION' => '0',
+            'PREFERS_REDUCED_MOTION' => '1',
+        ]));
 
-        $this->env('REDUCE_MOTION', null);
-        $this->env('PREFERS_REDUCED_MOTION', null);
-        $this->assertFalse(Probe::reducedMotion());
+        $this->assertFalse(Probe::reducedMotion([
+            'REDUCE_MOTION' => null,
+            'PREFERS_REDUCED_MOTION' => null,
+        ]));
+    }
+
+    /**
+     * cp-S06 hermetic pins on the async doors: the injected map replaces the
+     * ambient world at the chain rung, and the loopless face resolves
+     * in-place through the sync surface with the SAME map — so each answer
+     * is derived from the argument alone, never from process env.
+     */
+    public function testAsyncColorProfileAnswersFromInjectedEnvWithoutPutenv(): void
+    {
+        // NO_COLOR suppression outranks the COLORTERM rung.
+        $noColor = null;
+        AsyncProbe::colorProfile(null, ['NO_COLOR' => '1', 'COLORTERM' => 'truecolor'])
+            ->then(static function (ColorProfile $profile) use (&$noColor): void {
+                $noColor = $profile;
+            });
+        $this->assertSame(ColorProfile::Ascii, $noColor, 'injected NO_COLOR answers the Ascii floor in place');
+
+        // CLICOLOR_FORCE carries a force value on the termenv/chafa grammar.
+        $forced = null;
+        AsyncProbe::colorProfile(null, ['CLICOLOR_FORCE' => 'yes', 'TERM' => 'dumb'])
+            ->then(static function (ColorProfile $profile) use (&$forced): void {
+                $forced = $profile;
+            });
+        $this->assertSame(ColorProfile::TrueColor, $forced, 'injected CLICOLOR_FORCE=yes overrides TERM=dumb');
+
+        // TERM_PROGRAM=iTerm.app rides chain step 8.
+        $iterm = null;
+        AsyncProbe::colorProfile(null, ['TERM_PROGRAM' => 'iTerm.app', 'TERM' => 'xterm'])
+            ->then(static function (ColorProfile $profile) use (&$iterm): void {
+                $iterm = $profile;
+            });
+        $this->assertSame(ColorProfile::TrueColor, $iterm, 'injected TERM_PROGRAM answers TrueColor');
+    }
+
+    /**
+     * cp-S06: the loopless report door routes its injected map through the
+     * TerminalProbe constructor's complete-replacement grammar — the
+     * NO_COLOR suppression must terminate the capability ladder from the
+     * argument alone, with no process env in sight.
+     */
+    public function testAsyncReportAnswersFromInjectedEnvWithoutPutenv(): void
+    {
+        $report = null;
+        AsyncProbe::report(null, ['NO_COLOR' => '1', 'TERM' => 'xterm-256color', 'COLORTERM' => 'truecolor'])
+            ->then(static function ($r) use (&$report): void {
+                $report = $r;
+            });
+
+        $this->assertNotNull($report, 'the loopless report settles in place');
+        $this->assertTrue($report->has(\SugarCraft\ColorProfile\Probe\Capability::NoColor), 'injected NO_COLOR suppresses the report');
+        $this->assertFalse($report->has(\SugarCraft\ColorProfile\Probe\Capability::TrueColor), 'no color rung survives a suppressed world');
     }
 
     /**

@@ -6,8 +6,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static colorProfile(?LoopInterface $loop = null): PromiseInterface</code></td><td>Detect the terminal color profile asynchronously.</td></tr>
-<tr><td><code>static report(?LoopInterface $loop = null): PromiseInterface</code></td><td>Full terminal capability report on the same loop contract as colorProfile(): the infocmp leg runs as a child on the loop you pass in, and the promise settles with the ProbeReport the sync pipeline composes, not a second implementation of it.</td></tr>
+<tr><td><code>static colorProfile(?LoopInterface $loop = null, array $env = []): PromiseInterface</code></td><td>Detect the terminal color profile asynchronously.</td></tr>
+<tr><td><code>static report(?LoopInterface $loop = null, array $env = []): PromiseInterface</code></td><td>Full terminal capability report on the same loop contract as colorProfile(): the infocmp leg runs as a child on the loop you pass in, and the promise settles with the ProbeReport the sync pipeline composes, not a second implementation of it.</td></tr>
 <tr><td><code>static _reset(): void</code></td><td></td></tr>
 </tbody>
 </table>
@@ -177,10 +177,10 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static colorProfile(): ColorProfile</code></td><td>Negotiated color profile after walking every environment variable in the canonical precedence order, then the optional infocmp phase-2 upgrade.</td></tr>
-<tr><td><code>static isNoColor(): bool</code></td><td>NO_COLOR is set to a non-empty value. An empty string means UNSET per the no-color.org convention the whole ecosystem follows.</td></tr>
-<tr><td><code>static isForceColor(): bool</code></td><td>CLICOLOR_FORCE carries a force value — set, non-empty, and not exactly &#039;0&#039; (the termenv/chafa grammar owned by Env::isForceValue(), shared with DetectionChain step 1 and TerminalProbe) — forcing TrueColor regardless of other settings.</td></tr>
-<tr><td><code>static reducedMotion(): bool</code></td><td>Reduced motion preference — checks REDUCE_MOTION then PREFERS_REDUCED_MOTION. Explicit negative spellings (0/false/no/off, case-insensitive) mean &quot;not reduced&quot;; any other non-empty value means reduced. The old polarity treated REDUCE_MOTION=false as TRUE, inverting the operator&#039;s declared preference.</td></tr>
+<tr><td><code>static colorProfile(array $env = []): ColorProfile</code></td><td>Negotiated color profile after walking every environment variable in the canonical precedence order, then the optional infocmp phase-2 upgrade.</td></tr>
+<tr><td><code>static isNoColor(array $env = []): bool</code></td><td>NO_COLOR is set to a non-empty value. An empty string means UNSET per the no-color.org convention the whole ecosystem follows.</td></tr>
+<tr><td><code>static isForceColor(array $env = []): bool</code></td><td>CLICOLOR_FORCE carries a force value — set, non-empty, and not exactly &#039;0&#039; (the termenv/chafa grammar owned by Env::isForceValue(), shared with DetectionChain step 1 and TerminalProbe) — forcing TrueColor regardless of other settings.</td></tr>
+<tr><td><code>static reducedMotion(array $env = []): bool</code></td><td>Reduced motion preference — checks REDUCE_MOTION then PREFERS_REDUCED_MOTION. Explicit negative spellings (0/false/no/off, case-insensitive) mean &quot;not reduced&quot;; any other non-empty value means reduced. The old polarity treated REDUCE_MOTION=false as TRUE, inverting the operator&#039;s declared preference.</td></tr>
 <tr><td><code>static _reset(): void</code></td><td></td></tr>
 </tbody>
 </table>

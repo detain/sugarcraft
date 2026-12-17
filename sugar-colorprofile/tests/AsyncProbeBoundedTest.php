@@ -75,7 +75,10 @@ final class AsyncProbeBoundedTest extends TestCase
         $src = self::src();
         self::assertStringNotContainsString('Loop::get(', $src, 'the singleton must never be picked up implicitly');
         self::assertStringNotContainsString('function getLoop', $src, 'the always-true getLoop() seam is deleted');
-        self::assertStringContainsString('colorProfile(?LoopInterface $loop = null)', $src, 'the loop is an explicit parameter');
+        // cp-S06 widened the door with the trailing hermetic $env map; the
+        // guard's point stands — the loop stays the FIRST explicit parameter
+        // and no singleton is ever picked up.
+        self::assertStringContainsString('colorProfile(?LoopInterface $loop = null, array $env = [])', $src, 'the loop is an explicit parameter');
     }
 
     public function testSpawnFailuresReleaseTheSlotAndReclaimReaps(): void

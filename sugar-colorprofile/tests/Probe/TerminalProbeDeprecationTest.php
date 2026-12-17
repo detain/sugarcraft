@@ -50,7 +50,9 @@ final class TerminalProbeDeprecationTest extends TestCase
 
         $this->assertTrue($method->isStatic());
         $this->assertTrue($method->isPublic());
-        $this->assertSame(1, $method->getNumberOfParameters());
+        // cp-S06: report() widened to (loop, env) — the trailing hermetic
+        // $env map joins the loop door; the loop contract below is unchanged.
+        $this->assertSame(2, $method->getNumberOfParameters());
         $this->assertTrue($method->getParameters()[0]->allowsNull());
         $this->assertTrue($method->getParameters()[0]->isOptional());
         $this->assertSame(LoopInterface::class, $method->getParameters()[0]->getType()?->getName());

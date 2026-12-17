@@ -506,6 +506,13 @@ if (Probe::isForceColor()) {
 if (Probe::reducedMotion()) {
     // Skip animations, spinners, and other motion
 }
+
+// Every door above takes an optional trailing hermetic $env map
+// (colorProfile(array $env = []), isNoColor(...), isForceColor(...),
+// reducedMotion(...)): a NON-EMPTY map REPLACES the ambient environment
+// entirely (Env::resolve() grammar, shared with Palette::detect and
+// DetectionChain::detect); [] — the default — reads the ambient one.
+$profile = Probe::colorProfile(['NO_COLOR' => '1', 'TERM' => 'xterm-256color']); // Ascii, whatever the host exports
 ```
 
 ### Trust boundary
@@ -656,8 +663,10 @@ binary on PATH):
   NoColor→`Ascii` — CP-20 moved it off `NoTTY`, the opt-out is not hardware
   absence, empty report→`Ansi` ladder-default parity,
   BasicAscii-only report→`Ascii`).
-- **`AsyncProbe::colorProfile(?LoopInterface $loop = null)`** — the same infocmp
-  check in a ReactPHP child process; returns a promise. The child spawns ONLY
+- **`AsyncProbe::colorProfile(?LoopInterface $loop = null, array $env = [])`** — the same infocmp
+  check in a ReactPHP child process; returns a promise. The trailing `$env` is
+  the house hermetic map (`Env::resolve()` grammar: a NON-EMPTY map replaces the
+  ambient environment entirely, `[]` reads it). The child spawns ONLY
   on the loop you pass in: called without one, the promise resolves in-place
   through the bounded sync surface (an implicit singleton pickup would park the
   child on a loop its caller may never run, settling only in somebody else's
@@ -688,9 +697,11 @@ binary on PATH):
   paragraph), but it still blocks the calling thread for up to that ceiling —
   inside a live loop, pass the loop and stay off the tick path.
 
-- **`AsyncProbe::report(?LoopInterface $loop = null)`** — the full capability
+- **`AsyncProbe::report(?LoopInterface $loop = null, array $env = [])`** — the full capability
   report (Sixel, KittyKeyboard, ITerm2, Hyperlinks, TrueColor and the
-  `TERM_PROGRAM` table), returned as a promise of a `Probe\ProbeReport`. It is
+  `TERM_PROGRAM` table), returned as a promise of a `Probe\ProbeReport`. The
+  trailing `$env` hermetically replaces the environment the report is composed
+  from (`Env::resolve()` grammar; `[]` stays ambient). It is
   the async replacement for the synchronous `Probe\TerminalProbe`, which is
   `@deprecated` (REMOVED-IN: 2.0.0). The class is unchanged for backward
   compatibility and raises no runtime notice. The report is composed by the

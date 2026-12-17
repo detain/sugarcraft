@@ -277,12 +277,15 @@ final class AsyncProbe
      * child parked there settles only when someone else runs that loop).
      *
      * @param ?LoopInterface $loop Loop instance to spawn the child on; null resolves synchronously
+     * @param array<string,string|null> $env  Hermetic override map; a NON-EMPTY
+     *                               map REPLACES the ambient environment
+     *                               entirely ({@see Env::resolve()}). [] = ambient.
      *
      * @return PromiseInterface<ColorProfile> Resolves with the detected color profile
      */
-    public static function colorProfile(?LoopInterface $loop = null): PromiseInterface
+    public static function colorProfile(?LoopInterface $loop = null, array $env = []): PromiseInterface
     {
-        $chain = DetectionChain::detect();
+        $chain = DetectionChain::detect($env);
 
         // Promotion gate (parity with the sync terminfo leg in Probe):
         // the infocmp child can only ever ADD TrueColor, so the terminfo
@@ -309,7 +312,7 @@ final class AsyncProbe
             // capped infocmp leg — and it settles the promise in-place
             // instead of parking a child on the react/event-loop singleton
             // that this caller may never run.
-            return \React\Promise\resolve(Probe::colorProfile());
+            return \React\Promise\resolve(Probe::colorProfile($env));
         }
 
         self::reclaimStaleSlots();
@@ -562,18 +565,24 @@ final class AsyncProbe
      * the sync door gives.
      *
      * @param ?LoopInterface $loop Loop instance to spawn the child on; null resolves synchronously
+     * @param array<string,string|null> $env  Hermetic override map; a NON-EMPTY
+     *                               map REPLACES the ambient environment
+     *                               entirely ({@see Env::resolve()}). [] = ambient.
      *
      * @return PromiseInterface<ProbeReport>
      */
-    public static function report(?LoopInterface $loop = null): PromiseInterface
+    public static function report(?LoopInterface $loop = null, array $env = []): PromiseInterface
     {
         if ($loop === null) {
             // Same policy as colorProfile(): nothing is parked on a loop the
             // caller may never run; the bounded sync door answers in place.
-            return \React\Promise\resolve(TerminalProbe::run());
+            // The $env map rides the TerminalProbe constructor's complete-
+            // replacement grammar — [] resolves to the ambient snapshot, so
+            // the loopless answer is byte-identical to the old run() call.
+            return \React\Promise\resolve((new TerminalProbe($env))->runProbe());
         }
 
-        $recording = TerminfoReplayProbe::recording();
+        $recording = TerminfoReplayProbe::recording($env);
         $environmentReport = $recording->runProbe();
         $term = $recording->requestedTerm();
         if ($term === null) {
@@ -582,7 +591,7 @@ final class AsyncProbe
 
         $memoKey = \strtolower($term);
         if (\array_key_exists($memoKey, self::$settledDumps)) {
-            return \React\Promise\resolve(TerminfoReplayProbe::replaying(self::$settledDumps[$memoKey])->runProbe());
+            return \React\Promise\resolve(TerminfoReplayProbe::replaying(self::$settledDumps[$memoKey], $env)->runProbe());
         }
 
         self::reclaimStaleSlots();
@@ -626,7 +635,7 @@ final class AsyncProbe
         }
 
         return $deferred->promise()->then(
-            static fn (?string $dump): ProbeReport => TerminfoReplayProbe::replaying($dump)->runProbe(),
+            static fn (?string $dump): ProbeReport => TerminfoReplayProbe::replaying($dump, $env)->runProbe(),
         );
     }
 

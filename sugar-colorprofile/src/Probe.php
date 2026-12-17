@@ -49,10 +49,14 @@ final class Probe
      * Negotiated color profile after walking every environment variable in
      * the canonical precedence order, then the optional infocmp phase-2
      * upgrade.
+     *
+     * @param array<string,string|null> $env  Hermetic override map; a NON-EMPTY
+     *                               map REPLACES the ambient environment
+     *                               entirely ({@see Env::resolve()}). [] = ambient.
      */
-    public static function colorProfile(): ColorProfile
+    public static function colorProfile(array $env = []): ColorProfile
     {
-        $chain = DetectionChain::detect();
+        $chain = DetectionChain::detect($env);
         $profile = $chain->toColorProfile();
 
         // Phase 2: infocmp Tc/RGB upgrade (Probe-specific). Gated on ANY
@@ -83,10 +87,14 @@ final class Probe
     /**
      * NO_COLOR is set to a non-empty value. An empty string means UNSET per
      * the no-color.org convention the whole ecosystem follows.
+     *
+     * @param array<string,string|null> $env  Hermetic override map; a NON-EMPTY
+     *                               map REPLACES the ambient environment
+     *                               entirely ({@see Env::resolve()}). [] = ambient.
      */
-    public static function isNoColor(): bool
+    public static function isNoColor(array $env = []): bool
     {
-        $value = self::getEnv('NO_COLOR');
+        $value = self::getEnv('NO_COLOR', $env);
 
         return $value !== null && $value !== '';
     }
@@ -96,10 +104,14 @@ final class Probe
      * '0' (the termenv/chafa grammar owned by {@see Env::isForceValue()},
      * shared with DetectionChain step 1 and TerminalProbe) — forcing
      * TrueColor regardless of other settings.
+     *
+     * @param array<string,string|null> $env  Hermetic override map; a NON-EMPTY
+     *                               map REPLACES the ambient environment
+     *                               entirely ({@see Env::resolve()}). [] = ambient.
      */
-    public static function isForceColor(): bool
+    public static function isForceColor(array $env = []): bool
     {
-        return Env::isForceValue(self::getEnv('CLICOLOR_FORCE'));
+        return Env::isForceValue(self::getEnv('CLICOLOR_FORCE', $env));
     }
 
     /**
@@ -108,11 +120,16 @@ final class Probe
      * case-insensitive) mean "not reduced"; any other non-empty value means
      * reduced. The old polarity treated REDUCE_MOTION=false as TRUE,
      * inverting the operator's declared preference.
+     *
+     * @param array<string,string|null> $env  Hermetic override map; a NON-EMPTY
+     *                               map REPLACES the ambient environment
+     *                               entirely ({@see Env::resolve()}). [] = ambient.
      */
-    public static function reducedMotion(): bool
+    public static function reducedMotion(array $env = []): bool
     {
+        $resolved = Env::resolve($env);
         foreach (['REDUCE_MOTION', 'PREFERS_REDUCED_MOTION'] as $name) {
-            $value = self::getEnv($name);
+            $value = Env::value($resolved, $name);
             if ($value === null || $value === '') {
                 continue;
             }
@@ -131,13 +148,17 @@ final class Probe
     // -------------------------------------------------------------------------
 
     /**
-     * Ambient env read routed through the one {@see Env} resolution rule
-     * (shared with Palette/DetectionChain/TerminalProbe). A var set to the
-     * empty string returns ''; only a genuinely unset var returns null.
+     * Env read routed through the one {@see Env} resolution rule (shared
+     * with Palette/DetectionChain/TerminalProbe). A var set to the empty
+     * string returns ''; only a genuinely unset var returns null. The
+     * $env map follows the house grammar: non-empty replaces the ambient
+     * world, [] reads the ambient snapshot.
+     *
+     * @param array<string,string|null> $env
      */
-    private static function getEnv(string $name): ?string
+    private static function getEnv(string $name, array $env = []): ?string
     {
-        return Env::value(Env::resolve([]), $name);
+        return Env::value(Env::resolve($env), $name);
     }
 
     /**
