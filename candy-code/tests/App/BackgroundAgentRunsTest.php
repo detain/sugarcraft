@@ -189,6 +189,106 @@ final class BackgroundAgentRunsTest extends TestCase
         self::assertSame($reads, $projection->reads(), 'frames read only what the poll held');
     }
 
+    public function testABackgroundRunIsReadDuringABusyTurn(): void
+    {
+        $provider = $this->createMock(ProviderInterface::class);
+        $app = App::new($provider, 'test-model')->withChat(new Chat(backgroundSupervisor: $this->supervisor, inFlight: true));
+
+        // The turn's own Msgs keep arriving between polls.
+        [$app] = $app->update(new \SugarCraft\Core\Msg\WindowSizeMsg(160, 40));
+        [$app] = $app->update(new BackgroundTickMsg());
+        [$app] = $app->update(new \SugarCraft\Core\Msg\WindowSizeMsg(161, 40));
+        $this->log->toolCall('c2', 'Grep', ['pattern' => 'Renderer']);
+        [$app] = $app->update(new BackgroundTickMsg());
+
+        self::assertTrue($app->chat->inFlight);
+        self::assertSame('Grep', $app->chat->agentLive()->get($this->id)?->currentCall()?->tool, 'each mid-turn poll reads what the log gained');
+    }
+
+    /**
+     * Program tells subscriptions apart by their producer's object id, so a
+     * producer built afresh on every subscriptions() call re-armed its timer
+     * after every Msg: with a turn's events arriving every 0.1 s, the Agent
+     * View's 0.2 s tail tick never fired and the window stood still.
+     */
+    public function testTheAgentViewTailTickKeepsItsTimerWhileMsgsArrive(): void
+    {
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+        $app = $app->openAgentView($this->id);
+        $id = App::AGENT_VIEW_SUBSCRIPTION . $this->id;
+
+        $program = $this->program();
+        $reconcile = new \ReflectionMethod(\SugarCraft\Core\Program::class, 'reconcileSubscriptions');
+        $active = new \ReflectionProperty(\SugarCraft\Core\Program::class, 'activeSubscriptions');
+        $reconcile->invoke($program, $app->subscriptions());
+        $timer = $active->getValue($program)[$id][0] ?? null;
+        self::assertNotNull($timer);
+        $producer = self::producer($app->subscriptions(), $id);
+
+        for ($i = 0; $i < 3; $i++) {
+            [$app] = $app->update(new \SugarCraft\Core\Msg\WindowSizeMsg(160 + $i, 40));
+            self::assertSame($producer, self::producer($app->subscriptions(), $id), 'the same producer on every call');
+            $reconcile->invoke($program, $app->subscriptions());
+            self::assertSame($timer, $active->getValue($program)[$id][0] ?? null, 'the live timer is kept, so it fires on its cadence');
+        }
+    }
+
+    public function testTheIdleCompactTickKeepsOneProducer(): void
+    {
+        $provider = $this->createMock(ProviderInterface::class);
+        $app = App::new($provider, 'm')->withChat(new Chat(
+            compactorConfig: \SugarCraft\Code\Context\CompactorConfig::new()->withIdleAuto(true),
+        ));
+        $first = self::producer($app->subscriptions(), App::IDLE_COMPACT_SUBSCRIPTION);
+        [$app] = $app->update(new \SugarCraft\Core\Msg\WindowSizeMsg(120, 40));
+
+        self::assertNotNull($first);
+        self::assertSame($first, self::producer($app->subscriptions(), App::IDLE_COMPACT_SUBSCRIPTION));
+    }
+
+    public function testAParkedTabsTicksKeepTheirProducerWhileTheirOwnStays(): void
+    {
+        $inner = static fn (): ?\SugarCraft\Core\Msg => null;
+        $subs = (new \SugarCraft\Core\Subscriptions())->withTick('pump', 0.1, $inner);
+
+        $first = self::producer(\SugarCraft\Code\App\Tabs\TabScope::subscriptions('t2', $subs), \SugarCraft\Code\App\Tabs\TabScope::ID_PREFIX . 't2:pump');
+        $again = self::producer(\SugarCraft\Code\App\Tabs\TabScope::subscriptions('t2', $subs), \SugarCraft\Code\App\Tabs\TabScope::ID_PREFIX . 't2:pump');
+        $other = self::producer(
+            \SugarCraft\Code\App\Tabs\TabScope::subscriptions('t2', (new \SugarCraft\Core\Subscriptions())->withTick('pump', 0.1, static fn (): ?\SugarCraft\Core\Msg => null)),
+            \SugarCraft\Code\App\Tabs\TabScope::ID_PREFIX . 't2:pump',
+        );
+
+        self::assertSame($first, $again, 'the same inner producer keeps one wrapper');
+        self::assertNotSame($first, $other, 'a new inner producer is a new subscription');
+    }
+
+    private static function producer(?\SugarCraft\Core\Subscriptions $subscriptions, string $id): ?\Closure
+    {
+        foreach ($subscriptions?->all() ?? [] as $subscription) {
+            if ($subscription->id === $id) {
+                return $subscription->produce;
+            }
+        }
+
+        return null;
+    }
+
+    private function program(): \SugarCraft\Core\Program
+    {
+        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        self::assertNotFalse($sockets);
+        $output = fopen('php://memory', 'w+');
+        self::assertNotFalse($output);
+
+        return new \SugarCraft\Core\Program($this->app(), new \SugarCraft\Core\ProgramOptions(
+            useAltScreen: false,
+            catchInterrupts: false,
+            input: $sockets[0],
+            output: $output,
+            loop: new \React\EventLoop\StreamSelectLoop(),
+        ));
+    }
+
     private function app(): App
     {
         $provider = $this->createMock(ProviderInterface::class);

@@ -280,6 +280,12 @@ final class App implements Model, RevisionCapable
         RuntimeNoticePumpMsg::class,
     ];
 
+    /** Agent View tail-tick producers kept, one per run viewed ({@see agentViewProducer()}). */
+    private const AGENT_VIEW_PRODUCERS_KEPT = 64;
+
+    /** @var array<string, \Closure> run id → its tail tick's one producer */
+    private static array $agentViewProducers = [];
+
     /** The last view revision handed out. Process-wide and only ever increases. */
     private static int $revisionClock = 0;
 
@@ -6691,7 +6697,7 @@ final class App implements Model, RevisionCapable
             $subscriptions = ($subscriptions ?? new Subscriptions())->withTick(
                 self::AGENT_VIEW_SUBSCRIPTION . $id,
                 self::AGENT_VIEW_TICK_SECONDS,
-                static fn (): CoreMsg => new \SugarCraft\Code\App\OpenAgentViewMsg($id),
+                self::agentViewProducer($id),
             );
         }
 
@@ -6709,11 +6715,33 @@ final class App implements Model, RevisionCapable
             $subscriptions = ($subscriptions ?? new Subscriptions())->withTick(
                 self::IDLE_COMPACT_SUBSCRIPTION,
                 self::IDLE_COMPACT_TICK_SECONDS,
-                static fn (): CoreMsg => new \SugarCraft\Code\App\IdleCompactTickMsg(),
+                \SugarCraft\Code\Chat\SteadyTick::producer(self::IDLE_COMPACT_SUBSCRIPTION, static fn (): CoreMsg => new \SugarCraft\Code\App\IdleCompactTickMsg()),
             );
         }
 
         return $subscriptions;
+    }
+
+    /**
+     * The Agent View tail tick's producer for run $id, the same closure on
+     * every call. Program tells subscriptions apart by their producer's
+     * object id, so a fresh closure per {@see subscriptions()} call re-armed
+     * the tick from zero after every Msg: while a turn's tool events arrive
+     * every 0.1 s, the view's tail never ticked and the agent window stood
+     * still. It captures the run id, so it is kept per run rather than
+     * through {@see \SugarCraft\Code\Chat\SteadyTick}; the oldest go once
+     * {@see AGENT_VIEW_PRODUCERS_KEPT} runs have been viewed.
+     */
+    private static function agentViewProducer(string $id): \Closure
+    {
+        if (!isset(self::$agentViewProducers[$id])) {
+            if (\count(self::$agentViewProducers) >= self::AGENT_VIEW_PRODUCERS_KEPT) {
+                array_shift(self::$agentViewProducers);
+            }
+            self::$agentViewProducers[$id] = static fn (): CoreMsg => new \SugarCraft\Code\App\OpenAgentViewMsg($id);
+        }
+
+        return self::$agentViewProducers[$id];
     }
 
     /**

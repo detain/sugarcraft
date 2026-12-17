@@ -43,6 +43,12 @@ use Throwable;
  */
 final class TabScope
 {
+    /** Tab-scoped producers kept ({@see wrapped()}): enough for every tab's live ticks. */
+    private const WRAPPERS_KEPT = 256;
+
+    /** @var array<string, array{0: \Closure, 1: \Closure}> scoped id + inner producer id → [inner, wrapper] */
+    private static array $wrappers = [];
+
     /**
      * Prefix {@see subscriptions()} welds onto every re-keyed id.
      *
@@ -224,15 +230,41 @@ final class TabScope
                 continue;
             }
 
-            $produce = $subscription->produce;
+            $id = self::ID_PREFIX . $tabKey . ':' . $subscription->id;
             $kept[] = new Subscription(
-                id: self::ID_PREFIX . $tabKey . ':' . $subscription->id,
+                id: $id,
                 kind: $subscription->kind,
                 params: $subscription->params,
-                produce: static fn (): ?Msg => self::msg($tabKey, $produce()),
+                produce: self::wrapped($id, $tabKey, $subscription->produce),
             );
         }
 
         return new Subscriptions($kept);
+    }
+
+    /**
+     * The tab-scoped producer for $produce under subscription $id: the same
+     * closure for as long as the inner producer is the same one. Program
+     * tells subscriptions apart by their producer's object id, so a fresh
+     * wrapper per call re-armed a parked tab's ticks after every Msg, and
+     * while the foreground's events arrived every 0.1 s a parked tab's own
+     * ticks never fired. The inner producer is held with its wrapper, so its
+     * object id cannot be reused while the entry stands; the oldest entries
+     * go past {@see WRAPPERS_KEPT}.
+     */
+    private static function wrapped(string $id, string $tabKey, \Closure $produce): \Closure
+    {
+        $key = $id . '#' . spl_object_id($produce);
+        $entry = self::$wrappers[$key] ?? null;
+        if ($entry !== null && $entry[0] === $produce) {
+            return $entry[1];
+        }
+        if (\count(self::$wrappers) >= self::WRAPPERS_KEPT) {
+            array_shift(self::$wrappers);
+        }
+        $wrapper = static fn (): ?Msg => self::msg($tabKey, $produce());
+        self::$wrappers[$key] = [$produce, $wrapper];
+
+        return $wrapper;
     }
 }
