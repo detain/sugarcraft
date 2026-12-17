@@ -266,4 +266,33 @@ final class RendererTest extends TestCase
         $this->assertSame(1, substr_count($out, '▶'));
         $this->assertStringContainsString('▶ query ', $out);
     }
+
+    /**
+     * Integration leg (candy-sql-STEP-04 / candy-sql-004): the Rows-pane
+     * dispatch must route a loaded preview through ResultTable::render(),
+     * not the legacy sugar-table fallback arm. Discriminator: only the
+     * ResultTable path paints the horizontal scroll-hint chrome
+     * ("cols 1–N of T"); the fallback truncates silently. A regression to
+     * the legacy arm reddens this pin.
+     */
+    public function testBrowseRowsPanePaintsThroughTheResultTableGrid(): void
+    {
+        try {
+            Renderer::setSize(60, 24);
+            $a = App::start($this->wideDb(), Flavor::Sqlite);
+            $this->assertNotNull($a->browse->resultTable, 'the startup preview rides the shared grid');
+            $this->assertTrue(
+                $a->browse->resultTable->withVisibleWidth(60)->canScrollRight(),
+                'the wide preview overflows a 60-col pane',
+            );
+            $out = Renderer::render($a);
+            $this->assertStringContainsString(
+                'cols 1–',
+                $out,
+                'the Rows pane painted through ResultTable::render(), not the legacy fallback',
+            );
+        } finally {
+            Renderer::resetSizeCache();
+        }
+    }
 }
