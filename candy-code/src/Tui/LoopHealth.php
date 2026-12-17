@@ -21,6 +21,13 @@ namespace SugarCraft\Code\Tui;
  * the warning is current as of the frame that shows it, and clears at the next
  * frame the loop paints anyway. A frame scheduled only to show or clear the
  * warning would itself be the cost it reports.
+ *
+ * "The next frame the loop paints" is not enough on its own once the App skips
+ * view() for inert messages: an idle session keeps repainting the memoized
+ * frame, warning included. So the App notes the warning's state each time it
+ * renders ({@see markPainted()}), and lets an inert message repaint while that
+ * noted state differs from what the probe reports now ({@see paintedIsStale()}).
+ * That costs one frame per on/off change, never a frame per tick.
  */
 final class LoopHealth
 {
@@ -29,6 +36,9 @@ final class LoopHealth
 
     /** @var (\Closure(): array{frame: float, lag: float})|null */
     private static ?\Closure $probe = null;
+
+    /** Whether the probe reported a slow loop when the App last rendered. */
+    private static bool $paintedSlow = false;
 
     private function __construct()
     {
@@ -43,6 +53,8 @@ final class LoopHealth
     public static function attach(?\Closure $probe): void
     {
         self::$probe = $probe;
+        // A new probe is a new loop; nothing it measures has been painted yet.
+        self::$paintedSlow = false;
     }
 
     /**
@@ -76,5 +88,27 @@ final class LoopHealth
         $worst = max($sample['frame'], $sample['lag']);
 
         return $worst > self::WARN_SECONDS ? $worst : null;
+    }
+
+    /**
+     * Note the warning's on/off state as of the frame being rendered now.
+     *
+     * Records what the probe reports, not whether the bar had room for the
+     * segment: a warning dropped by a narrow row would otherwise read as
+     * stale on every inert tick and repaint each one.
+     */
+    public static function markPainted(): void
+    {
+        self::$paintedSlow = self::slowSeconds() !== null;
+    }
+
+    /**
+     * Whether the warning's on/off state now differs from the one last
+     * noted by {@see markPainted()}: the screen shows a warning the loop has
+     * recovered from, or misses one it now needs.
+     */
+    public static function paintedIsStale(): bool
+    {
+        return (self::slowSeconds() !== null) !== self::$paintedSlow;
     }
 }

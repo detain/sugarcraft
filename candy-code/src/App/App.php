@@ -75,6 +75,7 @@ use SugarCraft\Code\Tui\Components\TodoPane;
 use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Tui\KeyboardHandler;
+use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\PaneDragController;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
@@ -269,6 +270,10 @@ final class App implements Model, RevisionCapable
      *  - {@see RuntimeNoticePumpMsg} with nothing to drain re-arms its watcher
      *    and returns the Chat unchanged. Drained rows come back as a new
      *    Chat and so as a new App. It polls twice a second during a turn.
+     *
+     * One exception rides on top: while the slow-UI warning's on/off state
+     * differs from the one the last frame was rendered against, an inert
+     * message repaints too ({@see LoopHealth::paintedIsStale()}).
      *
      * @var list<class-string<CoreMsg>>
      */
@@ -3617,8 +3622,12 @@ final class App implements Model, RevisionCapable
         // An App returned unchanged can still have moved something a frame
         // reads (see INERT_MSGS), so only a message verified as inert keeps
         // the revision. Every other one gets a fresh revision and repaints, as
-        // every message did before the revision existed.
-        if ($next === $this && !self::isInert($msg)) {
+        // every message did before the revision existed. The one thing an
+        // inert message cannot keep is a stale slow-UI warning: the status
+        // bar reads LoopHealth at paint time, so an idle session would repaint
+        // the memoized frame's warning until something else repainted. One
+        // fresh revision when its on/off state changed clears it for a frame.
+        if ($next === $this && (!self::isInert($msg) || LoopHealth::paintedIsStale())) {
             $this->bumpRevision();
         }
 
@@ -6432,6 +6441,9 @@ final class App implements Model, RevisionCapable
         // the transcript paints its unit's rows in the theme's active style,
         // for this frame only.
         Renderer::setFocusedToolRowKeys($this->focusedToolRowKeys());
+        // Note the slow-UI warning's state this frame is rendered against, so
+        // update() can tell when an inert message would leave it stale.
+        LoopHealth::markPainted();
         try {
             return TuiRenderer::renderView($this, $this->cols, $this->rows);
         } finally {

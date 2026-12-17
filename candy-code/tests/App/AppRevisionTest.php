@@ -16,8 +16,10 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
@@ -49,6 +51,7 @@ final class AppRevisionTest extends TestCase
 
     protected function tearDown(): void
     {
+        LoopHealth::attach(null);
         foreach ($this->held as $stream) {
             if (\is_resource($stream)) {
                 fclose($stream);
@@ -145,11 +148,80 @@ final class AppRevisionTest extends TestCase
         self::assertNotSame($revision, $next->revision(), 'a parked pump tick is not inert: the live registry is shared');
     }
 
-    private function idleApp(): App
+    public function testAnInertTickClearsAPaintedSlowWarningOnceThenSkipsAgain(): void
+    {
+        $figures = ['frame' => 0.3, 'lag' => 0.0];
+        LoopHealth::attach(static function () use (&$figures): array {
+            return $figures;
+        });
+        $warning = Lang::t('tui.status.slow_ui', ['ms' => 300]);
+        $app = $this->idleApp(220);
+        $program = $this->program($app);
+        self::assertStringContainsString($warning, self::plain($this->frame($program, $app)->body));
+        $revision = $app->revision();
+
+        // The loop recovers while the session sits idle: only inert ticks arrive.
+        $figures = ['frame' => 0.01, 'lag' => 0.0];
+        [$next] = $app->update(new TranscriptFlushMsg());
+        self::assertSame($app, $next);
+        self::assertNotSame($revision, $next->revision(), 'the painted warning is stale, so the inert tick repaints');
+        $cleared = $this->frame($program, $next);
+        self::assertStringNotContainsString('⚠', self::plain($cleared->body), 'the repainted frame no longer warns');
+
+        $revision = $next->revision();
+        [$next] = $next->update(new RuntimeNoticePumpMsg());
+        self::assertSame($revision, $next->revision(), 'one frame cleared it; the next inert tick skips view() again');
+        self::assertSame($cleared, $this->frame($program, $next));
+    }
+
+    public function testAnInertTickSkipsViewWhileTheWarningStateIsUnchanged(): void
+    {
+        $figures = ['frame' => 0.01, 'lag' => 0.0];
+        LoopHealth::attach(static function () use (&$figures): array {
+            return $figures;
+        });
+        $app = $this->idleApp(220);
+        $program = $this->program($app);
+        $first = $this->frame($program, $app);
+        self::assertStringNotContainsString('⚠', self::plain($first->body));
+        $revision = $app->revision();
+
+        [$next] = $app->update(new TranscriptFlushMsg());
+        self::assertSame($revision, $next->revision(), 'no warning was painted and none is due');
+        self::assertSame($first, $this->frame($program, $next));
+
+        // A loop that stays slow keeps its painted warning, so the warning
+        // alone never turns every inert tick into a frame.
+        $figures = ['frame' => 0.4, 'lag' => 0.0];
+        [$next] = $next->update(new TranscriptFlushMsg());
+        self::assertNotSame($revision, $next->revision(), 'the warning turning on is a change too');
+        self::assertStringContainsString(Lang::t('tui.status.slow_ui', ['ms' => 400]), self::plain($this->frame($program, $next)->body));
+        $revision = $next->revision();
+
+        [$next] = $next->update(new TranscriptFlushMsg());
+        self::assertSame($revision, $next->revision(), 'still slow, already shown: the inert tick skips view()');
+    }
+
+    public function testAWarningTheBarHadNoRoomForDoesNotRepaintEveryInertTick(): void
+    {
+        LoopHealth::attach(static fn (): array => ['frame' => 0.5, 'lag' => 0.0]);
+        $app = $this->idleApp();
+        $program = $this->program($app);
+        $first = $this->frame($program, $app);
+        self::assertStringNotContainsString('⚠', self::plain($first->body), 'at this width the bar drops the warning');
+        $revision = $app->revision();
+
+        [$next] = $app->update(new TranscriptFlushMsg());
+        self::assertSame($revision, $next->revision(), 'the state noted is what LoopHealth reported, not what fit');
+        self::assertSame($first, $this->frame($program, $next));
+    }
+
+    /** @param int $cols wide enough, for the slow-UI tests, that the bar has room for the warning */
+    private function idleApp(int $cols = 100): App
     {
         $app = App::new($this->createMock(ProviderInterface::class), 'test-model')
             ->withChat(new Chat(backend: new EchoBackend()));
-        [$app] = $app->update(new WindowSizeMsg(100, 30));
+        [$app] = $app->update(new WindowSizeMsg($cols, 30));
 
         return $app;
     }
