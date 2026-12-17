@@ -22,7 +22,19 @@ namespace ChannelBridge\Teams;
  * foreign audience, unknown kid, bad signature, malformed header — are
  * exercised offline, honestly and deterministically.
  *
- * Pure per call given the key source: same token + same kid set, same verdict.
+ * The fetch is a cost the daemon pays on the attacker's clock, so it is
+ * bounded three ways (tooling-002): a kid the key set does not carry gets a
+ * short-TTL NEGATIVE entry (one forged/rotated kid cannot drive one HTTPS
+ * round trip per request); at most one fetch is outstanding at a time (a
+ * re-entrant miss attaches to the pending call instead of stacking a second
+ * one); and the read itself is capped at {@see self::FETCH_TIMEOUT_SECONDS}
+ * — the loop carrying this webhook also carries the Discord heartbeat and
+ * the serve WS, so a 10 s blocking discovery read was a whole-daemon stall
+ * with a public URL in front of it.
+ *
+ * Per-call given the key source and the cache: same token + same kid set,
+ * same verdict; the cache only ever decides HOW the verdict's key lookup is
+ * served, never WHAT it is.
  */
 final class JwtValidator
 {
@@ -37,18 +49,52 @@ final class JwtValidator
 
     public const KEYS_URL = 'https://login.microsoftonline.com/common/discovery/vkeys';
 
-    /** @var array<string, array{pem: string, expires: int}> */
+    /**
+     * How long a kid that was absent from the fetched key set stays refused
+     * without a refetch. Short enough that a real rotation self-heals well
+     * inside Microsoft's own publication lead time; long enough that a
+     * forged-kid burst costs one fetch per TTL, not one per request.
+     */
+    public const NEGATIVE_KID_TTL = 30;
+
+    /**
+     * Hard wall-clock ceiling on the discovery-endpoint read. Sub-second on
+     * purpose: the read happens synchronously inside a webhook handler on a
+     * loop that also carries the Discord heartbeat and the serve WS, so the
+     * timeout IS the attacker's per-burst stall budget (tooling-002 leg 3).
+     */
+    public const FETCH_TIMEOUT_SECONDS = 0.75;
+
+    /**
+     * @var array<string, array{pem: string, expires: int}> kid → PEM; the
+     *      empty pem is the NEGATIVE marker: the kid was looked up and was
+     *      not in the set, refuse without refetching until `expires`.
+     */
     private array $kidCache = [];
+
+    /** One outstanding KEYS_URL call at a time; see pemFor()'s coalescing leg. */
+    private bool $fetching = false;
 
     /** @var \Closure(string): array<string,string> */
     private readonly \Closure $keySource;
 
-    /** @param ?\Closure(string): array<string,string> $keySource kid → PEM map provider */
+    /**
+     * @param ?\Closure(string): array<string,string> $keySource kid → PEM map provider
+     * @throws \InvalidArgumentException when $appId is empty — an empty
+     *         audience silently disables the aud claim check, which is the
+     *         "any bot's token passes" trap (tooling-038). Both production
+     *         spellings already guarantee non-empty (bridge.php refuses the
+     *         account before construction; selfcheck passes fixtures), so
+     *         this removes the trap rather than changing behavior.
+     */
     public function __construct(
         private readonly string $appId,
         ?\Closure $keySource = null,
         private readonly bool $allowUnsignedEmulator = false,
     ) {
+        if ($appId === '') {
+            throw new \InvalidArgumentException('JwtValidator requires a non-empty appId: an empty audience accepts any bot\'s token.');
+        }
         $this->keySource = $keySource ?? self::fetchKeys(...);
     }
 
@@ -110,8 +156,13 @@ final class JwtValidator
         if (!\in_array($iss, self::ACCEPTED_ISSUERS, true)) {
             return false;
         }
+        // The constructor refuses an empty appId, so the audience is always
+        // compared: the old `$appId !== '' &&` gate was the tooling-038 trap
+        // — a future caller that reached here with '' accepted ANY bot's
+        // token. Keeping the comparison unconditional makes that state
+        // unrepresentable rather than merely unreachable.
         $aud = (string) ($payload['aud'] ?? '');
-        if ($appId !== '' && $aud !== $appId) {
+        if ($aud !== $appId) {
             return false;
         }
         $now = \time();
@@ -161,11 +212,37 @@ final class JwtValidator
     {
         $cached = $this->kidCache[$kid] ?? null;
         if ($cached !== null && $cached['expires'] > \time()) {
-            return $cached['pem'];
+            // The empty pem is the NEGATIVE marker: this kid was looked up
+            // and was not in the set — refuse without touching the network.
+            return $cached['pem'] === '' ? null : $cached['pem'];
         }
-        $keys = ($this->keySource)($kid);
+        if ($this->fetching) {
+            // tooling-002 leg 2: a miss that re-enters while a KEYS_URL call
+            // is outstanding attaches to that call instead of stacking a
+            // second one. The pending map has not landed yet, so the shared
+            // answer is "not known" — the same verdict the completed fetch
+            // gives for any kid it does not carry, and the safe one under
+            // attack. No cache write: the kid may be a genuine rotation and
+            // gets its own fetch once the in-flight call finishes.
+            return null;
+        }
+        $this->fetching = true;
+        try {
+            $keys = ($this->keySource)($kid);
+        } finally {
+            // A throwing transport must not strand the flag set: that would
+            // permanently disable every later fetch (fail-frozen, and the
+            // next rotation never loads).
+            $this->fetching = false;
+        }
         $pem = $keys[$kid] ?? null;
         if ($pem === null) {
+            // tooling-002 leg 1: remember the miss. Without this a forged or
+            // rotated-away kid drove one synchronous HTTPS round trip per
+            // request; with it a burst of the same kid costs one fetch per
+            // NEGATIVE_KID_TTL.
+            $this->kidCache[$kid] = ['pem' => '', 'expires' => \time() + self::NEGATIVE_KID_TTL];
+
             return null;
         }
         $this->kidCache[$kid] = ['pem' => $pem, 'expires' => \time() + 3600];
@@ -177,11 +254,19 @@ final class JwtValidator
      * The production key source: fetch the JWKS and turn every key into a
      * PEM, keyed by kid. Microsoft rotates these; the cache holds an hour.
      *
+     * The read is capped at {@see self::FETCH_TIMEOUT_SECONDS}, not the old
+     * 10 s (tooling-002 leg 3): this runs synchronously inside the webhook
+     * handler, and the loop carrying it also carries the Discord heartbeat
+     * and the serve WS — a slow or attacker-proxied discovery endpoint used
+     * to convert each cache miss into a whole-daemon stall. The negative
+     * cache and the one-outstanding-fetch gate bound how OFTEN this runs;
+     * the timeout bounds how LONG each run can hold the loop.
+     *
      * @return array<string,string> kid → PEM
      */
     public static function fetchKeys(string $wantedKid): array
     {
-        $context = \stream_context_create(['http' => ['timeout' => 10, 'header' => "User-Agent: candy-code-channel-bridge\r\n"]]);
+        $context = \stream_context_create(['http' => ['timeout' => self::FETCH_TIMEOUT_SECONDS, 'header' => "User-Agent: candy-code-channel-bridge\r\n"]]);
         $raw = @\file_get_contents(self::KEYS_URL, false, $context);
         if ($raw === false) {
             return [];
