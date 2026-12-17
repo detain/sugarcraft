@@ -168,6 +168,7 @@
             <li class="toc-h3"><a href="#sugarcraft-code-backend">SugarCraft\Code\Backend</a></li>
             <li class="toc-h3"><a href="#sugarcraft-code-cli">SugarCraft\Code\Cli</a></li>
             <li class="toc-h3"><a href="#sugarcraft-code-providers">SugarCraft\Code\Providers</a></li>
+            <li class="toc-h3"><a href="#sugarcraft-code-session">SugarCraft\Code\Session</a></li>
             <li class="toc-h3"><a href="#sugarcraft-code-workflows">SugarCraft\Code\Workflows</a></li>
             <li class="toc-h3"><a href="#sub-namespaces-not-listed-row-by-row">Sub-namespaces not listed row by row</a></li>
             <li class="toc-h3"><a href="#configuration">Configuration</a></li>
@@ -592,6 +593,7 @@ You said:
 <tr><td><code>recordToolRowHead(string $head): void</code></td><td>Note the styled head of a tool row this frame emitted, in document order.</td></tr>
 <tr><td><code>toolRowHeads(): array</code></td><td></td></tr>
 <tr><td><code>resetToolRowHeads(): void</code></td><td></td></tr>
+<tr><td><code>restoreTranscriptRegistries(array $heads, array $toolCallZones, array $agentLineZones): void</code></td><td>Set the three transcript-layout registries (tool-row heads, tool-call zones, agent-line zones) to what they held at some earlier point of a frame. The windowed transcript calls this with last frame&#039;s registries cut back to the first block it paints again, so the frame ends up with exactly the entries a walk of every block makes.</td></tr>
 <tr><td><code>noteCtrlOThoughtKey(?string $key): void</code></td><td></td></tr>
 <tr><td><code>ctrlOThoughtKey(): ?string</code></td><td></td></tr>
 <tr><td><code>recordPaletteItemZone(array $item): void</code></td><td>Remember one rendered palette box line as a clickable item row.</td></tr>
@@ -1218,6 +1220,90 @@ You said:
 <tr><td><code>sessionAffinityHeaders(?string $requestSessionId = null): array</code></td><td>The per-request <code>headers</code> option at a <code>post()</code> site: <code>[]</code> or the one affinity header — for the request&#039;s own session id when it names one (step 0.13-a), else the host class&#039;s <code>$sessionAffinityId</code>.</td></tr>
 </tbody>
 </table>
+<h3 id="sugarcraft-code-session">SugarCraft\Code\Session</h3>
+<h4 id="api-sugarcraft-code-session-enhancedsessionstore"><code>EnhancedSessionStore</code> <small>final class</small></h4>
+<p>SQLite session persistence with enhanced metadata tracking and checkpointing.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(private readonly string $dbPath, string $ftsModule = &#039;fts5&#039;)</code></td><td></td></tr>
+<tr><td><code>path(): string</code></td><td>The database file this store is open on — the address <code>shares</code> (COMPARISON §6.5) publishes into, so the TUI act and the serve reader resolve the same file without either re-deriving <code>~/.candy-code</code>.</td></tr>
+<tr><td><code>pdo(): PDO</code></td><td>The shared PDO connection, for callers that must read per-connection state the store itself set (the WAL discipline: journal mode and the synchronous policy live on THIS handle, not on a fresh reopen). Mirrors SessionStore::pdo().</td></tr>
+<tr><td><code>lockSession(string $sessionId): ?SessionLock</code></td><td>Take the single-writer lock on $sessionId, or null when another TUI holds it. See SessionLock for what the lock is and why a failure to lock opens the session writable rather than read-only.</td></tr>
+<tr><td><code>sessionLockHolder(string $sessionId): ?int</code></td><td>The pid recorded by whoever holds $sessionId&#039;s lock, for the read-only notice; null when unknown. Informational only.</td></tr>
+<tr><td><code>liveLockHolder(string $sessionId): ?int</code></td><td>The pid of a process that holds $sessionId&#039;s lock RIGHT NOW, or null when nobody does — the probe destructive verbs gate on (sugar_issues.md ISS-079), where sessionLockHolder() cannot be trusted because a lock file outlives its writer between a crash and the next open.</td></tr>
+<tr><td><code>createSession(string $id, string $provider, string $model, ?string $systemPrompt = null, ?string $name = null, ?string $cwd = null, ?string $gitBranch = null): void</code></td><td></td></tr>
+<tr><td><code>createChildSession(string $parentId, SessionKind $kind, ?string $agent, ?string $parentCallId, string $provider, string $model, ?string $name = null): string</code></td><td></td></tr>
+<tr><td><code>session(string $id): ?array</code></td><td></td></tr>
+<tr><td><code>getSession(string $id): ?array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
+<tr><td><code>sessionByName(string $name): ?array</code></td><td></td></tr>
+<tr><td><code>getSessionByName(string $name): ?array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
+<tr><td><code>renameSession(string $id, string $name, TitleSource $source = TitleSource::User): bool</code></td><td></td></tr>
+<tr><td><code>renameSessionIfUnnamed(string $id, string $name): bool</code></td><td></td></tr>
+<tr><td><code>clearSessionName(string $id): bool</code></td><td></td></tr>
+<tr><td><code>setPinned(string $id, bool $pinned): bool</code></td><td></td></tr>
+<tr><td><code>archive(string $id): bool</code></td><td></td></tr>
+<tr><td><code>unarchive(string $id): bool</code></td><td></td></tr>
+<tr><td><code>markSubAgentStatus(string $id, string $status): bool</code></td><td></td></tr>
+<tr><td><code>recordTurn(string $id, string $prompt): bool</code></td><td></td></tr>
+<tr><td><code>forkSession(string $id, SessionKind $kind = SessionKind::Branch): string</code></td><td>Fork $id into a new session that carries its whole conversation: transcript, checkpoints, the blobs both reference, and its meta.</td></tr>
+<tr><td><code>updateSession(string $id): void</code></td><td></td></tr>
+<tr><td><code>saveContextLedger(string $sessionId, \SugarCraft\Code\Context\Pruning\ContextLedger $ledger): bool</code></td><td>Store $ledger as $sessionId&#039;s context ledger (roadmap 2.2-2), replacing the one before. A session the store does not have is refused by the foreign key, which this reports as false rather than throwing: a ledger is a cache-stability aid, never worth failing a turn over.</td></tr>
+<tr><td><code>loadContextLedger(string $sessionId): ?\SugarCraft\Code\Context\Pruning\ContextLedger</code></td><td>$sessionId&#039;s context ledger, or null when none was ever saved. A row that does not decode reads as an empty ledger (\SugarCraft\Code\Context\Pruning\ContextLedger::fromArray() is lenient): losing a prune costs context, never the session.</td></tr>
+<tr><td><code>deleteSession(string $id, bool $withChildren = false): array</code></td><td></td></tr>
+<tr><td><code>listSessions(int $limit = 20): array</code></td><td></td></tr>
+<tr><td><code>addMessage(string $sessionId, array $message): int</code></td><td></td></tr>
+<tr><td><code>messages(string $sessionId): array</code></td><td></td></tr>
+<tr><td><code>getMessages(string $sessionId): array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
+<tr><td><code>addToolCall(string $sessionId, int $messageId, array $toolCall): void</code></td><td></td></tr>
+<tr><td><code>pruneSessions(int $daysOld = 30, ?string $exemptSessionId = null): int</code></td><td></td></tr>
+<tr><td><code>pruneReport(): array</code></td><td></td></tr>
+<tr><td><code>permissionGrants(string $sessionId): array</code></td><td>The &quot;always&quot; grants $sessionId was given — the \SugarCraft\Code\Permissions\SessionPermissionMemo grant-map keys — kept in the <code>sessions.metadata</code> JSON under <code>permissionGrants</code>, so a resumed session (<code>--resume</code>, the picker, a tab) is not asked again what it already answered. [] when the row, the column or the key is missing or unreadable.</td></tr>
+<tr><td><code>savePermissionGrants(string $sessionId, array $grants): bool</code></td><td>Replace $sessionId&#039;s remembered grants (permissionGrants()), keeping the rest of its metadata. False when no such session row exists. Does not touch <code>updated_at</code>: answering a question is not using the session.</td></tr>
+<tr><td><code>sessionMeta(string $sessionId): ?SessionMeta</code></td><td>Get enhanced metadata for a session.</td></tr>
+<tr><td><code>getSessionMeta(string $sessionId): ?SessionMeta</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
+<tr><td><code>saveSessionMeta(SessionMeta $meta): void</code></td><td>Save enhanced metadata for a session.</td></tr>
+<tr><td><code>listSessionsFiltered(SessionQuery $query): array</code></td><td></td></tr>
+<tr><td><code>childrenOf(string $id): array</code></td><td></td></tr>
+<tr><td><code>childCount(array $ids): array</code></td><td></td></tr>
+<tr><td><code>listSessionsWithMeta(int $limit = 20): array</code></td><td>List sessions with their enhanced metadata, ordered by last activity.</td></tr>
+<tr><td><code>static maxCheckpoints(): int</code></td><td>How many live checkpoints a session keeps before the oldest are pruned: the <code>maxCheckpoints</code> setting, else MAX_CHECKPOINTS_PER_SESSION.</td></tr>
+<tr><td><code>saveCheckpoint(string $sessionId, array $chatState): int</code></td><td>Save a checkpoint snapshot for the session.</td></tr>
+<tr><td><code>workspaceCheckpointer(string $root): WorkspaceCheckpointer</code></td><td>A WorkspaceCheckpointer for the project at $root whose shadow repositories (non-git projects) live beside this database, in SHADOW_DIRECTORY — the same place-follows-the-store rule the lock files follow. An in-memory database keeps none, so a non-git project is refused there.</td></tr>
+<tr><td><code>captureWorkspace(string $sessionId, int $index, string $root): array</code></td><td>Snapshot the files of the project at $root for checkpoint $index of $sessionId and record the outcome in that checkpoint row (item 3.A-1).</td></tr>
+<tr><td><code>static forgetAnnouncedSnapshots(): void</code></td><td>Forget which missing-snapshot notices this process has shown. For tests.</td></tr>
+<tr><td><code>static forgetDroppedUsageNotice(): void</code></td><td>Forget whether the dropped-usage notice has shown. For tests.</td></tr>
+<tr><td><code>attachWorkspaceRef(string $sessionId, int $index, array $workspace): bool</code></td><td>Store $workspace under CHECKPOINT_WORKSPACE_KEY in checkpoint $index of $sessionId; false when there is no such row.</td></tr>
+<tr><td><code>saveTranscript(string $sessionId, array $messages): void</code></td><td>Store $messages as the session&#039;s current transcript, replacing the last one, and mark the session as just used.</td></tr>
+<tr><td><code>static observeTranscriptSavesForTesting(?callable $observer): void</code></td><td>Test seam: arm (or disarm with null) an observer fired once per saveTranscript() with the number of rows the save worked on and whether it wrote the transcript. A save that finds nothing to write reports <code>(0, false)</code>. A writing save reports right after the envelope row is replaced and before the commit, so an observer that throws stands in for a save interrupted mid-write. Tests only.</td></tr>
+<tr><td><code>attachJsonlMirror(JsonlTranscriptWriter $mirror): self</code></td><td>C-SES-8.g: accept the JSONL mirror this store feeds after each committed transcript save. A service-side mutator, deliberately NOT a <code>with*</code> (S-X06 server-009: that name promises a new instance): EnhancedSessionStore owns a live PDO connection and the identity \WeakMaps, and the object Chat, the hooks and the picker all hold is exactly one per launch — a <code>clone</code> here would fork a second live store whose saves the launch never sees. So it sets and returns $this.</td></tr>
+<tr><td><code>loadTranscript(string $sessionId): ?array</code></td><td>The session&#039;s transcript as raw message rows, oldest first, or null when there is nothing to resume.</td></tr>
+<tr><td><code>identityOf(Message $message): ?array</code></td><td>The <code>[id, ref]</code> $message has, or null when it has none yet: the identity it carries (a reloaded row), else the one a save or assignIdentity() gave its row (roadmap O-2b).</td></tr>
+<tr><td><code>assignIdentity(string $sessionId, Message $message): array</code></td><td>$message&#039;s identity, allocated now from $sessionId&#039;s allocator when its row has none yet - so a host can name a row in an event BEFORE the debounced save reaches it, and that save then writes the same identity (it observes every given ref before allocating any).</td></tr>
+<tr><td><code>appendSessionEvent(string $sessionId, string $type, array $payload = [], ?int $tsMs = null, int $retain = 0): int</code></td><td>Append one durable event to $sessionId&#039;s log and return its <code>seq</code> (roadmap O-2b; the <code>session_events</code> table, Appendix O §6.4).</td></tr>
+<tr><td><code>sessionEvents(string $sessionId, int $afterSeq = 0, int $limit = 200, ?int $throughSeq = null): array</code></td><td>$sessionId&#039;s events with a seq above $afterSeq, oldest first, at most $limit of them - one page of a replay. The rows are fetched in full before they are returned, so no read cursor stays open across a later INSERT (the WAL note on this store).</td></tr>
+<tr><td><code>sessionEventBounds(string $sessionId): array</code></td><td><code>[oldest, latest]</code> seq in $sessionId&#039;s log: oldest is null when the log is empty, latest is 0 then. A replay cursor below oldest - 1 has lost events to retention and must resync from a snapshot (Appendix O §6.8).</td></tr>
+<tr><td><code>appendUsageRecord(string $sessionId, Usage $usage, ?string $model = null, ?string $source = null): bool</code></td><td>Append one accounted provider call to the session&#039;s durable spend ledger (SES-1) and fold it into the row&#039;s cached <code>cost_usd</code> / <code>cost_unpriced</code> in the SAME transaction — the cache and the records may disagree only mid-write, never after one.</td></tr>
+<tr><td><code>usageTotals(string $sessionId): ?array</code></td><td>What $sessionId&#039;s durable ledger holds: call count, token sum, dollar sum, and whether ANY row was unpriced — or null when the session recorded nothing (a fresh launch and a session that only ever saw unreported calls are the same answer here, and neither needs a tracker).</td></tr>
+<tr><td><code>usageDayModelRollups(?string $sessionId = null, ?int $windowDays = null): array</code></td><td>The durable ledger folded by DAY and MODEL — the rollup OBS-3&#039;s <code>/usage</code> answers from. Days come back newest-first, models alphabetically inside a day; <code>$sessionId</code> narrows to one session and null spans every session the table holds. Rows written before the model was threaded carry a null model and group together under it — the renderer says so honestly rather than inventing a name.</td></tr>
+<tr><td><code>usageModelRollups(?string $sessionId = null, ?int $windowDays = null): array</code></td><td>The same ledger folded by MODEL alone, newest activity first — the per-model totals <code>/usage</code> prints under the day grid. <code>$windowDays</code> trims exactly as usageDayModelRollups() does, so the totals row, the model table and the day grid answer for one window.</td></tr>
+<tr><td><code>usageSourceRollups(?string $sessionId = null, ?int $windowDays = null): array</code></td><td>The same ledger folded by SOURCE alone — the per-work attribution <code>/usage sources</code> answers from (C-SES-8.b). <code>$windowDays</code> trims exactly as usageDayModelRollups() does. Rows carry the delegated prompt tokens the model folds never show, and a source of NULL — every row written before attribution existed — groups together under it rather than being invented a name.</td></tr>
+<tr><td><code>usageRollups(?string $sessionId = null, ?int $days = null): array</code></td><td>Both <code>/usage</code> folds answered from ONE read snapshot (OBS-3-P2).</td></tr>
+<tr><td><code>resumedTokenTracker(string $sessionId): ?TokenTracker</code></td><td>A TokenTracker reseeded from the session&#039;s durable ledger, or null when the ledger is empty — the SES-1 resume seam. The launch hands the answer to Chat&#039;s <code>tokenTracker:</code> argument, whose <code>?? new TokenTracker()</code> fallback keeps a fresh session starting at zero with byte-identical semantics to every launch before this table existed.</td></tr>
+<tr><td><code>sessionCost(string $sessionId): ?float</code></td><td>The cached dollar figure on the session row (SES-1) — see SessionStore::sessionCost().</td></tr>
+<tr><td><code>latestResumableSession(): ?array</code></td><td>The most recently used session that holds a conversation — a saved transcript or at least one checkpoint — or null when none does.</td></tr>
+<tr><td><code>latestResumableSessionFromCwd(?string $cwd): ?array</code></td><td>The <code>--continue</code> pick for THIS checkout (sugar_issues.md ISS-026).</td></tr>
+<tr><td><code>pruneEmptySessions(?string $exemptSessionId = null, int $minAgeSeconds = 3600): int</code></td><td>Delete sessions that never held anything: unnamed, no transcript, no checkpoint, no stored message, and untouched for at least $minAgeSeconds. Returns how many went.</td></tr>
+<tr><td><code>checkpoint(string $sessionId, int $index): ?array</code></td><td>Retrieve a specific checkpoint by index — a live one: a row a rewind moved onto the redo stack is not returned (see redoStack()).</td></tr>
+<tr><td><code>getCheckpoint(string $sessionId, int $index): ?array</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
+<tr><td><code>listCheckpoints(string $sessionId, int $limit = 100): array</code></td><td>List recent live checkpoints for a session, newest first. Rows on the redo stack are left out (see redoStack()).</td></tr>
+<tr><td><code>restoreCheckpoint(string $sessionId, int $index, ?array $redoTip = null, ?string $root = null): ?array</code></td><td>Restore checkpoint $index and return its state data.</td></tr>
+<tr><td><code>redoStack(string $sessionId): array</code></td><td>The redo stack, lowest index first: the first row is the state the conversation is at, each later one a step /redo can take, the last the state the first rewind left (<code>tip</code>). Empty when there is nothing to redo. Each row carries its workspace outcome (null when none was recorded), read without loading a message body.</td></tr>
+<tr><td><code>redoCheckpoint(string $sessionId): ?array</code></td><td>Take one step up the redo stack: the row above the lowest becomes the state the conversation is at, and the rows below it are live again. Reaching the tip ends the stack — the tip row is deleted (it is the state after the last turn, not a checkpoint taken before one) and its ref dropped once the write commits; the snapshot commit stays in the object store for the caller&#039;s file restore.</td></tr>
+<tr><td><code>discardRedoStack(string $sessionId): void</code></td><td>Delete the redo stack of $sessionId outright — what the next saveCheckpoint() does on its own.</td></tr>
+<tr><td><code>stripSessionCheckpoints(string $sessionId): int</code></td><td>Strip EVERY checkpoint row of one session — <code>gc purge --strip-checkpoints</code> (gc-cli-1106 B3). This is the discardRedoStackRows() idiom widened from the redo stack (<code>undone &gt; 0</code>) to the whole session, carrying its laws unchanged: workspace refs are queued before the rows vanish, and collectCheckpointBlobs() runs after, so message blobs only these checkpoints named stop being billed — purge never reimplements blob accounting. Returns the deleted row count.</td></tr>
+</tbody>
+</table>
 <h3 id="sugarcraft-code-workflows">SugarCraft\Code\Workflows</h3>
 <h4 id="api-sugarcraft-code-workflows-workflowengine"><code>WorkflowEngine</code> <small>final class</small></h4>
 <p>Executes workflows sequentially, stage by stage.</p>
@@ -1255,31 +1341,14 @@ You said:
 <tr><td><code>setSignalPauseHandler(?\Closure $observer): void</code></td><td>Install (or clear with null) the observer the SIGINT/SIGTERM handler consults on a cooperative pause — see self::$signalPauseHandler. Call BEFORE the run that may be signalled; the handler reads the property at signal time.</td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-code-workflows-workflowregistry"><code>WorkflowRegistry</code> <small>final class</small></h4>
-<p>Discovers and loads workflow definitions from PHP DSL files.</p>
-<table class="api-table">
-<thead><tr><th>Method</th><th>Summary</th></tr></thead>
-<tbody>
-<tr><td><code>__construct(private readonly string $workflowsPath = &#039;~/.candy-code/workflows/&#039;, private readonly ?string $projectWorkflowsPath = null, private readonly ?string $projectRoot = null, private readonly ?string $userHome = null)</code></td><td></td></tr>
-<tr><td><code>workflowsPath(): string</code></td><td>The user&#039;s own workflow directory, tilde expanded and without its trailing slash.</td></tr>
-<tr><td><code>projectWorkflowsPath(): ?string</code></td><td>The project&#039;s checked-in workflow directory, expanded, or null when this registry was built without one.</td></tr>
-<tr><td><code>load(string $name): Workflow</code></td><td>Load a workflow by name from the filesystem or registered sessions.</td></tr>
-<tr><td><code>list(): array</code></td><td>List all available workflow names from the filesystem.</td></tr>
-<tr><td><code>userTierRefusal(): ?string</code></td><td>Why this registry refuses to read its user tier&#039;s directory, or null when it does not refuse it.</td></tr>
-<tr><td><code>projectTierRefusal(): ?string</code></td><td>Why this registry refuses to read its project tier&#039;s directory, or null when it does not refuse it.</td></tr>
-<tr><td><code>register(Workflow $workflow): void</code></td><td>Register a workflow in-memory for the current session.</td></tr>
-<tr><td><code>loadYaml(string $name): Workflow</code></td><td>Load a workflow definition from a YAML file.</td></tr>
-<tr><td><code>fromYamlString(string $yaml, string $source = &#039;(plan)&#039;, string $defaultName = &#039;plan&#039;): Workflow</code></td><td>A workflow from a YAML plan held in a STRING — the plan a model hands the <code>Workflow</code> tool (roadmap 4.10-2) — held to every check a <code>.yaml</code> file gets (buildFromYamlFile()): the same loader, so a plan the model writes and a file a user writes cannot mean two different things.</td></tr>
-</tbody>
-</table>
 <h3 id="sub-namespaces-not-listed-row-by-row">Sub-namespaces not listed row by row</h3>
 <p>A type named here has no row on this page. Each line states how many public types its namespace holds in all, so a count here is the full count.</p>
 <ul>
 <li><code>SugarCraft\Code\Acp</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Agents</code>: 54 public types</li>
 <li><code>SugarCraft\Code\Agents\Board</code>: 7 public types</li>
-<li><code>SugarCraft\Code\Agents\Live</code>: 18 public types</li>
-<li><code>SugarCraft\Code\App</code>: 64 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Agents\Live</code>: 19 public types</li>
+<li><code>SugarCraft\Code\App</code>: 66 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\App\Tabs</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
@@ -1298,7 +1367,7 @@ You said:
 <li><code>SugarCraft\Code\Config\Settings\Definitions</code>: 14 public types</li>
 <li><code>SugarCraft\Code\Config\Settings\Validator</code>: 11 public types</li>
 <li><code>SugarCraft\Code\Config\Trust</code>: 2 public types</li>
-<li><code>SugarCraft\Code\Context</code>: 37 public types</li>
+<li><code>SugarCraft\Code\Context</code>: 38 public types</li>
 <li><code>SugarCraft\Code\Context\Compaction</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Context\Pruning</code>: 24 public types</li>
 <li><code>SugarCraft\Code\Context\Pruning\Strategies</code>: 6 public types</li>
@@ -1310,7 +1379,7 @@ You said:
 <li><code>SugarCraft\Code\Goal</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Hooks</code>: 19 public types</li>
 <li><code>SugarCraft\Code\Hooks\BuiltIn</code>: 17 public types</li>
-<li><code>SugarCraft\Code\Host</code>: 30 public types</li>
+<li><code>SugarCraft\Code\Host</code>: 31 public types</li>
 <li><code>SugarCraft\Code\Host\ClientTools</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Host\Commands</code>: 66 public types</li>
 <li><code>SugarCraft\Code\Host\SessionHost</code>: 5 public types</li>
@@ -1343,7 +1412,7 @@ You said:
 <li><code>SugarCraft\Code\Server\Push</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Server\Workspace</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Server\Ws</code>: 6 public types</li>
-<li><code>SugarCraft\Code\Session</code>: 14 public types</li>
+<li><code>SugarCraft\Code\Session</code>: 14 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Session\Gc</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Session\Import</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Share</code>: 4 public types</li>
@@ -1373,11 +1442,11 @@ You said:
 <li><code>SugarCraft\Code\Tui\Menu</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Tui\MessagePicker</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Tui\Settings</code>: 15 public types</li>
-<li><code>SugarCraft\Code\Tui\Transcript</code>: 6 public types</li>
+<li><code>SugarCraft\Code\Tui\Transcript</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Tui\VideoPlayer</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Tui\Window</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Util</code>: 5 public types</li>
-<li><code>SugarCraft\Code\Workflows</code>: 25 public types, 2 of them with a row above</li>
+<li><code>SugarCraft\Code\Workflows</code>: 25 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Workspace</code>: 10 public types</li>
 </ul>
 
@@ -1408,7 +1477,7 @@ You said:
 
     <h3 id="commands" style="margin-top: 40px;">Commands</h3>
     <p style="margin-top: 8px;">Slash commands are typed in the TUI or offered from the palette (Ctrl+P). The same names reach the agent as custom commands from <code>.candy-code/commands</code>, which the trust gate governs. The complete reference, with the frontmatter for custom commands, is in <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>.</p>
-<p style="margin-top: 12px;">78 slash commands, one row per spec file under <code>builtin-commands/</code>. The same rows sit in the marker block of <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>. Seven are palette-only (Ctrl+P, not in the <code>/</code> popup): <code>/new-picker</code>, <code>/close-other-tabs</code>, <code>/docs</code>, <code>/dismiss-finished-agents</code>, <code>/pane-dock-left</code>, <code>/pane-dock-right</code> and <code>/generate-form</code>. Arguments in the Takes column are the row's own argument hint.</p>
+<p style="margin-top: 12px;">79 slash commands, one row per spec file under <code>builtin-commands/</code>. The same rows sit in the marker block of <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>. Eight are palette-only (Ctrl+P, not in the <code>/</code> popup): <code>/new-picker</code>, <code>/close-other-tabs</code>, <code>/docs</code>, <code>/dismiss-finished-agents</code>, <code>/detach-agents</code>, <code>/pane-dock-left</code>, <code>/pane-dock-right</code> and <code>/generate-form</code>. Arguments in the Takes column are the row's own argument hint.</p>
 <div class="table-wrap"><table class="api-table">
 <tr><th>Command</th><th>Takes</th><th>What it does</th></tr>
 <tr><td><code>/new</code></td><td><code>[dir]</code></td><td>Start a fresh session, here or in a directory you pick</td></tr>
@@ -1429,6 +1498,7 @@ You said:
 <tr><td><code>/settings</code></td><td><code>[search|reload]</code></td><td>Show every setting, its value, where it came from and when it applies</td></tr>
 <tr><td><code>/agents</code></td><td><code>[list|&lt;name&gt;|use &lt;preset|default&gt;|new &lt;focus&gt;|proposed|accept &lt;name&gt;]</code></td><td>List the agent roster, inspect one by name, open a running one&#039;s Agent View, or draft a preset and promote it with accept</td></tr>
 <tr><td><code>/dismiss-finished-agents</code></td><td>—</td><td>Clear every finished agent from the window strip and the agent strip</td></tr>
+<tr><td><code>/detach-agents</code></td><td>—</td><td>Send every foreground sub-agent of the running turn to the background</td></tr>
 <tr><td><code>/mcp</code></td><td><code>&lt;list|add|remove|login|reconnect|enable|disable&gt; [server]</code></td><td>Manage MCP server auth (list/add/remove; login prints the CLI command) and session enable/disable</td></tr>
 <tr><td><code>/keys</code></td><td><code>[reload]</code></td><td>Show the keyboard shortcut reference (or press ?)</td></tr>
 <tr><td><code>/help</code></td><td>—</td><td>List every slash command</td></tr>
