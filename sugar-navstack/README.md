@@ -141,6 +141,39 @@ rather than silently truncating:
 - On the renderer side, `Breadcrumb::withSeparator()` refuses empty and
   CR/LF-bearing separators and `withMaxWidth()` refuses negative widths.
 
+## Error vocabulary
+
+The library refuses in three shapes — loud throw, silent clamp, quiet `null` — and
+which shape applies is a per-call law, not a host option. The two questions hosts
+actually ask are answered here, each leg with its source of truth.
+
+### "Index outside the stack"
+
+| Call | Out-of-range behavior | Why |
+| --- | --- | --- |
+| `NavStack::popTo()` oversized | Silent clamp to the current depth | Nothing newer exists to remove — the clamp is a truthful no-op (`src/NavStack.php`, `popTo()`) |
+| `NavStack::popTo()` negative | Throws `InvalidArgumentException` | The historical clamp-to-EMPTY turned a 1-based off-by-one into a wiped stack; `popToRoot()` spells the keep-only-the-root intent (`src/NavStack.php`, `popTo()`/`popToRoot()`) |
+| `Url::deriveTo()` past either end | Throws `InvalidArgumentException` | A prefix of a trail that does not exist is a caller bug, not a clamp case: clamping would mint a link to the wrong depth (`src/Url.php`, `deriveTo()`) |
+| `Breadcrumb::hitItem()` | Quiet `null` — for a click missing every crumb zone AND for a zone id indexing past the stack handed in | A click outside the bar is a routine event, not a caller bug — the `hit()` contract; a stale/foreign stack is the separate loud `LogicException` leg (`src/Breadcrumb.php`, `hitItem()`) |
+| `Breadcrumb::scan()` `row:` below 1 | Silent coercion to the first row (`row: 0` documents as the same offset as `1`; a negative row lands on the same clamp) | The row is a paint-position hint, not a stack index — there is no "outside the stack" to get wrong (`src/Breadcrumb.php`, `scan()`) |
+
+### Separator rules: `view($separator)` vs `Breadcrumb::withSeparator()`
+
+| Input | `NavStack::view()` | `Breadcrumb::withSeparator()` |
+| --- | --- | --- |
+| Empty `''` | **Legal** — crumbs butt together; a host whose titles carry their own spacing asks for exactly this (`src/NavStack.php`, `view()`) | **Throws** — the widget gutter must render *something* between crumbs (`src/BreadcrumbSettings.php`, `withSeparator()`) |
+| sugar-mouse zone sentinels | **Stripped**, the residue joins — a sentinel-only separator therefore joins with no gutter at all (`src/NavStack.php`, `view()`) | **Stripped**, and if the strip empties the separator it **throws** — the non-empty rule reads the post-strip value (`src/BreadcrumbSettings.php`, `withSeparator()`) |
+| CR/LF | **Throws** (`src/NavStack.php`, `view()`) | **Throws** — the breadcrumb is a single-row widget (`src/BreadcrumbSettings.php`, `withSeparator()`) |
+| ESC and any other C0/DEL control byte | **Throws** — a `view()` separator meets the consumer raw, so no un-balanced styling escape can ride it into the output (`src/NavStack.php`, `view()`) | **Survives as styling** — the gutter lives inside width accounting, and host ANSI styling is deliberately preserved (`src/Breadcrumb.php`, `withSeparator()` docblock; `src/BreadcrumbSettings.php` gates only CR/LF) |
+| C1 control bytes (U+0080–U+009F) | Pass through today — the gate is C0/DEL only (measured: `view("\u{9B}[31m")` emits the raw byte between crumbs) | Pass through today — same reason: the regex family checks CR/LF, not C1 |
+| Validation when the stack is empty | **Skipped** — `view()` returns `''` before the separator is looked at, so a bad separator on an empty stack is not refused | **Always runs** — validation is at assignment time, independent of any stack (`src/Breadcrumb.php`, `withSeparator()`) |
+
+The two paths share a refusal family — sentinel strip, CR/LF refusal — and diverge on
+purpose everywhere else: `view()` is a raw text channel to an arbitrary consumer, while
+the `Breadcrumb` gutter is width-accounted widget state that hosts style. The deprecated
+in-place twin `Breadcrumb::setSeparator()` routes through the same
+`BreadcrumbSettings::withSeparator()` validation as its canonical sibling.
+
 ## Breadcrumb Rendering
 
 ```php
