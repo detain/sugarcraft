@@ -41,6 +41,14 @@ final class KittyOptions
     public const MAX_CHUNK_BYTES = 3063;
 
     /**
+     * Largest addressable Kitty image id: the protocol's ids are unsigned
+     * 32-bit and positive (1..2^32-1 = 4294967295), with 0 held out as the
+     * store-wide selector — {@see self::toArray()} refuses anything outside
+     * this range.
+     */
+    public const MAX_IMAGE_ID = 4294967295;
+
+    /**
      * The kitty `U` placement parameter — text/image stacking at the
      * destination of an a=p place frame. 1 composites the image UNDER the
      * text (text renders over it), 0 places it OVER the text. The original
@@ -308,6 +316,26 @@ final class KittyOptions
     }
 
     /**
+     * The shared id-space law for every wire frame this options object
+     * serializes into: 0 is the reserved auto-assign sentinel (the key is
+     * omitted), anything negative or past the protocol's unsigned-32-bit
+     * ceiling names no image and is refused rather than transmitted.
+     *
+     * @throws \InvalidArgumentException when $imageId is outside 0..self::MAX_IMAGE_ID
+     *
+     * @internal
+     */
+    public static function assertAddressableId(int $imageId): void
+    {
+        if ($imageId < 0 || $imageId > self::MAX_IMAGE_ID) {
+            throw new \InvalidArgumentException(
+                'Kitty image id must be 0 (terminal auto-assign) or a positive integer up to '
+                . self::MAX_IMAGE_ID . ', got ' . $imageId
+            );
+        }
+    }
+
+    /**
      * The cell destination of a placement frame, in the spec's own keys.
      *
      * `X=`/`Y=` are cell coordinates (1-based columns/rows); zero means
@@ -365,13 +393,24 @@ final class KittyOptions
     /** @internal */
     public function toArray(): array
     {
+        // The id gate lives HERE rather than at the renderer doors because
+        // every wire path funnels through this array: the transmit begin
+        // frame, the virtual-mode place frame and the explicit place()
+        // control frame all read `i` out of it. One check covers them all.
+        self::assertAddressableId($this->imageId);
+
         return [
             'a' => $this->action,
-            // Follow-up: 0 is a real kitty image
-            // id, not an unset sentinel — withImageId(0) used to serialize
-            // as null and the driver placed un-addressable frames. Other
-            // zero fields keep their omit-when-default shape.
-            'i' => $this->imageId,
+            // Reserved-id discipline: the Kitty graphics protocol numbers
+            // images from 1 and holds 0 out as the store-wide selector
+            // (`a=d,i=0` deletes every image on screen), so an `i=0`
+            // transmit frame names no addressable image — it is an invalid
+            // frame. 0 therefore means "let the terminal auto-assign": the
+            // key is omitted, the same omit-when-default shape every other
+            // zero field keeps. Callers that must delete what they placed
+            // pass a positive id ({@see \SugarCraft\Image\Renderer\KittyRenderer::renderFrame()}
+            // refuses anything else at its own door).
+            'i' => $this->imageId === 0 ? null : $this->imageId,
             'z' => $this->zIndex !== 0 ? $this->zIndex : null,
             // 'o' is the spec's transmission-compression key; 'f' stays the
             // data format and is emitted by the renderer as a constant 100.

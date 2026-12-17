@@ -232,4 +232,82 @@ final class KittyRendererTest extends TestCase
         // terminator is the very end of the output.
         $this->assertStringContainsString("\x1b_Gm=0;", $out);
     }
+
+    // ---- sugar-image-004: the transmit and delete doors enforce the reserved-id law ----
+
+    public function testRenderFrameRefusesTheReservedZeroId(): void
+    {
+        $source = ImageSource::fromFile(__DIR__ . '/fixtures/8x4_red.png');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Kitty image id must be a positive integer, got '0'");
+
+        $this->renderer->renderFrame($source, 8, null, 0);
+    }
+
+    public function testRenderFrameRefusesNegativeIds(): void
+    {
+        $source = ImageSource::fromFile(__DIR__ . '/fixtures/8x4_red.png');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Kitty image id must be a positive integer, got '-5'");
+
+        $this->renderer->renderFrame($source, 8, null, -5);
+    }
+
+    public function testRenderFrameRefusesIdsPastTheProtocolCeiling(): void
+    {
+        $source = ImageSource::fromFile(__DIR__ . '/fixtures/8x4_red.png');
+
+        // 2^32 clears the door's positive-integer check but is outside the
+        // protocol's unsigned-32-bit id space; the serializer's shared
+        // assertAddressableId catches it before a byte leaves.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('up to 4294967295, got 4294967296');
+
+        $this->renderer->renderFrame($source, 8, null, 4294967296);
+    }
+
+    public function testRenderFrameStillEmitsPositiveIdFramesByteUntouched(): void
+    {
+        $source = ImageSource::fromFile(__DIR__ . '/fixtures/8x4_red.png');
+
+        $out = $this->renderer->renderFrame($source, 8, null, 3);
+
+        // The frozen-digest law: positive-id frames are exactly what they
+        // were before the gate — the check refuses, it never rewrites.
+        $this->assertStringStartsWith("\x1b_Ga=T,i=3,f=100,q=2,c=8,r=2,m=1;\x1b\\", $out);
+    }
+
+    public function testDeleteRefusesTheReservedZeroId(): void
+    {
+        // `a=d,i=0` is the store-wide clear — delete() must never emit it.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage("Kitty image id must be a positive integer, got '0'");
+
+        $this->renderer->delete('0');
+    }
+
+    public function testDeleteRefusesNonNumericIds(): void
+    {
+        // (int)'' and (int)'abc' are both 0 — the same clear-all, laundered
+        // through the cast the wire builder wants.
+        foreach (['', 'abc', '7x', '-3', '1.5'] as $bad) {
+            try {
+                $this->renderer->delete($bad);
+                $this->fail("delete('{$bad}') must refuse, not reach the wire");
+            } catch (\InvalidArgumentException $e) {
+                $this->assertStringContainsString('positive integer', $e->getMessage());
+            }
+        }
+    }
+
+    public function testDeleteStillEmitsTheTargetedClearForPositiveIds(): void
+    {
+        $this->assertSame(
+            "\x1b_Ga=d,d=I,i=42\x1b\\",
+            $this->renderer->delete('42'),
+            'positive-id deletes byte-untouched',
+        );
+    }
 }

@@ -168,7 +168,7 @@ final class ImageLayerWindowingTest extends TestCase
 
         // While nobody else has stepped into the hole, the bytes land back on
         // their old number: release() forfeits the claim, the id falls into
-        // the free pool, and this layer's lowest-free walk hands out 0 again.
+        // the free pool, and this layer's lowest-free walk hands it out again.
         // A blob placed before the re-place would take that id first — the
         // number is a lease on the pool, not property of the bytes.
         $again = $layer->placeTracked('ONE', 4, 1);
@@ -207,7 +207,7 @@ final class ImageLayerWindowingTest extends TestCase
 
         $released = $layer->releaseAllExcept([]);
 
-        $this->assertSame([0, 1], array_keys($released));
+        $this->assertSame([1, 2], array_keys($released), 'the pool is 1-based: id 0 is reserved (sugar-image-004)');
         $this->assertTrue($layer->isEmpty());
     }
 
@@ -227,7 +227,7 @@ final class ImageLayerWindowingTest extends TestCase
         $layer = new ImageLayer();
         $layer->placeTracked('A', 4, 1);
 
-        $this->assertSame([0 => ''], $layer->releaseAllExcept([]));
+        $this->assertSame([1 => ''], $layer->releaseAllExcept([]));
     }
 
     public function testRendererAccessor(): void

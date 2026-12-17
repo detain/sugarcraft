@@ -87,19 +87,50 @@ final class KittyOptionsTest extends TestCase
         $this->assertStringContainsString('f=100', $out);
     }
 
-    public function testKittyOptionsToArraySerializesZeroImageIdButOmitsOtherZeroDefaults(): void
+    public function testKittyOptionsToArrayOmitsReservedZeroIdLikeOtherZeroDefaults(): void
     {
         $opts = KittyOptions::transmit(0);
         $arr  = $opts->toArray();
 
-        // M2 cure: id 0 is a real addressable image, serialized as-is.
-        $this->assertSame(0, $arr['i']);
+        // sugar-image-001: 0 is the reserved auto-assign sentinel, not an
+        // addressable image id — the serializer omits the key (null) exactly
+        // like the other zero defaults, and kittyFormatPairs drops it.
+        $this->assertNull($arr['i']);
         // z=0 should be omitted
         $this->assertNull($arr['z']);
         // no compression requested → o omitted, and f never carries
         // compression (the data format belongs to the renderer)
         $this->assertNull($arr['o']);
         $this->assertArrayNotHasKey('f', $arr);
+    }
+
+    public function testToArrayRefusesNegativeImageId(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            'Kitty image id must be 0 (terminal auto-assign) or a positive integer up to 4294967295, got -5'
+        );
+
+        KittyOptions::transmit(-5)->toArray();
+    }
+
+    public function testToArrayRefusesImageIdPastTheUnsigned32BitCeiling(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        // 2^32 — one past the protocol's largest addressable id.
+        KittyOptions::transmit(KittyOptions::MAX_IMAGE_ID + 1)->toArray();
+    }
+
+    public function testToArraySerializesTheCeilingIdAndOrdinaryPositiveIds(): void
+    {
+        $this->assertSame(
+            KittyOptions::MAX_IMAGE_ID,
+            KittyOptions::transmit(KittyOptions::MAX_IMAGE_ID)->toArray()['i'],
+            'the ceiling id itself is addressable and must serialize',
+        );
+        $this->assertSame(7, KittyOptions::transmit(7)->toArray()['i']);
+        $this->assertSame(3, KittyOptions::place(3)->toArray()['i'], 'place rides the same shared check');
     }
 
     public function testZIndexCanBeNegative(): void

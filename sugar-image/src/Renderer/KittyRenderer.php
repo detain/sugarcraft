@@ -263,10 +263,19 @@ final class KittyRenderer implements Renderer, IncrementalRenderer
     /**
      * Remove a previously rendered image by its numeric id.
      *
-     * Uses Kitty protocol action 'd' (delete specific image).
+     * Uses Kitty protocol action 'd' (delete specific image). The id is
+     * validated before the int cast the wire builder wants: the file has
+     * always documented that `i=0` deletes EVERY image in the terminal
+     * store, and a bare (int) cast turns '0', '', 'abc' and every other
+     * non-numeric into exactly that clear-all. The gate makes the
+     * documented hazard unreachable through this door.
+     *
+     * @throws \InvalidArgumentException unless $imageId is a positive decimal integer
      */
     public function delete(string $imageId): string
     {
+        self::assertPositiveId($imageId);
+
         return Ansi::kittyGraphicsClear((int) $imageId);
     }
 
@@ -281,9 +290,23 @@ final class KittyRenderer implements Renderer, IncrementalRenderer
      * {@see \SugarCraft\Image\KittyOptions::transmit($imageId)}.
      *
      * Mirrors charmbracelet/x/mosaic frame-render API (conceptual).
+     *
+     * The id carries the same positive-only gate {@see present()} and
+     * {@see renderRgbFrame()} run: this frame is transmitted under `i=`, and
+     * the point of the id is that {@see delete()} can retire it later —
+     * which is only true for positive ids. 0 would transmit an invalid
+     * reserved-id frame whose delete twin clears the whole store.
+     *
+     * @throws \InvalidArgumentException when $imageId is not a positive integer
+     *                                   (0, negatives) or exceeds the protocol's
+     *                                   unsigned-32-bit ceiling (refused by
+     *                                   {@see \SugarCraft\Image\KittyOptions::assertAddressableId()}
+     *                                   on the way through the serializer)
      */
     public function renderFrame(ImageSource $image, int $width, ?int $height, int $imageId): string
     {
+        self::assertPositiveId((string) $imageId);
+
         return $this->renderWithOptions(
             $image,
             $width,

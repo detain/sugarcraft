@@ -331,12 +331,23 @@ final class ImageLayer
      * active placements and removeById'd-but-terminal-held bytes — so the
      * union of `idByDigest`'s values IS the used set, and released ids fall
      * straight back into the pool.
+     *
+     * The pool starts at 1, not 0 (finding sugar-image-004): the Kitty
+     * protocol holds id 0 out as the store-wide selector — `a=d,i=0` deletes
+     * EVERY image — so an id this layer hands out must be safe through both
+     * doors of the renderer contract: presentable (KittyRenderer::present()
+     * and renderFrame() refuse 0) AND releasable (delete() refuses '0').
+     * A zero-based space made the first placed image un-presentable and its
+     * release a terminal-wide wipe; 1-based allocation reconciles the layer's
+     * id space with the renderers' positive-only law. The PUA marker window
+     * (ImageOverlay::MAX_IMAGES ids, 0-based) loses its first slot to the
+     * reserved id: capacity 6397, still marker-expressible.
      */
     private function lowestFreeId(): int
     {
         $claimed = array_flip(array_values($this->idByDigest));
 
-        $candidate = 0;
+        $candidate = 1;
         while (isset($claimed[$candidate])) {
             $candidate++;
         }

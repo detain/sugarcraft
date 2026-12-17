@@ -37,18 +37,21 @@ final class KittyVirtualImageTest extends TestCase
         $this->assertStringEndsWith("\x1b_Ga=p,i=1,U=1\x1b\\", $out);
     }
 
-    public function testUseVirtualWithoutImageIdCarriesAZeroId(): void
+    public function testUseVirtualWithoutImageIdOmitsTheReservedZeroId(): void
     {
         $image = ImageSource::fromFile(__DIR__ . '/../fixtures/4x2.png');
         $opts  = KittyOptions::transmit()->withUseVirtual(true);
 
         $out = $this->renderer->renderWithOptions($image, 8, 4, $opts);
 
-        // M2: the default transmit's id 0 is real and now serializes —
-        // both frames carry i=0 (previously i= was dropped and the placed
-        // image was un-addressable by any consumer that chose id 0).
-        $this->assertStringStartsWith("\x1b_Ga=T,U=1,i=0,f=100,q=2,c=8,r=4,m=1;\x1b\\", $out);
-        $this->assertStringEndsWith("\x1b_Ga=p,i=0,U=1\x1b\\", $out);
+        // sugar-image-001: id 0 is the protocol's reserved store-wide
+        // selector, never an addressable image, so the default transmit
+        // omits `i=` on both frames and the terminal auto-assigns. The
+        // pre-fix wire was `\x1b_Ga=T,U=1,i=0,f=100,q=2,c=8,r=4,m=1;\x1b\\`
+        // plus a place frame `\x1b_Ga=p,i=0,U=1\x1b\\` — an `i=0` transmit
+        // frame whose delete twin would clear the whole store.
+        $this->assertStringStartsWith("\x1b_Ga=T,U=1,f=100,q=2,c=8,r=4,m=1;\x1b\\", $out);
+        $this->assertStringEndsWith("\x1b_Ga=p,U=1\x1b\\", $out);
     }
 
     public function testUseVirtualWithZIndexStoresZOnTheStoreFrame(): void

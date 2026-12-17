@@ -8,7 +8,9 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\ImageOverlay;
 use SugarCraft\Core\ImagePlacement;
 use SugarCraft\Image\ImageLayer;
+use SugarCraft\Image\ImageSource;
 use SugarCraft\Image\PlacedImage;
+use SugarCraft\Image\Renderer\Renderer;
 
 final class ImageLayerTest extends TestCase
 {
@@ -18,15 +20,15 @@ final class ImageLayerTest extends TestCase
         $block = $layer->place('SIXELBYTES', 6, 3);
 
         self::assertCount(3, explode("\n", $block));
-        self::assertStringContainsString(ImageOverlay::marker(0), $block);
+        self::assertStringContainsString(ImageOverlay::marker(1), $block);
         self::assertStringNotContainsString('SIXELBYTES', $block, 'bytes stay out of the frame');
 
         $placements = $layer->placements();
-        self::assertArrayHasKey(0, $placements);
-        self::assertInstanceOf(ImagePlacement::class, $placements[0]);
-        self::assertSame('SIXELBYTES', $placements[0]->bytes);
-        self::assertSame(6, $placements[0]->widthCells);
-        self::assertSame(3, $placements[0]->heightCells);
+        self::assertArrayHasKey(1, $placements);
+        self::assertInstanceOf(ImagePlacement::class, $placements[1]);
+        self::assertSame('SIXELBYTES', $placements[1]->bytes);
+        self::assertSame(6, $placements[1]->widthCells);
+        self::assertSame(3, $placements[1]->heightCells);
         self::assertFalse($layer->isEmpty());
     }
 
@@ -47,7 +49,12 @@ final class ImageLayerTest extends TestCase
         $second = $layer->place('TWO', 4, 1);
 
         self::assertNotSame($first, $second);
-        self::assertSame(['ONE', 'TWO'], array_map(static fn (ImagePlacement $p): string => $p->bytes, $layer->placements()));
+        // Placements are keyed by image id, and the id space starts at 1
+        // (sugar-image-004), so the byte list is taken as values.
+        self::assertSame(
+            ['ONE', 'TWO'],
+            array_values(array_map(static fn (ImagePlacement $p): string => $p->bytes, $layer->placements())),
+        );
 
         // Both markers resolve against the layer's placements.
         [, $paints] = ImageOverlay::resolve($first . "\n" . $second, $layer->placements());
@@ -66,7 +73,7 @@ final class ImageLayerTest extends TestCase
         $placed = (new ImageLayer())->placeTracked('SIXELBYTES', 6, 3);
 
         self::assertInstanceOf(PlacedImage::class, $placed);
-        self::assertSame(0, $placed->imageId);
+        self::assertSame(1, $placed->imageId, 'the pool starts above the reserved id 0 (sugar-image-004)');
 
         // The non-breaking guarantee: place() is a thin delegate, so the marker
         // a frame-composition caller gets is byte-for-byte what it always was.
@@ -78,12 +85,12 @@ final class ImageLayerTest extends TestCase
         $layer = new ImageLayer();
         $placed = $layer->placeTracked('SIXELBYTES', 6, 3);
 
-        self::assertStringContainsString(ImageOverlay::marker(0), $placed->marker);
+        self::assertStringContainsString(ImageOverlay::marker(1), $placed->marker);
         self::assertStringNotContainsString('SIXELBYTES', $placed->marker, 'bytes stay out of the frame');
 
         $placements = $layer->placements();
-        self::assertArrayHasKey(0, $placements);
-        self::assertSame('SIXELBYTES', $placements[0]->bytes);
+        self::assertArrayHasKey(1, $placements);
+        self::assertSame('SIXELBYTES', $placements[1]->bytes);
         self::assertFalse($layer->isEmpty());
     }
 
@@ -91,25 +98,25 @@ final class ImageLayerTest extends TestCase
     {
         $layer = new ImageLayer();
 
-        self::assertSame(0, $layer->placeTracked('ONE', 4, 1)->imageId);
-        self::assertSame(1, $layer->placeTracked('TWO', 4, 1)->imageId);
-        self::assertSame(2, $layer->placeTracked('THREE', 4, 1)->imageId);
+        self::assertSame(1, $layer->placeTracked('ONE', 4, 1)->imageId);
+        self::assertSame(2, $layer->placeTracked('TWO', 4, 1)->imageId);
+        self::assertSame(3, $layer->placeTracked('THREE', 4, 1)->imageId);
 
-        // Re-placing the FIRST image must report id 0, not a fresh id and not
+        // Re-placing the FIRST image must report id 1, not a fresh id and not
         // the highest one. `??=` returns the existing value and re-assigning an
         // existing key keeps its original insertion position, so the id cannot
         // be recovered from the placement order.
         $again = $layer->placeTracked('ONE', 4, 1);
-        self::assertSame(0, $again->imageId);
+        self::assertSame(1, $again->imageId);
         self::assertCount(3, $layer->placements(), 'a dedup hit adds no placement');
 
         // This is precisely why placeTracked() exists: the obvious workaround
         // disagrees with the truth here.
-        self::assertSame(2, array_key_last($layer->placements()));
+        self::assertSame(3, array_key_last($layer->placements()));
         self::assertNotSame(array_key_last($layer->placements()), $again->imageId);
 
         // Same id → same marker as the original placement.
-        self::assertSame(ImageOverlay::markerBlock(0, 4, 1), $again->marker);
+        self::assertSame(ImageOverlay::markerBlock(1, 4, 1), $again->marker);
     }
 
     public function testPlaceTrackedGivesDistinctBytesAscendingIds(): void
@@ -120,23 +127,25 @@ final class ImageLayerTest extends TestCase
             $ids[] = $layer->placeTracked($bytes, 2, 1)->imageId;
         }
 
-        self::assertSame([0, 1, 2, 3], $ids);
+        self::assertSame([1, 2, 3, 4], $ids, 'dense from 1: the reserved id 0 is never handed out');
     }
 
     public function testPlaceTrackedReportsNullIdAndABlankMarkerOnceTheIdSpaceIsExhausted(): void
     {
         $layer = new ImageLayer();
-        for ($i = 0; $i < ImageOverlay::MAX_IMAGES; $i++) {
-            self::assertSame($i, $layer->placeTracked(pack('N', $i), 1, 1)->imageId);
+        // 1-based pool: the addressable ids are 1..MAX_IMAGES-1, so the
+        // window holds one fewer image than its 0-based marker range.
+        for ($id = 1; $id < ImageOverlay::MAX_IMAGES; $id++) {
+            self::assertSame($id, $layer->placeTracked(pack('N', $id), 1, 1)->imageId);
         }
-        self::assertCount(ImageOverlay::MAX_IMAGES, $layer->placements());
+        self::assertCount(ImageOverlay::MAX_IMAGES - 1, $layer->placements());
 
         // Id MAX_IMAGES would fall outside the PUA marker window.
         $overflow = $layer->placeTracked(pack('N', ImageOverlay::MAX_IMAGES), 6, 3);
 
         self::assertNull($overflow->imageId);
         self::assertSame("      \n      \n      ", $overflow->marker, 'a 6x3 block of spaces');
-        self::assertCount(ImageOverlay::MAX_IMAGES, $layer->placements(), 'no placement is recorded');
+        self::assertCount(ImageOverlay::MAX_IMAGES - 1, $layer->placements(), 'no placement is recorded');
 
         // place() degrades the same way it always did — a blank block, no throw.
         self::assertSame($overflow->marker, $layer->place(pack('N', ImageOverlay::MAX_IMAGES), 6, 3));
@@ -184,7 +193,7 @@ final class ImageLayerTest extends TestCase
         $layer = new ImageLayer();
 
         $first = $layer->placeTracked('A', 2, 1);
-        self::assertSame(0, $first->imageId);
+        self::assertSame(1, $first->imageId);
         self::assertCount(1, $layer->placements());
 
         $layer->removeById($first->imageId);
@@ -192,7 +201,7 @@ final class ImageLayerTest extends TestCase
 
         // New placement gets a fresh id (dedup is based on bytes, not id reuse)
         $second = $layer->placeTracked('B', 2, 1);
-        self::assertSame(1, $second->imageId);
+        self::assertSame(2, $second->imageId);
         self::assertCount(1, $layer->placements());
     }
 
@@ -201,12 +210,12 @@ final class ImageLayerTest extends TestCase
         $layer = new ImageLayer();
         $cap   = ImageOverlay::MAX_IMAGES;
 
-        for ($i = 0; $i < $cap; $i++) {
-            self::assertSame($i, $layer->placeTracked("blob-{$i}", 1, 1)->imageId);
+        for ($id = 1; $id < $cap; $id++) {
+            self::assertSame($id, $layer->placeTracked("blob-{$id}", 1, 1)->imageId);
         }
 
         $table = new \ReflectionProperty(ImageLayer::class, 'idByDigest');
-        self::assertCount($cap, $table->getValue($layer));
+        self::assertCount($cap - 1, $table->getValue($layer));
 
         // Past the cap: blank blocks and null ids, and NO new digest rows.
         // The old `??=` wrote one dead row per unique overflow blob, forever
@@ -214,7 +223,7 @@ final class ImageLayerTest extends TestCase
         for ($i = 0; $i < 50; $i++) {
             self::assertNull($layer->placeTracked("overflow-{$i}", 1, 1)->imageId);
         }
-        self::assertCount($cap, $table->getValue($layer), 'idByDigest grew past MAX_IMAGES');
+        self::assertCount($cap - 1, $table->getValue($layer), 'idByDigest grew past the addressable pool');
 
         // Registered content still dedupes after exhaustion.
         self::assertSame(7, $layer->placeTracked('blob-7', 1, 1)->imageId);
@@ -222,7 +231,7 @@ final class ImageLayerTest extends TestCase
 
     public function testTheFirstIdsCellInFrameTextIsNotAMarker(): void
     {
-        // Audit 15b-17: ids are dense from 0, so U+E002 used to mean "this
+        // Audit 15b-17: ids were dense from 0, so U+E002 used to mean "this
         // frame's first picture" wherever model text put it. The block the
         // layer hands back is the only thing that paints; the same cell typed
         // into text next to it is left as a glyph.
@@ -242,18 +251,18 @@ final class ImageLayerTest extends TestCase
     public function testReleaseReturnsTheIdToThePoolForNewContent(): void
     {
         $layer = new ImageLayer();
-        self::assertSame(0, $layer->placeTracked('A', 1, 1)->imageId);
-        self::assertSame(1, $layer->placeTracked('B', 1, 1)->imageId);
-        self::assertSame(2, $layer->placeTracked('C', 1, 1)->imageId);
+        self::assertSame(1, $layer->placeTracked('A', 1, 1)->imageId);
+        self::assertSame(2, $layer->placeTracked('B', 1, 1)->imageId);
+        self::assertSame(3, $layer->placeTracked('C', 1, 1)->imageId);
 
-        // Old count-based allocation handed D id 3 and left 1 stranded; the
-        // gap-walk door sees 1 as the lowest unclaimed id the moment B's
+        // Old count-based allocation handed D id 4 and left 2 stranded; the
+        // gap-walk door sees 2 as the lowest unclaimed id the moment B's
         // release forfeits its claim.
-        $layer->release(1);
-        self::assertSame(1, $layer->placeTracked('D', 1, 1)->imageId, 'a released id must be reused by the next new blob');
+        $layer->release(2);
+        self::assertSame(2, $layer->placeTracked('D', 1, 1)->imageId, 'a released id must be reused by the next new blob');
 
         // And B, claim-free now, re-registers — at the next free hole.
-        self::assertSame(3, $layer->placeTracked('B', 1, 1)->imageId, 'released bytes re-place as new content');
+        self::assertSame(4, $layer->placeTracked('B', 1, 1)->imageId, 'released bytes re-place as new content');
     }
 
     public function testScrollingChurnCyclesTheFreedWindowIdsInsteadOfBurningThem(): void
@@ -272,7 +281,7 @@ final class ImageLayerTest extends TestCase
             $layer->releaseAllExcept([$placed->imageId]);
         }
 
-        self::assertSame([0, 1, 0, 1, 0, 1, 0, 1, 0, 1], $ids, 'churn must ride the freed ids, never climb');
+        self::assertSame([1, 2, 1, 2, 1, 2, 1, 2, 1, 2], $ids, 'churn must ride the freed ids, never climb, never touch 0');
         self::assertCount(1, $layer->placements());
     }
 
@@ -282,12 +291,12 @@ final class ImageLayerTest extends TestCase
         // still paints those bytes — so the claim stays, the id is NOT fed
         // back to the pool, and re-placing the bytes returns it.
         $layer = new ImageLayer();
-        self::assertSame(0, $layer->placeTracked('A', 1, 1)->imageId);
-        self::assertSame(1, $layer->placeTracked('B', 1, 1)->imageId);
+        self::assertSame(1, $layer->placeTracked('A', 1, 1)->imageId);
+        self::assertSame(2, $layer->placeTracked('B', 1, 1)->imageId);
 
-        $layer->removeById(0);
-        self::assertSame(2, $layer->placeTracked('C', 1, 1)->imageId, 'a removed-but-not-released id stays claimed');
-        self::assertSame(0, $layer->placeTracked('A', 1, 1)->imageId, 'the held claim answers the re-place');
+        $layer->removeById(1);
+        self::assertSame(3, $layer->placeTracked('C', 1, 1)->imageId, 'a removed-but-not-released id stays claimed');
+        self::assertSame(1, $layer->placeTracked('A', 1, 1)->imageId, 'the held claim answers the re-place');
     }
 
     public function testNonPositiveFootprintsNormalizeToThePaintedSize(): void
@@ -295,14 +304,14 @@ final class ImageLayerTest extends TestCase
         $layer = new ImageLayer();
         $placed = $layer->placeTracked('TINY', -2, 0);
 
-        self::assertSame(0, $placed->imageId);
+        self::assertSame(1, $placed->imageId);
         self::assertStringNotContainsString("\n", $placed->marker, 'the marker leg paints the 1x1 it is clamped to');
 
-        $placement = $layer->placements()[0];
+        $placement = $layer->placements()[1];
         self::assertSame(1, $placement->widthCells);
         self::assertSame(1, $placement->heightCells, 'the stored footprint must be the drawn one');
 
-        self::assertSame(0, $layer->imageIdForDigest(ImageLayer::digestFor('TINY', 1, 1)));
+        self::assertSame(1, $layer->imageIdForDigest(ImageLayer::digestFor('TINY', 1, 1)));
         self::assertNull($layer->imageIdForDigest(ImageLayer::digestFor('TINY', -2, 0)), 'bogus dims key nothing the layer could paint');
 
         // Both legs of the exhaustion fork share the normalized size: the
@@ -316,5 +325,72 @@ final class ImageLayerTest extends TestCase
         self::assertSame(' ', $blankBlock);
         self::assertCount(1, explode("\n", $placed->marker), 'bogus dims must not widen the marker leg');
         self::assertSame(count(explode("\n", $placed->marker)), count(explode("\n", $blankBlock)), 'both legs agree on rows for the same bogus request');
+    }
+
+    // ---- sugar-image-004: the reserved id never enters the pool ----------
+
+    public function testReservedIdZeroIsNeverAllocatedEvenAfterARelease(): void
+    {
+        $layer = new ImageLayer();
+
+        self::assertSame(1, $layer->placeTracked('A', 1, 1)->imageId);
+        $layer->release(1);
+
+        // The hole at 0 could only open if the pool started there; the walk
+        // begins at 1, so the freed id returns and 0 stays reserved forever.
+        self::assertSame(1, $layer->placeTracked('B', 1, 1)->imageId, 'the freed id returns, 0 never opens');
+        self::assertArrayNotHasKey(0, $layer->placements());
+    }
+
+    public function testReleaseOfReservedIdZeroNeverReachesTheRendererDeleteDoor(): void
+    {
+        $recorder = new class implements Renderer {
+            use \SugarCraft\Image\Concerns\ImageSourceRgbFallback;
+
+            /** @var list<string> */
+            public array $deleted = [];
+
+            public function render(ImageSource $image, int $width, ?int $height = null): string
+            {
+                return '';
+            }
+
+            public function name(): string
+            {
+                return 'recorder';
+            }
+
+            public function supportsAlpha(): bool
+            {
+                return false;
+            }
+
+            public function isInline(): bool
+            {
+                return false;
+            }
+
+            public function delete(string $imageId): string
+            {
+                $this->deleted[] = $imageId;
+
+                return "\x1b[REC;D{$imageId}\x07";
+            }
+        };
+
+        $layer = new ImageLayer($recorder);
+        $a = $layer->placeTracked('A', 1, 1);
+
+        // The finding's wipe path: release(0) -> deleteSequence(0) ->
+        // delete('0') -> clear-all. With a 1-based pool the layer holds no
+        // id 0, so release(0) is the documented unknown-id no-op: no bytes
+        // out, the delete door is never touched, the live placement survives.
+        self::assertSame('', $layer->release(0), 'release(0) emits no delete sequence');
+        self::assertSame([], $recorder->deleted, 'the delete door never sees the reserved id');
+        self::assertCount(1, $layer->placements(), 'the no-op leaves the live placement alone');
+
+        // Positive ids still delete through the same door, unchanged.
+        self::assertSame("\x1b[REC;D1\x07", $layer->release($a->imageId));
+        self::assertSame(['1'], $recorder->deleted);
     }
 }
