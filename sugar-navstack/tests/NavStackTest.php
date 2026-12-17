@@ -694,4 +694,35 @@ final class NavStackTest extends TestCase
         self::assertSame('HomeSettings', $stack->view(''));
         self::assertSame('Home › Settings', $stack->view());
     }
+
+    public function testViewRefusesUtf8EncodedC1Separator(): void
+    {
+        // sugar-navstack-007: the gate covered C0/DEL but not the
+        // UTF-8-encoded C1 range the titles sweep (Sanitize::
+        // untrustedForMarkedFrames) removes — U+009B is the 8-bit CSI
+        // introducer, so the old regex let "\u{9B}[31m" ride the gutter
+        // raw and the `[31m` tail leaked an unbalanced red on decoding
+        // terminals. The ESC form already throws (above); now the 8-bit
+        // spelling must too.
+        $stack = new NavStack();
+        $stack->push('Home');
+        $stack->push('Settings');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('view() separator must be control-free');
+        $stack->view("\u{9B}[31m");
+    }
+
+    public function testViewRefusesControlSeparatorOnEmptyStack(): void
+    {
+        // sugar-navstack-042: validation used to sit BELOW the empty-stack
+        // early return, so a host validating its configured separator on a
+        // cold stack got '' for a hostile gutter and a surprise throw the
+        // moment a crumb existed. The gate is hoisted above the return: the
+        // refusal is a property of the separator, not of the stack.
+        $empty = new NavStack();
+
+        $this->expectException(\InvalidArgumentException::class);
+        $empty->view("\r\n");
+    }
 }

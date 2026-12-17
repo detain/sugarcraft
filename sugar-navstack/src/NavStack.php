@@ -355,24 +355,29 @@ final class NavStack
      * controls, zone sentinels, invisible formatting, CR/LF/tab), so the
      * rendered TITLES are display-safe. The `$separator` is gated to the
      * SAME display-safe-by-construction standard (NS-30): zone sentinels
-     * are stripped, and CR/LF or any other C0/DEL control byte throws —
-     * unlike a {@see Breadcrumb::withSeparator()} gutter, which lives
-     * inside width accounting, a `view()` separator meets the consumer
-     * raw, so no un-balanced styling escape can ride it into the output.
-     * An EMPTY separator is legal here (crumbs butt together — a host
-     * whose titles carry their own spacing asks for exactly this); the
-     * widget refuses empty because it must render *something* between
-     * crumbs. `view("\e[31m")` therefore throws where the old raw
-     * channel leaked an unbalanced red.
+     * are stripped, and CR/LF, any other C0/DEL control byte, or a
+     * UTF-8-encoded C1 control (U+0080–U+009F — the same range
+     * `Sanitize::untrustedForMarkedFrames()` sweeps out of titles, and
+     * whose 8-bit CSI introducer U+009B would otherwise ride the gutter
+     * raw) throws — unlike a {@see Breadcrumb::withSeparator()} gutter,
+     * which lives inside width accounting, a `view()` separator meets the
+     * consumer raw, so no un-balanced styling escape can ride it into the
+     * output. An EMPTY separator is legal here (crumbs butt together — a
+     * host whose titles carry their own spacing asks for exactly this);
+     * the widget refuses empty because it must render *something* between
+     * crumbs. The gate runs BEFORE the empty-stack early return, so a
+     * hostile separator is refused on a cold stack too: `view("\e[31m")`
+     * and `view("\u{9B}[31m")` therefore throw on ANY stack, where the
+     * old raw channel leaked an unbalanced red.
      */
     public function view(string $separator = self::SEPARATOR): string
     {
+        $separator = Sanitize::stripZoneSentinels($separator);
+        if (\preg_match('/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]/', $separator) === 1) {
+            throw new \InvalidArgumentException('view() separator must be control-free (CR/LF, terminal escapes and UTF-8-encoded C1 controls throw; zone sentinels are stripped; empty is legal — unlike Breadcrumb::setSeparator(), which must render a gutter)');
+        }
         if ($this->items === []) {
             return '';
-        }
-        $separator = Sanitize::stripZoneSentinels($separator);
-        if (\preg_match('/[\x00-\x1F\x7F]/', $separator) === 1) {
-            throw new \InvalidArgumentException('view() separator must be control-free (CR/LF and terminal escapes throw; zone sentinels are stripped; empty is legal — unlike Breadcrumb::setSeparator(), which must render a gutter)');
         }
         return \implode($separator, \array_map(
             static fn(NavigationItem $item): string => TitleSanitizer::sanitize($item->title),
