@@ -197,6 +197,54 @@ final class LoggerTest extends TestCase
         $this->assertStringNotContainsString('batch', $content);
     }
 
+    public function testNumericStringFieldKeyIsShadowedBySameContextKey(): void
+    {
+        // [sugar-log-005] The emit() merge was array_merge, which renumbers
+        // integer-ish string keys: with(['2' => 'x']) plus context
+        // ['2' => 'y'] emitted {"0":"x","1":"y"} — the shadowing law broke
+        // (both values survived side by side) and the JSON object degraded
+        // into a renumbered array. array_replace keeps keys verbatim and
+        // lets the last write (the context) win.
+        $log = $this->logger()->withFormatter(new JsonFormatter(reportTimestamp: false));
+        $log->with(['2' => 'x'])->info('m', ['2' => 'y']);
+        \fclose($this->tempFile);
+
+        $decoded = \json_decode(\trim(\file_get_contents($this->tempPath)), true);
+        $this->assertIsArray($decoded);
+        $this->assertArrayHasKey('2', $decoded, 'the string key must survive as an object key');
+        $this->assertSame('y', $decoded['2'], 'context must shadow the persistent field (last write wins)');
+        $this->assertArrayNotHasKey('0', $decoded);
+        $this->assertArrayNotHasKey('1', $decoded);
+    }
+
+    public function testWithNumericStringKeyEmitsUnderItsOwnKey(): void
+    {
+        // [sugar-log-005] The with() merge carried the same renumbering: a
+        // lone with(['5' => 'a']) landed at 0. Both merge sites must
+        // preserve the key, so the record emits under 5.
+        $log = $this->logger()->withFormatter(new JsonFormatter(reportTimestamp: false));
+        $log->with(['5' => 'a'])->info('m');
+        \fclose($this->tempFile);
+
+        $decoded = \json_decode(\trim(\file_get_contents($this->tempPath)), true);
+        $this->assertIsArray($decoded);
+        $this->assertSame('a', $decoded['5']);
+        $this->assertArrayNotHasKey('0', $decoded);
+    }
+
+    public function testNumericStringKeysFromBothSidesOfTheMergeAllSurvive(): void
+    {
+        // [sugar-log-005] Union leg: disjoint integer-ish keys from fields
+        // and context each keep their own name through JsonFormatter output.
+        $log = $this->logger()->withFormatter(new JsonFormatter(reportTimestamp: false));
+        $log->with(['7' => 'p', '8' => 'q'])->info('m', ['9' => 'r']);
+        \fclose($this->tempFile);
+
+        $decoded = \json_decode(\trim(\file_get_contents($this->tempPath)), true);
+        $this->assertIsArray($decoded);
+        $this->assertSame(['7' => 'p', '8' => 'q', '9' => 'r'], array_intersect_key($decoded, array_flip(['7', '8', '9'])));
+    }
+
     public function testWithPrefixCreatesChildWithPrefix(): void
     {
         $log = $this->logger();

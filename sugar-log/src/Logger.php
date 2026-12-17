@@ -233,8 +233,14 @@ final class Logger
             return;
         }
 
-        // Merge child fields with call-site context
-        $merged = \array_merge($this->fields, $context);
+        // Merge child fields with call-site context. array_replace, not
+        // array_merge: the latter renumbers integer-ish string keys, so a
+        // persistent field "2" lands at 0, the context key "2" cannot shadow
+        // it, and the JSON object degrades into a renumbered array.
+        // array_replace keeps every key verbatim and lets the right-hand
+        // context win — the last-write-wins shadowing law withError promises.
+        // [sugar-log-005]
+        $merged = \array_replace($this->fields, $context);
 
         $caller = $this->reportCaller ? CallerFormatter::find() : null;
         $time = new \DateTimeImmutable();
@@ -523,7 +529,9 @@ final class Logger
     public function with(array $fields): self
     {
         $child = clone $this;
-        $child->fields = \array_merge($this->fields, $fields);
+        // Same key-preservation law as emit(): a lone with(['5' => ...])
+        // must survive under 5, never renumbered to 0. [sugar-log-005]
+        $child->fields = \array_replace($this->fields, $fields);
         return $child;
     }
 
