@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Async\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\AsyncOps;
 use SugarCraft\Async\Subscription;
 use SugarCraft\Async\Subscriptions;
 
@@ -141,7 +142,17 @@ final class SubscriptionsTest extends TestCase
 
         $composite = Subscriptions::compose($first, $second, $third);
 
-        $composite->unsubscribe(); // does not throw
+        // Capture the sink so the two swallowed throws are pinned to the log
+        // channel instead of bleeding onto stderr.
+        $notices = [];
+        AsyncOps::setLogSink(static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+        try {
+            $composite->unsubscribe(); // does not throw
+        } finally {
+            AsyncOps::setLogSink(null);
+        }
 
         // No subscription leaked despite the first one throwing.
         $this->assertTrue($first->wasUnsubscribed);
@@ -151,6 +162,13 @@ final class SubscriptionsTest extends TestCase
         // Composite is still marked disposed / emptied.
         $this->assertFalse($composite->isActive());
         $this->assertSame(0, $composite->count());
+
+        // Both throwing disposals logged, in composition order, each naming
+        // its own cause.
+        $this->assertSame([
+            'sugar-async: subscription disposal failed: first fail',
+            'sugar-async: subscription disposal failed: third fail',
+        ], $notices);
     }
 
     public function testOfMintsADisposableHandleFromAClosure(): void

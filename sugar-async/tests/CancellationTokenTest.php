@@ -311,10 +311,20 @@ final class CancellationTokenTest extends TestCase
 
         // The unified hook contract: a throwing callback is logged, never
         // propagated — cancel() (and the direct fire path) must not fail the
-        // canceller a second time.
-        $token->fireCallbacks();
+        // canceller a second time. Capture the sink so the notice is pinned
+        // here instead of bleeding onto stderr.
+        $notices = [];
+        AsyncOps::setLogSink(static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+        try {
+            $token->fireCallbacks();
+        } finally {
+            AsyncOps::setLogSink(null);
+        }
 
         $this->assertTrue($token->isCancelled());
+        $this->assertSame(['sugar-async: cancellation callback failed: callback error'], $notices);
     }
 
     /**
@@ -334,10 +344,21 @@ final class CancellationTokenTest extends TestCase
             $order[] = 'second';
         });
 
-        // Every callback runs and no exception escapes the fire.
-        $token->fireCallbacks();
+        // Every callback runs and no exception escapes the fire. Capture the
+        // sink so the swallowed throw is pinned to the log channel instead of
+        // bleeding onto stderr.
+        $notices = [];
+        AsyncOps::setLogSink(static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+        try {
+            $token->fireCallbacks();
+        } finally {
+            AsyncOps::setLogSink(null);
+        }
 
         $this->assertSame(['first', 'second'], $order);
+        $this->assertSame(['sugar-async: cancellation callback failed: first error'], $notices);
     }
 
     /**
@@ -363,10 +384,20 @@ final class CancellationTokenTest extends TestCase
         });
 
         // No exception escapes: teardown ladders must run to completion.
-        $token->fireCallbacks();
+        // Capture the sink so the middle throw is pinned to the log channel.
+        $notices = [];
+        AsyncOps::setLogSink(static function (string $line) use (&$notices): void {
+            $notices[] = $line;
+        });
+        try {
+            $token->fireCallbacks();
+        } finally {
+            AsyncOps::setLogSink(null);
+        }
 
         // All three ran despite the middle throw.
         $this->assertSame(['first', 'second', 'third'], $order);
+        $this->assertSame(['sugar-async: cancellation callback failed: second error'], $notices);
     }
 
     /**
@@ -562,8 +593,10 @@ final class CancellationTokenTest extends TestCase
             AsyncOps::setLogSink(null);
         }
 
-        $this->assertCount(1, $notices);
-        $this->assertStringStartsWith('sugar-async: cancellation callback failed: late hook exploded', $notices[0]);
+        $this->assertSame(
+            ['sugar-async: cancellation callback failed: late hook exploded'],
+            $notices,
+        );
     }
 
     /**
