@@ -13,8 +13,13 @@ use SugarCraft\Widgets\Lang;
  * A divider line, horizontal (one row) or vertical (one column), with an
  * optional title on horizontal rules: `── Title ─────────`.
  *
- * Length is in cells (W-35 law: `0` = auto, {@see self::AUTO_LENGTH};
- * negatives throw). The rune must occupy exactly one cell. With no
+ * Length is in cells: an omitted (`null`) length is auto —
+ * {@see self::AUTO_LENGTH} 40 cells — an explicit `0` is a real length
+ * (an invisible rule that renders nothing), and negatives throw. The W-35
+ * `0`-means-auto sentinel lives on every other `sugar-widgets` surface;
+ * Rule is its documented exception, because a zero-cell divider is a
+ * legitimate request and could not otherwise be expressed
+ * (sugar-widgets-055). The rune must occupy exactly one cell. With no
  * {@see withStyle()} the output carries no SGR at all, so it is safe under
  * `NO_COLOR` and in pipes by construction. Immutable.
  *
@@ -23,33 +28,39 @@ use SugarCraft\Widgets\Lang;
  */
 final class Rule
 {
-    /** Cells a `0` length resolves to. */
+    /** Cells an omitted (`null`) length resolves to. */
     public const AUTO_LENGTH = 40;
 
     private function __construct(
-        public readonly int $length,
+        public readonly ?int $length,
         public readonly Orientation $orientation,
         public readonly string $title,
         public readonly ?string $rune,
         public readonly ?Style $style,
     ) {}
 
-    public static function new(int $length = 0): self
+    /**
+     * `null` (omitted) is auto — `AUTO_LENGTH` cells; an explicit `0` is an
+     * invisible rule; a positive n is n cells; a negative throws.
+     */
+    public static function new(?int $length = null): self
     {
-        return (new self(0, Orientation::Horizontal, '', null, null))->withLength($length);
+        return (new self(null, Orientation::Horizontal, '', null, null))->withLength($length);
     }
 
-    public static function vertical(int $length = 0): self
+    public static function vertical(?int $length = null): self
     {
         return self::new($length)->withOrientation(Orientation::Vertical);
     }
 
-    public function withLength(int $length): self
+    /** @param ?int $length null = auto, 0 = invisible, n = n cells; a negative throws. */
+    public function withLength(?int $length): self
     {
-        if ($length < 0) {
+        if ($length !== null && $length < 0) {
             throw new \InvalidArgumentException(Lang::t('rule.length_nonneg'));
         }
-        return $this->mutate(length: $length);
+        // lengthSet: null is a value here (auto), not an omitted argument.
+        return $this->mutate(length: $length, lengthSet: true);
     }
 
     public function withOrientation(Orientation $o): self
@@ -78,10 +89,10 @@ final class Rule
         return $this->mutate(style: $style, styleSet: true);
     }
 
-    /** Resolved length in cells. */
+    /** Resolved length in cells — `AUTO_LENGTH` when auto; an explicit 0 renders nothing. */
     public function cells(): int
     {
-        return $this->length > 0 ? $this->length : self::AUTO_LENGTH;
+        return $this->length ?? self::AUTO_LENGTH;
     }
 
     public function view(): string
@@ -123,6 +134,7 @@ final class Rule
 
     private function mutate(
         ?int $length = null,
+        bool $lengthSet = false,
         ?Orientation $orientation = null,
         ?string $title = null,
         ?string $rune = null,
@@ -130,7 +142,7 @@ final class Rule
         bool $styleSet = false,
     ): self {
         return new self(
-            length: $length ?? $this->length,
+            length: $lengthSet ? $length : $this->length,
             orientation: $orientation ?? $this->orientation,
             title: $title ?? $this->title,
             rune: $rune ?? $this->rune,

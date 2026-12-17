@@ -18,11 +18,45 @@ final class RuleTest extends TestCase
         self::assertSame('──────', (string) Rule::new(6));
     }
 
-    public function testZeroLengthIsAuto(): void
+    public function testOmittedLengthIsAuto(): void
     {
         self::assertSame(Rule::AUTO_LENGTH, Rule::new()->cells());
-        self::assertSame(Rule::AUTO_LENGTH, Width::string(Rule::new(0)->view()));
+        self::assertSame(Rule::AUTO_LENGTH, Rule::new(null)->cells());
+        self::assertSame(Rule::AUTO_LENGTH, Width::string(Rule::new()->view()));
         self::assertSame(7, Rule::new()->withLength(7)->cells());
+    }
+
+    public function testExplicitZeroLengthIsInvisible(): void
+    {
+        self::assertSame(0, Rule::new(0)->cells());
+        self::assertSame('', Rule::new(0)->view());
+        self::assertSame('', Rule::new(0)->withTitle('shown only when there is room')->view());
+        self::assertSame('', Rule::vertical(0)->view());
+    }
+
+    public function testAutoAndExplicitZeroAreDistinguishable(): void
+    {
+        // The sugar-widgets-055 cure: before, both meanings collapsed onto 0.
+        self::assertNull(Rule::new()->length);
+        self::assertSame(0, Rule::new(0)->length);
+        self::assertNotSame(Rule::new()->cells(), Rule::new(0)->cells());
+        self::assertNotSame(Rule::new()->view(), Rule::new(0)->view());
+    }
+
+    public function testWithLengthNullReturnsToAuto(): void
+    {
+        // The lengthSet sentinel in mutate(): null passed to withLength() is
+        // the auto value, not an omitted argument — a neutered sentinel
+        // ($length ?? $this->length) keeps 5 here and reddens this pin.
+        self::assertNull(Rule::new(5)->withLength(null)->length);
+        self::assertSame(Rule::AUTO_LENGTH, Rule::new(5)->withLength(null)->cells());
+    }
+
+    public function testExplicitZeroSurvivesOtherWithers(): void
+    {
+        $r = Rule::new(0)->withTitle('t')->withRune('=');
+        self::assertSame(0, $r->cells());
+        self::assertSame('', $r->view());
     }
 
     public function testNegativeLengthThrows(): void

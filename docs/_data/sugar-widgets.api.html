@@ -548,14 +548,14 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(int $length = 0): self</code></td><td></td></tr>
-<tr><td><code>static vertical(int $length = 0): self</code></td><td></td></tr>
-<tr><td><code>withLength(int $length): self</code></td><td></td></tr>
+<tr><td><code>static new(?int $length = null): self</code></td><td><code>null</code> (omitted) is auto — <code>AUTO_LENGTH</code> cells; an explicit <code>0</code> is an invisible rule; a positive n is n cells; a negative throws.</td></tr>
+<tr><td><code>static vertical(?int $length = null): self</code></td><td></td></tr>
+<tr><td><code>withLength(?int $length): self</code></td><td></td></tr>
 <tr><td><code>withOrientation(Orientation $o): self</code></td><td></td></tr>
 <tr><td><code>withTitle(string $title): self</code></td><td>Title text; horizontal rules only (a vertical rule ignores it).</td></tr>
 <tr><td><code>withRune(string $rune): self</code></td><td>Fill rune; must be exactly one cell wide.</td></tr>
 <tr><td><code>withStyle(?Style $style): self</code></td><td></td></tr>
-<tr><td><code>cells(): int</code></td><td>Resolved length in cells.</td></tr>
+<tr><td><code>cells(): int</code></td><td>Resolved length in cells — <code>AUTO_LENGTH</code> when auto; an explicit 0 renders nothing.</td></tr>
 <tr><td><code>view(): string</code></td><td></td></tr>
 <tr><td><code>__toString(): string</code></td><td></td></tr>
 </tbody>
