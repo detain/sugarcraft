@@ -1889,6 +1889,41 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
     }
 
     /**
+     * One poll for a caller that reports sessions by diffing their status:
+     * {@see tick()}, then every session the caller must look at, by id.
+     *
+     * That is each session active now, each one in $knownIds, and each one
+     * that was active just BEFORE the tick. The last set is why this exists.
+     * A session can join this table between two polls without the caller
+     * seeing it: {@see hasActiveSessions()} adopts a session a forked turn
+     * child handed off, and a host calls it to decide whether to poll at all.
+     * When that session's daemon has already exited, the tick settles it, so
+     * it is no longer active, and the caller never saw it running, so its id
+     * is not known either. Listing it from the snapshot taken before the tick
+     * lets the caller report it settled, and announce its result, exactly
+     * once like any other.
+     *
+     * @param list<string>     $knownIds the ids the caller has already reported
+     * @param int|null         $now      Unix timestamp seam, passed to {@see tick()}
+     * @return array<string, BackgroundSession>
+     */
+    public function poll(array $knownIds = [], ?int $now = null): array
+    {
+        $this->adoptHandedOff();
+        $before = array_keys($this->activeSessions());
+        $this->tick($now);
+
+        $sessions = $this->activeSessions();
+        foreach ([...$before, ...array_values($knownIds)] as $id) {
+            if (!isset($sessions[$id]) && isset($this->sessions[$id])) {
+                $sessions[$id] = $this->sessions[$id];
+            }
+        }
+
+        return $sessions;
+    }
+
+    /**
      * Settle a spawned session whose daemon has exited, and report its answer.
      *
      * The daemon exits the instant its task settles (see

@@ -197,12 +197,16 @@ final class BackgroundEvents
         if ($this->reported === [] && !$this->supervisor->hasActiveSessions()) {
             return 0;
         }
+        // poll() also lists a session adopted since the last poll that this
+        // tick settled: neither active nor reported, it would never be told.
+        $sessions = $this->sessions();
         if ($this->supervisor->hasActiveSessions()) {
-            $this->supervisor->tick();
+            $sessions = $this->supervisor->poll(\array_map('strval', \array_keys($this->reported)));
+            \ksort($sessions, \SORT_STRING);
         }
 
         $emitted = 0;
-        foreach ($this->sessions() as $session) {
+        foreach ($sessions as $session) {
             if (($this->reported[$session->id] ?? null) !== $session->status->value) {
                 $emitted += $this->report($session, $this->reported[$session->id] ?? null);
             }

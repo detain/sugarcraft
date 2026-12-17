@@ -107,16 +107,93 @@ final class TaskToolBackgroundTest extends TestCase
         $this->assertSame([], $host->adoptHandedOff());
         $this->assertSame([], (new BackgroundSupervisor(tempRoot: $this->root))->adoptHandedOff(), 'adopted once');
 
-        $deadline = microtime(true) + 20.0;
-        while (microtime(true) < $deadline && $host->getSession($id)?->isActive()) {
+        $this->pollUntil(static function () use ($host, $id): bool {
             $host->tick();
-            usleep(100_000);
-        }
+
+            return !($host->getSession($id)?->isActive() ?? false);
+        });
 
         $settled = $host->getSession($id);
         $this->assertSame(BackgroundSessionStatus::Failed, $settled?->status);
         $this->assertStringContainsString('needs the engine backend', (string) $settled->error);
         $this->assertStringContainsString("[Background session {$id} ('Audit the parser (@coder)') failed]", $settled->announcement());
+    }
+
+    /**
+     * A background run the turn started, that the host adopted between polls
+     * (its poll gate, hasActiveSessions(), is where a handed-off session
+     * joins) and that settled before the host's next poll, is announced like
+     * any other. The poll's tick settles it, so it is no longer active, and
+     * the host never saw it running: it used to fall between the two lists
+     * the poll reports from, and its result was lost. Mid-turn, the result
+     * goes to the running turn's inbox, drained at its next step, once.
+     */
+    public function testARunThatSettledBeforeTheHostsFirstPollReachesTheRunningTurnOnce(): void
+    {
+        $host = new BackgroundSupervisor(tempRoot: $this->root);
+        $engine = EngineBackend::new(new ScriptedProvider([]), 'm')->withoutHooks()->withSessionId('bg-handoff-' . bin2hex(random_bytes(4)));
+        $inbox = $engine->backgroundResultInbox();
+        if ($inbox === null) {
+            self::markTestSkipped('no owned home for the background result inbox');
+        }
+        $busy = new \SugarCraft\Code\Chat(
+            history: [\SugarCraft\Code\Message::user('go')],
+            backend: $engine,
+            inFlight: true,
+            generation: 1,
+            liveToolEvents: new \ArrayObject(),
+            backgroundSupervisor: $host,
+        );
+
+        try {
+            $id = $this->spawnFromAForkedTurn(new BackgroundSupervisor(tempRoot: $this->root));
+
+            // The Program's reconcile asks for the subscriptions after every
+            // Msg; that is where the host adopts the handed-off session.
+            $this->assertTrue($busy->subscriptions()?->has('code.background-poll') ?? false);
+            $this->assertSame(BackgroundSessionStatus::Running, $host->getSession($id)?->status, 'adopted, not yet polled');
+            $this->waitForTheDaemonToExit($id);
+
+            [$polled, $cmd] = $busy->update(new \SugarCraft\Code\App\BackgroundTickMsg());
+
+            $this->assertNull($cmd, 'nothing new starts while a turn runs');
+            $this->assertSame(BackgroundSessionStatus::Failed, $host->getSession($id)?->status);
+            $notices = array_map(static fn (\SugarCraft\Code\Message $m): string => $m->content, $polled->history);
+            $this->assertContains("Background session {$id} ('Audit the parser (@coder)') is now failed.", $notices);
+            [$entry] = $polled->queuedEntries();
+            $this->assertNotNull($entry->backgroundResultId);
+            $this->assertTrue($inbox->holds($entry->backgroundResultId), 'left for the running turn\'s next step');
+
+            $rows = $inbox->drain(2);
+            $this->assertCount(1, $rows);
+            $this->assertStringContainsString("[Background session {$id} ('Audit the parser (@coder)') failed]", $rows[0]->content());
+
+            [$again] = $polled->update(new \SugarCraft\Code\App\BackgroundTickMsg());
+            $this->assertSame($polled->history, $again->history, 'announced once');
+            $this->assertSame([], $inbox->drain(3));
+        } finally {
+            $this->removeTree($inbox->directory());
+        }
+    }
+
+    /** The serve host's poll has the same gap: such a run still gets its `bg.completed`. */
+    public function testTheHostReportsARunThatSettledBeforeItsFirstPoll(): void
+    {
+        $host = new BackgroundSupervisor(tempRoot: $this->root);
+        $events = [];
+        $background = \SugarCraft\Code\Host\BackgroundEvents::new($host, $this->fixtureHome, static function (string $type, array $payload) use (&$events): void {
+            $events[] = [$type, $payload['bgId'] ?? $payload['id'] ?? null];
+        });
+
+        $id = $this->spawnFromAForkedTurn(new BackgroundSupervisor(tempRoot: $this->root));
+        $this->assertTrue($host->hasActiveSessions(), 'adopted by the poll gate');
+        $this->waitForTheDaemonToExit($id);
+
+        $background->poll();
+        $background->poll();
+
+        $this->assertSame(['bg.started', 'bg.completed'], array_column($events, 0), 'reported settled, once');
+        $this->assertSame('failed', $background->reported()[$id] ?? null);
     }
 
     public function testAPresetThatSaysBackgroundRunsInTheBackgroundAndFalseOverridesIt(): void
@@ -189,6 +266,44 @@ final class TaskToolBackgroundTest extends TestCase
             ->withTranscriptRoot($this->fixtureHome . '/subagents');
 
         return $supervisor === null ? $task : $task->withBackgroundSupervisor($supervisor, $this->fixtureHome);
+    }
+
+    /** Run a background Task in a process forked from this one, as a turn does, and answer its session id. */
+    private function spawnFromAForkedTurn(BackgroundSupervisor $supervisor): string
+    {
+        $task = $this->task($supervisor);
+        $out = $this->fixtureHome . '/result-' . bin2hex(random_bytes(4)) . '.json';
+        $pid = $this->forkTracked();
+        if ($pid === 0) {
+            $result = $task->execute(['id' => 'call_1', 'description' => 'Audit the parser', 'prompt' => 'audit src/Parser', 'agent' => 'coder', 'background' => true]);
+            file_put_contents($out, (string) json_encode(['content' => $result->content()]));
+            \SugarCraft\Code\Support\ForkedChild::exitNow();
+        }
+        pcntl_waitpid($pid, $status);
+        $content = (string) (json_decode((string) file_get_contents($out), true)['content'] ?? '');
+        $this->assertMatchesRegularExpression('/"agent_id":"(sess_\d{14}_[0-9a-f]{8})"/', $content);
+        preg_match('/"agent_id":"([^"]+)"/', $content, $m);
+        $this->trackDaemon(json_decode((string) file_get_contents($this->indexDir() . '/' . $m[1] . '.json'), true));
+
+        return $m[1];
+    }
+
+    /** Wait, bounded, until the daemon of session $id has exited (it fails at once: no engine backend). */
+    private function waitForTheDaemonToExit(string $id): void
+    {
+        $daemon = end($this->fixtureDaemons);
+        $this->assertIsArray($daemon);
+        $this->pollUntil(static fn (): bool => !posix_kill((int) $daemon['pid'], 0));
+        $this->assertFalse(posix_kill((int) $daemon['pid'], 0), "the daemon of {$id} exited");
+    }
+
+    /** Re-check $done every 50 ms until it holds or 20 s have passed; the caller asserts the outcome. */
+    private function pollUntil(\Closure $done): void
+    {
+        $deadline = microtime(true) + 20.0;
+        while (!$done() && microtime(true) < $deadline) {
+            usleep(50_000);
+        }
     }
 
     /** @param array<string, mixed> $record */

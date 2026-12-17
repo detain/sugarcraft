@@ -410,6 +410,31 @@ final class BackgroundResultAnnouncedTest extends TestCase
         $this->assertMatchesRegularExpression('/^Stats: runtime 2m 3\ds$/m', $text);
     }
 
+    /**
+     * A fleet lane's brief runs to kilobytes and its answer to one line; the
+     * agent that started it holds the brief already, so the announcement
+     * echoes only its first line, clipped, and says that it did.
+     */
+    public function testTheAnnouncementEchoesOnlyTheTasksFirstLineClipped(): void
+    {
+        $brief = 'You are an EXEC implementer lane. ' . str_repeat('Read the step body. ', 40) . "\n" . str_repeat("More rules.\n", 300);
+        $session = (new BackgroundSession(id: 's7', name: 'Implement STEP-7 (@coder)', agent: self::agent(), task: $brief, workingDirectory: '/tmp'))
+            ->withOutput('DONE STEP-7 abc123')->withStatus(BackgroundSessionStatus::Completed);
+
+        $lines = explode("\n", $session->announcement());
+
+        $this->assertSame("[Background session s7 ('Implement STEP-7 (@coder)') completed]", $lines[0]);
+        $this->assertStringStartsWith('Task: You are an EXEC implementer lane. Read the step body.', $lines[1]);
+        $this->assertStringEndsWith('…', $lines[1]);
+        $this->assertSame(BackgroundSession::ANNOUNCE_TASK_MAX_CHARS, mb_strlen(rtrim(substr($lines[1], strlen('Task: ')), '…')));
+        $this->assertSame(['Output:', 'DONE STEP-7 abc123'], array_slice($lines, 2, 2));
+        $this->assertLessThan(400, strlen($session->announcement()), 'a one-line answer stays a small row');
+
+        $twoLines = (new BackgroundSession(id: 's8', name: 'n', agent: self::agent(), task: "short first line\nsecond", workingDirectory: '/tmp'))
+            ->withStatus(BackgroundSessionStatus::Completed);
+        $this->assertSame('Task: short first line…', explode("\n", $twoLines->announcement())[1]);
+    }
+
     public function testTokensCostErrorAndTheForkResumePointerAppearWhenKnown(): void
     {
         $session = self::session('s9', BackgroundSessionStatus::Failed, '', tags: ['fork', 'session:sess_abc']);

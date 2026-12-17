@@ -5762,6 +5762,46 @@ final class ChatTest extends TestCase
         $this->assertInstanceOf(BackgroundTickMsg::class, ($sub->produce)());
     }
 
+    /**
+     * sugar-core's Program re-arms a subscription whose producer is a
+     * different object, from zero, on every reconcile. Mid-turn the tool-event
+     * pump reconciles every 0.1 s, so a background poll with a fresh producer
+     * per call never reached its two seconds while a turn ran: sub-agents that
+     * started or finished during the turn were only noticed once it ended.
+     */
+    public function testTheBackgroundPollKeepsOneProducerAcrossReconcilesMidTurn(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        $supervisor->addSession($this->bgSession('s1', BackgroundSessionStatus::Running));
+        $busy = new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: 1, backgroundSupervisor: $supervisor);
+
+        $producer = static function (Chat $chat): \Closure {
+            foreach ($chat->subscriptions()?->all() ?? [] as $sub) {
+                if ($sub->id === 'code.background-poll') {
+                    return $sub->produce;
+                }
+            }
+            self::fail('the background poll is armed mid-turn');
+        };
+        $first = $producer($busy);
+        [$pumped] = $busy->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+
+        $this->assertTrue($pumped->inFlight);
+        $this->assertSame($first, $producer($pumped), 'the same producer, so the Program keeps the live timer');
+        $this->assertSame($first, $producer($busy));
+    }
+
+    public function testSteadyTickRefusesAProducerThatCapturesState(): void
+    {
+        $id = 'test.steady-' . bin2hex(random_bytes(4));
+        $kept = \SugarCraft\Code\Chat\SteadyTick::producer($id, static fn (): BackgroundTickMsg => new BackgroundTickMsg());
+        $this->assertSame($kept, \SugarCraft\Code\Chat\SteadyTick::producer($id, static fn (): BackgroundTickMsg => new BackgroundTickMsg(true)));
+
+        $chain = 7;
+        $this->expectException(\InvalidArgumentException::class);
+        \SugarCraft\Code\Chat\SteadyTick::producer($id . '-captures', static fn (): BackgroundTickMsg => new BackgroundTickMsg(chain: $chain));
+    }
+
     public function testTickAnnouncesEachSessionStatusOnceAndRecordsIt(): void
     {
         $supervisor = new BackgroundSupervisor();

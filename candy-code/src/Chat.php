@@ -19326,7 +19326,8 @@ final class Chat implements Model
             $subscriptions = (new \SugarCraft\Core\Subscriptions())->withTick(
                 self::BACKGROUND_POLL_SUBSCRIPTION,
                 self::BACKGROUND_POLL_SECONDS,
-                static fn (): \SugarCraft\Core\Msg => new BackgroundTickMsg(),
+                // One producer for good: a fresh one re-arms the tick on every reconcile.
+                Chat\SteadyTick::producer(self::BACKGROUND_POLL_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new BackgroundTickMsg()),
             );
         } elseif (!$parked && $this->scheduleRegistry !== null && $this->scheduleRegistry->isWatchable()) {
             // C-AGT-7.a: a file-backed roster whose rows are all disabled (or
@@ -19343,7 +19344,8 @@ final class Chat implements Model
             $subscriptions = (new \SugarCraft\Core\Subscriptions())->withTick(
                 self::SCHEDULE_WATCH_SUBSCRIPTION,
                 self::SCHEDULE_WATCH_SECONDS,
-                static fn (): \SugarCraft\Core\Msg => new BackgroundTickMsg(),
+                // One producer for good: a fresh one re-arms the tick on every reconcile.
+                Chat\SteadyTick::producer(self::SCHEDULE_WATCH_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new BackgroundTickMsg()),
             );
         }
 
@@ -19704,22 +19706,14 @@ final class Chat implements Model
             return self::releaseQueuedPrompts([$idle, $fireCmd]);
         }
 
-        $supervisor->tick();
+        // poll() also lists a session adopted since the last poll that this tick settled.
+        $polled = $supervisor->poll(array_map('strval', array_keys($this->backgroundStatuses)));
 
         [$scheduleNotices, $scheduleQueued, $scheduleFire] = $this->pumpSchedules(time());
 
         $statuses = [];
-        foreach ($supervisor->activeSessions() as $id => $session) {
+        foreach ([...$supervisor->activeSessions(), ...$polled] as $id => $session) {
             $statuses[$id] = $session->status->value;
-        }
-        foreach (array_keys($this->backgroundStatuses) as $id) {
-            if (isset($statuses[$id])) {
-                continue;
-            }
-            $session = $supervisor->session($id);
-            if ($session !== null) {
-                $statuses[$id] = $session->status->value;
-            }
         }
 
         $notices = [];

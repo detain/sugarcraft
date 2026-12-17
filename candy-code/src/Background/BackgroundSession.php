@@ -31,6 +31,15 @@ final class BackgroundSession
     public const ANNOUNCE_OUTPUT_MAX_CHARS = 16_000;
 
     /**
+     * The most of the task {@see announcement()} echoes. The agent that
+     * started the run already holds the whole prompt in its own call row, and
+     * an announcement is a user-role row no pruning can remove, so echoing a
+     * fleet lane's multi-KB brief beside a one-line answer only fills the
+     * context. The first line, this long at most, is enough to tell lanes apart.
+     */
+    public const ANNOUNCE_TASK_MAX_CHARS = 200;
+
+    /**
      * How every {@see announcement()} opens, and therefore how a queued
      * prompt is recognised as one ({@see isAnnouncement()}).
      */
@@ -286,7 +295,8 @@ final class BackgroundSession
      *
      * `Chat` sends this as a user-role turn, so the model that started the work
      * reads its result instead of the user having to paste it. Hence the shape:
-     * a bracketed header naming the session and its outcome, the task, the
+     * a bracketed header naming the session and its outcome, the task's first
+     * line ({@see taskEcho()}), the
      * answer verbatim (bounded by $maxOutputChars, with the clip announced so
      * a cut answer never reads as a complete one), and one stats line.
      *
@@ -310,7 +320,7 @@ final class BackgroundSession
 
         $lines = [
             sprintf("[Background session %s ('%s') %s]", $this->id, $this->name, $outcome),
-            'Task: ' . $this->task,
+            'Task: ' . self::taskEcho($this->task),
         ];
         if ($this->error !== null && $this->error !== '') {
             $lines[] = 'Error: ' . $this->error;
@@ -342,6 +352,21 @@ final class BackgroundSession
         $lines[] = 'Stats: ' . implode(' · ', $stats);
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * $task as {@see announcement()} echoes it: its first non-blank line, cut
+     * to {@see ANNOUNCE_TASK_MAX_CHARS}, with `…` whenever anything was left out.
+     */
+    private static function taskEcho(string $task): string
+    {
+        $task = trim($task);
+        $first = trim(strtok($task, "\n") ?: '');
+        $echo = mb_strlen($first, 'UTF-8') > self::ANNOUNCE_TASK_MAX_CHARS
+            ? rtrim(mb_substr($first, 0, self::ANNOUNCE_TASK_MAX_CHARS, 'UTF-8'))
+            : $first;
+
+        return $echo === $task ? $echo : $echo . '…';
     }
 
     /**
