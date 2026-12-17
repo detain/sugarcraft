@@ -609,6 +609,9 @@ final class Veil
      * including one inside the overlay's own footprint. Declared hazard,
      * pinned by test; not an error.
      *
+     * @param \SugarCraft\Core\Msg\MouseMsg $mouse Click carrying 1-based
+     *        x/y cells — the same space as {@see hit()}.
+     *
      * @throws \RuntimeException if click-outside dismissal is ENABLED and
      *         no scan() has run yet (with the flag off this answers false
      *         unconditionally — the guard never fires)
@@ -673,6 +676,9 @@ final class Veil
      * Requires scan() to have been called after the last render — of
      * {@see lastFullFrame()} when the session is diffing.
      *
+     * @param int $col Terminal column (1-based).
+     * @param int $row Terminal row (1-based).
+     *
      * @see lastZoneRect() for the same zone as a paint rect (focus rings).
      */
     public function hit(int $col, int $row): ?Zone
@@ -689,7 +695,7 @@ final class Veil
      * x/y stay 1-based (same space as {@see hit()}), w/h are cell counts.
      * Null when no scan has registered that id.
      *
-     * @return null|array{x: int, y: int, w: int, h: int}
+     * @return null|array{x: int, y: int, w: int, h: int} x/y 1-based, w/h counts
      *
      * @see zoneRects()
      * @see scan()
@@ -716,7 +722,7 @@ final class Veil
      * of the selected entry is drawn from lastZoneRect(). Empty on a
      * markerless scan.
      *
-     * @return list<array{id: string, x: int, y: int, w: int, h: int}>
+     * @return list<array{id: string, x: int, y: int, w: int, h: int}> x/y 1-based, w/h counts
      *
      * @see lastZoneRect()
      */
@@ -963,12 +969,21 @@ final class Veil
      * Which canvas cells the composite actually covers — the rect zone-lift
      * hosts need to know which hot zones an overlay hides (sugar-overlay-012).
      *
+     * COORDINATE BASIS: x/y are 0-based canvas cells — the paint space the
+     * composite loop indexes in, whose guards this method mirrors verbatim —
+     * and w/h are cell counts. The zone family ({@see hit()},
+     * {@see lastZoneRect()}, {@see zoneRects()}) speaks the 1-based
+     * sugar-mouse space instead, so bridge the two only after adding 1 to
+     * the rect's x and y: comparing them as-returned is off by one cell on
+     * both axes and silently misjudges the boundary zone (contract pinned
+     * by tests/CoordinateBasisContractTest.php).
+     *
      * Same inputs, same resolvePlacement() arithmetic as composite(); the
      * per-row visibility guards mirror the paint loop verbatim. Returns null
      * when no cell of the overlay lands on-canvas (fully off-canvas offsets,
      * or a zero-cell overlay over a real backdrop).
      *
-     * @return ?array{x: int, y: int, w: int, h: int}
+     * @return ?array{x: int, y: int, w: int, h: int} x/y 0-based, w/h counts
      */
     public function coveredCells(
         string $foreground,

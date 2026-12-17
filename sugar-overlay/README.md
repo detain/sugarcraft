@@ -110,7 +110,11 @@ A host that needs to know which canvas cells an overlay covers — to lift
 click zones underneath it, say — can ask `coveredCells($foreground,
 $background, $vertical, $horizontal)`: it returns the clipped paint rect
 (the exact anchor arithmetic `composite()` runs) or null when the overlay
-paints nothing. And `overflowFor(...)` (same arguments) returns the
+paints nothing. The rect's `x`/`y` are **0-based** canvas cells — the
+paint space `composite()` indexes — while the hit-test family below
+(`hit()`, `zoneRects()`, `lastZoneRect()`) is **1-based**, so add one to
+each axis before intersecting a `coveredCells()` rect with zone geometry;
+comparing them as-returned is off by one cell on both axes. And `overflowFor(...)` (same arguments) returns the
 per-side overhang — `clippedLeft`/`clippedRight`/`clippedTop`/
 `clippedBottom` in cells — or null when everything lands on-canvas:
 measure before rendering a wide dialog on a narrow terminal instead of
@@ -563,6 +567,11 @@ Notes:
   Convert only if your own event source counts from zero, and **add** one
   in that case. Shifting blindly puts every edge click one cell off,
   and a click on the canvas border then self-dismisses the modal.
+- The 1-based cell space is the hit-test family's contract; `coveredCells()`
+  is the one measure-before-render door that answers in **0-based** paint
+  cells instead. Bridge by adding one to its `x` and `y` before asking
+  whether a covered cell hits a zone — pinned by
+  `tests/CoordinateBasisContractTest.php`.
 - `scan()` throws `InvalidArgumentException` when the frame carries two
   zones with the same id (`sugar-mouse` refuses ambiguous zones) — keep
   `mark()` ids unique per frame.
@@ -855,7 +864,7 @@ instance; the instance also carries a private render session (see
 | `withReducedMotion(bool $reduced = true): self` | accessibility flag: `animate()` treats every progress as the settled end |
 | `composite(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): string` | paint the overlay over the background (first call emits a full frame, later calls the cell diff) |
 | `animate(string $foreground, string $background, Position $vertical, Position $horizontal, float $progress, int $xOffset = 0, int $yOffset = 0): string` | paint one transition step — progress clamped to 0..1; `NAN` and `+INF` settle to the finished frame, `-INF` to the start |
-| `coveredCells(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): ?array` | the clipped rect the next `composite()` will paint, as `array{x, y, w, h}` — `null` when nothing lands on the canvas |
+| `coveredCells(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): ?array` | the clipped rect the next `composite()` will paint, as `array{x, y, w, h}` with **0-based** `x`/`y` (add one per axis to meet the 1-based `hit()` space) — `null` when nothing lands on the canvas |
 | `overflowFor(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): ?array` | the overhang the canvas will clip away, as `array{clippedLeft, clippedRight, clippedTop, clippedBottom}` — measure before rendering (empty background = `null`, no clipping) |
 | `applyBorderChrome(string $content): string` | wrap content in the border (unchanged when no border is set) |
 | `mark(string $id, string $content): string` | wrap content in zone sentinels for hit-testing |
