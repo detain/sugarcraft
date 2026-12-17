@@ -1704,7 +1704,9 @@ final class App implements Model, RevisionCapable
         $state = $this->chat->agentLive()->get($id);
         $attach = null;
         $transcript = $this->agentViewTail !== null || $this->agentViewRows !== [];
-        if (!$transcript) {
+        // A finished run is not attached even while it lingers in the lists:
+        // what its view shows must not change when the linger runs out.
+        if (!$transcript && $state?->isFinished() !== true) {
             foreach (\SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($this) as $entry) {
                 if (($entry->key ?? $entry->name) === $id) {
                     $attach = $entry;
