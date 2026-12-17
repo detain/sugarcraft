@@ -394,7 +394,8 @@ final class CompactionHidesNotDeletesTest extends TestCase
     /** @param list<Message> $history */
     private function renderHistory(array $history, Theme $theme, int $width): string
     {
-        return (new \ReflectionMethod(Renderer::class, 'renderHistory'))
-            ->invoke(null, $history, $theme, $width, [], new ImageLayer(), null, 10, null, null, null, Renderer::publishedFrame());
+        // renderHistory() returns the blocks; the frame shows them joined.
+        return implode("\n\n", (new \ReflectionMethod(Renderer::class, 'renderHistory'))
+            ->invoke(null, $history, $theme, $width, [], new ImageLayer(), null, 10, null, null, null, Renderer::publishedFrame()));
     }
 }

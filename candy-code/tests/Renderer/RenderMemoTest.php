@@ -18,9 +18,12 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Renderer;
+use SugarCraft\Code\RenderFrame;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\Transcript\FittedBlock;
+use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
 use SugarCraft\Markdown\Renderer as Markdown;
 
 /**
@@ -123,31 +126,61 @@ final class RenderMemoTest extends TestCase
         );
     }
 
-    /** @return iterable<string, array{0: string, 1: int, 2: bool}> */
+    /**
+     * Theme, width and expansion change a block's bytes, which the fitted-block
+     * memo is keyed on. The variants cover what is NOT in the bytes: a narrow
+     * pane where tool-row heads are over-wide (cut, not wrapped), a focus move
+     * that changes the frame's set of heads between two frames, and a scrolled
+     * window.
+     *
+     * @return iterable<string, array{0: string, 1: int, 2: bool, 3: string}>
+     */
     public static function frameProvider(): iterable
     {
         foreach (['dark', 'light', 'dracula', 'ansi'] as $theme) {
             foreach ([40, 120] as $cols) {
-                yield "{$theme} {$cols} collapsed" => [$theme, $cols, false];
-                yield "{$theme} {$cols} expanded" => [$theme, $cols, true];
+                yield "{$theme} {$cols} collapsed" => [$theme, $cols, false, ''];
+                yield "{$theme} {$cols} expanded" => [$theme, $cols, true, ''];
             }
+        }
+        foreach ([false, true] as $expand) {
+            $fold = $expand ? 'expanded' : 'collapsed';
+            yield "dark 24 {$fold}" => ['dark', 24, $expand, ''];
+            yield "dark 24 {$fold} refocused" => ['dark', 24, $expand, 'refocus'];
+            yield "dark 120 {$fold} refocused" => ['dark', 120, $expand, 'refocus'];
+            yield "dracula 40 {$fold} scrolled" => ['dracula', 40, $expand, 'scroll'];
         }
     }
 
     /** @dataProvider frameProvider */
-    public function testAWarmFrameIsByteIdenticalToAColdOne(string $theme, int $cols, bool $expand): void
+    public function testAWarmFrameIsByteIdenticalToAColdOne(string $theme, int $cols, bool $expand, string $variant = ''): void
     {
         $chat = self::mixedChat($cols, 60)->withThemeName($theme);
         if ($expand) {
             $chat = $chat->toggleToolOutput('t1')->toggleToolOutput('t3');
         }
+        if ($variant === 'scroll') {
+            $chat = $chat->withScrollOffset(15);
+        }
 
-        $cold = Renderer::render($chat);
-        $warm = Renderer::render($chat);
-        self::assertSame($cold, $warm);
+        try {
+            if ($variant === 'refocus') {
+                // The warm frame below reads blocks fitted under another
+                // frame's set of tool-row heads.
+                Renderer::setFocusedToolRowKeys(['t1', 'group.t1']);
+                Renderer::render($chat);
+                Renderer::setFocusedToolRowKeys(['t3', 'group.t3']);
+            }
 
-        self::clearMemos();
-        self::assertSame($cold, Renderer::render($chat), 'a frame from cleared memos matches');
+            $cold = Renderer::render($chat);
+            $warm = Renderer::render($chat);
+            self::assertSame($cold, $warm);
+
+            self::clearMemos();
+            self::assertSame($cold, Renderer::render($chat), 'a frame from cleared memos matches');
+        } finally {
+            Renderer::setFocusedToolRowKeys([]);
+        }
     }
 
     public function testAThemeSwitchDoesNotServeTheOldThemesBodies(): void
@@ -484,8 +517,8 @@ final class RenderMemoTest extends TestCase
                 $rows[] = $pieces[mt_rand(0, count($pieces) - 1)];
             }
             $expected = self::referenceBalanceSgr($rows);
-            self::assertSame($expected, $balance->invoke(null, $rows), 'cold, round ' . $round);
-            self::assertSame($expected, $balance->invoke(null, $rows), 'warm, round ' . $round);
+            self::assertSame($expected, $balance->invoke(null, $rows)[0], 'cold, round ' . $round);
+            self::assertSame($expected, $balance->invoke(null, $rows)[0], 'warm, round ' . $round);
         }
     }
 
@@ -698,12 +731,198 @@ final class RenderMemoTest extends TestCase
     }
 
     // =====================================================================
+    // Fitted blocks (fitToPane() and FittedBlockMemo)
+    // =====================================================================
+
+    public function testFittingBlockByBlockMatchesFittingTheJoinedBody(): void
+    {
+        // The pieces cover what the memo cannot see in a block's bytes: a
+        // style left open into the next block, an escape cut off at the end of
+        // a block, over-wide rows, and over-wide rows that carry the head of a
+        // tool row painted by ANOTHER block.
+        $head = "\x1b[3mBash ls -la\x1b[23m";
+        $other = "\x1b[3mRead x.php\x1b[23m";
+        $wide = str_repeat('wide words for wrapping ', 6);
+        $pieces = [
+            'plain text',
+            '',
+            "\x1b[1mbold opens and stays open",
+            "\x1b[0m reset",
+            $head . ' ' . $wide,
+            $other . ' ' . $wide,
+            'quoted ' . $head . ' inside ' . $wide,
+            $wide,
+            "\x1b]8;;https://example.com/x\x1b\\link " . $wide,
+            "\x1b[3mitalic \x1b[",
+            '31mred finished on the next row',
+            "文字 \x1b[7mreverse " . $wide,
+        ];
+        // The reference is the whole body as ONE block that is never
+        // memoized: the algorithm as it was before blocks were fitted apart.
+        $fit = new ReflectionMethod(Renderer::class, 'fitToPane');
+        $headSets = [[], [$head], [$head, $other], [$other], ['wide words']];
+
+        mt_srand(10010);
+        $blockSets = [];
+        for ($set = 0; $set < 12; $set++) {
+            $blocks = [];
+            $n = mt_rand(1, 8);
+            for ($b = 0; $b < $n; $b++) {
+                $rows = [];
+                $m = mt_rand(1, 4);
+                for ($r = 0; $r < $m; $r++) {
+                    $rows[] = $pieces[mt_rand(0, count($pieces) - 1)];
+                }
+                $blocks[] = implode("\n", $rows);
+            }
+            $blockSets[] = $blocks;
+        }
+        // The same blocks again and again under changing heads: most frames
+        // read the memo filled by an earlier one.
+        foreach ([40, 40, 72] as $width) {
+            foreach ($headSets as $heads) {
+                foreach ($blockSets as $i => $blocks) {
+                    $frame = RenderFrame::new();
+                    foreach ($heads as $h) {
+                        $frame->recordToolRowHead($h);
+                    }
+                    $expected = $fit->invoke(null, [implode("\n\n", $blocks)], $width, $frame);
+                    $settled = mt_rand(0, count($blocks));
+                    self::assertSame(
+                        $expected,
+                        $fit->invoke(null, $blocks, $width, $frame, $settled),
+                        "set {$i}, width {$width}, heads " . count($heads),
+                    );
+                }
+            }
+        }
+        self::assertGreaterThan(0, self::fittedMemo()->count(), 'blocks that start in the default state were kept');
+    }
+
+    public function testAToolRowHeadIsReCheckedAfterTheHeadRegistryResets(): void
+    {
+        $head = "\x1b[3mBash ls\x1b[23m";
+        $block = $head . ' ' . str_repeat('x', 80);
+        // The reference is the whole body as ONE block that is never
+        // memoized: the algorithm as it was before blocks were fitted apart.
+        $fit = new ReflectionMethod(Renderer::class, 'fitToPane');
+
+        $withHead = RenderFrame::new();
+        $withHead->recordToolRowHead($head);
+        $cut = $fit->invoke(null, [$block], 40, $withHead, 1);
+        self::assertSame($fit->invoke(null, [$block], 40, $withHead), $cut);
+
+        // More distinct heads than the registry keeps, then a frame with only
+        // a few: the registry starts over and renumbers every head.
+        $crowd = RenderFrame::new();
+        for ($i = 0; $i < 5000; $i++) {
+            $crowd->recordToolRowHead('head-' . $i);
+        }
+        $fit->invoke(null, ['unrelated'], 40, $crowd, 1);
+        $without = RenderFrame::new();
+        $without->recordToolRowHead('head-1');
+        $wrapped = $fit->invoke(null, [$block], 40, $without, 1);
+        self::assertSame($fit->invoke(null, [$block], 40, $without), $wrapped);
+        self::assertNotSame($cut, $wrapped, 'without its head the row wraps instead of being cut');
+
+        self::assertSame($cut, $fit->invoke(null, [$block], 40, $withHead, 1));
+    }
+
+    public function testAWarmFrameFitsNoSettledBlockAgain(): void
+    {
+        $chat = self::markdownChat(40);
+        $frame = Renderer::render($chat);
+        $memo = self::fittedMemo();
+        self::assertGreaterThan(0, $memo->count());
+
+        // Poisoned: a block fitted again instead of read back would show its
+        // real rows, not the marker.
+        $entries = new ReflectionProperty(FittedBlockMemo::class, 'entries');
+        $poisoned = [];
+        foreach ($entries->getValue($memo) as $key => $entry) {
+            $entry['fitted'] = new FittedBlock('FIT-HIT', 1, $entry['fitted']->exit);
+            $poisoned[$key] = $entry;
+        }
+        $entries->setValue($memo, $poisoned);
+
+        $warm = Renderer::render($chat);
+        self::assertStringContainsString('FIT-HIT', $warm);
+        self::assertStringNotContainsString('Answer 39', $warm);
+        self::assertNotSame($frame, $warm);
+    }
+
+    public function testTheFittedMemoReportsWhatItKeeps(): void
+    {
+        $memo = new FittedBlockMemo();
+        $memo->beginFrame(['HEAD']);
+        self::assertSame([], $memo->headMatches('no head here'));
+        $matches = $memo->headMatches('row with HEAD in it');
+        self::assertSame([0], $matches);
+        self::assertTrue($memo->live($matches));
+        self::assertFalse($memo->live([]));
+        self::assertNull($memo->lookup('block', 10));
+
+        $fitted = new FittedBlock("a\nb", 2, SgrState::initial());
+        $memo->store('block', 10, $fitted, [['row with HEAD in it', $matches]]);
+        self::assertSame($fitted, $memo->lookup('block', 10));
+        self::assertNull($memo->lookup('block', 11), 'the width is part of the key');
+        self::assertSame(1, $memo->count());
+        self::assertGreaterThan(strlen("a\nb"), $memo->bytes());
+
+        // The head is gone from the next frame, so the row would now wrap
+        // rather than be cut: the entry no longer holds and is dropped.
+        $memo->beginFrame(['OTHER']);
+        self::assertNull($memo->lookup('block', 10));
+        self::assertSame(0, $memo->count());
+        self::assertSame(0, $memo->bytes());
+    }
+
+    public function testTheFittedMemoIsBoundedByCount(): void
+    {
+        $memo = new FittedBlockMemo();
+        $memo->beginFrame([]);
+        $state = SgrState::initial();
+        for ($i = 0; $i < FittedBlockMemo::MAX_ENTRIES + 10; $i++) {
+            $memo->store('block ' . $i, 40, new FittedBlock('fitted ' . $i, 1, $state), []);
+        }
+        self::assertSame(FittedBlockMemo::MAX_ENTRIES, $memo->count());
+        self::assertNull($memo->lookup('block 0', 40), 'the least recently used entry made room');
+        self::assertNotNull($memo->lookup('block ' . (FittedBlockMemo::MAX_ENTRIES + 9), 40));
+    }
+
+    public function testTheFittedMemoIsBoundedByBytes(): void
+    {
+        $memo = new FittedBlockMemo();
+        $memo->beginFrame([]);
+        $state = SgrState::initial();
+        $third = intdiv(FittedBlockMemo::MAX_BYTES, 3);
+        for ($i = 0; $i < 4; $i++) {
+            $memo->store('block ' . $i, 40, new FittedBlock(str_repeat('x', $third), 1, $state), []);
+            self::assertLessThanOrEqual(FittedBlockMemo::MAX_BYTES, $memo->bytes());
+        }
+        self::assertNull($memo->lookup('block 0', 40), 'the oldest entry was evicted for bytes');
+        self::assertNotNull($memo->lookup('block 3', 40));
+
+        // One block larger than half the budget is never kept.
+        $memo->store('huge', 40, new FittedBlock(str_repeat('x', (FittedBlockMemo::MAX_BYTES >> 1) + 1), 1, $state), []);
+        self::assertNull($memo->lookup('huge', 40));
+    }
+
+    private static function fittedMemo(): FittedBlockMemo
+    {
+        $memo = (new ReflectionProperty(Renderer::class, 'fittedBlockMemo'))->getValue();
+        self::assertInstanceOf(FittedBlockMemo::class, $memo);
+
+        return $memo;
+    }
+
+    // =====================================================================
     // Helpers
     // =====================================================================
 
     private static function clearMemos(): void
     {
-        foreach (['markdownMemo' => [], 'markdownMemoTheme' => null, 'streamMemo' => null, 'styleTokenMemo' => [], 'hiddenBodyMemo' => [], 'historyBlockMemo' => [], 'historyBlockMemoTheme' => null] as $name => $empty) {
+        foreach (['markdownMemo' => [], 'markdownMemoTheme' => null, 'streamMemo' => null, 'styleTokenMemo' => [], 'hiddenBodyMemo' => [], 'historyBlockMemo' => [], 'historyBlockMemoTheme' => null, 'fittedBlockMemo' => null] as $name => $empty) {
             (new ReflectionProperty(Renderer::class, $name))->setValue(null, $empty);
         }
     }

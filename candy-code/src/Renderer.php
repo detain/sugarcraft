@@ -25,6 +25,8 @@ use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\ToolRowTarget;
 use SugarCraft\Code\Tui\Transcript\ActivityRun;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
+use SugarCraft\Code\Tui\Transcript\FittedBlock;
+use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Core\View;
 use SugarCraft\Image\ImageLayer;
@@ -754,6 +756,9 @@ final class Renderer
 
     /** @var \WeakReference<Theme>|null the theme {@see $historyBlockMemo} was filled with */
     private static ?\WeakReference $historyBlockMemoTheme = null;
+
+    /** Each transcript block as {@see fitToPane()} fitted it; created on first use. */
+    private static ?FittedBlockMemo $fittedBlockMemo = null;
 
     /**
      * Inner width of the permission modal, in cells. Wider than the palette's
@@ -1942,7 +1947,7 @@ final class Renderer
         // value that is chat state rather than frame geometry.
         $drawing = self::publishedFrame()->beginNext();
         $drawing->noteCtrlOThoughtKey($chat->latestThoughtKey());
-        // One number, named once. Every producer that writes into $body below
+        // One number, named once. Every producer that writes into $blocks below
         // is held to it, and fitToPane() is the backstop for the ones whose
         // own layout rules say otherwise (code blocks, tables, CJK runs).
         //
@@ -1966,7 +1971,7 @@ final class Renderer
         // exactly as in the parent's. The parent's in-flight extras below (its
         // live thought, its streaming reply) are the parent's, and stay out.
         $openView = $drawing->agentView();
-        $body = self::renderHistory(
+        $blocks = self::renderHistory(
             $openView === null ? $chat->history : $openView['rows'],
             $theme,
             $contentWidth,
@@ -1994,13 +1999,16 @@ final class Renderer
             $openView === null ? $chat : null,
             $drawing,
         );
+        // Only the settled transcript is worth memoizing once fitted; the
+        // live blocks appended below change from one frame to the next.
+        $settledBlocks = self::noBlocks($blocks) ? 0 : \count($blocks);
         if ($openView !== null) {
-            if ($body === '' && $openView['attach'] === null) {
-                $body = self::dim($theme)->render(
+            if (self::noBlocks($blocks) && $openView['attach'] === null) {
+                $blocks = [self::dim($theme)->render(
                     $openView['transcript'] || $openView['state']?->isFinished() === false
                         ? Lang::t(\SugarCraft\Code\Tui\AgentViewHeader::WAITING)
                         : Lang::t(\SugarCraft\Code\Tui\AgentViewHeader::NO_TRANSCRIPT),
-                );
+                )];
             }
             // P-E2: a question this run is waiting on shows in its own view
             // as well as in the modal over it, so the view says why the run
@@ -2014,7 +2022,7 @@ final class Renderer
                     . Style::new()->foreground($theme->systemLabel)->render(
                         Lang::t('tui.agent_view.answer_in_prompt', ['call' => self::permissionVisibleOneLine(Message::describeToolCall($request->toolCall))]),
                     );
-                $body = $body === '' ? $waiting : $body . "\n\n" . $waiting;
+                $blocks = self::withBlock($blocks, $waiting);
             }
         } elseif ($chat->inFlight) {
             // E494 - the model's THINKING while the turn runs, painted above
@@ -2037,7 +2045,7 @@ final class Renderer
                 $thought = $chat->streamingText() === ''
                     ? self::renderLiveThinking($liveThought, $theme, $contentWidth, max(3, $chat->rows() - self::THINKING_LIVE_CHROME_ROWS))
                     : self::renderThought($liveThought, $theme, $chat->expanded(), self::THOUGHT_LIVE_KEY, $drawing);
-                $body = $body === '' ? $thought : $body . "\n\n" . $thought;
+                $blocks = self::withBlock($blocks, $thought);
             }
             // The reply so far, when the model has started writing one
             // (Phase 0 item 13). It sits ABOVE the spinner
@@ -2053,17 +2061,17 @@ final class Renderer
             $partial = $chat->streamingText();
             if ($partial !== '') {
                 $stream = self::renderStreamingTurn($partial, $theme, $contentWidth);
-                $body = $body === '' ? $stream : $body . "\n\n" . $stream;
+                $blocks = self::withBlock($blocks, $stream);
             }
             // Visible in the chat window itself, not just the status bar -
             // a spinner-only status line is easy to miss; this sits right
             // where the reply is about to appear.
             $thinking = Style::new()->foreground($theme->assistantLabel)->render(self::thinkingLine($chat));
-            $body = $body === '' ? $thinking : $body . "\n\n" . $thinking;
+            $blocks = self::withBlock($blocks, $thinking);
         }
-        // Everything above wrote into $body; this is the single choke point
+        // Everything above wrote into $blocks; this is the single choke point
         // where the pane-width invariant is enforced over all of it.
-        $body = self::fitToPane($body, $contentWidth, $drawing);
+        $body = self::fitToPane($blocks, $contentWidth, $drawing, $settledBlocks);
 
         $input = self::renderInput($chat, $theme, $drawing);
         $rows = $chat->rows();
@@ -4239,13 +4247,100 @@ final class Renderer
      * caller in this class runs LATER than the one call site
      * ({@see renderView()}), and the untrusted paths strip bare sentinels out
      * of model text before it ever reaches here.
+     *
+     * The style balance runs over the WHOLE body, not per over-wide row, and
+     * this is a fix for a regression the width thread-through introduced: now
+     * that SugarMarkdown wraps, most wrapping happens inside SugarMarkdown and
+     * its rows arrive here already fitting, so they take the fast path and
+     * used to reach the terminal exactly as SugarMarkdown left them —
+     * unbalanced. Measured at cols=60, a bold clause spanning a SugarMarkdown
+     * wrap opened `ESC[1m` on its first row and closed it nowhere: the border
+     * glyph inherited the bold and the continuation row rendered plain.
+     * Carrying one SgrState across every row is what fixes both that and the
+     * wrap this method does itself.
+     *
+     * BLOCK BY BLOCK. The result is the fit of `implode("\n\n", $blocks)`, byte
+     * for byte: the join puts one blank row between two blocks, and a block's
+     * rows are fitted the same wherever it sits; only the style state carried
+     * in from the rows above differs. So each block is fitted on its own with
+     * that state carried across, and each of the first $settled blocks that
+     * starts in the default state, as almost every block does, is served from
+     * {@see $fittedBlockMemo}: fitted once per distinct (bytes, width) rather
+     * than on every frame. See {@see FittedBlockMemo} for what the memo has to
+     * re-check, and why.
+     *
+     * @param list<string> $blocks  the frame's blocks, oldest first
+     * @param int          $settled how many leading blocks are settled
+     *                              transcript, worth memoizing; the live blocks
+     *                              after them change from frame to frame
      */
-    private static function fitToPane(string $block, int $width, RenderFrame $frame): string
+    private static function fitToPane(array $blocks, int $width, RenderFrame $frame, int $settled = 0): string
     {
-        if ($width <= 0 || $block === '') {
-            return $block;
+        if ($width <= 0) {
+            return implode("\n\n", $blocks);
         }
 
+        $memo = self::$fittedBlockMemo ??= new FittedBlockMemo();
+        $memo->beginFrame($frame->toolRowHeads());
+        $initial = self::initialSgrState();
+        $state = $initial;
+        $parser = null;
+        $out = [];
+        foreach ($blocks as $i => $block) {
+            if ($i > 0) {
+                // The blank row between two blocks inherits the open state too.
+                if ($parser === null && $state == $initial) {
+                    $out[] = '';
+                } else {
+                    [$gap, $state, $parser] = self::balanceSgr([''], $state, $parser);
+                    $out[] = $gap[0];
+                }
+            }
+            if ($i >= $settled || $parser !== null || $state != $initial) {
+                [$rows, $state, $parser] = self::balanceSgr(
+                    self::fitRows($block, $width, static fn(string $row): bool => self::isToolCallRow($row, $frame)),
+                    $state,
+                    $parser,
+                );
+                $out[] = implode("\n", $rows);
+
+                continue;
+            }
+
+            $fitted = $memo->lookup($block, $width);
+            if ($fitted === null) {
+                $overWide = [];
+                $rows = self::fitRows($block, $width, static function (string $row) use ($memo, &$overWide): bool {
+                    $matches = $memo->headMatches($row);
+                    $overWide[] = [$row, $matches];
+
+                    return $memo->live($matches);
+                });
+                [$rows, $exit, $parser] = self::balanceSgr($rows);
+                $fitted = new FittedBlock(implode("\n", $rows), \count($rows), $exit);
+                // A block that ends inside an unfinished escape hands the
+                // next one a Parser holding those bytes: not state an entry
+                // can carry, so it is never kept.
+                if ($parser === null) {
+                    $memo->store($block, $width, $fitted, $overWide);
+                }
+            }
+            $out[] = $fitted->text;
+            $state = $fitted->exit;
+        }
+
+        return implode("\n", $out);
+    }
+
+    /**
+     * The rows of $block, each over-wide one wrapped to $width, or cut when
+     * $isToolRow says it is a tool-call row (see {@see fitToPane()}).
+     *
+     * @param \Closure(string): bool $isToolRow
+     * @return list<string>
+     */
+    private static function fitRows(string $block, int $width, \Closure $isToolRow): array
+    {
         $out = [];
         foreach (explode("\n", $block) as $row) {
             if (Width::of($row) <= $width) {
@@ -4253,7 +4348,7 @@ final class Renderer
 
                 continue;
             }
-            if (self::isToolCallRow($row, $frame)) {
+            if ($isToolRow($row)) {
                 $out[] = self::hardFit($row, $width);
 
                 continue;
@@ -4263,17 +4358,34 @@ final class Renderer
             }
         }
 
-        // Over the WHOLE block, not per over-wide row, and this is a fix for a
-        // regression the width thread-through introduced: now that SugarMarkdown
-        // wraps, most wrapping happens inside SugarMarkdown and its rows arrive
-        // here already fitting, so they take the fast path above and used to
-        // reach the terminal exactly as SugarMarkdown left them — unbalanced.
-        // Measured at cols=60, a bold clause spanning a SugarMarkdown wrap opened
-        // `ESC[1m` on its first row and closed it nowhere: the border glyph
-        // inherited the bold and the continuation row rendered plain. Carrying
-        // one SgrState across every row of the block is what fixes both that
-        // and the wrap this method does itself.
-        return implode("\n", self::balanceSgr($out));
+        return $out;
+    }
+
+    /**
+     * Whether a block list joins to the empty body: none, or one empty block.
+     *
+     * @param list<string> $blocks
+     */
+    private static function noBlocks(array $blocks): bool
+    {
+        return $blocks === [] || $blocks === [''];
+    }
+
+    /**
+     * $blocks with $block after them, or $block alone where the list joins to
+     * the empty body: the block form of `$body === '' ? $x : $body . "\n\n" . $x`.
+     *
+     * @param  list<string> $blocks
+     * @return list<string>
+     */
+    private static function withBlock(array $blocks, string $block): array
+    {
+        if (self::noBlocks($blocks)) {
+            return [$block];
+        }
+        $blocks[] = $block;
+
+        return $blocks;
     }
 
     /**
@@ -4521,17 +4633,23 @@ final class Renderer
      * suffix is emitted — which is what keeps the image-marker rows
      * {@see fitToPane()} documents intact.
      *
+     * RESUMABLE. With no $state the rows start in the default state. Given
+     * the $state the rows above left, and the Parser that holds an escape a
+     * row above cut off, it carries on from there; the state and Parser it
+     * returns after the rows are what the next rows resume from. That is how
+     * {@see fitToPane()} carries one state across blocks it fits one at a
+     * time.
+     *
      * @param  list<string> $rows
-     * @return list<string>
+     * @return array{0: list<string>, 1: SgrState, 2: Parser|null}
      */
-    private static function balanceSgr(array $rows): array
+    private static function balanceSgr(array $rows, ?SgrState $state = null, ?Parser $parser = null): array
     {
         // $state is never changed in place: it may be a snapshot shared with
         // $styleTokenMemo, so a row that changes it works on a clone.
         $initial = self::initialSgrState();
-        $state = $initial;
-        // Null until a row ends inside an unfinished escape. See below.
-        $parser = null;
+        $state ??= $initial;
+        // $parser is null until a row ends inside an unfinished escape. See below.
         $out = [];
         foreach ($rows as $row) {
             if ($parser !== null) {
@@ -4577,7 +4695,7 @@ final class Renderer
             $out[] = $prefix . $row . $close;
         }
 
-        return $out;
+        return [$out, $state, $parser];
     }
 
     /**
@@ -4589,10 +4707,12 @@ final class Renderer
      *  2. the state after the row, starting from the initial state;
      *  3. that state's {@see SgrState::rowClose()}.
      *
-     * balanceSgr() runs over the whole transcript on every frame. Once the
-     * Markdown was memoized, tokenizing every row byte by byte and replaying
-     * the tokens took most of the frame: 280 ms of 380 ms at 200 exchanges.
-     * A transcript is mostly the same rows frame after frame. A fresh Parser
+     * balanceSgr() used to run over the whole transcript on every frame; it
+     * now sees the blocks {@see FittedBlockMemo} cannot serve, which still
+     * includes every block of a cold frame. Once the Markdown was memoized,
+     * tokenizing every row byte by byte and replaying the tokens took most of
+     * the frame: 280 ms of 380 ms at 200 exchanges. A transcript is mostly the
+     * same rows frame after frame. A fresh Parser
      * tokenizes a row the same way the shared one did, as long as the shared
      * one held no unfinished escape when the row started, and balanceSgr()
      * keeps that condition.
@@ -4666,8 +4786,10 @@ final class Renderer
      *                                       THIS chat; null — an Agent View's row list,
      *                                       which no parent summary describes — keeps the
      *                                       plain empty-conversation placeholder
+     * @return list<string> the transcript's blocks in order; the frame shows
+     *                      them separated by one blank row
      */
-    private static function renderHistory(array $history, Theme $theme, int $width, array $expanded, ImageLayer $images, ?Mosaic $mosaic, int $imageRows, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?Chat $chat, RenderFrame $frame): string
+    private static function renderHistory(array $history, Theme $theme, int $width, array $expanded, ImageLayer $images, ?Mosaic $mosaic, int $imageRows, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?Chat $chat, RenderFrame $frame): array
     {
         // Roadmap 1.B-2: a row the model reads but the user does not - a
         // turn's step record ({@see Message::$userVisible}) - is not painted.
@@ -4686,14 +4808,14 @@ final class Renderer
             // An Agent View's empty row list passes no chat — the parent's
             // summary is not this pane's story, so the placeholder stays.
             if ($chat !== null) {
-                return StartupSummary::render($chat);
+                return [StartupSummary::render($chat)];
             }
             // ISS-096: this used to be `'_(' . … . ')_'` — Markdown italic
             // delimiters on a row that never reaches a Markdown pass (the
             // placeholder is returned pre-render), so every fresh launch
             // painted the literal underscores. The faint Style IS the
             // italic mood the delimiters were trying to spell.
-            return Style::new()->faint()->render(Lang::t('tui.chat.empty_conversation'));
+            return [Style::new()->faint()->render(Lang::t('tui.chat.empty_conversation'))];
         }
         // The one argument this call used to omit, and the whole reason a
         // 200-column reply rendered as a 200-column ROW in a 100-column
@@ -4817,7 +4939,7 @@ final class Renderer
                     : self::settledHistoryBlock(self::HISTORY_KIND_SYSTEM, $msg, $theme, $width, $condensed),
             };
         }
-        return implode("\n\n", $blocks);
+        return $blocks;
     }
 
     /**

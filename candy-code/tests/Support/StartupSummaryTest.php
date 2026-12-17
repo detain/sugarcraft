@@ -708,8 +708,10 @@ final class StartupSummaryTest extends TestCase
         // renderHistory with no chat is the Agent View's path: an empty run
         // list is not THIS launch's story, so VIS-1's summary must not speak
         // for it — the faint placeholder stays.
-        $out = (new \ReflectionMethod(Renderer::class, 'renderHistory'))
+        $blocks = (new \ReflectionMethod(Renderer::class, 'renderHistory'))
             ->invoke(null, [], Theme::dark(), 100, [], new ImageLayer(), null, 10, null, null, null, Renderer::publishedFrame());
+        $this->assertCount(1, $blocks, 'the placeholder is the one block');
+        $out = $blocks[0];
 
         $this->assertStringContainsString('empty conversation', $out);
         $this->assertStringStartsWith("\e[2m", $out);
