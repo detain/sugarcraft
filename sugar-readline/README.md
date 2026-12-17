@@ -22,7 +22,7 @@ open G5 adoption call.
 - **TextPrompt** — single-line input with validation, autocomplete, hidden/password mode, char limit, default value, history navigation, and an optional display-width viewport
 - **SelectionPrompt** — filtered list with type-to-filter, cursor navigation and pagination
 - **MultiSelectPrompt** — filtered multi-choice with min/max enforcement and FIFO rollover at the cap
-- **Dynamic choice lists** — `withChoices($choices, $preserveCursor = true)` on both list prompts replaces the options at runtime, re-applying the active filter and keeping (clamped to what survives) or homing the cursor on request
+- **Dynamic choice lists** — `withChoices($choices, $preserveCursor = true)` on both list prompts replaces the options at runtime and re-applies the active filter; `$preserveCursor` decides whether the cursor stays put (clamped to what survives) or homes to the start
 - **ConfirmationPrompt** — Yes/No with customizable labels (`withConfirmLabel()` / `withCancelLabel()`): choose with arrows/Tab/Space or pick directly with `y`/`n` (one keystroke to set), commit with Enter
 - **TextareaPrompt** — multi-line text input with line/column cursor and optional max-line cap; Enter submits and Shift+Enter, Alt+Enter or Ctrl+J break lines
 - **Immutable state** — every input-handling method returns a new instance and `view()` returns the ANSI string; the answer rides a per-shape accessor (`value()`/`selectedValue()`/`selectedValues()`/`result()`), and the `Readline` pump owns all terminal writes
@@ -149,7 +149,7 @@ the pump keeps its handler-only behavior); a host composing its own frame
 calls `handleMouseRow()` with the frame-relative row directly, and the wheel
 steps the cursor through `handleMouseScroll()`. Rows publish a
 `readline:row:<ordinal>` zone id via `rowZoneId()` for hit-test layers —
-ids only, never sentinel bytes, which belong to the composition step.
+ids only; sentinel bytes belong to the composition step.
 
 ```php
 use SugarCraft\Readline\Readline;
@@ -201,9 +201,9 @@ protocol's disambiguate flag, pushed on start and popped on teardown, TTY
 output only — so terminals that honor it deliver the break chords as distinct
 frames. Where the terminal ignores the push, or the output is not a TTY,
 Shift+Enter and Ctrl+J degrade to bare 0x0A/0x0D — indistinguishable from
-Enter — and submit. When a `maxLines`
-cap is reached, further line breaks are silently refused wherever the cursor
-sits and text accumulates on the line under the cursor.
+Enter — and submit. When a `maxLines` cap is reached, further line breaks are
+refused with the max-lines notice — not in silence — and the text accumulates
+on the line under the cursor.
 
 ### Confirmation prompt
 
@@ -251,9 +251,9 @@ behind a tty stdout may still receive pastes as raw bytes. On the genuine
 bracketed path — a `PasteEvent` framed by `ESC[200~` / `ESC[201~` — the
 content is inserted as **literal text**: `TextPrompt` and `TextareaPrompt`
 expose `insertPastedText(string)`, which strips every control byte except
-TAB before inserting — the textarea additionally keeps LF and honours
-embedded newlines as line breaks — so a bracketed paste payload can never
-forge a submit or replay editor commands. A raw-fallback delivery has no
+TAB before inserting — the textarea additionally keeps LF and honors
+embedded newlines as line breaks — so a bracketed paste payload can
+neither forge a submit nor replay editor commands. A raw-fallback delivery has no
 such framing: its bytes take the ordinary key path as they arrive, so a
 pasted CR or LF submits exactly as if it had been typed. TAB survives on
 **both** surfaces, so a host relying on the strip to vet a secret or URL
@@ -383,6 +383,7 @@ via `proc_open` so neither spelling can be re-tokenized by a second shell,
 and `sugar-pty/tests/Support/SttyTermiosRealPtyTest.php` pins the round
 trip on the real device. Where FFI is available the snapshot never touches
 a shell at all.
+
 ## Input driver
 
 `Readline` accepts an optional `SugarCraft\Input\InputDriver` to control where input comes from. `new Readline()` and `Readline::fromStdin()` both open `php://stdin` themselves — with that default pump the loop also detects a true EOF (see below). For testing, inject a driver over a fixture stream:
@@ -484,7 +485,7 @@ through its `handleKey()`.
 
 While the mode is *claiming* characters (`consumesCharacters()` — an armed
 Emacs meta prefix, or Vi outside insert mode), typed characters are routed
-through the mode too, so `^W` never lands in the buffer while the prefix
+through the mode too, so `Ctrl+W` never lands in the buffer while the prefix
 waits.
 
 The mode calls back into `handleKeyDirect()` (the mode-bypassing entry
@@ -593,9 +594,10 @@ each push, merging anything another process appended in between.
 
 Two write-path prerequisites: every store call stages a temp file beside the
 history and renames it over the target, so the history **directory** must be
-writable — a read-only mount or a cross-device boundary (when the staging
-directory and the target live on different filesystems) throws
-`RuntimeException` at the first append, never half-writes. The `$tempDir`
+writable. If it cannot host a temp file — a read-only mount, or a cross-device
+boundary where the staging directory and the target live on different
+filesystems — the first append throws `RuntimeException` rather than leaving a
+partial file. The `$tempDir`
 argument overrides where that temp file is staged (default: `dirname($path)`)
 — point it inside the history's own filesystem when `/tmp` is elsewhere. And
 the sidecar `<path>.lock` persists by design: it is never written to (only
@@ -702,7 +704,7 @@ Each prompt is a state machine with three states: pending, submitted, aborted.
 The painted chrome — filter bar, page footer, `(no matches)`, Yes/No labels,
 the search indicator, the default validation message — is translated. User
 content is not: labels, choices, and your validator's own rejection strings
-are opaque strings; translating them is your layer's job. A `examples/`-style
+are opaque strings; translating them is your layer's job. An `examples/`-style
 host that wants localized prompts supplies them pre-localized.
 
 - The catalog lives in `lang/en.php` (source of truth, per `LOCALES.md`)
@@ -721,8 +723,8 @@ host that wants localized prompts supplies them pre-localized.
   `{placeholder}` tokens per the `LOCALES.md` plural policy —
   `selection.matches_one`/`matches_other` are chosen at the call site and a
   translation may reorder its tokens, never rename them.
-- The localized-usage story: the `examples/` ship baked-English prompts
-  (`'Enter your name: '` and friends) because caller-supplied labels are the
+- The localized-usage story: the `examples/` pass English prompts as plain
+  literals (`'Your name: '` and friends) because caller-supplied labels are the
   CORRECT layering — the host that needs a French session passes French
   labels; the library translates only its own chrome.
 
@@ -978,7 +980,7 @@ goes red.
 
 ## Accessor deprecation (2026-10-24)
 
-Per the house bare-accessor convention (`AGENTS.md`: *"Bare accessors (no* `get`*)*), the history navigation pair `getPrevious()`/`getNext()` was renamed to its bare twins `previous()`/`next()`, and the interface moved with the whole family: `HistoryInterface` now declares only the bare pair (PHP forbids interface method bodies, so the legacy spellings could not ride the contract as default forwarders). `InMemoryHistory` — and `FileHistory` by inheritance — keep the old names as byte-identical one-line BC forwarders, each marked `@deprecated` with `REMOVED-IN: 2.0.0` in its docblock — they will be removed in sugar-readline v2.0.0.
+Per the house bare-accessor convention (`AGENTS.md`: *bare accessors, no `get`*), the history navigation pair `getPrevious()`/`getNext()` was renamed to its bare twins `previous()`/`next()`, and the interface moved with the whole family: `HistoryInterface` now declares only the bare pair (PHP forbids interface method bodies, so the legacy spellings could not ride the contract as default forwarders). `InMemoryHistory` — and `FileHistory` by inheritance — keep the old names as byte-identical one-line BC forwarders, each marked `@deprecated` with `REMOVED-IN: 2.0.0` in its docblock — they will be removed in sugar-readline v2.0.0.
 
 | Namespace | Class | Deprecated | Use instead |
 |-----------|-------|------------|-------------|
