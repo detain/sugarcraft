@@ -497,7 +497,10 @@ final class ManagerTest extends TestCase
         $this->assertSame('outer', $edge[0]->id);
 
         $this->assertSame([], $m->allInBounds($this->click(50, 50)));
-        $this->assertSame([], $m->allInBounds(new \SugarCraft\Core\Msg\KeyMsg(\SugarCraft\Core\KeyType::Char, 'a')));
+        // The non-mouse arm used to assert [] here; allInBounds() now
+        // refuses a wrong-type Msg outright (sm-S06), and that contract is
+        // pinned in ManagerHitTypeTest so removing the guard reddens
+        // exactly those type pins.
     }
 
     /**

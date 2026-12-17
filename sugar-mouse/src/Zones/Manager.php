@@ -416,13 +416,33 @@ final class Manager
      * of a cell — e.g. a container and the button inside it — instead of
      * only the smallest.
      *
+     * A non-mouse Msg is refused here, unlike {@see anyInBounds()},
+     * which keeps its documented null-on-non-mouse contract because the
+     * {@see Zones} facade and {@see anyInBoundsAndUpdate()} route
+     * unfiltered update() traffic through it. This helper's `[]` is
+     * already the answer for a legitimate miss, so swallowing a keypress
+     * would leave a routing bug indistinguishable from a click on empty
+     * space.
+     *
      * Staleness: same last-scan() contract as {@see anyInBounds()}.
      *
+     * @throws \InvalidArgumentException When $mouse is not a MouseMsg;
+     *         the message names the received class.
      * @return list<Zone>
      */
     public function allInBounds(Msg $mouse): array
     {
-        if (!$mouse instanceof MouseMsg || $this->zones === []) {
+        if (!$mouse instanceof MouseMsg) {
+            // Literal, not a Lang key: LangTest's roster detector globs
+            // top-level src/*.php only, so a Zones/-minted catalogue key
+            // fails its unused-key arm (measured 2026-12-17).
+            throw new \InvalidArgumentException(
+                'sugar-mouse: Manager::allInBounds() takes a mouse Msg; received ' . get_class($mouse)
+                    . ' — a non-mouse Msg here is a routing bug: the empty list it would'
+                    . ' return is indistinguishable from a click on empty space.'
+            );
+        }
+        if ($this->zones === []) {
             return [];
         }
         return $this->grid()->allAt($mouse->x, $mouse->y);
