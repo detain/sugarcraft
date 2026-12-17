@@ -263,7 +263,7 @@ final class AgentWindowViewportTest extends TestCase
         $app = $this->registryApp($live);
 
         $armed = $this->chromeClick($app, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
-        $this->assertSame('run-a', $armed->pendingChipCancel['id'] ?? null);
+        $this->assertSame('run-a', $armed->pendingChipCancel);
         $this->assertNull($armed->agentCancelArmed, 'one press cancels nothing');
         $this->assertStringContainsString('×', (string) $armed->status);
         $this->assertCount(1, $this->onlyTab($armed)->children, 'and the chip stays');
@@ -274,6 +274,85 @@ final class AgentWindowViewportTest extends TestCase
 
         $other = $this->chromeClick($armed, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-b');
         $this->assertNull($other->agentCancelArmed, 'a press on another chip does not ride the first one\'s arm');
+    }
+
+    /**
+     * The arm holds no clock: a 3 s window measured when update() ran
+     * expired on one slow frame, so the confirming press only re-armed. The
+     * second press now cancels however many messages (and however long the
+     * frames carrying them) landed between the two.
+     */
+    public function testTheConfirmingPressCancelsHoweverSlowTheFramesBetween(): void
+    {
+        $live = AgentLiveRegistry::new();
+        $this->liveRun($live, 'run-a');
+        $armed = $this->chromeClick($this->registryApp($live), WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+
+        $this->assertFalse(
+            (new \ReflectionClass(App::class))->hasConstant('CHIP_CANCEL_ARM_SECONDS'),
+            'no confirm window exists for a slow frame to overrun',
+        );
+        for ($i = 0; $i < 3; $i++) {
+            [$armed] = $armed->update(new WindowSizeMsg(self::COLS, self::ROWS));
+        }
+        $this->assertSame('run-a', $armed->pendingChipCancel, 'messages that touch no chip leave the arm alone');
+
+        $cancelled = $this->chromeClick($armed, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertNull($cancelled->pendingChipCancel);
+        $this->assertSame(['run-a'], $cancelled->agentCancelArmed['ids'] ?? null);
+    }
+
+    /** A press on a different running chip moves the arm there; it never confirms the first. */
+    public function testAPressOnAnotherRunningChipReplacesTheArm(): void
+    {
+        $live = AgentLiveRegistry::new();
+        $this->liveRun($live, 'run-a');
+        $this->liveRun($live, 'run-b');
+        $app = $this->registryApp($live);
+
+        $armedA = $this->chromeClick($app, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $armedB = $this->chromeClick($armedA, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-b');
+        $this->assertSame('run-b', $armedB->pendingChipCancel);
+        $this->assertNull($armedB->agentCancelArmed, 'the press on run-b only armed run-b');
+
+        $backToA = $this->chromeClick($armedB, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertSame('run-a', $backToA->pendingChipCancel);
+        $this->assertNull($backToA->agentCancelArmed, 'run-a\'s first arm was replaced, so this press re-arms');
+    }
+
+    /**
+     * With no clock, the arm must not outlive the run it warned about: once
+     * the armed run finishes or leaves the registry, the next message drops
+     * it, and the chip's `×` is back to a one-press dismissal.
+     */
+    public function testTheArmLapsesWhenTheArmedRunSettles(): void
+    {
+        $live = AgentLiveRegistry::new();
+        $this->liveRun($live, 'run-a');
+        $armed = $this->chromeClick($this->registryApp($live), WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertSame('run-a', $armed->pendingChipCancel);
+
+        $live->apply(new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'run-a', 'explore', '', 2, 'done', parentCallId: 'call_x', parentSessionId: self::TAB2_SESSION));
+        [$settled] = $armed->update(new WindowSizeMsg(self::COLS, self::ROWS));
+        $this->assertNull($settled->pendingChipCancel, 'a finished run carries no cancel arm');
+
+        $dismissed = $this->chromeClick($settled, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertNull($dismissed->agentCancelArmed, 'the settled chip\'s press dismisses, it does not cancel');
+        $this->assertSame([], $this->onlyTab($dismissed)->children);
+    }
+
+    /** A tab switch is an intervening action: the arm does not follow the user to another tab. */
+    public function testATabSwitchDropsTheChipArm(): void
+    {
+        $live = AgentLiveRegistry::new();
+        $this->liveRun($live, 'run-a');
+        $armed = $this->chromeClick($this->registryApp($live), WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertSame('run-a', $armed->pendingChipCancel);
+
+        [$switched] = $armed->update(new \SugarCraft\Code\App\Tabs\CycleTabMsg(1));
+
+        $this->assertNotSame($armed->deck?->activeKey(), $switched->deck?->activeKey());
+        $this->assertNull($switched->pendingChipCancel);
     }
 
     /** The `‹+N›` fold marker opens the agent dashboard. */

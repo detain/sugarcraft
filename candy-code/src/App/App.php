@@ -200,14 +200,6 @@ final class App implements Model, RevisionCapable
     public const IDLE_COMPACT_SUBSCRIPTION = 'idle-compact';
 
     /**
-     * How long a running agent chip's `×` stays armed for its confirming
-     * press. Three seconds: long enough to read the status row and press
-     * again, short enough that an abandoned arm silently expires. A busy
-     * TAB's close arm has no clock at all; see {@see $pendingTabClose}.
-     */
-    private const CHIP_CANCEL_ARM_SECONDS = 3.0;
-
-    /**
      * Subscription ids a PARKED tab's Chat must never declare (P-TABS.e).
      * The background-poll and schedule-watch ticks both pump the SHARED
      * workspace supervisor, so every parked tab declaring them
@@ -696,13 +688,16 @@ final class App implements Model, RevisionCapable
          */
         public readonly ?string $pendingTabClose = null,
         /**
-         * The agent chip whose `×` is armed to cancel its RUNNING run, as
-         * `[id => string, at => float]`, or null. The second press within
-         * {@see CHIP_CANCEL_ARM_SECONDS} cancels; see {@see closeChipFromWindow()}.
-         *
-         * @var array{id: string, at: float}|null
+         * The run id of the agent chip whose `×` is armed to cancel its
+         * RUNNING run, or null; the second press on the same chip cancels
+         * ({@see closeChipFromWindow()}). Like {@see $pendingTabClose} the
+         * arm carries no clock, because a wall-time window measured when
+         * update() ran expired on one slow frame and the confirming press
+         * only re-armed. It lives until the confirming press, a press on
+         * another chip, a tab switch, or the armed run settling or leaving
+         * the registry ({@see withSettledChipCancelDisarmed()}).
          */
-        public readonly ?array $pendingChipCancel = null,
+        public readonly ?string $pendingChipCancel = null,
         /**
          * P-TABS.e: whether the one "quit while a background tab is still
          * streaming" notice has been spent this session (ask ONCE, per the
@@ -1037,9 +1032,9 @@ final class App implements Model, RevisionCapable
 
     /**
      * A chip's `×`: a finished run's chip is dismissed at once; a run still
-     * working is cancelled only by a SECOND press within
-     * {@see CHIP_CANCEL_ARM_SECONDS} — the chip is a two-cell target on a busy
-     * row, and a stray click must not stop an agent. The cancel is the one
+     * working is cancelled only by a SECOND press on the same chip, however
+     * long the frames between the two presses took — the chip is a two-cell
+     * target on a busy row, and a stray click must not stop an agent. The cancel is the one
      * `Ctrl+X` `c` sends ({@see deliverAgentControl()}), on the run's own
      * tab, switched to first when it is a background one.
      *
@@ -1068,9 +1063,8 @@ final class App implements Model, RevisionCapable
             return [$app->mutate(['pendingChipCancel' => null]), null];
         }
 
-        $armed = $this->pendingChipCancel;
-        if (!is_array($armed) || $armed['id'] !== $runId || microtime(true) - $armed['at'] > self::CHIP_CANCEL_ARM_SECONDS) {
-            return [$this->mutate(['pendingChipCancel' => ['id' => $runId, 'at' => microtime(true)]])
+        if ($this->pendingChipCancel !== $runId) {
+            return [$this->mutate(['pendingChipCancel' => $runId])
                 ->withStatus(Lang::t('tui.window.chip_cancel_arm', [
                     'name' => \SugarCraft\Core\Util\Sanitize::untrustedForMarkedFrames($state->name),
                 ])), null];
@@ -3774,7 +3768,38 @@ final class App implements Model, RevisionCapable
             default => $this->delegateToChat($msg),
         };
 
-        return [$result[0]->withIdleTabCloseDisarmed(), $result[1]];
+        return [$result[0]->withIdleTabCloseDisarmed()->withSettledChipCancelDisarmed(), $result[1]];
+    }
+
+    /**
+     * Drop a chip-cancel arm whose run has finished or left every tab's
+     * registry. The arm has no clock ({@see $pendingChipCancel}), so this is
+     * what keeps a confirmation given for a run that then ended on its own
+     * from riding over to nothing: a settled chip's `×` dismisses in one
+     * press anyway.
+     */
+    private function withSettledChipCancelDisarmed(): self
+    {
+        $runId = $this->pendingChipCancel;
+        if ($runId === null) {
+            return $this;
+        }
+
+        $deck = $this->deck;
+        $models = [$this->chat];
+        foreach ($deck?->keys() ?? [] as $key) {
+            if ($key !== $deck->activeKey()) {
+                $models[] = $deck->model($key);
+            }
+        }
+        foreach ($models as $model) {
+            $state = $model instanceof Chat ? $model->agentLive()->get($runId) : null;
+            if ($state !== null && !$state->isFinished()) {
+                return $this;
+            }
+        }
+
+        return $this->mutate(['pendingChipCancel' => null]);
     }
 
     /**
@@ -7024,7 +7049,7 @@ final class App implements Model, RevisionCapable
         // P-TABS.g: mutate the deck BEFORE autoEnablePanes so the Sessions
         // auto-dock arm sees the count this very route produced, and hand the
         // settled app through the deck choke for the title + notices.
-        $app = $leaving->withChat($target)->mutate(['deck' => $deck, 'pendingTabClose' => null])->autoEnablePanes();
+        $app = $leaving->withChat($target)->mutate(['deck' => $deck, 'pendingTabClose' => null, 'pendingChipCancel' => null])->autoEnablePanes();
 
         // P-AGENT.b: prune the per-tab memory to the deck's live keys (a
         // closed tab's remembered run must not outlive the tab, on the
