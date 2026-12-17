@@ -267,6 +267,8 @@ any id it removes — rebuilding background order through `reorder()`
 deliberately clears stale state, re-disable afterwards if the panels were
 meant to stay out of traversal.
 
+Runnable end to end: [`examples/modal-trap.php`](https://github.com/sugarcraft/sugar-focus/blob/master/examples/modal-trap.php) — `php examples/modal-trap.php`, `m` opens the dialog and `x` closes it through the whole capture → chained `disable()` → `register()`/`focus()` → chained `enable()` → `unregister()` → restore lifecycle above; with no TTY it draws one frame and exits 0.
+
 ### Click to focus
 
 The ring speaks plain ids, and so does the pointer: a sugar-mouse scanner
