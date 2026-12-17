@@ -318,7 +318,7 @@ long labels are the host's layout responsibility, bounded width or not.
 
 `run()` never touches termios — the library deliberately leaves terminal
 settings to the host program. `Readline::interactive()` carries the flip for
-the common case, and since the P2-11L consolidation the flip itself is
+the common case, and since the 2026-12 hand-off the flip itself is
 delegated to sugar-core's `Util\Tty` façade: the device state is captured
 inside the backend, raw mode is applied around `run()`, and the terminal is
 handed back on every exit path — the `finally` plus a shutdown backstop for
@@ -743,14 +743,14 @@ goes red.
 | symbol | what it does |
 | --- | --- |
 | `__construct()` / `new()` | `(string $label)` — required, no default; the static factory mirrors upstream |
-| `withDefault()` | initial buffer text; re-clamped by `withCharLimit()` whenever the later setter runs (finding 092) |
+| `withDefault()` | initial buffer text; re-clamped by `withCharLimit()` whenever the later setter runs |
 | `withCharLimit()` | buffer cap in characters; order-independent against `withDefault()` |
 | `withHidden()` | secret mode: masks rendering, never pushes history, never frames undo; optional second `?string $mask` argument sets the mask glyph as it enables |
-| `withMask()` | replaces the mask glyph alone (`withHidden(false)` keeps it — the S-60 split) |
+| `withMask()` | replaces the mask glyph alone (`withHidden(false)` keeps it) |
 | `withValidator()` | `callable(string): bool|string`; a string return is painted as the error row (sanitized, clipped) |
 | `withCompletions()` | candidate list for Tab |
-| `withCompleter()` | lazy candidate source `(string $buffer, int $cursor): list<string>`, consulted per Tab; `null` restores the static list (finding 089) |
-| `withHistory()` | attaches a live `HistoryInterface` store — Up/Down and Ctrl+R/Ctrl+S read the same entries the caller pushes (finding 082) |
+| `withCompleter()` | lazy candidate source `(string $buffer, int $cursor): list<string>`, consulted per Tab; `null` restores the static list |
+| `withHistory()` | attaches a live `HistoryInterface` store — Up/Down and Ctrl+R/Ctrl+S read the same entries the caller pushes |
 | `withMode()` | attaches an `EmacsMode`/`ViMode` key-mapping object |
 | `withModeIndicator()` | paints the mode's name beside the prompt |
 | `withUndoManager()` | attaches an undo stack; typing folds into runs, structural edits snapshot |
@@ -784,7 +784,7 @@ goes red.
 | --- | --- |
 | `__construct()` / `new()` | `(string $label)` — required, no default |
 | `withDefault()` | seeds the lines; order-independent against `withMaxLines()` |
-| `withMaxLines()` | hard line cap; slicing on shrink, caret follows (finding 092) |
+| `withMaxLines()` | hard line cap; slicing on shrink, caret follows |
 | `withLabelStyle()` / `withCursorStyle()` | chrome style slots |
 | `withViewportRows()` / `viewportRows()` | windowed rows; unset adopts `LINES`/TTY |
 | `withDisplayWidth()` / `displayWidth()` | the width seat |
@@ -872,7 +872,7 @@ goes red.
 | `__destruct()` | releases a lazily-owned stdin pump |
 | `PAINT_DEFAULT` | the paint-sentinel constant |
 | `IDLE_POLL_MIN_MICROSECONDS` / `IDLE_POLL_MAX_MICROSECONDS` | the backoff bounds |
-| `IDLE_WAIT_RING_SIZE` | how many most-recent idle-wait rungs the internal observation seam records (bounded ring, audit-1213 G2-F3) |
+| `IDLE_WAIT_RING_SIZE` | how many most-recent idle-wait rungs the internal observation seam records (bounded ring) |
 
 ### `ReadlineResult` — typed `run()` outcome
 
@@ -884,7 +884,7 @@ goes red.
 | `value` | the answer (resolution order above) |
 | `prompt` | the final prompt object |
 
-### `LineBuffer` — the owned line state (D7)
+### `LineBuffer` — the owned line state
 
 | symbol | what it does |
 | --- | --- |
@@ -919,26 +919,26 @@ goes red.
 | --- | --- |
 | `InMemoryHistory::__construct()` | `(int $maxHistory = 0)`; negative throws fail-fast |
 | `InMemoryHistory::push()` | newest-first insert; adjacent-dup collapse; cap trim + cursor re-clamp |
-| `InMemoryHistory::setMaxHistory()` | the live cap, mutated (findings 012/032); negative throws |
+| `InMemoryHistory::setMaxHistory()` | the live cap, mutated; negative throws |
 | `InMemoryHistory::withMaxHistory()` | `@deprecated` one-line forwarder (`REMOVED-IN: 2.0.0`) |
 | `InMemoryHistory::previous()` / `next()` | history walking; `getPrevious()` / `getNext()` are the deprecated spellings of the same pair |
 | `InMemoryHistory::entries()` / `count()` | newest-first view |
 | `InMemoryHistory::search()` | incremental search from a position in a `SearchDirection` |
 | `InMemoryHistory::reset()` / `clear()` | cursor rewind / wipe |
-| `FileHistory::__construct()` | `(string $filePath, int $maxHistory = 0, string $tempDir = '', bool $deferWrites = false, ?string $baseDir = null)`; refuses symlinks and un-tightenable files loudly; a `baseDir` confines the path to that jail before anything is touched (P2-10) |
+| `FileHistory::__construct()` | `(string $filePath, int $maxHistory = 0, string $tempDir = '', bool $deferWrites = false, ?string $baseDir = null)`; refuses symlinks and un-tightenable files loudly; a `baseDir` confines the path to that jail before anything is touched |
 | `FileHistory::tryOpen()` | graceful-degradation entry: returns null instead of throwing when file history is unavailable |
 | `FileHistory::path()` | the history file location |
-| `FileHistory::droppedOversizedLines()` | rows the last load() pass dropped for exceeding `READ_CHUNK_BYTES` — surfaced, never silent (P2-10) |
-| `FileHistory::armWriteSeamForTests()` | test seam replacing the append fast-path `fwrite`; returns the byte count to report, `null` restores the real write (mirrors the rename seam, finding 022) |
-| `READ_CHUNK_BYTES` | the bounded read window `load()` uses; a row that fills the window without a newline is drained whole, dropped, and counted (P2-10) |
-| `FileHistory::push()` | persist-then-swap append (finding 063) |
-| `FileHistory::setMaxHistory()` | live cap; shrinking commits a bounded rewrite before memory follows (finding 065) |
+| `FileHistory::droppedOversizedLines()` | rows the last load() pass dropped for exceeding `READ_CHUNK_BYTES` — surfaced, never silent |
+| `FileHistory::armWriteSeamForTests()` | test seam replacing the append fast-path `fwrite`; returns the byte count to report, `null` restores the real write (mirrors the rename seam) |
+| `READ_CHUNK_BYTES` | the bounded read window `load()` uses; a row that fills the window without a newline is drained whole, dropped, and counted |
+| `FileHistory::push()` | persist-then-swap append |
+| `FileHistory::setMaxHistory()` | live cap; shrinking commits a bounded rewrite before memory follows |
 | `FileHistory::flush()` | drains the deferred queue; throws loudly on refusal |
 | `FileHistory::clear()` | file + memory + queue, atomically |
 | `FileHistory::__destruct()` | auto-flush best effort; queued entries are lost at exit (README Note) |
 | `FileHistory::__clone()` | clones never re-flush the original's queue |
 | `FileHistory::FORMAT_HEADER` | the optional `#sugar-readline-history/v2` first line |
-| `FileHistory::armRenameSeamForTests()` | `@internal` swap-ladder test seam (finding 022) |
+| `FileHistory::armRenameSeamForTests()` | `@internal` swap-ladder test seam |
 | `SearchDirection::Reverse` / `SearchDirection::Forward` | the two walk directions (`cases()`/`from()`/`tryFrom()` are the standard enum API) |
 | `SearchHit::new()` | the search result pair |
 | `SearchHit::index` / `::entry` | position and text of the hit |
@@ -960,7 +960,7 @@ goes red.
 | symbol | what it does |
 | --- | --- |
 | `Key::normalize()` | raw byte/string → canonical `'ctrl_x'`-style spelling |
-| `Key` constants | `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, `Tab`, `Enter`, `ShiftTab`, `ShiftEnter`, `AltEnter`, `Backspace`, `Delete`, `Space`, `Escape`, `CtrlA`, `CtrlB`, `CtrlC`, `CtrlD`, `CtrlE`, `CtrlF`, `CtrlG`, `CtrlH`, `CtrlI`, `CtrlJ`, `CtrlK`, `CtrlL`, `CtrlM`, `CtrlN`, `CtrlO`, `CtrlP`, `CtrlQ`, `CtrlR`, `CtrlS`, `CtrlT`, `CtrlU`, `CtrlV`, `CtrlW`, `CtrlX`, `CtrlY`, `CtrlZ`, `Undo`, `Redo` — the full ctrl letter set (finding 074) |
+| `Key` constants | `Up`, `Down`, `Left`, `Right`, `Home`, `End`, `PageUp`, `PageDown`, `Tab`, `Enter`, `ShiftTab`, `ShiftEnter`, `AltEnter`, `Backspace`, `Delete`, `Space`, `Escape`, `CtrlA`, `CtrlB`, `CtrlC`, `CtrlD`, `CtrlE`, `CtrlF`, `CtrlG`, `CtrlH`, `CtrlI`, `CtrlJ`, `CtrlK`, `CtrlL`, `CtrlM`, `CtrlN`, `CtrlO`, `CtrlP`, `CtrlQ`, `CtrlR`, `CtrlS`, `CtrlT`, `CtrlU`, `CtrlV`, `CtrlW`, `CtrlX`, `CtrlY`, `CtrlZ`, `Undo`, `Redo` — the full ctrl letter set |
 | `Styles::LABEL` / `CURSOR` / `ERROR` / `COMPLETION` / `SELECTED` / `DIM` | the shared default SGR codes |
 | `Styles::code()` | `Style|string` → SGR code; refuses non-collapsible styles loudly |
 | `Ansi::sanitize()` | strips control bytes from host-supplied content |
@@ -970,7 +970,7 @@ goes red.
 | `RowFit::clip()` | single-cell clipping helper |
 | `UndoManager::__construct()` | `(array $undoStack = [], array $redoStack = [])` — seed stacks, newest first; there is no cap parameter, the bound is `MAX_STATES` (512) below |
 | `UndoManager::push()` | records a frame pair; coalesces typing runs |
-| `UndoManager::undo()` / `redo()` | node-chain walk (finding 078) |
+| `UndoManager::undo()` / `redo()` | node-chain walk |
 | `UndoManager::canUndo()` / `canRedo()` | stack state |
 | `UndoManager::MAX_STATES` | the visible-window cap (512) |
 | `UndoState::__construct()` | `@internal` cons node (`state`, `older`) |
