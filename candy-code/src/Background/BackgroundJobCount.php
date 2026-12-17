@@ -40,8 +40,10 @@ final class BackgroundJobCount
 
     /**
      * Background work a session can still see: the sessions $supervisor
-     * reports active, plus the running shells $owner owns (or the untagged
-     * ones).
+     * reports active that are not yet settled, plus the running shells $owner
+     * owns (or the untagged ones). A timed-out session still counts as active
+     * to the supervisor, but nothing will ever run in it again, so it is not
+     * work in the background.
      *
      * @param float|null $now clock seam; null reads `microtime(true)`
      */
@@ -51,7 +53,10 @@ final class BackgroundJobCount
         ?string $owner,
         ?float $now = null,
     ): int {
-        $count = $supervisor === null ? 0 : \count($supervisor->activeSessions());
+        $count = $supervisor === null ? 0 : \count(array_filter(
+            $supervisor->activeSessions(),
+            static fn (BackgroundSession $session): bool => !$session->isSettled(),
+        ));
 
         return $registry === null ? $count : $count + self::runningShells($registry, $owner, $now ?? \microtime(true));
     }

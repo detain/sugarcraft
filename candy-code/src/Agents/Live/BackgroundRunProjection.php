@@ -149,7 +149,9 @@ final class BackgroundRunProjection
                 $folded = true;
             }
             if ($settled) {
-                $registry->apply($this->finish($id, $session, $parent));
+                $end = $this->finish($id, $session, $parent);
+                $registry->apply($end);
+                $this->settleCard($id, $end, $cardRoot);
                 unset($this->runs[$id]);
                 $folded = true;
             }
@@ -342,6 +344,35 @@ final class BackgroundRunProjection
             transcriptLog: $log,
             parentSessionId: $parent,
         );
+    }
+
+    /**
+     * Write how run $id ended onto its card when the run itself could not:
+     * a daemon killed at its time limit, or one that crashed, records no
+     * status in its log and so never settles its card, which then read
+     * "running" (and to the `Subagents` tool, "lost") for good. A run whose
+     * log recorded its status settled its own card; a card already settled is
+     * left as it is.
+     */
+    private function settleCard(string $id, SubAgentActivity $end, ?string $cardRoot): void
+    {
+        $run = $this->runs[$id];
+        if ($run['outcome'] !== '' || $run['scope'] === null || $run['runId'] === '' || $cardRoot === null) {
+            return;
+        }
+
+        $this->reads++;
+        AgentRunCards::updateRun($run['scope'], $run['runId'], static function (array $card) use ($end): array {
+            if ($card['status'] !== AgentRunCards::STATUS_RUNNING) {
+                return $card;
+            }
+
+            return [
+                'status' => $end->outcome,
+                'error' => $end->error ?? '',
+                'finishedAt' => (int) floor(microtime(true) * 1000),
+            ] + $card;
+        }, $cardRoot);
     }
 
     /** The frame that ends run $id, its session having settled (or gone). */

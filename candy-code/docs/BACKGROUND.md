@@ -107,6 +107,9 @@ separate line when the process is up.
 - The supervisor keeps each session's socket, buffer and secret token in a per-process
   directory under the system temporary directory, created 0700. Its heartbeats mark a
   session that has stopped responding as stalled.
+- A session that ends (completed, failed, stopped or timed out) stays in the Agents
+  pane and the other agents lists for `agentListLingerSeconds` (10 s by default), then
+  leaves them; it no longer counts toward the status bar's background figure.
 
 ## Related
 

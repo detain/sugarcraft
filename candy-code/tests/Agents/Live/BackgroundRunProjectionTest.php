@@ -140,6 +140,31 @@ final class BackgroundRunProjectionTest extends TestCase
         self::assertSame(SubAgentActivity::OUTCOME_CANCELLED, $registry->get($id)?->outcome);
     }
 
+    /**
+     * A daemon killed at its time limit writes no status to its log, so the
+     * run never settled its own card, which then read "running" (and "lost"
+     * to the Subagents tool) for good. Its settle now writes the outcome its
+     * session gave; a card the run settled itself is left as it is.
+     */
+    public function testATimedOutRunWithNoLogStatusSettlesItsCard(): void
+    {
+        $id = self::sessionId();
+        $supervisor = $this->supervisorWith($id);
+        $log = $this->log($id, 'subagent_9_ff');
+        $log->toolCall('c1', 'Bash', ['command' => 'vendor/bin/phpunit']);
+        AgentRunCards::recordRun(self::PARENT, ['runId' => 'subagent_9_ff', 'agent' => 'coder', 'parent' => 'main', 'inboxSession' => $id, 'background' => $id, 'status' => AgentRunCards::STATUS_RUNNING], $this->cards);
+        $registry = $this->registry();
+        $this->sync($registry, $supervisor);
+
+        $supervisor->addSession($supervisor->session($id)->withStatus(BackgroundSessionStatus::TimedOut));
+        $this->sync($registry, $supervisor);
+
+        $card = AgentRunCards::runs(self::PARENT, $this->cards)[0] ?? null;
+        self::assertSame(SubAgentActivity::OUTCOME_FAILED, $card['status'] ?? null, 'the card says how the run ended');
+        self::assertGreaterThan(0, $card['finishedAt'] ?? 0);
+        self::assertSame(SubAgentActivity::OUTCOME_FAILED, $registry->get($id)?->outcome);
+    }
+
     public function testASessionThatIsNotATaskRunIsNotFollowed(): void
     {
         $id = self::sessionId();

@@ -6,11 +6,15 @@ namespace SugarCraft\Code\Tests\Chat;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Background\BackgroundJobCount;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundShellRegistry;
+use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Renderer;
+use SugarCraft\Code\Tests\Support\RosterAgent;
 
 /**
  * #16 wiring: each paint sets the status bar's background-job count from the
@@ -42,6 +46,22 @@ final class BackgroundJobCountTest extends TestCase
         $chat = new Chat(history: [Message::user('hi')], backend: new EchoBackend());
 
         self::assertSame(0, $chat->backgroundJobCount());
+    }
+
+    /**
+     * A timed-out session stays in the supervisor's active set, but nothing
+     * will ever run in it again: it is not background work, and counting it
+     * kept "1 bg" on the status bar for the life of the process.
+     */
+    public function testASettledSessionIsNotCountedAsBackgroundWork(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        foreach (['s-run' => BackgroundSessionStatus::Running, 's-late' => BackgroundSessionStatus::TimedOut] as $id => $status) {
+            $supervisor->addSession(new BackgroundSession(id: $id, name: $id, agent: RosterAgent::named('bg'), task: 't', workingDirectory: '/tmp', status: $status));
+        }
+
+        self::assertCount(2, $supervisor->activeSessions(), 'precondition: the supervisor still counts it active');
+        self::assertSame(1, BackgroundJobCount::of($supervisor, null, null));
     }
 
     public function testAPaintSetsTheCountAndLeavesNoneBehind(): void
