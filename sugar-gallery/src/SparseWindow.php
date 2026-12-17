@@ -119,13 +119,28 @@ final readonly class SparseWindow
     /**
      * Grow the window by $margin indices on each side (overscan), clamping
      * the new start at 0; a negative margin shrinks symmetrically. An empty
-     * window widens to nothing and returns the receiver — re-deriving bounds
-     * around a gap would invent a range the grid never showed.
+     * window widens to nothing and returns the widened window unchanged —
+     * re-deriving bounds around a gap would invent a range the grid never
+     * showed.
+     *
+     * The window to widen is the receiver by default (sugar-gallery-022):
+     * pass $window as a VO or as the legacy raw [int $start, int $end] pair —
+     * coerced through {@see fromPair()}, so the pair law gates it the same
+     * way — and both spellings answer identically, letting a host that holds
+     * a raw `visibleRange()` pair widen it without hand-wrapping first.
+     *
+     * @param self|array<array-key, mixed>|null $window
      */
-    public function widen(int $margin): self
+    public function widen(int $margin, self|array|null $window = null): self
     {
-        if ($this->isEmpty()) {
-            return $this;
+        $target = match (true) {
+            $window === null => $this,
+            $window instanceof self => $window,
+            default => self::fromPair($window, 'SparseWindow::widen') ?? SparseWindow::empty(),
+        };
+
+        if ($target->isEmpty()) {
+            return $target;
         }
 
         // sugar-gallery-007: saturate BOTH edges before the arithmetic,
@@ -134,8 +149,8 @@ final readonly class SparseWindow
         // float, and the int-typed door in new() TypeErrored instead of
         // answering a clamped window; the negative-margin growth of the
         // start edge carries the same overflow at the ceiling.
-        $start = $this->start;
-        $end = $this->end;
+        $start = $target->start;
+        $end = $target->end;
 
         if ($margin >= 0) {
             $end = $end > PHP_INT_MAX - $margin ? PHP_INT_MAX : $end + $margin;

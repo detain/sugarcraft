@@ -169,4 +169,29 @@ final class SparseWindowTest extends TestCase
         $normal = SparseWindow::new(2, 9)->widen(3);
         self::assertSame([0, 12], $normal->toPair(), 'ordinary margins keep the old arithmetic');
     }
+
+    public function testWidenAnswersIdenticallyForTheVoAndRawPairWindowShapes(): void
+    {
+        // sugar-gallery-022: the window to widen may arrive as the VO or as
+        // the legacy raw pair (coerced through fromPair, so the pair law
+        // gates it); both spellings must land on the same window.
+        $window = SparseWindow::new(2, 9);
+
+        $fromVo = $window->widen(3, SparseWindow::new(4, 6));
+        $fromPair = $window->widen(3, [4, 6]);
+        self::assertSame([1, 9], $fromPair->toPair(), 'the explicit window, not the receiver, is what grew');
+        self::assertSame($fromVo->toPair(), $fromPair->toPair(), 'VO and pair spell the same widening');
+
+        self::assertSame([0, 12], $window->widen(3, [2, 9])->toPair(), 'the receiver stays the default window');
+
+        self::assertTrue($window->widen(5, [0, -1])->isEmpty(), 'an empty pair widens to nothing, like the VO');
+    }
+
+    public function testWidenRefusesTheAssociativePairShapePerThePairLaw(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('SparseWindow::widen expects an inclusive [int $start, int $end] pair');
+
+        SparseWindow::new(2, 9)->widen(3, ['start' => 0, 'end' => 5]);
+    }
 }

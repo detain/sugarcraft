@@ -456,6 +456,19 @@ final class PosterGrid
     }
 
     /**
+     * The visible window in typed form — the {@see SparseWindow} spelling of
+     * {@see visibleRange()}, equal to `SparseWindow::fromPair(...visibleRange())`
+     * in every state including the empty `[0, -1]` grid (sugar-gallery-022).
+     * The raw pair stays the canonical return; this seam exists so a host
+     * stops hand-wrapping the pair to reach the VO's `widen()`/`contains()`
+     * arithmetic. Takes the same $overscanRows as the pair seam.
+     */
+    public function visibleWindow(int $overscanRows = 0): SparseWindow
+    {
+        return SparseWindow::fromPair($this->visibleRange($overscanRows)) ?? SparseWindow::empty();
+    }
+
+    /**
      * Whether the current {@see visibleRange()} still needs a fetch given the
      * last range the owner already loaded — the fetch-dedup companion to
      * {@see visibleRange()}. Returns true when the visible window (widened by the

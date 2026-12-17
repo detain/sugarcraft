@@ -285,6 +285,38 @@ final class PosterGridTest extends TestCase
         self::assertSame(0, $g->visibleRange(5)[0]);
     }
 
+    public function testVisibleWindowIsTheTypedSpellingOfVisibleRange(): void
+    {
+        // sugar-gallery-022: the VO seam must say exactly what the canonical
+        // raw pair says, in every state including overscan and the empty grid.
+        $g = $this->grid(50);
+
+        self::assertEquals(
+            SparseWindow::fromPair($g->visibleRange()),
+            $g->visibleWindow(),
+            'visibleWindow() equals fromPair(...visibleRange())',
+        );
+        self::assertSame($g->visibleRange(), $g->visibleWindow()->toPair(), 'the pair round-trip is identical');
+
+        $scrolled = $g->end();
+        self::assertSame($scrolled->visibleRange(1), $scrolled->visibleWindow(1)->toPair(), 'overscan rides the typed seam');
+
+        self::assertSame([0, -1], $this->grid(0)->visibleWindow()->toPair(), 'an empty grid answers the empty window');
+    }
+
+    public function testVisibleWindowFeedsWidenWithoutHandDestructuring(): void
+    {
+        // The seam the VO exists to protect: a host holding the grid's window
+        // widens it directly — pair spelling and VO spelling answer the same.
+        $g = $this->grid(50);
+
+        self::assertSame(
+            $g->visibleWindow()->widen(4)->toPair(),
+            SparseWindow::new(0, 0)->widen(4, $g->visibleRange())->toPair(),
+            'the raw pair and the VO widen identically at the grid seam',
+        );
+    }
+
     public function testWithItemsSplicesAtAbsoluteIndex(): void
     {
         $g = $this->grid(50)->withItems($this->cardsAt([20, 21, 22]));
