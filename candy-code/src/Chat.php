@@ -3031,6 +3031,9 @@ final class Chat implements Model
             'permissionStage' => PermissionPromptStage::Armed,
             'permissionDeferred' => $armed->deferred,
             'inFlight' => true,
+            // The key reference opens mid-turn and outranks the prompt in
+            // update(); closing it here is what gives the prompt the keyboard.
+            'keyHelp' => null,
         ]);
         $wait = Cmd::promise(static fn(): PromiseInterface => $armed->deferred->promise());
         $notify = $this->terminalNotification($armed->notifyTitle);
@@ -10438,7 +10441,7 @@ final class Chat implements Model
     }
 
     /**
-     * The three keys that reach a turn-starting or history-replacing arm without
+     * The two chords that reach a turn-starting or history-replacing arm without
      * passing {@see submit()}, {@see handlePaletteKey()} or
      * {@see handleSessionPickerKey()} — so they are policed here, at the head of
      * the mid-turn block in {@see update()}. Null means "no policy applies, run
@@ -10460,21 +10463,10 @@ final class Chat implements Model
      *     `cycleSessionTab()` — deleted at CC2-CHAT (2026-12-09) — and the
      *     refusal still stands so a deck-less user gets the notice rather
      *     than silence.
-     *   * `?` on a blank draft. This one is SILENT, and deliberately so: it is
-     *     the only member of the three that is not a refusal but a PRESERVED
-     *     invariant. The keybinding reference is documented as opening only from
-     *     an idle turn, and {@see update()}'s modal-precedence comment reasons
-     *     from that — the reference is checked ABOVE the permission prompt, and
-     *     the pair "reference up over a live prompt" is asserted unreachable by
-     *     real input (`KeyHelpTest::testThePromptAndTheReferenceCannotBothBeRaised
-     *     ByRealInput()`). Opening it mid-turn makes that pair reachable, since a
-     *     prompt only ever exists mid-turn. So `?` keeps typing nothing, exactly
-     *     as it did before this split, and widening it is a keymap decision with
-     *     its own modal-precedence work to do. A notice would be wrong here too:
-     *     the user pressed a key that has never done anything in this state.
      *
-     * `/keys`, the reference's other route, needs no arm of its own: it starts
-     * with `/`, so {@see refuseInFlightCommand()} already claims it.
+     * `?` and `/keys` are not here: the key reference is read-only and opens
+     * mid-turn, and a permission prompt that arrives closes it
+     * ({@see requestPermission()}) so the prompt always gets the keyboard.
      *
      * @return array{0:self,1:?\Closure}|null
      */
@@ -10505,12 +10497,6 @@ final class Chat implements Model
 
         if ($msg->type === KeyType::Tab && $msg->ctrl) {
             return $this->refuseInFlightAction(Lang::t('chat.action.switch_session'));
-        }
-
-        if ($msg->type === KeyType::Char && !$msg->ctrl && !$msg->alt
-            && $msg->rune === '?' && trim($this->inputBuf) === ''
-        ) {
-            return [$this, null];
         }
 
         return null;
@@ -11956,11 +11942,10 @@ final class Chat implements Model
         // TUI-4a (plan_comparison 6.14): the ONE argument this row takes.
         // `/keys reload` re-applies the `keybindings` setting through
         // Bootstrap::reloadKeybindings() and consumes the draft WITHOUT
-        // opening the reference. MID-TURN `/keys` is refused (its
-        // MidTurnPolicy is the default Refuse), so the word waits;
-        // and because the turn child read its settings when the turn STARTED,
-        // a reload issued the moment a turn ends applies to the next turn as
-        // the settings docs already promise for every other save.
+        // opening the reference. MID-TURN both forms run now (MidTurnPolicy
+        // Run): the turn child read its settings when the turn STARTED, so a
+        // reload re-binds this screen's keys at once and reaches the model's
+        // side with the next turn, as the settings docs promise for every save.
         if ($args !== []) {
             \SugarCraft\Code\Cli\Bootstrap::reloadKeybindings();
 
@@ -14181,8 +14166,8 @@ final class Chat implements Model
      *  - the double-Escape cancel arm abandons the turn.
      *
      * The permission prompt and the keybinding reference sit above the swallow
-     * too, but neither can be up here — no backend turn has run, so nothing has
-     * asked for permission, and the reference only opens from an idle turn.
+     * too. No backend turn has run, so nothing has asked for permission; the
+     * reference can be up (it opens mid-turn) but is read-only and ends nothing.
      *
      * So the conclusion the design rests on is unchanged, and it is about
      * ABANDONMENT rather than about how many keys are live: scrolling cannot

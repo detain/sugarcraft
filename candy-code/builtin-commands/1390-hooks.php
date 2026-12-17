@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -21,4 +22,7 @@ return BuiltInCommand::new(CommandSpec::new(
     argumentHint: Lang::t('cmd.hooks.hint'),
     paletteAction: PaletteAction::InspectHooks,
 ))->withHandler('handleHooksCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\HooksHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\HooksHostCommand::class)
+    // Read-only (or, for rendermode, appearance only, like /theme): it answers
+    // mid-turn and leaves the running turn alone.
+    ->withMidTurn(MidTurnPolicy::Run);

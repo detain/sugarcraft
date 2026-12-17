@@ -298,48 +298,26 @@ trait HandlesKeys
         // hidden. Ctrl+C stays above it — quitting must never need the modal
         // dismissed first.
         //
-        // It outranks the permission prompt, a pair NO producer that exists
-        // today can put up. WHICH lock forbids it is the part two revisions of
-        // this comment got wrong, so it is stated as measured rather than as
-        // reasoned:
+        // It outranks the permission prompt, and real input never puts the
+        // two up together, from either end:
         //
-        //   * the reference only opens from an idle turn — the "?" arm and
-        //     submit()'s /keys branch both sit below the inFlight swallow at
-        //     the foot of this method;
-        //   * a prompt does NOT "only exist mid-turn". That sentence was here,
-        //     and it is refuted by one update() call: this method's AssistantMsg
-        //     arm writes 'inFlight' => false and does not clear
-        //     $pendingPermission, and mutate() carries it forward, so
-        //     prompt-up-and-idle is a state update() itself produces. The
-        //     public constructor reaches it too — parameters are not
-        //     visibility-scoped, so `new Chat(flow: new PermissionFlow(pendingPermission: $ask))` builds
-        //     it with no exception. No WIRED producer sends a second
-        //     AssistantMsg while a prompt is up (beginToolCalls() parks the
-        //     WHOLE gated batch on the first ask and dispatches nothing, so the
-        //     only Cmd outstanding across a live prompt is the permission
-        //     Deferred, which is not a Msg source) — measured by walking every
-        //     'inFlight' => false site in this file. So this is an API-surface
-        //     hole today and a live one the moment the engine path lands;
-        //   * and in that separated state the pair is STILL refused, by the
-        //     $pendingPermission arm ALONE — driven: "?" leaves keyHelp null and
-        //     Ctrl+P leaves palette null with inFlight already false. The arm
-        //     above, not the swallow below, is what closes this door;
-        //   * requestPermission()'s generation guard closes no door here at
-        //     all: measured, both internal producers stamp the generation that
-        //     is current on the object they call. It is dormant defence for the
-        //     unwired engine path; its docblock carries the measurement. An
-        //     UNSTAMPED ask still applies, by design, since that is what every
-        //     internal caller and any future pipeline (PermissionRequestMsg's
-        //     own docblock names the engine path) may legitimately send.
+        //   * reference first: it opens mid-turn too (`?` on a blank draft,
+        //     `/keys`, both read-only), and a prompt can then arrive — but
+        //     requestPermission() closes the reference as it raises the
+        //     prompt, so the prompt always gets the keyboard;
+        //   * prompt first: the $pendingPermission arm below takes every key
+        //     that is not the reference's own, so `?` and the letters of
+        //     `/keys` reach the prompt (as answers or nothing), never the
+        //     reference's arms. That holds in the separated prompt-up-and-idle
+        //     state too (an AssistantMsg clears inFlight without clearing
+        //     $pendingPermission, and the public constructor can build it).
         //
-        // So the pair is ordered rather than assumed away, and
-        // Renderer::renderStatusBar() announces the buried prompt instead of
-        // leaving it invisible and silent — that cue is the half of this which
-        // is reachable, driven, and does bite. Both halves are pinned in
-        // KeyHelpTest: testThePromptAndTheReferenceCannotBothBeRaisedByRealInput()
-        // for the live-turn state and
-        // testAPromptOutlivesItsTurnAndTheReferenceIsStillRefused() for the
-        // separated one.
+        // The order is kept anyway, because a state built from outside the
+        // routing (withKeyHelp() over a prompt) must still resolve somewhere,
+        // and Renderer::renderStatusBar() announces a buried prompt rather
+        // than leaving it silent. Pinned in KeyHelpTest:
+        // testThePromptAndTheReferenceCannotBothBeRaisedByRealInput() and
+        // testAPromptOutlivesItsTurnAndTheReferenceIsStillRefused().
         if ($this->keyHelp !== null) {
             return $this->handleKeyHelpKey($msg);
         }
@@ -683,8 +661,9 @@ trait HandlesKeys
         //   * {@see handleSessionPickerKey()} — the picker opens and browses, but
         //     `resume` is refused.
         //
-        // Plus the three keys below, which reach a turn-starting or
-        // history-replacing arm without passing any of those three.
+        // Plus the chords {@see refuseWhileInFlight()} names, which reach a
+        // turn-starting or history-replacing arm without passing any of those
+        // three.
         if ($this->inFlight) {
             $refused = $this->refuseWhileInFlight($msg);
             if ($refused !== null) {

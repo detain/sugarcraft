@@ -1764,9 +1764,9 @@ wins, and the loser's override answers no key at all. The outcome is
 deterministic and file-order-independent; it is the silence that was the
 defect, so the collision row names both ids and the winner.
 
-A turn that is already running swallows nothing: `/keys` is refused
-mid-turn, `/keys reload` included (the reference is an idle-only overlay), so
-the effective moment is the first idle keystroke after the word. And because the launch registers the same setting
+A turn that is already running swallows nothing: `/keys reload` is one of the
+view-only commands that run beside a turn, so the effective moment is the
+first keystroke after the word, mid-turn or not. And because the launch registers the same setting
 the word re-reads (`Bootstrap::chat()` → `Bootstrap::reloadKeybindings()`),
 a reload you never said still cannot surprise you across a restart — word and
 launch apply one file.

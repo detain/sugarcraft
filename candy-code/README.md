@@ -578,7 +578,7 @@ to cancel:
   keeping the reply so far; **`Esc` `Esc`** (within `doubleEscSeconds`)
   cancels at once.
 - Slash commands typed mid-turn follow each command's mid-turn policy.
-  View-only ones (`/help`, `/context`, `/usage`, `/status`, `/diff`,
+  View-only ones (`/help`, `/keys`, `/context`, `/usage`, `/status`, `/diff`,
   `/theme`, `/settings` and the like) answer at once and the turn keeps
   running. `/compact`, `/model`, `/effort`, `/review`, `/init` and the like —
   and your own command files — wait in the queue (`⧗ queued` above the input)

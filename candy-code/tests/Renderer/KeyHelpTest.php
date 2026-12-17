@@ -878,7 +878,8 @@ final class KeyHelpTest extends TestCase
      * produces is nevertheless real: driven with a `PreToolUse` hook returning
      * `HookResult::ask()` over a real turn, the same shape appears
      * (`pendingPermission()` set, `inFlight` true), and in both states `keyHelp`
-     * stays NULL by either route. Only that much is claimed, and only that much is
+     * stays NULL by either route. (`'a turn in flight'` opens it by both: the
+     * reference is read-only and runs mid-turn.) Only that much is claimed, and only that much is
      * measured — a previous revision wrote "both routes behave the same way there
      * as here", which is true of `keyHelp` and false of BEHAVIOUR. Typing `/keys`
      * at a live prompt is not an inert no-op: `handlePermissionKey()` reads the
@@ -1810,8 +1811,9 @@ final class KeyHelpTest extends TestCase
      * file. Both orders are then attempted and both are refused, which is the
      * whole claim:
      *
-     * 1. reference first is impossible, because `?` needs a blank line AND no turn
-     *    in flight, while a prompt only exists while `inFlight`;
+     * 1. reference first does not stand: `?` and `/keys` open it mid-turn (it is
+     *    read-only), and the prompt the turn then raises closes it as it arrives
+     *    (`Chat::requestPermission()`), so the prompt has the keyboard;
      * 2. prompt first is impossible, because with the prompt up neither `?` nor
      *    `Ctrl+P` reaches its arm, and that frame marks NO click zones, so the
      *    mouse route that DOES reach reference+palette has nothing to click.
@@ -1884,14 +1886,34 @@ final class KeyHelpTest extends TestCase
         [$inFlight] = $typed->update(new KeyMsg(KeyType::Enter));
         $this->assertTrue($inFlight->inFlight, 'fixture: Enter must put a turn in flight');
 
-        // Order 1: the reference cannot be opened while the turn that could raise a
-        // prompt is running.
+        // Order 1: the reference opens mid-turn (it is read-only), and the prompt
+        // the running turn then raises closes it, so the prompt has the keyboard.
         [$duringFlight] = $inFlight->update(new KeyMsg(KeyType::Char, '?'));
+        $this->assertNotNull($duringFlight->keyHelp(), '"?" opens the reference while a turn is in flight');
+
+        [$prompted] = $duringFlight->update(new \SugarCraft\Code\App\AssistantMsg(
+            Message::assistant('running')->withToolCalls([
+                new \SugarCraft\Code\ToolCall('bash', ['cmd' => 'rm -rf build/'], 'call_1'),
+            ]),
+        ));
+        $this->assertNotNull($prompted->pendingPermission(), 'fixture: the ask hook must raise a prompt');
         $this->assertNull(
-            $duringFlight->keyHelp(),
-            '"?" must not open the reference while a turn is in flight, which is the window in which a '
-            . 'prompt appears',
+            $prompted->keyHelp(),
+            'a prompt that arrives closes the reference: the two are never up together by real input',
         );
+        [$answered] = $prompted->update(new KeyMsg(KeyType::Char, 'y'));
+        $this->assertNull($answered->pendingPermission(), 'and the next key answers the prompt, not the reference');
+
+        // Via `/keys` too: the command runs mid-turn and the arriving prompt closes it.
+        [$viaCommand] = $this->typeAndEnter($inFlight, '/keys');
+        $this->assertNotNull($viaCommand->keyHelp(), '"/keys" opens the reference mid-turn, as "?" does');
+        [$promptedAfterCommand] = $viaCommand->update(new \SugarCraft\Code\App\PermissionRequestMsg(
+            Message::assistant(''),
+            new \SugarCraft\Code\ToolCall('bash', ['description' => 'rm'], 'call_2'),
+            'Run rm -rf build/?',
+        ));
+        $this->assertNotNull($promptedAfterCommand->pendingPermission());
+        $this->assertNull($promptedAfterCommand->keyHelp(), 'the prompt closes it whichever route opened it');
     }
 
     /**

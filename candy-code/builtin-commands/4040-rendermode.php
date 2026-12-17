@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -21,4 +22,7 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::ShowRenderMode,
     argumentHint: Lang::t('cmd.rendermode.hint'),
 ))->withHandler('handleRenderModeCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\RenderModeHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\RenderModeHostCommand::class)
+    // Read-only (or, for rendermode, appearance only, like /theme): it answers
+    // mid-turn and leaves the running turn alone.
+    ->withMidTurn(MidTurnPolicy::Run);

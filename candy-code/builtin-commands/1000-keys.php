@@ -5,6 +5,7 @@ declare(strict_types=1);
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
 use SugarCraft\Code\Commands\Specs\CommandArguments;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -16,6 +17,8 @@ use SugarCraft\Code\Palette\PaletteAction;
 // setting mid-session. The row keeps routing the BARE name to the reference —
 // the argument hint paints in the slash menu, and `withSubcommands()` narrows
 // dispatch so '/keys foo' is still prose (the SlashDispatch corpus pins it).
+// Mid-turn it runs now, like `?`: the reference is read-only, and a permission
+// prompt that arrives closes it, so the prompt always gets the keyboard.
 return BuiltInCommand::new(
     CommandSpec::new(
         'keys',
@@ -24,4 +27,5 @@ return BuiltInCommand::new(
         argumentHint: Lang::t('cmd.keys.hint'),
         paletteAction: PaletteAction::ShowKeys,
     ),
-)->withHandler('handleKeysCommand', CommandArguments::Parsed)->withSubcommands('reload');
+)->withHandler('handleKeysCommand', CommandArguments::Parsed)->withSubcommands('reload')
+    ->withMidTurn(MidTurnPolicy::Run);

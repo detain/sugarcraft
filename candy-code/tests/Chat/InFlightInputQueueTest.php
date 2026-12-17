@@ -649,14 +649,15 @@ final class InFlightInputQueueTest extends TestCase
 
         // The destructive and session-switching commands are the reason the
         // rule exists; they must stay refused whatever else is reclassified.
-        // `/keys` opens the reference, an idle-only overlay (KeyHelpTest).
-        foreach (['clear', 'rewind', 'undo', 'redo', 'new', 'keys'] as $name) {
+        foreach (['clear', 'rewind', 'undo', 'redo', 'new'] as $name) {
             $this->assertContains($name, $seen['refuse'] ?? [], "/{$name} must be refused mid-turn");
         }
         foreach (['compact', 'model'] as $name) {
             $this->assertContains($name, $seen['queue'] ?? [], "/{$name} must queue mid-turn");
         }
-        foreach (['help', 'context', 'usage'] as $name) {
+        // `/keys` opens the read-only reference; a prompt that arrives closes
+        // it (KeyHelpTest).
+        foreach (['help', 'context', 'usage', 'keys'] as $name) {
             $this->assertContains($name, $seen['run'] ?? [], "/{$name} must run mid-turn");
         }
     }
@@ -826,25 +827,21 @@ final class InFlightInputQueueTest extends TestCase
     }
 
     /**
-     * `?` is the one mid-turn key that is refused SILENTLY, and that is a
-     * preserved invariant rather than an oversight: the keybinding reference is
-     * checked ABOVE the permission prompt in `update()`, and the pair "reference
-     * up over a live prompt" is asserted unreachable by real input in
-     * `Renderer\KeyHelpTest`. A prompt only ever exists mid-turn, so opening the
-     * reference mid-turn would make that pair reachable.
-     *
-     * Asserted as a total no-op — no modal, no notice, no rune in the draft —
-     * because each of those three is a different way of getting it wrong.
+     * `?` on a blank draft opens the key reference mid-turn, as it does idle:
+     * the reference is read-only, and a permission prompt that arrives closes
+     * it (`Renderer\KeyHelpTest`), so the prompt still always gets the
+     * keyboard. Nothing is typed, no notice is written, and the turn runs on.
      */
-    public function testAQuestionMarkOnABlankDraftStaysInertMidTurn(): void
+    public function testAQuestionMarkOnABlankDraftOpensTheReferenceMidTurn(): void
     {
         $chat = $this->inFlight();
 
         [$after] = $chat->update(new KeyMsg(KeyType::Char, '?'));
 
-        $this->assertNull($after->keyHelp(), 'the reference must not open mid-turn');
-        $this->assertSame('', $after->inputBuf, 'and the rune is not typed either');
-        $this->assertCount(count($chat->history), $after->history, 'and no notice is written for a key that never did anything here');
+        $this->assertNotNull($after->keyHelp(), 'the reference opens mid-turn');
+        $this->assertTrue($after->inFlight, 'and the turn keeps running');
+        $this->assertSame('', $after->inputBuf, 'the rune is not typed');
+        $this->assertCount(count($chat->history), $after->history, 'and no notice is written');
     }
 
     /**
