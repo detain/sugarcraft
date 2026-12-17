@@ -185,8 +185,9 @@ forbidden — the serve media caps allow no surprise reassembly.
 ## §9.5 — The timer law
 
 A throw escaping inside a periodic callback must not kill the loop: every
-timer body is guarded, and housekeeping (binding prune, 6 h cadence over a
-7-day keep) rides that guard.
+timer body is guarded, and housekeeping rides that guard — the inbound dedupe
+ledger is pruned over a 7-day keep, and dead bindings and reply-address refs
+sweep the same 6 h cadence over a 180-day keep (`SessionMap::BINDING_KEEP_DAYS`).
 
 ## §9.6 — Approval ask lifecycle
 
