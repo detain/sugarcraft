@@ -32,23 +32,13 @@ use SugarCraft\Core\Util\Width;
 final class Calc
 {
     /**
-     * Greatest common divisor using Euclidean algorithm.
-     */
-    public static function gcd(int $a, int $b): int
-    {
-        if ($a === 0) {
-            return $b;
-        }
-
-        if ($b === 0) {
-            return $a;
-        }
-
-        return self::gcd($b % $a, $a);
-    }
-
-    /**
      * Calculate column widths to fill available width.
+     *
+     * The budget is the CONTENT width: the caller subtracts the wall chrome
+     * the frame paints around the columns (GridTable::widthChrome) before
+     * asking. The widths sum to exactly the budget whenever the maxWidth
+     * caps allow it; the one-cell-per-column floor is the honest exception
+     * for a degenerate budget.
      *
      * @param list<Row> $rows
      * @param list<Column> $columns
@@ -63,19 +53,7 @@ final class Calc
             return [];
         }
 
-        // Calculate minimum widths based on content
-        $minWidths = array_map(
-            fn(Column $col): int => self::colMinWidth($col, $rows),
-            $columns,
-        );
-
-        // Apply column-level minWidth constraints
-        foreach ($columns as $i => $col) {
-            if ($col->minWidth !== null && $minWidths[$i] < $col->minWidth) {
-                $minWidths[$i] = $col->minWidth;
-            }
-        }
-
+        $minWidths = self::columnMinimums($rows, $columns);
         $totalMin = array_sum($minWidths);
         $numCols = count($columns);
 
@@ -85,14 +63,16 @@ final class Calc
         // allocation). Shrink proportionally so the result sums to exactly the
         // budget; one cell per column is the floor.
         if ($totalMin > $availableWidth) {
-            return self::shrinkToFit($minWidths, $availableWidth);
+            return self::applyMaxWidths(self::shrinkToFit($minWidths, $availableWidth), $columns);
         }
 
         // If we have enough space for minimums, distribute extra space
         $extra = $availableWidth - $totalMin;
         $widths = $minWidths;
 
-        // Distribute extra space evenly using GCD reduction
+        // Even split with the leading columns taking the remainder (finding
+        // sugar-dashboard-236: the comment here promised a "GCD reduction"
+        // the code never performed — plain floor division plus a +1 walk).
         if ($extra > 0 && $numCols > 1) {
             // First pass: try to give each column equal extra space
             $baseExtra = (int) floor($extra / $numCols);
@@ -106,10 +86,90 @@ final class Calc
             }
         }
 
-        // Apply maxWidth constraints
+        return self::applyMaxWidths($widths, $columns);
+    }
+
+    /**
+     * The narrowest content box that shows every label and every DISPLAYED
+     * value whole: the sum of the column minimums (renderer included, see
+     * colMinWidth). GridTable::innerSize() reports it plus its wall chrome
+     * when no allocation has been made (sugar-dashboard-027).
+     *
+     * @param list<Row> $rows
+     * @param list<Column> $columns
+     */
+    public static function naturalWidth(array $rows, array $columns): int
+    {
+        return array_sum(self::columnMinimums($rows, $columns));
+    }
+
+    /**
+     * Per-column content minimums with the column-level minWidth floors
+     * applied — the shared first stage of calculateColumnWidths() and
+     * naturalWidth().
+     *
+     * @param list<Row> $rows
+     * @param list<Column> $columns
+     * @return list<int>
+     */
+    private static function columnMinimums(array $rows, array $columns): array
+    {
+        $minWidths = array_map(
+            fn(Column $col): int => self::colMinWidth($col, $rows),
+            $columns,
+        );
+
+        foreach ($columns as $i => $col) {
+            if ($col->minWidth !== null && $minWidths[$i] < $col->minWidth) {
+                $minWidths[$i] = $col->minWidth;
+            }
+        }
+
+        return $minWidths;
+    }
+
+    /**
+     * Clamp to the maxWidth caps and RE-SPEND what the caps free
+     * (sugar-dashboard-237: the clamp used to be the last word, so a
+     * capped column left its slack unspent and the frame came in under
+     * its allocation). The re-spend is exactly the amount the clamp
+     * removed — never more — so an uncapped layout keeps its even
+     * distribution (an uncapped column is not "slack"); the freed cells
+     * go round-robin to the columns still below their cap, and when
+     * every column sits at its cap the leftover stays unspent, because
+     * the cap outranks the fill. Runs on the shrink path too, so a cap
+     * is honored however the budget was met.
+     *
+     * @param array<int, int> $widths
+     * @param list<Column> $columns
+     * @return list<int>
+     */
+    private static function applyMaxWidths(array $widths, array $columns): array
+    {
+        $numCols = count($columns);
+        $before = array_sum($widths);
+
         foreach ($columns as $i => $col) {
             if ($col->maxWidth !== null && $widths[$i] > $col->maxWidth) {
                 $widths[$i] = $col->maxWidth;
+            }
+        }
+
+        $slack = $before - array_sum($widths);
+
+        while ($slack > 0) {
+            $grew = false;
+            for ($i = 0; $i < $numCols && $slack > 0; $i++) {
+                $cap = $columns[$i]->maxWidth;
+                if ($cap !== null && $widths[$i] >= $cap) {
+                    continue;
+                }
+                $widths[$i]++;
+                $slack--;
+                $grew = true;
+            }
+            if (!$grew) {
+                break;
             }
         }
 
@@ -131,10 +191,12 @@ final class Calc
     {
         $numCols = count($minWidths);
 
-        if ($budget <= 0) {
-            return $minWidths;
-        }
-
+        // A budget under the column count — zero and negative included
+        // (sugar-dashboard-093: the old guard returned the UNSHRUNK minimums
+        // for budget <= 0, so a degenerate allocation produced a frame many
+        // times the budget instead of the honest one-cell floor this
+        // docblock promises) — cannot seat one cell per column; every
+        // column still gets its single cell and the sum says so.
         if ($budget < $numCols) {
             return array_fill(0, $numCols, 1);
         }
@@ -182,6 +244,14 @@ final class Calc
     /**
      * Calculate minimum width for a column based on content.
      *
+     * Measured on the DISPLAYED string: a column with a renderer shows
+     * renderer(value), and sugar-dashboard-094 caught the minimum being
+     * computed from the raw value — a renderer that pads ("**x**", a status
+     * glyph, an SGR-wrapped label) got a width sized for what the cell never
+     * paints, so its real content was truncated by a budget that never
+     * accounted for the decoration. SGR still costs nothing (Width::string
+     * ignores escapes), so a colorizing renderer does not inflate the column.
+     *
      * @param list<Row> $rows
      */
     private static function colMinWidth(Column $col, array $rows): int
@@ -191,7 +261,11 @@ final class Calc
         foreach ($rows as $row) {
             $value = $row->get($col->key);
             if ($value !== null) {
-                $str = is_string($value) ? $value : (string) $value;
+                if ($col->renderer !== null) {
+                    $str = (string) ($col->renderer)($value);
+                } else {
+                    $str = is_string($value) ? $value : (string) $value;
+                }
                 $len = Width::string($str);
                 if ($len > $width) {
                     $width = $len;

@@ -579,14 +579,14 @@ final class GridTableTest extends TestCase
     // Calc
     // ═══════════════════════════════════════════════════════════════
 
-    public function testGcd(): void
+    public function testGcdIsGone(): void
     {
-        $this->assertSame(6, Calc::gcd(12, 18));
-        $this->assertSame(6, Calc::gcd(18, 12));
-        $this->assertSame(7, Calc::gcd(7, 0));
-        $this->assertSame(7, Calc::gcd(0, 7));
-        $this->assertSame(1, Calc::gcd(1, 1));
-        $this->assertSame(1, Calc::gcd(17, 13));
+        // sugar-dashboard-236: gcd had no consumer in src (the sole reader was
+        // the old test row below) and the "GCD reduction" comment at the even
+        // split was stale — the split is plain floor division plus a +1 walk.
+        // The dead method is removed; this pin keeps it from creeping back
+        // without a real consumer.
+        $this->assertFalse(method_exists(Calc::class, 'gcd'));
     }
 
     public function testTruncate(): void

@@ -44,8 +44,11 @@ final class DisplayCellWidthTest extends TestCase
         $rendered = $grid->render();
 
         $this->assertFrameIsRectangular($rendered);
-        self::assertSame(33, Width::string(explode("\n", $rendered)[0]));
-        self::assertStringContainsString('┃日本語テキスト      ┃', $rendered);
+        // 30, not 33: the frame now fills its allocation exactly — the old
+        // render charged the columns the full width and the three wall cells
+        // landed on top of it (sugar-dashboard-022).
+        self::assertSame(30, Width::string(explode("\n", $rendered)[0]));
+        self::assertStringContainsString('┃日本語テキスト     ┃', $rendered);
     }
 
     public function testSortIndicatorKeepsTheCellWidthOfCjkHeaders(): void
@@ -276,14 +279,15 @@ final class DisplayCellWidthTest extends TestCase
 
     public function testFrozenHalfOfARowPadsCjkCellsByDisplayWidth(): void
     {
-        // At width 30 each column is 15 cells on master and on this branch. The
-        // minimum is the widest label or cell (master's mb_strlen gives 4, this
-        // branch's display cells give 6) and the spare cells split evenly, so
-        // the column reaches 15 either way (4 + 11 on master, 6 + 9 here). The frozen cell
-        // 日本 is four cells and six bytes: str_pad pads by bytes, so on master
-        // it reaches 13 cells, two short of the 15-cell column. The frozen half must reach
-        // 15 cells. The freeze divider ║ takes the seat of the wall after the frozen
-        // half, so the data row is 33 cells wide, the same as the frame. The row is
+        // At width 30 the columns are 14 and 13 cells: the budget is the
+        // allocation minus the three wall cells (27, sugar-dashboard-022) and
+        // the minimum is the widest label or cell (display cells: 6 and 6),
+        // so the spare 15 split evenly leaves the first column the extra one.
+        // The frozen cell 日本 is four cells and six bytes: str_pad pads by
+        // bytes, so on master it reached 13 cells, two short of the column.
+        // The frozen half must reach the wall plus the 14-cell column. The
+        // freeze divider ║ takes the seat of the wall after the frozen half,
+        // so the data row is 30 cells wide, the same as the frame. The row is
         // split at the freeze divider ║ so only the frozen half is measured.
         $columns = [Column::new('name', 'Name'), Column::new('city', 'City')];
         $rows = [
@@ -294,21 +298,21 @@ final class DisplayCellWidthTest extends TestCase
         $rendered = GridTable::new($columns, $rows)->freezeColumns(1)->setSize(30, 10)->render();
         $frozenHalf = explode('║', explode("\n", $rendered)[4])[0];
 
-        self::assertSame('┃日本' . str_repeat(' ', 11), $frozenHalf);
-        self::assertSame(16, Width::string($frozenHalf));
+        self::assertSame('┃日本' . str_repeat(' ', 10), $frozenHalf);
+        self::assertSame(15, Width::string($frozenHalf));
 
         // Whole-row pins: every line of the frame, frozen data rows included,
-        // is the 33-cell frame width (P0-A14).
+        // is the 30-cell frame width (P0-A14).
         $lines = explode("\n", $rendered);
         foreach ([0, 1, 2, 3, 4, 5, 6] as $frameLine) {
-            self::assertSame(33, Width::string($lines[$frameLine]), "frame line {$frameLine}");
+            self::assertSame(30, Width::string($lines[$frameLine]), "frame line {$frameLine}");
         }
         self::assertSame(
-            '┃日本語' . str_repeat(' ', 9) . '║東京都' . str_repeat(' ', 9) . '┃',
+            '┃日本語' . str_repeat(' ', 8) . '║東京都' . str_repeat(' ', 7) . '┃',
             $lines[3],
         );
         self::assertSame(
-            '┃日本' . str_repeat(' ', 11) . '║東京' . str_repeat(' ', 11) . '┃',
+            '┃日本' . str_repeat(' ', 10) . '║東京' . str_repeat(' ', 9) . '┃',
             $lines[4],
         );
     }
@@ -317,7 +321,7 @@ final class DisplayCellWidthTest extends TestCase
     {
         // The scrolling half is the cells after the freeze divider ║. 東京 is four
         // cells and six bytes, the same byte/cell gap as the frozen half, and the
-        // column is the literal 15 cells (see the frozen-half test).
+        // column is the literal 13 cells (see the frozen-half test).
         $columns = [Column::new('name', 'Name'), Column::new('city', 'City')];
         $rows = [
             new Row(['name' => '日本語', 'city' => '東京都']),
@@ -327,10 +331,10 @@ final class DisplayCellWidthTest extends TestCase
         $rendered = GridTable::new($columns, $rows)->freezeColumns(1)->setSize(30, 10)->render();
         $scrollHalf = explode('║', explode("\n", $rendered)[4])[1];
 
-        // The frozen row is 33 cells wide, so this half runs from the divider to the
+        // The frozen row is 30 cells wide, so this half runs from the divider to the
         // closing wall (see the frozen-half test).
-        self::assertSame('東京' . str_repeat(' ', 11) . '┃', $scrollHalf);
-        self::assertSame(16, Width::string($scrollHalf));
+        self::assertSame('東京' . str_repeat(' ', 9) . '┃', $scrollHalf);
+        self::assertSame(14, Width::string($scrollHalf));
     }
 
     public function testNoticeRowPadsByDisplayWidth(): void

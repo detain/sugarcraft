@@ -6,6 +6,7 @@ namespace SugarCraft\Dashboard\Components\GridTable;
 
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\Item;
+use SugarCraft\Charts\Plot\Foundation\SizedItem;
 use SugarCraft\Charts\Plot\Foundation\Sizer;
 
 /**
@@ -13,8 +14,14 @@ use SugarCraft\Charts\Plot\Foundation\Sizer;
  *
  * Mirrors tealeaves/teagrid from the Charmbracelet ecosystem adapted to PHP
  * with wither-style immutable setters.
+ *
+ * Implements SizedItem, not bare Sizer: Card, Viewport and KeyMap measure
+ * their children through innerSize() behind an instanceof SizedItem guard,
+ * and the grid was the one flagship widget that failed it — silently
+ * mis-laid out by every container that trusts the channel
+ * (sugar-dashboard-027).
  */
-final class GridTable implements Item, Sizer
+final class GridTable implements Item, SizedItem
 {
     private ?int $width = null;
     private ?int $height = null;
@@ -102,6 +109,45 @@ final class GridTable implements Item, Sizer
             + 1
             + ($c->showHeader ? 1 : 0)
             + ($c->showFooter ? 1 : 0);
+    }
+
+    /**
+     * Wall cells the frame paints beside the column content on every line:
+     * the left wall plus one right wall per column — the seat after the
+     * last column doubles as the outer right wall, and the renderer emits
+     * a wall there on every line whether or not showOuter is on, so the
+     * budget charges it the same way. For the 1-cell heavy set that is the
+     * numCols+1 overflow sugar-dashboard-022 measured (setSize(40, …)
+     * rendered 44-cell lines because the width path never got the
+     * chromeLines() treatment the height path has); borderless characters
+     * are 0-cell, so a borderless grid pays nothing here, and a custom
+     * wall of unusual width is charged its real cells.
+     */
+    private function widthChrome(): int
+    {
+        $c = $this->borderConfig->chars;
+
+        return Width::string($c->left) + count($this->columns) * Width::string($c->right);
+    }
+
+    /**
+     * The box this grid paints (SizedItem, sugar-dashboard-027): the
+     * allocation once setSize() has made one, otherwise the natural
+     * frame — the narrowest content the columns want (Calc::naturalWidth,
+     * measured on DISPLAYED values, renderer included) plus the wall
+     * chrome, against every row plus the configured chrome lines. Card,
+     * Viewport and KeyMap measure children through this channel, and the
+     * zeroes in the SizedItem contract's "measure me by rendering" sense
+     * never applied here: the grid can state its box without painting it.
+     *
+     * @return array{0:int,1:int} [width, height] in terminal cells
+     */
+    public function innerSize(): array
+    {
+        return [
+            $this->width ?? Calc::naturalWidth($this->rows, $this->columns) + $this->widthChrome(),
+            $this->height ?? $this->chromeLines() + count($this->rows),
+        ];
     }
 
     /**
@@ -411,8 +457,13 @@ final class GridTable implements Item, Sizer
 
         // Column widths are computed from the whole filtered set so the
         // geometry is stable across pages (D-51, finding 151: page-derived
-        // widths made every border jitter when paging).
-        $colWidths = Calc::calculateColumnWidths($sorted, $this->columns, $width);
+        // widths made every border jitter when paging). The budget is the
+        // allocation MINUS the wall chrome (sugar-dashboard-022: the full
+        // width was passed as the content budget, so every line came out
+        // widthChrome() cells past the allocation — 44 rendered for
+        // setSize(40, …), and the right border clipped in every container
+        // that trusts setSize).
+        $colWidths = Calc::calculateColumnWidths($sorted, $this->columns, $width - $this->widthChrome());
 
         $lines = [];
 

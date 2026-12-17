@@ -1232,8 +1232,8 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static gcd(int $a, int $b): int</code></td><td>Greatest common divisor using Euclidean algorithm.</td></tr>
 <tr><td><code>static calculateColumnWidths(array $rows, array $columns, int $availableWidth): array</code></td><td>Calculate column widths to fill available width.</td></tr>
+<tr><td><code>static naturalWidth(array $rows, array $columns): int</code></td><td>The narrowest content box that shows every label and every DISPLAYED value whole: the sum of the column minimums (renderer included, see colMinWidth). GridTable::innerSize() reports it plus its wall chrome when no allocation has been made (sugar-dashboard-027).</td></tr>
 <tr><td><code>static truncate(string $str, int $maxWidth): string</code></td><td>Truncate a string to at most $maxWidth display cells, ending in an ellipsis when it is cut. Never splits a grapheme cluster.</td></tr>
 </tbody>
 </table>
@@ -1303,6 +1303,7 @@
 <tr><td><code>__construct(array $columns = [], array $rows = [], ?SortState $sortState = null, ?BorderConfig $borderConfig = null)</code></td><td></td></tr>
 <tr><td><code>static new(array $columns, array $rows = []): self</code></td><td>Create a new GridTable with columns and rows.</td></tr>
 <tr><td><code>setSize(int $width, int $height): Sizer</code></td><td>Set the allocated dimensions for this grid.</td></tr>
+<tr><td><code>innerSize(): array</code></td><td>The box this grid paints (SizedItem, sugar-dashboard-027): the allocation once setSize() has made one, otherwise the natural frame — the narrowest content the columns want (Calc::naturalWidth, measured on DISPLAYED values, renderer included) plus the wall chrome, against every row plus the configured chrome lines. Card, Viewport and KeyMap measure children through this channel, and the zeroes in the SizedItem contract&#039;s &quot;measure me by rendering&quot; sense never applied here: the grid can state its box without painting it.</td></tr>
 <tr><td><code>width(): ?int</code></td><td>Get current width.</td></tr>
 <tr><td><code>height(): ?int</code></td><td>Get current height.</td></tr>
 <tr><td><code>withColumns(array $columns): self</code></td><td>Return a new GridTable with the given columns.</td></tr>
@@ -5218,10 +5219,12 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-dashboard-plot-chart-partitionsegment"><code>PartitionSegment</code> <small>final class</small></h4>
+<p>A node of a partition tree (treemap/sunburst input geometry).</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(public readonly string $id, public readonly string $label, public readonly float $value, public readonly ?Color $color = null)</code></td><td></td></tr>
+<tr><td><code>__construct(public readonly string $id, public readonly string $label, public readonly float $value, public readonly ?Color $color = null, array $children = [])</code></td><td></td></tr>
+<tr><td><code>children(): array</code></td><td></td></tr>
 <tr><td><code>withChildren(array $children): self</code></td><td></td></tr>
 <tr><td><code>withColor(?Color $color): self</code></td><td></td></tr>
 <tr><td><code>totalValue(): float</code></td><td></td></tr>
