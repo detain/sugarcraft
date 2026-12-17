@@ -130,6 +130,48 @@ final class OffLoopSenderTest extends TestCase
         }
     }
 
+    public function testTheChildEnvironmentForwardsBothBareApiKeys(): void
+    {
+        // candy-mail-008: MailgunTransport's ctor reads the bare
+        // MAILGUN_API_KEY exactly as ResendTransport reads RESEND_API_KEY,
+        // so the closed child allowlist must forward both — identical
+        // setups then behave the same on the in-process and off-loop
+        // paths. Absence stays absence: nothing is injected, and a name
+        // outside the allowlist never rides through.
+        $vars = ['RESEND_API_KEY', 'MAILGUN_API_KEY', 'CANDY_NOTMAIL_SECRET'];
+        $prior = [];
+        foreach ($vars as $name) {
+            $prior[$name] = \getenv($name);
+            \putenv($name);
+            unset($_ENV[$name]);
+        }
+
+        try {
+            \putenv('RESEND_API_KEY=rs-test-key');
+            \putenv('MAILGUN_API_KEY=mg-test-key');
+            \putenv('CANDY_NOTMAIL_SECRET=not-forwarded');
+
+            $env = OffLoopSender::childEnvironment();
+            $this->assertSame('rs-test-key', $env['RESEND_API_KEY'] ?? null, 'RESEND_API_KEY rides the allowlist');
+            $this->assertSame('mg-test-key', $env['MAILGUN_API_KEY'] ?? null, 'MAILGUN_API_KEY rides the allowlist');
+            $this->assertArrayNotHasKey('CANDY_NOTMAIL_SECRET', $env, 'the allowlist is closed: an unlisted name never crosses');
+
+            \putenv('MAILGUN_API_KEY');
+            unset($_ENV['MAILGUN_API_KEY']);
+            $this->assertArrayNotHasKey('MAILGUN_API_KEY', OffLoopSender::childEnvironment(), 'an absent key is not injected');
+        } finally {
+            foreach ($vars as $name) {
+                if (false !== $prior[$name]) {
+                    \putenv($name . '=' . $prior[$name]);
+                    $_ENV[$name] = $prior[$name];
+                } else {
+                    \putenv($name);
+                    unset($_ENV[$name]);
+                }
+            }
+        }
+    }
+
     public function testAMalformedEnvelopeIsRefusedBeforeAnyDial(): void
     {
         // The real worker refuses when the transport cannot be built, but the

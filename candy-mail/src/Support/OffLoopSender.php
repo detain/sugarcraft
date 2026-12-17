@@ -21,8 +21,10 @@ use React\Promise\PromiseInterface;
  * The child is this package's own `mail-send-child` verb (argv array, no
  * shell); the final Email and the raw transport flags ride STDIN as JSON, and
  * the outcome crosses back as an exit status plus trimmed STDOUT/STDERR.
- * CANDY_MAIL_* and RESEND_API_KEY are forwarded verbatim so buildTransport
- * resolves byte-identically on both sides of the hop. No wall-clock timer is
+ * CANDY_MAIL_*, RESEND_API_KEY and MAILGUN_API_KEY are forwarded verbatim so
+ * buildTransport resolves byte-identically on both sides of the hop (the two
+ * bare names mirror the transports' own ctor env-fallbacks, candy-mail-008).
+ * No wall-clock timer is
  * armed here (E646): the socket-level --timeout / CANDY_MAIL_SMTP_TIMEOUT
  * configuration already bounds the dial inside the child.
  */
@@ -112,7 +114,7 @@ final class OffLoopSender
         foreach (\getenv() ?: [] as $name => $value) {
             $key = (string) $name;
             if (
-                \in_array($key, ['PATH', 'HOME', 'TMP', 'TMPDIR', 'TEMP', 'LANG', 'LC_ALL', 'LC_CTYPE', 'RESEND_API_KEY'], true)
+                \in_array($key, ['PATH', 'HOME', 'TMP', 'TMPDIR', 'TEMP', 'LANG', 'LC_ALL', 'LC_CTYPE', 'RESEND_API_KEY', 'MAILGUN_API_KEY'], true)
                 || \str_starts_with($key, 'CANDY_MAIL_')
             ) {
                 $env[$key] = (string) $value;
