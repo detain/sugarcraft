@@ -52,6 +52,17 @@ final class Style implements \JsonSerializable
     public const ATTR_INVISIBLE= 1 << 8;
 
     /**
+     * Union of every declared attribute bit — the domain {@see withAttr()}
+     * accepts. Deliberately spelled from the constants above rather than
+     * derived from a numeric ceiling: a bit outside the model must fail loud
+     * there, and a future bit added without joining this roster is refused
+     * loudly instead of silently accepted as a gap in the layout.
+     */
+    private const ALL_ATTRS = self::ATTR_BOLD | self::ATTR_ITALIC | self::ATTR_UNDERLINE
+        | self::ATTR_STRIKE | self::ATTR_FAINT | self::ATTR_BLINK
+        | self::ATTR_REVERSE | self::ATTR_OVERLINE | self::ATTR_INVISIBLE;
+
+    /**
      * @param int|null $fg     Foreground RGB 0xRRGGBB (saturating clamp)
      * @param int|null $bg     Background RGB 0xRRGGBB (saturating clamp)
      * @param int      $attrs  Bitmask of ATTR_* constants
@@ -164,6 +175,50 @@ final class Style implements \JsonSerializable
     public static function new(?int $fg = null, ?int $bg = null, int $attrs = 0): self
     {
         return new self($fg, $bg, $attrs);
+    }
+
+    /**
+     * Named factory for the full seven-slot pen — the constructor's shape
+     * reachable without positional order.
+     *
+     * `new()` covers only fg/bg/attrs, so the slot-aware form (palette
+     * identity and underline colour) was otherwise a positional 7-tuple:
+     * every extra facet a caller skipped had to be spelled `null` in the
+     * right place. This door takes the same seven inputs as named
+     * parameters and rides the constructor verbatim, so the full channel
+     * law (slot bounds, saturating clamp, belt pairing) applies exactly
+     * once and identically.
+     *
+     * @param int|null $fg     Foreground RGB 0xRRGGBB (saturating clamp)
+     * @param int|null $bg     Background RGB 0xRRGGBB (saturating clamp)
+     * @param int      $attrs  Bitmask of ATTR_* constants
+     * @param int|null $fgSlot Foreground palette slot 0-255
+     * @param int|null $bgSlot Background palette slot 0-255
+     * @param int|null $ul     Underline RGB 0xRRGGBB (saturating clamp)
+     * @param int|null $ulSlot Underline palette slot 0-255
+     *
+     * @throws \InvalidArgumentException when a palette slot is outside 0-255
+     *                                   or an RGB contradicts its co-set slot
+     *                                   (the constructor's refusals).
+     */
+    public static function slots(
+        ?int $fg = null,
+        ?int $bg = null,
+        int $attrs = 0,
+        ?int $fgSlot = null,
+        ?int $bgSlot = null,
+        ?int $ul = null,
+        ?int $ulSlot = null,
+    ): self {
+        return new self(
+            fg: $fg,
+            bg: $bg,
+            attrs: $attrs,
+            fgSlot: $fgSlot,
+            bgSlot: $bgSlot,
+            ul: $ul,
+            ulSlot: $ulSlot,
+        );
     }
 
     /** Factory: bold. */
@@ -295,7 +350,16 @@ final class Style implements \JsonSerializable
         );
     }
 
-    /** Return a new Style with the given attribute bitmask (replaces). */
+    /**
+     * Return a new Style whose attribute bitmask is exactly $attrs: this
+     * setter replaces the whole mask, unlike every other with*() here.
+     *
+     * $attrs is the finished mask, not a fold onto the current one — bits
+     * the receiver carried that $attrs omits are dropped (the one setter
+     * whose name reads additive but whose semantics are not). To change
+     * one bit and keep the rest, fold instead: {@see self::withAttr()} for
+     * a single bit, or the nine named toggles.
+     */
     public function withAttrs(int $attrs): self
     {
         return new self(
@@ -307,6 +371,32 @@ final class Style implements \JsonSerializable
             ul: $this->ul,
             ulSlot: $this->ulSlot,
         );
+    }
+
+    /**
+     * Fold a single attribute bit onto the current mask: set it when $on,
+     * clear it otherwise, every other bit untouched.
+     *
+     * The additive door {@see self::withAttrs()} lacks — callers who only
+     * wanted one bit used to hand-OR the whole mask through it
+     * (`withAttrs($s->attrs() | Style::ATTR_BOLD)`), re-deriving the fold
+     * at every call site. $bit must be exactly one of the nine ATTR_*
+     * constants; a mask or an out-of-model bit is refused, so a typo
+     * cannot silently widen the bitmask past the emitter's vocabulary.
+     *
+     * @throws \InvalidArgumentException when $bit is not a single declared
+     *                                   ATTR_* flag.
+     */
+    public function withAttr(int $bit, bool $on = true): self
+    {
+        if (($bit & ~self::ALL_ATTRS) !== 0 || ($bit & ($bit - 1)) !== 0 || $bit === 0) {
+            throw new \InvalidArgumentException(sprintf(
+                'Style::withAttr expects a single ATTR_* flag, got %d',
+                $bit,
+            ));
+        }
+
+        return $this->withToggledAttr($bit, $on);
     }
 
     /** Return a new Style with bold toggled on or off. */

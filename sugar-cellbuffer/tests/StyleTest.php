@@ -908,4 +908,130 @@ final class StyleTest extends TestCase
         $curr = $prev->withCellAt(0, 0, new \SugarCraft\CellBuffer\Cell('x', $style, null, 1));
         self::assertStringContainsString($style->toAnsi(), $curr->diffToAnsi($prev));
     }
+
+    // ─── Named slots factory + single-bit fold door (sugar-cellbuffer-013, -037) ──
+
+    /**
+     * The 7-input shape is reachable without positional order: named
+     * arguments arrive in any sequence and every slot lands where it was
+     * named, equal by value to the constructor's positional 7-tuple.
+     */
+    public function testSlotsReachesTheSevenInputShapeWithoutPositionalOrder(): void
+    {
+        $style = Style::slots(
+            ulSlot: 7,
+            attrs: Style::ATTR_BOLD | Style::ATTR_UNDERLINE,
+            ul: null,
+            bgSlot: 6,
+            fgSlot: 5,
+        );
+
+        self::assertTrue($style->equals(new Style(null, null, Style::ATTR_BOLD | Style::ATTR_UNDERLINE, 5, 6, null, 7)));
+        self::assertSame(5, $style->fgSlot());
+        self::assertSame(6, $style->bgSlot());
+        self::assertSame(7, $style->ulSlot());
+        self::assertNull($style->fg());
+        self::assertNull($style->bg());
+        self::assertNull($style->ul());
+        self::assertSame(Style::ATTR_BOLD | Style::ATTR_UNDERLINE, $style->attrs());
+
+        // The belt-carrying full shape (what fromSgr records for palette
+        // colours) is nameable in one call too: slot + its canonical hex.
+        $belted = Style::slots(fg: 0xFF0000, fgSlot: 1, attrs: Style::ATTR_ITALIC);
+        self::assertTrue($belted->equals(Style::fromSgr('31;3') ?? new Style()));
+    }
+
+    /** With no arguments the named door is the default pen, like new(). */
+    public function testSlotsDefaultsToTheDefaultPen(): void
+    {
+        self::assertTrue(Style::slots()->equals(Style::new()));
+    }
+
+    /**
+     * The door rides the constructor verbatim: the channel law's refusals
+     * (slot bounds, belt contradiction) surface unchanged through slots().
+     */
+    public function testSlotsRidesTheConstructorChannelLaw(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Style palette slot foreground must be 0-255 or null, got 256');
+        Style::slots(fgSlot: 256);
+    }
+
+    public function testSlotsRefusesARgbThatContradictsItsCoSetSlot(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('pairs palette slot 1 with RGB 0x00FF00');
+        Style::slots(fg: 0x00FF00, fgSlot: 1);
+    }
+
+    /** withAttr(true) adds one bit and leaves every other bit standing. */
+    public function testWithAttrAddsOneBitKeepingTheRest(): void
+    {
+        $base = Style::new(null, null, Style::ATTR_ITALIC | Style::ATTR_REVERSE);
+
+        $on = $base->withAttr(Style::ATTR_BOLD);
+
+        self::assertNotSame($base, $on);
+        self::assertSame(Style::ATTR_BOLD | Style::ATTR_ITALIC | Style::ATTR_REVERSE, $on->attrs());
+        self::assertSame(Style::ATTR_ITALIC | Style::ATTR_REVERSE, $base->attrs());
+    }
+
+    /** withAttr(false) removes one bit and leaves every other bit standing. */
+    public function testWithAttrRemovesOneBitKeepingTheRest(): void
+    {
+        $base = Style::new(null, null, Style::ATTR_BOLD | Style::ATTR_ITALIC | Style::ATTR_REVERSE);
+
+        $off = $base->withAttr(Style::ATTR_ITALIC, on: false);
+
+        self::assertSame(Style::ATTR_BOLD | Style::ATTR_REVERSE, $off->attrs());
+        self::assertFalse($off->hasItalic());
+        self::assertTrue($off->hasBold());
+        self::assertTrue($off->hasReverse());
+    }
+
+    /** The fold door agrees with the nine named toggles on every bit. */
+    public function testWithAttrAgreesWithEveryNamedToggle(): void
+    {
+        $toggles = [
+            Style::ATTR_BOLD => 'withBold',
+            Style::ATTR_ITALIC => 'withItalic',
+            Style::ATTR_UNDERLINE => 'withUnderline',
+            Style::ATTR_STRIKE => 'withStrike',
+            Style::ATTR_FAINT => 'withFaint',
+            Style::ATTR_BLINK => 'withBlink',
+            Style::ATTR_REVERSE => 'withReverse',
+            Style::ATTR_OVERLINE => 'withOverline',
+            Style::ATTR_INVISIBLE => 'withInvisible',
+        ];
+        $base = Style::new(0x112233, 0x445566, Style::ATTR_ITALIC);
+
+        foreach ($toggles as $bit => $setter) {
+            self::assertTrue($base->{$setter}()->equals($base->withAttr($bit)), $setter . ' on');
+            self::assertTrue($base->{$setter}(false)->equals($base->withAttr($bit, on: false)), $setter . ' off');
+        }
+    }
+
+    /**
+     * @return array<string, array{0: int}>
+     */
+    public static function nonSingleFlagProvider(): array
+    {
+        return [
+            'zero' => [0],
+            'two-bit mask' => [Style::ATTR_BOLD | Style::ATTR_ITALIC],
+            'all bits' => [Style::ATTR_BOLD | Style::ATTR_UNDERLINE | Style::ATTR_REVERSE],
+            'undeclared bit past the model' => [1 << 9],
+            'negative' => [-1],
+        ];
+    }
+
+    /** A mask or an out-of-model bit is refused, never silently OR-ed in. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('nonSingleFlagProvider')]
+    public function testWithAttrRefusesAnythingButASingleDeclaredFlag(int $bit): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('Style::withAttr expects a single ATTR_* flag');
+        Style::new()->withAttr($bit);
+    }
 }
