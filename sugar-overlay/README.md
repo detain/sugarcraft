@@ -230,6 +230,10 @@ sliver. The fade pen and the scrim are emitted as truecolor `38;2` pens: a
 read as an on/off step and a dim as a jump there — the motion is a
 truecolor feature with a graceful, visible degradation.
 
+Fade rewrites the foreground's pen on every mid-animation tick, so a large
+overlay re-tokenizes each frame — prefer `SLIDE` or `SCALE` when CPU-bound
+on very large foregrounds.
+
 | Kind | Default easing | Motion |
 |---|---|---|
 | `AnimationKind::SLIDE` | `CubicBezier::easeOut()` | enters from the anchored edge; `CENTER` on an axis contributes no displacement, so a slide anchored `CENTER` there animates only the scrim |
@@ -266,12 +270,11 @@ use SugarCraft\Overlay\{Animation\AnimationKind, Position, Veil};
 // Parse with filter_var, NOT a bare (bool) cast: PHP casts the STRING
 // "false" to TRUE, so REDUCE_MOTION=false would invert the operator's
 // declared preference (the exact bug sugar-colorprofile names in
-// Probe::reducedMotion()). false/0/no/off now read as NOT reduced; the
-// fleet Probe treats any other non-empty spelling as reduced.
+// Probe::reducedMotion()). Only 1/true/yes/on read as reduced here, and
+// 0/false/no/off/empty as NOT reduced. This stand-in is NARROWER than the
+// fleet Probe, which reads ANY other non-empty spelling as reduced too.
 $reduced = \filter_var($_ENV['REDUCE_MOTION'] ?? '', \FILTER_VALIDATE_BOOLEAN);
-if (\filter_var('false', \FILTER_VALIDATE_BOOLEAN) !== false) {
-    exit(1); // the negative spelling must read as falsy
-}
+// sanity (not a runtime check — do not paste): filter_var('false', BOOLEAN) === false
 $bg = "..............................\n..............................\n..............................";
 
 $veil = Veil::new()->withAnimation(AnimationKind::FADE)->withReducedMotion($reduced);
@@ -376,7 +379,7 @@ echo $stack->composite($background, Position::CENTER, Position::CENTER) . "\n";
 | `count(): int` / `isEmpty(): bool` | size |
 | `maxZIndex(): ?int` / `minZIndex(): ?int` | z-range (`null` when empty) |
 | `composite(string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): string` | paint all layers at one shared anchor |
-| `compositeAll(string $background): string` | paint each layer at **its own** `withPosition()` anchor — see below |
+| `compositeAll(string $background, int $xOffset = 0, int $yOffset = 0): string` | paint each layer at **its own** `withPosition()` anchor, plus a stack-wide nudge (`$xOffset`/`$yOffset` shift EVERY layer on top of its own offsets — the anchor stays per-veil) — see below |
 
 Both passes feed every layer the **accumulated** canvas (later veils see
 earlier veils, including their dimming) and run each veil
@@ -389,7 +392,10 @@ stack calls `composite()`, never `animate()` — while each layer's static
 style (dims, border, zones) paints as usual. A stack
 holds at most `VeilStack::MAX_LAYERS` (256) layers. `add()` throws
 `OverflowException` past the cap, so one frame's paint walk stays
-bounded however much the caller stacks up.
+bounded however much the caller stacks up. Each mutator copies the whole
+layer list (value semantics), so building a stack is O(n²) pointer copies
+— negligible under the 256 cap, which is also what keeps a hostile
+caller's per-frame rebuilds bounded.
 
 The stack reads each veil's `content()` **verbatim** — it performs no
 sweep of its own. Untrusted payloads must be swept per-veil with
@@ -406,7 +412,9 @@ hit-test zone with the attacker's chosen id (see
 `hPosition() ?? Position::CENTER` horizontally, plus
 `positionX()`/`positionY()`. Passing `null` for an axis clears that
 anchor back to the stack default; the offsets always take the given
-values.
+values. `compositeAll()` also takes optional `int $xOffset = 0,
+int $yOffset = 0` that nudge EVERY layer on top of its own per-veil
+offsets — the anchor stays per-veil, the nudge is stack-wide.
 
 ```php
 <?php
@@ -792,11 +800,13 @@ frame carries no envelopes to strip anywhere.
 
 ## Accessibility
 
-Dismissal by click is only the pointer half of a modal. sugar-overlay
-deliberately ships no key handling — wire the keyboard side in your app:
-bind Esc/Enter to the same dismiss action `isClickOutside()` answers, and
-keep focus movement inside sugar-focus / sugar-navstack so the overlay's
-buttons are reachable without a mouse.
+Dismissal by click is only the pointer half of a modal. `Veil` ships no
+dismissal key handling — wire that keyboard half in your app: bind
+Esc/Enter to the same dismiss action `isClickOutside()` answers, and keep
+focus movement inside sugar-focus / sugar-navstack so the overlay's
+buttons are reachable without a mouse. For stacked modals the keyboard
+half is already shipped: `ModalStack` routes keys to the top `Modal` via
+its `handleKey()`.
 
 The geometry your keyboard layer needs is published, not private: the
 clone returned by `scan()` answers `zoneRects()` — every zone in scan
@@ -879,7 +889,7 @@ instance; the instance also carries a private render session (see
 | `scan(string $rendered): self` | record the zone geometry of a rendered frame (returns the scanned clone) |
 | `hit(int $col, int $row): ?Zone` | which marked zone covers a terminal cell (after `scan()`) |
 | `lastZoneRect(string $id): ?array` | the clipped rect zone `$id` actually painted |
-| `zoneRects(): array` | every scanned zone's rect, keyed by id |
+| `zoneRects(): array` | every scanned zone's rect as a scan-ordered list of `{id,x,y,w,h}` — use `lastZoneRect($id)` for the id-keyed door |
 | `isClickOutside(\SugarCraft\Core\Msg\MouseMsg $mouse): bool` | click-outside dismissal verdict; throws if the veil was never scanned |
 | `splitLines(string $text): array` | line split with the trailing-newline rule shared by `Lines::split()` |
 | `maxLineWidth(array $lines): int` | widest display width across lines |
@@ -941,7 +951,7 @@ as zero-width and wide glyphs as one column plus a straddle blank.
 
 | Method | Description |
 |---|---|
-| `measure(string $line): int` | display width (a bare CR counts four columns, like a TAB) |
+| `measure(string $line): int` | display width (a TAB counts four columns; a bare CR counts zero yet repaints column 0) |
 | `measureSegments(array $segments): int` | width of a pre-tokenised segment list |
 | `take(string $line, int $max): string` | first `$max` columns, never cutting a wide glyph in half (the straddled cell is blanked, never emitted as `?`) |
 | `takeSegments(array $segments, int $max): array` | segment-level take (used by the clip path) |
@@ -963,6 +973,20 @@ as zero-width and wide glyphs as one column plus a straddle blank.
 |---|---|
 | `Cluster::next(string $s, int $pos): string` | the grapheme/escape cluster starting at `$pos` (byte-safe forward step used by the walkers) |
 
+### SgrWalker
+
+The SGR/OSC pen walker behind `MarkedFrame` — it folds the bytes between
+`\e[` and `m` into a pen state so a styled run costs zero columns. Static.
+
+| Method | Description |
+|---|---|
+| `fold(string $params, array $pen): array` | fold one SGR parameter string into the pen state `{fg, bg, attrs}`; pure — carry in, fresh state out |
+| `legs(string $params): array` | split a parameter string into colon legs, each `[code, subParameters]`; an empty string folds to one reset leg |
+| `extendedColor(array $operands, bool $colonForm): ?int` | resolve a `38`/`48` extended-color leg (mode 2 truecolor, mode 5 xterm-256) to 0xRRGGBB, or `null` when the leg is malformed |
+| `channel(int $component): int` | clamp one color component into 0–255 (saturating, never bit-masked) |
+| `ansiColorToHex(int $idx, bool $bright = false): int` | base-16 palette entry as packed 0xRRGGBB (bright black is the fixed 0x7f7f7f) |
+| `xterm256ToHex(int $n): int` | xterm 256-color index as packed 0xRRGGBB (16–231 the 6×6×6 cube, 232–255 the grayscale ramp) |
+
 ### AnimationFrame
 
 Typed render of one animation step: `public readonly string $foreground`
@@ -983,9 +1007,10 @@ Scale out).
 
 | Method | Description |
 |---|---|
-| `Fade::new(?CubicBezier $easing = null)` / `Scale::new(...)` / `Slide::new(...)` | upstream-mirrored factories (`__construct` takes the same optional curve) |
+| `Fade::new(?CubicBezier $easing = null)` / `Scale::new(...)` / `Slide::new(...)` | sugar-overlay-native factories (curve-optional constructors — `__construct` takes the same optional `CubicBezier`; the antecedents are tui-overlay's Easing/Slide, since bubbletea-overlay carries no animation layer) |
 | `easedProgress(float $progress): float` | the curve applied to raw progress |
-| `apply(string $foreground, float $progress): string` | the rendered payload for one step — Fade returns `''` at progress 0 and the verbatim text at 1, Scale reveals centred line windows, Slide returns its travelled text |
+| `Fade::apply(string $foreground, float $progress): string` / `Scale::apply(string $foreground, float $progress): string` | the rendered foreground for one step — Fade returns `''` at progress 0 and the verbatim text at 1, Scale reveals centred line windows |
+| `Slide::apply(string $foreground, float $progress, Position $vertical, Position $horizontal): array` | the legacy array shape (until the 2.0 flip): `{foreground, verticalOffset, horizontalOffset}` — the travel lives in the offsets, not in transformed text; use `applyFrame()` (next row) for the typed form |
 | `Slide::applyFrame(string $foreground, float $progress, Position $vertical, Position $horizontal): AnimationFrame` | the typed travel door: text plus the vertical/horizontal cell offsets for one step |
 | `Fade::opacity(float $progress): int` | the scrim percentage (0–100) at one step |
 

@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace SugarCraft\Overlay\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Overlay\MarkedFrame;
 use SugarCraft\Overlay\Position;
 use SugarCraft\Overlay\Veil;
 
@@ -45,6 +46,35 @@ final class ReadmeByteFigureTest extends TestCase
             sprintf('README byte prose drifted: live full=%d dimmed=%d delta=%d', strlen($full), strlen($dimmed), strlen($delta))
         );
         $this->assertGreaterThan(0, strlen($delta));
+    }
+
+    /**
+     * m1 (sugar-overlay-STEP-34 / finding 008): the measure() API-table row
+     * once read "a bare CR counts four columns, like a TAB" — the exact
+     * inverse of the shipped contract. This arm asserts the live measurement
+     * (a TAB charges 4 cells, a bare CR charges 0) and requires the README
+     * sentence to say the same thing, so the table cannot re-drift.
+     */
+    public function testMeasureControlCharSentenceMatchesLiveWidth(): void
+    {
+        // The measured truth, straight from the shipped walker.
+        $this->assertSame(2, MarkedFrame::measure("a\rb"), 'CR charges 0 columns');
+        $this->assertSame(6, MarkedFrame::measure("a\tb"), 'TAB charges 4 columns');
+
+        $readme = (string) file_get_contents(dirname(__DIR__) . '/README.md');
+
+        // The corrected sentence names the right polarity for each control...
+        $this->assertMatchesRegularExpression(
+            '/a TAB counts four columns;\s*a bare CR counts zero/',
+            $readme,
+            'README measure() row must state TAB=4 / CR=0',
+        );
+        // ...and the retired lie must be gone from the whole document.
+        $this->assertStringNotContainsString(
+            'a bare CR counts four columns, like a TAB',
+            $readme,
+            'the inverted CR/TAB claim must not survive anywhere in the README',
+        );
     }
 
     private static function extractAssignment(string $readme, string $variable): string
