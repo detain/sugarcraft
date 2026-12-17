@@ -96,26 +96,62 @@ final class RendererFactoryMethodsTest extends TestCase
     }
 
     /**
-     * SM-S35: the factory set covers every stock theme Theme can mint,
-     * so the shortcut door can no longer be named differently from the
-     * long door. Identity of the supplied theme pins each wiring.
+     * SM-S35 + sugar-markdown-027: the factory set covers every theme
+     * Theme can mint, so the shortcut door can never be named
+     * differently from the long door. Identity of the supplied theme
+     * pins each wiring. The roster is derived live — Theme::names() ∪
+     * the private BUNDLED_THEMES const read back by reflection, the
+     * same union Theme::catalog() and Theme::resolve() are built from
+     * — and pair-completeness is asserted both ways: the zero-arg
+     * static factory arms of Theme and Renderer must be exact twins of
+     * names(), and every roster name answers at its short arm and its
+     * with* arm with the identical theme. Planting a one-sided factory
+     * (a Theme::nord() with no Renderer::nord(), or either without a
+     * names() entry) reddens this test instead of drifting untested.
      */
     public function testThemeFactoriesCoverTheWholeStockSet(): void
     {
-        $stock = [
-            'ansi'       => Theme::ansi(),
-            'plain'      => Theme::plain(),
-            'ascii'      => Theme::ascii(),
-            'notty'      => Theme::notty(),
-            'dark'       => Theme::dark(),
-            'light'      => Theme::light(),
-            'dracula'    => Theme::dracula(),
-            'tokyoNight' => Theme::tokyoNight(),
-            'pink'       => Theme::pink(),
-        ];
-        foreach ($stock as $method => $theme) {
-            $this->assertEquals($theme, Renderer::$method()->theme, "Renderer::{$method}() must carry Theme::{$method}()");
-            $this->assertInstanceOf(Renderer::class, Renderer::$method());
+        $stock = Theme::names();
+        $bundled = (new \ReflectionClass(Theme::class))->getConstant('BUNDLED_THEMES');
+        $this->assertIsArray($bundled, 'the bundled roster must stay a class constant');
+
+        $expected = array_map(self::factoryNameFor(...), $stock);
+        sort($expected);
+        $this->assertSame($expected, self::shortFactoryArms(Theme::class), 'Theme stock factories must be exactly names()');
+        $this->assertSame(
+            $expected,
+            self::shortFactoryArms(Renderer::class),
+            'every Theme stock factory needs its Renderer twin, and Renderer mints no arm Theme lacks'
+        );
+
+        foreach (array_merge($stock, $bundled) as $name) {
+            $theme = Theme::resolve($name);
+            $this->assertNotNull($theme, "Theme::resolve() must answer roster name {$name}");
+
+            if (!in_array($name, $stock, true)) {
+                // Bundled glamour files mint no short arm — they ride
+                // the catalog door, and withTheme() is their long wiring.
+                $this->assertArrayHasKey($name, Theme::catalog(), $name);
+                $this->assertSame(Theme::catalog()[$name], $theme, $name);
+                $this->assertFalse(
+                    method_exists(Renderer::class, self::factoryNameFor($name)),
+                    "bundled slug {$name} must not grow a shortcut arm"
+                );
+                $this->assertSame($theme, Renderer::plain()->withTheme($theme)->theme, $name);
+                continue;
+            }
+
+            $arm = self::factoryNameFor($name);
+            // Short door: the Renderer shortcut carries the identical
+            // memoised stock theme.
+            $this->assertInstanceOf(Renderer::class, Renderer::$arm());
+            $this->assertSame(Theme::$arm(), Renderer::$arm()->theme, "Renderer::{$arm}() must carry Theme::{$arm}()");
+            // with* door: the long name wiring lands on that same instance.
+            $this->assertSame(
+                Theme::$arm(),
+                Renderer::plain()->withStandardStyle($name)->theme,
+                "withStandardStyle('{$name}') must land on Theme::{$arm}()"
+            );
         }
     }
 
@@ -140,5 +176,44 @@ final class RendererFactoryMethodsTest extends TestCase
         } finally {
             putenv($style === false ? 'GLAMOUR_STYLE' : "GLAMOUR_STYLE={$style}");
         }
+    }
+
+    /**
+     * The roster name as its factory method spells it: `tokyo-night`
+     * mints `tokyoNight()` (hyphens, underscores and spaces camel-case).
+     */
+    private static function factoryNameFor(string $name): string
+    {
+        $parts = preg_split('/[-_ ]/', strtolower(trim($name))) ?: [];
+        $first = (string) array_shift($parts);
+
+        return $first . implode('', array_map('ucfirst', $parts));
+    }
+
+    /**
+     * Every public zero-arg static that returns its own class — the
+     * short factory arms, enumerated live off the class, no hand-list
+     * to drift.
+     *
+     * @param class-string $class
+     *
+     * @return list<string> method names, sorted
+     */
+    private static function shortFactoryArms(string $class): array
+    {
+        $short = (new \ReflectionClass($class))->getShortName();
+        $arms = [];
+        foreach ((new \ReflectionClass($class))->getMethods(\ReflectionMethod::IS_PUBLIC | \ReflectionMethod::IS_STATIC) as $method) {
+            $return = $method->getReturnType();
+            if ($method->getNumberOfParameters() === 0
+                && $return instanceof \ReflectionNamedType
+                && in_array($return->getName(), ['self', 'static', $short, $class], true)
+            ) {
+                $arms[] = $method->getName();
+            }
+        }
+        sort($arms);
+
+        return $arms;
     }
 }
