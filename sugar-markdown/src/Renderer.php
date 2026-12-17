@@ -204,6 +204,22 @@ final class Renderer
     /** Caller cascade supplied by {@see withStyleSheet()}; null = fresh base per render. */
     private readonly ?StyleSheet $styleSheetOverride;
 
+    /**
+     * Ceiling on one emphasis-delimiter run (`*` or `_`) accepted by
+     * {@see render()}. league/commonmark 2.10.12's delimiter/emphasis stack
+     * dies with an UNCAUGHT-ABLE SIGSEGV (rc=139, no PHP exception, core
+     * dumped) on a long enough matched opener/closer flood, so the only
+     * in-lib defence is a pre-parse refusal (sugar-markdown-001). The
+     * number is the measured safe envelope at this tip: a matched
+     * `*`-sandwich of 32000 runs renders cleanly (rc=0) and 32768 crashes,
+     * so the ceiling sits at the top of what was proven to survive —
+     * comfortably above the ≤30k adversarial band and above the
+     * candy-mdview DocumentGate door (4096), which this floor backs up
+     * rather than undercuts. A run of 32k identical delimiters has zero
+     * legitimate document use; refusing it costs nothing real.
+     */
+    public const MAX_DELIMITER_RUN = 32_000;
+
     public function __construct(
         ?Theme $theme = null,
         ?int $wrapWidth = null,
@@ -605,6 +621,12 @@ final class Renderer
         // throws on invalid UTF-8 whatever sanitize says, and stream() must
         // stay byte-identical to render() for the same bytes.
         $section = self::scrubForParse($section);
+        // The same refusal as render(): stream() is lawfully byte-identical
+        // to render() on accepted input, and a flood the whole-document door
+        // refuses is present verbatim inside whichever section carries it,
+        // so refusing here keeps the crash out of the streaming channel
+        // without ever refusing a document render() would have rendered.
+        self::refuseDelimiterFlood($section);
         // Post-parse expansion (renderText) is byte-local to a text run, so
         // the stream channel and the whole-document channel see the same
         // nodes and stay byte-identical.
@@ -1118,6 +1140,13 @@ final class Renderer
         // form valid UTF-8; the control-stripping sweep (stripControls) is
         // what sanitize gates, and it stays gated.
         $markdown = self::scrubForParse($markdown);
+        // Delimiter-flood refusal (sugar-markdown-001): the run the parser
+        // actually sees is the scrubbed one — stripLoneC1 can weld two runs
+        // across a lone C1 byte — so the scan must sit AFTER the repair and
+        // BEFORE the parse. The crash it prevents is a SIGSEGV inside
+        // league/commonmark's delimiter stack: uncatchable, so no
+        // downstream sanitizer can rescue a parse already begun.
+        self::refuseDelimiterFlood($markdown);
         // Expansion runs post-parse in renderText: the parser sees the
         // source bytes as written, so shortcodes inside code spans, fenced
         // blocks and link destinations stay literal (M1).
@@ -1313,6 +1342,35 @@ final class Renderer
     private static function stripLoneC1(string $s): string
     {
         return preg_replace('/(?:' . self::UTF8_MULTIBYTE . ')(*SKIP)(*FAIL)|[\x80-\x9F]/', '', $s) ?? '';
+    }
+
+    /**
+     * Refuse a document carrying one emphasis-delimiter run longer than
+     * {@see self::MAX_DELIMITER_RUN} before the parser ever sees it: a long
+     * enough matched run of `*`/`_` kills the whole PHP process with an
+     * uncatchable SIGSEGV (rc=139) inside league/commonmark 2.10.12's
+     * delimiter/emphasis stack (sugar-markdown-001), so a thrown exception
+     * is the only honest refusal left. The scan is scoped to the two
+     * delimiters of the recorded crash class — a `~` flood is unproven to
+     * crash, and refusing one would make this backstop reject input the
+     * candy-mdview host gate already renders. The negative lookbehinds pin
+     * every attempt to a run start, which keeps the scan linear even on a
+     * document that is one huge near-miss run (without them the engine
+     * would rescan each run from every offset inside it).
+     *
+     * @throws \InvalidArgumentException when a `*` or `_` run exceeds the ceiling
+     */
+    private static function refuseDelimiterFlood(string $markdown): void
+    {
+        $exceed = self::MAX_DELIMITER_RUN + 1;
+        $run    = '/(?<!\*)\*{' . $exceed . '}|(?<!_)_{' . $exceed . '}/';
+        if (preg_match($run, $markdown) === 1) {
+            throw new \InvalidArgumentException(
+                'Markdown carries an emphasis-delimiter run longer than ' . self::MAX_DELIMITER_RUN
+                . ' characters; league/commonmark segfaults on such floods, so the renderer refuses'
+                . ' the document before parsing it'
+            );
+        }
     }
 
     /**

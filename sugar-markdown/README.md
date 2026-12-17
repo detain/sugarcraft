@@ -331,9 +331,25 @@ echo $reflow->renderAt(40); // same tree, narrower wrap, nothing re-parsed
   sweep every decoded string slot through `Sanitize::untrusted()`, so a
   hostile prefix cannot smuggle a raw OSC/CSI sequence; stock glamour
   `"\n"`-and-space affixes survive byte-identical.
-- There is no source-size cap: rendering cost is roughly proportional
-  to the input — see the streaming hold-back bound under Streaming,
-  above. Only syntax highlighting refuses to try — a fenced body over
+- Delimiter floods are **refused, not crashed**: a long enough matched
+  `*`/`_` emphasis run kills the whole PHP process with an uncatchable
+  SIGSEGV (rc=139) inside league/commonmark 2.10.12's delimiter/emphasis
+  stack — a `'*'×50000 + 'x' + '*'×50000` sandwich (~100 KB) segfaults the
+  bare upstream converter with zero sugar-markdown code in the frame, so
+  every sanitizer guard is moot on that path (sugar-markdown-001). Both
+  parse doors — `render()`, and the `parseSection()` door under
+  `stream()` — now scan the scrubbed bytes before the parser starts and
+  throw `InvalidArgumentException` on any delimiter run above
+  `Renderer::MAX_DELIMITER_RUN` = 32,000: eight times the candy-mdview
+  host gate (4,096), inside the measured safe envelope at this tip (a
+  32,000-run sandwich renders, 32,768 crashes), and far outside any
+  legitimate document's reach. The refusal is a backstop, not a fix —
+  the upstream crash stands — so **render hostile input in an isolated
+  child process**: no in-process guard can promise to outrun a class of
+  input it does not name.
+- Beyond that refusal there is no source-size cap: rendering cost is
+  roughly proportional to the input — see the streaming hold-back bound
+  under Streaming, above. Only syntax highlighting refuses to try — a fenced body over
   `SyntaxHighlighter`'s `MAX_HIGHLIGHT_BYTES` = 1,000,000 bytes
   (≈ 0.95 MiB) degrades to the plain code-block style instead of
   tokenising. Proportional is not instantaneous though: a 4 MB
