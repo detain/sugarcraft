@@ -134,7 +134,14 @@ final class DuplicatedTestHelperDriftTest extends TestCase
      * {@see declarationsIn()}'s answers, keyed by visibility alphabet and
      * source hash.
      *
-     * @var array<string, list<array{name:string, body:list<string>|null, signature:list<string>|null, problem:string}>>
+     * Bodies and signatures are held PACKED ({@see pack()}): one string per
+     * declaration instead of one array slot and one string per token. A
+     * token list costs about five times its text, and across every test file
+     * and visibility alphabet the unpacked memo plus the report built from it
+     * peaked near 360 MB for this class alone — enough, on top of a serial
+     * run's earlier classes, to exhaust a 1 GiB memory limit here.
+     *
+     * @var array<string, list<array{name:string, body:string|null, signature:string|null, problem:string}>>
      */
     private static array $declarationsMemo = [];
 
@@ -2240,6 +2247,9 @@ final class DuplicatedTestHelperDriftTest extends TestCase
         foreach ($declarations as $name => $byFile) {
             $files = array_keys($byFile);
             $count = \count($files);
+            // Unpacked once per copy, not once per pair: a common name pairs
+            // every copy with every other, and only for this one name at a time.
+            $tokens = [];
 
             for ($a = 0; $a < $count; $a++) {
                 for ($b = $a + 1; $b < $count; $b++) {
@@ -2257,17 +2267,20 @@ final class DuplicatedTestHelperDriftTest extends TestCase
                         // named-argument spelling past DRIFT_BOUND and take
                         // real pairs out of the body report with it. Gating on
                         // body IDENTITY needs no bound at all.
-                        $leftSignature = $signatures[$name][$files[$a]] ?? [];
-                        $rightSignature = $signatures[$name][$files[$b]] ?? [];
+                        $leftSignature = $signatures[$name][$files[$a]] ?? '';
+                        $rightSignature = $signatures[$name][$files[$b]] ?? '';
                         if ($leftSignature !== $rightSignature) {
-                            $signatureDrift[$name][] = $files[$a] . ' ' . implode(' ', $leftSignature)
-                                . ' vs ' . $files[$b] . ' ' . implode(' ', $rightSignature);
+                            $signatureDrift[$name][] = $files[$a] . ' ' . implode(' ', self::unpack($leftSignature))
+                                . ' vs ' . $files[$b] . ' ' . implode(' ', self::unpack($rightSignature));
                         }
 
                         continue;
                     }
 
-                    [$leftCore, $rightCore] = self::divergenceCore($left, $right);
+                    [$leftCore, $rightCore] = self::divergenceCore(
+                        $tokens[$a] ??= self::unpack($left),
+                        $tokens[$b] ??= self::unpack($right),
+                    );
                     if (\count($leftCore) > $bound || \count($rightCore) > $bound) {
                         continue;
                     }
@@ -2342,7 +2355,8 @@ final class DuplicatedTestHelperDriftTest extends TestCase
      *
      * @param list<int> $visibility token ids one of which must carry the declaration
      *
-     * @return list<array{name:string, body:list<string>|null, signature:list<string>|null, problem:string}>
+     * @return list<array{name:string, body:string|null, signature:string|null, problem:string}>
+     *         body and signature {@see pack()}ed
      */
     private static function declarationsIn(string $source, array $visibility): array
     {
@@ -2475,8 +2489,8 @@ final class DuplicatedTestHelperDriftTest extends TestCase
             $signature = self::signatureOf($tokens, $i);
             $found[] = [
                 'name' => $name,
-                'body' => $body,
-                'signature' => $signature,
+                'body' => $body === null ? null : self::pack($body),
+                'signature' => $signature === null ? null : self::pack($signature),
                 'problem' => match (true) {
                     $body === null => $name . '(): the scanner found no closing brace for this body',
                     $signature === null => $name . '(): the scanner found no closing parenthesis '
@@ -2487,6 +2501,44 @@ final class DuplicatedTestHelperDriftTest extends TestCase
         }
 
         return self::$declarationsMemo[$key] = $found;
+    }
+
+    /**
+     * A token list as one string, so the memo holds text rather than an array
+     * slot per token. The separator is a NUL byte; a list holding one (a
+     * string literal carrying a raw NUL) is serialized instead, under a prefix
+     * the joined form cannot start with, so two packs are equal exactly when
+     * their lists are.
+     *
+     * @param list<string> $tokens
+     */
+    private static function pack(array $tokens): string
+    {
+        foreach ($tokens as $token) {
+            if (\str_contains($token, "\0")) {
+                return 's' . \serialize($tokens);
+            }
+        }
+
+        return 'j' . \implode("\0", $tokens);
+    }
+
+    /**
+     * {@see pack()} undone.
+     *
+     * @return list<string>
+     */
+    private static function unpack(string $packed): array
+    {
+        if ($packed === '' || $packed === 'j') {
+            return [];
+        }
+        if ($packed[0] === 's') {
+            /** @var list<string> */
+            return \unserialize(\substr($packed, 1), ['allowed_classes' => false]);
+        }
+
+        return \explode("\0", \substr($packed, 1));
     }
 
     /**
