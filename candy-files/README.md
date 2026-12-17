@@ -436,7 +436,7 @@ reads through `FsLister`.
 | `Support\ArchiveExtractor` | Loop-sliced extraction into a private staging tree with the bomb meter (CF-33) |
 | `Support\TarReader` | Forward-only ustar/GNU/pax tar reader over plain or compress.zlib/bzip2 streams (CF-33) |
 | `Support\Bookmarks` | Atomic JSON bookmark store under `$XDG_DATA_HOME` (CF-30) |
-| `ManagerBuilder`    | Fluent builder for `Manager` — avoids 26-argument positional construction   |
+| `ManagerBuilder`    | Fluent builder for `Manager` — avoids long positional construction          |
 | `Msg/CopyCompletedMsg` | Async-copy completion Msg dispatched by the Program into `Manager::update()` |
 
 ## Test plan
@@ -497,7 +497,7 @@ reads through `FsLister`.
 
 ## Constructing Manager
 
-`Manager` carries 26 constructor parameters (every transition is a copy, so the fields are all promoted `readonly` values). Use the fluent builder for readability and to avoid parameter-order mistakes:
+`Manager`'s constructor is deliberately wide (every transition is a copy, so the fields are all promoted `readonly` values). Use the fluent builder for readability and to avoid parameter-order mistakes:
 
 ```php
 $manager = Manager::builder()
