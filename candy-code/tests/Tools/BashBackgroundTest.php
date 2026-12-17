@@ -131,4 +131,41 @@ final class BashBackgroundTest extends TestCase
         self::assertSame('', (string) $drained['stdout'], 'the token resumes exactly where the answer ended — no replay, no skip');
         self::assertSame('', (string) $drained['stderr']);
     }
+
+    public function testABashWithoutItsCompanionsAdvertisesNoBackgroundShell(): void
+    {
+        $registry = $this->registry();
+        $bash = Bash::fitToRoster([new Bash(registry: $registry)])[0];
+        $this->assertInstanceOf(Bash::class, $bash);
+
+        $schema = $bash->inputSchema()['properties'];
+        $this->assertArrayNotHasKey('run_in_background', $schema);
+        $this->assertArrayNotHasKey('lifetime_seconds', $schema);
+        $this->assertStringNotContainsString('ShellOutput', $bash->description());
+        $this->assertStringNotContainsString('ShellSend', $bash->description() . $schema['interactive']['description']);
+
+        $refused = $bash->execute(['id' => 'x', 'command' => 'sleep 5', 'description' => 'x', 'run_in_background' => true]);
+        $this->assertTrue($refused->isError());
+    }
+
+    public function testABashWithReaderButNoKeyboardRefusesAnInteractiveBackgroundShell(): void
+    {
+        $bash = (new Bash(registry: $this->registry()))->withShellCompanions(['Bash', 'ShellOutput', 'ShellStop']);
+
+        $schema = $bash->inputSchema()['properties'];
+        $this->assertArrayHasKey('run_in_background', $schema);
+        $this->assertStringNotContainsString('ShellSend', $schema['run_in_background']['description']);
+        $this->assertStringNotContainsString('ShellSend', $bash->description());
+
+        $refused = $bash->execute(['id' => 'x', 'command' => 'cat', 'description' => 'x', 'run_in_background' => true, 'interactive' => true]);
+        $this->assertTrue($refused->isError());
+        $this->assertStringContainsString('ShellSend', $refused->content());
+    }
+
+    public function testAFullRosterLeavesBashAsItWas(): void
+    {
+        $bash = new Bash(registry: $this->registry());
+
+        $this->assertSame($bash, $bash->withShellCompanions(['Bash', 'ShellOutput', 'ShellStop', 'ShellSend']));
+    }
 }

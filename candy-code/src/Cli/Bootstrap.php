@@ -9959,7 +9959,9 @@ public static function useMaxCost(?string $maxCost): void
             self::warnPermissionConfigInTranscript(Lang::t('cli.warn.no_tools_left'));
         }
 
-        return $kept;
+        // A narrowing that kept Bash but dropped ShellOutput/ShellStop must
+        // not leave Bash advertising background shells nothing can read.
+        return \SugarCraft\Code\Tools\BuiltIn\Bash::fitToRoster($kept);
     }
 
     /**

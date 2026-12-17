@@ -59,6 +59,15 @@ final class AgentManager
     public const COORDINATION_TOOLS = [\SugarCraft\Code\Tools\BuiltIn\TeamTool::NAME];
 
     /**
+     * The background-shell companions that come with any Bash grant
+     * ({@see ridesWithBash()}); ShellSend comes only with an unscoped one.
+     */
+    public const SHELL_COMPANIONS = [
+        \SugarCraft\Code\Tools\BuiltIn\ShellOutput::NAME,
+        \SugarCraft\Code\Tools\BuiltIn\ShellStop::NAME,
+    ];
+
+    /**
      * How many FINISHED (complete, failed, stopped) sub-agents this manager
      * keeps once they have settled — audit AG-3.
      *
@@ -1275,7 +1284,8 @@ final class AgentManager
                 }
             }
 
-            if (!$hit && !\in_array($tool->name(), self::COORDINATION_TOOLS, true)) {
+            if (!$hit && !\in_array($tool->name(), self::COORDINATION_TOOLS, true)
+                && !self::ridesWithBash($tool->name(), $agent->tools, $agent->disallowedTools)) {
                 continue;
             }
 
@@ -1404,6 +1414,10 @@ final class AgentManager
         // which reds if this returns `[]`. {@see grantedToolsFor()} and
         // {@see toolsForPrimary()} opt out: their callers read null as "no
         // narrowing", so they get the `[]`.
+        // A Bash on the roster advertises background shells only when the
+        // companions that read and end them are there too.
+        $granted = \SugarCraft\Code\Tools\BuiltIn\Bash::fitToRoster($granted);
+
         return $granted === [] && $emptiedAsAbsent ? null : $granted;
     }
 
@@ -1658,6 +1672,16 @@ final class AgentManager
             return null;
         }
 
+        // The shell companions ride with a Bash grant, and `Memory` with a
+        // declared `memory:` store — both are put on the run's roster by
+        // that grant ({@see ridesWithBash()}, TaskTool's memory auto-grant),
+        // and a tool on the roster that this hook then refuses is the one
+        // outcome neither side intends. The denylist above still removes them.
+        if (self::ridesWithBash($toolCall->name, $declarations, $denied)
+            || ($toolCall->name === \SugarCraft\Code\Tools\BuiltIn\MemoryTool::NAME && $agent->memory !== null)) {
+            return null;
+        }
+
         foreach ($declarations as $declaration) {
             if ((new PermissionRule((string) $declaration, PermissionAction::Allow))->matches($toolCall, true, $root)) {
                 return null;
@@ -1669,6 +1693,56 @@ final class AgentManager
             $agent->name,
             implode(', ', array_map(static fn($d): string => (string) $d, $declarations)),
         );
+    }
+
+    /**
+     * Whether $toolName is a shell companion that a Bash grant in
+     * $declarations brings along.
+     *
+     * `run_in_background` answers a shell id that only ShellOutput reads and
+     * only ShellStop ends, so a grant of `Bash` without them handed the run a
+     * shell it could start and never read: it ran unread until its lifetime
+     * wall, and each attempt to read it was "Tool not found". ShellOutput and
+     * ShellStop come with any Bash declaration, argument-scoped or not.
+     * ShellSend types arbitrary keys into an interactive shell, which an
+     * argument-scoped grant (`Bash(git *)`) never approved, so it comes only
+     * with an unscoped `Bash`.
+     *
+     * A denylist that removes Bash itself (unscoped) takes its companions
+     * with it.
+     *
+     * @param array<array-key, mixed> $declarations
+     * @param array<array-key, mixed> $denials
+     */
+    private static function ridesWithBash(string $toolName, array $declarations, array $denials): bool
+    {
+        $scopedOk = \in_array($toolName, self::SHELL_COMPANIONS, true);
+        if (!$scopedOk && $toolName !== \SugarCraft\Code\Tools\BuiltIn\ShellSend::NAME) {
+            return false;
+        }
+        foreach ($denials as $denial) {
+            try {
+                $rule = new PermissionRule((string) $denial, PermissionAction::Deny);
+            } catch (\Throwable) {
+                continue;
+            }
+            if ($rule->argumentPattern() === null && PermissionRule::matchesToolName($rule->toolNamePattern(), 'Bash')) {
+                return false;
+            }
+        }
+        foreach ($declarations as $declaration) {
+            try {
+                $rule = new PermissionRule((string) $declaration, PermissionAction::Allow);
+            } catch (\Throwable) {
+                continue;
+            }
+            if (PermissionRule::matchesToolName($rule->toolNamePattern(), 'Bash')
+                && ($scopedOk || $rule->argumentPattern() === null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

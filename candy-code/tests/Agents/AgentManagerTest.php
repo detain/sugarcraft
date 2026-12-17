@@ -4165,4 +4165,63 @@ final class AgentManagerTest extends TestCase
             yield new CompleteResponse(content: $chunk);
         }
     }
+
+    public function testTheShellCompanionsRideWithABashGrant(): void
+    {
+        $request = $this->captureSubAgentRequest(['Read', 'Bash'], $this->fakeRegistry('Read', 'Bash', 'ShellOutput', 'ShellStop', 'ShellSend', 'Write'));
+
+        $this->assertSame(['Read', 'Bash', 'ShellOutput', 'ShellStop', 'ShellSend'], self::toolNames($request->tools));
+    }
+
+    public function testAScopedBashGrantBringsTheReaderButNotTheKeyboard(): void
+    {
+        $request = $this->captureSubAgentRequest(['Bash(git *)'], $this->fakeRegistry('Bash', 'ShellOutput', 'ShellStop', 'ShellSend'));
+
+        $this->assertSame(['Bash', 'ShellOutput', 'ShellStop'], self::toolNames($request->tools));
+    }
+
+    public function testADeniedBashTakesItsCompanionsWithIt(): void
+    {
+        $request = $this->captureSubAgentRequestWithDenylist(['Read', 'Bash'], ['Bash'], $this->fakeRegistry('Read', 'Bash', 'ShellOutput', 'ShellStop'));
+
+        $this->assertSame(['Read'], self::toolNames($request->tools));
+    }
+
+    public function testCompanionAndDeclaredMemoryCallsAreAdmittedPerCall(): void
+    {
+        $manager = new AgentManager($this->provider, $this->skillRegistry);
+        $manager->register(new Agent(
+            name: 'lane',
+            description: 'lane',
+            prompt: 'p',
+            model: 'm',
+            provider: 'anthropic',
+            tools: ['Read', 'Bash'],
+            skillNames: [],
+            hooks: [],
+            isActive: true,
+            memory: \SugarCraft\Code\Agents\MemoryScope::Project,
+        ));
+        $lane = $manager->createSubAgent('lane', 'x');
+
+        $this->assertNull($manager->grantRefusalFor(new \SugarCraft\Code\ToolCall('ShellOutput', ['shell_id' => 's']), $lane));
+        $this->assertNull($manager->grantRefusalFor(new \SugarCraft\Code\ToolCall('Memory', ['action' => 'list']), $lane), 'declaring memory: grants the Memory tool the run is handed');
+        $this->assertNotNull($manager->grantRefusalFor(new \SugarCraft\Code\ToolCall('Write', ['file_path' => 'x']), $lane), 'every other name is still held to the grant');
+
+        $forgetful = new AgentManager($this->provider, $this->skillRegistry);
+        $forgetful->register(new Agent(
+            name: 'plain',
+            description: 'plain',
+            prompt: 'p',
+            model: 'm',
+            provider: 'anthropic',
+            tools: ['Read'],
+            skillNames: [],
+            hooks: [],
+            isActive: true,
+        ));
+        $plain = $forgetful->createSubAgent('plain', 'x');
+        $this->assertNotNull($forgetful->grantRefusalFor(new \SugarCraft\Code\ToolCall('Memory', ['action' => 'list']), $plain));
+        $this->assertNotNull($forgetful->grantRefusalFor(new \SugarCraft\Code\ToolCall('ShellOutput', ['shell_id' => 's']), $plain));
+    }
 }
