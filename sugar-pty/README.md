@@ -805,10 +805,11 @@ $opts = (new PumpOptions())
 ## Internationalization
 
 User-facing exception strings route through `Lang::t()` (`src/Lang.php`,
-catalog `lang/en.php`, FIFTEEN key namespaces — `close.*`, `ctty.*`,
-`expect.*`, `libc.*`, `master.*`, `multi.*`, `open.*`,
-`process.*`, `read.*`, `resize.*`, `size.*`, `spawn.*`, `stream.*`,
-`windows.*`, `write.*`, 81 keys total). The catalog is currently
+catalog `lang/en.php`, EIGHTEEN key namespaces — `child.*`,
+`close.*`, `ctty.*`, `expect.*`, `libc.*`, `master.*`, `multi.*`,
+`open.*`, `process.*`, `pump.*`, `read.*`, `resize.*`, `size.*`,
+`spawn.*`, `stream.*`, `termination.*`, `windows.*`, `write.*`,
+92 keys total). The catalog is currently
 English-only — `lang/` ships `en.php` and nothing else. Lookup is
 exact key → base language → `en` → the raw key, so an untranslated
 string still renders English rather than throwing. Contributing a
