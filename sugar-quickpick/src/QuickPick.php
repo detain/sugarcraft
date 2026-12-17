@@ -1143,6 +1143,37 @@ final class QuickPick
         return \count($this->allItems);
     }
 
+    /**
+     * How many ITEM rows the painted band currently affords (-061).
+     *
+     * The answer comes from the same live-budget math the painter runs —
+     * {@see frameBudget()} reserves the chrome the -002 model owns and
+     * {@see windowPlan()} pays for grouped headers and the marker row — so
+     * the pair ({@see windowTop()}, {@see visibleRows()}) is the exact band
+     * the `↕ showing a-b of n` marker describes, never a host-side
+     * re-derivation that a budget-rule change silently desyncs. A paging
+     * host steps by this number instead of hand-mirroring the reservation
+     * (ssh-launcher's `pageSpan()`). Pure read: no state is stored, and a
+     * hidden picker answers the window its frame WOULD paint. When the
+     * band affords nothing (starved window, empty filter), 0.
+     */
+    public function visibleRows(): int
+    {
+        return $this->paintedWindow()['visible'];
+    }
+
+    /**
+     * 0-based index into items() of the FIRST painted row (-061).
+     *
+     * The window's top edge as the painter slid it: clamped so the cursor
+     * stays inside [windowTop(), windowTop()+visibleRows()). Pairs with
+     * {@see visibleRows()}; 0 whenever nothing is painted.
+     */
+    public function windowTop(): int
+    {
+        return $this->paintedWindow()['top'];
+    }
+
     public function border(): ?Border
     {
         return $this->border;
@@ -1234,43 +1265,14 @@ final class QuickPick
             $outerWidth = $border !== null ? $innerWidth + 2 : $innerWidth;
         }
 
-        // S-40 (-029): terminal ROWS are consulted too. The frozen
-        // windowHeight is a MAXIMUM; rows the frame will grow after the
-        // window (border top+bottom, visible help/status bars) are reserved
-        // from the screen first. Shrink-only: a resize upward can recover
-        // up to the frozen value but never past it, mirroring the
-        // antecedent's model re-clamp.
-        $reservedChrome = ($border !== null ? 2 : 0)
-            + ($this->helpBar !== null && $this->helpBar->isVisible() ? 1 : 0)
-            + ($this->statusBar !== null && $this->statusBar->isVisible() ? 1 : 0);
-        $rowBudget      = $this->effectiveRows($size['rows'], $reservedChrome);
-
-        // -002: a window too short to afford even ONE item row while items
-        // exist is the bars' fault before it is the screen's — help/status
-        // are chrome BELOW the window, so the first collapse retires their
-        // reservation and drops them for this frame (help first, then
-        // status), one row at a time, while the frozen height is not the
-        // binding cap (dropping buys nothing against a min() ceiling). If
-        // even the bare frame cannot pay, buildOverlayLines() replaces the
-        // separator band with an honest notice instead of painting a list
-        // that reads as silently empty.
-        $dropHelpBar   = false;
-        $dropStatusBar = false;
-        while (
-            $rowBudget <= 2
-            && $size['rows'] - $reservedChrome < $this->windowHeight
-            && \count($this->filteredItems) > 0
-        ) {
-            if (!$dropHelpBar && $this->helpBar !== null && $this->helpBar->isVisible()) {
-                $dropHelpBar = true;
-            } elseif (!$dropStatusBar && $this->statusBar !== null && $this->statusBar->isVisible()) {
-                $dropStatusBar = true;
-            } else {
-                break;
-            }
-            $reservedChrome--;
-            $rowBudget = $this->effectiveRows($size['rows'], $reservedChrome);
-        }
+        // S-40 (-029) + -002: the row reservation lives in frameBudget()
+        // so the visibleRows()/windowTop() queries (-061) read the exact
+        // budget this frame spends. $size is the frame's single ttySize()
+        // probe (-007), threaded in.
+        $budget        = $this->frameBudget($size);
+        $rowBudget     = $budget['rows'];
+        $dropHelpBar   = $budget['dropHelp'];
+        $dropStatusBar = $budget['dropStatus'];
 
         $bgLines = \explode("\n", $backgroundView);
         // -052: a background ending in "\n" carries that terminator as its
@@ -1290,7 +1292,7 @@ final class QuickPick
         // one item row while items exist — the separator band becomes an
         // honest notice instead of a silently empty list (and the border
         // must not overwrite it with its middle rule).
-        $starved = $rowBudget - 2 < 1 && \count($this->filteredItems) > 0;
+        $starved = $this->isStarved($rowBudget);
 
         // Build the overlay once — the previous code built it twice (once just to
         // count lines for padding, once to composite).
@@ -1415,96 +1417,16 @@ final class QuickPick
         $sep = \str_repeat('─', $winWidth);
         $lines[] = $sep;
 
-        // -003/-004: every row the frame emits — items, headers, marker,
-        // disclosure — is paid for out of the budget BEFORE the band is
-        // fixed. The old math reserved the marker row but counted item
-        // slots only, so headers grew the band past the budget and the
-        // slice amputated whatever landed in the tail (usually the marker
-        // or the -032 disclosure). One chrome row carries the overflow
-        // marker, the anchor disclosure, or both folded together.
-        $band       = \max(0, $rowBudget - 2);
-        $disclosure = $this->anchorDropped > 0;
-
-        // Grouped rows (§6 #19): the run tracker is display state only — the
-        // cursor and mouse-row zones keep indexing $items, headers carry no
-        // zone. A label change (including a reset through an ungrouped item)
-        // emits one header for the new run. -003: the walk counts each
-        // header as the row it really is, so maxShow is the number of ITEMS
-        // that fit once their headers are paid for. When the shrink would
-        // push the cursor off the painted tail, top slides back and the
-        // window re-walks — the selected row is the one row the frame must
-        // keep visible.
-        $grouped = $this->groupHeaders && $this->groupLabelFor !== null;
-        $fit     = function (int $band) use ($count, $items, $grouped): array {
-            $visibleRows = $band;
-            $top         = $this->cursor < $visibleRows
-                ? 0
-                : \max(0, \min($this->cursor - $visibleRows + 1, $count - $visibleRows));
-
-            $walk = function (int $start) use ($count, $items, $grouped, $visibleRows): array {
-                $rows  = 0;
-                $max   = 0;
-                $prev  = '';
-                $heads = [];
-                for ($i = $start; $i < $count; $i++) {
-                    $label   = $grouped ? ($this->groupLabelFor)($items[$i]->value()) : null;
-                    $labeled = \is_string($label) && $label !== '';
-                    $header  = ($labeled && $label !== $prev) ? 1 : 0;
-                    if ($rows + $header + 1 > $visibleRows) {
-                        if ($header === 1 && $rows + 1 <= $visibleRows) {
-                            // The header would push its own item off the band:
-                            // paint the row unlabelled — the run continues from
-                            // above the window — rather than drop the item.
-                            $header = 0;
-                        } else {
-                            break;
-                        }
-                    }
-                    $rows += $header + 1;
-                    $heads[$max] = $header === 1 ? $label : null;
-                    $max++;
-                    $prev = $labeled ? $label : '';
-                }
-
-                return [$max, $heads];
-            };
-
-            [$maxShow, $headerAt] = $walk($top);
-            // -003: the selected row is the one row the frame must keep
-            // visible. A header can cost the window its last slot, pushing
-            // the cursor off the painted tail — slide top forward (and, if
-            // the re-walk from there costs another slot, back) until the
-            // cursor lands inside [top, top+maxShow). Walking from the
-            // cursor's own index always paints at least it, so this
-            // terminates; the guard bound is belt-and-braces.
-            for ($pass = 0; $pass < 16 && $maxShow > 0 && ($this->cursor < $top || $this->cursor >= $top + $maxShow); $pass++) {
-                $next = $this->cursor < $top
-                    ? \max(0, $this->cursor)
-                    : \min($this->cursor, $count - 1);
-                if ($next === $top) {
-                    break;
-                }
-                $top                  = $next;
-                [$maxShow, $headerAt] = $walk($top);
-            }
-
-            return [$top, $maxShow, $headerAt];
-        };
-
-        // First pass at the full band; overflow the walk itself reveals
-        // (headers eating slots count even when count <= band) or a pending
-        // anchor disclosure buys the reserved chrome row — but only while
-        // the band can still afford an item: -002 suppressed the marker at
-        // band 1 rather than grow the frame, and the same law now covers
-        // the folded disclosure.
-        [$top, $maxShow, $headerAt] = $fit($band);
-        $chromeRow                  = false;
-        if ($count > 0 && $band >= 2 && ($count > $maxShow || $disclosure)) {
-            $band      = $band - 1;
-            $chromeRow = true;
-            [$top, $maxShow, $headerAt] = $fit($band);
-        }
-        $overflow = $count > $maxShow;
+        // -003/-004: the band math (chrome reservation, grouped-header walk,
+        // cursor slide) lives in windowPlan() so the visibleRows()/
+        // windowTop() queries (-061) answer with the plan this frame paints.
+        $plan       = $this->windowPlan($rowBudget);
+        $top        = $plan['top'];
+        $maxShow    = $plan['visible'];
+        $headerAt   = $plan['headerAt'];
+        $chromeRow  = $plan['chromeRow'];
+        $overflow   = $plan['overflow'];
+        $disclosure = $plan['disclosure'];
 
         for ($i = 0; $i < $maxShow; $i++) {
             $actualIndex = $top + $i;
@@ -1649,6 +1571,205 @@ final class QuickPick
     private function effectiveRows(int $ttyRows, int $reservedChrome): int
     {
         return (int) \min($this->windowHeight, \max(2, $ttyRows - $reservedChrome));
+    }
+
+    /**
+     * The row budget one frame spends, after the -029 chrome reservation
+     * and the -002 bar collapse.
+     *
+     * S-40 (-029): terminal ROWS are consulted too. The frozen
+     * windowHeight is a MAXIMUM; rows the frame will grow after the
+     * window (border top+bottom, visible help/status bars) are reserved
+     * from the screen first. Shrink-only: a resize upward can recover
+     * up to the frozen value but never past it, mirroring the
+     * antecedent's model re-clamp.
+     *
+     * -002: a window too short to afford even ONE item row while items
+     * exist is the bars' fault before it is the screen's — help/status
+     * are chrome BELOW the window, so the first collapse retires their
+     * reservation and drops them for this frame (help first, then
+     * status), one row at a time, while the frozen height is not the
+     * binding cap (dropping buys nothing against a min() ceiling). If
+     * even the bare frame cannot pay, the window is starved (-061's
+     * queries answer zero rows there; buildOverlayLines() replaces the
+     * separator band with an honest notice instead of painting a list
+     * that reads as silently empty).
+     *
+     * view() paints from this plan and paintedWindow() reads it, so a
+     * query can never answer a different budget than the frame used.
+     *
+     * @param array{cols: int, rows: int} $size  the frame's tty probe
+     * @return array{rows: int, dropHelp: bool, dropStatus: bool}
+     */
+    private function frameBudget(array $size): array
+    {
+        $reservedChrome = ($this->border !== null ? 2 : 0)
+            + ($this->helpBar !== null && $this->helpBar->isVisible() ? 1 : 0)
+            + ($this->statusBar !== null && $this->statusBar->isVisible() ? 1 : 0);
+        $rowBudget      = $this->effectiveRows($size['rows'], $reservedChrome);
+
+        $dropHelpBar   = false;
+        $dropStatusBar = false;
+        while (
+            $rowBudget <= 2
+            && $size['rows'] - $reservedChrome < $this->windowHeight
+            && \count($this->filteredItems) > 0
+        ) {
+            if (!$dropHelpBar && $this->helpBar !== null && $this->helpBar->isVisible()) {
+                $dropHelpBar = true;
+            } elseif (!$dropStatusBar && $this->statusBar !== null && $this->statusBar->isVisible()) {
+                $dropStatusBar = true;
+            } else {
+                break;
+            }
+            $reservedChrome--;
+            $rowBudget = $this->effectiveRows($size['rows'], $reservedChrome);
+        }
+
+        return ['rows' => $rowBudget, 'dropHelp' => $dropHelpBar, 'dropStatus' => $dropStatusBar];
+    }
+
+    /**
+     * -002 floor: after every collapse the screen still cannot pay for
+     * one item row while items exist — the separator band becomes an
+     * honest notice instead of a silently empty list.
+     */
+    private function isStarved(int $rowBudget): bool
+    {
+        return $rowBudget - 2 < 1 && \count($this->filteredItems) > 0;
+    }
+
+    /**
+     * The painted band's plan for a given row budget: which items the
+     * window shows, where it starts, and which chrome rows it reserves.
+     *
+     * -003/-004: every row the frame emits — items, headers, marker,
+     * disclosure — is paid for out of the budget BEFORE the band is
+     * fixed. The old math reserved the marker row but counted item
+     * slots only, so headers grew the band past the budget and the
+     * slice amputated whatever landed in the tail (usually the marker
+     * or the -032 disclosure). One chrome row carries the overflow
+     * marker, the anchor disclosure, or both folded together.
+     *
+     * buildOverlayLines() renders exactly this plan and the
+     * visibleRows()/windowTop() queries read it (-061): the pair is the
+     * band the `↕ showing a-b of n` marker describes, never a
+     * host-side re-derivation.
+     *
+     * @return array{top: int, visible: int, headerAt: array<int, ?string>, chromeRow: bool, overflow: bool, disclosure: bool}
+     */
+    private function windowPlan(int $rowBudget): array
+    {
+        $items      = $this->filteredItems;
+        $count      = \count($items);
+        $band       = \max(0, $rowBudget - 2);
+        $disclosure = $this->anchorDropped > 0;
+
+        // Grouped rows (§6 #19): the run tracker is display state only — the
+        // cursor and mouse-row zones keep indexing $items, headers carry no
+        // zone. A label change (including a reset through an ungrouped item)
+        // emits one header for the new run. -003: the walk counts each
+        // header as the row it really is, so maxShow is the number of ITEMS
+        // that fit once their headers are paid for. When the shrink would
+        // push the cursor off the painted tail, top slides back and the
+        // window re-walks — the selected row is the one row the frame must
+        // keep visible.
+        $grouped = $this->groupHeaders && $this->groupLabelFor !== null;
+        $fit     = function (int $band) use ($count, $items, $grouped): array {
+            $visibleRows = $band;
+            $top         = $this->cursor < $visibleRows
+                ? 0
+                : \max(0, \min($this->cursor - $visibleRows + 1, $count - $visibleRows));
+
+            $walk = function (int $start) use ($count, $items, $grouped, $visibleRows): array {
+                $rows  = 0;
+                $max   = 0;
+                $prev  = '';
+                $heads = [];
+                for ($i = $start; $i < $count; $i++) {
+                    $label   = $grouped ? ($this->groupLabelFor)($items[$i]->value()) : null;
+                    $labeled = \is_string($label) && $label !== '';
+                    $header  = ($labeled && $label !== $prev) ? 1 : 0;
+                    if ($rows + $header + 1 > $visibleRows) {
+                        if ($header === 1 && $rows + 1 <= $visibleRows) {
+                            // The header would push its own item off the band:
+                            // paint the row unlabelled — the run continues from
+                            // above the window — rather than drop the item.
+                            $header = 0;
+                        } else {
+                            break;
+                        }
+                    }
+                    $rows += $header + 1;
+                    $heads[$max] = $header === 1 ? $label : null;
+                    $max++;
+                    $prev = $labeled ? $label : '';
+                }
+
+                return [$max, $heads];
+            };
+
+            [$maxShow, $headerAt] = $walk($top);
+            // -003: the selected row is the one row the frame must keep
+            // visible. A header can cost the window its last slot, pushing
+            // the cursor off the painted tail — slide top forward (and, if
+            // the re-walk from there costs another slot, back) until the
+            // cursor lands inside [top, top+maxShow). Walking from the
+            // cursor's own index always paints at least it, so this
+            // terminates; the guard bound is belt-and-braces.
+            for ($pass = 0; $pass < 16 && $maxShow > 0 && ($this->cursor < $top || $this->cursor >= $top + $maxShow); $pass++) {
+                $next = $this->cursor < $top
+                    ? \max(0, $this->cursor)
+                    : \min($this->cursor, $count - 1);
+                if ($next === $top) {
+                    break;
+                }
+                $top                  = $next;
+                [$maxShow, $headerAt] = $walk($top);
+            }
+
+            return [$top, $maxShow, $headerAt];
+        };
+
+        // First pass at the full band; overflow the walk itself reveals
+        // (headers eating slots count even when count <= band) or a pending
+        // anchor disclosure buys the reserved chrome row — but only while
+        // the band can still afford an item: -002 suppressed the marker at
+        // band 1 rather than grow the frame, and the same law now covers
+        // the folded disclosure.
+        [$top, $maxShow, $headerAt] = $fit($band);
+        $chromeRow                  = false;
+        if ($count > 0 && $band >= 2 && ($count > $maxShow || $disclosure)) {
+            $band      = $band - 1;
+            $chromeRow = true;
+            [$top, $maxShow, $headerAt] = $fit($band);
+        }
+
+        return [
+            'top'        => $top,
+            'visible'    => $maxShow,
+            'headerAt'   => $headerAt,
+            'chromeRow'  => $chromeRow,
+            'overflow'   => $count > $maxShow,
+            'disclosure' => $disclosure,
+        ];
+    }
+
+    /**
+     * The band the frame would paint from the live terminal size: the
+     * shared read path behind visibleRows() and windowTop() (-061).
+     *
+     * @return array{top: int, visible: int}
+     */
+    private function paintedWindow(): array
+    {
+        $budget = $this->frameBudget($this->ttySize());
+        if ($this->isStarved($budget['rows'])) {
+            return ['top' => 0, 'visible' => 0];
+        }
+        $plan = $this->windowPlan($budget['rows']);
+
+        return ['top' => $plan['top'], 'visible' => $plan['visible']];
     }
 
     /**

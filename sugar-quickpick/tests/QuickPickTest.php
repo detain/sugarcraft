@@ -1306,4 +1306,151 @@ final class QuickPickTest extends TestCase
         $this->assertSame($installed, $memo->getValue($typed), 'keystrokes must not rebuild the memo');
         $this->assertSame(['BANANA'], array_map(static fn($i) => $i->value(), $typed->items()));
     }
+
+    // -------------------------------------------------------------------------
+    // qp-S11 (sugar-quickpick-061): visibleRows()/windowTop() queries
+    // -------------------------------------------------------------------------
+
+    public function testVisibleRowsAndWindowTopTrackCountBudgetAndNarrowing(): void
+    {
+        $values = [];
+        for ($i = 1; $i <= 12; $i++) {
+            $values[] = "item$i";
+        }
+
+        $pick = QuickPick::new($values)
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 30])
+            ->show();
+
+        // Budget 10 (frozen windowHeight caps a tall screen), band 8, the
+        // overflow marker buys one row: 7 item slots for 12 items.
+        $this->assertSame(7, $pick->visibleRows(), 'a overflowing list shows band-minus-marker rows');
+        $this->assertSame(0, $pick->windowTop());
+
+        // Provider count below the band: visibleRows clamps to the list.
+        $few = QuickPick::new(['a', 'b', 'c'])
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 30])
+            ->show();
+        $this->assertSame(3, $few->visibleRows(), 'a short list is fully visible');
+        $this->assertSame(0, $few->windowTop());
+
+        // Narrowing: a filter that fits the band shows everything it keeps.
+        $narrow = $pick->type('item1'); // item1, item10, item11, item12
+        $this->assertCount(4, $narrow->items());
+        $this->assertSame(4, $narrow->visibleRows(), 'no marker row is paid once the list fits');
+        $this->assertSame(0, $narrow->windowTop());
+
+        // Cursor slide moves windowTop within the same budget: band 7 after
+        // the marker reservation, cursor 10 slides top to min(10-7+1, 12-7).
+        $slid = $pick->cursorDown(10);
+        $this->assertSame(4, $slid->windowTop());
+        $this->assertSame(7, $slid->visibleRows());
+
+        // The live provider is consulted, not the frozen height: a 5-row
+        // screen budgets 5, band 3, minus the marker row = 2.
+        $short = QuickPick::new($values)
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 5])
+            ->show();
+        $this->assertSame(2, $short->visibleRows(), 'the query reads the POST-S02 live budget');
+        $this->assertSame(0, $short->windowTop());
+
+        // A hidden picker answers the window its frame WOULD paint.
+        $hidden = $pick->hide();
+        $this->assertSame(7, $hidden->visibleRows());
+        $this->assertSame(0, $hidden->windowTop());
+    }
+
+    public function testQueriesAgreeWithThePaintedMarkerBandUnderChromeReservation(): void
+    {
+        // The -061 acceptance pin: drive one real frame through view()
+        // under the S02 chrome reservation (border + help + status on a
+        // 9-row screen) and the query pair must BE the `↕ showing a-b of n`
+        // band — same ordinals, set-equal to the rows actually painted.
+        $items = [];
+        for ($i = 1; $i <= 12; $i++) {
+            $items[] = new FilteredItem($i, "item$i");
+        }
+
+        $pick = QuickPick::new($items)
+            ->withWindowHeight(10)
+            ->withWindowWidth(38)
+            ->withBorder(Border::normal())
+            ->withHelpBar(new HelpBar(['ctrl-q' => 'quit']))
+            ->withStatusBar(new StatusBar('ready'))
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 9])
+            ->show();
+
+        // 9 rows - 4 reserved chrome = budget 5; band 3 minus the marker
+        // row leaves 2 item slots. Strike the frameBudget() reservation and
+        // the frame (and this pin's exact numbers) moves: the marker would
+        // read 1-5, not 1-2.
+        $this->assertSame(2, $pick->visibleRows());
+        $this->assertSame(0, $pick->windowTop());
+
+        $lines  = \explode("\n", $pick->view(\str_repeat("bg\n", 12)));
+        $marker = null;
+        foreach ($lines as $line) {
+            if (\preg_match('/↕ showing (\d+)-(\d+) of (\d+)/', $line, $m) === 1) {
+                $marker = $m;
+            }
+        }
+        $this->assertNotNull($marker, 'the overflow frame carries the disclosure marker');
+        $this->assertSame(['1', '2', '12'], array_slice($marker, 1), 'the marker band is fixed by the reservation');
+        $this->assertSame($pick->windowTop() + 1, (int) $marker[1], 'marker start == windowTop + 1');
+        $this->assertSame($pick->windowTop() + $pick->visibleRows(), (int) $marker[2], 'marker end == windowTop + visibleRows');
+
+        $painted = [];
+        foreach ($lines as $line) {
+            if (\preg_match('/(\d+)\.\s+item\d/', $line, $m) === 1) {
+                $painted[] = (int) $m[1];
+            }
+        }
+        $this->assertSame(
+            \range($pick->windowTop() + 1, $pick->windowTop() + $pick->visibleRows()),
+            $painted,
+            'the queries name exactly the ordinals the frame painted'
+        );
+
+        // Slide the cursor and re-drive: the painted band follows the pair.
+        $slid   = $pick->cursorDown(10);
+        $lines2 = \explode("\n", $slid->view(\str_repeat("bg\n", 12)));
+        $this->assertSame(9, $slid->windowTop());
+        $this->assertSame(2, $slid->visibleRows());
+        $painted2 = [];
+        foreach ($lines2 as $line) {
+            if (\preg_match('/(\d+)\.\s+item\d/', $line, $m) === 1) {
+                $painted2[] = (int) $m[1];
+            }
+        }
+        $this->assertSame(
+            \range($slid->windowTop() + 1, $slid->windowTop() + $slid->visibleRows()),
+            $painted2,
+            'after a cursor slide the painted ordinals still equal the window'
+        );
+    }
+
+    public function testQueriesAnswerZeroOnAStarvedWindow(): void
+    {
+        // -002 floor, query side: when even the collapsed frame cannot pay
+        // for one item row, the band paints the honest notice and the
+        // pair answers zero — a paging host stepping by visibleRows()
+        // cannot invent a page out of a starved window.
+        $items = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $items[] = new FilteredItem($i, "item$i");
+        }
+
+        $pick = QuickPick::new($items)
+            ->withWindowHeight(10)
+            ->withWindowWidth(24)
+            ->withBorder(Border::normal())
+            ->withHelpBar(new HelpBar(['ctrl-q' => 'quit']))
+            ->withStatusBar(new StatusBar('ready'))
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 4])
+            ->show();
+
+        $this->assertSame(0, $pick->visibleRows());
+        $this->assertSame(0, $pick->windowTop());
+        $this->assertStringContainsString('5 hidden — window too short', $pick->view(''));
+    }
 }
