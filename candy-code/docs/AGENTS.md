@@ -162,9 +162,15 @@ billed calls a turn can fan out, so a project file cannot raise them
 `background: false` always keeps it in the foreground. The turn goes on (or ends); the model is told not to poll. While the run
 is out, every turn's request carries an `<active-subagents>` row naming it.
 When it settles, its result — status, task, output, runtime, tokens, cost and
-the resume id — arrives as a new message and starts a turn if none is
+the resume id, closed by how many of the conversation's background agents are
+still running — arrives as a new message and starts a turn if none is
 running. If a turn is running, that turn reads the result at its next step,
-or, when the turn ends first, it goes out as the next turn. A background run uses the stricter of its daemon's mode and the
+or, when the turn ends first, it goes out as the next turn. A run that timed
+out or was stopped has no answer, so its result quotes what its transcript
+says it was doing instead — its last message and tool calls, the transcript's
+path, and that it cannot be resumed (naming its worktree and branch, if it had
+one) — with the usage it reported while it worked and, for a stop, who stopped
+it. A background run uses the stricter of its daemon's mode and the
 delegating session's, and since nobody is there to answer, a call that would
 ask is refused. Only your own agent's calls can go to the background; a nested
 run always runs in the foreground.
@@ -403,7 +409,7 @@ never ask (they write only the harness's mailboxes and run records):
 | Tool | Does |
 |---|---|
 | `SendMessage {to, text, mode}` | To a **running** sub-agent: a `steer` (the default) or `note` it reads at its next step boundary; a `followup` kept for the next run that resumes it. To a **finished** one: continues it — the message becomes the prompt of a `Task` call with its resume id, under the same approval a `Task` call would need |
-| `Subagents {action}` | `list` what the agent launched (status, background id, resume id), `wait` up to `timeout_seconds` (default 30, at most 3600) for one to finish or send a message, or `cancel` one at its next tool or step, resumable |
+| `Subagents {action}` | `list` what the agent launched (status, background id, resume id; the running ones by default, under a running / settled-since-last-list count, `status: settled\|all` for the rest), `wait` up to `timeout_seconds` (default 30, at most 3600) for one to finish or send a message, or `cancel` one at its next tool or step, resumable |
 | `InterruptAgent {to, text}` | Makes a running sub-agent skip the rest of its current step and read the text first |
 
 A sub-agent that has `SendMessage` (one with no `tools:` list inherits it)

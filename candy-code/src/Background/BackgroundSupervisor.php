@@ -533,6 +533,24 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     public function getActiveSessions(): array { return $this->activeSessions(); }
 
     /**
+     * How many sessions the conversation $parentSessionId started are still
+     * working — the figure a settled session's announcement closes with
+     * ({@see BackgroundSession::announcement()}). Null counts every working
+     * session, for a result no conversation asked for.
+     */
+    public function runningCountFor(?string $parentSessionId): int
+    {
+        $count = 0;
+        foreach ($this->activeSessions() as $session) {
+            if (!$session->isSettled() && ($parentSessionId === null || $session->parentSessionId() === $parentSessionId)) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
      * The permission-relay channel of a session (ISS-004): the `.ask` file a
      * relayed daemon writes its questions to and the answer file the server
      * writes the human's answers back to. The answer path is the SPAWN-MINTED
@@ -2032,7 +2050,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      *
      * @return bool true when the session was settled and needs no stall check
      */
-    private function reapFinishedDaemon(string $id, BackgroundSession $session): bool
+    private function reapFinishedDaemon(string $id, BackgroundSession $session, ?string $stopReason = null): bool
     {
         $ipc = $this->sessionIpc[$id] ?? null;
         // pid 0 means BOTH the handshake and proc_get_status() failed, so this
@@ -2079,6 +2097,16 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             // The reason the worker gave, so the announcement can say WHY
             // rather than only that it failed.
             $session = $session->withError(self::failureReason($buffer) ?? 'the background task did not complete');
+        } elseif ($stopped && $session->error === null) {
+            // Who stopped it: without this line a stop read as a run that
+            // ended for no reason, and the agent could not tell its user's
+            // stop from a host going down.
+            $session = $session->withError($stopReason ?? self::stopReason($buffer));
+        }
+        if (($stopped || $timedOut) && rtrim($session->output) === '') {
+            // Cut off mid-step, so there is no answer: what the run's own
+            // transcript says it was doing stands in for one.
+            $session = $session->withLaneTail(LaneTail::of($session));
         }
 
         $this->sessions[$id] = $session;
@@ -2155,6 +2183,28 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         }
 
         return $outcome;
+    }
+
+    /**
+     * Who stopped a session that this process did not stop, read from the
+     * detail on the daemon's last `[session:task:stopped]` record.
+     */
+    private static function stopReason(string $buffer): string
+    {
+        $via = null;
+        foreach (explode("\n", $buffer) as $line) {
+            if (str_starts_with($line, '[session:task:stopped]')) {
+                $via = preg_match('/\bvia=(\S+)/', $line, $m) === 1 ? $m[1] : '';
+            }
+        }
+
+        return match ($via) {
+            'SIGTERM' => 'stopped by SIGTERM: a host shutdown, a kill from outside candy-code, or another candy-code'
+                . ' process whose stop escalated to a signal',
+            'supervisor-kill' => 'stopped by another candy-code process, which killed it when it did not answer the stop',
+            default => 'stopped on request from another candy-code process (its `/bg stop`, the stop key of the'
+                . ' run\'s view, or a connected client\'s `bg.stop`)',
+        };
     }
 
     /**
@@ -2511,7 +2561,12 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             @file_put_contents($ipc['bufferPath'], "[session:task:stopped] via=supervisor-kill\n", FILE_APPEND);
         }
 
-        $this->reapFinishedDaemon($sessionId, $session);
+        $this->reapFinishedDaemon(
+            $sessionId,
+            $session,
+            'stopped on request in this candy-code process (`/bg stop`, the stop key of the run\'s view, or a'
+                . ' connected client\'s `bg.stop`)',
+        );
 
         $stop['deferred']->resolve(
             ($this->sessions[$sessionId] ?? $session)->status === BackgroundSessionStatus::Stopped

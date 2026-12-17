@@ -19721,11 +19721,11 @@ final class Chat implements Model
                 if (\SugarCraft\Code\Background\ScheduleSpawner::isHeartbeat($session)) {
                     if (!($session->status === \SugarCraft\Code\Background\BackgroundSessionStatus::Completed
                         && trim((string) $session->output) === \SugarCraft\Code\Background\Schedule::HEARTBEAT_OK)) {
-                        $announcements[] = $session->announcement();
+                        $announcements[] = $session->announcement(stillRunning: $supervisor->runningCountFor($session->parentSessionId()));
                         $heartbeatAlerts[] = $name;
                     }
                 } else {
-                    $announcements[] = $session->announcement();
+                    $announcements[] = $session->announcement(stillRunning: $supervisor->runningCountFor($session->parentSessionId()));
                 }
             }
         }

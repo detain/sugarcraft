@@ -214,6 +214,8 @@ final class ReadPathCensusTest extends TestCase
         'Agents/Live/AgentRunCards.php|file_get_contents' => [
             'SELF_LOCATED — a run card under ~/.candy-code/mailboxes/<session>/<run>/, found by the glob over '
                 . 'the session directory this class names; every field is shape-checked as untrusted',
+            'SELF_LOCATED — moveListedMark() reads the `.subagents-listed` mark in the same session directory, '
+                . 'a link refused; only an all-digit body is believed, as a timestamp',
         ],
         'Agents/Live/AgentRunCards.php|glob' => [
             'NAMES_ONLY — lists one session\'s run directories under ~/.candy-code/mailboxes for their card.json',
@@ -1214,6 +1216,15 @@ final class ReadPathCensusTest extends TestCase
                 . 'capture names (out|err|exit|outd|errd|in|cmd|pid) for an mtime check and an '
                 . 'unlink (an aged input FIFO is unlinked like a regular file); no content '
                 . 'read follows the listing',
+        ],
+        'Background/LaneTail.php|glob' => [
+            'NAMES_ONLY — lists one background session\'s directory under ~/.candy-code/subagents for its run\'s '
+                . 'transcript log, the session id held to [A-Za-z0-9._-] first; the path found is read only after '
+                . 'SubAgentTranscriptLog::isLogPath() held it under that root',
+        ],
+        'Background/LaneTail.php|fopen' => [
+            'SELF_LOCATED — the transcript log the glob above found and isLogPath() admitted, a link refused; '
+                . 'only its last READ_BYTES are read, each line JSON-decoded and quoted as the run\'s own words',
         ],
         'Background/PtyRelay.php|file_get_contents' => [
             'SELF_LOCATED — main() reads back the staged command file the registry wrote into '

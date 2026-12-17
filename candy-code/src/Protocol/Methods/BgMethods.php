@@ -203,7 +203,14 @@ final class BgMethods
             throw RpcError::of(ErrorCode::Conflict, \sprintf('background session %s\'s result already reached session %s', $session->id, $host->sessionId()), 'bg_already_delivered');
         }
 
-        $admitted = TurnMethods::admit($call, $host, $session->announcement(), $delivery, $key, false);
+        $admitted = TurnMethods::admit(
+            $call,
+            $host,
+            $session->announcement(stillRunning: $events->supervisor()->runningCountFor($host->sessionId())),
+            $delivery,
+            $key,
+            false,
+        );
         $events->recordDelivery($session->id, $host->sessionId());
 
         return ['bgId' => $session->id, 'sessionId' => $host->sessionId()] + $admitted;
