@@ -200,7 +200,7 @@ final class CodePointExpansionTest extends TestCase
     }
 
     // ── Malformed UTF-8 fold semantics (audit 2026-10-07 ruling #2) ──────────
-    // Documenting the ACCEPTED behaviour, not fixing it: an invalid byte folds
+    // Documenting the ACCEPTED behavior, not fixing it: an invalid byte folds
     // to a literal '?' yet stays 1:1, so indices never desync (see CharFold
     // class docblock). If a future change breaks the count or the alignment,
     // this pin goes red.
