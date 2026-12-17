@@ -676,7 +676,12 @@ final class AnsiTokenizer
     {
         $bodyStart = $k + 1;
         $j = $scanFrom > 0 ? $scanFrom : $bodyStart;
-        while ($j < $len) {
+        // Bulk sweep (finding sugar-ansi-parser-004): BEL, CAN, SUB and ESC are
+        // the only bytes that can end an envelope body, so strcspn skips each
+        // safe run in one pass — the same cure Parser::feed() carries for its
+        // string states — instead of testing every byte. The byte that stops
+        // the sweep keeps its exact per-byte verdict below.
+        while (($j += strcspn($buf, "\x07\x18\x1a\x1b", $j)) < $len) {
             $b = $buf[$j];
             if ($b === "\x07") {
                 self::emitControls($buf, $controls, $tokens);
@@ -709,7 +714,6 @@ final class AnsiTokenizer
                 $tokens[] = new Token($type, substr($buf, $bodyStart, $j - $bodyStart));
                 return $j - $i;
             }
-            $j++;
         }
         // Every body byte before len-1 has already been checked together with
         // its successor, which is in the buffer. A trailing ESC is the one

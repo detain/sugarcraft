@@ -891,6 +891,68 @@ final class AnsiTokenizerTest extends TestCase
         $t->data = 'y';
     }
 
+    public function testStTerminatedSweepKeepsLargeEnvelopeTokensByteIdentical(): void
+    {
+        // Pin for the strcspn sweep (finding sugar-ansi-parser-004): the
+        // embedded corpus — 200 terminated 64 KiB OSC envelopes — tokenizes
+        // byte-for-byte the same as the pre-sweep walk did. The digest is that
+        // pre-change corpus fingerprint, so a future change to the body walk
+        // cannot silently shift token bytes.
+        $tokens = AnsiTokenizer::new()->parse(self::envelopeCorpus());
+        $this->assertCount(200, $tokens);
+        $this->assertSame(Token::OSC, $tokens[0]->type);
+        $this->assertSame("\x07", $tokens[0]->terminator);
+        $this->assertSame("\x1b\\", $tokens[199]->terminator);
+        $this->assertSame(
+            '2d80e1b2bdae7e2a0d624b5e78f16a5ef758095e1f7af7b0ae27e5874b564f43',
+            self::tokenStreamDigest($tokens),
+        );
+    }
+
+    public function testStTerminatedSweepStaysInsideTheWallBudget(): void
+    {
+        // The per-byte walk ran this corpus at ~8.4 MB/s (~1.5 s); the sweep
+        // measured ~45 ms here. The 1.0 s bound sits far above the sweep cost
+        // (CI-safe slack) and below the byte-per-byte cost, so only a return
+        // to the per-byte walk can redden it.
+        $corpus = self::envelopeCorpus();
+        $start = hrtime(true);
+        $tokens = AnsiTokenizer::new()->parse($corpus);
+        $elapsed = (hrtime(true) - $start) / 1e9;
+        $this->assertCount(200, $tokens);
+        $this->assertLessThan(1.0, $elapsed, 'envelope bodies were scanned byte-per-byte again');
+    }
+
+    /**
+     * 200 terminated 64 KiB OSC envelopes with deterministic hex bodies — no
+     * body byte can end an envelope, so the sweep crosses each at full stride.
+     * Even envelopes end in BEL, odd ones in ST.
+     */
+    private static function envelopeCorpus(): string
+    {
+        $out = '';
+        for ($n = 0; $n < 200; $n++) {
+            $out .= "\x1b]" . $n . ';' . str_repeat(md5('sap-004-' . $n), 2048)
+                . ($n % 2 === 0 ? "\x07" : "\x1b\\");
+        }
+        return $out;
+    }
+
+    /**
+     * sha256 over every field of every token, NUL-separated — the byte-exact
+     * shape of a token stream.
+     *
+     * @param list<Token> $tokens
+     */
+    private static function tokenStreamDigest(array $tokens): string
+    {
+        $h = hash_init('sha256');
+        foreach ($tokens as $t) {
+            hash_update($h, $t->type . "\0" . $t->data . "\0" . $t->intermediate . "\0"
+                . $t->params . "\0" . $t->final . "\0" . $t->terminator . "\0");
+        }
+        return hash_final($h);
+    }
     /**
      * Joins adjacent TEXT tokens. A text run is cut at every feed boundary, so
      * one-byte feeds split runs that a single feed keeps whole; the stream's
