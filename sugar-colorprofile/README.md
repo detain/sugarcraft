@@ -35,7 +35,7 @@ sugar-colorprofile — terminal color profile detection and color degradation fo
 - **Environment-aware**: reads `CLICOLOR_FORCE`, `FORCE_COLOR`, `NO_COLOR`, `CLICOLOR`, `TERM`, `COLORTERM`, `TERM_PROGRAM`, `WT_SESSION`, `GOOGLE_CLOUD_SHELL`, `TMUX`, `STY`, `REDUCE_MOTION`, `PREFERS_REDUCED_MOTION`
 - **Probe class**: static convenience layer over the shared detection chain
   and the infocmp phase-2 upgrade
-- **Perceptual color distance**: CIELAB conversion + ΔE*₇₆ / ΔE*₉₄ / ΔE*₀₀ (CIEDE2000) metrics with an opt-in nearest-palette matcher (`NearestColor`), palette Lab values memoized for hot loops, a PCA-bucketed exact lookup index for repeated queries (`PaletteIndex`), and error-compensated quantization for dither chains (`NearestColor::withError()`)
+- **Perceptual color distance**: CIELAB conversion + ΔE*₇₆ / ΔE*₉₄ / ΔE*₀₀ (CIEDE2000) metrics with an opt-in nearest-palette matcher (`NearestColor`), palette Lab values memoized for hot loops, a PCA-bucketed exact lookup index for repeated queries (`PaletteIndex`), and error-compensated quantization for dither chains (`NearestColor::bestMatchWithError()`)
 
 ## Install
 
@@ -409,6 +409,10 @@ section adds no facts):
 Default nearest-color matching stays Euclidean (RGB) for byte-for-byte back-compat.
 For perceptual matching — where blues, greens and near-grays rank correctly — opt in:
 
+Build matchers through the class's public doors — `NearestColor::new()->ansi256($c)` for the
+default metric seat and `NearestColor::forMetric($metric)` for an intentional strategy choice;
+the constructor is private by design (CP-49, per the `src/NearestColor.php` class docblock).
+
 ```php
 use SugarCraft\ColorProfile\Color;
 use SugarCraft\ColorProfile\ColorDistance;
@@ -427,7 +431,7 @@ $d94 = DeltaE::cie94($lab, $lab2);             // graphic-arts kL = 1
 $d00 = DeltaE::cie2000($lab, $lab2);
 
 // Nearest ANSI-256 palette index under a chosen strategy (default: EUCLIDEAN)
-$matcher = new NearestColor(ColorDistance::Cie2000);
+$matcher = NearestColor::forMetric(ColorDistance::Cie2000);
 $index   = $matcher->ansi256(new Color(30, 120, 30));
 
 // Arbitrary palette (list or map), returns the key of the winner
@@ -439,16 +443,16 @@ $key   = $matcher->closest(new Color(12, 34, 56), $brand);
 // it only trades construction cost for a sublinear lookup. Euclidean and Cie76
 // only; those are the metrics that admit a distance-preserving rotation.
 $idx  = PaletteIndex::fromPalette(NearestColor::palette256(), ColorDistance::Cie76);
-$near = $idx->nearest(new Color(30, 120, 30));  // === (new NearestColor(ColorDistance::Cie76))->ansi256(...)
+$near = $idx->nearest(new Color(30, 120, 30));  // === NearestColor::forMetric(ColorDistance::Cie76)->ansi256(new Color(30, 120, 30))
 
 // Error-compensated lookup, chafa chafa-palette.c:1160-1197: pass the
 // per-channel accumulator by reference; the query is pushed by error * 0.9/16
 // before matching, and the new residual is written back for the next pixel.
-$acc  = [0.0, 0.0, 0.0];                                    // start of the scanline
-$d1   = $matcher->withError(new Color(90, 90, 90), $acc);    // dither chain step 1
-$d2   = $matcher->withError(new Color(91, 90, 89), $acc);    // ... inherits the push
+$acc  = [0.0, 0.0, 0.0];                                          // start of the scanline
+$d1   = $matcher->bestMatchWithError(new Color(90, 90, 90), $acc);  // dither chain step 1: returns the index, writes the new residual back through $acc
+$d2   = $matcher->bestMatchWithError(new Color(91, 90, 89), $acc);  // ... inherits the push
 $none = null;
-$plain = $matcher->withError(new Color(12, 34, 56), $none);  // null accumulator = plain ansi256() behavior
+$plain = $matcher->bestMatchWithError(new Color(12, 34, 56), $none); // null accumulator = plain ansi256() behavior
 ```
 
 The 256-entry and 16-entry palette Lab tables are memoized statically, and the
