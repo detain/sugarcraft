@@ -310,4 +310,37 @@ final class KittyRendererTest extends TestCase
             'positive-id deletes byte-untouched',
         );
     }
+
+    public function testDeleteRefusesIdsPastTheProtocolCeiling(): void
+    {
+        // The delete door takes no payload, so it never reaches the serializer
+        // where every transmit pays the unsigned-32-bit ceiling; the shared
+        // KittyOptions::assertAddressableId() has to be called here as well, or
+        // a=d,d=I would name an id the protocol cannot address.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('up to 4294967295, got 4294967296');
+
+        $this->renderer->delete('4294967296');
+    }
+
+    public function testDeleteStillEmitsTheCeilingIdItself(): void
+    {
+        // The ceiling is inclusive: MAX_IMAGE_ID is addressable and keeps its
+        // targeted clear, byte-shaped like every other positive id's.
+        $this->assertSame(
+            "\x1b_Ga=d,d=I,i=4294967295\x1b\\",
+            $this->renderer->delete('4294967295'),
+            'the last addressable id must still clear',
+        );
+    }
+
+    public function testDeleteRefusesAnIdTheIntCastWouldRename(): void
+    {
+        // Digits, non-zero, and still refused: (int) '007' is 7, so the clear
+        // would retire a different image than the caller named.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('positive integer');
+
+        $this->renderer->delete('007');
+    }
 }

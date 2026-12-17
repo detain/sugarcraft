@@ -238,10 +238,17 @@ final class MosaicPosterIntegrationTest extends TestCase
                 $bytes = $mosaic->render($this->source($index), self::CARD_WIDTH, self::POSTER_HEIGHT);
                 self::assertStringContainsString($magic, $bytes, $protocol . ' must really produce pixel bytes to leak');
                 $placed = $layer->placeTracked($bytes, self::CARD_WIDTH, self::POSTER_HEIGHT);
-                // The marker assertions below address marker($index): pin the id
-                // scheme here so an upstream change surfaces as this failure rather
-                // than as a confusing "wrong marker in cell" message.
-                self::assertSame($index, $placed->imageId, $protocol . ' must assign ids in placement order from 0');
+                // The marker assertions below address marker($index + 1): pin the
+                // id scheme here so an upstream change surfaces as this failure
+                // rather than as a confusing "wrong marker in cell" message.
+                // The base moved 0 -> 1 with sugar-image-STEP-01: ImageLayer's pool
+                // starts at 1 because 0 is Kitty's reserved auto-assign sentinel,
+                // whose delete twin wipes the whole store (sugar-image-001/-004).
+                // Sixel and iTerm2 have no id-delete mechanism at all, so for them
+                // the number is only a dedup key — but the pool is one law across
+                // protocols, and this pin's INTENT is unchanged: ids are dense and
+                // strictly increasing in placement order. Only the base moved.
+                self::assertSame($index + 1, $placed->imageId, $protocol . ' must assign ids in placement order from 1');
 
                 $cards[$index] = PosterCard::new((string) $index, 'Item ' . $index)->withImage($bytes, $placed->imageId);
                 self::assertTrue($cards[$index]->hasPoster(), 'an overlay fill counts as loaded');
@@ -257,7 +264,8 @@ final class MosaicPosterIntegrationTest extends TestCase
             // Comparing whole rows is what makes this positional: a marker that
             // drifted a column would paint the wrong poster over the right cell
             // once the runtime resolves it, and no frame-width check catches that.
-            $this->assertOverlayRowsPlacedVerbatim($frame, [0 => 0, 1 => 1, 2 => 2], 2);
+            // Cell index => overlay id, drawn from the 1-based pool (see above).
+            $this->assertOverlayRowsPlacedVerbatim($frame, [0 => 1, 1 => 2, 2 => 3], 2);
             self::assertFrameIsAligned($frame);
             self::assertCount(3, $layer->placements(), 'three distinct posters get three placements');
 

@@ -270,11 +270,30 @@ final class KittyRenderer implements Renderer, IncrementalRenderer
      * non-numeric into exactly that clear-all. The gate makes the
      * documented hazard unreachable through this door.
      *
-     * @throws \InvalidArgumentException unless $imageId is a positive decimal integer
+     * The door enforces the whole id-space law, not just its lower bound:
+     * {@see assertPositiveId()} is a string-shape check and is blind to the
+     * protocol's unsigned-32-bit ceiling, which every transmit pays on its way
+     * through the serializer (`renderFrame()` catches it there). A delete frame
+     * carries no payload and never reaches that serializer, so the shared
+     * {@see \SugarCraft\Image\KittyOptions::assertAddressableId()} has to be
+     * called here too — otherwise `delete('4294967296')` would emit a clear for
+     * an id the protocol cannot address. The cast round-trip keeps the two
+     * checks honest with each other: only a digit string the int cast leaves
+     * unchanged is handed to a law written over ints.
+     *
+     * @throws \InvalidArgumentException unless $imageId is a positive decimal
+     *                                   integer inside the protocol's addressable
+     *                                   id space (0 excluded, 2^32-1 included)
      */
     public function delete(string $imageId): string
     {
         self::assertPositiveId($imageId);
+
+        if ((string) (int) $imageId !== $imageId) {
+            throw new \InvalidArgumentException("Kitty image id must be a positive integer, got '{$imageId}'; the cast to int would rename it");
+        }
+
+        KittyOptions::assertAddressableId((int) $imageId);
 
         return Ansi::kittyGraphicsClear((int) $imageId);
     }
