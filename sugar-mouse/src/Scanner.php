@@ -16,7 +16,9 @@ namespace SugarCraft\Mouse;
  *   $zone = $scanner->get('button-1');      // by id
  *   $zone = $scanner->hit($col, $row);       // by coordinates
  *
- * Mirrors bubblezone's Scanner type (a Builder-pattern Manager replacement).
+ * Extends bubblezone with a Builder-pattern scan-then-get layer; the
+ * `Scanner`/`Manager` type names this mirrors are could-not-verify entries
+ * in the research note (no upstream clone check as of 2026-12-17).
  */
 final class Scanner
 {
@@ -98,7 +100,7 @@ final class Scanner
     {
         $result = [];
         foreach ($this->zones as $id => $zone) {
-            if (str_starts_with((string) $id, $prefix) === true) { // numeric ids are int keys
+            if (str_starts_with((string) $id, $prefix)) { // numeric ids are int keys
                 $result[$id] = $zone;
             }
         }

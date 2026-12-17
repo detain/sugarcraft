@@ -11,7 +11,7 @@ use SugarCraft\Core\Util\Width;
  * for each discovered zone.
  *
  * Mirrors bubblezone's Scan function — computes bounding boxes by walking
- * the terminal cell grid and honouring CJK wide-char column accounting
+ * the terminal cell grid and honoring CJK wide-char column accounting
  * via {@see Width::string()}.
  *
  * Stateless and reentrant. {@see parse()} keeps every piece of scan state in
@@ -38,6 +38,12 @@ use SugarCraft\Core\Util\Width;
  * in), so feed parse() frames you expect to be terminal-sized. Vetting
  * untrusted megabyte blobs is the caller's job — the same duty as
  * sweeping untrusted text before marking it.
+ *
+ * Introducer scope: escape-sequence recognition is 7-bit only — CSI, OSC and
+ * the DCS/SOS/PM/APC family are matched on their ESC-introduced forms. An
+ * 8-bit C1 introducer byte (0x9B, 0x90, 0x9D …) is not a sequence opener
+ * here; it is measured as an invalid-UTF-8 unit and shifts the columns of
+ * every zone that follows it in the line.
  *
  * A sentinel that does NOT begin a valid tag — a bare U+E000 whose would-be
  * id contains a space, an escape, a newline, a non-ASCII byte or more than
@@ -97,7 +103,7 @@ use SugarCraft\Core\Util\Width;
  * | `zone("\nabc")` (opened at column 1) | Start(0,0) End(2,1): claims unpainted cols 1-3 of row 1 | cols 1-3, row 2 |
  *
  * Copying any of these upstream shapes would emit a zone that can never be
- * hit or that claims cells it never painted (a neighbour's, or blank ones).
+ * hit or that claims cells it never painted (a neighbor's, or blank ones).
  * The port reports the cells the zone actually painted instead (the same
  * rule as the leading lone `\r`).
  *
@@ -326,7 +332,7 @@ final class Scan
             // payload bytes inside sixel streams, and ending the walk on one
             // would measure the rest of the graphics payload as text, the
             // exact drift this branch exists to prevent.
-            if ($b === "\x1b" && (($rendered[$i + 1] ?? '') === 'P' || ($rendered[$i + 1] ?? '') === 'X' || ($rendered[$i + 1] ?? '') === '^' || ($rendered[$i + 1] ?? '') === '_')) {
+            if ($b === "\x1b" && in_array($rendered[$i + 1] ?? '', ['P', 'X', '^', '_'], true)) {
                 $j = $i + 2;
                 while ($j < $len) {
                     if ($j + 1 < $len && $rendered[$j] === "\x1b" && $rendered[$j + 1] === '\\') {
@@ -466,7 +472,7 @@ final class Scan
      *
      * An empty-content zone used to back its end column off to its start
      * column and claim the cell of whatever painted next — a phantom 1-cell
-     * zone stealing its neighbour's clicks.  With nothing painted there is no
+     * zone stealing its neighbor's clicks.  With nothing painted there is no
      * cell to hit, so no zone is emitted (the id still counts as used for the
      * duplicate guard).
      *
@@ -601,7 +607,7 @@ final class Scan
      * act on. It does mangle
      * the surviving sequence's payload (a window title or DCS graphic loses
      * the cut bytes) — a documented consequence of the fail-safe byte-wise
-     * posture (gate G11 default: document, do not re-shape the walk).
+     * posture (document, do not re-shape the walk).
      * Sweeping untrusted content before it reaches either side stays the
      * consumer's duty (see {@see Sentinel}).
      */

@@ -8,27 +8,29 @@ namespace SugarCraft\Mouse;
  * Immutable mouse event — x/y are 1-based terminal cell coordinates,
  * matching the coordinate space used by {@see Scanner::hit()}.
  *
- * Mirrors bubblezone's MouseEvent struct.
+ * Modeled on the mouse message bubblezone hit-tests against — that event
+ * type belongs to bubbletea, not bubblezone, and reports 0-based
+ * coordinates where this value object is 1-based like the rest of the
+ * package (see {@see Zone::inBounds()}).
  */
 final readonly class MouseEvent
 {
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(int $x, int $y, int $button, MouseAction $action): self
     {
         return new self($x, $y, $button, $action);
     }
 
-
     public function __construct(
         public int $x,
         public int $y,
         public int $button,
         public MouseAction $action,
-    ) {}
+    ) {
+    }
 
     /**
      * Convenience factory for a press event.

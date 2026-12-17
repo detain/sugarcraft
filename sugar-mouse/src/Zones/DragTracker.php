@@ -43,14 +43,12 @@ final class DragTracker
 
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(Manager $manager, ?string $originZoneId = null, ?string $currentZoneId = null, ?MouseButton $dragButton = null): self
     {
         return new self($manager, $originZoneId, $currentZoneId, $dragButton);
     }
-
 
     /**
      * @param Manager $manager Zone manager that has already run scan().

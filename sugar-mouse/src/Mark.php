@@ -76,7 +76,8 @@ final class Mark
      */
     public function __construct(
         private readonly bool $enabled = true,
-    ) {}
+    ) {
+    }
 
     /**
      * House factory: returns a Mark instance with marking enabled.

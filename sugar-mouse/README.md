@@ -68,7 +68,7 @@ if ($click !== null) {
 
 Every class that takes constructor arguments exposes the canonical
 `::new()` factory (same signature; the constructor stays public for BC —
-the house convention from AGENTS.md, landed in SM-S31). The tabled
+the house convention from AGENTS.md). The tabled
 `Selection`, `ZoneId`, `ZoneGrid` and `ZoneRouter` are the exception:
 their constructors are private, so their factories are the only door.
 
@@ -90,7 +90,7 @@ their constructors are private, so their factories are the only door.
 | `SelectionRange` | Normalized, inclusive stream range a selection covers; `extract()` copies its text out of a frame and `highlight()` repaints the covered cells |
 | `Sentinel` | The two framing codepoints (`U+E000` open / `U+E001` close), anchored to sugar-core |
 | `ClickResult` | The agreed press+release pair `ZoneClickTracker::track()` returns on a confirmed click |
-| `Lang` | Refusal-message lookup for this package's catalogue (`lang/`, seven bare keys under Lang namespace `mouse`; the `sugar-mouse:` label rides inside each message) |
+| `Lang` | Refusal-message lookup for this package's catalog (`lang/`, seven bare keys under Lang namespace `mouse`; the `sugar-mouse:` label rides inside each message) |
 | `Zones\MsgZoneInBounds` | Zone-bound Msg emitted by `Manager::anyInBoundsAndUpdate()` into a Model's `update()` — the only Zones-layer message that lives outside the `Msg\` namespace |
 
 ### Primitive API (member census)
@@ -100,7 +100,7 @@ their constructors are private, so their factories are the only door.
 | all classes | `::new(...)` | House factory with the constructor's exact signature (`Zone`, `MouseEvent`, `ClickResult`, `ZoneClickTracker`, `Zones\*` trackers, `Zones\Zone`, `MsgZoneInBounds`, every `Msg\*`) — the constructor remains public for BC |
 | `Mark` | `new()` / `disabled()` | Marking-enabled / marking-off instance |
 | `Mark` | `zone(id, content)` | Static one-shot wrap through an always-enabled marker |
-| `Mark` | `wrap(id, content)` | Encode one zone on an instance (honours its enabled flag) |
+| `Mark` | `wrap(id, content)` | Encode one zone on an instance (honors its enabled flag) |
 | `Mark` | `withEnabled(bool)` | Fork with the emit flag flipped (bytes still validated) |
 | `Mark` | `isValidId(id)` | The id grammar predicate shared by encoder and decoder |
 | `Mark` | `untrusted(text)` | Sweep foreign sentinel framing bytes off labels you did not render |
@@ -160,7 +160,7 @@ The split is deliberate: a live gesture is sequential state, and the
 primitive machines are ports of in-place codebases. But the ecosystem
 cost is real. candy-code hand-wrote an immutable adapter over
 `Selection` (its `Tui\TextSelection` works on a clone per step) and
-declined the Zones `DragTracker` in favour of its own
+declined the Zones `DragTracker` in favor of its own
 `PaneDragController`. Pick one idiom per UI and bridge at the
 boundary. Converging the primitives onto fork-returning is a
 family-wide BC break — an open owner decision.
@@ -318,7 +318,7 @@ tags — the public half of the parse/strip pair:
 |---|---|
 | Duplicate id in one render | throws `InvalidArgumentException` |
 | Orphan close / unclosed open | tag skipped, no zone (a frame clipped to the viewport legitimately cuts one end off a zone) |
-| Zone whose content paints no cell (`''`, `"\n"`, SGR only) | no zone — there is no cell to hit, so it cannot steal a neighbour's clicks |
+| Zone whose content paints no cell (`''`, `"\n"`, SGR only) | no zone — there is no cell to hit, so it cannot steal a neighbor's clicks |
 | Zone whose clamped rect paints no cell (opens past `?width`, or width < 1) | dropped too — never collapsed to an edge sliver claiming the viewport's last column |
 | Empty-id tag (`U+E000 U+E001`) | zero-width, inert |
 | Lone sentinel, or an id with spaces/escapes/non-ASCII/over `Mark::MAX_ID_BYTES` | only the 3 sentinel bytes are skipped; the following bytes count as visible text |
@@ -895,8 +895,7 @@ moment the second press lands — a later third press emits
 receiving `DoubleClickMsg`, schedule the word action only after the
 remaining interval elapses with no third press (or hold word selection
 until the window closes). The counter itself stays immediate-delivery;
-an opt-in `deferDoubleClick` was declined in favour of this recipe
-(gate G10).
+an opt-in `deferDoubleClick` was declined in favor of this recipe.
 
 **State accessors:**
 - `clickCount()` — current streak count (0 when no streak is active)

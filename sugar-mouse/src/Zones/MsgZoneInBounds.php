@@ -21,17 +21,16 @@ final class MsgZoneInBounds implements Msg
 {
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(Zone $zone, MouseMsg $mouse): self
     {
         return new self($zone, $mouse);
     }
 
-
     public function __construct(
         public readonly Zone $zone,
         public readonly MouseMsg $mouse,
-    ) {}
+    ) {
+    }
 }

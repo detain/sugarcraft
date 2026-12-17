@@ -19,16 +19,15 @@ final class ZoneEnterMsg implements Msg
 {
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(Zone $zone): self
     {
         return new self($zone);
     }
 
-
     public function __construct(
         public readonly Zone $zone,
-    ) {}
+    ) {
+    }
 }

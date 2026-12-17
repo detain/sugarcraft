@@ -26,7 +26,7 @@ use SugarCraft\Mouse\Zones\ZoneHoverTracker;
 use SugarCraft\Mouse\Zone as PrimitiveZone;
 
 /**
- * SM-S31 (gate G12 house-convention half): every public class that
+ * Every public class that
  * exposes a multi-arg constructor now also exposes the canonical
  * `::new()` factory with an identical signature. The constructor
  * stays public for BC; these pins prove the factories forward every

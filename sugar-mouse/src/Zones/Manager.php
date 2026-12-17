@@ -86,7 +86,7 @@ final class Manager
     }
 
     /**
-     * @deprecated Renamed to {@see self::newUnprefixed()} in SM-S12: the
+     * @deprecated Renamed to {@see self::newUnprefixed()}: the
      *             old name taught the wrong thing — "global" suggested a
      *             program-wide singleton, but the instance is exactly the
      *             opposite (an independent, un-prefixed manager). This is
@@ -456,10 +456,10 @@ final class Manager
      * A local point below-left of the origin (col or row < 1) is OUTSIDE the
      * container and returns null WITHOUT wrapping into whatever absolute
      * cell the raw shift would reach — a pane must never hit-test through
-     * its own top-left wall into a neighbour's zones.
+     * its own top-left wall into a neighbor's zones.
      *
      * Not a bubblezone mirror: upstream is purely screen-space; this is the
-     * monorepo's container-frame extension (SM-S20 family).
+     * monorepo's container-frame extension.
      *
      * Staleness: same last-scan() contract as {@see zoneAt()}.
      */

@@ -58,14 +58,12 @@ final class MultiClickTracker
 
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(Manager $manager, int $clickIntervalMs = 500, ?callable $now = null): self
     {
         return new self($manager, $clickIntervalMs, $now);
     }
-
 
     /**
      * @param Manager $manager Zone manager that has already run scan().

@@ -38,14 +38,12 @@ final class Zone
 
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(string $id, int $startCol, int $startRow, int $endCol, int $endRow): self
     {
         return new self($id, $startCol, $startRow, $endCol, $endRow);
     }
-
 
     public function __construct(
         public readonly string $id,
@@ -90,8 +88,14 @@ final class Zone
         return $this->geometry->pos(self::event($msg));
     }
 
-    public function width(): int  { return $this->geometry->width(); }
-    public function height(): int { return $this->geometry->height(); }
+    public function width(): int
+    {
+        return $this->geometry->width();
+    }
+    public function height(): int
+    {
+        return $this->geometry->height();
+    }
 
     /**
      * True when the zone has no recorded position — bubblezone returns

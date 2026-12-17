@@ -22,14 +22,12 @@ final class ZoneDragMoveMsg implements Msg
 {
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(Zone $originZone, Zone $currentZone): self
     {
         return new self($originZone, $currentZone);
     }
-
 
     /**
      * @param Zone $originZone The zone the drag started from (unchanging).
@@ -38,5 +36,6 @@ final class ZoneDragMoveMsg implements Msg
     public function __construct(
         public readonly Zone $originZone,
         public readonly Zone $currentZone,
-    ) {}
+    ) {
+    }
 }

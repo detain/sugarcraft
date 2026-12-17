@@ -19,20 +19,21 @@ namespace SugarCraft\Mouse;
  * Use {@see inBounds()} with awareness that it tests a bounding box, not the
  * exact cell set.
  *
- * Mirrors bubblezone's Zone struct.
+ * Mirrors bubblezone's zone bounds type — the struct name is a
+ * could-not-verify entry in the research note (no upstream clone check as
+ * of 2026-12-17); the field shapes were measured against bubblezone v2
+ * 9615dc0 (see the coordinate table in {@see Scan}).
  */
 final class Zone
 {
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(string $id, int $startCol, int $startRow, int $endCol, int $endRow): self
     {
         return new self($id, $startCol, $startRow, $endCol, $endRow);
     }
-
 
     /**
      * @param string $id      Zone identifier — matches the id passed to {@see Mark::wrap()}.
@@ -47,7 +48,8 @@ final class Zone
         public readonly int $startRow,
         public readonly int $endCol,
         public readonly int $endRow,
-    ) {}
+    ) {
+    }
 
     /**
      * Check whether a mouse event's coordinates fall inside this zone.
@@ -77,8 +79,14 @@ final class Zone
         return [$event->x - $this->startCol, $event->y - $this->startRow];
     }
 
-    public function width(): int  { return $this->endCol - $this->startCol + 1; }
-    public function height(): int { return $this->endRow - $this->startRow + 1; }
+    public function width(): int
+    {
+        return $this->endCol - $this->startCol + 1;
+    }
+    public function height(): int
+    {
+        return $this->endRow - $this->startRow + 1;
+    }
 
     /**
      * True when the zone has never had its bounds set — equivalent to a

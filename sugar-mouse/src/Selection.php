@@ -97,7 +97,8 @@ final class Selection
         private readonly int $rowTo,
         private readonly int $colFrom,
         private readonly int $colTo,
-    ) {}
+    ) {
+    }
 
     /**
      * Anchor a gesture at a pressed cell.

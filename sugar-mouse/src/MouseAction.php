@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Mouse;
 
 /**
- * Mouse action type — mirrors bubblezone's mouse-action enum.
+ * Mouse action type — mirrors bubbletea's mouse-action reporting (the
+ * events bubblezone consumes; bubblezone defines no action enum itself).
  *
  * Press / Release form a click pair; Drag fires during a held button;
  * Scroll is a separate axis (not a click).

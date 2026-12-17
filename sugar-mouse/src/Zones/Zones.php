@@ -44,7 +44,9 @@ final class Zones
 {
     private static ?ZoneRegistry $registry = null;
 
-    private function __construct() {}
+    private function __construct()
+    {
+    }
 
     /**
      * The process registry the facade and the static
@@ -122,7 +124,7 @@ final class Zones
      * Mirrors bubblezone's `Close`. After calling this the default manager
      * is disabled (mark / scan become pass-through) and its registry is
      * dropped — Idempotent. WARNING: subsequent package-level calls
-     * (`Zones::define` / `Zones::scan` / `Zones::get` …) then pass through
+     * (`Zones::mark` / `Zones::scan` / `Zones::get` …) then pass through
      * silently and hit-tests resolve nothing, i.e. a whole dead UI with no
      * error. Re-arm with `Zones::setDefaultManager(null)`, which lazily
      * builds a fresh enabled default on the next access.
@@ -145,8 +147,10 @@ final class Zones
     }
 
     /**
-     * Mirrors bubblezone's `NewPrefix` — but unlike upstream (which returns a
-     * string prefix scoped to the default manager), this returns a
+     * Mirrors bubblezone's `NewPrefix` — but unlike upstream (reported to
+     * return a string prefix scoped to the default manager; that shape is a
+     * could-not-verify entry in the research note, no upstream clone check
+     * as of 2026-12-17), this returns a
      * **fresh prefixed Manager**. Compose multiple components by
      * giving each its own prefixed manager rather than sharing the
      * default. Draws from the process registry's counter, with the same

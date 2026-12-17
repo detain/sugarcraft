@@ -44,8 +44,7 @@ final class ZoneClickTracker
 
     /**
      * House `::new()` factory - same signature as the public
-     * constructor, which stays public for BC (SM-S31, gate G12
-     * house-convention half).
+     * constructor, which stays public for BC.
      */
     public static function new(): self
     {
@@ -180,7 +179,7 @@ final class ZoneClickTracker
      * The Release call must still carry the fresh re-hit zone for the
      * Release-agreement gate — setPressZone() only stores the press half.
      *
-     * @deprecated Two-call order-coupled vestige of the press half (SM-S13):
+     * @deprecated Two-call order-coupled vestige of the press half:
      *             calling it BEFORE track(Press) is a silent no-op (there is
      *             no pending button to attach to yet), and calling it twice
      *             or late silently races the press state. Prefer the one-call

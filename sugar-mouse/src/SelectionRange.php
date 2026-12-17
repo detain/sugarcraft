@@ -42,7 +42,8 @@ final class SelectionRange
         public readonly int $edgeFrom,
         /** Rightmost text column of the selectable region: first and middle rows run to here. */
         public readonly int $edgeTo,
-    ) {}
+    ) {
+    }
 
     /**
      * Normalize two cells into a reading-order range.
@@ -261,8 +262,7 @@ final class SelectionRange
         ?int $edgeTo,
     ): void {
         foreach (
-            ['rowA' => $rowA, 'colA' => $colA, 'rowB' => $rowB, 'colB' => $colB, 'edgeFrom' => $edgeFrom, 'edgeTo' => $edgeTo]
-            as $param => $cell
+            ['rowA' => $rowA, 'colA' => $colA, 'rowB' => $rowB, 'colB' => $colB, 'edgeFrom' => $edgeFrom, 'edgeTo' => $edgeTo] as $param => $cell
         ) {
             if ($cell !== null && $cell < 1) {
                 throw new \InvalidArgumentException(
