@@ -1,8 +1,8 @@
-<p class="lede" style="margin-top: 28px;">Fuzzy string matching that returns <strong>matched character indices plus the match score</strong>. The matcher extracts the Smith-Waterman core from sugar-forms and adds a second algorithm, Sahilm, whose scoring shape follows <code>sahilm/fuzzy</code>. The matched indices enable filter-highlighting UIs that score-only matchers cannot offer. The back-compat shims in sugar-forms and sugar-treelist delegate here, and new code should depend on sugar-fuzzy directly.</p>
+<p class="lede" style="margin-top: 28px;">Fuzzy string matching that returns <strong>matched character indices plus the match score</strong>. The matcher extracts the Smith-Waterman core from sugar-forms and adds a second algorithm, Sahilm, whose bonus families follow <code>sahilm/fuzzy</code> with six labeled divergences (see Upstream mapping). The matched indices enable filter-highlighting UIs that score-only matchers cannot offer. The back-compat shims in sugar-forms and sugar-treelist delegate here, and new code should depend on sugar-fuzzy directly.</p>
 
     <h3 style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/sugar-fuzzy</code></pre>
-    <p style="margin-top: 12px;">The manifest requires PHP <code>^8.3</code> and nothing else.</p>
+    <p style="margin-top: 12px;">The manifest requires PHP <code>^8.3</code> and the <code>ext-mbstring</code> extension — <code>mb_*</code> functions carry the case folding and the code-point counting on every match path.</p>
 
     <h3 id="quickstart" style="margin-top: 32px;">Quickstart</h3>
     <pre class="code"><code class="language-php">use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
@@ -37,6 +37,8 @@ echo $highlighter->highlight($result, fn($s) => "\e[1;31m{$s}\e[0m");
     <p>A matcher takes a query and a candidate and returns a <code>MatchResult</code> or <code>null</code>. The result carries a score, which is higher for better matches, and the 0-based code-point offsets of the matched characters in the original candidate. Matching is case-insensitive by default, and the offsets stay valid even when the case fold would change the length of a string.</p>
     <p>The two algorithms differ in what they accept. <strong>Smith-Waterman</strong> is local alignment: by default a candidate matches as soon as any run of the query aligns with it, so <code>match('bxz', 'abcdef')</code> scores 3 on the <code>b</code> alone. Full-query mode makes it require the whole query. <strong>Sahilm</strong> always requires the whole query to land, in order. Pick the algorithm by the behavior you want, not by the score.</p>
     <p>Scores have no absolute meaning. Compare them only within one matcher and one weight profile, and use <code>matchAll()</code> to rank candidates for the same query.</p>
+    <p>An <strong>empty query matches nothing</strong>: <code>match('', $x)</code> returns <code>null</code> and <code>matchAll('', $xs)</code> returns <code>[]</code> in both matchers — PARITY-verified upstream nil semantics, so the contract is deliberate. Filter UIs that show all candidates when the box is empty guard the empty string themselves: pass the list through unchanged, and where a per-candidate result is needed anyway, <code>MatchResult::noMatch($query, $candidate)</code> is the named zero-score, zero-indices carrier. For whole-query filtering on non-empty input, <code>SmithWatermanMatcher::forFiltering()</code> is the canonical spelling of <code>requireFullQuery: true</code> — the six candy-code filter sites hand-write that construction today, and migrating them to the preset is routed to the candy-code seat.</p>
+    <p><strong>Thresholds differ per matcher.</strong> In <code>SahilmMatcher</code>, <code>match()</code> treats a non-positive score as no match while <code>matchAll()</code> filters only by <code>$minScore</code> (default 1), so <code>minScore: 0</code> with zeroed weights ranks score-0 rows that <code>match()</code> refuses. <code>SmithWatermanMatcher</code> closes that gap from the other side: its alignment core refuses a non-positive best score before the batch filter runs, so even <code>minScore: 0</code> with a negative or zeroed profile returns nothing.</p>
 
     <h3 style="margin-top: 32px;">Tasks</h3>
 
@@ -55,18 +57,20 @@ use SugarCraft\Fuzzy\ScoringProfile;
 
 $strict  = new SmithWatermanMatcher(ScoringProfile::strict());
 $custom  = new SmithWatermanMatcher(ScoringProfile::canonical()->withAdjacentBonus(8));</code></pre>
-    <p style="margin-top: 12px;">Profiles are immutable, so <code>with*()</code> returns a copy. The matcher keeps the profile it was built with.</p>
+    <p style="margin-top: 12px;">Profiles are immutable, so <code>with*()</code> returns a copy. The matcher keeps the profile it was built with. Every weight is an unguarded <code>int</code>, and one accepted interaction matters: a POSITIVE <code>gapOpen</code> turns gap steps into score producers while the traceback emits indices only for diagonal matches — the EMPTY-HIT shape (<code>score &gt; 0</code> with <code>matchedIndices === []</code>, <code>isMatched()</code> true while <code>isEmpty()</code> true). Gate highlighting on <code>!isEmpty()</code>, never on <code>isMatched()</code> alone, or keep <code>gapOpen &lt;= 0</code>, which canonical/strict/lenient all do.</p>
 
     <h3 style="margin-top: 40px;">Key classes</h3>
 <table class="api-table">
 <caption>Public API surface</caption>
 <tr><th scope="col">Class</th><th scope="col">Method</th><th scope="col">Description</th></tr>
 <tr><td>FuzzyMatcher</td><td>match(string $query, string $candidate): ?MatchResult</td><td>Single match, or <code>null</code> when there is none.</td></tr>
-<tr><td>FuzzyMatcher</td><td>score(string $query, string $candidate): int</td><td>The score <code>match()?-&gt;score ?? 0</code> would give, without building the traceback. Part of the interface, so both matchers implement it.</td></tr>
+<tr><td>FuzzyMatcher</td><td>score(string $query, string $candidate): int</td><td>The score <code>match()?-&gt;score ?? 0</code> would give. For <code>SmithWatermanMatcher</code> this skips the traceback entirely (plain mode runs the two-row DP, full-query mode the covering DP without its trace table); <code>SahilmMatcher</code> has no traceback to skip, so its <code>score()</code> is the same single linear pass as <code>match()</code>. Part of the interface, so both matchers implement it.</td></tr>
 <tr><td>FuzzyMatcher</td><td>matchAll(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): list&lt;MatchResult&gt;</td><td>All matches sorted by score descending, then by candidate ascending. <code>limit: 0</code> yields none, and a negative limit is unlimited.</td></tr>
 <tr><td>FuzzyMatcher</td><td>matchAllGenerator(string $query, iterable $candidates, ?int $limit = null, int $minScore = 1): \Generator</td><td>Yields the same ranked results. It drains and sorts the whole input before the first yield, because ranking is global.</td></tr>
 <tr><td>MatchResult</td><td>$score / $needle / $haystack / $matchedIndices (readonly)</td><td>The match quality, the query, the candidate and the matched code-point offsets.</td></tr>
+<tr><td>MatchResult</td><td>noMatch(string $needle, string $haystack): self</td><td>Named zero-score, zero-indices carrier for a candidate that matched nothing — <code>isEmpty()</code> true, <code>isMatched()</code> false — so passthrough bodies (the empty-query guard below) are one call, not a positional rebuild.</td></tr>
 <tr><td>MatchResult</td><td>indices(): list&lt;int&gt; / isMatched(): bool / isEmpty(): bool</td><td>Matched offsets, <code>score &gt; 0</code>, and no matched offsets.</td></tr>
+<tr><td>MatchResult</td><td>withHaystack() / withIndices() / withScore()</td><td>Immutable copies with one slot replaced — the third <code>with*()</code> carrier in the lib, so consumers never rebuild the result positionally.</td></tr>
 <tr><td>SmithWatermanMatcher</td><td>new(?ScoringProfile $profile = null, int $maxQueryLength = 128, int $maxCandidateLength = 1000, bool $requireFullQuery = false) / forFiltering()</td><td>Local alignment. <code>forFiltering()</code> is full-query mode with the defaults.</td></tr>
 <tr><td>SmithWatermanMatcher</td><td>withRequireFullQuery(bool) / withProfile() / withMaxQueryLength() / withMaxCandidateLength()</td><td>Immutable copies with one setting replaced.</td></tr>
 <tr><td>SmithWatermanMatcher</td><td>profile() / maxQueryLength() / maxCandidateLength() / requiresFullQuery()</td><td>The configuration in effect.</td></tr>
@@ -78,6 +82,7 @@ $custom  = new SmithWatermanMatcher(ScoringProfile::canonical()->withAdjacentBon
 <tr><td>FuzzyMatcherFactory</td><td>named(string $type, ScoringProfile|SahilmScoring|null $scoring = null, bool $requireFullQuery = false, ?int $maxQueryLength = null, ?int $maxCandidateLength = null, bool $caseSensitive = false): FuzzyMatcher</td><td><code>'smith-waterman'</code> or <code>'sahilm'</code>. A weight type that does not belong to the named matcher, or an unknown name, throws <code>InvalidArgumentException</code>. The <code>requireFullQuery</code>, <code>maxQueryLength</code> and <code>maxCandidateLength</code> options are <code>'smith-waterman'</code> only. <code>caseSensitive</code> is <code>'sahilm'</code> only, so <code>caseSensitive: true</code> with <code>'smith-waterman'</code> throws, because that matcher folds case through <code>CharFold</code>. Passing one of these options to the wrong matcher also throws.</td></tr>
 <tr><td>Highlighter</td><td>highlight(MatchResult $result, callable $styler): string / segments(MatchResult $result): list</td><td>Applies the styler to each matched run. <code>segments()</code> returns the runs that <code>highlight()</code> styles.</td></tr>
 <tr><td>MatchResultSorter</td><td>sort(array $results) / sortAndSlice(array $results, ?int $limit)</td><td>The ranking behind <code>matchAll()</code>, public for callers who rank their own <code>MatchResult</code> lists.</td></tr>
+<tr><td>Concerns\DerivesBatching</td><td>trait: score() / matchAll() / matchAllGenerator() derived from an abstract match()</td><td>Custom rankers implement <code>match()</code> alone and consume this trait; the derived doors are pinned byte-exact against both shipped matchers, so the three derivation recipes cannot drift per consumer.</td></tr>
 <tr><td>CharFold</td><td>foldSplit(string): list&lt;string&gt; / fold(string): string</td><td>Per-codepoint case fold that stays 1:1 with the original string. Matched indices remain correct where a whole-string lowercase would expand, as with U+0130 and the final sigma.</td></tr>
 </table>
 
@@ -95,8 +100,8 @@ $custom  = new SmithWatermanMatcher(ScoringProfile::canonical()->withAdjacentBon
 <table class="api-table">
 <caption>Length caps and modes</caption>
 <thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">Effect</th></tr></thead>
-<tr><td><code>maxQueryLength</code></td><td>128</td><td>Only the first 128 query characters take part in an alignment. Under full-query mode, a longer query never matches.</td></tr>
-<tr><td><code>maxCandidateLength</code></td><td>1000</td><td>Only the first 1000 candidate characters are searched. A match that lies beyond the cap is missed.</td></tr>
+<tr><td><code>maxQueryLength</code></td><td>128</td><td>Only the first 128 query characters take part in an alignment. Under full-query mode the cap is harsher than truncation: a longer query can never cover all its characters and matches NOTHING — not even its own exact copy. <code>exceedsQueryCap()</code> answers that before the call, counting UTF-8 code points exactly as the truncation does.</td></tr>
+<tr><td><code>maxCandidateLength</code></td><td>1000</td><td>Only the first 1000 candidate characters are searched. A match that lies beyond the cap is missed; <code>exceedsCandidateCap()</code> is the cheap pre-check.</td></tr>
 <tr><td><code>requireFullQuery</code></td><td>off</td><td>Every query character must land, in order. The best alignment is forced to cover them all, and the score floors at 1.</td></tr>
 <tr><td><code>SahilmMatcher</code> caps</td><td>none</td><td>Sahilm is a single linear pass and is uncapped. Bound hostile-size candidates in the host.</td></tr>
 </table>
@@ -131,7 +136,7 @@ vendor/bin/phpunit</code></pre>
     <p>Sahilm needs every query character to appear in order. A query such as <code>ctf</code> against a path with no such ordered subsequence is refused, even if local alignment would accept part of it. Use <code>SmithWatermanMatcher</code> when partial hits should score.</p>
 
     <h3 style="margin-top: 24px;">Swapping matchers changes the result set</h3>
-    <p>Both matchers implement <code>FuzzyMatcher</code>, but they do not agree. Local alignment accepts partial queries, and Sahilm does not. A swap at a call site therefore turns a scored partial hit into <code>null</code>. Check the behavior you need before you swap.</p>
+    <p>Both matchers implement <code>FuzzyMatcher</code>, but they do not agree. Local alignment accepts partial queries, and Sahilm does not. A swap at a call site therefore turns a scored partial hit into <code>null</code>. Construction is not interchangeable either: the constructors take opposite shapes — <code>SahilmMatcher</code> is bool-first (<code>caseSensitive</code>, then <code>scoring</code>) while <code>SmithWatermanMatcher</code> is object-first (<code>profile</code>, then the caps) — so a positional <code>new $class(...)</code> under a variable class name misfires; pass named arguments when the class is chosen at runtime. The preset surface is asymmetric on purpose: <code>ScoringProfile</code> ships canonical/strict/lenient, <code>SahilmScoring</code> ships <code>canonical()</code> only. Check the behavior you need before you swap.</p>
 
     <h3 style="margin-top: 24px;">A long candidate misses a match near its end</h3>
     <p>The candidate cap is 1000 characters by default, and the search stops there. Raise <code>maxCandidateLength</code> if the text is trusted and long. Sahilm is uncapped, so it finds the match, though the input is then unbounded.</p>
@@ -143,10 +148,19 @@ vendor/bin/phpunit</code></pre>
     <p>The styler's output is inserted as is, so a raw candidate that contains <code>\x1b</code> injects its own codes. Sanitize the candidate before you match it, or before you display it.</p>
 
     <h3 style="margin-top: 40px;">Upstream mapping</h3>
-    <p>Sahilm follows the bonus model of <a href="https://github.com/sahilm/fuzzy">sahilm/fuzzy</a>, a Go matcher. The shape of the scoring is shared, but the weight values are this port's own, pinned by the characterization suites. Smith-Waterman is the port of the sugar-forms core, and it has no Go counterpart.</p>
+    <p>Sahilm follows the bonus families of <a href="https://github.com/sahilm/fuzzy">sahilm/fuzzy</a>, a Go matcher — upstream's leading and trailing penalties are not modeled. The shape of the scoring is shared, but the weight values are this port's own, pinned by the characterization suites, and the behavior diverges deliberately in six labeled places (below). Smith-Waterman is the port of the sugar-forms core, and it has no Go counterpart.</p>
+    <p style="margin-top: 12px;"><strong>Parity divergences (sahilm/fuzzy)</strong>, each pinned by a characterization test against upstream HEAD 89d593d2aa:</p>
+    <ul style="margin-top: 8px;">
+      <li><strong>Greedy first occurrence, not lookahead.</strong> This port advances on the first occurrence of each query character; upstream peeks ahead for the best-scoring occurrence (fuzzy.go:212-229). Measured: <code>match('tk', 'The Black Knight')</code> scores 18 at indices <code>[0, 8]</code> — the <code>k</code> of "Black", not the <code>k</code> of "Knight" upstream would select.</li>
+      <li><strong>Tie-break order.</strong> Equal scores rank by haystack ascending; upstream keeps input order via <code>sort.Stable</code> (fuzzy.go:44, :112).</li>
+      <li><strong>Score ≤ 0 refuses.</strong> A non-positive score is no match here; upstream returns negative-score <code>Match</code>es (fuzzy.go:129, :154).</li>
+      <li><strong>Code-point indices.</strong> <code>MatchResult</code> offsets are 0-based CODE-POINT positions; upstream's <em>MatchedIndexes</em> field is BYTE offsets (fuzzy.go:17-26).</li>
+      <li><strong>No NUL truncation.</strong> Upstream truncates the candidate at the first NUL byte (fuzzy.go:149-155); this port matches across NUL bytes.</li>
+      <li><strong>Bonus model.</strong> The camelCase predicate is inverted (fuzzy.go:180 — the bonus lands on the lowercase head of the run, e.g. <code>'ar'</code> at <code>'fooBar'</code> scores 19), the adjacent-run bonus is flat where upstream compounds 5/15/35 (fuzzy.go:272-277), the leading (fuzzy.go:29-35) and trailing (fuzzy.go:233-235) penalties are absent, the separator roster is a superset that adds <code>':'</code> (fuzzy.go:37), and the <code>matchScore: 1</code> floor plus <code>lowerCaseBonus</code> are port-invented.</li>
+    </ul>
 <table class="api-table">
 <tr><th scope="col">SugarCraft class</th><th scope="col">Upstream or origin</th><th scope="col">Notes</th></tr>
-<tr><td><code>SahilmMatcher</code>, <code>SahilmScoring</code></td><td><code>sahilm/fuzzy</code> scoring shape</td><td>Separator, camelCase and first-character bonuses. The values are this port's own.</td></tr>
+<tr><td><code>SahilmMatcher</code>, <code>SahilmScoring</code></td><td><code>sahilm/fuzzy</code> scoring shape</td><td>Separator, camelCase and first-character bonuses. The values are this port's own, and the behavior carries the six labeled divergences above.</td></tr>
 <tr><td><code>SmithWatermanMatcher</code>, <code>ScoringProfile</code></td><td>sugar-forms <code>FuzzyMatcher</code></td><td>Bit-equivalent for ASCII input within the default caps.</td></tr>
 <tr><td><code>CharFold</code></td><td>original</td><td>Per-codepoint case folding that keeps indices exact.</td></tr>
 </table>

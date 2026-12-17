@@ -12,7 +12,9 @@ composer require sugarcraft/sugar-fuzzy:@dev
 
 Releases: pre-1.0 — consume `dev-master` (the `:@dev` form above).
 
-Requires PHP 8.3+.
+Requires PHP 8.3+ and the `ext-mbstring` extension (declared in
+composer.json — `mb_*` functions carry the case folding and the code-point
+counting on every match path).
 
 ## Role
 
@@ -20,7 +22,7 @@ Extracts the canonical Smith-Waterman fuzzy matcher from `sugar-forms` and adds 
 
 Provides two algorithms:
 - **SmithWatermanMatcher** — Smith-Waterman local alignment with adjacency bonus. Bit-equivalent to the original `sugar-forms` implementation for ASCII input within the default length caps; the legacy empty-candidate score and the per-codepoint case-fold deviations are documented under "Canonical matcher & consumer migration".
-- **SahilmMatcher** — Greedy first-occurrence matcher in the shape of the `sahilm/fuzzy` bonus model: separator bonus, camelCase bonus, first-character bonus (`firstCharBonus`), and lower-case bonus (`lowerCaseBonus`). The scoring SHAPE follows that design; the canonical weight VALUES are this port's own (see "Sahilm weights").
+- **SahilmMatcher** — Greedy first-occurrence matcher in the shape of the `sahilm/fuzzy` bonus model: separator bonus, camelCase bonus, first-character bonus (`firstCharBonus`), and lower-case bonus (`lowerCaseBonus`). The BONUS FAMILIES follow that design — upstream's leading/trailing penalties are not modeled — and the canonical weight VALUES are this port's own (see "Sahilm weights"). This port pins the FIRST occurrence of each query character where upstream peeks ahead for the best-scoring occurrence; every deliberate divergence is listed under "Parity divergences (sahilm/fuzzy)".
 
 ## Quickstart
 
@@ -34,8 +36,9 @@ $matcher = new SmithWatermanMatcher();
 $result = $matcher->match('foo', 'foobar');
 // MatchResult(needle: 'foo', haystack: 'foobar', score: 19, matchedIndices: [0, 1, 2])
 
-// Score-only fast path (two-row DP, no traceback allocation) — same score,
-// for ranking/filtering when you don't need matched indices
+// Score-only fast path — plain mode runs the two-row DP, full-query mode runs
+// alignFullQuery's covering DP without the trace table; either way no traceback
+// is allocated and the score equals match($query, $candidate)?->score ?? 0
 $score = $matcher->score('foo', 'foobar'); // 19
 
 // Match against multiple candidates (sorted by score desc)
@@ -80,10 +83,18 @@ equal haystack — keep their input order (`usort` is stable as of PHP 8.0).
 `limit: 0` yields no results; a negative `limit` is treated as unlimited.
 
 **Empty-query contract.** An empty query matches NOTHING: `match('', $x)` →
-`null`, `matchAll('', $xs)` → `[]` in both matchers. Filter UIs that show all
-candidates when the box is empty must guard the empty string themselves; for
-whole-query filtering on non-empty input, `SmithWatermanMatcher::forFiltering()`
-is the canonical preset.
+`null`, `matchAll('', $xs)` → `[]` in both matchers (PARITY-verified upstream
+nil semantics — the contract is deliberate, not an omission). Filter UIs that
+show all candidates when the box is empty must guard the empty string
+themselves; the recipe is one branch — when the query is `''`, pass the
+candidate list through unchanged, and where a per-candidate `MatchResult` is
+needed anyway, `MatchResult::noMatch($query, $candidate)` is the named
+zero-score, zero-indices carrier (`isEmpty()` true, `isMatched()` false)
+instead of a hand-rolled `new MatchResult($q, $c, 0, [])`. For whole-query
+filtering on non-empty input, `SmithWatermanMatcher::forFiltering()` is the
+canonical spelling of `requireFullQuery: true` — stated honestly: the six
+candy-code filter sites hand-write that construction today, and migrating them
+to the preset is routed to the candy-code seat, not claimed as done here.
 
 ## Scoring profiles
 
@@ -120,6 +131,21 @@ $flat    = new SmithWatermanMatcher(
 
 All five weights are integers.
 
+**Accepted weights.** The constructor takes any five integers with no shape
+guard. The matcher self-defends around most unsound shapes (the ceiling prune
+and the shared-char pre-screen switch off when the step signs break their
+bounds), but ONE interaction is accepted rather than defended: a POSITIVE
+`gapOpen` turns gap steps into score producers while the traceback emits
+indices only for genuine diagonal matches — the EMPTY-HIT shape, `score > 0`
+with `matchedIndices === []`, `isMatched()` true while `isEmpty()` true
+(measured: profile `matchScore 1, mismatchPenalty 0, gapOpen 5, gapExtend 1,
+adjacentBonus 0` on `match('a', 'bc')` → score 6, zero indices). Callers who
+build exotic weights must gate highlighting on `matchedIndices !== []` (or
+`!isEmpty()`), never on `isMatched()` alone — or keep `gapOpen <= 0`, which
+canonical/strict/lenient all do. `SahilmScoring` is likewise unguarded, but
+this shape cannot arise from its weights: it adds to the score and appends the
+matched index in the same branch.
+
 ## Full-query mode
 
 Smith-Waterman is a LOCAL alignment: by default a candidate matches as soon as
@@ -154,7 +180,8 @@ than disappearing.
 
 ## Smith-Waterman length caps
 
-An alignment costs O(queryLen × candidateLen) time. To bound worst-case cost,
+An alignment costs time proportional to the query length times the candidate
+length. To bound worst-case cost,
 only the first `maxQueryLength` query characters (default 128) and the first
 `maxCandidateLength` candidate characters (default 1000) take part in it:
 
@@ -166,23 +193,52 @@ Over-cap input is **truncated**, never handed to a different algorithm, so the
 match contract and score scale are the same on both sides of the cap and the
 reported indices stay valid in the original haystack. The trade-off: text past
 the candidate cap is not searched — a candidate whose only match lies beyond it
-does not match. Under full-query mode, a query longer than the query cap never
-matches. The traceback keeps one byte per cell, so it costs ≈1 KB per query row
+does not match. Under full-query mode the query cap is harsher than truncation:
+a query longer than it can never cover all its characters, so it matches
+NOTHING — not even its own exact copy (`forFiltering()->match(str_repeat('x', 129),
+str_repeat('x', 129))` is `null`, measured). `exceedsQueryCap()` and
+`exceedsCandidateCap()` answer both doors before the call, counting UTF-8 code
+points exactly as the truncation does, so a caller indexing long paths gets a
+cheap pre-check instead of a silent miss. The traceback keeps one byte per cell,
+so it costs ≈1 KB per query row
 at the 1000-character candidate cap: ≈128 KB at the default caps, reaching
 ≈1 MB only if you raise `maxQueryLength` to 1000.
 
-These caps belong to `SmithWatermanMatcher` alone. `SahilmMatcher` is a
-single-pass linear scan and intentionally **uncapped** — every candidate costs
-O(queryLen × candidateLen) time only in the shared sense that each character is
-visited once per query advance; bound hostile-size candidates host-side if the
-input source is untrusted.
+These caps belong to `SmithWatermanMatcher` alone. `SahilmMatcher` is
+**uncapped** — it is one linear pass per candidate (`O(candidateLen)`), a single
+forward scan in which the candidate index advances every iteration, so no
+quadratic alignment and no traceback exists to bound. Bound hostile-size
+candidates host-side if the input source is untrusted.
 
 ## Sahilm weights
 
 `SahilmMatcher`'s bonuses are injectable via the immutable `SahilmScoring`; the
 canonical weights (the default) are the constants this port has always
-used — the bonus shape mirrors sahilm/fuzzy, the values are pinned by the
-characterization suites, and all six weights are integers:
+used — the bonus families follow sahilm/fuzzy's shape (with the divergences
+listed below and under "Parity divergences (sahilm/fuzzy)"), the values are
+pinned by the characterization suites, and all six weights are integers:
+
+**Bonus family inventory (mirrored vs. port-invented).** First-char, separator
+and camelCase bonuses mirror families `sahilm/fuzzy` has. The adjacent-match
+leg is FLAT here — one `consecutiveBonus` per matched character after the first
+— where upstream compounds the run (fuzzy.go:272-277: 5, 15, 35 for runs of
+1/2/3; this port scores `a`/`ab`/`abc` against `abc` at 17/24/31, a constant +7
+delta). Two terms are PORT-INVENTED with no upstream counterpart: the
+`matchScore: 1` per-character floor and `lowerCaseBonus` keyed on the
+CANDIDATE's case. The camelCase PREDICATE is also inverted vs upstream: this
+port fires the bonus when the current query character is lowercase and the
+PREVIOUS candidate character was uppercase (so the bonus lands on the lowercase
+`a` of the `ar` match in `match('ar', 'fooBar')` → 19, indices `[4, 5]`), where
+upstream rewards matching the UPPERCASE head itself (fuzzy.go:180). Upstream's
+leading-character penalty (−5 per character capped at −15, fuzzy.go:29-35) and
+trailing penalty (−1 per character, fuzzy.go:233-235) are NOT modeled — this
+port's scoring is purely additive. The separator roster is a deliberate
+SUPERSET of upstream's six: it adds `':'` (so `ssh:config` earns the separator
+bonus on the `c` precisely because of that extra entry), and dropping it would
+be a live ranking change for path-like strings, so it stays as shipped.
+`SahilmScoring` ships `canonical()` only — no strict/lenient presets — because
+inventing Sahilm presets would dress historical constants up as tuning points
+upstream never had; `ScoringProfile`'s three presets stay Smith-Waterman's.
 
 ```php
 use SugarCraft\Fuzzy\Matcher\SahilmMatcher;
@@ -209,11 +265,55 @@ earns 16 (the `G` gets no lower-case bonus) while `match('G', 'ghi')` earns 17 (
 `g` does). `caseSensitive()` and `scoring()` read the configuration in effect;
 `withCaseSensitive()` and `withScoring()` return copies with one slot replaced.
 
-Note on thresholds: `match()` treats a non-positive score as no match and
-returns `null`, while `matchAll()` filters only by `$minScore` (default 1).
-Under the canonical weights the two agree; passing `minScore: 0` or injecting
-negative weights can rank a candidate through `matchAll()` that `match()`
-refuses.
+**Note on thresholds (SahilmMatcher).** In `SahilmMatcher`, `match()` treats a
+non-positive score as no match and returns `null`, while `matchAll()` filters
+only by `$minScore` (default 1). Under the canonical weights the two agree;
+passing `minScore: 0` with zeroed weights ranks score-0 rows through
+`matchAll()` that `match()` refuses (measured: all-zero `SahilmScoring`,
+`match('a', 'a')` → `null` while `matchAll('a', ['a', 'ab'], minScore: 0)`
+returns 2 rows). `SmithWatermanMatcher` closes that gap from the other side:
+its alignment core refuses a non-positive best score before the batch filter
+runs, so even `minScore: 0` with a negative or zeroed `ScoringProfile` returns
+0 rows there (runtime-verified) — the two matchers are not interchangeable
+here, which is also why `DerivesBatching`'s derived `matchAll()` documents its
+minScore asymmetry rather than reproducing it.
+
+## Parity divergences (sahilm/fuzzy)
+
+This is a port in sahilm/fuzzy's shape, not a byte-for-byte behavioral clone.
+Every deliberate divergence, with the upstream seat (upstream HEAD
+89d593d2aa):
+
+1. **Greedy first occurrence, not lookahead.** This port advances on the FIRST
+   occurrence of each query character and never backtracks; upstream peeks
+   ahead for the best-scoring occurrence (fuzzy.go:212-229). Measured witness,
+   pinned byte-exact by `SahilmMatcherTest`: `match('tk', 'The Black Knight')`
+   scores 18 with indices `[0, 8]` — the `k` of "Black", not the `k` of
+   "Knight" upstream's lookahead would select. Callers expecting gum/fzf-style
+   hit sets get different selections; the lookahead-vs-greedy ruling rides the
+   Phase-5 decision.
+2. **Tie-break order.** Ranked output orders equal scores by haystack
+   ascending (the Rank contract above); upstream keeps input order via
+   `sort.Stable` (fuzzy.go:44, :112).
+3. **Score ≤ 0 refuses.** A non-positive score is no match here — `match()`
+   returns `null`; upstream hands back negative-score `Match`es
+   (fuzzy.go:129, :154). See the threshold note above for the per-matcher
+   shape.
+4. **Code-point indices, not byte indices.** `MatchResult::$matchedIndices`
+   are 0-based CODE-POINT offsets into the original haystack; upstream's
+   `MatchedIndexes` are BYTE offsets into the string (fuzzy.go:17-26).
+   Measured: `match('x', "a😀x")` reports `[2]` here, where upstream would
+   report `6`.
+5. **No NUL truncation.** Upstream truncates the candidate at the first NUL
+   byte (fuzzy.go:149-155); this port has no such handling and matches across
+   NUL bytes (measured: `match('b', "a\x00b")` scores in both matchers).
+   Consumers that treat NUL as a string terminator must cut input themselves.
+6. **Bonus model.** The camelCase predicate is inverted (fuzzy.go:180), the
+   adjacent-run bonus is flat where upstream compounds (fuzzy.go:272-277),
+   the leading (−5/char capped at −15, fuzzy.go:29-35) and trailing (−1/char,
+   fuzzy.go:233-235) penalties are not modeled, the separator roster is a
+   superset that adds `':'` (fuzzy.go:37), and the `matchScore: 1` floor and
+   `lowerCaseBonus` are port-invented — all enumerated under "Sahilm weights".
 
 ## Selecting a matcher by name
 
@@ -240,9 +340,13 @@ final class MatchResult
     public readonly array $matchedIndices;  // @deprecated read via indices() — 0-based CODE-POINT indices into the original haystack (not byte offsets)
     public readonly int|string|null $candidateKey; // The key this candidate had in an ARRAY batch input (matchAll()/matchAllGenerator()); null on single-pair and non-array routes
 
+    public static function noMatch(string $needle, string $haystack): self; // named zero-score, zero-indices carrier — isEmpty() true, isMatched() false, candidateKey null
     public function indices(): array;       // canonical accessor: the same list<int> — quickpick-style consumers use this spelling
     public function isMatched(): bool;      // score > 0
     public function isEmpty(): bool;        // no characters matched
+    public function withHaystack(string $haystack): self; // immutable copies with one slot replaced (house mutate() shape — no positional rebuild needed)
+    public function withIndices(array $matchedIndices): self;
+    public function withScore(int $score): self;
 }
 ```
 
@@ -266,7 +370,22 @@ function filter(FuzzyMatcher $matcher, string $query, array $candidates): array
 The interface is shared, the **behavior is not interchangeable**: Sahilm matches
 only when the whole query appears in order — equivalent to Smith-Waterman
 full-query mode permanently on — so a call-site swap silently changes scattered
-partial queries from a scored hit to `null`.
+partial queries from a scored hit to `null`. Construction is not interchangeable
+either: the constructors take OPPOSITE shapes — `new SahilmMatcher(bool
+$caseSensitive, ?SahilmScoring $scoring)` is bool-first, while
+`new SmithWatermanMatcher(?ScoringProfile $profile, int $maxQueryLength, ...)`
+is object-first — and a positional `new $class(...)` under a variable class
+name has tripped this lib's own tests; pass named arguments when the class is
+chosen at runtime. The preset surface is asymmetric on purpose:
+`ScoringProfile` ships canonical/strict/lenient, `SahilmScoring` ships
+`canonical()` only.
+
+**Writing a custom ranker:** implement `match()` alone and consume the
+`Concerns\DerivesBatching` trait — it derives `score()`, `matchAll()` and
+`matchAllGenerator()` with behavior pinned byte-exact against both shipped
+matchers, so the three derivation recipes that used to live only as interface
+prose cannot drift per consumer (the `rank()`→`matchAll()` and `score()`
+promotion BC-breaks are what hand-rolling cost).
 
 ## Inspection
 
@@ -277,8 +396,18 @@ diagnostics can read state instead of recomputing it. `SmithWatermanMatcher`:
 configuration itself is immutable and changes only through the constructor or
 the `with*()` copy doors. Matching itself is reached uniformly through
 `FuzzyMatcher`: `match()`, `score()` (the same number
-`match($query, $candidate)?->score ?? 0` would give, without the traceback),
-`matchAll()` and `matchAllGenerator()`.
+`match($query, $candidate)?->score ?? 0` would give; for `SmithWatermanMatcher`
+this skips the traceback entirely — plain mode runs the two-row DP, full-query
+mode runs `alignFullQuery`'s covering DP without its trace table — while
+`SahilmMatcher` has no traceback to skip, so its `score()` is the same single
+linear pass as `match()`, the value and not a cheaper route),
+`matchAll()` and `matchAllGenerator()`. `matchAllGenerator()` is honestly
+named only about its OUTPUT: ranking is a global property, so the generator
+drains and sorts the WHOLE candidate list before its first yield (verified:
+every input element is pulled at `rewind()`). It streams the ranked rows; it
+does not stagger scoring. A lazy variant is contingent on the standing
+ranking-semantics ruling, not scheduled here — callers wanting true
+per-candidate streaming iterate their own list and call `match()` directly.
 
 `MatchResultSorter::sort()` and `MatchResultSorter::sortAndSlice()` are the
 ranking engine behind `matchAll()` — **supported public API**, reusable by
@@ -346,4 +475,6 @@ the consumer's responsibility.
 
 Originally inspired by the Go [Charm](https://github.com/charmbracelet) ecosystem; SugarCraft is developed as a native PHP project.
 
-Design antecedent: the `sahilm/fuzzy` Go matcher (see Links).
+Design antecedent: the `sahilm/fuzzy` Go matcher (see Links) — a port in its
+shape with the deliberate divergences enumerated under "Parity divergences
+(sahilm/fuzzy)".
