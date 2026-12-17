@@ -117,10 +117,16 @@ final class InTurnCompressionTest extends TestCase
             },
         ], contextWindow: 1_000_000);
 
-        // Two ~64k-token reads: past the reminder's 120k limit, and still under
-        // the 150k in-turn step budget the N-P4b default cap sets on a 1M
-        // window — so the request is reminded rather than relieved first.
+        // Two ~64k-token reads: past a 120k reminder limit, and still under
+        // the in-turn step budget the default cap sets on a 1M window — so the
+        // request is reminded rather than relieved first. The limits are set
+        // here because the derived defaults (a share of the compaction point)
+        // sit above what two reads can reach without crossing that budget.
         $reply = $this->engine($provider, str_repeat('source line here ', 15_000))
+            ->withCompactorConfig(CompactorConfig::fromSettings([
+                CompactorConfig::SETTING_NUDGE_MIN_TOKENS => 60_000,
+                CompactorConfig::SETTING_NUDGE_MAX_TOKENS => 120_000,
+            ]))
             ->withContextLedger(self::auto())
             ->complete([Message::user('read everything')]);
 
