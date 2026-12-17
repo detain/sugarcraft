@@ -37,6 +37,21 @@ final class VerticalGutterTest extends TestCase
         return $cols;
     }
 
+    /**
+     * The bottom category-label row: STEP-108 (sugar-charts-005) appends
+     * a right-aligned `+N more` capacity note when the budget slices
+     * bars, so "last row" is no longer "label row" — the note is skipped.
+     */
+    private static function labelRow(string $out): string
+    {
+        $rows = array_filter(
+            explode("\n", self::plain($out)),
+            static fn(string $r): bool => preg_match('/^\s*\+\d+( more)?$/', $r) !== 1
+        );
+
+        return (string) array_values($rows)[count($rows) - 1];
+    }
+
     private static function plain(string $out): string
     {
         return preg_replace('/\x1b\[[0-9;]*m/', '', $out) ?? '';
@@ -143,12 +158,9 @@ final class VerticalGutterTest extends TestCase
         foreach (explode("\n", $out) as $row) {
             self::assertLessThanOrEqual(10, Width::string($row), "row exceeds declared width: {$row}");
         }
-        $labelRow = explode("\n", self::plain($out))[count(explode("\n", self::plain($out))) - 1];
-        self::assertSame(3, substr_count($labelRow, 'c'), 'gap-pinned slice missed its capacity');
+        self::assertSame(3, substr_count(self::labelRow($out), 'c'), 'gap-pinned slice missed its capacity');
         // 4 bars fit without the axis: capacity intdiv(10+2, 1+2) = 4.
-        $bareRows  = explode("\n", self::plain(BarChart::new($bars, 10, 4)->withBarGap(2)->view()));
-        $bareLabel = $bareRows[count($bareRows) - 1];
-        self::assertSame(4, substr_count($bareLabel, 'c'));
+        self::assertSame(4, substr_count(self::labelRow(BarChart::new($bars, 10, 4)->withBarGap(2)->view()), 'c'));
     }
 
     public function testAllEqualNegativeDataRendersSteadyMidBars(): void

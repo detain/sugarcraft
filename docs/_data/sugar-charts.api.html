@@ -145,6 +145,7 @@
 <tr><td><code>chartExtrasGetTitlePosition(): Position</code></td><td></td></tr>
 <tr><td><code>chartExtrasGetXLabel(): ?string</code></td><td></td></tr>
 <tr><td><code>chartExtrasGetYLabel(): ?string</code></td><td></td></tr>
+<tr><td><code>hiddenBars(): ?int</code></td><td>How many trailing bars the width/height budget slices away, or null when every bar renders (sugar-charts-005).</td></tr>
 <tr><td><code>view(): string</code></td><td>Empty-data contract: returns &#039;&#039; (no canvas at all) when there are no bars or the dimensions collapse. LineChart instead renders a blank width×height canvas and Sparkline renders spaces — the per-class shapes are pinned by EmptyRenderContractTest.</td></tr>
 <tr><td><code>__toString(): string</code></td><td></td></tr>
 <tr><td><code>intrinsicSize(): array</code></td><td>Honest rendered-frame size of the composed output (sugar-charts-010). The declared width covers the CHART body; opted-in gutters (legend sidecar, y-label column) extend the real frame — this returns the true [w, h] so fixed panes can size themselves against it.</td></tr>

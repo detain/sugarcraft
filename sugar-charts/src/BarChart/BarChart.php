@@ -25,6 +25,13 @@ use SugarCraft\Style\Style;
  * long. Y-axis range is computed from the data unless explicit
  * {@see withMin()} / {@see withMax()} are provided.
  *
+ * Honesty under pressure (sugar-charts-005, -006): when the width/height
+ * budget cannot fit every bar, the sliced tail is disclosed — a `+N more`
+ * corner note in `view()` and {@see hiddenBars()} for callers that own
+ * their own chrome — rather than dropped silently. A data label too wide
+ * for its column degrades to the compact SI form (`1.2M`) and then to
+ * `…`, never to an unmarked numeric prefix.
+ *
  * Bar colors come from `withBarColor()` / `withBarColorFn()` only;
  * the legend palette rotation is independent styling for the key.
  *
@@ -433,6 +440,41 @@ final class BarChart implements ChromeAccessors
     public function chartExtrasGetXLabel(): ?string { return $this->xLabel; }
     public function chartExtrasGetYLabel(): ?string { return $this->yLabel; }
 
+    // ─── Capacity disclosure ────────────────────────────────────────────
+
+    /**
+     * How many trailing bars the width/height budget slices away, or
+     * null when every bar renders (sugar-charts-005).
+     *
+     * Before this accessor existed the drop was silent: a 10-bar series
+     * in an 8-cell chart painted 8 bars and the reader had no way to
+     * tell six from forty had been thrown away. `view()` now prints the
+     * same figure as a `+N more` corner note, and this is the
+     * machine-readable side of that honesty — callers that would rather
+     * disclose in their own chrome (a status line, a tooltip) read it
+     * here instead of parsing output.
+     *
+     * The count is capacity math, not render state: it holds for the
+     * chart as configured, whether or not `view()` has run.
+     */
+    public function hiddenBars(): ?int
+    {
+        $total = count($this->bars);
+        if ($total === 0) {
+            return null;
+        }
+        if ($this->width === 0 || $this->height === 0) {
+            return $total;
+        }
+        // Horizontal charts spend one row per bar, so the height is the
+        // capacity; vertical charts share the renderer's own budget math.
+        $capacity = $this->horizontal
+            ? min($total, $this->height)
+            : $this->verticalGeometry()['count'];
+
+        return $capacity < $total ? $total - $capacity : null;
+    }
+
     // ─── Rendering ──────────────────────────────────────────────────────
 
     /**
@@ -482,50 +524,19 @@ final class BarChart implements ChromeAccessors
             return $this->renderHorizontal();
         }
 
-        // Drop trailing bars that don't fit the width budget.
-        $bars       = $this->bars;
+        // Drop trailing bars that don't fit the width budget. The budget
+        // math lives in {@see verticalGeometry()} so {@see hiddenBars()}
+        // discloses exactly the tail the renderer slices away
+        // (sugar-charts-005).
         // Resize asymmetry (documented): when the frame shrinks below
         // the bar count, BarChart keeps the FIRST bars while LineChart
         // keeps the LAST samples — bars are an ordered category list,
         // a line chart is usually a time series.
-        $count      = count($bars);
-        $withGapMax = intdiv($this->width + 1, 2);
-        if ($count > $withGapMax) {
-            $maxCount = max(0, min($count, $this->width));
-            if ($count > $maxCount) {
-                $bars  = array_slice($bars, 0, $maxCount);
-                $count = $maxCount;
-            }
-        }
-
-        if ($this->barGap !== null) {
-            $gap = $this->barGap;
-        } else {
-            $gap = $count > 1 && $this->width >= 2 * $count - 1 ? 1 : 0;
-        }
-        if ($this->barWidth !== null) {
-            $colW = $this->barWidth;
-        } elseif (!$this->autoBarWidth) {
-            $colW = 1;
-        } else {
-            $avail = $this->width - ($count - 1) * $gap;
-            $colW  = max(1, intdiv($avail, max(1, $count)));
-        }
-
-        // sugar-charts-032: the default-geometry guard above cannot see a
-        // configured shape — with withBarWidth(2)/withBarGap(2) the run
-        // `count*colW + (count-1)*gap` overran the declared width and bars
-        // painted past the frame. With an explicit geometry configured,
-        // recompute the max renderable count from the configured colW+gap
-        // (same budget math, gutter column included) and drop the tail.
-        if (($this->barWidth !== null || $this->barGap !== null) && $colW + $gap > 0) {
-            $plotW      = max(0, $this->width - ($this->showAxis ? 1 : 0));
-            $capacity   = intdiv($plotW + $gap, $colW + $gap);
-            if ($count > $capacity) {
-                $bars  = array_slice($bars, 0, $capacity);
-                $count = $capacity;
-            }
-        }
+        $geom  = $this->verticalGeometry();
+        $bars  = array_slice($this->bars, 0, $geom['count']);
+        $count = $geom['count'];
+        $gap   = $geom['gap'];
+        $colW  = $geom['colW'];
 
         $values = array_map(static fn(Bar $b): float => $b->value, $bars);
         if ($values === []) {
@@ -617,11 +628,19 @@ final class BarChart implements ChromeAccessors
         if ($this->showDataLabels) {
             $valueRow = $this->showAxis ? ' ' : '';
             foreach ($bars as $i => $bar) {
-                $text  = self::truncate($this->dataLabel($bar, $i), $colW);
+                $text  = $this->dataLabelFit($bar, $i, $colW);
                 $cell  = Width::padCenter($text, $colW, ' ');
                 $valueRow .= $i === 0 ? $cell : str_repeat(' ', $gap) . $cell;
             }
             array_unshift($rows, rtrim($valueRow));
+        }
+
+        // sugar-charts-005: the tail the budget sliced away is disclosed,
+        // not swallowed — a `+N more` note right-aligned on its own row
+        // below the plot (the corner the chart never paints into).
+        $note = self::capacityNote(count($this->bars) - $count, $this->width);
+        if ($note !== null) {
+            $rows[] = $note;
         }
 
         return implode("\n", $rows);
@@ -686,13 +705,19 @@ final class BarChart implements ChromeAccessors
             // styled run): gutter + separator + axis + bar cells.
             if ($this->showDataLabels) {
                 $printed = $labelGutter + ($this->showLabels ? 1 : 0) + $axisCol + $filled + ($cap !== '' ? 1 : 0);
-                $text    = $this->dataLabel($bar, $i);
                 $room    = $this->width - $printed - 1;
                 if ($room >= 1) {
-                    $row .= ' ' . self::truncate($text, $room);
+                    $row .= ' ' . $this->dataLabelFit($bar, $i, $room);
                 }
             }
             $rows[] = rtrim($row);
+        }
+        // sugar-charts-005: same disclosure law on the horizontal path —
+        // rows are the capacity, so a chart taller than its bar budget
+        // says how many bars the frame ate.
+        $note = self::capacityNote(count($this->bars) - $count, $this->width);
+        if ($note !== null) {
+            $rows[] = $note;
         }
         return implode("\n", $rows);
     }
@@ -808,6 +833,136 @@ final class BarChart implements ChromeAccessors
         // Cell-correct cut: codepoint counting desyncs columns on CJK
         // and emoji labels (each is 1 codepoint but 2 terminal cells).
         return Width::truncate($s, $max);
+    }
+
+    /**
+     * The vertical render budget: how many bars fit, at what gap and
+     * column width. Single source of truth for `renderChart()` and
+     * `hiddenBars()` (sugar-charts-005) — geometry is computed from the
+     * count BEFORE the configured-shape slice and carried out unchanged,
+     * exactly as the inline code it replaced did, so pinning the
+     * disclosure to this method cannot shift a byte of existing output.
+     *
+     * @return array{count: int, gap: int, colW: int}
+     */
+    private function verticalGeometry(): array
+    {
+        $count      = count($this->bars);
+        $withGapMax = intdiv($this->width + 1, 2);
+        if ($count > $withGapMax) {
+            $maxCount = max(0, min($count, $this->width));
+            if ($count > $maxCount) {
+                $count = $maxCount;
+            }
+        }
+
+        if ($this->barGap !== null) {
+            $gap = $this->barGap;
+        } else {
+            $gap = $count > 1 && $this->width >= 2 * $count - 1 ? 1 : 0;
+        }
+        if ($this->barWidth !== null) {
+            $colW = $this->barWidth;
+        } elseif (!$this->autoBarWidth) {
+            $colW = 1;
+        } else {
+            $avail = $this->width - ($count - 1) * $gap;
+            $colW  = max(1, intdiv($avail, max(1, $count)));
+        }
+
+        // sugar-charts-032: the default-geometry guard above cannot see a
+        // configured shape — with withBarWidth(2)/withBarGap(2) the run
+        // `count*colW + (count-1)*gap` overran the declared width and bars
+        // painted past the frame. With an explicit geometry configured,
+        // recompute the max renderable count from the configured colW+gap
+        // (same budget math, gutter column included) and drop the tail.
+        if (($this->barWidth !== null || $this->barGap !== null) && $colW + $gap > 0) {
+            $plotW    = max(0, $this->width - ($this->showAxis ? 1 : 0));
+            $capacity = intdiv($plotW + $gap, $colW + $gap);
+            $count    = min($count, $capacity);
+        }
+
+        return ['count' => $count, 'gap' => $gap, 'colW' => $colW];
+    }
+
+    /**
+     * The `+N more` corner note for a capacity slice (sugar-charts-005),
+     * right-aligned inside the declared width so it reads as a margin
+     * annotation rather than a data row. Null when nothing is hidden;
+     * the compact `+N` form stands in when `+N more` would overrun a
+     * narrow frame, and null again when even that cannot fit — a note
+     * wider than the chart is its own overflow.
+     */
+    private static function capacityNote(int $hidden, int $width): ?string
+    {
+        if ($hidden <= 0) {
+            return null;
+        }
+        foreach (['+%d more', '+%d'] as $format) {
+            $note = sprintf($format, $hidden);
+            if (Width::of($note) <= $width) {
+                return Width::padLeft($note, $width, ' ');
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A bar's data label budgeted to `$max` cells (sugar-charts-006).
+     *
+     * The old posture was `Width::truncate()` — a hard cut that turned
+     * `1234567` into `123`, a number that is neither the value nor
+     * visibly marked as lost. Here: the label as rendered when it fits;
+     * else, for the default numeric formatter only, the compact SI form
+     * (`1.2M`) which keeps the order of magnitude honest; else the bare
+     * ellipsis `…` alone — never an unmarked numeric prefix. A caller
+     * that set {@see withDataLabelFormatter()} owns the text, so the
+     * renderer never rewrites it to SI; it degrades to the marker.
+     */
+    private function dataLabelFit(Bar $bar, int $i, int $max): string
+    {
+        if ($max <= 0) {
+            return '';
+        }
+        $text = $this->dataLabel($bar, $i);
+        if (Width::of($text) <= $max) {
+            return $text;
+        }
+        if ($this->dataLabelFormatter === null) {
+            $compact = self::siCompact($bar->value);
+            if ($compact !== '' && Width::of($compact) <= $max) {
+                return $compact;
+            }
+        }
+
+        return Width::ELLIPSIS;
+    }
+
+    /**
+     * Compact SI rendering of a value (`1234567` → `1.2M`), or '' when
+     * the magnitude has no SI decade to land on. One decimal, trailing
+     * zero trimmed; a mantissa that rounds up to 1000 is rejected so the
+     * compact form never carries a four-digit prefix into a three-digit
+     * unit. `number_format` pins the dot separator against LC_NUMERIC,
+     * the same posture as {@see defaultDataLabel()}.
+     */
+    private static function siCompact(float $value): string
+    {
+        $abs = abs($value);
+        foreach ([[1.0e12, 'T'], [1.0e9, 'G'], [1.0e6, 'M'], [1.0e3, 'k']] as [$scale, $unit]) {
+            if ($abs < $scale) {
+                continue;
+            }
+            $text = rtrim(rtrim(number_format($value / $scale, 1, '.', ''), '0'), '.');
+            if (abs((float) $text) >= 1000.0) {
+                continue;
+            }
+
+            return $text . $unit;
+        }
+
+        return '';
     }
 
     /**
