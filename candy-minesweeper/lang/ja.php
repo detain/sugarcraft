@@ -51,6 +51,6 @@ return [
     'ui.form_width' => '幅',
     'ui.form_height' => '高さ',
     'ui.form_mines' => '地雷',
-    'ui.form_hint' => '数字を入力 · Enter で次へ · 地雷で Enter が開始 · Esc で戻る',
+    'ui.form_hint' => '数字を入力 · Tab で次へ · 地雷で Enter が開始 · Esc で戻る',
     'ui.fit_notice' => 'candy-minesweeper には高さ {need} 行のターミナルが必要です。現在は {have} 行です。ウィンドウを広げると、収まり次第ゲームに復帰します。q で終了、n でより小さい盤面に。',
 ];

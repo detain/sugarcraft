@@ -51,6 +51,6 @@ return [
     'ui.form_width' => 'ancho',
     'ui.form_height' => 'alto',
     'ui.form_mines' => 'minas',
-    'ui.form_hint' => 'teclea dígitos · enter siguiente · enter en minas inicia · esc atrás',
+    'ui.form_hint' => 'teclea dígitos · Tab siguiente · Enter en minas inicia · Esc atrás',
     'ui.fit_notice' => 'candy-minesweeper necesita una terminal de {need} filas; esta tiene {have}. Amplía la ventana: la partida se reanuda en cuanto quepa. Pulsa q para salir, o pulsa n para un tablero más pequeño.',
 ];

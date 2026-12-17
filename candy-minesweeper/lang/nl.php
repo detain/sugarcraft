@@ -51,6 +51,6 @@ return [
     'ui.form_width' => 'breedte',
     'ui.form_height' => 'hoogte',
     'ui.form_mines' => 'mijnen',
-    'ui.form_hint' => 'typ cijfers · enter volgende · enter bij mijnen start · esc terug',
+    'ui.form_hint' => 'typ cijfers · Tab volgende · Enter bij mijnen start · Esc terug',
     'ui.fit_notice' => 'candy-minesweeper heeft een terminal van {need} regels nodig; deze heeft {have}. Vergroot het venster — het spel hervat zodra het past. Druk op q om te stoppen, of druk op n voor een kleiner bord.',
 ];

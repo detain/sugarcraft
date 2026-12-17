@@ -51,6 +51,6 @@ return [
     'ui.form_width' => 'larghezza',
     'ui.form_height' => 'altezza',
     'ui.form_mines' => 'mine',
-    'ui.form_hint' => 'digita cifre · invio al prossimo · invio su mine inizia · esc indietro',
+    'ui.form_hint' => 'digita cifre · Tab al prossimo · Invio su mine inizia · Esc indietro',
     'ui.fit_notice' => 'candy-minesweeper richiede un terminale alto {need} righe; questo ne ha {have}. Ingrandisci la finestra: il gioco riprende appena lo spazio basta. q per uscire, o n per una griglia più piccola.',
 ];

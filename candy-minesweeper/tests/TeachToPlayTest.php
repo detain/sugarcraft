@@ -74,4 +74,43 @@ final class TeachToPlayTest extends TestCase
         $this->assertStringContainsString($de['ui.help_rules'], $frame);
         $this->assertStringNotContainsString($en['ui.help_rules'], $frame);
     }
+    /**
+     * candy-minesweeper-STEP-25: the custom-form hint teaches the real
+     * navigator. "enter for next" double-tasked Enter (advance AND start)
+     * and read as a verb, so fresh users kept pressing it; Tab is the
+     * first-class field navigator (Game::onForm advances on KeyType::Tab).
+     * Every locale's form_hint must name Tab exactly once, and none may
+     * fall back to the lowercase "· esc " token the old values carried.
+     */
+    public function testEveryLocaleFormHintNamesTabOnceAndEscProperly(): void
+    {
+        foreach (glob(__DIR__ . '/../lang/*.php') ?: [] as $file) {
+            $locale = basename($file, '.php');
+            $values = require $file;
+            $hint = $values['ui.form_hint'];
+            $this->assertSame(
+                1,
+                substr_count($hint, 'Tab'),
+                "$locale: form_hint must name the Tab navigator exactly once"
+            );
+            $this->assertStringNotContainsString(
+                '· esc ',
+                $hint,
+                "$locale: form_hint must carry the capitalised Esc key token"
+            );
+        }
+    }
+
+    /**
+     * One gesture per token in the English source of truth: Enter appears
+     * once (the start chord at the mines field), never as a lowercase verb.
+     */
+    public function testTheEnglishFormHintGivesEachKeyOneGesture(): void
+    {
+        $en = require __DIR__ . '/../lang/en.php';
+        $hint = $en['ui.form_hint'];
+        $this->assertSame(1, substr_count($hint, 'Enter'), 'Enter must teach only the start gesture');
+        $this->assertSame(1, substr_count($hint, 'Esc'));
+        $this->assertSame(0, substr_count($hint, 'enter'), 'no lowercase verb-token collision');
+    }
 }

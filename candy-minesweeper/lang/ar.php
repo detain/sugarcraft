@@ -51,6 +51,6 @@ return [
     'ui.form_width' => 'عرض',
     'ui.form_height' => 'ارتفاع',
     'ui.form_mines' => 'ألغام',
-    'ui.form_hint' => 'اكتب الأرقام · enter للحقل التالي · enter عند الألغام يبدأ · esc رجوع',
+    'ui.form_hint' => 'اكتب الأرقام · Tab للحقل التالي · Enter عند الألغام يبدأ · Esc رجوع',
     'ui.fit_notice' => 'تحتاج candy-minesweeper إلى طرفية بارتفاع {need} صفاً؛ هذا الطرف {have}. وسّع النافذة وستستأنف اللعبة فور اتساعها لها. اضغط q للخروج، أو اضغط n للوحة أصغر.',
 ];
