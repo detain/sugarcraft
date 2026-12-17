@@ -15,7 +15,8 @@ use SugarCraft\Style\Style;
  * {@see submit()} (or feed {@see Key::Enter}) to commit. With
  * {@see withAutoSubmit()} armed, the y/n answer keys select AND commit in
  * one press (the gum-style reflex; arrows and the toggle stay browse-only).
- * {@see result()} is meaningful only after {@see isSubmitted()} returns true.
+ * {@see result()} states the answer three ways: null while undecided, true
+ * on a submitted Yes, false on a submitted No or an abort.
  */
 final class ConfirmationPrompt implements PromptInterface, SizingInterface
 {
@@ -182,9 +183,17 @@ final class ConfirmationPrompt implements PromptInterface, SizingInterface
     // Queries
     // -------------------------------------------------------------------------
 
-    /** Final boolean answer. False when aborted or before submission. */
-    public function result(): bool
+    /**
+     * The final answer: null while undecided (neither submitted nor aborted
+     * — pending is not an answer, sugar-readline-008), true for a submitted
+     * Yes, false for a submitted No or an abort.
+     */
+    public function result(): ?bool
     {
+        if (!$this->submitted && !$this->aborted) {
+            return null;
+        }
+
         return $this->submitted && $this->value;
     }
 

@@ -6,6 +6,8 @@ namespace SugarCraft\Readline\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Input\Driver\StreamInputDriver;
+use SugarCraft\Readline\ConfirmationPrompt;
+use SugarCraft\Readline\Key;
 use SugarCraft\Readline\Readline;
 use SugarCraft\Readline\ReadlineResult;
 use SugarCraft\Readline\TextPrompt;
@@ -127,6 +129,60 @@ final class ReadlineResultContractTest extends TestCase
             }
         };
         self::assertNull(ReadlineResult::fromPrompt($none, true)->value);
+    }
+
+    // sugar-readline-001/-008: the confirmation shape answers via result(),
+    // so fromPrompt must carry the bool — and the undecided third state must
+    // survive as null rather than collapsing into a false No.
+    public function testConfirmationAnswerResolvesThroughTheResultArm(): void
+    {
+        $yes = ConfirmationPrompt::new('Sure?')->handleKey('y')->handleKey(Key::Enter);
+        self::assertTrue(ReadlineResult::fromPrompt($yes, false)->value);
+
+        $no = ConfirmationPrompt::new('Sure?')->handleKey('n')->handleKey(Key::Enter);
+        self::assertFalse(ReadlineResult::fromPrompt($no, false)->value);
+
+        $undecided = ReadlineResult::fromPrompt(ConfirmationPrompt::new('Sure?'), false);
+        self::assertNull($undecided->value, 'pending is neither an answer nor a No');
+        self::assertFalse($undecided->submitted);
+    }
+
+    public function testAbortedConfirmationCarriesFalseThroughTheResultArm(): void
+    {
+        $aborted = ConfirmationPrompt::new('Sure?')->handleKey(Key::Escape);
+        $result = ReadlineResult::fromPrompt($aborted, false);
+
+        self::assertTrue($result->aborted);
+        self::assertFalse($result->value, 'an abort is a terminal No, not the undecided null');
+    }
+
+    public function testResultArmNeverShadowsAPromptOwnValueAccessor(): void
+    {
+        // BC net: the method_exists ladder keeps its order, so a host prompt
+        // that answers via value() and merely happens to expose result()
+        // still resolves through the first arm.
+        $both = new class {
+            public function value(): string
+            {
+                return 'via-value';
+            }
+
+            public function result(): bool
+            {
+                return true;
+            }
+
+            public function isSubmitted(): bool
+            {
+                return true;
+            }
+
+            public function isAborted(): bool
+            {
+                return false;
+            }
+        };
+        self::assertSame('via-value', ReadlineResult::fromPrompt($both, false)->value);
     }
 
     private function drive(string $keys): ReadlineResult

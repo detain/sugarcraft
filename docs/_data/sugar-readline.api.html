@@ -27,7 +27,7 @@
 <tr><td><code>handleKey(string $key): static</code></td><td></td></tr>
 <tr><td><code>submit(): self</code></td><td></td></tr>
 <tr><td><code>abort(): self</code></td><td></td></tr>
-<tr><td><code>result(): bool</code></td><td>Final boolean answer. False when aborted or before submission.</td></tr>
+<tr><td><code>result(): ?bool</code></td><td>The final answer: null while undecided (neither submitted nor aborted — pending is not an answer, sugar-readline-008), true for a submitted Yes, false for a submitted No or an abort.</td></tr>
 <tr><td><code>currentValue(): bool</code></td><td>Currently selected value, regardless of submission state.</td></tr>
 <tr><td><code>isSubmitted(): bool</code></td><td></td></tr>
 <tr><td><code>isAborted(): bool</code></td><td></td></tr>
@@ -158,7 +158,7 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>__construct(public bool $submitted, public bool $aborted, public bool $stopped, public mixed $value, public object $prompt)</code></td><td></td></tr>
-<tr><td><code>static fromPrompt(object $prompt, bool $stopped): self</code></td><td>Read the outcome off a finished prompt. The value resolution mirrors the per-shape answer accessors shipped by the prompts: value() for text forms, selectedValues() for multi-select, selectedValue() for single selections; null when the prompt exposes none.</td></tr>
+<tr><td><code>static fromPrompt(object $prompt, bool $stopped): self</code></td><td>Read the outcome off a finished prompt. The value resolution mirrors the per-shape answer accessors shipped by the prompts: value() for text forms, selectedValues() for multi-select, selectedValue() for single selections, result() for the confirmation shape; null when the prompt exposes none.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-readline-rowfit"><code>RowFit</code> <small>final class</small></h4>

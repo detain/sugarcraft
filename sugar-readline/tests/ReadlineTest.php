@@ -1390,17 +1390,17 @@ final class ReadlineTest extends TestCase
     }
 
     /**
-     * Test that result() is false before submit and decoupled from currentValue().
+     * Test that result() is null before submit and decoupled from currentValue().
      */
     public function testConfirmationResultDecouplesFromCurrentValue(): void
     {
         $prompt = ConfirmationPrompt::new('Continue?');
-        $this->assertFalse($prompt->result()); // result() returns bool, false when not submitted
+        $this->assertNull($prompt->result()); // undecided is null, not a false No
         $this->assertFalse($prompt->currentValue());
 
         $selected = $prompt->handleKey('y');
         $this->assertTrue($selected->currentValue());
-        $this->assertFalse($selected->result()); // Not submitted yet
+        $this->assertNull($selected->result()); // selected but uncommitted: still undecided
 
         $submitted = $selected->handleKey(Key::Enter);
         $this->assertTrue($submitted->result());

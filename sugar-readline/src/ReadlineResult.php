@@ -33,7 +33,8 @@ final readonly class ReadlineResult
      * Read the outcome off a finished prompt. The value resolution mirrors
      * the per-shape answer accessors shipped by the prompts: value() for
      * text forms, selectedValues() for multi-select, selectedValue() for
-     * single selections; null when the prompt exposes none.
+     * single selections, result() for the confirmation shape; null when
+     * the prompt exposes none.
      */
     public static function fromPrompt(object $prompt, bool $stopped): self
     {
@@ -44,6 +45,8 @@ final readonly class ReadlineResult
             $value = $prompt->selectedValues();
         } elseif (\method_exists($prompt, 'selectedValue')) {
             $value = $prompt->selectedValue();
+        } elseif (\method_exists($prompt, 'result')) {
+            $value = $prompt->result();
         }
 
         return new self(

@@ -23,6 +23,7 @@ final class ConfirmationAutoSubmitTest extends TestCase
         $p = ConfirmationPrompt::new('Sure?')->handleKey('y');
         $this->assertFalse($p->isSubmitted(), 'default y selects without committing');
         $this->assertTrue($p->currentValue());
+        $this->assertNull($p->result(), 'a selected-but-uncommitted answer is undecided, not No');
 
         $done = $p->handleKey(Key::Enter);
         $this->assertTrue($done->isSubmitted());

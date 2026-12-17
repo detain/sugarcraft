@@ -220,6 +220,11 @@ $result = Readline::fromStdin()->run(
 echo $result->value ? 'yes' : 'no';  // 'yes' or 'no'
 ```
 
+`run()` resolves the Yes/No answer into `$result->value` through the prompt's
+`result()` accessor: the example prints `yes` for a committed Yes, `no` for a
+No or an abort. Undecided is not No — `result()` returns `null` until the run
+reaches a terminal state.
+
 `ConfirmationPrompt::withHint(string)` paints a hint row (e.g. "Press
 Enter to confirm") under the Yes/No choice.
 `ConfirmationPrompt::withAutoSubmit(bool $on = true)` is the immediate-answer
@@ -892,7 +897,7 @@ goes red.
 | symbol | what it does |
 | --- | --- |
 | `__construct()` | the full record (hosts rarely build it; `fromPrompt()` is the ergonomic path) |
-| `fromPrompt()` | `(object $prompt, bool $stopped)` — resolves `value()` / `selectedValues()` / `selectedValue()` / null in that order |
+| `fromPrompt()` | `(object $prompt, bool $stopped)` — resolves `value()` / `selectedValues()` / `selectedValue()` / `result()` / null in that order |
 | `submitted` / `aborted` / `stopped` | the three exits |
 | `value` | the answer (resolution order above) |
 | `prompt` | the final prompt object |
