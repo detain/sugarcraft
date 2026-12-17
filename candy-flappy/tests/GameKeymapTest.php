@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Flappy\Tests;
 
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Flappy\Bird;
@@ -63,6 +64,37 @@ final class GameKeymapTest extends TestCase
 
         [$second, ] = $restarted->update(new KeyMsg(KeyType::Char, rune: 'j'));
         $this->assertTrue($second->started, 'the rebound key still flaps on the fresh board');
+    }
+
+    public function testACollisionFileFallsBackToTheShippedTableAndSpaceStillFlaps(): void
+    {
+        // candy-flappy-006, the dispatch-side leg: the bin's established
+        // warn-and-fallback route (catch RuntimeException, boot the shipped
+        // table) must be what a colliding keys.json hits — the starved-flap
+        // shape (restart:["space"] settling and banking mid-flight with no
+        // refusal) never reaches Game at all. Drive the bin's own call shape
+        // and assert the bird still flies on the fallback table. (The throw
+        // is flagged, not fail()-ed inside the try: PHPUnit's
+        // AssertionFailedError extends RuntimeException, so a fail() there
+        // would be swallowed by the very catch under test.)
+        $path = tempnam(sys_get_temp_dir(), 'flappy-keys-') . '.json';
+        file_put_contents($path, '{"restart":["space"]}');
+
+        try {
+            $threw = false;
+            try {
+                Keymap::load($path, Keymap::table());
+            } catch (RuntimeException) {
+                $threw = true;
+            }
+            $this->assertTrue($threw, 'the collision must throw before any table reaches the game');
+
+            [$game, ] = Game::start(static fn(int $maxInclusive): int => 0, $this->hermeticConfigDir(), Keymap::table())
+                ->update(new KeyMsg(KeyType::Space));
+            $this->assertTrue($game->started, 'the fallback table keeps Space a flap — the starved shape is gone');
+        } finally {
+            @unlink($path);
+        }
     }
 
     public function testQuitStillActuatesThroughTheTableWhileTheBoardIsTooSmall(): void

@@ -221,6 +221,85 @@ final class KeymapTest extends TestCase
         $this->assertFalse(Keymap::actuates($keys, new KeyMsg(KeyType::Char, rune: 'w'), 'flap'));
     }
 
+    public function testACrossActionCollisionIsRefusedNamingBothIds(): void
+    {
+        // candy-flappy-006 (GAME-EXPLOIT-001): restart:["space"] passed every
+        // per-action door and then silently starved flap under Game's fixed
+        // dispatch (quit, then restart, then flap) — mid-flight Space
+        // settled and killed the run. The merged-map walk refuses it, and
+        // the message names BOTH ids so the player sees which pair to fix.
+        $path = $this->writeSlot('{"restart":["space"]}');
+
+        try {
+            Keymap::load($path, Keymap::table());
+            $this->fail('a token bound to two actions must be refused at load');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('"space"', $e->getMessage(), 'the refusal names the colliding token');
+            $this->assertStringContainsString('"flap"', $e->getMessage(), 'the refusal names the shadowed action');
+            $this->assertStringContainsString('"restart"', $e->getMessage(), 'the refusal names the shadowing action');
+        }
+    }
+
+    public function testACollisionWrittenTheOtherWayIsRefusedToo(): void
+    {
+        // The walk is order-independent: binding the shipped restart key into
+        // flap collides just as hard, and the message still names both ids.
+        $path = $this->writeSlot('{"flap":["r"]}');
+
+        try {
+            Keymap::load($path, Keymap::table());
+            $this->fail('flap:["r"] shadows the shipped restart binding and must be refused');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('"flap"', $e->getMessage());
+            $this->assertStringContainsString('"restart"', $e->getMessage());
+        }
+    }
+
+    public function testACaseFoldedCollisionIsRefusedAgainstTheCanonicalMap(): void
+    {
+        // The door walks the MERGED canonical map, not the raw file tokens:
+        // "R" folds to 'r' and collides with the shipped restart binding —
+        // a walk comparing the file's spelling would miss it.
+        $path = $this->writeSlot('{"quit":["R"]}');
+
+        try {
+            Keymap::load($path, Keymap::table());
+            $this->fail('a case-folded collision must be refused like its lowercase spelling');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('"quit"', $e->getMessage());
+            $this->assertStringContainsString('"restart"', $e->getMessage());
+        }
+    }
+
+    public function testAnInertIdCollidingWithAShippedTokenIsRefused(): void
+    {
+        // The permissive-id law says an undispatched id is INERT, not an
+        // error — but an inert id wearing a real key is most likely a typo'd
+        // action name shadowing the verb it means, so the collision door
+        // covers the whole merged map. (An inert id on a free token stays
+        // accepted: testUnlistedActionNamesAreAcceptedButInert.)
+        $path = $this->writeSlot('{"spin":["space"]}');
+
+        try {
+            Keymap::load($path, Keymap::table());
+            $this->fail('an inert id shadowing a shipped token must be refused');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('"flap"', $e->getMessage());
+            $this->assertStringContainsString('"spin"', $e->getMessage());
+        }
+    }
+
+    public function testADuplicateTokenWithinOneActionIsDedupedNotRefused(): void
+    {
+        // Within-action duplicates are the registry's own dedup (foldTokens),
+        // not a stranding — dispatch still answers the action. This is the
+        // behavior-unchanged arm: a door that refused same-action repeats
+        // instead of cross-action pairs would redden it.
+        $path = $this->writeSlot('{"flap":["space","space"]}');
+        $bound = Keymap::load($path, Keymap::table());
+        $this->assertSame(['space'], $bound->tokens('flap'));
+    }
+
     private function keymapSlotDir(): string
     {
         $dir = sys_get_temp_dir() . '/flappy-keymap-' . bin2hex(random_bytes(6));

@@ -28,7 +28,16 @@ use RuntimeException;
  * a malformed map: a typo in a key file must not silently strand a
  * binding mid-session (the candy-tetris-032 lesson — 'spce' for 'space'
  * loaded "valid", bound nothing, and a stranded begin locks the player
- * behind the first-run card).
+ * behind the first-run card). The law reaches past names to collisions:
+ * dispatch is the fixed chain quit, then restart, then flap, so a token
+ * two actions both answer would starve the lower one silently — the
+ * loader refuses a cross-action collision too, naming the token and
+ * both ids. An inert id colliding with a shipped token is refused on
+ * the same door: the likeliest reading of a misspelled id wearing a
+ * real key is a typo for the action it shadows. The granularity is the
+ * fold's own: one colliding token throws before anything is returned,
+ * so the bin's warn-and-shipped-table route drops the file's EVERY
+ * override, never half a map.
  *
  * A missing file is the defaults — byte for byte, no notices. An
  * unreadable one costs the session its overrides, not its game: the
@@ -197,6 +206,29 @@ final class Keymap
                     0,
                     $problem,
                 );
+            }
+        }
+
+        // The collision door (candy-flappy-006): every entry validated in
+        // isolation above, but the merged map can still hand one token to
+        // two actions, and Game's fixed dispatch (quit, then restart, then
+        // flap) would answer the first and starve the rest — the silent
+        // stranding the class docblock's tetris-032 law forbids. Walk the
+        // merged canonical map (withOverride already folded case and
+        // within-action duplicates, so 'SPACE' collides with 'space' and a
+        // repeated token inside ONE action stays the registry's own dedup,
+        // refused nowhere) and name both ids on the first collision.
+        $owner = [];
+        foreach ($bindings->map() as $id => $tokens) {
+            foreach ($tokens as $token) {
+                if (isset($owner[$token])) {
+                    throw new RuntimeException(self::problem(
+                        $path,
+                        "key \"$token\" is bound to both \"{$owner[$token]}\" and \"$id\" — every override in the file is dropped",
+                    ));
+                }
+
+                $owner[$token] = $id;
             }
         }
 

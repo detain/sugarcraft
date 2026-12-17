@@ -139,8 +139,11 @@ key tokens:
 A token is a single character (`"j"`), a key name (`"space"`, `"enter"`,
 `"up"`, `"escape"`, …), or a `ctrl+` chord (`"ctrl+c"`), case-folded when the
 file loads. An override REPLACES that action's whole list; ids you do not
-name keep their shipped binding. A token bound to two actions actuates the
-first dispatcher (quit, then restart, then flap) — bind each key once.
+name keep their shipped binding. A token bound to two actions is refused at
+load: dispatch is the fixed chain quit, then restart, then flap, so a shared
+key would silently starve the lower action — and one colliding token drops
+the file's EVERY override onto the shipped table (the same all-or-nothing
+granularity as any other refusal), so bind each key once.
 
 | Edge | What happens |
 |------|--------------|
@@ -148,6 +151,7 @@ first dispatcher (quit, then restart, then flap) — bind each key once.
 | Malformed file | One stderr warning naming the problem, and the session boots on the shipped table — a bad file costs the session its overrides, not the game. One bad entry discards the whole file rather than applying half a map. |
 | Non-regular file at the path | A directory, symlink or socket occupying `keys.json` is refused the same way — `lstat` judges the slot, never follows it. |
 | Unknown key name | Refused at load (`"spce"` for `"space"` goes deaf with no on-screen trace, so it is a load-time error instead). |
+| Duplicate token across actions | Refused at load naming the token and both actions — a shared key would silently starve the lower arm of the fixed dispatch chain (quit, then restart, then flap). |
 | Unknown action id | Deliberately permissive: an id the game never dispatches loads fine and stays inert. |
 
 `Support/Keymap.php` owns the contract (`Keymap::load`, `Keymap::table`,
