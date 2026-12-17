@@ -1091,6 +1091,8 @@ bin/candy-vcr replay  /tmp/session.cas --speed=realtime
 
 Note that `examples/replay.php` judges whatever cassette it is given against an 80×24 `ScreenAssertion` (replay.php:69) — replaying a freshly recorded live run diffs the counter's expected frames against your terminal's, which will not match unless you recorded the same 80×24 session.
 
+**The examples are demo harnesses, not the product surface.** They accept any cassette path you pass and read it straight through the library API with no path jail — that openness is the point: these three scripts teach the `Recorder`/`Player`/`JsonlFormat` calls you would write in your own tooling. Their narration is raw English for the same reason: the fleet's i18n law binds shipped `src/` strings, not demo scripts, so none of the three examples calls `Lang::t`.
+
 ### Replay
 
 ```php
