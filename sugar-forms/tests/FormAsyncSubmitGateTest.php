@@ -211,6 +211,69 @@ final class FormAsyncSubmitGateTest extends TestCase
         );
     }
 
+    /**
+     * sugar-forms-002 (sf-S02): a value edit WHILE a round is in flight
+     * supersedes it — the pending verdict judged bytes that no longer
+     * exist (TOCTOU). The seat's probe: always-clean async validator +
+     * required email seeded `a@b.co`; Enter starts round 1, six
+     * Backspaces empty the field, and the clean verdict
+     * `FormAsyncValidatedMsg([], 1)` used to submit anyway while
+     * `validateAll()` still failed. One lifecycle story pins the three
+     * acceptance arms: (a) the supersede-on-edit arm discards the stale
+     * verdict (no submit, no quit), (c) that discard holds for the
+     * verdict landing after the edits, and (b) the normal completion
+     * arm — once the edits settle, Enter re-runs the gate and the
+     * current-seq verdict still submits.
+     */
+    public function testValueEditDuringFlightSupersedesTheRound(): void
+    {
+        $email = Input::new('email')
+            ->withValue('a@b.co')
+            ->required()
+            ->withAsyncValidator(static fn (string $v): PromiseInterface => \React\Promise\resolve(null));
+        [$f, $ac] = $this->pressEnter($this->focused(Form::groups(Group::new($email))));
+        $this->assertTrue($f->asyncValidating, 'round 1 is in flight');
+        $this->assertSame(1, $f->asyncValidationSeq);
+
+        // Six Backspaces empty the field while the round is pending.
+        // The first supersedes the round; the rest are plain edits.
+        $edited = $f;
+        for ($i = 0; $i < 6; $i++) {
+            [$edited, ] = $edited->update(new KeyMsg(KeyType::Backspace, ''));
+            $this->assertInstanceOf(Form::class, $edited);
+        }
+        $this->assertSame('', $edited->values()['email'], 'the value the round judged is gone');
+        $this->assertFalse($edited->asyncValidating, 'the edit supersedes the in-flight round');
+        $this->assertSame(2, $edited->asyncValidationSeq, 'the round seq is retired');
+
+        // (a)+(c) The superseded round's clean verdict lands — it drops
+        // at the seq guard instead of submitting on empty bytes.
+        [$after, $cmd] = $edited->update(new FormAsyncValidatedMsg([], 1));
+        $this->assertInstanceOf(Form::class, $after);
+        $this->assertFalse($after->submitted, 'a stale clean verdict cannot submit');
+        $this->assertNull($cmd, 'no quit rides a discarded verdict');
+        $this->assertArrayHasKey('email', $after->validateAll(), 'the sync gate still fails: value is required');
+
+        // (b) The edits settle: re-type, Enter fires a fresh round on
+        // the current bytes, and its current-seq verdict completes the
+        // submit.
+        [$typed, ] = $after->update(new KeyMsg(KeyType::Char, 'x'));
+        $this->assertInstanceOf(Form::class, $typed);
+        [$round2, $ac2] = $this->pressEnter($typed);
+        $this->assertTrue($round2->asyncValidating, 'a fresh round runs after the supersede');
+        $this->assertSame(3, $round2->asyncValidationSeq);
+        $settled = null;
+        $ac2->promise->then(static function (FormAsyncValidatedMsg $m) use (&$settled): void {
+            $settled = $m;
+        });
+        $this->assertInstanceOf(FormAsyncValidatedMsg::class, $settled);
+        $this->assertSame(3, $settled->seq, 'the new round carries the current seq');
+        [$done, $quit] = $round2->update($settled);
+        $this->assertTrue($done->submitted, 'the current-seq verdict still submits');
+        $this->assertNotNull($quit);
+        $this->assertInstanceOf(QuitMsg::class, $quit());
+    }
+
     public function testErrorSummarySurfacesAsyncVerdicts(): void
     {
         $d = new Deferred();

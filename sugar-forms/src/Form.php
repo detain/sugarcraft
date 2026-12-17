@@ -466,6 +466,13 @@ final class Form implements Model
             return $this->clearAsyncErrorsOn($this->forward($msg));
         }
 
+        // The same law applied BEFORE the verdict lands: an edit while a
+        // round is in flight supersedes it, so the pending verdicts cannot
+        // submit bytes that no longer exist (TOCTOU, sugar-forms-002).
+        if ($this->asyncValidating && self::isValueEdit($msg)) {
+            return $this->supersedeAsyncRoundOn($this->forward($msg));
+        }
+
         return $this->forward($msg);
     }
 
@@ -495,6 +502,30 @@ final class Form implements Model
         $next = $result[0];
         if ($next instanceof self && $next->asyncErrors !== []) {
             $result[0] = $next->mutate(asyncErrors: []);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Supersede an in-flight async round on top of whatever forward()
+     * produced: bump the seq so the pending verdicts fail the guard in
+     * {@see applyAsyncVerdicts()} and clear the validating flag, so a
+     * later Enter starts a fresh round on the CURRENT bytes instead of
+     * being swallowed by the pending-round gate. The batch promise still
+     * settles — its message simply lands as a superseded seq and drops.
+     *
+     * @param array{0:Model, 1:?\Closure} $result
+     * @return array{0:Model, 1:?\Closure}
+     */
+    private function supersedeAsyncRoundOn(array $result): array
+    {
+        $next = $result[0];
+        if ($next instanceof self && $next->asyncValidating) {
+            $result[0] = $next->mutate(
+                asyncValidating: false,
+                asyncValidationSeq: $next->asyncValidationSeq + 1,
+            );
         }
 
         return $result;
