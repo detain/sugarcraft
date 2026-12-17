@@ -709,7 +709,9 @@ already over the new cap survive until the next push evicts them.
 | `->withActionsExpanded(int $alertIndex, bool $on = true): self` | Expand (or collapse) one alert's `[+N more]` action fold — `activeAlerts()` index; out of range is a no-op |
 | `->expandAt(int $col, int $row, ?string $background = null, ?int $viewportWidth = null, ?int $viewportHeight = null): ?Toast` | The mouse door for the fold: the Toast with that alert expanded when the cell is a `[+N more]` row, else `null` |
 | `ToastFrame::foldAt(int $col, int $row): ?int` | `activeAlerts()` index whose fold row covers the cell, or `null` |
-| `ToastFrame::boxRows(): list<string>` | The composed frame as lines (no trailing-newline artefact) — the full viewport-sized frame; use `placeAt()` for the box rectangle alone |
+| `ToastFrame::boxRows(): list<string>` | The composed frame as lines (no trailing-newline artifact) — the full padded viewport-sized frame; use `boxLines()` for the box rectangle alone |
+| `ToastFrame::boxLines(): list<string>` | The box rows alone: every row of `bounds`, cropped cell-exact, background stripped; self-contained under the reset law — a styled row ends in `\x1b[0m`, an unpainted row stays bare |
+| `ToastFrame::pasteInto(string $frame, int $col, int $row): string` | Splice the box rows into a host's raw string frame at cell (`$col`, `$row`) — the Width doors + reset sandwich in-lib; box rows past the frame's last line are not painted |
 | `ToastFrame::placeAt(int $col, int $row): ToastFrame` | Re-anchor the painted boxes at a host-chosen cell (inset): a frame whose `boxRows()` are only the boxes' bounding rectangle, background stripped, with `x`/`y`/`bounds` and every hit rect translated to the new origin |
 | `Lang::t(string $key, array $params = []): string` | Translate a known key ('dismiss', 'count', 'more', 'truncated', 'hidden', 'type.*') — see Internationalization |
 | `->view(string $background, int $viewportWidth = 80, int $viewportHeight = 24): string` | Render the toast layer over the background — frame bounds and ellipsize laws in Stacking & The Frame |

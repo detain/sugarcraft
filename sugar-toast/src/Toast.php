@@ -1046,6 +1046,14 @@ final class Toast
      * dispatch is case-insensitive, so the legacy `View()` call sites in
      * sugar-dashboard/candy-sql keep resolving here without an alias.
      *
+     * Trailing-SGR rule (stated honestly, sugar-toast-016): the compositor
+     * flushes a closing reset only when the box's bottom row IS the
+     * viewport's last row. A box ending mid-viewport leaves its style open
+     * on its last painted row and the output ends in plain padding, so a
+     * host echoing these bytes can leave the terminal styled. Hosts that
+     * need self-contained rows take {@see ToastFrame::boxLines()} and
+     * splice with {@see ToastFrame::pasteInto()}.
+     *
      * @param string $background  The underlying viewport content
      * @param int $viewportWidth  Viewport width in cells
      * @param int $viewportHeight Viewport height in lines

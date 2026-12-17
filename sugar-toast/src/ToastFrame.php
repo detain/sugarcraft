@@ -16,8 +16,10 @@ use SugarCraft\Core\Util\Width;
  * nobody was looking at — silently. A frame object makes "the frame you
  * rendered" a value that can be carried, matched, and hit-tested honestly.
  * 026: hosts (candy-code's renderer, sugar-dashboard's adapter) re-parsed the
- * composed ANSI with explode/trim to find the box; {@see boxRows()} and the
- * x/y origin hand them the box as data instead.
+ * composed ANSI with explode/trim to find the box. That dance has a door
+ * here now: {@see boxLines()} crops the box rectangle out of the composed
+ * bytes cell-exact and {@see pasteInto()} splices it into a raw string
+ * frame; {@see boxRows()} hands back the full padded viewport.
  *
  * Immutable value object — built by {@see Toast::frame()} only, never by
  * hand, so its bytes and rects can never disagree with a real render.
@@ -48,9 +50,12 @@ final class ToastFrame
     }
 
     /**
-     * The composed frame as a list of lines, without the trailing-newline
-     * artefact. Over an empty background these are exactly the box rows:
-     * dashboard-style consumers stop splitting and trimming rendered ANSI.
+     * The composed frame as a list of FULL PADDED VIEWPORT rows — one line
+     * per viewport row, background and blank padding included, without the
+     * trailing-newline artifact. It never was the box rectangle: a stack
+     * shorter than the viewport pads the tail with blanks. The box
+     * rectangle alone is {@see boxLines()}; this door stays as the raw
+     * frame-as-lines view for existing callers.
      *
      * @return list<string>
      */
@@ -58,6 +63,56 @@ final class ToastFrame
     {
         $body = \str_ends_with($this->rows, "\n") ? \substr($this->rows, 0, -1) : $this->rows;
         return \explode("\n", $body);
+    }
+
+    /**
+     * The box rows alone: every row of the bounding {@see $bounds}, cropped
+     * cell-exact out of the composed frame, background stripped — the door
+     * hosts wanted when boxRows() hands back the padded viewport. A stack
+     * spanning several boxes gets their shared bounding rectangle.
+     *
+     * Self-containment law (sugar-toast-016): every row is paintable on its
+     * own. A row that carries SGR ENDS in a reset, so a host pasting it
+     * anywhere cannot leak the box's style past its last cell; a row the
+     * render left unpainted comes back bare — no reset noise on plain bytes.
+     *
+     * @return list<string> exactly bounds['height'] rows
+     *
+     * @throws \LogicException on a frame not produced by Toast::frame()
+     */
+    public function boxLines(): array
+    {
+        $out = [];
+        foreach ($this->cropToBounds() as $line) {
+            $out[] = (\str_contains($line, "\x1b") && !\str_ends_with($line, "\x1b[0m"))
+                ? $line . "\x1b[0m"
+                : $line;
+        }
+        return $out;
+    }
+
+    /**
+     * Cell-exact crop of the bounding rectangle out of the viewport rows —
+     * the math placeAt() was the only door for; no reset is appended here,
+     * so placeAt() keeps its exact bytes and boxLines() owns the
+     * self-containment law.
+     *
+     * @return list<string>
+     *
+     * @throws \LogicException on a frame not produced by Toast::frame()
+     */
+    private function cropToBounds(): array
+    {
+        if ($this->bounds === null) {
+            throw new \LogicException('the box crop needs a frame produced by Toast::frame(): its box bounds are unknown');
+        }
+        ['x' => $bx, 'y' => $by, 'width' => $bw, 'height' => $bh] = $this->bounds;
+        $lines = $this->boxRows();
+        $cropped = [];
+        for ($r = $by; $r < $by + $bh; $r++) {
+            $cropped[] = Width::takeAnsi(Width::dropAnsi($lines[$r] ?? '', $bx), $bw);
+        }
+        return $cropped;
     }
 
     /**
@@ -95,9 +150,9 @@ final class ToastFrame
      * Returns a frame whose rows are ONLY the bounding rectangle of the
      * boxes — background stripped, cell-exact cut through the ANSI — with
      * x/y/bounds and every hit rect translated so ($col, $row) is where the
-     * rectangle's top-left cell now lives. Pasting boxRows() at ($col,
-     * $row) reproduces the composited box; placeAt(bounds x, bounds y)
-     * reproduces it in place.
+     * rectangle's top-left cell now lives. Pasting boxLines() at ($col,
+     * $row) — or calling pasteInto($frame, $col, $row) — reproduces the
+     * composited box; placeAt(bounds x, bounds y) reproduces it in place.
      *
      * @throws \LogicException on a frame not produced by Toast::frame()
      */
@@ -107,11 +162,7 @@ final class ToastFrame
             throw new \LogicException('placeAt() needs a frame produced by Toast::frame(): its box bounds are unknown');
         }
         ['x' => $bx, 'y' => $by, 'width' => $bw, 'height' => $bh] = $this->bounds;
-        $lines = $this->boxRows();
-        $cropped = [];
-        for ($r = $by; $r < $by + $bh; $r++) {
-            $cropped[] = Width::takeAnsi(Width::dropAnsi($lines[$r] ?? '', $bx), $bw);
-        }
+        $cropped = $this->cropToBounds();
         $dx = $col - $bx;
         $dy = $row - $by;
         $rects = [];
@@ -127,6 +178,57 @@ final class ToastFrame
             $rects,
             ['x' => $col, 'y' => $row, 'width' => $bw, 'height' => $bh],
         );
+    }
+
+    /**
+     * Splice the box rows into a host's raw string frame at cell ($col,
+     * $row) — the last mile placeAt() stopped short of (sugar-toast-013).
+     * Hosts whose surface is a multi-line string were hand-rolling explode,
+     * rtrim, a per-row reset sandwich and Width doors around the final
+     * paste; that loop now lives here, cell-exact.
+     *
+     * Each pasted row is `left + padding + \x1b[0m + box row + \x1b[0m +
+     * right`: the leading reset closes whatever style the frame left open
+     * before the seam, and boxLines()' self-containment law closes the box
+     * itself, so neither surface's style bleeds across the paste. The frame
+     * row's left half is taken to $col; a wide glyph straddling the seam
+     * steps back a cell and the gap is padded, so the box never shifts past
+     * $col. Box rows falling below the frame's last line are not painted —
+     * the frame keeps its line count, and a trailing newline is a line
+     * terminator, not a phantom row: it round-trips untouched.
+     *
+     * @throws \InvalidArgumentException when $col or $row is negative
+     * @throws \LogicException on a frame not produced by Toast::frame()
+     */
+    public function pasteInto(string $frame, int $col, int $row): string
+    {
+        if ($col < 0 || $row < 0) {
+            throw new \InvalidArgumentException('pasteInto() needs non-negative $col/$row, got ' . $col . '/' . $row);
+        }
+        $box = $this->boxLines();
+        $endsWithNewline = \str_ends_with($frame, "\n");
+        $lines = \explode("\n", $endsWithNewline ? \substr($frame, 0, -1) : $frame);
+        foreach ($box as $i => $line) {
+            $at = $row + $i;
+            if ($at >= \count($lines)) {
+                break;
+            }
+            $boxWidth = Width::string($line);
+            $left = Width::takeAnsi($lines[$at], $col);
+            $leftWidth = Width::string($left);
+            if ($leftWidth > $col) {
+                // takeAnsi() keeps a wide grapheme whole, so it can overshoot
+                // the seam; step back a cell and pad the gap instead of
+                // shifting the box right.
+                $left = Width::takeAnsi($lines[$at], $col - 1);
+                $leftWidth = Width::string($left);
+            }
+            $lines[$at] = $left
+                . \str_repeat(' ', \max(0, $col - $leftWidth))
+                . "\x1b[0m" . $line . "\x1b[0m"
+                . Width::dropAnsi($lines[$at], $col + $boxWidth);
+        }
+        return \implode("\n", $lines) . ($endsWithNewline ? "\n" : '');
     }
 
     /**
