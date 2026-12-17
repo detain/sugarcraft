@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Style\Listing;
 
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Style;
 
 /**
@@ -142,22 +143,26 @@ final class ItemList
             return '';
         }
 
+        // Marker widths are terminal CELL columns, not codepoints: a 2-cell
+        // emoji or an SGR-tagged marker must still align the label column
+        // (finding sugar-style-008). Width::string() strips ANSI first, so
+        // escape bytes never count toward the pad or the continuation indent.
         $markers = [];
         $maxMarker = 0;
         for ($i = 0; $i < $total; $i++) {
             $m = ($this->enumerator)($i, $total);
             $markers[] = $m;
-            $maxMarker = max($maxMarker, mb_strlen($m, 'UTF-8'));
+            $maxMarker = max($maxMarker, Width::string($m));
         }
 
         $lines = [];
         foreach ($this->items as $i => $text) {
             $marker    = $markers[$i];
-            $pad       = $maxMarker - mb_strlen($marker, 'UTF-8');
+            $pad       = $maxMarker - Width::string($marker);
             $rawPrefix = $marker === ''
                 ? str_repeat(' ', $maxMarker > 0 ? $maxMarker + 1 : 0)
                 : $marker . str_repeat(' ', $pad) . ' ';
-            $indent = str_repeat(' ', mb_strlen($rawPrefix, 'UTF-8'));
+            $indent = str_repeat(' ', Width::string($rawPrefix));
 
             $styledMarker = $this->enumeratorStyle !== null && $marker !== ''
                 ? $this->enumeratorStyle->render($marker) . str_repeat(' ', $pad) . ' '

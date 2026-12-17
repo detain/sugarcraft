@@ -263,4 +263,67 @@ final class ItemListTest extends TestCase
         $out = ItemList::new()->item('outer')->item($sub)->render();
         $this->assertSame("- outer\n    - inner", $out);
     }
+
+    public function testEmojiMarkerAlignsLabelColumn(): void
+    {
+        // sugar-style-008: a 2-cell emoji marker must widen the pad column
+        // so every label starts at the same cell column. Codepoint counting
+        // charged the rocket 1 and left "+ beta" one cell adrift of the
+        // emoji row; Width::string() charges it 2, so the extra pad space
+        // lands on the narrow marker's row instead.
+        $out = ItemList::new()
+            ->items(['alpha', 'beta'])
+            ->enumerator(static fn(int $i): string => $i === 0 ? '🚀' : '+')
+            ->render();
+        $this->assertSame("🚀 alpha\n+  beta", $out);
+    }
+
+    public function testEmojiMarkerContinuationIndentIsCellWidth(): void
+    {
+        // sugar-style-008 indent leg: the continuation-line indent is built
+        // from the marker prefix's CELL width ("🚀 " = 3), not its codepoint
+        // count (2), so "more" lands under "alpha".
+        $out = ItemList::new()
+            ->item("alpha\nmore")
+            ->enumerator(static fn(): string => '🚀')
+            ->render();
+        $this->assertSame("🚀 alpha\n   more", $out);
+    }
+
+    public function testSgrTaggedMarkerPadsByVisibleWidth(): void
+    {
+        // sugar-style-008: an SGR-tagged marker is one cell wide no matter
+        // how many escape bytes it carries. Codepoint counting measured the
+        // ten codepoints of "\e[1m*\e[0m", so the continuation indent ran
+        // eight cells past the label; Width::string() strips ANSI first and
+        // pads by the visible "*".
+        $out = ItemList::new()
+            ->items(['alpha', "beta\ngamma"])
+            ->enumerator(static fn(): string => "\x1b[1m*\x1b[0m")
+            ->render();
+        $this->assertSame(
+            "\x1b[1m*\x1b[0m alpha\n\x1b[1m*\x1b[0m beta\n  gamma",
+            $out,
+        );
+    }
+
+    public function testAmbiguousWidthBulletScoresOneCell(): void
+    {
+        // sugar-style-008 documentation pin: U+2022 BULLET is
+        // East_Asian_Width=Ambiguous. Width's census policy (see
+        // SugarCraft\Core\Util\Width's WIDTH POLICY block) scores Ambiguous
+        // as 1 cell — matching mb_strwidth, this fleet's terminals and every
+        // golden in the repo — while a CJK-locale wcwidth renderer may paint
+        // it 2 cells wide. The renderer therefore chooses 1: mixed with a
+        // 2-cell rocket the bullet row carries one pad space and both labels
+        // start at cell column 4; on an all-bullet list (the existing
+        // byte-exact testBulletEnumerator pin) the label sits at column 3.
+        // A terminal that draws the bullet wide would see that column drift
+        // one cell — the ambiguity is stated here, not asserted away.
+        $out = ItemList::new()
+            ->items(['alpha', 'beta'])
+            ->enumerator(static fn(int $i): string => $i === 0 ? '•' : '🚀')
+            ->render();
+        $this->assertSame("•  alpha\n🚀 beta", $out);
+    }
 }
