@@ -182,7 +182,9 @@ final class StagePresetEffortTest extends TestCase
         self::assertTrue($result->isSuccess(), (string) $result->firstFailure()?->error);
         self::assertSame('medium', $provider->requests[0]->reasoningEffort);
         self::assertNull($provider->requests[1]->reasoningEffort);
-        self::assertStringNotContainsString('reviewer', self::systemTurn($provider, 1));
+        // Outside the <env> block, which quotes the checkout's recent commit
+        // subjects, and those may name a reviewer.
+        self::assertStringNotContainsString('reviewer', (string) preg_replace('~<env>.*?</env>~s', '', self::systemTurn($provider, 1)));
     }
 
     public function testParallelAgentsEachSpeakWithTheirOwnPresetBody(): void

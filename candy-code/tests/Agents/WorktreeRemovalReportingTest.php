@@ -468,6 +468,11 @@ final class WorktreeRemovalReportingTest extends TestCase
                 // this class's sixth census site.
                 'src/Agents/WorktreeHandoff.php: new',
                 'src/Background/BackgroundSessionRunner.php: new',
+                // A read-only builder like WorktreeHandoff: LaneTail builds one
+                // when a background run that timed out or was stopped settles,
+                // to name the worktree and branch its announcement points at;
+                // it only reads the registry (branchOf, worktreePath).
+                'src/Background/LaneTail.php: new',
                 // W7-E C1 (v4:S1b, 2026-10-21): tools() construction moved with
                 // the body onto Cli/LaunchContext.php — same builder, new file.
                 'src/Cli/LaunchContext.php: new',
