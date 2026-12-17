@@ -9,6 +9,7 @@ use SugarCraft\Dashboard\Foundation\Item;
 use SugarCraft\Dashboard\Foundation\Sizer;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Width;
 use PHPUnit\Framework\TestCase;
 
 final class TooltipTest extends TestCase
@@ -298,5 +299,97 @@ final class TooltipTest extends TestCase
         $rendered = $tooltip->render();
 
         $this->assertStringContainsString(str_repeat('x', 100), $rendered);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // STEP-05 leg 1: negative textPad clamp — a 1-cell window renders
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testNarrowAllocationRendersOneCellWindow(): void
+    {
+        // width 3 on 'Hi' leaves a 1-cell interior: the old code computed
+        // textPad = 1 - 2 = -2 and str_repeat() threw ValueError. The text
+        // now truncates to the interior and every box line is 3 cells.
+        $tooltip = Tooltip::new('Hi')->setSize(3, 4);
+        $rendered = $tooltip->render();
+
+        $lines = explode("\n", $rendered);
+        $this->assertSame(3, Width::string($lines[0]), 'top border spans the box');
+        $this->assertSame(3, Width::string($lines[1]), 'text line spans the box');
+        $this->assertSame(3, Width::string($lines[2]), 'bottom border spans the box');
+        $this->assertStringContainsString('H', $lines[1], 'the text head survives into the 1-cell interior');
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // STEP-05 leg 2: severity colors reach the text
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testSeverityColorReachesText(): void
+    {
+        // The base render emitted the severity pair once at the head and
+        // then Ansi::reset() after the left border, so the text line read
+        // "│\x1b[0m Alert │" — every factory's color was wiped before the
+        // first glyph. The codes must sit between the border and the text
+        // with no reset in between.
+        foreach (['dark', 'info', 'warning', 'danger'] as $factory) {
+            $tooltip = Tooltip::$factory('Alert');
+            $textLine = explode("\n", $tooltip->render())[1];
+            $pos = mb_strpos($textLine, 'Alert');
+            $this->assertNotFalse($pos, "$factory: text must render");
+            $before = substr($textLine, 0, (int) $pos);
+            $between = trim(substr($before, mb_strlen('│')));
+            $this->assertStringNotContainsString(Ansi::reset(), $between, "$factory: no reset may sit between the left border and the text");
+            $this->assertMatchesRegularExpression('/\x1b\[[34][0-9]/', $between, "$factory: a foreground or background SGR must open before the text");
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // STEP-05 leg 3: truncate vs autogrow at budget
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testAllocatedBudgetTruncatesInsteadOfAutogrowing(): void
+    {
+        // Base fell back to textWidth+4 whenever the text outgrew the
+        // allocation, so setSize(20,5) on 100 chars rendered 104-cell lines
+        // past the host cell. The allocation is now a hard budget.
+        $tooltip = Tooltip::new(str_repeat('x', 100))->setSize(20, 5);
+        $rendered = $tooltip->render();
+
+        foreach (explode("\n", $rendered) as $i => $line) {
+            $this->assertLessThanOrEqual(20, Width::string($line), "line $i must not exceed the host cell");
+        }
+        [$w] = $tooltip->innerSize();
+        $this->assertSame(20, $w, 'innerSize reports the budget, not the autogrown box');
+        // The interior is 18 cells; the text head fills it.
+        $this->assertStringContainsString(str_repeat('x', 18), $rendered);
+    }
+
+    public function testUnallocatedTooltipStillAutogrowsToText(): void
+    {
+        // The other side of the leg: with no allocation there is no budget,
+        // and the box grows to textWidth + 4 as before.
+        $tooltip = Tooltip::new(str_repeat('y', 40));
+        [$w] = $tooltip->innerSize();
+
+        $this->assertSame(44, $w);
+        $this->assertStringContainsString(str_repeat('y', 40), $tooltip->render());
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // STEP-05 leg 4: position-aware side arrow
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testSideArrowStaysInsideBoxWidth(): void
+    {
+        // Base padded a full $width around the side arrows, so each arrow
+        // line measured width+1 cells and the 'right' arrow sat one column
+        // past the box. The arrow must hug the box's first/last column.
+        $left = Ansi::strip(explode("\n", Tooltip::new('Test')->withPosition('left')->render())[3]);
+        $right = Ansi::strip(explode("\n", Tooltip::new('Test')->withPosition('right')->render())[3]);
+
+        $this->assertSame(8, mb_strlen($left, 'UTF-8'), 'left arrow line spans exactly the box width');
+        $this->assertSame(8, mb_strlen($right, 'UTF-8'), 'right arrow line spans exactly the box width');
+        $this->assertStringStartsWith('◀', $left, 'left arrow sits on the box first column');
+        $this->assertStringEndsWith('▶', $right, 'right arrow sits on the box last column');
     }
 }

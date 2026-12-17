@@ -123,8 +123,13 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function render(): string
     {
         $textWidth = Width::string($this->text);
-        $totalWidth = $this->width !== null && $this->width > $textWidth
-            ? $this->width
+        // STEP-05: an allocated width is a budget, not a floor. The old arm
+        // fell back to textWidth+4 whenever the text outgrew the allocation,
+        // so the box autogrew past the host cell; the cap keeps the box at
+        // the budget and the text truncates to fit (below). 3 is the
+        // smallest renderable box: two borders plus one interior cell.
+        $totalWidth = $this->width !== null
+            ? max(3, $this->width)
             : $textWidth + 4; // padding for border and internal spacing
 
         $positionArrow = $this->getPositionArrow($totalWidth);
@@ -140,6 +145,17 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             $result .= $this->foregroundColor->toFg(ColorMode::profile());
         }
 
+        // The severity pair, re-applied inside the text line: the border
+        // segments reset the SGR state around themselves, so emitting the
+        // codes once at the head never reaches the text (STEP-05).
+        $severity = '';
+        if ($this->backgroundColor !== null) {
+            $severity .= $this->backgroundColor->toBg(ColorMode::profile());
+        }
+        if ($this->foregroundColor !== null) {
+            $severity .= $this->foregroundColor->toFg(ColorMode::profile());
+        }
+
         // Top border
         $innerWidth = max(1, $totalWidth - 2);
         $borderStr = $this->borderColor !== null
@@ -147,13 +163,24 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             : '';
         $result .= $borderStr . '┌' . str_repeat('─', $innerWidth) . '┐' . Ansi::reset() . "\n";
 
-        // Text line with padding
-        $textPad = $innerWidth - $textWidth;
+        // Text line with padding. STEP-05: an allocated budget truncates the
+        // text to the interior instead of letting the box autogrow past it —
+        // which also clamps textPad at zero, so a 1-cell window renders
+        // rather than throwing on str_repeat()'s negative count. An
+        // unallocated tooltip keeps the old autogrow.
+        $displayText = $this->width !== null
+            ? Width::truncate($this->text, $innerWidth)
+            : $this->text;
+        $textPad = $innerWidth - Width::string($displayText);
         $leftPad = (int) floor($textPad / 2);
         $rightPad = $textPad - $leftPad;
-        $result .= $borderStr . '│' . Ansi::reset(); // border color for left border
-        $result .= str_repeat(' ', $leftPad) . $this->text . str_repeat(' ', $rightPad);
-        $result .= $borderStr . '│' . Ansi::reset() . "\n"; // border color for right border
+        // No reset between the left border and the text: re-applying the
+        // severity pair here is what carries the dark()/info()/warning()/
+        // danger() colors onto the text — the codes emitted once at the head
+        // of the render were wiped by the border segment's reset.
+        $result .= $borderStr . '│' . $severity;
+        $result .= str_repeat(' ', $leftPad) . $displayText . str_repeat(' ', $rightPad);
+        $result .= Ansi::reset() . $borderStr . '│' . Ansi::reset() . "\n"; // border color for right border
 
         // Bottom border
         $result .= $borderStr . '└' . str_repeat('─', $innerWidth) . '┘' . Ansi::reset();
@@ -176,11 +203,15 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         $centerX = (int) floor($width / 2);
 
+        // STEP-05: the side arrows sit ON the box's first/last column — the
+        // old arms padded a full $width, so the 'right' arrow landed one
+        // cell past the box and each arrow line measured width+1 cells,
+        // exceeding the host cell.
         return match ($this->position) {
             'top' => str_repeat(' ', $centerX) . '▲',
             'bottom' => str_repeat(' ', $centerX) . '▼',
-            'left' => '◀' . str_repeat(' ', $width),
-            'right' => str_repeat(' ', $width) . '▶',
+            'left' => '◀' . str_repeat(' ', max(0, $width - 1)),
+            'right' => str_repeat(' ', max(0, $width - 1)) . '▶',
             default => '',
         };
     }
@@ -193,7 +224,11 @@ final class Tooltip implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function innerSize(): array
     {
         $textWidth = Width::string($this->text);
-        $width = $this->width !== null ? max($this->width, $textWidth + 4) : $textWidth + 4;
+        // STEP-05: an allocation is a budget, not a floor — the old
+        // max($this->width, $textWidth + 4) reported the autogrown box past
+        // the host cell. 3 is the smallest renderable box (two borders plus
+        // one interior cell), so a narrower allocation clamps up to it.
+        $width = $this->width !== null ? max(3, $this->width) : $textWidth + 4;
         $height = 4; // top border + text + bottom border + position arrow
 
         return [$width, $height];
