@@ -287,9 +287,12 @@ final class ServerContext
         if ($host === null || $this->draining) {
             return null;
         }
+        $supervisor = $this->hub->workspace()->backgroundSupervisor;
         try {
             \SugarCraft\Code\Protocol\Methods\TurnMethods::admitOn($this, $host, \implode("\n\n", \array_map(
-                static fn (\SugarCraft\Code\Background\BackgroundSession $session): string => $session->announcement(),
+                static fn (\SugarCraft\Code\Background\BackgroundSession $session): string => $session->announcement(
+                    stillRunning: $supervisor?->runningCountFor($sessionId),
+                ),
                 $sessions,
             )), \SugarCraft\Code\Backend\QueueMode::Steer, null, false);
         } catch (RpcError $e) {

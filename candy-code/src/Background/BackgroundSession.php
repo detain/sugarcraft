@@ -24,6 +24,12 @@ final class BackgroundSession
     public const OUTPUT_NONE = 'Output: (none)';
 
     /**
+     * The output line of a run that was cut off mid-step but left a
+     * transcript, which {@see $laneTail} quotes after it. Same G-13 rule.
+     */
+    public const OUTPUT_CUT_OFF = 'Output: (none — the run was cut off mid-step; its last activity follows)';
+
+    /**
      * The most of a settled session's output {@see announcement()} quotes —
      * the size `tools.spillAboveChars` keeps inline for a tool result, which is
      * what a background result is to the agent that reads it.
@@ -104,6 +110,13 @@ final class BackgroundSession
     public ?string $error = null;
 
     /**
+     * What the run was doing when it was cut off, read from its transcript
+     * ({@see LaneTail}), for a run that settled with no output; null when
+     * there is none to tell.
+     */
+    public ?string $laneTail = null;
+
+    /**
      * Update the session status.
      *
      * The first move into a settled status ({@see isSettled()}) stamps
@@ -159,6 +172,19 @@ final class BackgroundSession
     }
 
     /**
+     * The same session carrying $tail, the end of its run's transcript
+     * ({@see LaneTail}) that {@see announcement()} quotes when the run left
+     * no output. Null or '' clears it.
+     */
+    public function withLaneTail(?string $tail): self
+    {
+        $next = $this->mutate($this->status, $this->output);
+        $next->laneTail = $tail === '' ? null : $tail;
+
+        return $next;
+    }
+
+    /**
      * Build the successor instance for a with*() call.
      *
      * The constructor stamps $lastHeartbeat with time(), so a bare `new self`
@@ -192,6 +218,7 @@ final class BackgroundSession
         $clone->spendUnpriced = $this->spendUnpriced;
         $clone->completedAt = $this->completedAt;
         $clone->error = $this->error;
+        $clone->laneTail = $this->laneTail;
 
         return $clone;
     }
@@ -331,8 +358,15 @@ final class BackgroundSession
      * an unpriced run's figure prints `≥$` like every other dollar surface —
      * even at zero, where the floor IS the disclosure — while a priced zero
      * is a known nothing and stays off the line.
+     *
+     * A run cut off mid-step has no answer; when its transcript survived, the
+     * output line says so and {@see $laneTail} follows it, so the agent sees
+     * how far the run got instead of a bare `(none)`. $stillRunning, when
+     * given, closes the report with how many background agents of the same
+     * conversation are still working: the figure an agent keeping a set
+     * number of them busy acts on next.
      */
-    public function announcement(int $maxOutputChars = self::ANNOUNCE_OUTPUT_MAX_CHARS): string
+    public function announcement(int $maxOutputChars = self::ANNOUNCE_OUTPUT_MAX_CHARS, ?int $stillRunning = null): string
     {
         $outcome = match ($this->status) {
             BackgroundSessionStatus::Completed => 'completed',
@@ -351,7 +385,10 @@ final class BackgroundSession
         }
 
         $output = rtrim($this->output);
-        if ($output === '') {
+        if ($output === '' && $this->laneTail !== null) {
+            $lines[] = self::OUTPUT_CUT_OFF;
+            $lines[] = $this->laneTail;
+        } elseif ($output === '') {
             $lines[] = self::OUTPUT_NONE;
         } else {
             $length = mb_strlen($output, 'UTF-8');
@@ -374,6 +411,9 @@ final class BackgroundSession
             $stats[] = 'resume: candy-code --resume ' . $fork;
         }
         $lines[] = 'Stats: ' . implode(' · ', $stats);
+        if ($stillRunning !== null) {
+            $lines[] = sprintf('Background agents still running for this conversation: %d.', max(0, $stillRunning));
+        }
 
         return implode("\n", $lines);
     }

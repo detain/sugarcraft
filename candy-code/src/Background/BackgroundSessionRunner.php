@@ -160,6 +160,14 @@ final class BackgroundSessionRunner
     public const USAGE_RECORD = '[session:usage]';
 
     /**
+     * How often a background `Task` run's running usage is written while it
+     * works ({@see provisionalUsage()}): often enough that a run cut off
+     * mid-step still reports about what it spent, rarely enough to keep the
+     * buffer small.
+     */
+    public const PROVISIONAL_USAGE_SECONDS = 15.0;
+
+    /**
      * How often the daemon stamps a heartbeat record into the buffer file.
      * Must stay comfortably under
      * {@see BackgroundSupervisor::HEARTBEAT_TIMEOUT_SECS} or a healthy
@@ -790,7 +798,8 @@ final class BackgroundSessionRunner
             ->withAffinityKey($this->delegation['affinity'] ?? null)
             ->withWorktreeManager(\SugarCraft\Code\Agents\WorktreeManager::new(
                 $this->workingDirectory !== '' ? $this->workingDirectory : (getcwd() ?: '.'),
-            ));
+            ))
+            ->withSubAgentEmitter($this->provisionalUsage());
         $result = $tool->execute(\array_filter([
             'id' => 'bg_' . $this->sessionId,
             'agent' => $agentName,
@@ -820,6 +829,34 @@ final class BackgroundSessionRunner
         $this->log('[session:task:complete]');
 
         return 0;
+    }
+
+    /**
+     * A frame emitter that writes the run's running usage total as a
+     * provisional {@see USAGE_RECORD}, at most once per
+     * {@see PROVISIONAL_USAGE_SECONDS}. The run's final record replaces it;
+     * a run killed mid-step (a timeout, a stop) never writes one, and its
+     * announcement would otherwise say it cost nothing.
+     *
+     * @return \Closure(\SugarCraft\Code\Events\SubAgentActivity): void
+     */
+    private function provisionalUsage(): \Closure
+    {
+        $logged = ['at' => 0.0, 'tokens' => 0];
+
+        return function (\SugarCraft\Code\Events\SubAgentActivity $frame) use (&$logged): void {
+            // Only the run's own frames: a nested run's total is its own,
+            // not this session's.
+            if ($frame->parentAgentId !== null || $frame->tokensUsed <= $logged['tokens']) {
+                return;
+            }
+            $now = microtime(true);
+            if ($now - $logged['at'] < self::PROVISIONAL_USAGE_SECONDS) {
+                return;
+            }
+            $logged = ['at' => $now, 'tokens' => $frame->tokensUsed];
+            $this->log(sprintf('%s tokens=%d cost=%.6F', self::USAGE_RECORD, $frame->tokensUsed, $frame->costUsd));
+        };
     }
 
     /**

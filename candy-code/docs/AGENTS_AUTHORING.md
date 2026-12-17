@@ -475,7 +475,9 @@ the run records they write are harness state, never the project):
   the user is asked.
 - **`Subagents`** `{action: list|wait|cancel}` lists what the agent launched
   (id, agent, status — `running`, `lost` for a run whose process is gone
-  without a report, or how it ended — background `agent_id`, resume id),
+  without a report, or how it ended — background `agent_id`, resume id):
+  by default only the running ones, under a `Running N · settled since your
+  last list M` count line, and `status: settled|all` for the rest. It
   `wait`s up to `timeout_seconds` (default 30, at most 3600; `0` is a
   snapshot) for a named or any running sub-agent to finish or send a
   message, and `cancel`s by sending the run a `control` `cancel` line: it

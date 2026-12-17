@@ -41,7 +41,7 @@ final class SettledRecord
     /**
      * The payload for settled $session.
      *
-     * @return array{status: string, output: string, error: ?string, tokens: int, cost: float, unpriced: bool, completedAt: ?int}
+     * @return array{status: string, output: string, error: ?string, tokens: int, cost: float, unpriced: bool, completedAt: ?int, tail: ?string}
      */
     public static function of(BackgroundSession $session): array
     {
@@ -53,6 +53,7 @@ final class SettledRecord
             'cost' => $session->costUsd,
             'unpriced' => $session->spendUnpriced,
             'completedAt' => $session->completedAt?->getTimestamp(),
+            'tail' => $session->laneTail,
         ];
     }
 
@@ -80,6 +81,9 @@ final class SettledRecord
         $unpriced = ($payload['unpriced'] ?? false) === true;
         if ($tokens > 0 || $cost > 0.0 || $unpriced) {
             $restored = $restored->withUsage($tokens, $cost, $unpriced);
+        }
+        if (is_string($payload['tail'] ?? null) && $payload['tail'] !== '') {
+            $restored = $restored->withLaneTail($payload['tail']);
         }
         if (is_int($payload['completedAt'] ?? null)) {
             // The run ended then, not now: the announcement's runtime is measured to it.
