@@ -29,7 +29,7 @@
 <tr><td><code>withForegroundColor(?Color $color): self</code></td><td>Set the message-text (foreground) colour (null = terminal default).</td></tr>
 <tr><td><code>withBorderColor(?Color $color): self</code></td><td>Set the box-glyph (border) colour (null = terminal default).</td></tr>
 <tr><td><code>withTitle(?string $title): self</code></td><td>Set the dedicated title row (null clears it → the box renders byte-identically to the untitled path). When set, the renderer paints a bold title line inside the box header and the message rides plain body lines below it, so title and message truncate independently — the host-side string surgery (icon + title folded into the message blob, as sugar-dashboard&#039;s adapter documented) is what this door retires.</td></tr>
-<tr><td><code>withIcon(?string $icon): self</code></td><td>Override the type glyph for THIS alert (null = inherit the type&#039;s icon or the custom definition&#039;s prefix). The override rides the same SGR colour run and the same accessible-word/width-degrade laws as the inherited glyph. Interim width law: fit-content sizing budgets the symbol set&#039;s DEFAULT icon cells, so a wide override can still be dropped by the narrow-box degrade path until per-alert icon width threads through resolveWidth (finding 035&#039;s follow-on).</td></tr>
+<tr><td><code>withIcon(?string $icon): self</code></td><td>Override the type glyph for THIS alert (null = inherit the type&#039;s icon or the custom definition&#039;s prefix). The override rides the same SGR colour run and the same accessible-word/width-degrade laws as the inherited glyph.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-toast-alerttypedefinition"><code>AlertTypeDefinition</code> <small>final class</small></h4>

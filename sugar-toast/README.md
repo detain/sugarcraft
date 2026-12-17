@@ -599,11 +599,6 @@ $alert = Alert::new(ToastType::Info, 'Build finished in 42 s')
     ->withIcon('⚙');
 ```
 
-Interim width law: fit-content sizing still budgets the symbol set's default
-icon cells, so a WIDE icon override can be dropped by the narrow-box
-degrade path until per-alert icon width threads through `resolveWidth`
-(finding 035's follow-on).
-
 ## Accessibility
 
 The frame speaks in glyphs and colour; sugar-toast hands hosts the knobs that

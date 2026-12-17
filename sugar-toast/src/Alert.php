@@ -72,11 +72,7 @@ final class Alert
      * @param string|null $icon  Per-alert glyph override painted in place of
      *        the type/definition prefix at header time. null = INHERIT the
      *        type's icon (or the custom definition's prefix) — again the null
-     *        is the meaning, no sentinel. Interim width law: fit-content
-     *        sizing still budgets the symbol set's default icon cells, so a
-     *        WIDE override can be dropped by the narrow-box degrade path
-     *        until per-alert icon width threads through resolveWidth
-     *        (finding 035's follow-on).
+     *        is the meaning, no sentinel.
      * @throws \InvalidArgumentException when $progress is non-finite, when
      *         $expiresAt is non-finite or below the epoch floor, when $ttl
      *         is not finite and > 0, or when $actions is not a list of
@@ -408,10 +404,7 @@ final class Alert
      * Override the type glyph for THIS alert (null = inherit the type's icon
      * or the custom definition's prefix). The override rides the same SGR
      * colour run and the same accessible-word/width-degrade laws as the
-     * inherited glyph. Interim width law: fit-content sizing budgets the
-     * symbol set's DEFAULT icon cells, so a wide override can still be
-     * dropped by the narrow-box degrade path until per-alert icon width
-     * threads through resolveWidth (finding 035's follow-on).
+     * inherited glyph.
      */
     public function withIcon(?string $icon): self
     {
