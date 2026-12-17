@@ -87,6 +87,14 @@ final class Veil
     private static array $defaultDrivers = [];
 
     /**
+     * One-shot latches for the empty-scrim tripwire (sugar-overlay-049),
+     * keyed by the veil's RenderSession object — the identity of a lineage
+     * that every with*() clone shares. Weakly keyed, so a retired lineage's
+     * entry dies with its session; no roster of live veils is kept.
+     */
+    private static ?\WeakMap $emptyScrimLatches = null;
+
+    /**
      * Single-slot memo for {@see dimPen()} (sugar-overlay-032): during a
      * composite the pen is a pure function of this instance's
      * backdropOpacity, but dimLine() used to rebuild the same array once
@@ -214,9 +222,10 @@ final class Veil
         int $xOffset = 0,
         int $yOffset = 0,
     ): string {
-        return self::new()
-            ->withBackdrop($dimmingPercent)
-            ->place($content, $backdrop, Placement::centered($xOffset, $yOffset));
+        $veil = self::new()->withBackdrop($dimmingPercent);
+        $veil->announceEmptyScrim($content, $backdrop);
+
+        return $veil->place($content, $backdrop, Placement::centered($xOffset, $yOffset));
     }
 
     /**
@@ -486,6 +495,31 @@ final class Veil
     public function content(): string
     {
         return $this->content;
+    }
+
+    /**
+     * Does $content paint nothing? True when every line the compositor
+     * would split out measures zero cells: the empty string (no lines at
+     * all), newline-only frames, and ANSI/marker-only bytes (zero-width
+     * to the same accounting the compositor uses —
+     * {@see MarkedFrame::measure()}) all answer true; a single space does
+     * not, because it still blanks a cell.
+     *
+     * The foreground/content door for hosts (sugar-overlay-049): an empty
+     * foreground over an armed backdrop is a full-screen scrim with
+     * nothing to interact with — the state {@see composite()} announces
+     * once per veil lineage, and this is how an exit-animation host
+     * detects it before the scrim ships.
+     */
+    public static function isEmpty(string $content): bool
+    {
+        foreach (Lines::split($content) as $line) {
+            if (MarkedFrame::measure($line) > 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -1122,6 +1156,15 @@ final class Veil
      * empty fg over a real canvas dims per backdropOpacity instead of
      * passing the bg verbatim (pure pass-through holds only at opacity 0).
      *
+     * The second unmirrored branch is the state a host most often reaches by
+     * accident (an exit animation whose last step blanks the content), so
+     * this door ANNOUNCES it: one E_USER_NOTICE per veil lineage when the
+     * foreground paints nothing over a real canvas with the scrim armed
+     * (sugar-overlay-049). {@see isEmpty()} is the door to test before the
+     * frame ships; {@see place()} — the stack's internal door, where a
+     * contentless dim layer is the documented idiom, not a mistake — stays
+     * silent.
+     *
      * @param string    $foreground  The overlay content (e.g. a modal). TRUST BOUNDARY: passed through verbatim — forged zone sentinels / OSC 8 links inside it become REAL zones and links (see withContent()).
      * @param string    $background   The base content. TRUST BOUNDARY: equally attacker-reachable — forged sentinels or links in the BACKDROP mint real zones and links too (the same zero-assumption walk paints it); sweep untrusted backdrop text before compositing.
      * @param Position $vertical     Vertical position anchor
@@ -1138,7 +1181,58 @@ final class Veil
         int $xOffset = 0,
         int $yOffset = 0,
     ): string {
+        $this->announceEmptyScrim($foreground, $background);
+
         return $this->place($foreground, $background, Placement::new($vertical, $horizontal, $xOffset, $yOffset));
+    }
+
+    /**
+     * One E_USER_NOTICE per veil lineage when an empty foreground would ship
+     * a fully dimmed canvas (sugar-overlay-049): the scrim with no modal and
+     * no dismiss affordance reads as broken to the user, and the exit
+     * animation that paints it is the state most hosts reach by accident.
+     *
+     * The test is the compositor's OWN emptiness rule, not a byte compare:
+     * border chrome lands before measurement, so a bordered empty content
+     * still paints a box and says nothing. The latch is keyed on the veil's
+     * RenderSession — the object identity of a lineage, which every with*()
+     * clone shares (mutate() carries it, rebuild() swaps it deliberately) —
+     * so a 60-frame exit animation announces once, not 60 times, and
+     * resetPreviousFrame() re-arms it for a fresh lineage start.
+     */
+    private function announceEmptyScrim(string $foreground, string $background): void
+    {
+        // Cheapest gate first: an unarmed backdrop never dims, so there is
+        // no shadow state to announce and nothing here pays for the walk.
+        if ($this->backdropOpacity === 0) {
+            return;
+        }
+
+        // A real canvas is the other half: over an empty background the
+        // frame IS the foreground (the canvasEmpty early return), dimmed or
+        // not — no scrim ships.
+        if (self::isEmpty($background)) {
+            return;
+        }
+
+        $painted = $this->border !== null ? $this->applyBorderChrome($foreground) : $foreground;
+        if (!self::isEmpty($painted)) {
+            return;
+        }
+
+        self::$emptyScrimLatches ??= new \WeakMap();
+        if (self::$emptyScrimLatches->offsetExists($this->session)) {
+            return;
+        }
+        self::$emptyScrimLatches->offsetSet($this->session, true);
+
+        \trigger_error(
+            'Veil::composite(): empty foreground over an armed backdrop ('
+            . $this->backdropOpacity . '%) ships a full-screen scrim with nothing to interact'
+            . ' with — check Veil::isEmpty($foreground) before compositing the frame'
+            . ' (sugar-overlay-049). This notice fires once per veil lineage.',
+            \E_USER_NOTICE
+        );
     }
 
     /**
@@ -1752,6 +1846,12 @@ final class Veil
     public function resetPreviousFrame(): void
     {
         $this->session->reset();
+        // Re-arm the empty-scrim tripwire for the lineage (sugar-overlay-049):
+        // reset means fresh start, and the latch is keyed on this very
+        // session object, so forgetting the frame forgets the announcement too.
+        if (self::$emptyScrimLatches !== null) {
+            unset(self::$emptyScrimLatches[$this->session]);
+        }
     }
 
     /**

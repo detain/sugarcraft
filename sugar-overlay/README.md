@@ -196,6 +196,13 @@ cells, and the region reads at the backdrop's opacity, not the modal's.
 Do not rely on stacked veils to reach a contrast target — dim once, at
 the strength you need.
 
+An **empty foreground over an armed scrim** is a full-screen shadow with no
+modal and nothing to interact with — the state an exit animation reaches on
+its last step. `composite()` and `centered()` announce it once per veil
+lineage with an `E_USER_NOTICE`; `Veil::isEmpty($foreground)` is the door to
+test before shipping the frame (a `VeilStack` dim layer is the same state on
+purpose, so the stack's internal `place()` pass stays silent).
+
 `composite()` anchors horizontally with a deliberate asymmetry: **the
 left/right placement is never clamped**, so an overlay wider than the
 canvas keeps its anchor-side edge and loses the far one (left cells kept,
@@ -828,7 +835,7 @@ at frame one.
 The tables below cover **all public methods** of each class — a roster
 transcribed from the shipped `src/` surface, not a hand-typed count.
 `VeilStack`'s table lives with its section in
-[Z-Index and Stacking Order](#veilstack).
+[VeilStack](#veilstack).
 
 ### Veil
 
@@ -860,6 +867,7 @@ instance; the instance also carries a private render session (see
 | `withContent(string $content): self` | set the payload — **verbatim**, a documented trust boundary (see Security) |
 | `withUntrustedContent(string $content): self` | set the payload through the display sweep (forged sentinels and SGR/OSC bytes neutralised) |
 | `content(): string` | the payload as stored |
+| `isEmpty(string $content): bool` | static foreground door: does the content paint zero cells (empty, newline-only, or ANSI-only)? |
 | `withoutZoneMarkers(): self` | disable zone marker injection; `mark()`/`scan()` then degrade compatibly (no new zones emitted) |
 | `withReducedMotion(bool $reduced = true): self` | accessibility flag: `animate()` treats every progress as the settled end |
 | `composite(string $foreground, string $background, Position $vertical, Position $horizontal, int $xOffset = 0, int $yOffset = 0): string` | paint the overlay over the background (first call emits a full frame, later calls the cell diff) |
@@ -1014,7 +1022,11 @@ mirrored:
 - **An empty fg still dims.** Upstream passes the bg **verbatim** when the
   fg is empty; here the backdrop ramp applies to every row, so an empty
   foreground over `withBackdrop(n)` (`n > 0`) ships a fully dimmed canvas.
-  Pure pass-through holds only at opacity 0.
+  Pure pass-through holds only at opacity 0. Because that canvas is a
+  full-screen shadow with nothing to dismiss, `composite()` and
+  `centered()` say so — one `E_USER_NOTICE` per veil lineage
+  (`Veil::isEmpty()` is the pre-flight door; see
+  [Backdrop dimming](#backdrop-dimming)).
 
 ## License
 

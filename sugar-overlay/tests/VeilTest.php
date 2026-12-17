@@ -11,6 +11,8 @@ use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Style\Border;
 use SugarCraft\Overlay\Position;
+use SugarCraft\Overlay\Placement;
+use SugarCraft\Overlay\Animation\AnimationKind;
 use SugarCraft\Overlay\Veil;
 use PHPUnit\Framework\TestCase;
 
@@ -1617,11 +1619,177 @@ final class VeilTest extends TestCase
         $v = Veil::new()->withBackdrop(50);
         $bg = "............";
 
-        $result = $v->composite("", $bg, Position::CENTER, Position::CENTER);
+        // This IS the empty-scrim state the tripwire announces (sugar-overlay-049),
+        // so capture the notice here rather than let it leak into the suite —
+        // the dimming bytes are still what the divergence ships.
+        $result = '';
+        $raised = $this->captureNotices(function () use ($v, $bg, &$result): void {
+            $result = $v->composite('', $bg, Position::CENTER, Position::CENTER);
+        });
 
+        $this->assertCount(1, $raised, 'the empty-over-scrim composite trips the notice');
         // With empty fg, composite returns bg unchanged but with dimming applied
         // Since fg is empty (height=0), all rows are "not covered" and get dimmed
         $this->assertStringContainsString("38;2;", $result);
+    }
+
+    // ─── empty-scrim tripwire (sugar-overlay-049) ─────────────────────────────
+
+    /**
+     * Capture every E_USER_NOTICE raised while $fn runs. expectNotice() does
+     * not exist in PHPUnit 10.5, so this is the house capture pattern (the
+     * same shape as the STEP-09 deprecation pin above).
+     *
+     * @return list<string>
+     */
+    private function captureNotices(callable $fn): array
+    {
+        $raised = [];
+        set_error_handler(static function (int $severity, string $message) use (&$raised): bool {
+            if ($severity === \E_USER_NOTICE) {
+                $raised[] = $message;
+
+                return true;
+            }
+
+            return false;
+        });
+
+        try {
+            $fn();
+        } finally {
+            restore_error_handler();
+        }
+
+        return $raised;
+    }
+
+    /**
+     * @dataProvider emptyDoorCases
+     */
+    public function testIsEmptyAnswersForTheCompositorsOwnEmptinessRule(string $content, bool $expected): void
+    {
+        // The door is the compositor's rule, not a byte compare: a newline-
+        // only frame and an ANSI/marker-only frame paint zero cells, while a
+        // single space still blanks one.
+        $this->assertSame($expected, Veil::isEmpty($content));
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function emptyDoorCases(): array
+    {
+        return [
+            'empty string'      => ['', true],
+            'newline only'      => ["\n", true],
+            'several newlines'  => ["\n\n\n", true],
+            'ansi only'         => ["\x1b[31m\x1b[0m", true],
+            'one space'         => [' ', false],
+            'one glyph'         => ['X', false],
+            'text lines'        => ["a\nb", false],
+            'blank then text'   => ["\nX", false],
+        ];
+    }
+
+    public function testEmptyForegroundOverArmedScrimNoticesOncePerLineage(): void
+    {
+        // The probe the finding names: empty fg over a real backdrop armed
+        // with a scrim ships a full-screen shadow with nothing to dismiss —
+        // now announced, and only once per veil lineage (a 60-frame exit
+        // animation must not spam 60 notices).
+        $bg = "one\ntwo\nthree";
+
+        $raised = $this->captureNotices(function () use ($bg): void {
+            $v = Veil::new()->withBackdrop(60);
+            $v->composite('', $bg, Position::CENTER, Position::CENTER);
+            $v->composite('', $bg, Position::CENTER, Position::CENTER);
+        });
+
+        $this->assertCount(1, $raised, 'one notice for two empty composites on one lineage');
+        $this->assertStringContainsString('full-screen scrim', $raised[0], 'the notice names the shadow state');
+        $this->assertStringContainsString('Veil::isEmpty', $raised[0], 'the notice points at the pre-flight door');
+    }
+
+    public function testEmptyScrimLatchIsSharedByWithClonesOfOneLineage(): void
+    {
+        // The latch rides the RenderSession, which mutate() carries across
+        // with*() clones — so a setter between frames does not re-arm it.
+        $bg = "one\ntwo\nthree";
+
+        $raised = $this->captureNotices(function () use ($bg): void {
+            $w = Veil::new()->withBackdrop(60);
+            $w->composite('', $bg, Position::CENTER, Position::CENTER);
+            $w->withZIndex(3)->composite('', $bg, Position::CENTER, Position::CENTER);
+        });
+
+        $this->assertCount(1, $raised, 'a with*() clone shares the lineage latch');
+    }
+
+    public function testResetPreviousFrameRearsTheEmptyScrimNotice(): void
+    {
+        // reset means fresh start: the latch is keyed on the very session
+        // object resetPreviousFrame() clears, so the next empty frame speaks
+        // again.
+        $bg = "one\ntwo\nthree";
+
+        $raised = $this->captureNotices(function () use ($bg): void {
+            $r = Veil::new()->withBackdrop(60);
+            $r->composite('', $bg, Position::CENTER, Position::CENTER);
+            $r->resetPreviousFrame();
+            $r->composite('', $bg, Position::CENTER, Position::CENTER);
+        });
+
+        $this->assertCount(2, $raised, 'the reset re-arms the one-shot notice');
+    }
+
+    /**
+     * The tripwire fires ONLY on the exact broken state. Every safe spelling
+     * stays silent, including the two doors a naive "empty fg" check would
+     * wrongly catch: a bordered empty content (chrome paints a box) and the
+     * stack's internal place() pass (a content-less dim layer is the
+     * documented idiom, not a mistake).
+     */
+    public function testTheSafeSpellingsStaySilent(): void
+    {
+        $bg = "one\ntwo\nthree";
+
+        $this->captureNotices(function () use ($bg): void {
+            // unarmed backdrop — no shadow to announce
+            $this->assertCount(0, $this->captureNotices(static fn () => Veil::new()->composite('', $bg, Position::CENTER, Position::CENTER)), 'opacity 0 is silent');
+            // empty background — the frame IS the fg, no scrim ships
+            $this->assertCount(0, $this->captureNotices(static fn () => Veil::new()->withBackdrop(60)->composite('', '', Position::CENTER, Position::CENTER)), 'empty canvas is silent');
+            // non-empty fg — nothing is wrong
+            $this->assertCount(0, $this->captureNotices(static fn () => Veil::new()->withBackdrop(60)->composite('HI', $bg, Position::CENTER, Position::CENTER)), 'a real modal is silent');
+            // bordered empty fg — the box still paints
+            $this->assertCount(0, $this->captureNotices(static fn () => Veil::new()->withBackdrop(60)->withBorder(Border::normal())->composite('', $bg, Position::CENTER, Position::CENTER)), 'bordered empty content is silent');
+            // place() — the stack's internal door
+            $this->assertCount(0, $this->captureNotices(static fn () => Veil::new()->withBackdrop(60)->place('', $bg, Placement::centered())), 'place() is silent');
+        });
+    }
+
+    public function testCenteredAnnouncesTheEmptyScrim(): void
+    {
+        // The one-shot modal preset shares the door: an empty content over an
+        // armed scrim is the same broken state.
+        $raised = $this->captureNotices(static fn () => Veil::centered('', "one\ntwo\nthree", 50));
+
+        $this->assertCount(1, $raised, 'centered() announces the empty scrim');
+    }
+
+    public function testAnimateRoutesTheEmptyScrimNoticeThroughComposite(): void
+    {
+        // animate() funnels through composite(), so an empty animated frame
+        // over an armed scrim is caught — once across the ramp.
+        $bg = "one\ntwo\nthree";
+
+        $raised = $this->captureNotices(function () use ($bg): void {
+            $av = Veil::new()->withAnimation(AnimationKind::FADE)->withBackdrop(80);
+            $av->animate('', $bg, Position::TOP, Position::LEFT, 0.5);
+            $av->animate('', $bg, Position::TOP, Position::LEFT, 1.0);
+        });
+
+        $this->assertCount(1, $raised, 'the animated empty scrim notices once');
     }
 
     // ─── Wide-glyph straddle at the overlay clip boundary (LL fix #1) ────────
