@@ -1877,13 +1877,6 @@ final class Toast
         $actions = $this->visibleActions($alert);
         $hiddenActions = \count($alert->actions) - \count($actions);
 
-        // The title takes part in the fit-content budget next to the message
-        // (each truncates independently); max(x, 0) keeps the untitled path
-        // byte-identical, and the wide-ICON budget is finding 035's thread.
-        $width = $this->resolveWidth(
-            \max(Width::string($message ?? ''), $title === null ? 0 : Width::string($title)),
-            $capWidth
-        );
         $def   = $alert->definition;
         // Per-alert icon override wins over the type/definition glyph; null
         // inherits (the null IS the meaning — no sentinel, per the cited
@@ -1891,6 +1884,18 @@ final class Toast
         $icon  = $alert->icon ?? ($def === null
             ? $alert->type->icon($this->symbols)
             : ($this->symbols === SymbolSet::Ascii ? ($def->asciiPrefix ?? $alert->type->asciiPrefix()) : $def->prefix));
+
+        // The title takes part in the fit-content budget next to the message
+        // (each truncates independently); max(x, 0) keeps the untitled path
+        // byte-identical. Finding 035's thread: a custom definition or
+        // per-alert override passes its real icon cells so the box grows
+        // around a wide prefix instead of dropping it; built-in glyphs keep
+        // the symbol-set math.
+        $width = $this->resolveWidth(
+            \max(Width::string($message ?? ''), $title === null ? 0 : Width::string($title)),
+            $capWidth,
+            ($def === null && $alert->icon === null) ? null : Width::string($icon)
+        );
         $color = $def?->color !== null
             ? \sprintf('38;2;%d;%d;%d', $def->color->r, $def->color->g, $def->color->b)
             : $alert->type->color();
@@ -2694,7 +2699,7 @@ final class Toast
      * No throw: the two doors cannot see each other, so ordering-dependent
      * validation is impossible; the law is documented, not enforced.
      */
-    private function resolveWidth(int $messageLen, int $capWidth): int
+    private function resolveWidth(int $messageLen, int $capWidth, ?int $iconWidth = null): int
     {
         $cap = max(1, min($this->maxWidth, $capWidth));
         if ($this->minWidth <= 0) {
@@ -2702,10 +2707,17 @@ final class Toast
         }
         // WHY: NerdFont/Unicode icons are 1 display cell; ASCII "[E]" is 3 cells.
         // The +1 accounts for the trailing space after the icon in renderAlert().
-        $iconSpace = match ($this->symbols) {
+        // A custom definition or per-alert override threads its REAL prefix
+        // cells instead (finding 035): the definition door admits prefixes up
+        // to AlertTypeDefinition::MAX_PREFIX_CELLS, and the icon-drop law in
+        // renderAlert measures Width::string($prefix) — under-budgeting here
+        // made the fit-content box too narrow for its own glyph and dropped it
+        // "gracefully" on a viewport that had room. Built-in sets keep the
+        // 3/1+1 math, so goldens are unmoved.
+        $iconSpace = ($iconWidth ?? match ($this->symbols) {
             SymbolSet::Ascii => 3,
             default => 1,
-        } + 1;
+        }) + 1;
         $needed = $messageLen + $iconSpace + 4;  // + borders + padding
         return max(1, min($cap, max($this->minWidth, min($needed, $this->maxWidth))));
     }

@@ -6,7 +6,7 @@ namespace SugarCraft\Toast\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\{Ansi, Width};
-use SugarCraft\Toast\{Position, Toast, ToastType};
+use SugarCraft\Toast\{AlertTypeDefinition, AlertTypeRegistry, Position, Toast, ToastType};
 
 /**
  * Frame-geometry pins for the round-2026-09-30 render audit (findings C2,
@@ -169,6 +169,33 @@ final class ToastRenderGeometryTest extends TestCase
         );
 
         $this->assertSame('╭' . \str_repeat('─', 38) . '╮', $rows[0]);
+    }
+
+    /**
+     * finding 035 (sugar-toast-STEP-20): fit-content budgets the REAL
+     * per-alert icon cells. An 8-cell custom prefix (the definition door's
+     * MAX_PREFIX_CELLS) on a short message must grow the box and keep its
+     * glyph when the viewport has room — the drop law fires only when the
+     * frame genuinely cannot fit icon + one content cell.
+     */
+    public function testFitContentBoxKeepsWideCustomPrefixGlyph(): void
+    {
+        $toast = Toast::new(40)
+            ->withTypeRegistry(AlertTypeRegistry::new()->with(
+                AlertTypeDefinition::new('deploy', 'DEPLOY!!')
+            ))
+            ->withMinWidth(10);
+
+        $rows = $this->clean($toast->alert('deploy', 'hi')->View('', 60, 6));
+        $this->assertStringContainsString('DEPLOY!!', $rows[1], 'fit-content grows around the 8-cell prefix');
+        $this->assertStringContainsString('hi', $rows[1], 'the message keeps its cell next to the wide prefix');
+        // message 2 + prefix 8 + space 1 + borders/padding 4 = 15 cells.
+        $this->assertSame('╭' . \str_repeat('─', 13) . '╮', $rows[0], 'the box is exactly as wide as its budget');
+
+        // The narrow-viewport degrade law still drops gracefully: cap 10
+        // leaves inner 8 < icon 9 + one content cell.
+        $narrow = $this->clean($toast->alert('deploy', 'hi')->View('', 10, 6));
+        $this->assertStringNotContainsString('DEPLOY!!', $narrow[1], 'a viewport that cannot fit the glyph still degrades');
     }
 
     /**
