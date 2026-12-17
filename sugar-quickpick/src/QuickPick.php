@@ -418,8 +418,9 @@ final class QuickPick
      * Set the overlay width in cells.
      *
      * The domain rule (-027): negatives are meaningless and clamp to 0 =
-     * auto (width computed from prompt + items, clamped to the terminal).
-     * A positive value is the OUTER width — when a border is attached via
+     * auto (width computed from prompt + items, clamped to the terminal
+     * minus the border's two runes when one is attached, -001). A positive
+     * value is the OUTER width — when a border is attached via
      * withBorder(), two of those cells go to the side runes, and the
      * render clamps such a frame to a border-consumed minimum of 3 cells
      * (two runes + one content cell) so the border is never sliced.
@@ -1203,7 +1204,16 @@ final class QuickPick
         } else {
             // Auto width sizes the CONTENT; the border is added on top so
             // item text never loses two cells to the frame.
-            $innerWidth = $this->widthMemo->width ??= $this->autoWidth();
+            $innerWidth = $this->widthMemo->width ??= $this->autoWidth($size);
+            // -001: autoWidth() caps the CONTENT at cols, but a border
+            // spends two runes on top of it, so a cols-wide memo composed
+            // cols+2-cell rows. Re-clamp against the border's live take
+            // AFTER the memo read: the cache stays border-free (a
+            // withBorder() toggle must not poison a sibling's answer) and
+            // a memo frozen on a wider terminal is honestly re-capped at
+            // render time (-005: resize without SIGWINCH handling never
+            // invalidates, but it can no longer overflow).
+            $innerWidth = \min($innerWidth, \max(1, $size['cols'] - ($border !== null ? 2 : 0)));
             $outerWidth = $border !== null ? $innerWidth + 2 : $innerWidth;
         }
 
@@ -1250,7 +1260,7 @@ final class QuickPick
             $bgLines = \array_merge($bgLines, $padding);
         }
 
-        $composited = $this->compositeOver($lines, $outerWidth, $bgLines);
+        $composited = $this->compositeOver($lines, $outerWidth, $bgLines, $size);
         return $trailingNewline ? $composited . "\n" : $composited;
     }
 
@@ -1807,10 +1817,15 @@ final class QuickPick
      * comfort ceiling, which on a real sub-20-column terminal exceeded
      * the screen itself and wrapped — Width::truncateAnsi() already
      * guards the rows at any width.
+     *
+     * $size is the single per-frame probe view() already took (S-40): the
+     * answer is a BORDER-FREE content ceiling — view() re-clamps it against
+     * the border's take after the memo read (-001), so the cache never
+     * stores a border-dependent number.
      */
-    private function autoWidth(): int
+    private function autoWidth(array $size): int
     {
-        $cols = $this->ttySize()['cols'];
+        $cols = $size['cols'];
 
         // -059: the old clamp was min(computed, max(20, cols)) — on a real
         // terminal narrower than 20 columns the 20-cell comfort ceiling
@@ -1899,14 +1914,19 @@ final class QuickPick
         return AnsiWalk::paint($formatted, $matched, $this->matchStyle);
     }
 
-    private function compositeOver(array $overlayLines, int $winWidth, array $bgLines): string
+    /**
+     * @param array{cols: int, rows: int} $size The frame's single ttySize()
+     *        probe, threaded from view() (S-40) — a second read here would
+     *        answer a geometry that shifted mid-frame.
+     */
+    private function compositeOver(array $overlayLines, int $winWidth, array $bgLines, array $size): string
     {
         // -063: an extreme x offset used to compose rows as wide as
         // xOffset+width (withOffset(1000, 0) emitted 1023-cell lines).
         // Clamp the placement column to the live terminal's right edge;
         // y is bounded by the background itself (rows past it are the
         // host's own padding), so only x needs the guard.
-        $cols = $this->ttySize()['cols'];
+        $cols = $size['cols'];
         $x    = \min($this->xOffset, \max(0, $cols - $winWidth));
         $y    = $this->yOffset;
 

@@ -584,4 +584,89 @@ final class QuickPickGeometryTest extends TestCase
             ->show();
         $this->assertCount(2, \explode("\n", $pick->view('')), 'the documented floor survives a 1-row screen');
     }
+
+    public function testBorderedAutoFrameNeverExceedsTerminalColumns(): void
+    {
+        // -001: autoWidth() capped the CONTENT at cols and the border spent
+        // two runes ON TOP of that, so a bordered auto frame composed
+        // cols+2-cell rows — the "auto never exceeds the terminal" promise
+        // held only borderless. view() now re-clamps the memo against the
+        // border's live take after the read; the cache itself stays
+        // border-free.
+        foreach ([10, 20] as $cols) {
+            $pick = QuickPick::new(['a-fairly-long-item-value'])
+                ->withTtySizeProvider(static fn(): array => ['cols' => $cols, 'rows' => 24])
+                ->withBorder(Border::normal())
+                ->withWindowHeight(3)
+                ->show();
+            $lines = \explode("\n", $pick->view(''));
+            foreach ($lines as $line) {
+                $this->assertLessThanOrEqual(
+                    $cols,
+                    Width::of($line),
+                    "bordered auto frame on a $cols-col terminal must not wrap"
+                );
+            }
+            $this->assertSame(
+                $cols,
+                \max(\array_map(static fn(string $l): int => Width::of($l), $lines)),
+                "content wider than the screen pins the bordered auto frame AT cols=$cols"
+            );
+        }
+    }
+
+    public function testMemoHitReclampsWhenTheTerminalNarrows(): void
+    {
+        // -005: a memo filled on a wide screen survived a narrowing that
+        // never invalidated it (no SIGWINCH handling), and the next render
+        // composed the stale width. The memo-hit path now re-clamps at
+        // render time — min(memo, cols − border take) — so the flip needs
+        // no invalidation to stay honest.
+        $cols = 120;
+        $pick = QuickPick::new([\str_repeat('wide', 12)])
+            // By-reference capture: the flip below must reach the provider
+            // (an fn() arrow would freeze 120 at definition and the test
+            // would pin nothing).
+            ->withTtySizeProvider(static function () use (&$cols): array {
+                return ['cols' => $cols, 'rows' => 24];
+            })
+            ->withBorder(Border::normal())
+            ->withWindowHeight(3)
+            ->show();
+        $pick->view(''); // fills the memo against 120 cols
+        $cols = 40;      // flip WITHOUT invalidating
+
+        $lines = \explode("\n", $pick->view(''));
+        foreach ($lines as $line) {
+            $this->assertLessThanOrEqual(40, Width::of($line), 'a memo frozen on a wider screen must not overflow the current one');
+        }
+        $this->assertSame(
+            40,
+            \max(\array_map(static fn(string $l): int => Width::of($l), $lines)),
+            'the stale memo was genuinely over-wide, so the re-clamp lands exactly at 40'
+        );
+    }
+
+    public function testViewProbesTheTerminalOncePerFrame(): void
+    {
+        // -007: ttySize() was called three times per cold auto frame
+        // (autoWidth + compositeOver + view) and twice on a memo hit — each
+        // a fresh Tty construction and ioctl ladder, and the reads could
+        // disagree mid-frame when the terminal resized between them. view()
+        // now takes the single probe and threads it into both callees.
+        $calls = 0;
+        $pick = QuickPick::new(['a-fairly-long-item-value'])
+            ->withTtySizeProvider(static function () use (&$calls): array {
+                $calls++;
+                return ['cols' => 80, 'rows' => 24];
+            })
+            ->withBorder(Border::normal())
+            ->withWindowHeight(3)
+            ->show();
+
+        $pick->view('');
+        $this->assertSame(1, $calls, 'a cold auto frame runs exactly one geometry probe');
+        $pick->view('');
+        $this->assertSame(2, $calls, 'a memo-hit frame still runs exactly one — the clamp needs the live cols');
+    }
 }

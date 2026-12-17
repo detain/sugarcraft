@@ -15,6 +15,11 @@ namespace SugarCraft\QuickPick\Support;
  * still-filled memo gets the same answer its twin measured. The practical
  * payoff is resize handling: the SIGWINCH handler invalidates the memo once
  * and every clone — attached-at-the-time or made later — sees the resize.
+ * The stored figure is a border-free CONTENT ceiling measured against the
+ * cols of the frame that computed it; view() re-clamps it against the live
+ * terminal on every read (border take deducted, -001/-005), so a memo
+ * frozen on a wider screen can overflow nothing — a resize nobody
+ * invalidates still renders inside the new cols.
  *
  * A cache miss changes no observable state. An empty memo is never rendered
  * stale; it is simply re-computed.

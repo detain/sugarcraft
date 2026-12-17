@@ -251,24 +251,31 @@ public function withMatchStyle(string $ansiStyle): self
 public function withWindowHeight(int $h): self
 
 // Set overlay width. 0 (default) = auto: the computed prompt+items width is
-// clamped to min(computed, cols) — an auto frame never exceeds the live
-// terminal (-059: the old max(20, cols) ceiling wrapped real sub-20-column
-// screens; a degenerate zero-width probe is absorbed by the 80-column
-// leg of the throw-net instead). Every width-cache miss on the auto path
-// PROBES the terminal through sugar-core's Tty ladder: ioctl(TIOCSWINSZ)
-// on STDIN, then the COLUMNS/LINES environment, then /dev/tty, then a
-// stty shell-out — and the ladder's LAST answer is Backend::LAST_RESORT_SIZE,
-// 200×60. A piped run therefore renders at whatever that ladder reports
-// (commonly the 200×60 last resort on a headless runner), NOT at a phantom
-// 80×24: QuickPick's own 80×24 is the throw-only net, reached when the
-// ladder raises or answers a zero dimension. The cache invalidates on every
-// mutation that can change the width (filter edits, item/prompt swaps), so
-// chained auto-mode builders re-probe per affected operation. A positive
-// value is the OUTER width, negative inputs clamp to 0/auto, and it is
-// clamped down to the live columns at render time (-027: an over-cols width
-// used to compose wrapping rows); a border consumes two of those cells with
-// a border-consumed minimum of 3 so the runes are never sliced. That screen
-// clamp is the one geometry probe the explicit-width path still runs.
+// clamped to min(computed, cols), and when a border is attached the frame
+// is re-clamped so the runes fit inside cols too — an auto frame never
+// exceeds the live terminal, bordered or not (-001: the border used to
+// spend two runes ON TOP of a cols-wide memo, composing cols+2-cell rows;
+// -059: the old max(20, cols) ceiling wrapped real sub-20-column screens;
+// a degenerate zero-width probe is absorbed by the 80-column leg of the
+// throw-net instead). view() PROBES the terminal ONCE per frame through
+// sugar-core's Tty ladder — ioctl(TIOCSWINSZ) on STDIN, then the
+// COLUMNS/LINES environment, then /dev/tty, then a stty shell-out — and
+// threads that single answer into the auto-width clamp, the row budget and
+// the composite placement (-007: each leg used to run its own probe, so a
+// mid-frame resize could make them disagree). The ladder's LAST answer is
+// Backend::LAST_RESORT_SIZE, 200×60. A piped run therefore renders at
+// whatever that ladder reports (commonly the 200×60 last resort on a
+// headless runner), NOT at a phantom 80×24: QuickPick's own 80×24 is the
+// throw-only net, reached when the ladder raises or answers a zero
+// dimension. The cache stores a border-free content ceiling and
+// invalidates on every mutation that can change it (filter edits,
+// item/prompt swaps); a memo hit is honestly RE-CLAMPED against the live
+// cols at render time, so a narrowing no SIGWINCH handler invalidated
+// still cannot overflow (-005). A positive value is the OUTER width,
+// negative inputs clamp to 0/auto, and it is clamped down to the live
+// columns at render time (-027: an over-cols width used to compose
+// wrapping rows); a border consumes two of those cells with a
+// border-consumed minimum of 3 so the runes are never sliced.
 public function withWindowWidth(int $w): self
 
 // Position the overlay at (x, y). Pure placement: visibility is unchanged
@@ -319,7 +326,13 @@ public function withStyle(?\SugarCraft\Style\Style $style): self
 // Attach a HelpBar (keyboard shortcut summary) below the filter list. Its
 // rendered line is hard-clipped to the overlay width (no ellipsis), so a
 // wide legend under-reports its own keys at narrow widths — size the
-// overlay to fit the legend or keep the legend short.
+// overlay to fit the legend or keep the legend short. Auto width never
+// measures the legend (-010): help/status lines are chrome below the
+// window, not content the frame is sized for, so a wide legend widens
+// nothing — pass an explicit withWindowWidth() that fits it. Auto width never
+// measures the legend (-010): help/status lines are chrome below the
+// window, not content the frame is sized for, so a wide legend widens
+// nothing — pass an explicit withWindowWidth() that fits it.
 public function withHelpBar(?HelpBar $helpBar): self
 
 // Attach a StatusBar (status message line) at the bottom of the overlay;
