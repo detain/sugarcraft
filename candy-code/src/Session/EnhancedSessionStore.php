@@ -538,6 +538,7 @@ final class EnhancedSessionStore
             return $this->sessionStore->immediateTransaction($work);
         } catch (\Throwable $e) {
             $this->blobIds = [];
+            $this->lastSaves = [];
             // The save's index sync may have run before the rollback; its
             // memo must not outlive the rows it describes.
             $this->searchIndex->forgetSyncState();
@@ -694,6 +695,7 @@ final class EnhancedSessionStore
             // Same cascade as deleteSession(), for a set of ids the caller
             // never named.
             $this->blobIds = [];
+            $this->lastSaves = [];
             // The same goes for the refs pinning the pruned sessions'
             // workspace snapshots: whichever sessions are gone now drop theirs.
             if ($workspaces !== []) {
@@ -1979,6 +1981,7 @@ final class EnhancedSessionStore
 
         if ($this->blobDataVersion !== $dataVersion) {
             $this->blobIds = [];
+            $this->lastSaves = [];
             $this->blobDataVersion = $dataVersion;
         }
     }
@@ -1987,6 +1990,7 @@ final class EnhancedSessionStore
     private function forgetInternedBlobs(string $sessionId): void
     {
         unset($this->blobIds[$sessionId]);
+        unset($this->lastSaves[$sessionId]);
     }
 
     /**
@@ -2093,6 +2097,33 @@ final class EnhancedSessionStore
     private ?\WeakMap $duplicateIdentities = null;
 
     /**
+     * What this process's last committed {@see saveTranscript()} of each
+     * session wrote: the row list it was handed, the blob id and identity
+     * of every row, the bookkeeping its identity and search passes left, the
+     * allocator and high-water mark, and the `data_version`,
+     * `total_changes()` and envelope digest that let the next save check the
+     * database has not moved since.
+     *
+     * The next save diffs against it and works only from the first row that
+     * changed: on a 30K-row history the full per-row passes cost 100-200 ms
+     * on the UI process for a one-row append. Holding the rows costs a
+     * reference each, since the live history holds the same values. Bounded
+     * like {@see $blobIds}, and dropped whenever that cache is, whenever
+     * {@see lastSaveHolds()} cannot vouch for it, and by any rolled-back
+     * transaction.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    private array $lastSaves = [];
+
+    /**
+     * Test seam, see {@see observeTranscriptSavesForTesting()}.
+     *
+     * @var (callable(int, bool): void)|null
+     */
+    private static $saveObserver = null;
+
+    /**
      * Store $messages as the session's current transcript, replacing the last
      * one, and mark the session as just used.
      *
@@ -2100,6 +2131,12 @@ final class EnhancedSessionStore
      * last WORKED in rather than the one last created: `updated_at` was only
      * ever moved by a rename, so `--continue` would otherwise reopen whichever
      * session happened to be started last.
+     *
+     * A save of exactly the rows this process last committed for the session,
+     * under the same ref high-water mark and with the database unmoved since,
+     * writes nothing and so does NOT mark the session used: re-saving an
+     * unchanged history is not working in it. Any other save works only on
+     * the rows from the first one that changed ({@see $lastSaves}).
      *
      * The session row is recreated if it has gone — deleted from another
      * client by {@see pruneEmptySessions()} while this one sat idle — because
@@ -2134,14 +2171,48 @@ final class EnhancedSessionStore
      */
     public function saveTranscript(string $sessionId, array $messages): void
     {
+        $messages = array_values($messages);
+
+        // Taken out of the cache before anything else: the record is put
+        // back only by a save that committed (or found nothing to write), so
+        // a save that throws or rolls back can never leave one behind that
+        // describes rows the database does not hold.
+        $base = $this->lastSaves[$sessionId] ?? null;
+        unset($this->lastSaves[$sessionId]);
+        if ($base !== null && !$this->lastSaveHolds($sessionId, $base)) {
+            $base = null;
+        }
+
+        // Nothing to write: the same rows as the transcript this process last
+        // committed, under the same high-water mark. Skipping the write also
+        // leaves `sessions.updated_at` where that save put it — an unchanged
+        // re-save (a tab close, a debounce firing on a model that did not
+        // move) is not the session being worked in, and paying a full
+        // envelope rewrite on the UI process to say otherwise cost 100-200 ms
+        // on a long history.
+        $shared = $base !== null ? self::sharedPrefix($base, $messages) : 0;
+        $unchanged = $base !== null
+            && $shared === \count($messages)
+            && \count($base['messages']) === $shared
+            && $base['nextRef'] === $base['allocator']->nextRef();
+        if ($unchanged) {
+            $this->rememberSave($sessionId, $base);
+            self::observeSave(0, false);
+        }
+
         // One transaction for the whole save. Without it every blob INSERT
         // internMessages() issued autocommitted — one WAL commit and fsync
         // per new message — and a first save of a long history (a resumed
         // legacy session, or the first save under a /branch id) froze the
         // TUI for seconds inside update(): 5.5 s for 800 messages (audit
         // 15b-21). It also makes the save atomic: a failure part-way leaves
-        // the previous transcript and no stray blobs.
-        $wrote = $this->writeTransaction(function () use ($sessionId, $messages): bool {
+        // the previous transcript and no stray blobs — the envelope row is
+        // replaced inside the same transaction, so an interrupted save never
+        // leaves a truncated or half-written transcript behind.
+        $next = null;
+        // By reference, so writeTranscript() can let go of the record and edit
+        // its maps in place instead of copying four history-sized arrays.
+        $wrote = $unchanged ? true : $this->writeTransaction(function () use ($sessionId, $messages, &$base, $shared, &$next): bool {
             if ($this->sessionStore->session($sessionId) === null) {
                 // SES-1-P5 (cure-W7): destroyed on purpose, not yet minted.
                 // The save of a deleted session writes nothing — no
@@ -2156,57 +2227,17 @@ final class EnhancedSessionStore
                 }
 
                 $this->sessionStore->createSession($sessionId, 'candy-code', 'unknown');
+                $base = null;
             }
 
-            $messages = array_values($messages);
-            $allocator = $this->transcriptAllocator($sessionId);
-            $given = $this->givenIdentities ??= new \WeakMap();
-            $duplicates = $this->duplicateIdentities ??= new \WeakMap();
-            // Every ref already held - carried, or given by an earlier save -
-            // is observed BEFORE any is allocated, so a fresh row early in the
-            // list cannot take a ref a later row holds.
-            foreach ($messages as $message) {
-                if ($message instanceof Message) {
-                    $allocator->observe($given[$message->rowKey()][1] ?? null);
-                    $allocator->observe($duplicates[$message][1] ?? null);
-                }
-                $allocator->observe(self::carriedIdentity($message)[1]);
-            }
-            $identities = [];
-            $seenRows = [];
-            foreach ($messages as $i => $message) {
-                [$id, $ref] = self::carriedIdentity($message);
-                if ($id !== null && $ref !== null) {
-                    continue;
-                }
-                if ($message instanceof Message) {
-                    $key = $message->rowKey();
-                    $identities[$i] = isset($seenRows[spl_object_id($key)])
-                        ? ($duplicates[$message] ??= $allocator->identityFor($id, $ref))
-                        : ($given[$key] ??= $allocator->identityFor($id, $ref));
-                    $seenRows[spl_object_id($key)] = true;
-                } elseif (\is_array($message)) {
-                    $identities[$i] = $allocator->identityFor($id, $ref);
-                }
+            // Checked again under the write lock: another connection may have
+            // committed between the check above and BEGIN IMMEDIATE.
+            $dataVersion = $this->dataVersion();
+            if ($base !== null && $base['version'] !== $dataVersion) {
+                $base = null;
             }
 
-            $stmt = $this->pdo->prepare('
-                INSERT OR REPLACE INTO session_transcripts (session_id, state_data, updated_at)
-                VALUES (?, ?, ?)
-            ');
-            $stmt->execute([
-                $sessionId,
-                $this->encodeCheckpoint($sessionId, [
-                    'v' => self::TRANSCRIPT_SCHEMA_VERSION,
-                    'nextRef' => $allocator->nextRef(),
-                    'identities' => $identities,
-                    'messages' => $messages,
-                ]),
-                gmdate('Y-m-d H:i:s'),
-            ]);
-
-            $this->sessionStore->updateSession($sessionId);
-            $this->syncSearchIndex($sessionId, $messages, $identities);
+            $next = $this->writeTranscript($sessionId, $messages, $base, $base !== null ? $shared : 0, $dataVersion);
 
             return true;
         });
@@ -2219,9 +2250,340 @@ final class EnhancedSessionStore
         // save was not the tombstone skip. {@see mirrorTranscript()} never
         // throws, so a journal that cannot be written costs a journal entry
         // and nothing else — the save the user asked for already happened.
+        // An unchanged save mirrors too: the journal settles its own no-op.
         if ($wrote === true) {
+            if ($next !== null) {
+                $next['changes'] = $this->totalChanges();
+                $this->rememberSave($sessionId, $next);
+            }
             $this->mirrorTranscript($sessionId, $messages);
         }
+    }
+
+    /**
+     * The body of {@see saveTranscript()} inside its transaction: settle every
+     * row's identity, intern the rows, replace the envelope, touch the
+     * session and sync the search index — doing the per-row work only for
+     * the rows that differ from $base, the record of the last committed save.
+     *
+     * The rows before the first difference are the rows that save already
+     * wrote, so everything it worked out for them still holds. Their blob ids
+     * are the ids in the committed envelope (which the blob GC keeps alive).
+     * Their identities came from the {@see $givenIdentities} and
+     * {@see $duplicateIdentities} maps, which never reassign an entry, and
+     * from the allocator, which already observed every ref they hold.
+     * A row's identity depends only on the rows before it, never after. So
+     * only the tail from the first difference is observed, identified,
+     * interned and handed to the search index, as a delta. With no $base
+     * the tail is the whole list, which is the full save.
+     *
+     * @param list<mixed> $messages
+     * @param array<string, mixed>|null $base
+     * @param int $start how many leading rows of $messages $base saved ({@see sharedPrefix()})
+     * @param-out null $base
+     *
+     * @return array<string, mixed> the record of this save
+     *
+     * @throws \JsonException
+     */
+    private function writeTranscript(string $sessionId, array $messages, ?array &$base, int $start, string $dataVersion): array
+    {
+        $allocator = $this->transcriptAllocator($sessionId);
+        $given = $this->givenIdentities ??= new \WeakMap();
+        $duplicates = $this->duplicateIdentities ??= new \WeakMap();
+
+        $untouched = false;
+        /** @var list<int> $blobIds */
+        $blobIds = [];
+        /** @var array<int, array{0: string, 1: int}> $identities */
+        $identities = [];
+        /** @var array<int, int> $seenRows spl_object_id(rowKey) => first position */
+        $seenRows = [];
+        /** @var array<array-key, int>|null $searchPositions search id => position; null when ids repeat */
+        $searchPositions = [];
+        /** @var array<array-key, true> $removed search ids the old tail held */
+        $removed = [];
+        // A list that shares no leading row with the last save (a rewind, a
+        // compaction, a resume swapping arrays for Messages) has nothing to
+        // reuse, and unwinding the old one would only add work to a full save.
+        if ($start === 0) {
+            $base = null;
+        }
+        if ($base !== null) {
+            $old = $base['messages'];
+            $blobIds = $base['ids'];
+            $identities = $base['identities'];
+            $seenRows = $base['seen'];
+            $searchPositions = $base['searchPositions'];
+            $untouched = $base['untouched'] ?? false;
+            // Released so the maps above are edited in place, not copied.
+            $base = null;
+
+            // Unwind what the old tail added, from its last row back.
+            for ($i = \count($old) - 1; $i >= $start; $i--) {
+                $row = $old[$i];
+                if ($searchPositions !== null) {
+                    $searchId = self::carriedIdentity($row)[0] ?? $identities[$i][0] ?? null;
+                    if ($searchId !== null && ($searchPositions[$searchId] ?? null) === $i) {
+                        unset($searchPositions[$searchId]);
+                        $removed[$searchId] = true;
+                    }
+                }
+                unset($identities[$i]);
+                if ($row instanceof Message) {
+                    $key = spl_object_id($row->rowKey());
+                    if (($seenRows[$key] ?? -1) >= $start) {
+                        unset($seenRows[$key]);
+                    }
+                }
+            }
+            unset($old);
+            if ($start < \count($blobIds)) {
+                $blobIds = \array_slice($blobIds, 0, $start);
+            }
+        }
+
+        $tail = $start === 0 ? $messages : \array_slice($messages, $start);
+        // Whether every row is a Message or an array, which is what lets the
+        // next save compare rows with a bare `===` ({@see sharedPrefix()});
+        // the kept rows matched such rows.
+        $plain = true;
+
+        // Every ref already held - carried, or given by an earlier save -
+        // is observed BEFORE any is allocated, so a fresh row early in the
+        // tail cannot take a ref a later row holds. The kept rows' refs were
+        // observed by the save that wrote them, on this same allocator.
+        foreach ($tail as $message) {
+            if ($message instanceof Message) {
+                $allocator->observe($given[$message->rowKey()][1] ?? null);
+                $allocator->observe($duplicates[$message][1] ?? null);
+            }
+            $allocator->observe(self::carriedIdentity($message)[1]);
+        }
+
+        /** @var array<array-key, string> $upserts */
+        $upserts = [];
+        foreach ($tail as $offset => $message) {
+            $i = $start + $offset;
+            [$id, $ref] = self::carriedIdentity($message);
+            $plain = $plain && ($message instanceof Message || \is_array($message));
+            if ($id === null || $ref === null) {
+                if ($message instanceof Message) {
+                    $key = $message->rowKey();
+                    $identities[$i] = isset($seenRows[spl_object_id($key)])
+                        ? ($duplicates[$message] ??= $allocator->identityFor($id, $ref))
+                        : ($given[$key] ??= $allocator->identityFor($id, $ref));
+                    $seenRows[spl_object_id($key)] ??= $i;
+                } elseif (\is_array($message)) {
+                    $identities[$i] = $allocator->identityFor($id, $ref);
+                }
+            }
+
+            $searchId = $id ?? $identities[$i][0] ?? null;
+            if ($searchId === null || $searchPositions === null) {
+                continue;
+            }
+            if (isset($searchPositions[$searchId])) {
+                // Two rows share one message id. The index keeps the later
+                // body under it, which a delta cannot express, so this
+                // session syncs in full until a full save rebuilds the map.
+                $searchPositions = null;
+                continue;
+            }
+            $searchPositions[$searchId] = $i;
+            $upserts[$searchId] = $message instanceof Message
+                ? $message->content
+                : (string) ($message['content'] ?? '');
+        }
+
+        // The messages go down to internMessages() UNENCODED; see
+        // {@see $messageHashes} for why encoding them here cost a full pass.
+        foreach ($this->internMessages($sessionId, $tail) as $blobId) {
+            $blobIds[] = $blobId;
+        }
+
+        // Byte-for-byte the envelope {@see encodeCheckpoint()} writes for the
+        // same state, built from ids kept and ids interned rather than by
+        // interning the whole list again.
+        $envelope = self::encodeJson([
+            self::CHECKPOINT_ENVELOPE_VERSION  => 1,
+            self::CHECKPOINT_ENVELOPE_MESSAGES => $blobIds,
+            self::CHECKPOINT_ENVELOPE_STATE    => [
+                'v' => self::TRANSCRIPT_SCHEMA_VERSION,
+                'nextRef' => $allocator->nextRef(),
+                'identities' => $identities,
+                'messages' => null,
+            ],
+        ]);
+        $stmt = $this->pdo->prepare('
+            INSERT OR REPLACE INTO session_transcripts (session_id, state_data, updated_at)
+            VALUES (?, ?, ?)
+        ');
+        $stmt->execute([$sessionId, $envelope, gmdate('Y-m-d H:i:s')]);
+
+        self::observeSave(\count($tail), true);
+
+        $this->sessionStore->updateSession($sessionId);
+
+        $this->syncSearchIndex($sessionId, $messages, $identities, $start, $searchPositions, $upserts, $removed, $untouched);
+
+        return [
+            'messages' => $messages,
+            'ids' => $blobIds,
+            'identities' => $identities,
+            'seen' => $seenRows,
+            'searchPositions' => $searchPositions,
+            'plain' => $plain,
+            'allocator' => $allocator,
+            'nextRef' => $allocator->nextRef(),
+            'version' => $dataVersion,
+            'digest' => hash('xxh128', $envelope),
+            'changes' => 0,
+        ];
+    }
+
+    /**
+     * How many leading rows of $messages are the very rows $base saved.
+     *
+     * A {@see Message} matches only itself: it is deeply immutable, so the
+     * same instance encodes to the same bytes (the {@see $messageHashes}
+     * argument). An array row matches an identical array, which for the same
+     * array passed again is a pointer comparison. Any other value is never
+     * vouched for — a mutable object may have changed since it was saved.
+     *
+     * When every saved row was a Message or an array, a row `===` the saved
+     * one is the same such row, so the walk needs no type test, and an
+     * unchanged list of the same length is one `===` in C (a pointer
+     * comparison when it is the same array). The walk compares in place on
+     * purpose: slicing either list to compare in C would copy and then drop
+     * a reference to every row, and each dropped reference to a live object
+     * feeds PHP's cycle collector a root to scan.
+     *
+     * @param array<string, mixed> $base
+     * @param list<mixed> $messages
+     */
+    private static function sharedPrefix(array $base, array $messages): int
+    {
+        $old = $base['messages'];
+        $count = min(\count($old), \count($messages));
+        if (!$base['plain']) {
+            for ($i = 0; $i < $count; $i++) {
+                $row = $messages[$i];
+                if (!($row instanceof Message || \is_array($row)) || $row !== $old[$i]) {
+                    return $i;
+                }
+            }
+
+            return $count;
+        }
+
+        if (\count($old) === \count($messages) && $old === $messages) {
+            return $count;
+        }
+        $i = 0;
+        while ($i < $count && $messages[$i] === $old[$i]) {
+            $i++;
+        }
+
+        return $i;
+    }
+
+    /**
+     * Whether $base, the record of this process's last committed save of
+     * $sessionId, still describes what the database holds.
+     *
+     * Three things can move under it. Another connection's commit (another
+     * terminal, a background run) moves `PRAGMA data_version`. A different
+     * allocator means the identity bookkeeping it was built on is gone. And
+     * this connection may have written since; most such writes (checkpoints,
+     * events, usage) leave the transcript alone, so when `total_changes()`
+     * has moved the committed envelope is read back and compared with what
+     * the save wrote — a missing row or a session gone with it fails that.
+     * This store's own deletes drop the record directly. Records on $base
+     * whether that read was needed (`untouched`).
+     *
+     * @param array<string, mixed> $base
+     */
+    private function lastSaveHolds(string $sessionId, array &$base): bool
+    {
+        if (($this->transcriptAllocators[$sessionId] ?? null) !== $base['allocator']
+            || $this->dataVersion() !== $base['version']
+        ) {
+            return false;
+        }
+        // Nothing at all written on this connection since: the file is as
+        // that save's commit left it, which the search delta can lean on too.
+        $base['untouched'] = $this->totalChanges() === $base['changes'];
+        if ($base['untouched']) {
+            return true;
+        }
+
+        $stmt = $this->pdo->prepare('
+            SELECT t.state_data FROM session_transcripts t
+            JOIN sessions s ON s.id = t.session_id
+            WHERE t.session_id = ?
+        ');
+        $stmt->execute([$sessionId]);
+        $stateData = $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return \is_string($stateData) && hash('xxh128', $stateData) === $base['digest'];
+    }
+
+    /**
+     * Keep $record as $sessionId's last save, most recent last, bounded like
+     * {@see $blobIds}.
+     *
+     * @param array<string, mixed> $record
+     */
+    private function rememberSave(string $sessionId, array $record): void
+    {
+        unset($this->lastSaves[$sessionId]);
+        $this->lastSaves[$sessionId] = $record;
+        while (\count($this->lastSaves) > self::MAX_CACHED_SESSIONS) {
+            array_shift($this->lastSaves);
+        }
+    }
+
+    private function dataVersion(): string
+    {
+        $stmt = $this->pdo->query('PRAGMA data_version');
+        $version = (string) $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return $version;
+    }
+
+    private function totalChanges(): int
+    {
+        $stmt = $this->pdo->query('SELECT total_changes()');
+        $changes = (int) $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return $changes;
+    }
+
+    private static function observeSave(int $rows, bool $wrote): void
+    {
+        $observer = self::$saveObserver;
+        if ($observer !== null) {
+            $observer($rows, $wrote);
+        }
+    }
+
+    /**
+     * Test seam: arm (or disarm with null) an observer fired once per
+     * {@see saveTranscript()} with the number of rows the save worked on and
+     * whether it wrote the transcript. A save that finds nothing to write
+     * reports `(0, false)`. A writing save reports right after the envelope
+     * row is replaced and before the commit, so an observer that throws
+     * stands in for a save interrupted mid-write. Tests only.
+     *
+     * @param (callable(int, bool): void)|null $observer
+     */
+    public static function observeTranscriptSavesForTesting(?callable $observer): void
+    {
+        self::$saveObserver = $observer;
     }
 
     /**
@@ -2273,16 +2635,48 @@ final class EnhancedSessionStore
      * cannot catch up is marked dirty for the next rebuild, because a search
      * index is never worth failing a save over.
      *
-     * @param array<array-key, mixed>                    $messages    the rows as saved
-     * @param array<int, array{0: string, 1: int}>       $identities  freshly allocated `[id, ref]` by position
+     * A save that kept a prefix of the last one hands over only the tail's
+     * bodies and the ids the old tail held, as a delta; the index refuses it
+     * when its own record of the rows cannot vouch for the table, and the
+     * full set goes instead.
+     *
+     * @param list<mixed>                          $messages        the rows as saved
+     * @param array<int, array{0: string, 1: int}> $identities      `[id, ref]` by position, for rows that carry none
+     * @param int                                  $start           rows kept from the last save
+     * @param array<array-key, int>|null           $searchPositions null when two rows share a message id
+     * @param array<array-key, string>             $upserts         the tail's bodies by message id
+     * @param array<array-key, true>               $removed         message ids the old tail held
      */
-    private function syncSearchIndex(string $sessionId, array $messages, array $identities): void
-    {
+    private function syncSearchIndex(
+        string $sessionId,
+        array $messages,
+        array $identities,
+        int $start,
+        ?array $searchPositions,
+        array $upserts,
+        array $removed,
+        bool $untouched,
+    ): void {
         if (!$this->searchIndex->available()) {
             return;
         }
 
-        $this->searchIndex->syncMessages($sessionId, self::searchBodies($messages, $identities));
+        $synced = $searchPositions !== null
+            && ($start > 0 || $removed !== [])
+            && $this->searchIndex->syncMessageDelta(
+                $sessionId,
+                $upserts,
+                array_keys(array_diff_key($removed, $upserts)),
+                $untouched,
+            );
+        if (!$synced) {
+            // The full set: $upserts is only that when every row was in the
+            // tail and no message id repeated.
+            $this->searchIndex->syncMessages(
+                $sessionId,
+                $start === 0 && $searchPositions !== null ? $upserts : self::searchBodies($messages, $identities),
+            );
+        }
     }
 
     /**

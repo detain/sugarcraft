@@ -128,6 +128,13 @@ final class SessionSearchIndex
      */
     private array $synced = [];
 
+    /**
+     * Statements {@see statement()} has prepared, by SQL text.
+     *
+     * @var array<string, \PDOStatement>
+     */
+    private array $statements = [];
+
     private bool $latched;
 
     /**
@@ -257,6 +264,102 @@ final class SessionSearchIndex
             unset($this->synced[$sessionId]);
             $this->recordDirty();
         }
+    }
+
+    /**
+     * Apply a change set to the session's indexed rows instead of handing
+     * over the whole set: $upserts (message id => body) are written exactly
+     * as {@see syncMessages()} writes a body, and $deleted message ids leave
+     * both tables. The store builds both from the rows a save actually
+     * changed, so a one-row append costs one row here, not a walk of every
+     * message id in a long history.
+     *
+     * A delta is only as good as the state it applies to, so it is refused
+     * (false) unless this process's record of the session's rows still holds
+     * by the same checks {@see syncMessages()} makes; the caller then hands
+     * over the full set. Otherwise true, and like {@see syncMessages()} it
+     * never throws: a delta that fails part-way marks the index dirty.
+     *
+     * $untouched is the caller's word that this connection has written
+     * nothing at all since the session's last sync committed (the store
+     * knows: `total_changes()` has not moved). Together with an unmoved
+     * `data_version` the table is then exactly as that sync left it, and the
+     * count/highest-id read, an index walk over every row of the session, is
+     * skipped.
+     *
+     * @param array<array-key, string> $upserts
+     * @param list<array-key>          $deleted
+     */
+    public function syncMessageDelta(string $sessionId, array $upserts, array $deleted, bool $untouched = false): bool
+    {
+        if ($this->latched) {
+            return true;
+        }
+
+        $memo = $this->synced[$sessionId] ?? null;
+        if ($memo === null) {
+            return false;
+        }
+
+        try {
+            $dataVersion = $this->dataVersion();
+            $holds = $untouched
+                ? $memo['version'] === $dataVersion
+                : $this->memoHolds($sessionId, $memo, $dataVersion);
+            if (!$holds) {
+                return false;
+            }
+
+            $observer = self::$syncObserver;
+            if ($observer !== null) {
+                $observer();
+            }
+
+            // Detached before the edits so the row map is changed in place
+            // rather than copied; a failure below leaves no memo behind.
+            unset($this->synced[$sessionId]);
+            $rows = $memo['rows'];
+            $maxId = $memo['maxId'];
+            unset($memo);
+
+            $dropped = [];
+            $maxDropped = false;
+            foreach ($upserts as $messageId => $raw) {
+                $messageId = (string) $messageId;
+                $current = $rows[$messageId] ?? null;
+                $row = $this->syncRow($sessionId, $messageId, (string) $raw, $current);
+                if ($row !== null) {
+                    $rows[$messageId] = $row;
+                    $maxId = max($maxId, $row['id']);
+                } elseif ($current !== null) {
+                    // The body went empty: an unindexed message keeps no row.
+                    $dropped[] = $current['id'];
+                    $maxDropped = $maxDropped || $current['id'] === $maxId;
+                    unset($rows[$messageId]);
+                }
+            }
+            foreach ($deleted as $messageId) {
+                $messageId = (string) $messageId;
+                $current = $rows[$messageId] ?? null;
+                if ($current === null) {
+                    continue;
+                }
+                $dropped[] = $current['id'];
+                $maxDropped = $maxDropped || $current['id'] === $maxId;
+                unset($rows[$messageId]);
+            }
+            $this->dropRows($dropped);
+
+            if ($maxDropped) {
+                $maxId = $rows === [] ? 0 : max(array_column($rows, 'id'));
+            }
+            $this->rememberSync($sessionId, $dataVersion, $maxId, $rows);
+        } catch (\Throwable) {
+            unset($this->synced[$sessionId]);
+            $this->recordDirty();
+        }
+
+        return true;
     }
 
     /**
@@ -524,80 +627,116 @@ final class SessionSearchIndex
         $dataVersion = $this->dataVersion();
         $rows = $this->syncedRows($sessionId, $dataVersion);
 
-        $insert = null;
-        $ftsInsert = null;
-        $reclaim = null;
-        $raise = null;
-
         /** @var array<string, array{id: int, hash: string, body: ?string}> $next */
         $next = [];
         $maxId = 0;
         foreach ($bodies as $messageId => $raw) {
             $messageId = (string) $messageId;
-            $raw = (string) $raw;
-            $current = $rows[$messageId] ?? null;
-            // The steady-state skip: the body this row was last synced from
-            // is still the body handed in. For a Message that never changed
-            // it is the very same string (`===` compares the pointer first),
-            // so an unchanged 30K-row history costs no hash and no read.
-            if ($current !== null && $current['body'] === $raw) {
-                $next[$messageId] = $current;
-                $maxId = max($maxId, $current['id']);
-                continue;
+            $row = $this->syncRow($sessionId, $messageId, (string) $raw, $rows[$messageId] ?? null);
+            if ($row !== null) {
+                $next[$messageId] = $row;
+                $maxId = max($maxId, $row['id']);
             }
-
-            $body = self::capBody($raw);
-            if ($body === '') {
-                continue;
-            }
-            $hash = $this->hashBody($body);
-            if ($current !== null && $current['hash'] === $hash) {
-                $next[$messageId] = ['id' => $current['id'], 'hash' => $hash, 'body' => $raw];
-                $maxId = max($maxId, $current['id']);
-                continue;
-            }
-
-            if ($current === null) {
-                $insert ??= $this->pdo->prepare('INSERT INTO session_message_rows (session_id, message_id, hash) VALUES (?, ?, ?)');
-                $insert->execute([$sessionId, $messageId, $hash]);
-                $rowid = (int) $this->pdo->lastInsertId();
-            } else {
-                $reclaim ??= $this->pdo->prepare('DELETE FROM session_messages_fts WHERE rowid = ?');
-                $raise ??= $this->pdo->prepare('UPDATE session_message_rows SET hash = ? WHERE id = ?');
-                $reclaim->execute([$current['id']]);
-                $raise->execute([$hash, $current['id']]);
-                $rowid = $current['id'];
-            }
-            $ftsInsert ??= $this->pdo->prepare('INSERT INTO session_messages_fts (rowid, session_id, message_id, body) VALUES (?, ?, ?, ?)');
-            $ftsInsert->execute([$rowid, $sessionId, $messageId, $body]);
-            $next[$messageId] = ['id' => $rowid, 'hash' => $hash, 'body' => $raw];
-            $maxId = max($maxId, $rowid);
         }
 
         // Deletions by identity diff: a row the table holds that this save
         // neither kept nor wrote (a rewind shortened the transcript, or the
         // body went empty) leaves both tables.
-        $dropped = array_diff_key($rows, $next);
-        if ($dropped !== []) {
-            foreach (array_chunk(array_values($dropped), self::CHUNK) as $chunk) {
-                $ids = implode(',', array_map(static fn(array $row): int => $row['id'], $chunk));
-                $this->pdo->exec("DELETE FROM session_messages_fts WHERE rowid IN ({$ids})");
-                $this->pdo->exec("DELETE FROM session_message_rows WHERE id IN ({$ids})");
-            }
-        }
+        $this->dropRows(array_map(static fn(array $row): int => $row['id'], array_diff_key($rows, $next)));
 
         // The table now holds exactly $next for this session, so its count
         // and its highest id are the fingerprint the next sync checks.
+        $this->rememberSync($sessionId, $dataVersion, $maxId, $next);
+    }
+
+    /**
+     * Bring one message's anchor and FTS rows in line with $raw and answer
+     * what {@see $synced} should remember for it, or null when the capped
+     * body is empty and the message is not indexed. $current is the row the
+     * table holds for it (null for none); an empty body leaves that row for
+     * the caller to drop.
+     *
+     * @param array{id: int, hash: string, body: ?string}|null $current
+     *
+     * @return array{id: int, hash: string, body: string}|null
+     */
+    private function syncRow(string $sessionId, string $messageId, string $raw, ?array $current): ?array
+    {
+        // The steady-state skip: the body this row was last synced from is
+        // still the body handed in. For a Message that never changed it is
+        // the very same string (`===` compares the pointer first), so an
+        // unchanged row costs no hash and no read.
+        if ($current !== null && $current['body'] === $raw) {
+            return ['id' => $current['id'], 'hash' => $current['hash'], 'body' => $raw];
+        }
+
+        $body = self::capBody($raw);
+        if ($body === '') {
+            return null;
+        }
+        $hash = $this->hashBody($body);
+        if ($current !== null && $current['hash'] === $hash) {
+            return ['id' => $current['id'], 'hash' => $hash, 'body' => $raw];
+        }
+
+        if ($current === null) {
+            $this->statement('INSERT INTO session_message_rows (session_id, message_id, hash) VALUES (?, ?, ?)')
+                ->execute([$sessionId, $messageId, $hash]);
+            $rowid = (int) $this->pdo->lastInsertId();
+        } else {
+            $this->statement('DELETE FROM session_messages_fts WHERE rowid = ?')->execute([$current['id']]);
+            $this->statement('UPDATE session_message_rows SET hash = ? WHERE id = ?')->execute([$hash, $current['id']]);
+            $rowid = $current['id'];
+        }
+        $this->statement('INSERT INTO session_messages_fts (rowid, session_id, message_id, body) VALUES (?, ?, ?, ?)')
+            ->execute([$rowid, $sessionId, $messageId, $body]);
+
+        return ['id' => $rowid, 'hash' => $hash, 'body' => $raw];
+    }
+
+    /**
+     * Remove anchor rows (by rowid) and their FTS rows from both tables.
+     *
+     * @param array<array-key, int> $ids
+     */
+    private function dropRows(array $ids): void
+    {
+        foreach (array_chunk(array_values($ids), self::CHUNK) as $chunk) {
+            // Ids are ints read back from the table, never user text.
+            $list = implode(',', $chunk);
+            $this->pdo->exec("DELETE FROM session_messages_fts WHERE rowid IN ({$list})");
+            $this->pdo->exec("DELETE FROM session_message_rows WHERE id IN ({$list})");
+        }
+    }
+
+    /**
+     * Record $rows as exactly what the table holds for $sessionId, most
+     * recently synced last so the bound evicts the stalest session first.
+     *
+     * @param array<string, array{id: int, hash: string, body: ?string}> $rows
+     */
+    private function rememberSync(string $sessionId, string $dataVersion, int $maxId, array $rows): void
+    {
         unset($this->synced[$sessionId]);
         $this->synced[$sessionId] = [
             'version' => $dataVersion,
-            'count' => count($next),
+            'count' => count($rows),
             'maxId' => $maxId,
-            'rows' => $next,
+            'rows' => $rows,
         ];
         while (count($this->synced) > self::MAX_SYNCED_SESSIONS) {
             array_shift($this->synced);
         }
+    }
+
+    /**
+     * One prepared statement per SQL text for the life of this index: the
+     * per-row writes run for every changed row of every save, and they all
+     * share one connection whose schema does not change under them.
+     */
+    private function statement(string $sql): \PDOStatement
+    {
+        return $this->statements[$sql] ??= $this->pdo->prepare($sql);
     }
 
     /**
@@ -623,17 +762,8 @@ final class SessionSearchIndex
     private function syncedRows(string $sessionId, string $dataVersion): array
     {
         $memo = $this->synced[$sessionId] ?? null;
-        if ($memo !== null && $memo['version'] === $dataVersion) {
-            $stmt = $this->pdo->prepare('SELECT COUNT(*), COALESCE(MAX(id), 0) FROM session_message_rows WHERE session_id = ?');
-            $stmt->execute([$sessionId]);
-            $fingerprint = $stmt->fetch(PDO::FETCH_NUM);
-            $stmt->closeCursor();
-            if (is_array($fingerprint)
-                && (int) $fingerprint[0] === $memo['count']
-                && (int) $fingerprint[1] === $memo['maxId']
-            ) {
-                return $memo['rows'];
-            }
+        if ($memo !== null && $this->memoHolds($sessionId, $memo, $dataVersion)) {
+            return $memo['rows'];
         }
 
         $stmt = $this->pdo->prepare('SELECT message_id, id, hash FROM session_message_rows WHERE session_id = ?');
@@ -653,6 +783,28 @@ final class SessionSearchIndex
         $stmt->closeCursor();
 
         return $rows;
+    }
+
+    /**
+     * Whether $memo still describes the table: see {@see syncedRows()} for
+     * why both the `data_version` and the count/highest-id pair are needed.
+     *
+     * @param array{version: string, count: int, maxId: int, rows: array<string, array{id: int, hash: string, body: ?string}>} $memo
+     */
+    private function memoHolds(string $sessionId, array $memo, string $dataVersion): bool
+    {
+        if ($memo['version'] !== $dataVersion) {
+            return false;
+        }
+
+        $stmt = $this->statement('SELECT COUNT(*), COALESCE(MAX(id), 0) FROM session_message_rows WHERE session_id = ?');
+        $stmt->execute([$sessionId]);
+        $fingerprint = $stmt->fetch(PDO::FETCH_NUM);
+        $stmt->closeCursor();
+
+        return is_array($fingerprint)
+            && (int) $fingerprint[0] === $memo['count']
+            && (int) $fingerprint[1] === $memo['maxId'];
     }
 
     private function dataVersion(): string

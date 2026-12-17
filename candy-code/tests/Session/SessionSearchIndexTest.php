@@ -282,6 +282,71 @@ final class SessionSearchIndexTest extends TestCase
             ->query("SELECT COUNT(*) FROM session_message_rows WHERE session_id = 's1'")->fetchColumn());
     }
 
+    public function testADeltaIsRefusedUntilTheIndexHasSyncedTheSession(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $index = SessionSearchIndex::new($store->getPdo());
+
+        self::assertFalse($index->syncMessageDelta('s1', ['m1' => 'walrus prose'], []), 'no record of the rows: the caller must send the full set');
+        self::assertSame([], $index->search('walrus') ?? [], 'and a refused delta writes nothing');
+    }
+
+    public function testADeltaUpsertsAndDeletesOnlyTheRowsNamed(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $index = SessionSearchIndex::new($store->getPdo());
+        $index->syncMessages('s1', [
+            'm1' => 'the kept kubernetes prose',
+            'm2' => 'the original walrus prose',
+            'm3' => 'a doomed narwhal aside',
+            'm4' => 'a body about to go empty, mentions orca',
+        ]);
+
+        $hashes = $this->countHashes();
+        self::assertTrue($index->syncMessageDelta('s1', ['m2' => 'the edited dugong prose', 'm4' => '', 'm5' => 'a fresh manatee remark'], ['m3']));
+
+        self::assertSame(2, $hashes['n'], 'only the two new bodies are hashed; the empty one is not indexed');
+        foreach (['kubernetes', 'dugong', 'manatee'] as $word) {
+            self::assertSame(['s1'], array_column($index->search($word) ?? [], 'session_id'), "{$word} is searchable");
+        }
+        foreach (['walrus', 'narwhal', 'orca'] as $word) {
+            self::assertSame([], $index->search($word) ?? [], "{$word} left the index");
+        }
+        self::assertSame(3, (int) $store->getPdo()->query("SELECT COUNT(*) FROM session_message_rows WHERE session_id = 's1'")->fetchColumn());
+
+        // The memo the delta left is exact: a full sync of the same set
+        // finds every row already in place.
+        $index->syncMessages('s1', ['m1' => 'the kept kubernetes prose', 'm2' => 'the edited dugong prose', 'm5' => 'a fresh manatee remark']);
+        self::assertSame(2, $hashes['n']);
+    }
+
+    public function testADeltaIsRefusedAfterAnotherConnectionCommitted(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $index = SessionSearchIndex::new($store->getPdo());
+        $index->syncMessages('s1', ['m1' => 'our prose about walrus teeth']);
+
+        SessionSearchIndex::new($this->barePdo($this->dbPath))->syncMessages('s1', ['m1' => 'their prose about narwhal tusks']);
+
+        self::assertFalse($index->syncMessageDelta('s1', ['m2' => 'more words'], [], true), 'even a caller that vouches for its own connection cannot vouch for another');
+    }
+
+    public function testADeltaIsRefusedWhenACascadeOnThisConnectionTookTheRows(): void
+    {
+        $store = $this->baseStore();
+        $store->createSession('s1', 'p', 'm');
+        $pdo = $store->getPdo();
+        $index = SessionSearchIndex::new($pdo);
+        $index->syncMessages('s1', ['m1' => 'cascade bound prose about walrus teeth']);
+
+        $pdo->exec("DELETE FROM session_message_rows WHERE session_id = 's1'");
+
+        self::assertFalse($index->syncMessageDelta('s1', ['m2' => 'more words'], []), 'the count/highest-id read sees the rows are gone');
+    }
+
     public function testEqualBodiesInFreshStringsAreRecognizedWithoutHashing(): void
     {
         $store = $this->baseStore();
