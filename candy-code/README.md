@@ -1425,7 +1425,7 @@ them, and says when every other key a save changes applies.
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
 <!-- settings:layered:begin -->
-Only these one hundred and fifty-seven keys are layered — `provider`,
+Only these one hundred and fifty-eight keys are layered — `provider`,
 `models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`,
 `maxOutputTokens`, `modelPrices`, `extraBody`, `thinkingBudget`,
 `reasoningEffort`, `serviceTier`, `promptCache`, `parallelToolCalls`,
@@ -1461,18 +1461,18 @@ Only these one hundred and fifty-seven keys are layered — `provider`,
 `instructions`, `instructions.walkToRoot`, `instructionsExclude`,
 `disabledRules`, `embeddingModel`, `disabledSkills`, `enabledSkills`,
 `pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentMaxConcurrent`,
-`subagentMaxDepth`, `subagentMaxActive`, `includeGitInstructions`,
-`attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `theme`, `statusLine`,
-`layout`, `notify`, `watchFiles`, `queueMode`, `terminalBackground`, `mouse`,
-`mouseClicks`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`,
-`paletteMru`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`,
-`sessionRetentionDays`, `sessions.autoTitle`, `promptSuggestions`,
-`promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`,
-`maxCheckpoints`, `keybindings`, `vimMode`, `screenReader`, `transcriptJsonl`,
-`lintCommands`, `formatCommands`, `formatAuto`, `disabledMcpServers`,
-`mcp.enabled`, `mcp.lazySchemaTokens`, `connectTimeoutSeconds`,
-`providerRetryAttempts`, `providerRetryBaseBackoffMs`, `debug.skills`,
-`debug.commands`, `debug.rules`, `debug.stream`.
+`subagentMaxDepth`, `subagentMaxActive`, `task.backgroundDefault`,
+`includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`,
+`theme`, `statusLine`, `layout`, `notify`, `watchFiles`, `queueMode`,
+`terminalBackground`, `mouse`, `mouseClicks`, `scrollWheelLines`,
+`doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`,
+`diffStyle`, `toolOutputPreviewLines`, `sessionRetentionDays`,
+`sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`,
+`sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `keybindings`,
+`vimMode`, `screenReader`, `transcriptJsonl`, `lintCommands`, `formatCommands`,
+`formatAuto`, `disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`,
+`connectTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`,
+`debug.skills`, `debug.commands`, `debug.rules`, `debug.stream`.
 <!-- settings:layered:end -->
 
 That roster (and its count) is generated from `SettingsSchema` by
@@ -1521,7 +1521,7 @@ in precedence only.
 > user-tier only. Details per key in
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
-Even for a trusted project, ninety-four keys are **never** taken from a project file:
+Even for a trusted project, ninety-five keys are **never** taken from a project file:
 `statusLine`, because its value is a shell command this app runs on a timer —
 a project-tier one would be arbitrary code execution on clone-and-launch, with
 no tool call and no permission gate anywhere in the path; `lintCommands`, for
@@ -1628,7 +1628,10 @@ bounds how long a single take — and its upload and transcription bill — may
 run; `subagentMaxTurns`, `subagentMaxConcurrent`, `subagentMaxDepth`
 and `subagentMaxActive`, because each multiplies the provider calls one turn
 may fan out through delegated runs — the `maxToolSteps` argument applied to
-sub-agents;
+sub-agents; `task.backgroundDefault`, because it decides whether the agent's
+delegated runs leave the operator's foreground — a checkout switching it on
+would move every `Task` the agent starts out of sight until it reports, and how
+the operator watches their own agents is theirs to choose;
 `secretEnvAllowlist`, because it names which of the operator's credentials
 Bash, Grep and script hooks may still inherit after the scrub that keeps them
 out of model-visible output — a project-tier `["*"]` would read every key in

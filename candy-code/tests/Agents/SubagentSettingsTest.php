@@ -222,6 +222,33 @@ final class SubagentSettingsTest extends TestCase
         }
     }
 
+    /**
+     * `task.backgroundDefault` reaches the session's Task through the same
+     * rebind, alone or beside the caps; it is a user-tier Tuning key, since
+     * where a run executes changes when its result arrives, not its bill.
+     */
+    public function testTheSessionTaskTakesTheBackgroundDefault(): void
+    {
+        $task = new TaskTool();
+        self::assertFalse($this->field($task, 'backgroundDefault'), 'Task ships foreground-by-default');
+
+        $on = ToolLimits::fromConfig([ToolLimits::TASK_BACKGROUND_DEFAULT_KEY => true])->applyTo($task);
+        self::assertTrue($this->field($on, 'backgroundDefault'));
+        self::assertSame(TaskTool::MAX_DELEGATION_DEPTH, $this->field($on, 'maxDelegationDepth'), 'the caps stay as built');
+
+        $both = ToolLimits::fromConfig([ToolLimits::TASK_BACKGROUND_DEFAULT_KEY => true, ToolLimits::SUBAGENT_MAX_DEPTH_KEY => 2])->applyTo($task);
+        self::assertTrue($this->field($both, 'backgroundDefault'));
+        self::assertSame(2, $this->field($both, 'maxDelegationDepth'));
+
+        self::assertSame($task, ToolLimits::fromConfig([ToolLimits::TASK_BACKGROUND_DEFAULT_KEY => 'yes'])->applyTo($task), 'a non-bool is not honoured');
+
+        $definition = SettingsSchema::byKey(ToolLimits::TASK_BACKGROUND_DEFAULT_KEY);
+        self::assertNotNull($definition);
+        self::assertFalse($definition->default);
+        self::assertSame(RiskClass::Tuning, $definition->riskClass);
+        self::assertFalse($definition->projectSettable);
+    }
+
     /** A nested Task carries the caps of the run that delegated it; the rebind leaves it alone. */
     public function testANestedTaskKeepsTheCapsItWasHanded(): void
     {

@@ -303,6 +303,23 @@ final class TaskToolBackgroundTest extends TestCase
         $this->assertStringContainsString('ran in the foreground', $foreground->content(), '`background: false` wins over the preset');
     }
 
+    /**
+     * `task.backgroundDefault` backgrounds a call that names no `background`
+     * even when the preset does not ask; the call's own `false` still wins.
+     * Read through boardMember(), which resolves the same choice without
+     * spawning a daemon: a run headed for the background joins no board.
+     */
+    public function testTheSessionBackgroundDefaultBackgroundsACallThatNamesNone(): void
+    {
+        $task = $this->task(new BackgroundSupervisor(tempRoot: $this->root));
+        $call = ['description' => 'd', 'prompt' => 'p', 'agent' => 'coder'];
+
+        $this->assertNotNull($task->boardMember($call), 'neither preset nor session asks: foreground');
+        $this->assertNull($task->withBackgroundDefault(true)->boardMember($call), 'the session default backgrounds it');
+        $this->assertNotNull($task->withBackgroundDefault(true)->boardMember($call + ['background' => false]), "the call's own false wins");
+        $this->assertStringContainsString('task.backgroundDefault', json_encode($task->inputSchema()['properties']['background']) ?: '');
+    }
+
     public function testWithNoSupervisorABackgroundRequestRunsInTheForegroundAndSaysSo(): void
     {
         $task = $this->task(null, script: [new CompleteResponse(content: 'the report')]);
