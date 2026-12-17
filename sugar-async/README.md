@@ -349,7 +349,7 @@ wait ends, and what happens when the caller cancels the wrapper:
   higher-privilege caller's fetch. The shared flight is deliberately
   not caller-abandonable — wrap the returned promise with `AsyncOps::cancellable()`
   to give callers an exit without stranding followers.
-- `retry(operation, attempts: 3, baseBackoffSeconds: 0.1, token:, maxTotalSeconds:, jitter: 0.0, ?loop:, now:, onRetry:)`
+- `retry(operation, attempts: 3, baseBackoffSeconds: 0.1, token:, maxTotalSeconds:, jitter: 0.0, now:, onRetry:, ?loop:)`
   — runs the operation up to `attempts` times **in total** with exponential backoff
   (delay doubles per failure; no per-attempt timeout — wrap with `withTimeout`).
   - `token:` — cancellation is checked before each attempt and honored mid-backoff:
@@ -505,8 +505,10 @@ optional full jitter via `withJitter()`, `serverHint()`, `withAttempts()`).
 - `nap(owedMicros)` → `Retry::nap()`; a sleep that is re-armed after EINTR.
 - `reconnect(dial, backoff, token:, loop:, onRetry:)` → `Retry::reconnect()`;
   redials until success or cancellation; success ends the cycle.
-- `drain(pipes, deadline, maxBytes, running:)` → `ChildPump::drain()`; one select loop over
-  all pipes, returning a `DrainResult`. On Windows, proc_open pipes can't be made
+- `drain(pipes, deadline, maxBytes, clock:, stopAtCap:, discard:, running:)` → `ChildPump::drain()`;
+  one select loop over all pipes, returning a `DrainResult`. The optional knobs
+  are named args — positional access past `maxBytes` is not the documented
+  shape. On Windows, proc_open pipes can't be made
   non-blocking and `select()` reports them ready while empty, so the pump polls
   each pipe's readable byte count instead (`WindowsPipes`). Windows can't report
   a pipe's EOF either, so pass `running: WindowsPipes::runningProbe($proc)`. The

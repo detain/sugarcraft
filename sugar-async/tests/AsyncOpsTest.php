@@ -885,4 +885,22 @@ final class AsyncOpsTest extends TestCase
 
         $this->assertSame('w', $out);
     }
+
+    public function testRetryParameterOrderKeepsTheLoopTrailing(): void
+    {
+        // sugar-async-040: retry()'s $loop moved to the tail so the method
+        // matches the class's own parameter-order rule (the loop is always
+        // the last optional parameter). Every caller passes named args, so
+        // the order is behaviorally invisible to the suite — this reflection
+        // pin is what makes a silent retranspose fail.
+        $names = array_map(
+            static fn(\ReflectionParameter $p): string => $p->getName(),
+            (new \ReflectionMethod(AsyncOps::class, 'retry'))->getParameters(),
+        );
+
+        $this->assertSame(
+            ['operation', 'attempts', 'baseBackoffSeconds', 'token', 'maxTotalSeconds', 'jitter', 'now', 'onRetry', 'loop'],
+            $names,
+        );
+    }
 }

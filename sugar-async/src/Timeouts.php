@@ -238,11 +238,13 @@ final class Timeouts
         return $deferred->promise();
     }
 
+    /** Message subject: named when the caller passed a label, generic otherwise. */
     public static function subject(?string $label): string
     {
         return $label === null ? 'Operation' : 'Operation "' . $label . '"';
     }
 
+    /** Rejection text for an abandoned or cancelled wait: named when labelled. */
     public static function cancellationMessage(?string $label): string
     {
         return $label === null

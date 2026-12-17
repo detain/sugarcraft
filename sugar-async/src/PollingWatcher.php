@@ -75,6 +75,16 @@ final class PollingWatcher implements Watcher
     }
 
     /**
+     * NOTE (sugar-async-040): the parameter-order rule governs the
+     * {@see AsyncOps} statics — no static there takes the loop first, and
+     * retry() now carries the loop at the tail. This factory keeps its
+     * shipped (schedule..., loop, source) order: the three timing args are
+     * the builder-shaped core, and $source is the dispose extension appended
+     * by the CancellationSource pattern — the same loop-before-source shape
+     * {@see AsyncOps::debounce()} carries. No fleet caller passes $loop or
+     * $source positionally (they bind `loop:` and `source:`), so the order
+     * carries no load-bearing meaning past the timing trio.
+     *
      * @param float $minSeconds  Delay before the FIRST and post-change generation; > 0
      * @param float $maxSeconds  Sleepiest quiet interval; >= $minSeconds
      * @param float $factor      Growth per quiet generation; >= 1 (1.0 is a fixed tick)

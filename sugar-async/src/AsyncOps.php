@@ -15,7 +15,7 @@ use function React\Promise\resolve;
  * Static helpers for async operations on top of ReactPHP.
  *
  * withTimeout(), withDeadline(), cancellable(), retry(), all(), race(),
- * pendingNotice() and boundWait() are stateless helpers. debounce() and
+ * pendingNotice(), and boundWait() are stateless helpers. debounce() and
  * throttle() return invokable Subscription handles that retain mutable
  * timer/cooldown state across calls; singleFlight() returns a stateful
  * coalescing closure.
@@ -397,7 +397,6 @@ final class AsyncOps
      * @param float $jitter  Fractional randomization of each backoff in
      *        [0, $jitter]; the delay lands in [backoff, backoff*(1+$jitter)].
      *        0.0 (default) means no jitter (exactly the base backoff).
-     * @param LoopInterface|null $loop  Optional event loop; uses Loop::get() if null.
      * @param null|callable(): float $now  Optional monotonic-seconds clock
      *        (test seam — fake it to drive budget exhaustion without sleeping);
      *        defaults to hrtime(true)/1e9.
@@ -406,6 +405,8 @@ final class AsyncOps
      *        each backoff is armed — the surface an "attempt 2 of 3" spinner
      *        renders from. Advisory: like the other notice hooks, a throw from
      *        it is logged, never propagated.
+     * @param LoopInterface|null $loop  Optional event loop; uses Loop::get() if
+     *        null. Trailing per this class's parameter-order rule (sugar-async-040).
      * @return PromiseInterface
      */
     public static function retry(
@@ -415,21 +416,12 @@ final class AsyncOps
         ?CancellationToken $token = null,
         ?float $maxTotalSeconds = null,
         float $jitter = 0.0,
-        ?LoopInterface $loop = null,
         ?callable $now = null,
         ?callable $onRetry = null,
+        ?LoopInterface $loop = null,
     ): PromiseInterface {
         return Retry::retry($operation, $attempts, $baseBackoffSeconds, $token, $maxTotalSeconds, $jitter, $loop, $now, $onRetry);
     }
-
-
-
-
-    /** Message subject: named when the caller passed a label, generic otherwise. */
-
-    /** Rejection text for an abandoned or cancelled wait: named when labelled. */
-
-
 
     /**
      * Fan-in: resolve with every value once ALL promises resolve, preserving
@@ -438,6 +430,12 @@ final class AsyncOps
      * with []. These combinators are the package's own promise vocabulary: callers
      * need all() and race() here and never reach past this package for a
      * fan-in primitive.
+     *
+     * Post-rejection retention: when one entry rejects, the OTHER promises are
+     * retained, not cancelled — they keep running to their own end and their
+     * settles are silently dropped (the first rejection wins the $settled
+     * latch). Callers that must stop the losers cancel them themselves, or
+     * wrap entries with {@see withDeadline()}/{@see cancellable()}.
      *
      * @param iterable<mixed> $promises
      * @return PromiseInterface<array>
