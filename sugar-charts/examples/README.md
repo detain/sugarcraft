@@ -12,7 +12,7 @@ Each script is self-contained — `php examples/<name>.php` from the
 | `ohlc.php` | `OHLCChart::new` candlestick rendering with body / wick styling. |
 | `picture.php` | `Picture::fromGrid` / `Picture::detect` encoding demo (Sixel / Kitty / iTerm2) — prints labeled hex dumps where the terminal can't paint images, so no Sixel capability is required. |
 | `scatter.php` | XY scatter plot with auto-ranged axes. |
-| `braille.php` | `LineChart` in braille dot-grid mode (`withCanvas` as the mode flag). |
+| `braille.php` | `LineChart` in braille dot-grid mode (`withBraille()` as the mode switch; `withCanvas()` optionally paints it through a caller-supplied canvas). |
 | `sparkline.php` | Single-row `Sparkline::new` over a synthesized series, plus `withStyle` to color the glyphs. |
 | `timeseries.php` | `TimeSeries::new` with `[\DateTimeImmutable, value]` tuples + `withTimeFormat('H:i')`. |
 | `dashboard-charts.php` | The absorbed Plot family (Chart, AreaChart, Donut, Radar, Funnel, Gauge, Meter, Sparkline line/bar/area/fill) rendered standalone via `setSize()`/`render()`. |

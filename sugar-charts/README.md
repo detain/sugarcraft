@@ -170,30 +170,37 @@ $up   = Resample::linear(30, $timestampedData);
 Reach for braille when a pane must carry more samples than it has rows
 (dense telemetry, overlapping series): it renders at 2×4 sub-cell dot
 resolution instead of character cells. Enable it with `withBraille(true)`
-— a plain boolean switch that needs **no extra package at all**.
-`sugar-dashboard` is only needed if you specifically want its
-`BrailleCanvas` class (or dashboard embedding of chart rows); the
-dot-grid itself is lib-local. Note the name: this is a braille
-*dot-grid* — six-dot cell patterns used as a dense character set — not
-screen-reader braille.
+— a plain boolean switch that needs **no extra package at all**: the
+dot-grid is lib-local, rasterized by `SugarCraft\Charts\Canvas\BrailleGrid`
+into the chart's canvas. `sugar-dashboard` is not a dependency of this
+lib and provides nothing braille mode needs — it *consumes* the Plot
+family (see "Plot chart family" below) and ships its own legacy
+`BrailleCanvas`, which is **not** a `CellGrid` and cannot be passed to
+`withCanvas()`. Note the name: this is a braille *dot-grid* — six-dot
+cell patterns used as a dense character set — not screen-reader braille.
 
-`withCanvas(?CellGrid)` composes with it: pass any cell-grid
-implementation (`BrailleCanvas`, a sugar-cellbuffer `Buffer`, your own)
-and the chart paints into that grid at its declared size instead of a
-fresh internal one — a real bridge, writes clipped by the grid's bounds.
-Grid choice and braille mode are independent: a braille raster can be
-painted into any grid. Both knobs exist only on the `Chart` base that
-`LineChart` extends; `BarChart`/`Scatter`/`OHLCChart` compose
-`ChartExtras` with no canvas surface, and `Heatmap`, `TimeSeries`,
-`Streamline` and `Waveline` expose neither knob.
+`withCanvas(?CellGrid)` composes with it: `CellGrid`
+(`SugarCraft\Charts\Support\CellGrid`: `setCell` / `setString` / `width`
+/ `height` / `view`) is the write-side contract, and the chart paints
+into the grid you pass at its declared size instead of a fresh internal
+one — a real bridge, writes clipped by the grid's bounds. The shipped
+implementor is `SugarCraft\Charts\Canvas\Canvas`; the sugar-cellbuffer
+`Buffer` and either `BrailleCanvas` class do not implement the
+interface and cannot be passed here — bring your own grid by
+implementing the five methods. Grid choice and braille mode are
+independent: a braille raster can be painted into any grid. Both knobs
+exist only on the `Chart` base that `LineChart` extends;
+`BarChart`/`Scatter`/`OHLCChart` compose `ChartExtras` with no canvas
+surface, and `Heatmap`, `TimeSeries`, `Streamline` and `Waveline`
+expose neither knob.
 
 ```php
+use SugarCraft\Charts\Canvas\Canvas;
 use SugarCraft\Charts\LineChart\LineChart;
-use SugarCraft\Dashboard\Plot\Braille\BrailleCanvas;
 
 $chart = LineChart::new([1, 4, 2, 8, 6], 80, 24)
-    ->withBraille(true)        // dot-grid mode, no extra package
-    ->withCanvas(new BrailleCanvas(80, 24)); // optional: paint into a caller grid
+    ->withBraille(true)               // dot-grid mode, no extra package
+    ->withCanvas(new Canvas(80, 24)); // optional: paint into a caller grid
 echo $chart->view();
 ```
 
@@ -705,7 +712,7 @@ cd sugar-charts && composer install && vendor/bin/phpunit
 
 - [sugar-style](https://github.com/detain/sugarcraft/tree/master/sugar-style) — `Style` / `Color` / `Theme` consumed here
 - [sugar-cellbuffer](https://github.com/detain/sugarcraft/tree/master/sugar-cellbuffer) — `Buffer` substrate behind Sparkline composition
-- [sugar-dashboard](https://github.com/detain/sugarcraft/tree/master/sugar-dashboard) — provides the `BrailleCanvas` used by braille mode
+- [sugar-dashboard](https://github.com/detain/sugarcraft/tree/master/sugar-dashboard) — consumes the Plot components and ships its own legacy `BrailleCanvas`; optional display helpers that pair with charts, not a provider for braille mode (that is lib-local here)
 - [sugar-testing](https://github.com/detain/sugarcraft/tree/master/sugar-testing) — golden-file snapshot assertions used by the suite
 - [NimbleMarkets/ntcharts](https://github.com/NimbleMarkets/ntcharts) — design antecedent
 - [SugarCraft monorepo](https://github.com/detain/sugarcraft)
