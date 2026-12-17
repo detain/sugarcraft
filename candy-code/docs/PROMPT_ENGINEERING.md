@@ -246,8 +246,11 @@ re-prefills the whole conversation behind it.
   and the model's own text. It lands in the turn's own ledger, so the turn's
   very next request already carries it, and the session keeps it like any other
   prune. Outputs of `Task`, `Skill`, `Edit` and `Write` (and `Prune`'s own
-  receipts) are never pruned, and a distillation must be shorter than the
-  output; such targets are skipped and named in the receipt. A `manual` or
+  receipts) are never pruned, nor is a prompt or reminder, and a distillation
+  must be shorter than the output; such targets are skipped and named in the
+  receipt. A background-result row (`[Background session …]`) is harness
+  output, not a prompt: it carries a ref and is pruned or distilled like a tool
+  output, and `Recall` brings it back word for word. A `manual` or
   `off` session and a `-p` run are not offered the tool.
 - **Sub-agents prune their own run.** A `Task` run granted `Prune` (its
   preset's `tools:` lists it, or names no tools) runs, in the `auto` mode, on

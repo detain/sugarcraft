@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Backend\BackgroundResultInbox;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\ContextProjector;
 use SugarCraft\Code\Context\Pruning\LedgerDelta;
@@ -20,6 +21,7 @@ use SugarCraft\Code\Messages\Message as TypedMessage;
 use SugarCraft\Code\Messages\ToolResultMessage;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Tools\BuiltIn\Prune;
+use SugarCraft\Code\Tools\BuiltIn\Recall;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\MutatesContextLedger;
@@ -176,12 +178,50 @@ final class PruneToolTest extends TestCase
         $this->assertStringContainsString('could not be reached', $result->content());
     }
 
+    /**
+     * A background-result row is harness output, not the user's word: it is
+     * distilled like a tool output, reads as its placeholder, survives the
+     * ledger's sync, and a prompt beside it is still refused.
+     */
+    public function testABackgroundResultRowIsDistilledLikeAnOutputAndAPromptStillIsNot(): void
+    {
+        $report = BackgroundResultInbox::content("[Background session sess_1 ('port the lexer (@coder)') completed]\nTask: port the lexer\nOutput:\n"
+            . str_repeat('the lexer is ported and every test passes ', 60) . "\nStats: runtime 4m");
+        $rows = [new UserMessage('look around'), new UserMessage($report), new UserMessage('continue')];
+
+        $result = $this->bound($rows)->execute([
+            'reason' => 'done',
+            'targets' => [['ref' => 'r1'], ['ref' => 'r2', 'distillation' => 'sess_1: lexer ported, tests green']],
+        ]);
+
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertStringContainsString('background result ×1', $result->content());
+        $this->assertStringContainsString('r1 (a prompt, not a tool result)', $result->content());
+        $key = ContextLedger::rowKeys($rows)[1];
+        $this->assertSame(PruneKind::Distilled, $this->ledger->prune($key)?->kind);
+        $this->assertTrue($this->ledger->syncAgainst([], [])->isPruned($key), 'the sync keeps a user-row prune');
+
+        $sent = ContextProjector::new()->withRefTags()->project($rows, $this->ledger)->messages;
+        $this->assertSame(
+            RefTag::appendTo(PrunedOutputPlaceholder::distilled('background result', ['description' => 'sess_1 completed'], 'sess_1: lexer ported, tests green', 2, $report), 2),
+            $sent[1]->content(),
+        );
+        $this->assertSame(RefTag::appendTo('look around', 1), $sent[0]->content(), 'the prompt is sent as typed');
+        $this->assertStringContainsString('can be pruned or distilled like an output', Prune::new()->description());
+
+        $recalled = Recall::new()->withLedger(fn (): array => [$this->ledger, $rows], static fn (LedgerDelta $d): ?ContextLedger => null)->execute(['ref' => 'r2']);
+        $this->assertFalse($recalled->isError(), $recalled->content());
+        $this->assertSame("[r2 — recalled: the background result you pruned, word for word]\n" . $report, $recalled->content());
+    }
+
     // ── harness ─────────────────────────────────────────────────────────
 
-    private function bound(): Prune
+    /** @param list<TypedMessage>|null $rows */
+    private function bound(?array $rows = null): Prune
     {
+        $rows ??= self::rows();
         $tool = Prune::new()->withLedger(
-            fn (): array => [$this->ledger, self::rows()],
+            fn (): array => [$this->ledger, $rows],
             function (LedgerDelta $delta): ContextLedger {
                 $this->applied[] = $delta;
 
