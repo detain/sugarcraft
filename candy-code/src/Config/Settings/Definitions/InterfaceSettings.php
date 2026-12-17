@@ -159,6 +159,18 @@ final class InterfaceSettings implements SettingDefinitionSet
                 ->withLabel(Lang::t('settings.mouseClicks.label'))
                 ->withHelp(Lang::t('settings.mouseClicks.help'))
                 ->withReaderSymbol(Chat::class . '::mouseClicksEnabled'),
+            // Off for slow links: hover needs all-motion reporting, a report
+            // for every cell the pointer crosses.
+            SettingDefinition::new('mouseHover', SettingType::Bool, true)
+                ->withCategory(SettingCategory::Interface)
+                ->withRiskClass(RiskClass::Cosmetic)
+                ->withLayered()
+                ->withProjectSettable()
+                ->withApplyMode(ApplyMode::Live)
+                ->withLabel(Lang::t('settings.mouseHover.label'))
+                ->withHelp(Lang::t('settings.mouseHover.help'))
+                ->withReaderSymbol(\SugarCraft\Code\Tui\Hover\HoverTargets::class . '::enabled')
+                ->withReadBy('`App::frameMouseMode()` and the shell\'s motion arm on every frame → `HoverTargets::enabled()`'),
             SettingDefinition::new('scrollWheelLines', SettingType::Int, Chat::SCROLL_WHEEL_LINES)
                 ->withCategory(SettingCategory::Interface)
                 ->withRiskClass(RiskClass::Cosmetic)

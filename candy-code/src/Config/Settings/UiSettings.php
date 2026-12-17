@@ -46,6 +46,7 @@ final class UiSettings
         'terminalBackground',
         'mouse',
         'mouseClicks',
+        'mouseHover',
         'scrollWheelLines',
         'doubleEscSeconds',
         'resumeCostWarnUsd',

@@ -75,7 +75,10 @@ use SugarCraft\Code\Tui\Components\SessionsPane;
 use SugarCraft\Code\Tui\Components\TodoPane;
 use SugarCraft\Code\Tui\Components\ToolsPane;
 use SugarCraft\Code\Renderer;
+use SugarCraft\Code\Tui\Hover\HoverFrame;
+use SugarCraft\Code\Tui\Hover\HoverOverlay;
 use SugarCraft\Code\Tui\Hover\HoverState;
+use SugarCraft\Code\Tui\Hover\HoverTargets;
 use SugarCraft\Code\Tui\Menu\MenuPointer;
 use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
@@ -3753,13 +3756,21 @@ final class App implements Model, RevisionCapable
         // tick advances the clock the foreground reads; but a frame with no
         // agent running and no turn in progress does not show that clock.
         //
-        // Pointer motion that moved nothing on screen (the same lit menu
-        // row) is inert too: under all-motion reporting every crossed cell
-        // is a message, and none of them may cost a frame.
+        // Pointer motion that moved nothing on screen (the same hover target,
+        // the same lit menu row) is inert too: under all-motion reporting
+        // every crossed cell is a message, and none of them may cost a
+        // frame. Motion that only moved the hover highlight does repaint,
+        // but HoverFrame links its revision to the frame already on screen,
+        // so view() repaints the highlight over that frame instead of
+        // rendering again.
         if ($next === $this
             && (!(self::isInert($msg) || HoverState::wasInert() || ($parkedPump && !AgentLiveRegistry::paintedIsStale()))
                 || LoopHealth::paintedIsStale())) {
+            $from = $this->revision();
             $this->bumpRevision();
+            if (HoverState::wasHoverChange()) {
+                HoverFrame::chain($from, $this->revision());
+            }
         }
 
         return [$next, $cmd];
@@ -4025,10 +4036,13 @@ final class App implements Model, RevisionCapable
     /**
      * The mouse-tracking mode this shell's frames declare to the runtime.
      *
-     * Single source for the P-MENU.e hover law: an open menu needs
-     * AllMotion (button-less motion is reported only there, and hover is
-     * the bar's whole feedback loop); every other frame runs exactly the
-     * mode the user's settings arm at launch ({@see Chat::mouseMode()}).
+     * Single source for the P-MENU.e hover law: an open menu (or the
+     * permission-mode list) needs AllMotion (button-less motion is reported
+     * only there, and hover is the bar's whole feedback loop), and so does
+     * hover feedback on clickables while the `mouseHover` setting has it on
+     * ({@see HoverTargets::enabled()}); every other frame runs exactly the
+     * mode the user's settings arm at launch ({@see Chat::mouseMode()}), so
+     * all-motion reporting is armed only while something consumes it.
      * The mode rides {@see \SugarCraft\Core\View::$mouseMode}, so the
      * Program's per-frame diff owns the DEC writes AND the tracking
      * mirror its teardown consults — a menu left open at exit can no
@@ -4041,7 +4055,8 @@ final class App implements Model, RevisionCapable
     {
         $steady = Chat::mouseMode();
 
-        return $steady !== MouseMode::Off && (MenuBar::activeMenu() > 0 || $this->permissionModeMenu !== null)
+        return $steady !== MouseMode::Off
+            && (MenuBar::activeMenu() > 0 || $this->permissionModeMenu !== null || HoverTargets::enabled())
             ? MouseMode::AllMotion
             : $steady;
     }
@@ -4201,6 +4216,17 @@ final class App implements Model, RevisionCapable
             if (!MenuPointer::motion(TuiRenderer::chromeZoneAt($msg->x, $msg->y)?->id)) {
                 HoverState::markInert();
             }
+
+            return [$this, null];
+        }
+
+        // Hover feedback: button-less motion (reported only under the
+        // all-motion mode frameMouseMode() arms for it) lights the clickable
+        // under the pointer. It is never the chat's — the chat drops motion
+        // with no button held — and it never re-renders: the same target is
+        // inert, and a new one only repaints the highlight (see update()).
+        if ($msg instanceof MouseMotionMsg && $msg->button === MouseButton::None) {
+            HoverState::point($msg->x, $msg->y, HoverTargets::enabled() ? HoverTargets::at($msg->x, $msg->y) : null);
 
             return [$this, null];
         }
@@ -6809,6 +6835,24 @@ final class App implements Model, RevisionCapable
      */
     public function view(): string|View
     {
+        // A frame whose only change since the last full render is the hover
+        // highlight repaints that highlight over the cached frame; anything
+        // else renders in full, then re-resolves the highlight against the
+        // fresh zone maps so it never sits on content that moved.
+        return HoverFrame::view(
+            $this->revision(),
+            fn (): View => $this->renderFrame(),
+            fn (View $base): View => $this->hoverOverlay($base),
+            function (): void {
+                $pointer = HoverState::pointer();
+                HoverState::retarget($pointer !== null && $this->hoverShows() ? HoverTargets::at(...$pointer) : null);
+            },
+        );
+    }
+
+    /** The full shell render, with the per-paint seams it reads. */
+    private function renderFrame(): View
+    {
         // E682: the composite adopts the abandonment signal. The predicate is
         // E666's, computed for this frame; the flag lives exactly as long as
         // the paint it governs (reset in the `finally`), so a standalone
@@ -6842,6 +6886,25 @@ final class App implements Model, RevisionCapable
             Renderer::setAgentsPaneDocked(false);
             Renderer::setFocusedToolRowKeys([]);
         }
+    }
+
+    /**
+     * The hover highlight over $base, when hover is live and nothing that
+     * owns the pointer's feedback itself (an open menu, the permission-mode
+     * list) is standing.
+     */
+    private function hoverOverlay(View $base): View
+    {
+        if (!$this->hoverShows()) {
+            return $base;
+        }
+
+        return HoverOverlay::onView($base, HoverState::target(), $this->theme());
+    }
+
+    private function hoverShows(): bool
+    {
+        return HoverTargets::enabled() && MenuBar::activeMenu() === 0 && $this->permissionModeMenu === null;
     }
 
     /**

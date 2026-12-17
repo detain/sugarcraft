@@ -156,6 +156,19 @@ final class Theme
     ) {}
 
     /**
+     * The background the pointer's hover highlight paints. Today it is the
+     * row-highlight fill ({@see $shellSeparator}), which every foreground
+     * token is projected to stay legible on, so the highlight is
+     * contrast-safe on every palette and terminal background by
+     * construction. A named accessor, so a theme can later give hover its
+     * own fill without renaming every reader.
+     */
+    public function hoverFill(): Color
+    {
+        return $this->shellSeparator;
+    }
+
+    /**
      * Contrast ratio between two colours, WCAG 2.1 §1.4.3: the lighter
      * relative luminance plus 0.05 over the darker plus 0.05, so 1.0 is
      * "identical" and 21.0 is black on white.

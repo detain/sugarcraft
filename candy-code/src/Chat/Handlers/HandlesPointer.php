@@ -298,9 +298,9 @@ trait HandlesPointer
             return [$this, null];
         }
 
-        // Motion is still not translated into a sugar-mouse event (nothing
-        // consumes hover), but with the button down it is the terminal
-        // narrating a drag, so it feeds §8 E8's drift before being dropped.
+        // Motion is not translated into a sugar-mouse event (hover is the
+        // shell's, answered before motion reaches here), but with the button
+        // down it is the terminal narrating a drag, so it feeds §8 E8's drift.
         if ($msg instanceof MouseMotionMsg) {
             self::recordPressDrift($msg->x, $msg->y);
 

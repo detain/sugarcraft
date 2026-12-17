@@ -501,6 +501,14 @@ which paints no badge — and in the settings view a click on a category tab swi
 click on a row highlights it and the wheel moves the highlight. Click-vs-drag is
 discriminated so a text-selection drag does not fire the zone underneath it.
 
+Whatever a click would act on lights up under the pointer (the theme's row
+highlight behind it, an underline where the terminal has no color, nothing in
+screen-reader mode). Hover asks the terminal to report every pointer move, so
+the cost is bounded: motion within one target repaints nothing, and moving to
+another target repaints only the highlight over the frame already drawn, never
+a full render. `mouseHover: false` turns it off — and with it the all-motion
+reporting, for slow links — while clicks and the wheel keep working.
+
 Dragging across the transcript selects text: the covered rows highlight as
 you drag, and releasing copies the selection — OSC 52 (the terminal clipboard escape sequence) to the terminal, plus
 the host clipboard tool (`tmux load-buffer -w` inside tmux, where an app's own
@@ -1431,7 +1439,7 @@ them, and says when every other key a save changes applies.
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
 <!-- settings:layered:begin -->
-Only these one hundred and fifty-seven keys are layered — `provider`,
+Only these one hundred and fifty-eight keys are layered — `provider`,
 `models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`,
 `maxOutputTokens`, `modelPrices`, `extraBody`, `thinkingBudget`,
 `reasoningEffort`, `serviceTier`, `promptCache`, `parallelToolCalls`,
@@ -1470,15 +1478,15 @@ Only these one hundred and fifty-seven keys are layered — `provider`,
 `subagentMaxDepth`, `subagentMaxActive`, `includeGitInstructions`,
 `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `theme`, `statusLine`,
 `layout`, `notify`, `watchFiles`, `queueMode`, `terminalBackground`, `mouse`,
-`mouseClicks`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`,
-`paletteMru`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`,
-`sessionRetentionDays`, `sessions.autoTitle`, `promptSuggestions`,
-`promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`,
-`maxCheckpoints`, `keybindings`, `vimMode`, `screenReader`, `transcriptJsonl`,
-`lintCommands`, `formatCommands`, `formatAuto`, `disabledMcpServers`,
-`mcp.enabled`, `mcp.lazySchemaTokens`, `connectTimeoutSeconds`,
-`providerRetryAttempts`, `providerRetryBaseBackoffMs`, `debug.skills`,
-`debug.commands`, `debug.rules`, `debug.stream`.
+`mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`,
+`resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`, `diffStyle`,
+`toolOutputPreviewLines`, `sessionRetentionDays`, `sessions.autoTitle`,
+`promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`,
+`expandToolOutput`, `maxCheckpoints`, `keybindings`, `vimMode`, `screenReader`,
+`transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`,
+`disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`,
+`connectTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`,
+`debug.skills`, `debug.commands`, `debug.rules`, `debug.stream`.
 <!-- settings:layered:end -->
 
 That roster (and its count) is generated from `SettingsSchema` by
@@ -1855,7 +1863,7 @@ All of it is in [`docs/HOOKS.md`](docs/HOOKS.md).
 theme files under `~/.candy-code/themes/`), `statusLine` (a command
 whose output becomes a custom status line), `layout` (pane docking, saved as
 you change it), `queueMode` (what `Enter` does mid-turn), `mouse`,
-`scrollWheelLines`, `doubleEscSeconds` and the preview sizes are all live
+`mouseHover`, `scrollWheelLines`, `doubleEscSeconds` and the preview sizes are all live
 settings — see the *Interface* rows of [`docs/SETTINGS.md`](docs/SETTINGS.md#every-key).
 `notify` (`bell` or `osc9` desktop notifications when a turn ends or an
 approval waits) sits in the same category but is not live: it is read while

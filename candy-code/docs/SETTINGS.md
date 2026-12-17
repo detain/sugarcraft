@@ -348,6 +348,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 | `terminalBackground` | `Theme::adaptive()`, the shell chrome → `TerminalBackground::isDark()`, `color()` → `setting()` | yes |
 | `mouse` | `Chat::programOptions()` at launch, `App::frameMouseMode()` on every frame → `Chat::mouseMode()` | yes |
 | `mouseClicks` | `Chat::mouseClicksEnabled()` | yes |
+| `mouseHover` | `App::frameMouseMode()` and the shell's motion arm on every frame → `HoverTargets::enabled()` | yes |
 | `scrollWheelLines` | `Chat::scrollWheelLines()` | yes |
 | `doubleEscSeconds` | `Chat::doubleEscapeWindowSeconds()` | yes |
 | `resumeCostWarnUsd` | `Chat::resumeCostHold()` | yes |
@@ -382,7 +383,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 <!-- settings:layered:end -->
 
 Every key in that table has a real reader named beside it, and the table is
-COMPLETE — `LayeredSettings::LAYERED_KEYS` is exactly these one hundred and fifty-seven, and the
+COMPLETE — `LayeredSettings::LAYERED_KEYS` is exactly these one hundred and fifty-eight, and the
 "Project may set" column is exactly `PROJECT_TIER_KEYS`. Both halves are
 asserted by `TrustKeyDocumentationDriftTest`, so a key added to either constant
 without a row here reds rather than drifting. The table and that count are
@@ -1433,6 +1434,7 @@ project-settable.
 | `terminalBackground` | Interface | enum | `auto` | P U C | `CANDY_CODE_BACKGROUND` | live | cosmetic |
 | `mouse` | Interface | bool | `true` | P U C | `CANDY_CODE_DISABLE_MOUSE` | live | cosmetic |
 | `mouseClicks` | Interface | bool | `true` | P U C | `CANDY_CODE_DISABLE_MOUSE_CLICKS` | live | cosmetic |
+| `mouseHover` | Interface | bool | `true` | P U C | — | live | cosmetic |
 | `scrollWheelLines` | Interface | int | `3` | P U C | — | live | cosmetic |
 | `doubleEscSeconds` | Interface | number | `0.6` | P U C | — | live | cosmetic |
 | `resumeCostWarnUsd` | Interface | number | `0.25` | P U C | — | live | tuning |
@@ -1613,7 +1615,7 @@ Saved is not applied: see the next section for when each key takes effect.
 <!-- settings:apply:begin -->
 | Applies | When a saved change takes effect | Keys |
 |---|---|---|
-| live | At once, in the running session (`Chat::applySettings()`); a key that rebuilds the engine waits for a running turn to end | `provider`, `reasoningEffort`, `maxToolSteps`, `maxCostUsd`, `agentStallSeconds`, `compaction.reminderPercent`, `compaction.autoPercent`, `compaction.blockPercent`, `compaction.keepRecent`, `compaction.summaryUserChars`, `compaction.summaryAssistantChars`, `compaction.toolOutputChars`, `compaction.reminderTokens`, `compaction.autoTokens`, `compaction.blockTokens`, `compaction.modelTokenCaps`, `compaction.idleOfferSeconds`, `compaction.mode`, `compaction.refillLimit`, `compaction.idleAuto`, `history.maxUserTurns`, `contextPruning.toolResultKeepTurns`, `contextPruning.toolResultMinChars`, `contextPruning.toolResultPlaceholderChars`, `autoReviewScope`, `memory.projectNoteMaxBytes`, `theme`, `statusLine`, `layout`, `queueMode`, `terminalBackground`, `mouse`, `mouseClicks`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `agentListLingerSeconds`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`, `sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `vimMode`, `screenReader` |
+| live | At once, in the running session (`Chat::applySettings()`); a key that rebuilds the engine waits for a running turn to end | `provider`, `reasoningEffort`, `maxToolSteps`, `maxCostUsd`, `agentStallSeconds`, `compaction.reminderPercent`, `compaction.autoPercent`, `compaction.blockPercent`, `compaction.keepRecent`, `compaction.summaryUserChars`, `compaction.summaryAssistantChars`, `compaction.toolOutputChars`, `compaction.reminderTokens`, `compaction.autoTokens`, `compaction.blockTokens`, `compaction.modelTokenCaps`, `compaction.idleOfferSeconds`, `compaction.mode`, `compaction.refillLimit`, `compaction.idleAuto`, `history.maxUserTurns`, `contextPruning.toolResultKeepTurns`, `contextPruning.toolResultMinChars`, `contextPruning.toolResultPlaceholderChars`, `autoReviewScope`, `memory.projectNoteMaxBytes`, `theme`, `statusLine`, `layout`, `queueMode`, `terminalBackground`, `mouse`, `mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `agentListLingerSeconds`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`, `sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `vimMode`, `screenReader` |
 | next turn | From the next turn: the engine re-reads the merged settings at every turn start | `maxOutputTokens`, `parallelToolCalls`, `parallelToolDeadlineSeconds`, `contextPruning.minContextTokens`, `contextPruning.maxContextTokens`, `contextPruning.nudgeFrequency`, `contextPruning.iterationNudgeThreshold`, `contextPruning.compress`, `repoMap.enabled`, `repoMap.maxBytes`, `env.gitDiffAfterWrites`, `env.diffMaxBytes`, `contextPruning.mode`, `permissions.autoStrikeLimit`, `permissions.autoTotalLimit`, `permissions.autoAllowReadOnly`, `redactToolOutput`, `toolOutputCapBytes`, `mcpResultCapBytes`, `readMaxBytes`, `readPageLines`, `readPageBytes`, `toolSpillWindowPercent`, `toolInstructionCapBytes`, `toolSpillCaptureBytes`, `toolSpillMinCapBytes`, `globMaxMatches`, `webFetchMaxBytes`, `webFetchTimeoutSeconds`, `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`, `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`, `grepTimeoutSeconds`, `requireReadBeforeWrite`, `sd.timeoutSeconds`, `rules.standingMaxBytes`, `skills.pathNudges`, `memory.promptMaxEntries`, `memory.promptMaxBytes`, `memory.entryMaxBytes`, `memory.userMaxEntries`, `memory.userMaxBytes`, `memory.autoConsolidate`, `memory.dreamIntervalSeconds`, `memory.dreamProposeSkills`, `embeddingModel`, `skills.listingMaxBytes`, `subagentMaxTurns`, `subagentMaxDepth`, `subagentMaxActive`, `turnIdleTimeoutSeconds`, `streamIdleTimeoutSeconds`, `streamHeaderTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`, `temperature` |
 | reload | On `/keys reload`, or at the next launch: the saved file is re-read and re-applied when you say the word | `keybindings` |
 | restart | At the next launch: read once while the session is built | `models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`, `modelPrices`, `extraBody`, `thinkingBudget`, `serviceTier`, `promptCache`, `promptCache.keepWarm`, `symbolMap.enabled`, `notices.transcriptLimit`, `contextWindow`, `permissionMode`, `permissionRules`, `autoReview`, `autoReviewModel`, `secretEnvAllowlist`, `allowedTools`, `disabledTools`, `references`, `bashSandbox`, `bashSandboxNestedUserns`, `sandboxScope`, `sandboxAllowedDomains`, `testCommand`, `autoTest`, `webSearchMaxResults`, `webSearchTimeoutSeconds`, `webSearchEndpoint`, `webSearchBackend`, `sd.baseUrl`, `sd.apiKey`, `sd.defaultModel`, `ui.imageRenderMode`, `sd.presets`, `ui.mediaDisplayOverrides`, `sd.savePattern`, `voice.baseUrl`, `voice.apiKey`, `voice.model`, `voice.language`, `voice.maxSeconds`, `instructions`, `instructions.walkToRoot`, `instructionsExclude`, `disabledRules`, `disabledSkills`, `enabledSkills`, `pluginPaths`, `subagentModel`, `subagentMaxConcurrent`, `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `notify`, `watchFiles`, `sessionRetentionDays`, `transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`, `hooksDefaultTimeoutSeconds`, `disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`, `server.host`, `server.port`, `server.allowedOrigins`, `server.allowedHosts`, `server.allowedIps`, `server.trustedProxies`, `server.maxOpenSessions`, `server.maxConcurrentTurns`, `server.askTimeoutSeconds`, `server.drainSeconds`, `server.allowBypass`, `server.dirBrowse`, `server.clientTools`, `server.browseRoot`, `webhooks`, `webhooksOut`, `channels.discord`, `channels.msteams`, `connectTimeoutSeconds`, `debug.skills`, `debug.commands`, `debug.rules`, `debug.stream` |
@@ -1646,11 +1648,12 @@ restart and ten next launch.
 `requireReadBeforeWrite`, `sd.timeoutSeconds`, `skills.pathNudges`,
 `embeddingModel`, `subagentMaxTurns`, `subagentMaxDepth`, `subagentMaxActive`,
 `theme`, `statusLine`, `queueMode`, `terminalBackground`, `mouse`,
-`mouseClicks`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`,
-`paletteMru`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`,
-`sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`,
-`sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `vimMode`,
-`screenReader`, `providerRetryAttempts` and `providerRetryBaseBackoffMs`.
+`mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`,
+`resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`, `diffStyle`,
+`toolOutputPreviewLines`, `sessions.autoTitle`, `promptSuggestions`,
+`promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`,
+`maxCheckpoints`, `vimMode`, `screenReader`, `providerRetryAttempts` and
+`providerRetryBaseBackoffMs`.
 <!-- settings:apply:end -->
 
 `provider` and `layout` are live through their own doors — `/model` and the
@@ -1944,7 +1947,7 @@ outranks the session but never the environment or a flag
 - [`ENVIRONMENT.md`](ENVIRONMENT.md) — the environment variables that sit above
   this stack.
   <!-- settings:env-split:begin -->
-  They do not cover it: only twenty-seven of the one hundred and fifty-seven
+  They do not cover it: only twenty-seven of the one hundred and fifty-eight
   layered keys have an env override (`provider`, `models`, `titleModel`,
   `summaryModel`, `advisorModel`, `serviceTier`, `promptCache`,
   `parallelToolCalls`, `parallelToolDeadlineSeconds`, `maxCostUsd`, `autoReview`,
@@ -1986,7 +1989,7 @@ outranks the session but never the environment or a flag
   `pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentMaxConcurrent`,
   `subagentMaxDepth`, `subagentMaxActive`, `includeGitInstructions`,
   `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `theme`, `statusLine`,
-  `layout`, `notify`, `watchFiles`, `queueMode`, `scrollWheelLines`,
+  `layout`, `notify`, `watchFiles`, `queueMode`, `mouseHover`, `scrollWheelLines`,
   `doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`,
   `diffStyle`, `toolOutputPreviewLines`, `promptSuggestionHistory`,
   `expandToolOutput`, `maxCheckpoints`, `keybindings`, `vimMode`, `screenReader`,

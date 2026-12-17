@@ -796,6 +796,7 @@ candy-code/tests/App/SlashMenuTabCompletionTest.php	0.503	16
 candy-code/tests/MCP/SseMcpServerTest.php	0.501	32
 candy-code/tests/Tools/Edit/BomPreservationTest.php	0.500	10
 candy-code/tests/Chat/ChatCancelKeepsLoopLiveTest.php	0.500	2
+candy-code/tests/App/HoverMotionTest.php	0.500	8
 candy-code/tests/Renderer/ScreenReaderRenderTest.php	0.498	10
 candy-code/tests/Context/SortedWalkCapTest.php	0.497	9
 candy-code/tests/Chat/UiSettingsTest.php	0.495	21
@@ -941,6 +942,7 @@ candy-code/tests/Context/RuleLoaderTest.php	0.254	48
 candy-code/tests/Hooks/HookEnvironmentDocumentationDriftTest.php	0.253	1
 candy-code/tests/Workspace/CheckpointDiffTest.php	0.252	3
 candy-code/tests/Chat/MentionFilePopupTest.php	0.251	12
+candy-code/tests/Tui/HoverOverlayTest.php	0.250	8
 candy-code/tests/Chat/DirPickerMouseSelectTest.php	0.248	11
 candy-code/tests/MCP/McpRedirectRefusalTest.php	0.248	10
 candy-code/tests/App/AgentsPaneDockedFooterTest.php	0.247	3

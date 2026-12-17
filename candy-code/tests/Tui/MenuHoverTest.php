@@ -7,6 +7,8 @@ namespace SugarCraft\Code\Tests\Tui;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Config\Settings\SessionSettings;
+use SugarCraft\Code\Config\Settings\UiSettings;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer as LiveRenderer;
 use SugarCraft\Code\Tui\Components\MenuBar;
@@ -29,7 +31,10 @@ use SugarCraft\Core\Util\Ansi;
  * mouse reporting (cell-motion reports no button-less motion, so the
  * highlight could not exist without it) and restores cell-motion on EVERY
  * close path — the bar itself is the only thing that consumes motion while a
- * menu is up.
+ * menu is up. These run with the `mouseHover` setting off, the case where a
+ * closed menu leaves nothing consuming motion; with it on, hover on the
+ * shell's clickables keeps all-motion armed past the close, which
+ * {@see testWithHoverOnTheCloseKeepsAllMotionForTheClickables()} pins.
  *
  * The declaration lives in exactly one place — {@see App::frameMouseMode()},
  * riding every frame on the View — and the runtime's per-frame diff owns the
@@ -61,6 +66,8 @@ final class MenuHoverTest extends TestCase
         $this->provider = $this->createMock(ProviderInterface::class);
         $this->provider->method('name')->willReturn('TestProvider');
 
+        SessionSettings::apply(['mouseHover' => false]);
+        UiSettings::forget();
         MenuBar::closeMenu();
         TuiRenderer::setSize(self::FRAME_COLS, self::FRAME_ROWS);
         TuiRenderer::chromeScanner()->clear();
@@ -72,6 +79,8 @@ final class MenuHoverTest extends TestCase
 
     protected function tearDown(): void
     {
+        SessionSettings::reset();
+        UiSettings::forget();
         MenuBar::closeMenu();
         putenv($this->mouseModeBefore === '' ? 'CANDY_CODE_DISABLE_MOUSE' : 'CANDY_CODE_DISABLE_MOUSE=' . $this->mouseModeBefore);
         putenv($this->clicksBefore === '' ? 'CANDY_CODE_DISABLE_MOUSE_CLICKS' : 'CANDY_CODE_DISABLE_MOUSE_CLICKS=' . $this->clicksBefore);
@@ -164,6 +173,17 @@ final class MenuHoverTest extends TestCase
 
         self::assertSame(0, MenuBar::activeMenu(), 'a press outside the menu dismisses it');
         self::assertSame(MouseMode::CellMotion, $this->declaredMouseMode($app));
+    }
+
+    public function testWithHoverOnTheCloseKeepsAllMotionForTheClickables(): void
+    {
+        SessionSettings::reset();
+        UiSettings::forget();
+        [$app] = $this->app()->update(new KeyMsg(KeyType::F10));
+        [$app] = $app->update(new KeyMsg(KeyType::Escape));
+
+        self::assertSame(0, MenuBar::activeMenu(), 'fixture: Esc closed the menu');
+        self::assertSame(MouseMode::AllMotion, $this->declaredMouseMode($app), 'hover still consumes motion');
     }
 
     public function testTheFrameStillDeclaresOffWhenTheMouseIsOff(): void

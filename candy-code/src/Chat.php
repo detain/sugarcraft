@@ -6383,9 +6383,9 @@ final class Chat implements Model
     /**
      * How the terminal is asked to report mouse events (§8 E1).
      *
-     * `CellMotion` rather than `AllMotion`: hover-everywhere turns every
-     * pointer move into a MouseMotionMsg on the ReactPHP read loop, and
-     * nothing consumes hover yet.
+     * `CellMotion`, the launch mode: all-motion turns every pointer move
+     * into a MouseMotionMsg, so the shell arms it per frame only while hover
+     * consumes it (`App::frameMouseMode()`, the `mouseHover` setting).
      *
      * `CANDY_CODE_DISABLE_MOUSE` turns tracking off completely. That escape
      * hatch is not optional politeness — while SGR mouse tracking is active
