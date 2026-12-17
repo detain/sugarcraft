@@ -85,6 +85,43 @@ final class RenderCommand extends Command
      */
     private const MAX_OUTPUT_BYTES = 16_777_216; // 16 MiB
 
+    /**
+     * Bound on the whole-document render memo (see
+     * {@see self::memoizedRender()}): the LRU holds at most this many
+     * rendered documents, oldest-first eviction on overflow, and a memo
+     * hit refreshes its entry's recency — the same discipline
+     * sugar-markdown's {@see Renderer::cached()} cache keeps over its
+     * renderer instances, mirrored onto render results. Upstream caps at
+     * 32; this one holds final rendered STRINGS, so the bound is smaller:
+     * measured at this tip, a 1 MiB GFM-table input renders ≈2 MiB of
+     * ANSI, and a resize oscillation touches a handful of widths, so 8
+     * entries keep the realistic working set of one long-lived pager
+     * session under ~16 MiB retained. The adversarial worst case is
+     * bounded twice over: each entry is already capped at
+     * {@see self::MAX_OUTPUT_BYTES} because the memo stores the bounded
+     * seam's bytes, so even a session whose every key crosses the ceiling
+     * retains at most 8 × 16 MiB.
+     */
+    private const RENDER_MEMO_LIMIT = 8;
+
+    /**
+     * The render memo {@see self::memoizedRender()} reads and writes,
+     * keyed `renderer-object-id:width:sha256(raw)` →
+     * `['rendered' => bounded bytes, 'renderer' => the base instance]`,
+     * oldest first. Process-wide like upstream's static caches but
+     * explicitly SCOPED by renderer identity: the base renderer's object
+     * id carries every flag dimension the render consults (theme,
+     * hyperlinks, control-char policy), so the three key components are
+     * exactly the seat's content + width + theme triple, and two documents
+     * rendered by two fresh execute() calls in one process can never share
+     * an entry. Each entry holds a strong reference to its renderer so the
+     * object id in its key can never be recycled behind the entry's back
+     * (the same hazard note {@see Renderer::cached()} carries).
+     *
+     * @var array<string, array{rendered: string, renderer: Renderer}>
+     */
+    private static array $renderMemo = [];
+
     /** glow's own default document width — the ceiling of the auto ladder. */
     public const AUTO_WIDTH_MAX = 80;
 
@@ -277,12 +314,12 @@ final class RenderCommand extends Command
             // them even into a pipe or file — forcing decoration is forcing
             // all of it.
             ->withHyperlinks($onTerminal && $input->getOption('no-hyperlinks') === false);
-        // The output budget is the second door under DocumentGate's input
-        // cap, and it sits on the render RESULT: every arm below (this print
-        // write, the pager's reflow closure, the watch re-render closure)
-        // hands its bytes through here, so a later memo cache can store the
-        // bounded output without re-gating it.
-        $rendered = self::boundedOutput($renderer->render($raw));
+        // STEP-03: every whole-document arm funnels through the memo, which
+        // sits ON TOP of the STEP-02 budget seam — boundedOutput runs INSIDE
+        // memoizedRender, so the cached bytes ARE the bounded bytes: a hit
+        // costs neither a parse nor a re-gate, and no cached render is ever
+        // re-truncated or keyed as if raw.
+        $rendered = self::memoizedRender($renderer, $renderer->wrapWidth, $raw);
 
         if ($pager === false) {
             // OUTPUT_RAW: the rendered document is DATA, never markup. Passing
@@ -313,7 +350,7 @@ final class RenderCommand extends Command
         // explicit --width the user chose the column count and resizing
         // moves the clip window, nothing else.
         $reflowAt = $width === null
-            ? static fn (int $cols): string => self::boundedOutput($renderer->withWordWrap(max(1, $cols))->render($raw))
+            ? static fn (int $cols): string => self::memoizedRender($renderer, max(1, $cols), $raw)
             : null;
         $model   = self::buildPagerModel($rendered, $size['cols'], $size['rows'], $isLocal ? basename($fileArg) : '', $reflowAt);
         if ($config->keymap !== []) {
@@ -365,6 +402,64 @@ final class RenderCommand extends Command
         ]);
 
         return (str_ends_with($head, "\n") ? $head : $head . "\n") . $notice . "\n";
+    }
+
+    /**
+     * Whole-document render through the memo of {@see self::$renderMemo}:
+     * a second render of the identical (renderer, width, content) triple
+     * returns the cached bytes WITHOUT re-invoking the parse, and a change
+     * in ANY key component misses and re-renders. Finding 003: the pager
+     * reflowed and re-rendered the whole document on every resize tick and
+     * every watch sweep, with zero memo.
+     *
+     * Probe result (STEP-03): sugar-markdown's {@see Renderer::cached()}
+     * does exist — but it memoises RENDERER INSTANCES (parser reuse), not
+     * render results, so a cached() hit still re-parses the document on
+     * every call and cannot carry the content dimension cleanly. The seat
+     * sanctions exactly this fallback: a host-side LRU keyed on
+     * (renderer identity, width, sha256(content)) over the final rendered
+     * strings, mirroring the shape of charmbracelet/markdown's
+     * `Renderer::cached()` recency discipline. The renderer identity is
+     * the theme dimension plus every construction flag (hyperlinks,
+     * control-char policy), because those ride the instance.
+     *
+     * The budget seam sits INSIDE the memo: misses run
+     * boundedOutput(render(...)) and the cache stores THOSE bytes, so a hit
+     * re-gates nothing (a cached truncated render can never gain a second
+     * announcement) and no cached render is ever keyed as if raw.
+     *
+     * @param int|null $width the wrap column this render uses; null means
+     *                        no wrap. When it equals the base renderer's
+     *                        own width the base renders directly; otherwise
+     *                        a derived instance is rendered and discarded —
+     *                        only the base is retained, so the key can
+     *                        never name a recycled object id.
+     */
+    private static function memoizedRender(Renderer $renderer, ?int $width, string $raw): string
+    {
+        $key = spl_object_id($renderer) . ':' . ($width ?? 'off') . ':' . hash('sha256', $raw);
+        if (isset(self::$renderMemo[$key])) {
+            // Refresh recency: move the entry to the end of the array, the
+            // same rule Renderer::cached() applies to its renderer cache.
+            $entry = self::$renderMemo[$key];
+            unset(self::$renderMemo[$key]);
+            self::$renderMemo[$key] = $entry;
+
+            return $entry['rendered'];
+        }
+
+        $rendered = self::boundedOutput(
+            $width === $renderer->wrapWidth
+                ? $renderer->render($raw)
+                : $renderer->withWordWrap($width)->render($raw)
+        );
+
+        self::$renderMemo[$key] = ['rendered' => $rendered, 'renderer' => $renderer];
+        if (count(self::$renderMemo) > self::RENDER_MEMO_LIMIT) {
+            array_shift(self::$renderMemo);
+        }
+
+        return $rendered;
     }
 
     /**
@@ -1035,7 +1130,7 @@ final class RenderCommand extends Command
      */
     private static function armPagerWatch(MdViewModel $model, string $path, Renderer $renderer, bool $adaptive = false): MdViewModel
     {
-        $reRender = static fn(string $markdown): string => self::boundedOutput($renderer->render($markdown));
+        $reRender = static fn(string $markdown): string => self::memoizedRender($renderer, $renderer->wrapWidth, $markdown);
 
         return $adaptive
             ? $model->withPollingWatch($path, $reRender)

@@ -421,26 +421,43 @@ final class RenderOutputBudgetTest extends TestCase
     public function testEveryRenderArmFlowsThroughTheResultSeam(): void
     {
         // Chain law: the budget sits on the render RESULT, not the write
-        // call, so STEP-03's memo can cache the bounded bytes without
-        // re-gating. Source-scan pin (house idiom, cf.
-        // testPagerFileWatchIsWiredIntoTheExecuteBranch): all three
-        // whole-doc arms must wrap their render in self::boundedOutput.
+        // call. STEP-03 landed the memo ON TOP of this seam, so the chain
+        // is now arm → self::memoizedRender → self::boundedOutput: every
+        // whole-doc arm funnels through the memo, and the memo's miss path
+        // wraps the render in the budget so the cached bytes ARE bounded
+        // bytes. Source-scan pin (house idiom, cf.
+        // testPagerFileWatchIsWiredIntoTheExecuteBranch).
         $body = implode('', file((string) (new ReflectionMethod(RenderCommand::class, 'execute'))->getFileName()));
 
         $this->assertMatchesRegularExpression(
-            '/\$rendered = self::boundedOutput\(\$renderer->render\(\$raw\)\);/',
+            '/\$rendered = self::memoizedRender\(\$renderer, \$renderer->wrapWidth, \$raw\);/',
             $body,
-            'the initial print/pager render must flow through the budget seam',
+            'the initial print/pager render must flow through the memo on the budget seam',
         );
         $this->assertMatchesRegularExpression(
-            '/static fn \(int \$cols\): string => self::boundedOutput\(\$renderer->withWordWrap\(max\(1, \$cols\)\)->render\(\$raw\)\)/',
+            '/static fn \(int \$cols\): string => self::memoizedRender\(\$renderer, max\(1, \$cols\), \$raw\)/',
             $body,
-            'the resize-reflow arm must share the ceiling',
+            'the resize-reflow arm must share the memo on the ceiling',
         );
         $this->assertMatchesRegularExpression(
-            '/static fn\(string \$markdown\): string => self::boundedOutput\(\$renderer->render\(\$markdown\)\)/',
+            '/static fn\(string \$markdown\): string => self::memoizedRender\(\$renderer, \$renderer->wrapWidth, \$markdown\)/',
             $body,
-            'the watch re-render arm must share the ceiling',
+            'the watch re-render arm must share the memo on the ceiling',
+        );
+
+        // The seam itself now lives one rung down, inside the memo's miss
+        // path — if it ever moved back out, a cached render could be keyed
+        // as if raw. Pin the boundedOutput call sits in memoizedRender.
+        $memo = new ReflectionMethod(RenderCommand::class, 'memoizedRender');
+        $memoBody = implode('', array_slice(
+            file((string) $memo->getFileName()),
+            $memo->getStartLine() - 1,
+            $memo->getEndLine() - $memo->getStartLine() + 1,
+        ));
+        $this->assertMatchesRegularExpression(
+            '/self::boundedOutput\(/',
+            $memoBody,
+            'the budget seam must sit inside the memo, on the miss path',
         );
     }
 
