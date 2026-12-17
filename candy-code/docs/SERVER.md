@@ -749,8 +749,14 @@ A built-in slash command whose body lives on the host (`Host\Commands` —
 `/clear`, `/rewind`, `/memory`, `/permissions`, `/workflow`, …) runs on the
 server: `command.list` lists it with `runsIn: "server"`, and `command.exec`
 answers the `rows` it appended to the transcript and the `effects` it applied.
-It is refused `-32009` (`command_refused`, with the reason) while a turn holds
-the session, `/workflow pause|status` inside its own run and `/btw` excepted. The
+While a turn holds the session it follows the command's mid-turn policy, the
+table the keyboard and `session.send` use: a view-only command (`/context`,
+`/status`, …), `/btw`, and `/workflow pause|status` inside its own run answer
+now; a queue command (`/compact`, `/model`, …) waits in the session queue and
+answers as a queued admission (`admitted: "queued"`, `queuePosition`,
+`queueId`, with empty `rows` and `effects`, and a `turn.queued` event), then
+runs when the turn settles; every other command is refused `-32009`
+(`command_refused`, with the reason). The
 screen-only ones (`/theme`, `/pane`, the pickers) and those whose logic is
 still the TUI's are listed `runsIn: "client"` and refused `-32030`
 (`ui_only`). A project's or your own command files (`.candy-code/commands/`)

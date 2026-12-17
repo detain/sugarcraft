@@ -11069,8 +11069,8 @@ final class Chat implements Model
                         ? ['sessionId' => (string) $host->sessionId(), 'name' => $name]
                         : ['sessionId' => (string) $host->sessionId(), 'name' => $name, 'args' => $args],
                 )->then(
-                    static function (array $answer) use ($feedBackend): \SugarCraft\Code\App\RemoteFeedPumpMsg {
-                        $feedBackend->queueRemoteExec($answer);
+                    static function (array $answer) use ($feedBackend, $text): \SugarCraft\Code\App\RemoteFeedPumpMsg {
+                        $feedBackend->queueRemoteExec($answer, $text);
 
                         return new \SugarCraft\Code\App\RemoteFeedPumpMsg();
                     },

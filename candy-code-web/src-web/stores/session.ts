@@ -272,8 +272,11 @@ function setup(sessionId: string) {
         const args = (slash[2] ?? '').trim()
         const result = await connection.request('command.exec', args === '' ? { sessionId, name } : { sessionId, name, args })
         // A command rewrites the transcript in place (`/clear`, `/rewind`, …)
-        // and that is no event: take a fresh snapshot.
-        if ('rows' in result) await subscribe(true)
+        // and that is no event: take a fresh snapshot. One sent mid-turn whose
+        // policy is to wait (`/compact`, `/model`) answers `admitted: "queued"`
+        // instead and changed nothing yet: its `turn.queued` event puts it in
+        // the queue strip, and it runs when the turn settles.
+        if ('rows' in result && !('admitted' in result && result.admitted === 'queued')) await subscribe(true)
         return result
       }
     }

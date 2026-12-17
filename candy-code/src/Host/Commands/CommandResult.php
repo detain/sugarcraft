@@ -38,6 +38,8 @@ final class CommandResult
         public readonly bool $holdsTurn,
         public readonly ?int $errorCode,
         public readonly ?string $error,
+        /** Where the command waits in the session's queue, 1-based; null when it ran (or was refused). */
+        public readonly ?int $queuePosition = null,
     ) {
     }
 
@@ -113,6 +115,17 @@ final class CommandResult
         return new self([], [], false, null, $reason);
     }
 
+    /**
+     * The command did not run yet: a turn holds the session and its
+     * {@see \SugarCraft\Code\Commands\Specs\MidTurnPolicy::Queue} holds it
+     * at $position in the queue, to run when the turn settles as if sent then.
+     * No rows yet; they land when it runs.
+     */
+    public static function queued(int $position): self
+    {
+        return new self([], [], false, null, null, $position);
+    }
+
     /** A copy with $rows appended after this result's own. */
     public function withRows(Message ...$rows): self
     {
@@ -140,6 +153,12 @@ final class CommandResult
         return $this->error !== null;
     }
 
+    /** Whether the command waits in the queue for the running turn to settle ({@see self::queued()}). */
+    public function isQueued(): bool
+    {
+        return $this->queuePosition !== null;
+    }
+
     /** Whether the command did not run here at all ({@see self::clientOnly()}). */
     public function isClientOnly(): bool
     {
@@ -160,7 +179,9 @@ final class CommandResult
 
     /**
      * The wire shape: the rows as `{role, content, uiOnly}` and the effect
-     * kinds, or the error.
+     * kinds, or the error. A queued command answers as a queued admission
+     * (`admitted: "queued"` with its `queuePosition`) beside empty rows and
+     * effects, the shape a queued command file already answers with.
      *
      * @return array<string, mixed>
      */
@@ -171,6 +192,10 @@ final class CommandResult
                 ['code' => $this->errorCode, 'message' => $this->error],
                 static fn (mixed $value): bool => $value !== null,
             )];
+        }
+
+        if ($this->queuePosition !== null) {
+            return ['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => $this->queuePosition];
         }
 
         return [
@@ -192,6 +217,7 @@ final class CommandResult
             'holdsTurn' => $this->holdsTurn,
             'errorCode' => $this->errorCode,
             'error' => $this->error,
+            'queuePosition' => $this->queuePosition,
         ], $changes));
     }
 }

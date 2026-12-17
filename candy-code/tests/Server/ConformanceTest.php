@@ -387,6 +387,43 @@ final class ConformanceTest extends TestCase
         self::assertSame('command_not_found', $client->request('command.exec', ['sessionId' => $sessionId, 'name' => 'nope'])['error']['data']['kind']);
     }
 
+    /**
+     * `command.exec` mid-turn follows the same MidTurnPolicy table as the
+     * keyboard and `session.send`: a Queue command (`/compact`) is held in the
+     * session queue and answers as a queued admission the caller can see
+     * (`queueId`, `turn.queued`, `session.queue`), a Run command answers now,
+     * a Refuse command is refused — and the queued one runs at the settle.
+     */
+    public function testCommandExecMidTurnQueuesRunsOrRefusesByPolicy(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'long job']);
+
+        $queued = $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'compact']);
+        self::assertSame('queued', $queued['admitted']);
+        self::assertSame(1, $queued['queuePosition']);
+        self::assertNotEmpty($queued['queueId']);
+        self::assertSame([], $queued['rows'], 'nothing ran yet');
+        self::assertSame(['/compact'], \array_column($client->call('session.queue', ['sessionId' => $sessionId])['items'], 'text'));
+        self::assertSame($queued['queueId'], $client->events('turn.queued')[0]['data']['queueId'] ?? null);
+
+        $ran = $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'context']);
+        self::assertArrayNotHasKey('admitted', $ran, 'a Run command answers now');
+        self::assertNotSame([], $ran['rows']);
+
+        $refused = $client->request('command.exec', ['sessionId' => $sessionId, 'name' => 'clear']);
+        self::assertSame('command_refused', $refused['error']['data']['kind']);
+
+        $this->fixture->backend->settle(Message::assistant('done'));
+        $this->fixture->run();
+        self::assertSame([], $this->fixture->hub->get($sessionId)?->queued(), 'the queued /compact ran at the settle');
+        self::assertSame(['long job'], $this->fixture->backend->sent, 'as a command, never sent to the model as a prompt');
+        self::assertContains($queued['queueId'], \array_column(\array_column($client->events('turn.dequeued'), 'data'), 'queueId'));
+    }
+
     public function testSettingsAreMaskedAndOnlyAllowlistedKeysAreWritable(): void
     {
         $client = $this->fixture->client();

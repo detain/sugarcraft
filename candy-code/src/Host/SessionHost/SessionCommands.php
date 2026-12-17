@@ -69,6 +69,7 @@ use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandEffect;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
 use SugarCraft\Code\Host\Commands\CommandResult;
+use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\Commands\CommandText;
 use SugarCraft\Code\Host\ClientTools\ClientToolRegistry;
 use SugarCraft\Code\Host\ClientTools\ClientToolSpec;
@@ -117,8 +118,10 @@ trait SessionCommands
      * keyboard itself admits mid-turn: `/workflow pause|status` inside the
      * workflow run they control, `/btw` answered beside the run (C-WEB-2.a)
      * and the view-only built-ins ({@see \SugarCraft\Code\Commands\Specs\MidTurnPolicy::Run}).
-     * A queue-policy command (`/compact`) is refused at this synchronous
-     * door; `session.send` queues it. One decision table, two doors: this consults the same
+     * A queue-policy command (`/compact`, `/model`) is held in the session's
+     * queue, exactly as `session.send` and the keyboard hold it, and answers
+     * {@see CommandResult::queued()}: it runs when the turn settles, as if sent
+     * then. One decision table, two doors: this consults the same
      * {@see TurnController::midTurnRoute()} {@see admitWhileBusy()} applies.
      * A name that is no built-in is refused too: unlike {@see submit()},
      * this never sends text to the model.
@@ -133,6 +136,11 @@ trait SessionCommands
             // the table classifies it, so the default here cannot change the
             // verdict — the table is what it is for the keyboard's door.
             $route = $this->turns()->midTurnRoute($text, $this->isWorkflowControl($text), SubmitOptions::new());
+            if ($route === TurnController::ROUTE_QUEUE_COMMAND) {
+                $this->queue[] = QueuedSubmission::new($text);
+
+                return CommandResult::queued(\count($this->queue));
+            }
             if ($route !== TurnController::ROUTE_WORKFLOW_CONTROL
                 && $route !== TurnController::ROUTE_SIDE_QUESTION
                 && $route !== TurnController::ROUTE_RUN_COMMAND

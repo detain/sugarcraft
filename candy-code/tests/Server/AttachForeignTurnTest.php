@@ -260,6 +260,24 @@ final class AttachForeignTurnTest extends TestCase
         self::assertTrue($plainSubs === null || !$plainSubs->has('remote.feed'));
     }
 
+    /**
+     * A `command.exec` the server queued behind its running turn carries no
+     * rows yet; the window still answers the Enter with the notice the
+     * keyboard writes when it queues a command locally.
+     */
+    public function testAQueuedExecAnswerLandsTheQueuedCommandNotice(): void
+    {
+        [, $backendA] = $this->window($this->attached());
+
+        $backendA->queueRemoteExec(['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => 2, 'queueId' => 'q3'], '/compact');
+        $backendA->queueRemoteExec(['rows' => [], 'effects' => []], '/context');
+        [$queued, $ran] = $backendA->takeRemoteResults();
+
+        self::assertCount(1, $queued->rows);
+        self::assertSame(\SugarCraft\Code\Host\TurnController::new()->commandQueuedNotice(2, '/compact'), $queued->rows[0]->content);
+        self::assertSame([], $ran->rows, 'an answer that ran adds no notice of its own');
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────
 
     /** @return array{0: Chat, 1: RemoteBackend} */

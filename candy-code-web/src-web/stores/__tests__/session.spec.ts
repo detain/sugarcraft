@@ -139,6 +139,28 @@ describe('session store', () => {
     expect(sent('session.send').pop()?.params).toMatchObject({ sessionId: 's1', text: 'hello' })
   })
 
+  it('shows a built-in the server queued behind the running turn in the queue, without a refetch', async () => {
+    await connect()
+    const session = useSessionStore('s1')
+    const subscribed = session.subscribe()
+    answer('session.subscribe', {
+      reset: true, throughSeq: 0, pendingAsks: [],
+      snapshot: { sessionId: 's1', status: 'busy', lastSeq: 0, pendingAsks: [], queue: [], messages: [] },
+    })
+    await subscribed
+    session.commands = [{ name: 'compact', source: 'builtin', runsIn: 'server' }]
+    const subscribes = sent('session.subscribe').length
+
+    const sending = session.send('/compact')
+    expect(sent('command.exec').pop()?.params).toMatchObject({ sessionId: 's1', name: 'compact' })
+    event('turn.queued', { queueId: 'q1', text: '/compact', position: 1 })
+    answer('command.exec', { rows: [], effects: [], admitted: 'queued', queuePosition: 1, queueId: 'q1' })
+    await expect(sending).resolves.toMatchObject({ admitted: 'queued', queueId: 'q1' })
+
+    expect(session.state.queue).toEqual([{ queueId: 'q1', text: '/compact', position: 1 }])
+    expect(sent('session.subscribe')).toHaveLength(subscribes)
+  })
+
   it('sends with a delivery only while a turn runs', async () => {
     await connect()
     const session = useSessionStore('s1')

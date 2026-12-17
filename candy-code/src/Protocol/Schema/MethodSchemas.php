@@ -378,7 +378,7 @@ final class MethodSchemas
             'command.exec' => [
                 Schema::object([...$sid, 'name' => Schema::string(128), 'args' => Schema::string(65_536)], ['sessionId', 'name']),
                 Schema::oneOf(
-                    Schema::ref(D::ADMISSION)->describe('A command file: admitted like session.send, plus empty `rows` and `effects`.'),
+                    Schema::ref(D::ADMISSION)->describe('A command file, or a built-in queued behind the running turn: admitted like session.send, plus empty `rows` and `effects`.'),
                     Schema::object([
                         'rows' => Schema::arrayOf(Schema::object([
                             'role' => Schema::string(),

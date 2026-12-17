@@ -155,11 +155,23 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
      * host-command path uses, so an executed `/compact` reads identically in
      * the window whether or not it ran there.
      *
+     * A command the server queued behind a turn it is running (`admitted:
+     * "queued"`, its mid-turn policy is Queue) carries no rows yet; it gets
+     * the notice the keyboard writes when it queues one locally, naming
+     * $typed, so the window does not answer the Enter with silence.
+     *
      * @param array<string, mixed> $answer the `command.exec` result frame
      */
-    public function queueRemoteExec(array $answer): void
+    public function queueRemoteExec(array $answer, string $typed = ''): void
     {
-        $this->feedResults[] = self::wireResult($answer);
+        $result = self::wireResult($answer);
+        if (($answer['admitted'] ?? null) === 'queued') {
+            $result = $result->withRows(Message::notice(\SugarCraft\Code\Host\TurnController::new()->commandQueuedNotice(
+                \max(1, (int) ($answer['queuePosition'] ?? 1)),
+                $typed,
+            )));
+        }
+        $this->feedResults[] = $result;
     }
 
     /**

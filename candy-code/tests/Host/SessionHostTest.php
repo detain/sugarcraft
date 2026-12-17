@@ -302,6 +302,29 @@ final class SessionHostTest extends TestCase
         return new \SugarCraft\Code\Attachment('shot.png', \SugarCraft\Code\AttachmentType::Image, \SugarCraft\Code\Tests\Support\TinyPng::BYTES, 'image/png');
     }
 
+    /** `runCommand()` mid-turn: Queue commands wait in the queue, Run answer now, Refuse refuse. */
+    public function testRunCommandMidTurnQueuesAQueueCommand(): void
+    {
+        $backend = new \SugarCraft\Code\Tests\Server\Support\ScriptedTurnBackend();
+        $host = $this->host($backend);
+        $host->submit('first');
+
+        $queued = $host->runCommand('compact');
+        self::assertTrue($queued->isQueued());
+        self::assertFalse($queued->isRefused());
+        self::assertSame(1, $queued->queuePosition);
+        self::assertSame(['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => 1], $queued->toArray());
+        self::assertSame(['/compact'], $host->queued());
+
+        self::assertFalse($host->runCommand('context')->isQueued(), 'a Run command answers now');
+        self::assertTrue($host->runCommand('clear')->isRefused());
+        self::assertSame(['/compact'], $host->queued());
+
+        $backend->settle(Message::assistant('done'));
+        self::assertSame([], $host->queued(), 'it ran at the settle');
+        self::assertSame(['first'], $backend->sent, 'as a command, not a prompt');
+    }
+
     public function testCancelStrandsTheTurnsLateReply(): void
     {
         $backend = self::scripted();

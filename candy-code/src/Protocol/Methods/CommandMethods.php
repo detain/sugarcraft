@@ -111,7 +111,7 @@ final class CommandMethods
         if ($row === null) {
             foreach (CommandRegistry::all() as $spec) {
                 if ($spec->name === $name) {
-                    return self::runBuiltIn($host, $name, $args);
+                    return self::runBuiltIn($call, $host, $name, $args);
                 }
             }
 
@@ -126,13 +126,21 @@ final class CommandMethods
     /**
      * A built-in, run by the session's host: its rows and effects, or the
      * reason it did not run — `-32030` (`ui_only`) for a screen-only one,
-     * `-32009` (`command_refused`) when a turn holds the session.
+     * `-32009` (`command_refused`) when a turn holds the session and the
+     * command's mid-turn policy refuses. A queue-policy command (`/compact`)
+     * sent mid-turn answers as a queued admission with its `queueId`, and
+     * `turn.queued` announces it like any queued prompt; it runs at the settle.
      *
      * @return array<string, mixed>
      */
-    private static function runBuiltIn(\SugarCraft\Code\Host\SessionHost $host, string $name, string $args): array
+    private static function runBuiltIn(CallContext $call, \SugarCraft\Code\Host\SessionHost $host, string $name, string $args): array
     {
         $result = $host->runCommand($name, $args);
+        if ($result->isQueued()) {
+            $text = \trim('/' . $name . ' ' . $args);
+
+            return [...$result->toArray(), 'queueId' => $call->feed($host)->queued($text, $result->queuePosition)];
+        }
         if ($result->isClientOnly()) {
             throw RpcError::of(
                 ErrorCode::UnsupportedInServer,

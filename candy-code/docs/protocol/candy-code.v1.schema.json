@@ -2266,7 +2266,7 @@
                 "oneOf": [
                     {
                         "$ref": "#/$defs/Admission",
-                        "description": "A command file: admitted like session.send, plus empty `rows` and `effects`."
+                        "description": "A command file, or a built-in queued behind the running turn: admitted like session.send, plus empty `rows` and `effects`."
                     },
                     {
                         "type": "object",
