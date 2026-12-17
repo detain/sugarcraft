@@ -189,7 +189,12 @@ recipe is `withBasis()`, not `withRatio(0)`.
    `start` for uniform-width items, and a mis-set alignment fails silently — the enum
    door is type-safe but intent-blind, and nothing errors when the layout cannot
    express the centering you meant. Content beyond the declared height is
-   clamped, never distributed; `render(w, h)` output always fits the requested box.
+   clamped, never distributed; `render(w, h)` output always fits the requested box. Ask before you clip:
+   `requiredHeight(int $totalWidth): int` answers the number of lines the content
+   claims at that width (wrap-grown lines included), and `contentOverflowed(int
+   $totalWidth, int $totalHeight): bool` is the one-call form of `requiredHeight($w)
+   > $h` — true means `render()` will drop lines to the clamp, so an app can paginate,
+   grow the pane, or show a "more" hint instead of watching items vanish silently.
 
 #### Justify and wrap
 

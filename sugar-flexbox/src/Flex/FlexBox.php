@@ -32,6 +32,15 @@ final readonly class FlexBox
     private const MAX_RENDER_HEIGHT = 10_000_000;
 
     /**
+     * Bound on the linear fit search in {@see self::requiredColumnHeight()}:
+     * a hostile ratio pair (1 : 1e6) opens a search window millions of cells
+     * wide, and the query must not grind. Past this many candidate heights
+     * the search returns its proven upper bound instead — over-reporting the
+     * need, the safe direction for a caller deciding whether its pane fits.
+     */
+    private const MAX_OVERFLOW_SEARCH = 4096;
+
+    /**
      * @param list<FlexItem> $items
      */
     private function __construct(
@@ -182,6 +191,178 @@ final readonly class FlexBox
         };
     }
 
+    /**
+     * The number of lines this box's content claims at the given width: the
+     * smallest height at which {@see render()} loses no line to the vertical
+     * budget (finding-012). Apps compare it against their pane height to
+     * paginate, grow the pane, or show a "more" hint instead of watching
+     * wrap-grown lines and tall items vanish silently under the clamp.
+     *
+     * - Row without wrap: the tallest item's natural height — the row's line
+     *   loop stops there whatever the box grows to.
+     * - Row with wrap: the per-line tallest summed over the wrap lines the
+     *   width produces, broken by the very points {@see wrapGroups()} draws.
+     * - Column: the smallest height at which every item's allocation covers
+     *   the lines it can ever show, searched through the renderer's own
+     *   {@see allocateMainAxis()} so the answer cannot drift from the paint.
+     *   An item's own constraints still decide what it can show: a positive
+     *   basis reserves its cells whatever the box grows to and a ratio-0
+     *   item keeps its 1-cell floor — lines those constraints never paint
+     *   are not counted, because the budget never took them.
+     *
+     * A box with no items, or a non-positive width, answers 0 — the same
+     * degenerate contract as render() painting nothing at all.
+     *
+     * @param int $totalWidth Layout width in cells
+     * @return int Required height in cells (0 when nothing can be painted)
+     */
+    public function requiredHeight(int $totalWidth): int
+    {
+        if ($this->items === [] || $totalWidth <= 0) {
+            return 0;
+        }
+
+        if ($this->direction === Direction::Column) {
+            return $this->requiredColumnHeight();
+        }
+
+        if ($this->wrap === Wrap::Wrap) {
+            $needed = 0;
+            foreach ($this->wrapGroups($totalWidth) as $group) {
+                $needed += $this->tallestOf($group);
+            }
+            return $needed;
+        }
+
+        return $this->tallestOf($this->items);
+    }
+
+    /**
+     * Does the box's content need more lines than the given budget at the
+     * given width? The one-call form of the comparison an app otherwise
+     * writes itself — `requiredHeight($w) > $h` (finding-012): wrap-grown
+     * lines and tall items vanish silently under render()'s vertical clamp,
+     * and this asks before they do.
+     *
+     * @param int $totalWidth  Layout width in cells
+     * @param int $totalHeight Available height in cells
+     * @return bool true when render() would lose at least one line to the clamp
+     */
+    public function contentOverflowed(int $totalWidth, int $totalHeight): bool
+    {
+        return $this->requiredHeight($totalWidth) > $totalHeight;
+    }
+
+    /**
+     * Tallest natural content height among the given items.
+     *
+     * @param list<FlexItem> $items
+     */
+    private function tallestOf(array $items): int
+    {
+        return \max(\array_map(fn(FlexItem $item): int => $item->measuredHeight(), $items));
+    }
+
+    /**
+     * Lines an item can ever show in column mode, where the main axis is
+     * height: a positive basis caps the cell at its reservation (basis wins
+     * over ratio, per the allocation contract) and a ratio-0 item without a
+     * basis is pinned to its 1-cell floor; a flex item shows all its lines
+     * given enough box height.
+     */
+    private function columnContentLines(FlexItem $item): int
+    {
+        $measured = $item->measuredHeight();
+        if ($item->basis > 0) {
+            return \min($measured, $item->basis);
+        }
+        if ($item->ratio <= 0) {
+            return \min($measured, 1);
+        }
+        return $measured;
+    }
+
+    /**
+     * Smallest column height at which no item is clipped by the budget.
+     *
+     * The proportional split plus its in-order carry cell make the fit
+     * predicate non-monotonic in the box height (two ratio-1 items needing
+     * 2 and 3 lines fit at 6 but not at 5), so a closed-form sum would
+     * lie. The search runs between proven bounds instead: below
+     * `fixedSum + lo` some flex item clips even holding its carry cell
+     * (`floor(F*r/R) + 1 < need`), and at `fixedSum + gap*(n-1) + hi`
+     * every floored share alone already covers its need — the answer is
+     * the first fitting height in that window. A hostile window (a 1:1e6
+     * ratio pair) returns the proven upper bound rather than grinding:
+     * that over-reports the need, which is the safe direction for a
+     * caller deciding whether its pane fits.
+     */
+    private function requiredColumnHeight(): int
+    {
+        $count      = \count($this->items);
+        $fixedSum   = 0;
+        $totalRatio = 0;
+        $maxNeed    = 0;
+        /** @var array<int, array{ratio: int, need: int}> $flex */
+        $flex = [];
+        foreach ($this->items as $item) {
+            $need = $this->columnContentLines($item);
+            $maxNeed = \max($maxNeed, $need);
+            if ($item->basis > 0) {
+                $fixedSum += $item->basis;
+            } elseif ($item->ratio <= 0) {
+                $fixedSum += 1;
+            } else {
+                $flex[] = ['ratio' => $item->ratio, 'need' => $need];
+                $totalRatio += $item->ratio;
+            }
+        }
+
+        $lo = 0;
+        $hi = 0;
+        foreach ($flex as $f) {
+            // ceil((need-1)*R/r) and ceil(need*R/r) — the proven clip
+            // floor and the proven fit ceiling for this item's share.
+            $lo = \max($lo, (int) \ceil(($f['need'] - 1) * $totalRatio / $f['ratio']));
+            $hi = \max($hi, (int) \ceil($f['need'] * $totalRatio / $f['ratio']));
+        }
+
+        $start = \max($maxNeed, $fixedSum + $lo);
+        $end   = $fixedSum + $this->gap * \max(0, $count - 1) + $hi;
+        if ($end - $start > self::MAX_OVERFLOW_SEARCH) {
+            return $end;
+        }
+
+        for ($height = $start; ; $height++) {
+            if ($this->columnFitsAt($height)) {
+                return $height;
+            }
+        }
+    }
+
+    /**
+     * Does every column item's allocation at this height cover the lines it
+     * can show? Runs the renderer's own allocation, gap cap included, so
+     * the introspection answers with the layout's truth, not a parallel
+     * re-derivation of it.
+     */
+    private function columnFitsAt(int $height): bool
+    {
+        $measured = \array_map(fn(FlexItem $item): array => [
+            'item'   => $item,
+            'width'  => $this->measureWidth($item),
+            'height' => $this->measureHeight($item),
+        ], $this->items);
+        $allocated = $this->allocateMainAxis($measured, $height, $this->effectiveGap($height, \count($measured)));
+
+        foreach ($allocated as $m) {
+            if ($m['allocated'] < $this->columnContentLines($m['item'])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private function renderRow(int $totalWidth, int $totalHeight): string
     {
         if ($this->wrap === Wrap::Wrap) {
@@ -284,6 +465,37 @@ final readonly class FlexBox
      */
     private function renderWrappedRow(int $totalWidth, int $totalHeight): string
     {
+        // Every wrapped line is padded to the full width, so the box is a
+        // rectangle even when a short last line leaves leftover cells unplaced.
+        $lines = [];
+        foreach ($this->wrapGroups($totalWidth) as $group) {
+            foreach ($this->renderRowLine($group, $totalWidth, $totalHeight, false) as $line) {
+                [$fitted, $fittedWidth] = CellPad::fit($line, $totalWidth);
+                $lines[] = CellPad::pad($fitted, $fittedWidth, $totalWidth, 'right');
+            }
+        }
+
+        if ($this->align === Align::Stretch) {
+            $blank = \str_repeat(' ', $totalWidth);
+            while (\count($lines) < $totalHeight) {
+                $lines[] = $blank;
+            }
+        }
+
+        return \implode("\n", \array_slice($lines, 0, $totalHeight));
+    }
+
+    /**
+     * Greedy line breaking for a wrapping row: the item groups whose lines
+     * {@see renderWrappedRow()} stacks. Each item's hypothetical size is the
+     * one {@see allocateMainAxis()} gives it alone on a line, so the break
+     * points match the cells drawn; a line closes before the item that would
+     * overflow it. Wrapped lines stack flush with no row gap.
+     *
+     * @return list<list<FlexItem>>
+     */
+    private function wrapGroups(int $totalWidth): array
+    {
         $groups  = [];
         $current = [];
         $used    = 0;
@@ -309,24 +521,7 @@ final readonly class FlexBox
             $groups[] = $current;
         }
 
-        // Every wrapped line is padded to the full width, so the box is a
-        // rectangle even when a short last line leaves leftover cells unplaced.
-        $lines = [];
-        foreach ($groups as $group) {
-            foreach ($this->renderRowLine($group, $totalWidth, $totalHeight, false) as $line) {
-                [$fitted, $fittedWidth] = CellPad::fit($line, $totalWidth);
-                $lines[] = CellPad::pad($fitted, $fittedWidth, $totalWidth, 'right');
-            }
-        }
-
-        if ($this->align === Align::Stretch) {
-            $blank = \str_repeat(' ', $totalWidth);
-            while (\count($lines) < $totalHeight) {
-                $lines[] = $blank;
-            }
-        }
-
-        return \implode("\n", \array_slice($lines, 0, $totalHeight));
+        return $groups;
     }
 
     /**

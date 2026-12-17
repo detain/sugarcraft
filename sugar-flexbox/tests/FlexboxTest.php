@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Flexbox\Tests;
 
-use SugarCraft\Flexbox\Flex\{Align, Direction, FlexBox, FlexItem};
+use SugarCraft\Flexbox\Flex\{Align, Direction, FlexBox, FlexItem, Wrap};
 use SugarCraft\Flexbox\Scrollbar;
 use SugarCraft\Flexbox\Table\{Column, Table, TableRenderer};
 use SugarCraft\Flexbox\Viewport;
@@ -1128,5 +1128,89 @@ final class FlexboxTest extends TestCase
         // and it REPLACES the list rather than appending to it:
         $replaced = FlexBox::row(FlexItem::new('GHOST'))->withItems(FlexItem::new('B'));
         $this->assertSame('B                   ', $replaced->render(20, 1));
+    }
+
+    // ---- requiredHeight / contentOverflowed (finding-012) ----
+
+    public function testRequiredHeightRowNoWrapIsTallestItem(): void
+    {
+        $box = FlexBox::row(
+            FlexItem::new("a\nb\nc"),
+            FlexItem::new('x'),
+        );
+
+        $this->assertSame(3, $box->requiredHeight(20));
+        // Degenerate contract mirrors render(): nothing to paint answers 0.
+        $this->assertSame(0, FlexBox::row()->requiredHeight(10));
+        $this->assertSame(0, $box->requiredHeight(0));
+    }
+
+    public function testRequiredHeightWrappedRowSumsPerLineTallest(): void
+    {
+        $box = FlexBox::row(
+            FlexItem::new("l1\nl2\nl3"),
+            FlexItem::new('s'),
+        )->withWrap(Wrap::Wrap);
+
+        // One line at a generous width: the tallest item, not the sum.
+        $this->assertSame(3, $box->requiredHeight(20));
+        // Width 1 forces each item onto its own line: 3 + 1. The break points
+        // are the ones wrapGroups() draws, so a mutation to a naive
+        // tallest-of-all-items (3) or a per-item sum (4 at width 20) reddens
+        // one of these two pins.
+        $this->assertSame(4, $box->requiredHeight(1));
+    }
+
+    public function testRequiredHeightColumnFindsSmallestFittingHeight(): void
+    {
+        // Two ratio-1 items needing 2 and 3 lines: the proportional split
+        // plus in-order carry fits at 6 (3+3) but not at 5 (3/2 or 2/3 — one
+        // sibling always clips). A naive sum-of-needs (5) would UNDER-report,
+        // which is why the search runs through allocateMainAxis().
+        $box = FlexBox::column(
+            FlexItem::new("a\nb"),
+            FlexItem::new("c\nd\ne"),
+        );
+
+        $this->assertSame(6, $box->requiredHeight(10));
+        // Item constraints cap what can ever show: a positive basis reserves
+        // its cells and a ratio-0 item keeps its 1-cell floor — lines the
+        // budget never paints are not counted.
+        $this->assertSame(2, FlexBox::column(FlexItem::new("a\nb\nc")->withBasis(2))->requiredHeight(10));
+        $this->assertSame(1, FlexBox::column(FlexItem::new("a\nb")->withRatio(0))->requiredHeight(10));
+    }
+
+    public function testContentOverflowedNamesTheClippedCase(): void
+    {
+        $box = FlexBox::column(
+            FlexItem::new("a\nb"),
+            FlexItem::new("c\nd\ne"),
+        );
+
+        $this->assertTrue($box->contentOverflowed(10, 5), 'height below the requirement clips');
+        $this->assertFalse($box->contentOverflowed(10, 6), 'the exact requirement fits');
+        $this->assertFalse($box->contentOverflowed(10, 9));
+    }
+
+    public function testRequiredHeightIsTheExactClipBoundaryOfRenderBytes(): void
+    {
+        // Render-bytes-unchanged proof for the query itself: at the required
+        // height nothing is lost, and growing the budget past it changes no
+        // byte of an Align::Start row — the clamp boundary is exactly where
+        // requiredHeight answers.
+        $box = FlexBox::row(
+            FlexItem::new("a\nb\nc"),
+            FlexItem::new('x'),
+        )->withAlign(Align::Start);
+
+        $needed = $box->requiredHeight(20);
+        $this->assertSame(3, $needed);
+        $this->assertSame(
+            $box->render(20, $needed),
+            $box->render(20, $needed + 1),
+            'a budget at or above the requirement paints identically',
+        );
+        $clipped = \explode("\n", $box->render(20, 2));
+        $this->assertCount(2, $clipped, 'one line below the requirement and render drops a line');
     }
 }

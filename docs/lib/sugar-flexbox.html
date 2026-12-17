@@ -357,6 +357,7 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>withStickyFooter(int $rows): self</code></td><td>Pin the LAST $rows lines as a sticky footer region. The count is an ARGUMENT POLICY door (FBX-30): negative refuses loudly naming the value — a silent clamp-to-0 here while Viewport::new() refuses a negative dimension was three-way inconsistency in one class. 0 is legal and means &#039;no sticky region&#039;; the render-time cap to what the height can show stays a GEOMETRY clamp (lines 240/252 era pins), not an argument judgement.</td></tr>
 <tr><td><code>withLinkedViewport(Viewport $other): self</code></td><td>Record <code>$other</code> as this viewport&#039;s LINKED viewport.</td></tr>
 <tr><td><code>hasLinkedViewport(): bool</code></td><td>True when a self::withLinkedViewport() partner is attached.</td></tr>
+<tr><td><code>linkedViewport(): ?Viewport</code></td><td>The partner recorded by self::withLinkedViewport(), or null when none is attached — the WHICH beside self::hasLinkedViewport()&#039;s WHETHER (FBX-S27: the bare accessor was the missing half of the pair; null is itself the meaning &#039;no partner&#039;, so no <code>$XSet</code> sentinel rides along).</td></tr>
 <tr><td><code>syncWith(Viewport $other): self</code></td><td></td></tr>
 <tr><td><code>isSynced(): bool</code></td><td></td></tr>
 <tr><td><code>init(): ?\Closure</code></td><td>Forward to the canonical forms viewport.</td></tr>
@@ -431,6 +432,8 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>addItem(FlexItem $item): self</code></td><td>Append one item.</td></tr>
 <tr><td><code>withItems(FlexItem ...$items): self</code></td><td>Bulk path: replace the whole item list in a single copy. Building N items with chained addItem() calls is O(N²) in list copies; withItems() is the O(N) construction the row()/column() factories use.</td></tr>
 <tr><td><code>render(int $totalWidth, int $totalHeight): string</code></td><td>Render the FlexBox into a string within the given viewport.</td></tr>
+<tr><td><code>requiredHeight(int $totalWidth): int</code></td><td>The number of lines this box&#039;s content claims at the given width: the smallest height at which render() loses no line to the vertical budget (finding-012). Apps compare it against their pane height to paginate, grow the pane, or show a &quot;more&quot; hint instead of watching wrap-grown lines and tall items vanish silently under the clamp.</td></tr>
+<tr><td><code>contentOverflowed(int $totalWidth, int $totalHeight): bool</code></td><td>Does the box&#039;s content need more lines than the given budget at the given width? The one-call form of the comparison an app otherwise writes itself — <code>requiredHeight($w) &gt; $h</code> (finding-012): wrap-grown lines and tall items vanish silently under render()&#039;s vertical clamp, and this asks before they do.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-flexbox-flex-flexitem"><code>FlexItem</code> <small>final class</small></h4>
