@@ -51,23 +51,24 @@
 <tr><td><code>static zone(string $id, string $content): string</code></td><td>Static convenience alias — creates a temporary instance and calls wrap(). Uses an enabled instance so sentinel output is always produced.</td></tr>
 </tbody>
 </table>
-<h4 id="api-sugarcraft-mouse-mouseaction"><code>MouseAction</code> <small>enum</small></h4>
-<p>Mouse action type — mirrors bubbletea&#039;s mouse-action reporting (the events bubblezone consumes; bubblezone defines no action enum itself).</p>
-<p>Cases: <code>Press</code> · <code>Release</code> · <code>Drag</code> · <code>Scroll</code></p>
-<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
 <h4 id="api-sugarcraft-mouse-mouseevent"><code>MouseEvent</code> <small>final readonly class</small></h4>
 <p>Immutable mouse event — x/y are 1-based terminal cell coordinates, matching the coordinate space used by Scanner::hit().</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static new(int $x, int $y, int $button, MouseAction $action): self</code></td><td>House <code>::new()</code> factory - same signature as the public constructor, which stays public for BC.</td></tr>
-<tr><td><code>__construct(public int $x, public int $y, public int $button, public MouseAction $action)</code></td><td></td></tr>
+<tr><td><code>static new(int $x, int $y, int $button, PrimitiveAction $action): self</code></td><td>House <code>::new()</code> factory - same signature as the public constructor, which stays public for BC.</td></tr>
+<tr><td><code>__construct(public int $x, public int $y, public int $button, public PrimitiveAction $action)</code></td><td></td></tr>
 <tr><td><code>static press(int $x, int $y, int $button = 0): self</code></td><td>Convenience factory for a press event.</td></tr>
 <tr><td><code>static release(int $x, int $y, int $button = 0): self</code></td><td>Convenience factory for a release event.</td></tr>
 <tr><td><code>static drag(int $x, int $y, int $button = 0): self</code></td><td>Convenience factory for a drag event.</td></tr>
 <tr><td><code>static scroll(int $x, int $y, int $button = 0): self</code></td><td>Convenience factory for a scroll event.</td></tr>
+<tr><td><code>static fromMouseEvent(self $event): MouseMsg</code></td><td>The inverse of \SugarCraft\Mouse\Zones\Zone::toMouseEvent() — translate a primitive event into the core wire vocabulary so a hand built MouseEvent can be replayed through the Zones layer (trackers, Manager) without the caller re-spelling the enums by hand.</td></tr>
 </tbody>
 </table>
+<h4 id="api-sugarcraft-mouse-primitiveaction"><code>PrimitiveAction</code> <small>enum</small></h4>
+<p>Primitive marker-geometry action vocabulary — the actions the Mark/Scan hit-testing layer speaks.</p>
+<p>Cases: <code>Press</code> · <code>Release</code> · <code>Drag</code> · <code>Scroll</code></p>
+<p>PHP also provides <code>cases()</code>, <code>from()</code> and <code>tryFrom()</code>.</p>
 <h4 id="api-sugarcraft-mouse-scan"><code>Scan</code> <small>final class</small></h4>
 <p>Parse zone sentinels from a rendered string and compute bounding boxes for each discovered zone.</p>
 <table class="api-table">

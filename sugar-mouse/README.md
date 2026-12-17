@@ -85,7 +85,7 @@ their constructors are private, so their factories are the only door.
 | `Zone` | Readonly bounding box (start/end col/row) with `width()` / `height()` and `inBounds(MouseEvent)` |
 | `ZoneClickTracker` | Press+Release dedup per button |
 | `MouseEvent` | Immutable event (x, y, button, action enum) |
-| `MouseAction` | `Press` / `Release` / `Drag` / `Scroll` enum; also carries the X10 button consts `BUTTON_LEFT/MIDDLE/RIGHT` and the wheel pair `BUTTON_WHEEL_UP/BUTTON_WHEEL_DOWN` (legacy of the primitive's numeric-button vocabulary) |
+| `PrimitiveAction` | `Press` / `Release` / `Drag` / `Scroll` enum; also carries the X10 button consts `BUTTON_LEFT/MIDDLE/RIGHT` and the wheel pair `BUTTON_WHEEL_UP/BUTTON_WHEEL_DOWN` (legacy of the primitive's numeric-button vocabulary). Renamed from `MouseAction` on 2026-12-17 so it no longer echoes `SugarCraft\Core\MouseAction`; the old name stays loadable as a dated deprecated alias |
 | `Selection` | Press → drag → release text-selection state machine over a selectable region |
 | `SelectionRange` | Normalized, inclusive stream range a selection covers; `extract()` copies its text out of a frame and `highlight()` repaints the covered cells |
 | `Sentinel` | The two framing codepoints (`U+E000` open / `U+E001` close), anchored to sugar-core |

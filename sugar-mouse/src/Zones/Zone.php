@@ -8,7 +8,7 @@ use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\MouseAction as CoreAction;
-use SugarCraft\Mouse\MouseAction as MouseGeometryAction;
+use SugarCraft\Mouse\PrimitiveAction as MouseGeometryAction;
 use SugarCraft\Mouse\MouseEvent;
 use SugarCraft\Mouse\Zone as MouseZone;
 
@@ -134,7 +134,7 @@ final class Zone
      * two alike). Wheel reports carry Core action `Press` only because
      * sugar-core's InputReader hardcodes it there — the `MouseWheelMsg`
      * type is the discriminator, so it is matched first. Buttons map to
-     * the X10 numbers the primitive keys on (`MouseAction::BUTTON_*`,
+     * the X10 numbers the primitive keys on (`PrimitiveAction::BUTTON_*`,
      * including the wheel pair `BUTTON_WHEEL_UP` / `BUTTON_WHEEL_DOWN`);
      * unmapped Core buttons become LEFT.
      *

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Mouse\Zones;
 
-use SugarCraft\Core\MouseAction;
+use SugarCraft\Core\MouseAction as CoreMouseAction;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\MouseMsg;
@@ -151,7 +151,7 @@ final class DragTracker
         $hit = $this->manager->anyInBounds($msg);
 
         // --- Release: end any in-progress drag ---
-        if ($msg->action === MouseAction::Release) {
+        if ($msg->action === CoreMouseAction::Release) {
             if ($this->originZoneId === null) {
                 return [$this, null];
             }
@@ -174,7 +174,7 @@ final class DragTracker
         }
 
         // --- Press: one gesture at a time ---
-        if ($msg->action === MouseAction::Press) {
+        if ($msg->action === CoreMouseAction::Press) {
             if ($this->originZoneId !== null) {
                 // A second Press while a drag is active closes the open
                 // gesture before anything else can claim it: fork back to
@@ -196,7 +196,7 @@ final class DragTracker
         }
 
         // --- Motion: track current zone during an active drag ---
-        if ($msg->action === MouseAction::Motion) {
+        if ($msg->action === CoreMouseAction::Motion) {
             if ($this->originZoneId === null) {
                 // Motion with no active drag — no-op.
                 return [$this, null];

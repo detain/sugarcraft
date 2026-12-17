@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\MouseAction as CoreMouseAction;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Mouse\ClickResult;
-use SugarCraft\Mouse\MouseAction;
+use SugarCraft\Mouse\PrimitiveAction;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Mouse\Zones\DragTracker;
 use SugarCraft\Mouse\Zones\Manager;
@@ -40,9 +40,9 @@ final class FactorySurfaceTest extends TestCase
         $this->assertSame('btn', $zone->id);
         $this->assertSame([1, 2, 5, 2], [$zone->startCol, $zone->startRow, $zone->endCol, $zone->endRow]);
 
-        $event = \SugarCraft\Mouse\MouseEvent::new(7, 3, 1, MouseAction::Press);
+        $event = \SugarCraft\Mouse\MouseEvent::new(7, 3, 1, PrimitiveAction::Press);
         $this->assertSame([7, 3, 1], [$event->x, $event->y, $event->button]);
-        $this->assertSame(MouseAction::Press, $event->action);
+        $this->assertSame(PrimitiveAction::Press, $event->action);
 
         $result = ClickResult::new($zone, 1);
         $this->assertSame($zone, $result->zone);

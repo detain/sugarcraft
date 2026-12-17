@@ -8,7 +8,7 @@ use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
-use SugarCraft\Mouse\MouseAction as GeometryAction;
+use SugarCraft\Mouse\PrimitiveAction as GeometryAction;
 use SugarCraft\Mouse\Zones\Zone;
 use PHPUnit\Framework\TestCase;
 

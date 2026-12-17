@@ -6,7 +6,7 @@ namespace SugarCraft\Mouse\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Mouse\MouseEvent;
-use SugarCraft\Mouse\MouseAction;
+use SugarCraft\Mouse\PrimitiveAction;
 use SugarCraft\Mouse\Selection;
 use SugarCraft\Mouse\SelectionRange;
 
@@ -243,7 +243,7 @@ final class SelectionTest extends TestCase
             for ($col = 2; $col <= 7; $col++) {
                 $viaEvent = Selection::new(1, 6, 1, 9);
                 $manual = Selection::new(1, 6, 1, 9);
-                $press = new MouseEvent($col, $row, 0, MouseAction::Press);
+                $press = new MouseEvent($col, $row, 0, PrimitiveAction::Press);
                 $drag = MouseEvent::drag($col, $row + 1);
 
                 $this->assertTrue($viaEvent->beginEvent($press));
@@ -265,7 +265,7 @@ final class SelectionTest extends TestCase
         // begin() (row,col swapped the wrong way) lands somewhere else —
         // guards the test itself from a symmetric-region false green.
         $sel = Selection::new(1, 6, 1, 9);
-        $sel->beginEvent(new MouseEvent(3, 5, 0, MouseAction::Press));
+        $sel->beginEvent(new MouseEvent(3, 5, 0, PrimitiveAction::Press));
         $r = $sel->range();
         $this->assertSame([5, 3], [$r->startRow, $r->startCol]);
 

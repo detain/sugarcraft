@@ -33,7 +33,13 @@ namespace SugarCraft\Mouse;
  * a lost click beats firing the wrong control (permission-grant zones are
  * dispatched by positional ids and reflow across frames).
  *
- * Mirrors the zone-level click deduplication added in bubblezone issue #10.
+ * Original work implementing the request in bubblezone issue #10
+ * (de-duplicating mouse events within a zone) — upstream closed it
+ * unimplemented on 2026-02-28, deferring to bubbletea v2 press/release
+ * semantics (maintainer 2025-07-07: "As part of bubbletea v2, this should
+ * be a non-issue"). There is no upstream ZoneClickTracker type.
+ * (Verified by clone lrstanley/bubblezone @ master 3179700, 190 revisions
+ * + tag v1.0.0, 2026-12-17: `git log --all -S 'ZoneClickTracker'` empty.)
  */
 final class ZoneClickTracker
 {
@@ -81,23 +87,23 @@ final class ZoneClickTracker
         $btn = $event->button;
 
         // Scroll is never a click — pass through as null.
-        if ($event->action === MouseAction::Scroll) {
+        if ($event->action === PrimitiveAction::Scroll) {
             return null;
         }
 
         // Drag during a pending press — suppress, keep waiting.
-        if ($event->action === MouseAction::Drag) {
+        if ($event->action === PrimitiveAction::Drag) {
             return null;
         }
 
-        if ($event->action === MouseAction::Press) {
+        if ($event->action === PrimitiveAction::Press) {
             // Second press on the same button replaces the pending zone —
             // last press wins.  This matches the documented "replace" semantics.
             $this->pending[$btn] = ['zone' => $hitZone, 'button' => $btn];
             return null;
         }
 
-        if ($event->action === MouseAction::Release) {
+        if ($event->action === PrimitiveAction::Release) {
             if (isset($this->pending[$btn]) === false) {
                 // Release without a preceding press — ignore.
                 return null;
@@ -152,7 +158,7 @@ final class ZoneClickTracker
      */
     public function observeRelease(MouseEvent $event, ?Zone $hitZone = null): bool
     {
-        if ($event->action !== MouseAction::Release) {
+        if ($event->action !== PrimitiveAction::Release) {
             return false;
         }
 
