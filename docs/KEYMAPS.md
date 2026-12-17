@@ -7,7 +7,8 @@ where it lives (for example candy-code's is pinned by
 against its registry), and restating a table here would fork it — the fork
 would drift, and the drift would lie. So grab the chord list from the
 authoritative page, never from a copy. Chords are written `Modifier+Key`
-(`Ctrl+k`, `Shift+Tab`, `Alt+letter`) throughout.
+with the key part capitalized (`Ctrl+K`, `Shift+Tab`) throughout; a key named
+generically is a schema, not a chord spelling (`Alt+letter`).
 
 ## Apps
 

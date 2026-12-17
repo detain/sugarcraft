@@ -51,6 +51,17 @@ descriptive suffix: `sugar-markdown` → `sugarcraft/sugar-markdown` →
 `SugarCraft\Markdown\`; `sugar-core` → `SugarCraft\Core\` follows the same
 rule — the namespace is the suffix, whatever the prefix.
 
+### Display-name casing (2026-12-17)
+
+A package's display name is its prefix and suffix CamelCased, one capital
+per word — an acronym word keeps its cap and a multi-word suffix therefore
+carries a cap per word: `candy-gifview` renders **CandyGifView** (Gif +
+View) beside the single-word suffixes **CandyMdview**, **CandyCodeshot**,
+**CandyVcr**, **CandySql**. Each name renders that one spelling on every
+surface (root README, per-package README, MATCHUPS, this file, the site);
+identifier-level tokens (class names, namespaces, slugs) follow the
+identifier rule above and stay exempt.
+
 ### Word flavor — the sweet palette (prose only)
 
 The dessert vocabulary below is still the brand's color: it names the umbrella

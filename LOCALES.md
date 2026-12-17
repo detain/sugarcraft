@@ -102,9 +102,9 @@ zgh, zh, zu
 Sentinel locales (`C`, `POSIX`) and the special `en_DK` "computer
 English" form fall through to `en` in `T::detect()`.
 
-## Per-library notes
+## Per-package notes
 
-| Lib           | Namespace | Notes |
+| Package       | Lang keyspace | Notes |
 | ------------- | --------- | ----- |
 | `candy-code` | `crush`   | Only user-facing text (TUI, CLI, command and key-binding descriptions) goes through `Lang::t()`. Tool descriptions, prompt layers and tool errors are read by the model and stay English in every locale. The doc-drift tests compare the docs against English registry text, so they pin `en`. `bin/candy-code` selects the locale once at launch from `LC_ALL` / `LC_MESSAGES` / `LANG` (`Lang::useLaunchLocale()`; `C`/`POSIX` or unset → `en`). |
 | `candy-discord` | `channels.discord.*` (own catalog) | Trusted channel bundle with its own `lang/` (plugin-owned under O4, `sugar-plugins` `Lang`): user-facing strings route through `Lang::t()` over the `channels.discord.*` family in `candy-discord/lang/`, mirrored in every locale, checked by `candy-discord/tests/I18n/LangParityTest` and guarded by `candy-discord/tests/I18n/UserFacingLiteralGuardTest`; log events are deliberately content-free English. |
