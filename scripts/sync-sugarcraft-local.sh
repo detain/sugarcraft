@@ -50,6 +50,9 @@
 #                           set git@github.com:sugarcraft to push over SSH
 #   PACKAGIST_USERNAME      default 'detain'
 #   PACKAGIST_TOKEN         Packagist API token — enables the pings
+#   Both Packagist values come from the environment at run time only, never
+#   inline on the command line: shell history records a typed invocation just
+#   as loudly as a `set -x` trace would, and argv is visible to `ps` besides.
 #   SUGARCRAFT_CI_CONCLUSION  optional: when set on a real run, only the
 #                           value 'success' publishes — any other conclusion
 #                           bails (the workflow's OD-7 gate, opt-in locally)
@@ -652,10 +655,25 @@ else
 			ping_one() {
 				local spec="$1" lib code
 				IFS='|' read -r lib <<<"$spec"
-				code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -XPOST \
-					-H 'content-type: application/json' \
-					"https://packagist.org/api/update-package?username=${PACKAGIST_USERNAME}&apiToken=${PACKAGIST_TOKEN}" \
-					-d "{\"repository\":{\"url\":\"$base/$lib\"}}" || echo "000")
+				# The update-package contract authenticates via the
+				# username/apiToken QUERY STRING, so the secret cannot leave
+				# the wire — but `curl -K -` takes the whole request (URL
+				# included) from a stdin config, so it never rides argv for
+				# `ps`/auditd (tooling-011; same RT-09 shape as packagist.sh's
+				# update leg, which this branch stands in for).
+				local curl_config
+				curl_config=$(cat <<EOF
+silent
+max-time = 20
+output = "/dev/null"
+write-out = "%{http_code}"
+url = "https://packagist.org/api/update-package?username=${PACKAGIST_USERNAME}&apiToken=${PACKAGIST_TOKEN}"
+header = "content-type: application/json"
+request = "POST"
+data = "{\"repository\":{\"url\":\"$base/$lib\"}}"
+EOF
+)
+				code=$(printf '%s\n' "$curl_config" | curl -K - || echo "000")
 				echo "  ↳ packagist update $lib → HTTP $code"
 			}
 		fi

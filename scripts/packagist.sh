@@ -24,9 +24,13 @@
 #   update  — QUERY STRING (?username=..&apiToken=..), exactly like the
 #             proven call in .github/workflows/sync-sugarcraft.yml
 #             (runs every push).
-# Never echo the token (this script must never be run under `set -x`);
-# everything printed is additionally piped through mask_tokens() as defense
-# in depth. check needs no credentials.
+# Tokens come from the environment at run time only — never inline on the
+# command line: this script must never be run under `set -x`, and the human
+# typed-invocation path leaks the same way, because shell history records the
+# credential exactly as a debug run would; never echo the token. Everything
+# printed is additionally piped through mask_tokens() as defense in depth
+# (body scrub only — it is orthogonal to keeping the token off argv). check
+# needs no credentials.
 #
 # NOTE: Packagist has NO abandon API — abandoning old names is a manual
 # web-UI action (plan Phase 10).
@@ -95,7 +99,8 @@ report() { # <label> <http_code> <body_file>
 # on 2026-10-15 (step 2.5). The previously prescribed maintainer form endpoint
 # /api/packages/_update.json has been REMOVED upstream (HTML 404), so this is
 # the only working registration route. The token rides the header only, never
-# the URL.
+# the URL — and since tooling-024 the header itself reaches curl through the
+# stdin config, not argv.
 cmd_create() { # <slug>
     local slug="$1"
     require_creds
@@ -105,11 +110,24 @@ cmd_create() { # <slug>
     # shellcheck disable=SC2064  # freeze $body_file now, not at trap time
     trap "rm -f '$body_file'" EXIT
 
-    http_code="$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 20 -XPOST \
-        -H 'content-type: application/json' \
-        -H "Authorization: Bearer ${PACKAGIST_USERNAME}:${PACKAGIST_TOKEN}" \
-        "$API_BASE/create-package" \
-        -d "{\"repository\":\"https://github.com/$ORG/$slug\"}")" ||
+    # Same RT-09 shape as the update leg below: curl -K - consumes the whole
+    # request (Bearer header included) from stdin, so `ps`/exec-logging on
+    # the shared mystage host never sees the token in an argv argument.
+    local curl_config
+    curl_config=$(cat <<EOF
+silent
+show-error
+max-time = 20
+output = "$body_file"
+write-out = "%{http_code}"
+url = "$API_BASE/create-package"
+header = "content-type: application/json"
+header = "Authorization: Bearer $PACKAGIST_USERNAME:$PACKAGIST_TOKEN"
+request = "POST"
+data = "{\"repository\":\"https://github.com/$ORG/$slug\"}"
+EOF
+)
+    http_code="$(printf '%s\n' "$curl_config" | curl -K -)" ||
         fail "curl to $API_BASE/create-package failed (network?)"
 
     report "create (register) for $ORG/$slug" "$http_code" "$body_file"
