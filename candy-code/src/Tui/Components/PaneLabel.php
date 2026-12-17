@@ -88,7 +88,7 @@ final class PaneLabel
         $cells = max(1, $cells);
         $limit = $cells * self::HEAD_BYTES_PER_CELL;
         while (\strlen($raw) > $limit) {
-            $flat = self::of(mb_strcut($raw, 0, $limit, 'UTF-8'));
+            $flat = self::of(Width::clipBytes($raw, $limit, ''));
             if (Width::truncate($flat, $cells + self::HEAD_MARGIN_CELLS) !== $flat) {
                 return $flat;
             }
