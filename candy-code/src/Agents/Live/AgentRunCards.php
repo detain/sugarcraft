@@ -46,6 +46,12 @@ final class AgentRunCards
     public const MAIN = 'main';
 
     /**
+     * The file, in a conversation's card directory, holding when its agent
+     * last listed its runs ({@see moveListedMark()}).
+     */
+    public const LISTED_MARK_FILE = '.subagents-listed';
+
+    /**
      * A card's status while its run works; afterwards it is the run's
      * outcome. These two constants are the public string spelling of
      * {@see RunCardStatus} (v4-F15) — the card array crosses tool and wire
@@ -132,6 +138,27 @@ final class AgentRunCards
         usort($cards, static fn (array $a, array $b): int => [$a['startedAt'], $a['runId']] <=> [$b['startedAt'], $b['runId']]);
 
         return $cards;
+    }
+
+    /**
+     * When the conversation $scope's agent last listed its runs, in the
+     * cards' milliseconds, and now marked as listing again — null when it
+     * never listed before, or when there is nowhere to keep the mark. Kept
+     * beside the cards, so every process serving the conversation counts its
+     * "settled since your last list" from the same listing.
+     */
+    public static function moveListedMark(string $scope, ?string $root = null): ?int
+    {
+        $root ??= AgentInbox::defaultRoot();
+        $dir = $root === null ? null : rtrim($root, '/') . '/' . self::segment($scope);
+        if ($dir === null || !is_dir($dir) || is_link($dir)) {
+            return null;
+        }
+        $file = $dir . '/' . self::LISTED_MARK_FILE;
+        $before = is_file($file) && !is_link($file) ? @file_get_contents($file) : false;
+        @file_put_contents($file, (string) (int) floor(microtime(true) * 1000), LOCK_EX);
+
+        return \is_string($before) && ctype_digit(trim($before)) ? (int) trim($before) : null;
     }
 
     /**

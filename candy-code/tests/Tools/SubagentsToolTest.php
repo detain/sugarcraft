@@ -69,7 +69,7 @@ final class SubagentsToolTest extends TestCase
         $this->task($engine)->execute(['id' => 'c', 'agent' => 'coder', 'prompt' => 'audit auth', 'description' => 'Audit the auth layer']);
         $card = AgentRunCards::runs($this->session)[0];
 
-        $listed = SubagentsTool::new()->withEngine($engine)->execute(['action' => 'list']);
+        $listed = SubagentsTool::new()->withEngine($engine)->execute(['action' => 'list', 'status' => 'settled']);
 
         self::assertFalse($listed->isError(), $listed->content());
         self::assertStringContainsString(
@@ -83,11 +83,40 @@ final class SubagentsToolTest extends TestCase
         $this->card('gone_1', ['pid' => 2_147_483_000]);
         $engine = $this->engine(new ScriptedProvider([]), []);
 
-        $listed = SubagentsTool::new()->withEngine($engine)->execute(['action' => 'list'])->content();
+        $listed = SubagentsTool::new()->withEngine($engine)->execute(['action' => 'list', 'status' => 'all'])->content();
 
         self::assertStringContainsString('- gone_1 · agent "coder" · lost', $listed);
         $waited = SubagentsTool::new()->withEngine($engine)->execute(['action' => 'wait'])->content();
         self::assertStringStartsWith('Nothing to wait for', $waited, 'a lost run is not waited on');
+    }
+
+    /**
+     * `list` shows the running runs by default under a count line, however
+     * many finished ones are newer; the count says how many settled since
+     * the previous `list`, and `status` reaches the finished ones.
+     */
+    public function testListShowsTheRunningOnesUnderACountOfWhatSettledSinceTheLastList(): void
+    {
+        $this->card('old_busy', ['startedAt' => 1]);
+        for ($i = 1; $i <= SubagentsTool::MAX_LISTED + 2; $i++) {
+            $this->card(sprintf('done_%02d', $i), ['status' => 'complete', 'startedAt' => 10 + $i, 'finishedAt' => 20 + $i]);
+        }
+        $tool = SubagentsTool::new()->withEngine($this->engine(new ScriptedProvider([]), []));
+
+        $first = $tool->execute(['action' => 'list'])->content();
+        self::assertStringStartsWith('Running 1 · settled 52.', $first, 'the first list has no mark to count from');
+        self::assertStringContainsString('Your running sub-agents (1, oldest first):', $first);
+        self::assertStringContainsString('- old_busy · agent "coder" · running', $first, 'an old running run is not buried by newer finished ones');
+        self::assertStringNotContainsString('done_01', $first);
+
+        AgentRunCards::updateRun($this->session, 'old_busy', static fn (array $card): array => ['status' => 'complete', 'finishedAt' => PHP_INT_MAX] + $card);
+        $second = $tool->execute(['action' => 'list'])->content();
+        self::assertStringStartsWith('Running 0 · settled since your last list 1 (53 in all).', $second);
+        self::assertStringContainsString('None of your sub-agents is running; `status: "settled"` lists the others.', $second);
+
+        $settled = $tool->execute(['action' => 'list', 'status' => 'settled'])->content();
+        self::assertStringContainsString('Your settled sub-agents (53, oldest first, the newest 50 shown):', $settled);
+        self::assertTrue($tool->execute(['action' => 'list', 'status' => 'finished'])->isError(), 'an unknown status is refused');
     }
 
     public function testACardThatDoesNotNameItsOwnDirectoryIsNotARun(): void
