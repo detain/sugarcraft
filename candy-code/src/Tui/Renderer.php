@@ -3193,7 +3193,7 @@ final class Renderer
     {
         return [
             ...MenuBar::panels($a, $cols, $top),
-            ...($a->permissionModeMenu?->panels($a->theme(), $cols) ?? []),
+            ...($a->modeMenu?->panels($a->theme(), $cols) ?? []),
         ];
     }
 

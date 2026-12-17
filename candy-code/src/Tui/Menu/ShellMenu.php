@@ -100,7 +100,7 @@ final class ShellMenu
         'layout' => 'tui.menu.sub.layout',
         'status' => 'tui.menu.sub.status',
         'help' => 'tui.menu.sub.help',
-        'permission_mode' => 'tui.menu.sub.permission_mode',
+        'permissions_mode' => 'tui.menu.sub.permissions_mode',
         'more' => 'tui.menu.sub.more',
     ];
 
@@ -166,7 +166,7 @@ final class ShellMenu
         ],
         'app' => [
             'settings', 'permissions',
-            ['permission_mode' => self::PERMISSION_MODES],
+            ['permissions_mode' => self::PERMISSION_MODES],
             ['status' => ['status', 'doctor', 'budget', 'usage', 'insights', 'notices']],
             ['help' => ['keys', 'help', 'docs']],
             self::RUNTIME_MORE,

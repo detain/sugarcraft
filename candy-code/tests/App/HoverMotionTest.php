@@ -18,6 +18,7 @@ use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Hover\HoverFrame;
 use SugarCraft\Code\Tui\Hover\HoverOverlay;
 use SugarCraft\Code\Tui\Hover\HoverState;
+use SugarCraft\Code\Tui\Hover\HoverTargets;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\MouseAction;
@@ -82,7 +83,7 @@ final class HoverMotionTest extends TestCase
         $row = $this->chatZone('toolcall:');
         [$x, $y] = $this->absolute($row);
 
-        [$hovered] = $app->update($this->motion($x, $y));
+        [$hovered] = $app->update($this->hoverAt($x, $y));
         self::assertSame($app, $hovered, 'hover moves no App state');
         self::assertNotSame($base['revision'], $hovered->revision(), 'a new target repaints');
 
@@ -105,12 +106,12 @@ final class HoverMotionTest extends TestCase
         $meter = $this->chatZone(LiveRenderer::CTXMETER_ZONE);
         [$x, $y] = $this->absolute($meter);
 
-        [$app] = $app->update($this->motion($x, $y));
+        [$app] = $app->update($this->hoverAt($x, $y));
         $this->view($app);
         $revision = $app->revision();
 
         foreach (range(0, $meter->endCol - $meter->startCol) as $dx) {
-            [$app] = $app->update($this->motion($x + $dx, $y));
+            [$app] = $app->update($this->hoverAt($x + $dx, $y));
             self::assertSame($revision, $app->revision(), "motion to the meter's cell +{$dx} repaints nothing");
         }
     }
@@ -123,9 +124,9 @@ final class HoverMotionTest extends TestCase
         self::assertNotNull($title);
         [$mx, $my] = $this->absolute($this->chatZone(LiveRenderer::CTXMETER_ZONE));
 
-        [$app] = $app->update($this->motion($title->startCol, $title->startRow));
+        [$app] = $app->update($this->hoverAt($title->startCol, $title->startRow));
         $onTitle = $this->view($app);
-        [$app] = $app->update($this->motion($mx, $my));
+        [$app] = $app->update($this->hoverAt($mx, $my));
         $onMeter = $this->view($app);
 
         $changed = array_keys(array_diff_assoc(explode("\n", $onMeter['body']), explode("\n", $onTitle['body'])));
@@ -135,9 +136,9 @@ final class HoverMotionTest extends TestCase
         // Sweep the pointer back and forth across both targets and the
         // gaps beside them: not one full render.
         foreach (range(1, 20) as $i) {
-            [$app] = $app->update($this->motion($i % 2 === 0 ? $title->startCol : $mx, $i % 2 === 0 ? $title->startRow : $my));
+            [$app] = $app->update($this->hoverAt($i % 2 === 0 ? $title->startCol : $mx, $i % 2 === 0 ? $title->startRow : $my));
             $this->view($app);
-            [$app] = $app->update($this->motion(60, 20));
+            [$app] = $app->update($this->hoverAt(60, 20));
             $this->view($app);
         }
 
@@ -150,7 +151,7 @@ final class HoverMotionTest extends TestCase
         $app = $this->app();
         $this->view($app);
         [$x, $y] = $this->absolute($this->chatZone(LiveRenderer::CTXMETER_ZONE));
-        [$app] = $app->update($this->motion($x, $y));
+        [$app] = $app->update($this->hoverAt($x, $y));
         $this->view($app);
 
         [$app] = $app->update(new WindowSizeMsg(self::FRAME_COLS, self::FRAME_ROWS));
@@ -182,7 +183,7 @@ final class HoverMotionTest extends TestCase
         $row = TuiRenderer::chromeScanner()->get(MenuBar::MENU_ITEM_ZONE_PREFIX . '1');
         self::assertNotNull($row);
 
-        [$app] = $app->update($this->motion($row->startCol, $row->startRow));
+        [$app] = $app->update($this->hoverAt($row->startCol, $row->startRow));
         $body = $this->view($app)['body'];
 
         self::assertNull(HoverState::target(), 'menu rows are the cascade\'s to light');
@@ -196,14 +197,27 @@ final class HoverMotionTest extends TestCase
         $title = TuiRenderer::chromeScanner()->get(MenuBar::MENU_TITLE_ZONE_PREFIX . '2');
         self::assertNotNull($title);
 
-        [$app] = $app->update($this->motion($title->startCol, $title->startRow));
+        [$app] = $app->update($this->hoverAt($title->startCol, $title->startRow));
         self::assertSame(MenuBar::MENU_TITLE_ZONE_PREFIX . '2', HoverState::target()?->id, 'a chrome zone');
 
         [$x, $y] = $this->absolute($this->chatZone(LiveRenderer::CTXMETER_ZONE));
-        [$app] = $app->update($this->motion($x, $y));
+        [$app] = $app->update($this->hoverAt($x, $y));
         $target = HoverState::target();
         self::assertSame(LiveRenderer::CTXMETER_ZONE, $target?->id, 'a chat zone');
         self::assertSame($y, $target->y0, 'boxed in frame cells, moved out of the chat sub-frame');
+    }
+
+    public function testDragSeamsAndTheMenusOwnRowsAreNotHoverTargets(): void
+    {
+        foreach (['divider:files', 'splitdiv:1', 'stackdiv:2', 'menuitem:1.2', 'panetab:tools', 'menupanel:0.1', 'permmode:plan'] as $id) {
+            self::assertFalse(HoverTargets::hoverable($id), "{$id} is not a hover target");
+        }
+        foreach (['menu:1', 'toolcall:x', LiveRenderer::CTXMETER_ZONE, LiveRenderer::PERMMODE_ZONE] as $id) {
+            self::assertTrue(HoverTargets::hoverable($id), "{$id} lights");
+        }
+
+        $this->view($this->app());
+        self::assertNull(HoverTargets::at(1, self::FRAME_ROWS + 5), 'off the frame there is nothing');
     }
 
     public function testTheSettingTurnsHoverAndAllMotionOff(): void
@@ -219,7 +233,7 @@ final class HoverMotionTest extends TestCase
 
         [$x, $y] = $this->absolute($this->chatZone(LiveRenderer::CTXMETER_ZONE));
         $revision = $app->revision();
-        [$app] = $app->update($this->motion($x, $y));
+        [$app] = $app->update($this->hoverAt($x, $y));
         self::assertNull(HoverState::target());
         self::assertSame($revision, $app->revision(), 'and stray motion repaints nothing');
 
@@ -271,7 +285,7 @@ final class HoverMotionTest extends TestCase
         return [$zone->startCol + $col, $zone->startRow + $row];
     }
 
-    private function motion(int $x, int $y): MouseMotionMsg
+    private function hoverAt(int $x, int $y): MouseMotionMsg
     {
         return new MouseMotionMsg($x, $y, MouseButton::None, MouseAction::Motion);
     }

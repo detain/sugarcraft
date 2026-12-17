@@ -795,7 +795,7 @@ final class App implements Model, RevisionCapable
          * anywhere else closes it. Never open beside a menu-bar menu: each
          * opening closes the other.
          */
-        public readonly ?PermissionModeMenu $permissionModeMenu = null,
+        public readonly ?PermissionModeMenu $modeMenu = null,
         /**
          * TUIARCH-02 phase 2: the dock band as the LAST frame painted onto
          * this model measured it, or null while no measured frame stands
@@ -4056,7 +4056,7 @@ final class App implements Model, RevisionCapable
         $steady = Chat::mouseMode();
 
         return $steady !== MouseMode::Off
-            && (MenuBar::activeMenu() > 0 || $this->permissionModeMenu !== null || HoverTargets::enabled())
+            && (MenuBar::activeMenu() > 0 || $this->modeMenu !== null || HoverTargets::enabled())
             ? MouseMode::AllMotion
             : $steady;
     }
@@ -4205,8 +4205,8 @@ final class App implements Model, RevisionCapable
         // state under the open panel. Presses and releases keep falling
         // through: a click must still run a row, and a press-drag from a
         // docked row must still arm the dock drag below.
-        if ($this->permissionModeMenu !== null) {
-            $handled = $this->pointPermissionModeMenu($this->permissionModeMenu, $msg);
+        if ($this->modeMenu !== null) {
+            $handled = $this->pointPermissionModeMenu($this->modeMenu, $msg);
             if ($handled !== null) {
                 return $handled;
             }
@@ -4225,7 +4225,9 @@ final class App implements Model, RevisionCapable
         // under the pointer. It is never the chat's — the chat drops motion
         // with no button held — and it never re-renders: the same target is
         // inert, and a new one only repaints the highlight (see update()).
-        if ($msg instanceof MouseMotionMsg && $msg->button === MouseButton::None) {
+        // A selection drag a terminal narrates without a button stays the
+        // chat's, below.
+        if ($msg instanceof MouseMotionMsg && $msg->button === MouseButton::None && !Chat::textSelectionInProgress()) {
             HoverState::point($msg->x, $msg->y, HoverTargets::enabled() ? HoverTargets::at($msg->x, $msg->y) : null);
 
             return [$this, null];
@@ -5148,12 +5150,12 @@ final class App implements Model, RevisionCapable
 
         MenuBar::closeMenu();
 
-        return $this->mutate(['permissionModeMenu' => $list]);
+        return $this->mutate(['modeMenu' => $list]);
     }
 
     private function closePermissionModeMenu(): self
     {
-        return $this->permissionModeMenu === null ? $this : $this->mutate(['permissionModeMenu' => null]);
+        return $this->modeMenu === null ? $this : $this->mutate(['modeMenu' => null]);
     }
 
     /**
@@ -5196,7 +5198,7 @@ final class App implements Model, RevisionCapable
             return [$this, null];
         }
 
-        $app = $this->mutate(['permissionModeMenu' => $next]);
+        $app = $this->mutate(['modeMenu' => $next]);
 
         return $mode === null ? [$app, null] : $app->choosePermissionMode($mode);
     }
@@ -5226,7 +5228,7 @@ final class App implements Model, RevisionCapable
                 return [$this, null];
             }
 
-            return [$this->mutate(['permissionModeMenu' => $next]), null];
+            return [$this->mutate(['modeMenu' => $next]), null];
         }
 
         if (!$msg instanceof MouseClickMsg || $own) {
@@ -5354,10 +5356,10 @@ final class App implements Model, RevisionCapable
         // The permission-mode list is modal while it stands: it takes the
         // keys before any binding does. The quit chord and the menu key go
         // past it, closing it on the way (a menu never opens beside it).
-        if ($this->permissionModeMenu !== null) {
+        if ($this->modeMenu !== null) {
             return self::settingsEditorYields($msg)
                 ? $this->closePermissionModeMenu()->handleKey($msg)
-                : $this->keyPermissionModeMenu($this->permissionModeMenu, $msg);
+                : $this->keyPermissionModeMenu($this->modeMenu, $msg);
         }
 
         // C-EXT-5: a `command:<name>` binding claims its chord HERE, at the
@@ -6415,7 +6417,7 @@ final class App implements Model, RevisionCapable
         // already carries the new frame, so no re-mutate is needed on the way out.
         // The permission-mode list is anchored at the badge's painted cell,
         // which a resize moves, so it closes rather than float off its badge.
-        $sized = $this->mutate(['rows' => $msg->rows, 'cols' => $msg->cols, 'permissionModeMenu' => null]);
+        $sized = $this->mutate(['rows' => $msg->rows, 'cols' => $msg->cols, 'modeMenu' => null]);
         [$next, $cmd] = $sized->delegateToChat($msg);
 
         // An open Player resizes itself: the same WindowSizeMsg is its own
@@ -6904,7 +6906,7 @@ final class App implements Model, RevisionCapable
 
     private function hoverShows(): bool
     {
-        return HoverTargets::enabled() && MenuBar::activeMenu() === 0 && $this->permissionModeMenu === null;
+        return HoverTargets::enabled() && MenuBar::activeMenu() === 0 && $this->modeMenu === null;
     }
 
     /**

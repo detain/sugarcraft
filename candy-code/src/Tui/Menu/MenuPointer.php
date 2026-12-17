@@ -42,7 +42,9 @@ final class MenuPointer
         $titles = MenuBar::MENU_TITLE_ZONE_PREFIX;
         if (str_starts_with($zoneId, $titles)) {
             $suffix = substr($zoneId, strlen($titles));
-            if (preg_match('/\A[1-9]\d*\z/', $suffix) === 1) {
+            // A title the bar no longer paints (a stale map) is not a menu
+            // to open.
+            if (preg_match('/\A[1-9]\d*\z/', $suffix) === 1 && (int) $suffix <= \count(MenuBar::tree()->menus)) {
                 // activateMenu, not openMenu: openMenu toggles, and sliding
                 // back over the open title must not close it.
                 MenuBar::activateMenu((int) $suffix);

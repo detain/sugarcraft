@@ -14,6 +14,7 @@ use SugarCraft\Code\Tests\Support\CarriesStandardFrameTrait;
 use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Hover\HoverState;
 use SugarCraft\Code\Tui\Menu\MenuPanel;
+use SugarCraft\Code\Tui\Menu\MenuPointer;
 use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Core\MouseAction;
@@ -209,6 +210,20 @@ final class MenuPanelOcclusionTest extends TestCase
 
         $this->move($app, $this->zone('menu:' . $view));
         self::assertSame($view, MenuBar::activeMenu(), 'hovering the open title never closes it');
+    }
+
+    public function testMenuPointerMovesNothingForZonesNoOpenMenuOwns(): void
+    {
+        $view = self::menuIndex('menu:view');
+        MenuBar::activateMenu($view);
+
+        foreach ([null, 'menu:0', 'menu:01', 'menu:x', 'menu:' . (\count(MenuBar::tree()->menus) + 1), 'menupanel:0.1', 'toolcall:x'] as $id) {
+            self::assertFalse(MenuPointer::motion($id), 'nothing changes for ' . var_export($id, true));
+            self::assertSame($view, MenuBar::activeMenu());
+        }
+
+        self::assertTrue(MenuPointer::motion('menuitem:1'), 'a row of the open panel lights');
+        self::assertFalse(MenuPointer::motion('menuitem:1'), 'and lighting it again changes nothing');
     }
 
     public function testMotionThatLeavesTheLitRowUnchangedKeepsTheRevision(): void
