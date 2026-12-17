@@ -74,8 +74,10 @@ use SugarCraft\Constraints\Constraint\Ratio;
  * silent-partial defect the retired prototype was infamous for.
  *
  * Rows are encoded through {@see Expression} (the package's linear-
- * expression value object) so the LP build reads as algebra, not as raw
- * coefficient arrays.
+ * expression value object): each row is assembled once as an
+ * integer-indexed coefficient map and delivered through the single-
+ * allocation {@see Expression::fromTerms()} seam (sc-S09), so the LP build
+ * reads as algebra without paying a throwaway Expression per term.
  */
 final class CassowarySolver implements LayoutSolver
 {
@@ -148,114 +150,165 @@ final class CassowarySolver implements LayoutSolver
     /**
      * Build the LP: one row per constraint plus the hard sum row.
      *
+     * sc-S09: columns are integer-indexed ONCE here. Every name gets its
+     * Bland-order index at first registration ({@see column()}), each row is
+     * assembled as one prepared integer-keyed coefficient map of plain int
+     * writes, and the map is handed to {@see Expression::fromTerms()} — so a
+     * t-term row costs one Expression and t int-keyed writes, not t chained
+     * throwaway merges on string keys. The name list keeps the exact order
+     * the old name-keyed encode produced (structural x_i in constraint
+     * order, then u, then per-row deviation pairs, then the shared splitter
+     * t at its first weighted Fill, then the artificial columns), which is
+     * what pins Bland's rule onto the same vertex.
+     *
      * @param list<Constraint> $constraints
-     * @return array{0: list<string>, 1: list<array{expr: Expression, artificial: string}>, 2: array<string, float>}
+     * @return array{0: list<string>, 1: list<array{expr: Expression, artificial: int}>, 2: list<float>}
      */
     private static function encode(array $constraints, int $span): array
     {
         $columns = [];
         $costs = [];
-        $rows = [];
+        $indexOf = [];
 
         // Structural x_i first, in constraint order — Bland's rule walks this
         // order, so the vertex a degenerate set settles on is stable.
         foreach ($constraints as $i => $c) {
-            $columns[] = 'x' . $i;
-            $costs['x' . $i] = 0.0;
+            self::column($columns, $costs, $indexOf, 'x' . $i, 0.0);
         }
-        $columns[] = 'u';
-        $costs['u'] = self::GAP_COST;
+        $gap = self::column($columns, $costs, $indexOf, 'u', self::GAP_COST);
 
-        $sum = Expression::variable('u');
-        foreach ($constraints as $i => $_) {
-            $sum = $sum->plus(Expression::variable('x' . $i));
-        }
-        $rows[] = self::row($sum->withConstant(-$span), 'a0');
+        // Sum row Σx_i + u = S: x_i is column i and u the column right behind
+        // them, so its coefficient map is one dense fill.
+        $built = [
+            ['coefs' => array_fill(0, $gap + 1, 1.0), 'constant' => -$span],
+        ];
 
         foreach ($constraints as $i => $c) {
-            $x = Expression::variable('x' . $i);
             match (true) {
-                $c instanceof Length => self::preferenceRow($rows, $costs, $columns, $x, 'l' . $i, (float) $c->n),
-                $c instanceof Percentage => self::preferenceRow($rows, $costs, $columns, $x, 'p' . $i, (float) floor($span * $c->n / 100)),
-                $c instanceof Ratio => self::preferenceRow($rows, $costs, $columns, $x, 'r' . $i, (float) floor($span * $c->numerator / $c->denominator)),
-                $c instanceof Min => self::floorRow($rows, $costs, $columns, $x, $i, (float) $c->n),
-                $c instanceof Max => self::capRow($rows, $costs, $columns, $x, $i, (float) $c->n),
-                $c instanceof Fill => self::fillRow($rows, $costs, $columns, $x, $i, $c->weight),
+                $c instanceof Length => self::preferenceRow($built, $costs, $columns, $indexOf, $i, 'l' . $i, (float) $c->n),
+                $c instanceof Percentage => self::preferenceRow($built, $costs, $columns, $indexOf, $i, 'p' . $i, (float) floor($span * $c->n / 100)),
+                $c instanceof Ratio => self::preferenceRow($built, $costs, $columns, $indexOf, $i, 'r' . $i, (float) floor($span * $c->numerator / $c->denominator)),
+                $c instanceof Min => self::floorRow($built, $costs, $columns, $indexOf, $i, (float) $c->n),
+                $c instanceof Max => self::capRow($built, $costs, $columns, $indexOf, $i, (float) $c->n),
+                $c instanceof Fill => self::fillRow($built, $costs, $columns, $indexOf, $i, $c->weight),
                 default => throw new \InvalidArgumentException(
                     'Unsupported constraint type at index ' . $i . ': ' . get_debug_type($c)
                 ),
             };
         }
 
+        // Artificial columns trail every structural one — the same sequence
+        // the old optimize() append produced — and carry their +1 coefficient
+        // straight in the prepared map, so the tableau never re-merges them.
+        $rows = [];
+        foreach ($built as $r => $row) {
+            $artificial = self::column($columns, $costs, $indexOf, 'a' . $r, 0.0);
+            $coefs = $row['coefs'];
+            $coefs[$artificial] = 1.0;
+            $rows[] = self::row(Expression::fromTerms($coefs, $row['constant']), $artificial);
+        }
+
         return [$columns, $rows, $costs];
     }
 
     /**
+     * Register-once column seam: the integer index of $name in the Bland
+     * order, appended to the column list and cost line on first sight.
+     *
+     * @param list<string>       $columns
+     * @param list<float>        $costs
+     * @param array<string, int> $indexOf
+     */
+    private static function column(
+        array &$columns,
+        array &$costs,
+        array &$indexOf,
+        string $name,
+        float $cost
+    ): int {
+        if (isset($indexOf[$name])) {
+            return $indexOf[$name];
+        }
+        $index = count($columns);
+        $columns[] = $name;
+        $costs[$index] = $cost;
+        $indexOf[$name] = $index;
+        return $index;
+    }
+
+    /**
      * Length/Percentage/Ratio: x_i + d⁻ − d⁺ = target, deviations preferred.
+     *
+     * @param list<array{coefs: array<int, float>, constant: float}> $built
+     * @param list<string>       $columns
+     * @param list<float>        $costs
+     * @param array<string, int> $indexOf
      */
     private static function preferenceRow(
-        array &$rows,
+        array &$built,
         array &$costs,
         array &$columns,
-        Expression $x,
+        array &$indexOf,
+        int $i,
         string $tag,
         float $target
     ): void {
-        $minus = 'dm' . $tag;
-        $plus = 'dp' . $tag;
-        $columns[] = $minus;
-        $columns[] = $plus;
-        $costs[$minus] = self::PREFERENCE_COST;
-        $costs[$plus] = self::PREFERENCE_COST;
-        $expr = $x->plus(Expression::variable($minus)->minus(Expression::variable($plus)))
-            ->withConstant(-$target);
-        $rows[] = self::row($expr, 'a' . count($rows));
+        $minus = self::column($columns, $costs, $indexOf, 'dm' . $tag, self::PREFERENCE_COST);
+        $plus = self::column($columns, $costs, $indexOf, 'dp' . $tag, self::PREFERENCE_COST);
+        $built[] = [
+            'coefs' => [$i => 1.0, $minus => 1.0, $plus => -1.0],
+            'constant' => -$target,
+        ];
     }
 
     /**
      * Min: x_i + s − g = m. Shortfall is a hard floor (REQUIRED); growth
      * beyond it is cheap but not free, so it only absorbs real slack.
+     *
+     * @param list<array{coefs: array<int, float>, constant: float}> $built
+     * @param list<string>       $columns
+     * @param list<float>        $costs
+     * @param array<string, int> $indexOf
      */
     private static function floorRow(
-        array &$rows,
+        array &$built,
         array &$costs,
         array &$columns,
-        Expression $x,
+        array &$indexOf,
         int $i,
         float $m
     ): void {
-        $short = 'ms' . $i;
-        $grow = 'mg' . $i;
-        $columns[] = $short;
-        $columns[] = $grow;
-        $costs[$short] = self::REQUIRED_COST;
-        $costs[$grow] = self::GROWTH_COST;
-        $expr = $x->plus(Expression::variable($short)->minus(Expression::variable($grow)))
-            ->withConstant(-$m);
-        $rows[] = self::row($expr, 'a' . count($rows));
+        $short = self::column($columns, $costs, $indexOf, 'ms' . $i, self::REQUIRED_COST);
+        $grow = self::column($columns, $costs, $indexOf, 'mg' . $i, self::GROWTH_COST);
+        $built[] = [
+            'coefs' => [$i => 1.0, $short => 1.0, $grow => -1.0],
+            'constant' => -$m,
+        ];
     }
 
     /**
      * Max: x_i − o + b = m. Overflow is a hard cap (REQUIRED); below-cap
      * room is cheap, so the pane grows to the cap but never past it.
+     *
+     * @param list<array{coefs: array<int, float>, constant: float}> $built
+     * @param list<string>       $columns
+     * @param list<float>        $costs
+     * @param array<string, int> $indexOf
      */
     private static function capRow(
-        array &$rows,
+        array &$built,
         array &$costs,
         array &$columns,
-        Expression $x,
+        array &$indexOf,
         int $i,
         float $m
     ): void {
-        $over = 'mo' . $i;
-        $below = 'mb' . $i;
-        $columns[] = $over;
-        $columns[] = $below;
-        $costs[$over] = self::REQUIRED_COST;
-        $costs[$below] = self::GROWTH_COST;
-        $expr = $x->minus(Expression::variable($over))->plus(Expression::variable($below))
-            ->withConstant(-$m);
-        $rows[] = self::row($expr, 'a' . count($rows));
+        $over = self::column($columns, $costs, $indexOf, 'mo' . $i, self::REQUIRED_COST);
+        $below = self::column($columns, $costs, $indexOf, 'mb' . $i, self::GROWTH_COST);
+        $built[] = [
+            'coefs' => [$i => 1.0, $over => -1.0, $below => 1.0],
+            'constant' => -$m,
+        ];
     }
 
     /**
@@ -263,36 +316,40 @@ final class CassowarySolver implements LayoutSolver
      * across all weighted fills so leftovers land proportionally. A
      * zero-weight Fill keeps only its deviation pair and collapses to 0
      * under competition — the documented zero-total-elastic exception.
+     *
+     * @param list<array{coefs: array<int, float>, constant: float}> $built
+     * @param list<string>       $columns
+     * @param list<float>        $costs
+     * @param array<string, int> $indexOf
      */
     private static function fillRow(
-        array &$rows,
+        array &$built,
         array &$costs,
         array &$columns,
-        Expression $x,
+        array &$indexOf,
         int $i,
         int $weight
     ): void {
-        $minus = 'dmf' . $i;
-        $plus = 'dpf' . $i;
-        $columns[] = $minus;
-        $columns[] = $plus;
-        $costs[$minus] = self::PREFERENCE_COST;
-        $costs[$plus] = self::PREFERENCE_COST;
-        $expr = $x->plus(Expression::variable($minus)->minus(Expression::variable($plus)));
+        $minus = self::column($columns, $costs, $indexOf, 'dmf' . $i, self::PREFERENCE_COST);
+        $plus = self::column($columns, $costs, $indexOf, 'dpf' . $i, self::PREFERENCE_COST);
+        $coefs = [$i => 1.0, $minus => 1.0, $plus => -1.0];
         if ($weight > 0) {
-            if (!isset($costs['t'])) {
-                $columns[] = 't';
-            }
-            $costs['t'] = 0.0;
-            $expr = $expr->minus(Expression::variable('t')->times($weight));
+            // The splitter rides the shared t column; its −w coefficient is
+            // one int write, replacing the old times()/minus() Expression
+            // merge on string keys.
+            $t = self::column($columns, $costs, $indexOf, 't', 0.0);
+            // (float) keeps the map all-float: the pivot loop's strict
+            // `!== 0.0` skips are type-sensitive, and the old Expression
+            // chain produced float coefficients.
+            $coefs[$t] = -(float) $weight;
         }
-        $rows[] = self::row($expr->withConstant(0.0), 'a' . count($rows));
+        $built[] = ['coefs' => $coefs, 'constant' => 0.0];
     }
 
     /**
-     * @return array{expr: Expression, artificial: string}
+     * @return array{expr: Expression, artificial: int}
      */
-    private static function row(Expression $expr, string $artificial): array
+    private static function row(Expression $expr, int $artificial): array
     {
         return ['expr' => $expr, 'artificial' => $artificial];
     }
@@ -301,22 +358,20 @@ final class CassowarySolver implements LayoutSolver
      * Two-phase simplex: phase 1 drives artificials (infeasibility) out,
      * phase 2 minimises the real cost. Artificials never re-enter.
      *
-     * @param list<string> $columns      structural variables, Bland order
-     * @param list<array{expr: Expression, artificial: string}> $rows
-     * @param array<string, float> $costs structural cost table
+     * sc-S09: rows arrive with their artificial column already merged into
+     * the integer-indexed coefficient map, so the tableau is built with zero
+     * name-keyed writes; the simplex walks column indices and only the
+     * returned value table is re-keyed by name for {@see integerize()}.
+     *
+     * @param list<string> $columns      every variable, Bland order (structural, then artificials)
+     * @param list<array{expr: Expression, artificial: int}> $rows
+     * @param list<float> $costs         cost per column index
      * @return array<string, float> optimal value per variable
      */
     private static function optimize(array $columns, array $rows, array $costs): array
     {
         $tableau = [];
-        $order = $columns;
         foreach ($rows as $row) {
-            $artificial = $row['artificial'];
-            if (!in_array($artificial, $order, true)) {
-                $order[] = $artificial;
-            }
-            $coefs = $row['expr']->terms();
-            $coefs[$artificial] = ($coefs[$artificial] ?? 0.0) + 1.0;
             $rhs = -$row['expr']->constant();
             if ($rhs < 0.0) {
                 // Every encoded target is non-negative by construction
@@ -327,10 +382,12 @@ final class CassowarySolver implements LayoutSolver
                     'CassowarySolver: row encoding produced a negative right-hand side'
                 );
             }
-            $tableau[] = ['coefs' => $coefs, 'rhs' => $rhs, 'basis' => $artificial];
+            $tableau[] = ['coefs' => $row['expr']->terms(), 'rhs' => $rhs, 'basis' => $row['artificial']];
         }
 
-        $eligible = array_fill_keys($columns, true);
+        $order = array_keys($columns);
+
+        $eligible = array_fill_keys($order, true);
         foreach ($rows as $row) {
             $eligible[$row['artificial']] = false;
         }
@@ -349,7 +406,7 @@ final class CassowarySolver implements LayoutSolver
 
         $residual = 0.0;
         foreach ($tableau as $row) {
-            if (isset($eligible[$row['basis']]) && $eligible[$row['basis']] === false) {
+            if (($eligible[$row['basis']] ?? true) === false) {
                 $residual += $row['rhs'];
             }
         }
@@ -365,9 +422,9 @@ final class CassowarySolver implements LayoutSolver
         // Phase 2: minimise the real preference/gap/growth costs.
         self::pivotToOptimum($tableau, $order, $costs, $eligible, $cap, 'phase 2');
 
-        $values = array_fill_keys($order, 0.0);
+        $values = array_fill_keys($columns, 0.0);
         foreach ($tableau as $row) {
-            $values[$row['basis']] = $row['rhs'];
+            $values[$columns[$row['basis']]] = $row['rhs'];
         }
         return $values;
     }
@@ -375,10 +432,10 @@ final class CassowarySolver implements LayoutSolver
     /**
      * Bland-rule simplex loop until no negative reduced cost remains.
      *
-     * @param list<array{coefs: array<string,float>, rhs: float, basis: string}> $tableau
-     * @param list<string> $order
-     * @param array<string, float> $costs
-     * @param array<string, bool> $eligible
+     * @param list<array{coefs: array<int,float>, rhs: float, basis: int}> $tableau
+     * @param list<int> $order       column indices, Bland order
+     * @param array<int, float> $costs
+     * @param array<int, bool> $eligible
      */
     private static function pivotToOptimum(array &$tableau, array $order, array $costs, array $eligible, int $cap, string $phase): void
     {
@@ -394,19 +451,19 @@ final class CassowarySolver implements LayoutSolver
             $inBasis = array_column($tableau, 'basis');
 
             $enter = null;
-            foreach ($order as $name) {
-                if (($eligible[$name] ?? false) !== true || in_array($name, $inBasis, true)) {
+            foreach ($order as $idx) {
+                if (($eligible[$idx] ?? false) !== true || in_array($idx, $inBasis, true)) {
                     continue;
                 }
-                $rc = $costs[$name] ?? 0.0;
+                $rc = $costs[$idx] ?? 0.0;
                 foreach ($tableau as $row) {
-                    $coef = $row['coefs'][$name] ?? 0.0;
+                    $coef = $row['coefs'][$idx] ?? 0.0;
                     if ($coef !== 0.0) {
                         $rc -= ($costs[$row['basis']] ?? 0.0) * $coef;
                     }
                 }
                 if ($rc < -self::EPSILON) {
-                    $enter = $name;
+                    $enter = $idx;
                     break;
                 }
             }
@@ -435,14 +492,14 @@ final class CassowarySolver implements LayoutSolver
             if ($leave === null) {
                 // Defensive: the sum row bounds every structural.
                 throw new \RuntimeException(
-                    "CassowarySolver: unbounded column '{$enter}' ({$phase})"
+                    "CassowarySolver: unbounded column {$enter} ({$phase})"
                 );
             }
 
             // Pivot: normalise the leaving row, then clear the column elsewhere.
             $p = $tableau[$leave]['coefs'][$enter];
-            foreach ($tableau[$leave]['coefs'] as $name => $coef) {
-                $tableau[$leave]['coefs'][$name] = $coef / $p;
+            foreach ($tableau[$leave]['coefs'] as $idx => $coef) {
+                $tableau[$leave]['coefs'][$idx] = $coef / $p;
             }
             $tableau[$leave]['rhs'] /= $p;
             $tableau[$leave]['basis'] = $enter;
@@ -457,15 +514,15 @@ final class CassowarySolver implements LayoutSolver
                 if ($f === 0.0) {
                     continue;
                 }
-                foreach ($pivotCoefs as $name => $coef) {
-                    if ($name === $enter) {
+                foreach ($pivotCoefs as $idx => $coef) {
+                    if ($idx === $enter) {
                         continue;
                     }
-                    $v = ($row['coefs'][$name] ?? 0.0) - $f * $coef;
+                    $v = ($row['coefs'][$idx] ?? 0.0) - $f * $coef;
                     if (abs($v) < 1.0e-12) {
-                        unset($row['coefs'][$name]);
+                        unset($row['coefs'][$idx]);
                     } else {
-                        $row['coefs'][$name] = $v;
+                        $row['coefs'][$idx] = $v;
                     }
                 }
                 unset($row['coefs'][$enter]);

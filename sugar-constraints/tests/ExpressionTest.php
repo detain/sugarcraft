@@ -177,4 +177,120 @@ final class ExpressionTest extends TestCase
         $this->assertTrue($terms->isPrivate(), 'Expression::$terms must stay private');
         $this->assertTrue($terms->isReadOnly(), 'Expression::$terms must stay readonly');
     }
+
+    public function testFromTermsCarriesPreparedMapAndConstantUntouched(): void
+    {
+        // sc-S09 seam contract: the prepared coefficient map rides through
+        // byte-for-byte — keys, values and insertion order — so the encode
+        // path's single allocation is the whole row.
+        $terms = [0 => 1.0, 7 => -2.5, 3 => 4.0];
+        $expr = Expression::fromTerms($terms, -100.0);
+
+        $this->assertSame($terms, $expr->terms(), 'the map must not be re-keyed, re-sorted or re-evaluated');
+        $this->assertSame([0, 7, 3], array_keys($expr->terms()), 'insertion order is the map the caller prepared');
+        $this->assertSame(-100.0, $expr->constant());
+    }
+
+    public function testFromTermsDefaultsToZeroConstantAndAcceptsEmptyMap(): void
+    {
+        $expr = Expression::fromTerms([]);
+
+        $this->assertSame([], $expr->terms());
+        $this->assertSame(0.0, $expr->constant());
+    }
+
+    public function testFromTermsPreservesIntegerKeysAsIntegers(): void
+    {
+        // The encode path indexes columns as integers; PHP silently casts
+        // numeric *string* keys to int, but never the reverse. A map built
+        // with int keys must read back with int keys, or the pivot loop's
+        // strict `!== 0.0` int-keyed lookups would miss.
+        $expr = Expression::fromTerms([5 => 1.0, 9 => -1.0]);
+
+        foreach (array_keys($expr->terms()) as $key) {
+            $this->assertIsInt($key, 'integer column indices must survive the seam as integers');
+        }
+    }
+
+    public function testEncodePathHasExactlyOneExpressionConstructionSite(): void
+    {
+        // Counted probe (sc-S09, sugar-constraints-009/-002): a t-term row
+        // must no longer allocate t throwaway Expressions. The instrumented
+        // before/after figures live in the step log; this is the durable
+        // in-suite half — the encode path's Expression construction sites
+        // are counted through reflection over the source, and the count is
+        // exactly one (the fromTerms() seam). Chained arithmetic anywhere in
+        // encode() or its row-shape helpers would re-introduce the
+        // O(t²) assembly and reddens here.
+        $construction = '/Expression::(variable|zero|ofConstant|fromTerms)\s*\(/';
+        $chained = '/->(plus|minus|times|withConstant)\s*\(/';
+
+        $encodeBody = self::methodBody('encode');
+        preg_match_all($construction, $encodeBody, $built);
+        $this->assertSame(
+            ['Expression::fromTerms('],
+            $built[0],
+            'encode() must construct rows only through the single-allocation fromTerms() seam'
+        );
+        preg_match_all($chained, $encodeBody, $chainedMatches);
+        $this->assertSame(
+            [],
+            $chainedMatches[0],
+            'encode() must not chain immutable arithmetic — that is the throwaway-Expression shape sc-S09 killed'
+        );
+
+        foreach (['preferenceRow', 'floorRow', 'capRow', 'fillRow'] as $helper) {
+            $body = self::methodBody($helper);
+            $this->assertMatchesRegularExpression(
+                '/self::column\s*\(/',
+                $body,
+                "{$helper}() must register its columns through the integer-index seam"
+            );
+            $this->assertStringNotContainsString('Expression::', $body, "{$helper}() must not construct Expressions at all");
+            preg_match_all($chained, $body, $helperChained);
+            $this->assertSame(
+                [],
+                $helperChained[0],
+                "{$helper}() must not chain immutable arithmetic onto the encode path"
+            );
+        }
+    }
+
+    public function testEncodePathUsesNoStringKeyedCoefficientLookups(): void
+    {
+        // Counted probe (sc-S09, -002 encode half): string-key hashtable ops
+        // per arithmetic touch are gone from the encode path — coefficient
+        // maps are integer-indexed once at column registration, so the only
+        // name→index door is the column() seam's own $indexOf bookkeeping.
+        // A row coefficient write keyed by a variable NAME (e.g.
+        // $coefs['dm' . $tag]) would mean the string-key merge is back.
+        foreach (['encode', 'preferenceRow', 'floorRow', 'capRow', 'fillRow'] as $method) {
+            $body = self::methodBody($method);
+            preg_match_all('/\$coefs\[[^\]]*\'/', $body, $nameKeyed);
+            $this->assertSame(
+                [],
+                $nameKeyed[0],
+                "{$method}() must key coefficient writes by integer column index, never by name"
+            );
+        }
+    }
+
+    /**
+     * Reflection source-shape helper (house style of
+     * CassowarySolverTest::testUnreachableRuntimeExceptionGuardsKeepTheirShape):
+     * the exact method body of CassowarySolver, so the counted probes above
+     * read the shipped bytes rather than a remembered copy.
+     */
+    private function methodBody(string $method): string
+    {
+        $reflection = new \ReflectionMethod(\SugarCraft\Constraints\CassowarySolver::class, $method);
+        $lines = file((string) $reflection->getFileName());
+        $this->assertIsArray($lines);
+
+        return implode('', array_slice(
+            $lines,
+            $reflection->getStartLine() - 1,
+            $reflection->getEndLine() - $reflection->getStartLine() + 1
+        ));
+    }
 }
