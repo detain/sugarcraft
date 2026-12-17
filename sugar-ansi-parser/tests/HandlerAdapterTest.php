@@ -628,4 +628,45 @@ final class HandlerAdapterTest extends TestCase
 
         $this->parser->feed("\x1b[5r");
     }
+
+    /**
+     * DECSTBM is the UNMARKED `CSI r` only (finding sugar-ansi-parser-005):
+     * by the same DEC-private-mode switching that gates `?s`/`?u` above,
+     * `?` routes the final to DECRCTSTM (restore tab stops) and the `$`/`!`
+     * intermediates name register forms — none is a scroll-region set, so
+     * none may fire decstbm (or its gridRows probe).
+     */
+    public function testPrivateMarkedRDoesNotReachDecstbm(): void
+    {
+        $this->csi->expects($this->never())->method('decstbm');
+        $this->csi->expects($this->never())->method('gridRows');
+
+        $this->parser->feed("\x1b[?r");
+    }
+
+    public function testIntermediateMarkedRDoesNotReachDecstbm(): void
+    {
+        $this->csi->expects($this->never())->method('decstbm');
+        $this->csi->expects($this->never())->method('gridRows');
+
+        $this->parser->feed("\x1b[\$r");
+        $this->parser->feed("\x1b[!r");
+    }
+
+    /**
+     * The marked finals are sieve-UNCONSUMED, so unlike the s/u discard (which
+     * is deliberately consumed — see HandlerAdapterFallbackTest) they reach a
+     * wired fallback exactly once and nothing on the typed side.
+     */
+    public function testMarkedRReachesWiredFallbackAndNothingTyped(): void
+    {
+        $recorder = new RecordingCsiHandler();
+        $fallback = new NullHandler();
+        $parser = new Parser(HandlerAdapter::wired($recorder, new RecordingOscHandler(), $fallback));
+
+        $parser->feed("\x1b[?1;2r");
+
+        $this->assertSame([], $recorder->log, 'marked r must not reach any CsiHandler method');
+        $this->assertSame(1, $fallback->csiCount(), 'the sieve forwards the unconsumed marked r to the fallback');
+    }
 }

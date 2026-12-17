@@ -159,10 +159,18 @@ final class HandlerAdapter implements BulkPrintHandler
             'm' => $this->csi->sgr($params),
             'J' => $this->csi->ed($p0 === -1 ? 0 : $p0),
             'K' => $this->csi->el($p0 === -1 ? 0 : $p0),
-            'r' => $this->csi->decstbm(
-                $p0 === -1 ? 1 : $p0,
-                $p1 === -1 ? $this->csi->gridRows() : $p1,
-            ),
+            // DECSTBM is the UNMARKED `CSI r` only, mirroring the s/u private
+            // gate above: a `?` marker routes the final to DECRCTSTM (restore
+            // table) in xterm's private-mode table, and the `$`/`!`
+            // intermediates name different register forms — none of them is a
+            // scroll-region set. A marked `r` forwards to the fallback like
+            // any other sieve-unconsumed event (finding sugar-ansi-parser-005).
+            'r' => $prefix === 0 && $intermediate === 0
+                ? $this->csi->decstbm(
+                    $p0 === -1 ? 1 : $p0,
+                    $p1 === -1 ? $this->csi->gridRows() : $p1,
+                )
+                : $this->fallback?->csiDispatch($final, $params, $prefix, $intermediate),
             'h' => $this->dispatchModes($params, $prefix, set: true),
             'l' => $this->dispatchModes($params, $prefix, set: false),
             'g' => $this->csi->tbc($p0 === -1 ? 0 : $p0),
