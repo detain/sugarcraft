@@ -44,7 +44,7 @@ final class WorkflowConfigPreflightTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->answer = fn (SubAgent $a): AgentResult => $this->ok($a, 'OUT');
+        $this->answer = fn (SubAgent $a): AgentResult => $this->completed($a, 'OUT');
     }
 
     public function testAnUndeclaredToolInALaterMapStepIsRefusedBeforeAnyAgentStarts(): void
@@ -204,7 +204,7 @@ final class WorkflowConfigPreflightTest extends TestCase
         return $engine->runWorkflow((new WorkflowRegistry())->fromYamlString($yaml), ['xs' => $items]);
     }
 
-    private function ok(SubAgent $agent, string $output): AgentResult
+    private function completed(SubAgent $agent, string $output): AgentResult
     {
         return new AgentResult(
             agentId: $agent->id,

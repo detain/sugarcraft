@@ -1852,6 +1852,7 @@ candy-code/tests/Commands/EffortDialTest.php	0.005	13
 candy-code/tests/Host/PermissionAskDiffEventTest.php	0.005	2
 candy-code/tests/Tools/BuiltIn/SkillToolResolutionTest.php	0.005	10
 candy-code/tests/Agents/ModelChoiceTest.php	0.005	7
+candy-code/tests/Agents/RunDeadlineTest.php	0.005	2
 candy-code/tests/Tui/ComposerVimTextObjectTest.php	0.004	9
 candy-code/tests/Commands/SweepCommandTest.php	0.004	5
 candy-code/tests/Providers/GeminiResponseSchemaTest.php	0.004	6
@@ -1915,6 +1916,7 @@ candy-code/tests/Permissions/PermissionGateArgumentRulesTest.php	0.004	12
 candy-code/tests/ToolTypeAdapterTest.php	0.004	17
 candy-code/tests/Tools/Sandbox/EgressPolicyTest.php	0.004	17
 candy-code/tests/Agents/ModelAliasesTest.php	0.004	13
+candy-code/tests/Config/Settings/Validator/ModelAliasesValidatorTest.php	0.004	3
 candy-code/tests/Providers/CustomProviderStreamingTest.php	0.003	8
 candy-code/tests/Renderer/PermissionModalHeightTest.php	0.003	8
 candy-code/tests/Host/TurnControllerCommandRoutingTest.php	0.003	14

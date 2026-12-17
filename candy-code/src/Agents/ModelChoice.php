@@ -34,8 +34,6 @@ final class ModelChoice
      */
     public const ALIASES = ['sonnet', 'opus', 'haiku'];
 
-    private const REASON = 'host.turn.command_model_fallback.';
-
     private function __construct()
     {
     }
@@ -78,7 +76,7 @@ final class ModelChoice
 
         $provider = $engine->provider()->name();
         if (preg_match('/[\s[:cntrl:]]/', $model) === 1) {
-            return ModelDecision::fallback($model, $origin, null, self::REASON . 'not_an_id', $provider);
+            return ModelDecision::fallback($model, $origin, null, 'host.turn.command_model_fallback.not_an_id', $provider);
         }
 
         $target = $aliases->resolve($model);
@@ -93,7 +91,7 @@ final class ModelChoice
                 return ModelDecision::pinned($target, $model, $origin, $target);
             }
 
-            return ModelDecision::fallback($model, $origin, $target, self::REASON . 'alias_target_not_served', $provider);
+            return ModelDecision::fallback($model, $origin, $target, 'host.turn.command_model_fallback.alias_target_not_served', $provider);
         }
 
         if (\in_array(strtolower($model), self::ALIASES, true)) {
@@ -101,7 +99,7 @@ final class ModelChoice
                 return ModelDecision::session($model, $origin);
             }
 
-            return ModelDecision::fallback($model, $origin, null, self::REASON . 'alias_unanswered', $provider);
+            return ModelDecision::fallback($model, $origin, null, 'host.turn.command_model_fallback.alias_unanswered', $provider);
         }
 
         if (self::serves($engine, $model)) {
@@ -112,7 +110,7 @@ final class ModelChoice
             $model,
             $origin,
             null,
-            self::REASON . ($engine->servedModel() === null ? 'single_model' : 'not_served'),
+            $engine->servedModel() === null ? 'host.turn.command_model_fallback.single_model' : 'host.turn.command_model_fallback.not_served',
             $provider,
         );
     }
