@@ -60,6 +60,15 @@ composer require sugarcraft/sugar-panels
 
 Snippets assume the Composer autoloader (`require 'vendor/autoload.php';`).
 
+> **Stability** (dated 2026-12-17): the bare `composer require
+> sugarcraft/sugar-panels` above resolves only when the host allows dev
+> stability (or uses the `dev-master as` alias idiom), because this manifest
+> pins its siblings at `dev-master` — `sugar-cellbuffer`, `sugar-core`,
+> `sugar-constraints` and `sugar-style` (composer.json:32-35) — which a fresh
+> project's default `minimum-stability: stable` refuses. The release-side
+> alternative, widening these constraints to tagged versions at tag time, is
+> owned by the maintainer release lane, not by consumers.
+
 ## Quick start
 
 ```php
