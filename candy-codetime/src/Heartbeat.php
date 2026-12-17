@@ -127,13 +127,33 @@ final class Heartbeat
     /** @param array<string> $tags */
     public function withTags(array $tags): self
     {
+        return $this->mutate(tags: $tags);
+    }
+
+    /**
+     * The class's sole rebuild route (house S-X06 law): a with*() setter names
+     * only what it changes, so a seventh field added later cannot silently
+     * miss a hand-listed rebuild. All six fields are non-nullable, so an
+     * omitted argument is unambiguously null ("leave it") and no paired
+     * $XSet sentinel is needed — an empty tags array is [], never null.
+     *
+     * @param array<string>|null $tags
+     */
+    private function mutate(
+        ?int $time = null,
+        ?string $project = null,
+        ?string $language = null,
+        ?string $file = null,
+        ?int $duration = null,
+        ?array $tags = null,
+    ): self {
         return new self(
-            time: $this->time,
-            project: $this->project,
-            language: $this->language,
-            file: $this->file,
-            duration: $this->duration,
-            tags: $tags,
+            time: $time ?? $this->time,
+            project: $project ?? $this->project,
+            language: $language ?? $this->language,
+            file: $file ?? $this->file,
+            duration: $duration ?? $this->duration,
+            tags: $tags ?? $this->tags,
         );
     }
 }

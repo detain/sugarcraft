@@ -122,6 +122,65 @@ final class HeartbeatTest extends TestCase
         $this->assertSame(['feature', 'bugfix'], $hb2->tags);
     }
 
+    public function testWithTagsCarriesEveryOtherFieldOntoTheNewInstance(): void
+    {
+        $hb = new Heartbeat(
+            time: 1700000000,
+            project: 'sugarcraft',
+            language: 'php',
+            file: '/src/a.php',
+            duration: 120,
+            tags: ['old'],
+        );
+        $hb2 = $hb->withTags(['feature', 'bugfix']);
+
+        // A new instance, never the same one mutated in place.
+        $this->assertNotSame($hb, $hb2);
+        // Exactly one field changes; the other five carry with their values.
+        $this->assertSame(['feature', 'bugfix'], $hb2->tags);
+        $this->assertSame(1700000000, $hb2->time);
+        $this->assertSame('sugarcraft', $hb2->project);
+        $this->assertSame('php', $hb2->language);
+        $this->assertSame('/src/a.php', $hb2->file);
+        $this->assertSame(120, $hb2->duration);
+        // The original is untouched.
+        $this->assertSame(['old'], $hb->tags);
+        $this->assertSame(1700000000, $hb->time);
+        $this->assertSame('sugarcraft', $hb->project);
+        $this->assertSame('php', $hb->language);
+        $this->assertSame('/src/a.php', $hb->file);
+        $this->assertSame(120, $hb->duration);
+    }
+
+    public function testWithTagsCanClearTagsToTheEmptyArray(): void
+    {
+        // The mutate() rebuild coalesces with ??, so [] must read as "set to
+        // empty", not "leave it" — the sentinel-free shape is only honest if
+        // the falsy-but-present value survives the fold.
+        $hb = new Heartbeat(time: 1, project: 'p', language: 'l', file: 'f', duration: 60, tags: ['x']);
+        $this->assertSame([], $hb->withTags([])->tags);
+    }
+
+    public function testWithTagsRoutesThroughMutateNotAHandListedRebuild(): void
+    {
+        // S-X06 structural pin, house source-slice shape (precedent:
+        // candy-code/tests/Support/MutateDriftGuardTest): reverting withTags
+        // to a bare `new self(` list reddens this arm even though the
+        // behavioral carry pin still passes — the six-field rebuild belongs
+        // to the class's sole mutate(), so a future seventh field cannot be
+        // dropped from a hand-listed wither.
+        $src = (string) file_get_contents(__DIR__ . '/../src/Heartbeat.php');
+        $start = strpos($src, 'public function withTags(');
+        $this->assertNotFalse($start);
+        $rest = substr($src, (int) $start);
+        $end = strpos($rest, "\n    }");
+        $this->assertNotFalse($end);
+        $body = substr($rest, 0, (int) $end);
+
+        $this->assertStringContainsString('$this->mutate(', $body);
+        $this->assertStringNotContainsString('new self(', $body);
+    }
+
     public function testFromArrayParsesTags(): void
     {
         $hb = Heartbeat::fromArray([
