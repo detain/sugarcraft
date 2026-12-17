@@ -138,18 +138,51 @@ final class DetectKittyApcTest extends TestCase
 
     public function testAReplyThatLandsAfterTheOldHundredMsBudgetStillConfirmsKitty(): void
     {
-        // A remote Kitty terminal (ssh, about 150 ms round trip) answers after the
-        // 100 ms the window used to allow. A child that sleeps 150 ms and then
-        // writes the reply stands in for the far end; the window must still hold it.
+        // A remote Kitty terminal (ssh) answers after the 100 ms the window used
+        // to allow, and a stand-in child proves the wider KITTY_WINDOW_MS holds
+        // it. The fixture must test the window arithmetic, not the scheduler
+        // (sugar-image-017): interpreter boot used to count against the window,
+        // which opens at query-write inside probe(), so a loaded host pushed
+        // boot + sleep past the deadline, the claim was correctly dropped, and
+        // the assertion went red on wall-clock luck — the ms↔ns headroom hazard
+        // src/Deadline.php names in its own docblock. Two repairs: the sleep is
+        // derived from the private constants (TIMEOUT_MS < sleep <
+        // KITTY_WINDOW_MS is pinned below, so a window shrunk toward the old
+        // budget reddens HERE, deterministically), and the child signals
+        // readiness on stderr BEFORE the parent probes — the window opens only
+        // once the far end is actually up, boot excluded from the race.
+        $reflect     = new \ReflectionClass(Detect::class);
+        $oldBudgetMs = $reflect->getConstant('TIMEOUT_MS');
+        $windowMs    = $reflect->getConstant('KITTY_WINDOW_MS');
+        $this->assertIsInt($oldBudgetMs, 'the probe timeout constant the fixture derives from must exist');
+        $this->assertIsInt($windowMs, 'the Kitty window constant the fixture derives from must exist');
+        $this->assertGreaterThan($oldBudgetMs, $windowMs, 'the Kitty window must stay wider than the old budget — the round trip this fixture stands in for');
+
+        // 20 ms past the old-budget floor: late enough that the 100 ms window
+        // would have dropped the reply, and (pinned next) comfortably inside
+        // the 300 ms one.
+        $sleepMs = $oldBudgetMs + 20;
+        $this->assertLessThan($windowMs, $sleepMs, 'the stand-in reply must fit inside the Kitty window with headroom');
+
         $reply  = self::KITTY_OK . self::DA1_ANSWER;
-        $script = 'usleep(150000); fwrite(STDOUT, base64_decode("' . base64_encode($reply) . '"));';
+        $script = 'fwrite(STDERR, "R"); fflush(STDERR); usleep(' . ($sleepMs * 1000) . '); fwrite(STDOUT, base64_decode("' . base64_encode($reply) . '"));';
         $proc   = proc_open(
             [PHP_BINARY, '-r', $script],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w']],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
         );
         $this->assertIsResource($proc, 'the stand-in terminal must start');
         try {
+            // Gate readiness OUTSIDE the probe window: boot may take as long as
+            // the host likes, it just delays the probe. 10 s bounds a child that
+            // died before signalling; anything shorter fails loudly.
+            $read    = [$pipes[2]];
+            $write   = null;
+            $except  = null;
+            $changed = @stream_select($read, $write, $except, 10);
+            $this->assertSame(1, $changed, 'the stand-in terminal must signal readiness within 10 s');
+            $this->assertSame('R', fread($pipes[2], 1), 'the readiness signal precedes the reply');
+
             Detect::setProbeStdin($pipes[1]);
 
             $cap = Detect::probe();
@@ -158,6 +191,7 @@ final class DetectKittyApcTest extends TestCase
         } finally {
             Detect::setProbeStdin(null);
             fclose($pipes[1]);
+            fclose($pipes[2]);
             proc_close($proc);
         }
     }
