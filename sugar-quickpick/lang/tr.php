@@ -19,6 +19,8 @@ return [
     'no_matches' => '  eşleşme yok',
     'no_items' => '  öğe yok',
     'anchor_hidden' => '  çapa eğilimi nedeniyle {count} gizli',
+    'anchor_hidden_inline' => ' (+çapa eğilimi nedeniyle {count} gizli)',
+    'window_too_short' => '  {count} gizli — pencere çok kısa',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

@@ -19,6 +19,8 @@ return [
     'no_matches' => '  keine Treffer',
     'no_items' => '  keine Einträge',
     'anchor_hidden' => '  {count} durch Anker-Bias ausgeblendet',
+    'anchor_hidden_inline' => ' (+{count} durch Anker-Bias ausgeblendet)',
+    'window_too_short' => '  {count} ausgeblendet — Fenster zu kurz',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

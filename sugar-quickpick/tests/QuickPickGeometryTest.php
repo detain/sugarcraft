@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\QuickPick\Tests;
 
 use SugarCraft\Core\Util\Width;
-use SugarCraft\QuickPick\{QuickPick, FilteredItem, Item, HelpBar, StatusBar};
+use SugarCraft\QuickPick\QuickPick;
+use SugarCraft\QuickPick\FilteredItem;
+use SugarCraft\QuickPick\Item;
+use SugarCraft\QuickPick\HelpBar;
+use SugarCraft\QuickPick\StatusBar;
 use SugarCraft\QuickPick\Support\UntrustedText;
 use SugarCraft\Style\Border;
 use PHPUnit\Framework\TestCase;
@@ -55,7 +59,7 @@ final class QuickPickGeometryTest extends TestCase
 
         $short = $this->frame($bare, $items);
         $long = $this->frame(
-            $bare->withItemFormatter(static fn(string $v): string => $v . \str_repeat('x', 40)),
+            $bare->withItemFormatter(static fn (string $v): string => $v . \str_repeat('x', 40)),
             $items
         );
 
@@ -156,7 +160,7 @@ final class QuickPickGeometryTest extends TestCase
                     $handler = QuickPick::new($items)->withWindowHeight($height)->withWindowWidth(16);
                     if ($termRows !== null) {
                         $handler = $handler->withTtySizeProvider(
-                            static fn(): array => ['cols' => 40, 'rows' => $termRows]
+                            static fn (): array => ['cols' => 40, 'rows' => $termRows]
                         );
                     }
                     $handler = $handler->show();
@@ -422,7 +426,7 @@ final class QuickPickGeometryTest extends TestCase
         // truncated exactly the focused row.
         $items   = [new FilteredItem(1, 'abcdefghij')];
         $h       = QuickPick::new($items)
-            ->withItemFormatter(static fn(string $v, bool $sel): string => $sel ? $v . '::' : $v)
+            ->withItemFormatter(static fn (string $v, bool $sel): string => $sel ? $v . '::' : $v)
             ->show();
         $rows    = $this->frame($h, $items);
         $focused = null;
@@ -486,12 +490,12 @@ final class QuickPickGeometryTest extends TestCase
     {
         $items = [new FilteredItem(1, 'ab')];
         $a     = QuickPick::new($items)
-            ->withItemFormatter(static fn(string $v): string => $v)
+            ->withItemFormatter(static fn (string $v): string => $v)
             ->show();
         $bg = \implode("\n", \array_fill(0, 30, ''));
         $a->view($bg); // warm measurements with the plain formatter
 
-        $b      = $a->withItemFormatter(static fn(string $v, bool $sel): string => $sel ? $v . \str_repeat('w', 30) : $v);
+        $b      = $a->withItemFormatter(static fn (string $v, bool $sel): string => $sel ? $v . \str_repeat('w', 30) : $v);
         $rows   = $this->frame($b, $items);
         $found  = false;
         foreach ($rows as $row) {
@@ -516,7 +520,7 @@ final class QuickPickGeometryTest extends TestCase
         $pick = QuickPick::new($items)
             ->withWindowHeight(10)
             ->withWindowWidth(16)
-            ->withTtySizeProvider(static fn(): array => ['cols' => 40, 'rows' => 5])
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 5])
             ->show();
 
         $lines = \explode("\n", $pick->view(''));
@@ -540,7 +544,7 @@ final class QuickPickGeometryTest extends TestCase
         $tall = QuickPick::new(['a', 'b', 'c', 'd'])
             ->withWindowHeight(10)
             ->withWindowWidth(16)
-            ->withTtySizeProvider(static fn(): array => ['cols' => 40, 'rows' => 20])
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 20])
             ->show();
         $this->assertCount(10, \explode("\n", $tall->view('')), 'a roomy screen restores the frozen 10, not 20');
 
@@ -558,7 +562,7 @@ final class QuickPickGeometryTest extends TestCase
             ->withWindowHeight(10)
             ->withWindowWidth(16)
             ->withBorder(Border::normal())
-            ->withTtySizeProvider(static fn(): array => ['cols' => 40, 'rows' => 6])
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 6])
             ->show();
         $this->assertCount(6, \explode("\n", $bordered->view('')), 'bordered frame fits a 6-row screen exactly');
 
@@ -567,7 +571,7 @@ final class QuickPickGeometryTest extends TestCase
             ->withWindowWidth(16)
             ->withHelpBar(new HelpBar(['ctrl-q' => 'quit']))
             ->withStatusBar(new StatusBar('ready'))
-            ->withTtySizeProvider(static fn(): array => ['cols' => 40, 'rows' => 7])
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 7])
             ->show();
         $this->assertCount(7, \explode("\n", $barred->view('')), 'window + two visible bars fit a 7-row screen exactly');
     }
@@ -580,7 +584,7 @@ final class QuickPickGeometryTest extends TestCase
         $pick = QuickPick::new(['a', 'b'])
             ->withWindowHeight(10)
             ->withWindowWidth(16)
-            ->withTtySizeProvider(static fn(): array => ['cols' => 40, 'rows' => 1])
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 1])
             ->show();
         $this->assertCount(2, \explode("\n", $pick->view('')), 'the documented floor survives a 1-row screen');
     }
@@ -595,7 +599,7 @@ final class QuickPickGeometryTest extends TestCase
         // border-free.
         foreach ([10, 20] as $cols) {
             $pick = QuickPick::new(['a-fairly-long-item-value'])
-                ->withTtySizeProvider(static fn(): array => ['cols' => $cols, 'rows' => 24])
+                ->withTtySizeProvider(static fn (): array => ['cols' => $cols, 'rows' => 24])
                 ->withBorder(Border::normal())
                 ->withWindowHeight(3)
                 ->show();
@@ -609,7 +613,7 @@ final class QuickPickGeometryTest extends TestCase
             }
             $this->assertSame(
                 $cols,
-                \max(\array_map(static fn(string $l): int => Width::of($l), $lines)),
+                \max(\array_map(static fn (string $l): int => Width::of($l), $lines)),
                 "content wider than the screen pins the bordered auto frame AT cols=$cols"
             );
         }
@@ -642,7 +646,7 @@ final class QuickPickGeometryTest extends TestCase
         }
         $this->assertSame(
             40,
-            \max(\array_map(static fn(string $l): int => Width::of($l), $lines)),
+            \max(\array_map(static fn (string $l): int => Width::of($l), $lines)),
             'the stale memo was genuinely over-wide, so the re-clamp lands exactly at 40'
         );
     }
@@ -668,5 +672,125 @@ final class QuickPickGeometryTest extends TestCase
         $this->assertSame(1, $calls, 'a cold auto frame runs exactly one geometry probe');
         $pick->view('');
         $this->assertSame(2, $calls, 'a memo-hit frame still runs exactly one — the clamp needs the live cols');
+    }
+
+    public function testOverflowWithAnchorDropFoldsTheDisclosureIntoTheMarkerRow(): void
+    {
+        // -004 witness: an overflowing list plus a nonzero anchor census
+        // used to emit TWO chrome rows the band had never paid for; the
+        // slice then amputated whatever landed in the tail — the disclosure
+        // vanished silently, which is exactly the "the search is broken"
+        // read -032 was written against. The disclosure now folds into the
+        // reserved marker row ('↕ showing 1-1 of 3 (+1 hidden by anchor
+        // bias)') so both truths share the one row the budget affords.
+        $pick = QuickPick::new(['apple', 'banana', 'cherry', 'chert', 'cherub'])
+            ->withWindowWidth(40)
+            ->withWindowHeight(4)
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 24])
+            ->show()
+            ->type('e');
+
+        $lines = \explode("\n", $pick->view(''));
+        $frame = \implode("\n", $lines);
+
+        $this->assertLessThanOrEqual(4, \count($lines), 'the folded frame still fits its 4-row budget');
+        $this->assertStringContainsString('hidden by anchor bias', $frame, 'the disclosure survives overflow instead of landing in the slice tail');
+        $this->assertMatchesRegularExpression(
+            '/↕ showing \d+-\d+ of 3 \(\+1 hidden by anchor bias\)/',
+            $frame,
+            'marker and disclosure share the one reserved chrome row'
+        );
+        $markerRows = \array_filter($lines, static fn (string $l): bool => \str_contains($l, 'hidden by anchor bias'));
+        $this->assertCount(1, $markerRows, 'the fold emits ONE disclosure row, not marker plus tail row');
+    }
+
+    public function testShortScreenWithBarsCollapsesChromeBeforeStarvingTheList(): void
+    {
+        // -002 provider pin: 5 items on a 4- or 5-row screen with full
+        // chrome (border + help + status) used to render ZERO item rows in
+        // silence — the reservations ate the whole budget. The frame now
+        // spends the bars' rows back on the list, help first, then status.
+        $items = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $items[] = new FilteredItem($i, "item$i");
+        }
+
+        $rows5 = QuickPick::new($items)
+            ->withWindowHeight(10)
+            ->withWindowWidth(16)
+            ->withBorder(Border::normal())
+            ->withHelpBar(new HelpBar(['ctrl-q' => 'quit']))
+            ->withStatusBar(new StatusBar('ready'))
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 5])
+            ->show();
+        $frame5 = $rows5->view('');
+        $this->assertStringContainsString('item1', $frame5, 'a 5-row screen with full chrome must paint an item, not zero');
+        $this->assertStringNotContainsString('quit', $frame5, 'the help row was collapsed to buy the item row');
+        $this->assertStringNotContainsString('ready', $frame5, 'the status row was collapsed too');
+        $this->assertLessThanOrEqual(5, \count(\explode("\n", $frame5)), 'the collapsed frame fits the 5-row screen');
+
+        // One bar only: dropping the help row alone pays for the item.
+        $helpOnly = QuickPick::new($items)
+            ->withWindowHeight(10)
+            ->withWindowWidth(16)
+            ->withBorder(Border::normal())
+            ->withHelpBar(new HelpBar(['ctrl-q' => 'quit']))
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 5])
+            ->show();
+        $frameHelp = $helpOnly->view('');
+        $this->assertStringContainsString('item1', $frameHelp, 'collapsing the single visible bar restores the item row');
+    }
+
+    public function testStarvedWindowReplacesTheSeparatorBandWithAnHonestNotice(): void
+    {
+        // -002 floor: when even the collapsed frame cannot afford one item
+        // row (4 rows, border + two bars), the list band must not render
+        // silently empty — the separator row becomes 'N hidden — window
+        // too short', and the border leaves it alone instead of overwriting
+        // it with its middle rule.
+        $items = [];
+        for ($i = 1; $i <= 5; $i++) {
+            $items[] = new FilteredItem($i, "item$i");
+        }
+
+        $pick = QuickPick::new($items)
+            ->withWindowHeight(10)
+            ->withWindowWidth(24)
+            ->withBorder(Border::normal())
+            ->withHelpBar(new HelpBar(['ctrl-q' => 'quit']))
+            ->withStatusBar(new StatusBar('ready'))
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 4])
+            ->show();
+
+        $lines = \explode("\n", $pick->view(''));
+        $frame = \implode("\n", $lines);
+
+        $this->assertStringContainsString('5 hidden — window too short', $frame, 'the notice names what the short window hid');
+        $this->assertStringNotContainsString('item1', $frame, 'no item rows survive — the notice replaced the band');
+        $this->assertStringNotContainsString('quit', $frame, 'the collapse ran before the notice fired');
+        $this->assertStringNotContainsString('ready', $frame);
+        // The notice sits at the separator row, framed but not overwritten
+        // by the border's middle rule.
+        $noticeRows = \array_filter($lines, static fn (string $l): bool => \str_contains($l, 'window too short'));
+        $this->assertCount(1, $noticeRows, 'exactly one notice row, inside the budget');
+        $this->assertLessThanOrEqual(4, \count($lines), 'bordered + notice frame fits the 4-row screen');
+    }
+
+    public function testFloorOverrunIsHonestOnVeryShortScreens(): void
+    {
+        // -009: the two-row floor in effectiveRows() is kept deliberately —
+        // on a terminal shorter than header + separator + reserved chrome
+        // the frame CAN overrun the screen by the rows the terminal could
+        // not spare. This pin records that disclosed posture (a slightly
+        // overflowing minimal frame beats rendering nothing honest); the
+        // stricter bars-hide-alternative is an owner call, not taken.
+        $pick = QuickPick::new(['a', 'b'])
+            ->withWindowHeight(10)
+            ->withWindowWidth(16)
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 1])
+            ->show();
+
+        $lines = \explode("\n", $pick->view(''));
+        $this->assertCount(2, $lines, 'the floor holds the two-row minimum frame on a 1-row screen');
     }
 }

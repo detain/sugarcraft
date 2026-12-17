@@ -19,6 +19,8 @@ return [
     'no_matches' => '  sin coincidencias',
     'no_items' => '  sin elementos',
     'anchor_hidden' => '  {count} ocultos por el sesgo del ancla',
+    'anchor_hidden_inline' => ' (+{count} ocultos por el sesgo del ancla)',
+    'window_too_short' => '  {count} ocultos — ventana demasiado corta',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

@@ -19,6 +19,8 @@ return [
     'no_matches' => '  aucune correspondance',
     'no_items' => '  aucun élément',
     'anchor_hidden' => "  {count} masqués par le biais d'ancre",
+    'anchor_hidden_inline' => " (+{count} masqués par le biais d'ancre)",
+    'window_too_short' => '  {count} masqués — fenêtre trop courte',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

@@ -23,6 +23,8 @@ return [
     'no_matches' => '  لا نتائج مطابقة',
     'no_items' => '  لا عناصر',
     'anchor_hidden' => '  {count} مخفية بسبب تحيز التثبيت',
+    'anchor_hidden_inline' => ' (+{count} مخفية بسبب تحيز التثبيت)',
+    'window_too_short' => '  {count} مخفي — النافذة قصيرة جدًا',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

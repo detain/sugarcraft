@@ -19,6 +19,8 @@ return [
     'no_matches' => '  geen overeenkomsten',
     'no_items' => '  geen items',
     'anchor_hidden' => '  {count} verborgen door anker-voorkeur',
+    'anchor_hidden_inline' => ' (+{count} verborgen door anker-voorkeur)',
+    'window_too_short' => '  {count} verborgen — venster te kort',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

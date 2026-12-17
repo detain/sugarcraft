@@ -281,10 +281,10 @@ final class QuickPick
         $this->installCorpusMemos();
         $this->filteredItems = $this->allItems;
         $this->itemFormatter = $itemFormatter
-            ?? fn(string $item, bool $selected, int $number = 0): string =>
+            ?? fn (string $item, bool $selected, int $number = 0): string =>
                 ($selected ? '● ' : '  ') . ($number > 0 ? "$number. " : '') . $item;
         $this->filterFn = $filterFn
-            ?? fn(Item $item): bool => true;
+            ?? fn (Item $item): bool => true;
     }
 
     // -------------------------------------------------------------------------
@@ -379,33 +379,50 @@ final class QuickPick
      * more row when the overflow marker is needed. The marker shows only
      * when it fits inside the window: if reserving its row would empty
      * the list band, the marker is suppressed rather than growing the
-     * frame (-002).
+     * frame (-002). -003: grouped headers are COUNTED IN that budget —
+     * the window walk pays for every header it emits, and the selected
+     * row stays painted because the window slides to it when the shrink
+     * would push the cursor off the tail.
      *
-     * The windowed region — header, separator, item rows, chrome — is
-     * emitted as EXACTLY the frame's row budget: $h is the MAXIMUM, padded
-     * up to it when short, clamped when any row would overflow, never
-     * grown past it. The budget shrinks on short terminals —
+     * The windowed region — header, separator, item rows, headers, chrome
+     * — is emitted as EXACTLY the frame's row budget: $h is the MAXIMUM,
+     * padded up to it when short, clamped when any row would overflow,
+     * never grown past it. The budget shrinks on short terminals —
      * `min($h, ttyRows − reserved chrome)` (border and visible help/status
      * rows come off the screen first; floor two rows) — so the composed
      * frame fits the screen (-029). On a roomy screen the budget is $h.
      *
-     * Three chrome states live in the item area: the overflow marker
-     * '  ↕ showing %d-%d of %d', '  no matches' when a non-empty filter
-     * matches nothing, and '  no items' when the corpus itself is empty
-     * (-028). Item and header rows are truncateAnsi-clipped to the frame;
-     * these chrome rows are pad-only — never intentionally truncated — so
-     * on a frame narrower than the text they keep their full length: the
-     * spill passes the border column over an empty background, and over a
-     * background-backed row it pushes the surviving tail rightward instead
-     * of overwriting it (clipping them to the frame would be a deliberate
-     * behavior change and is not done).
+     * Chrome states live in the item area: the overflow marker
+     * '  ↕ showing %d-%d of %d' — its range describes rows ACTUALLY
+     * PAINTED (-003) —, the anchor-bias disclosure, folded into the
+     * marker row when both fire so the slice never amputates either
+     * (-004), '  no matches' when a non-empty filter matches nothing,
+     * '  no items' when the corpus itself is empty (-028), and — when
+     * even the collapsed budget cannot afford one item row while items
+     * exist — '  N hidden — window too short' in place of the separator
+     * band (-002). Item and header rows are truncateAnsi-clipped to the
+     * frame; these chrome rows are pad-only — never intentionally
+     * truncated — so on a frame narrower than the text they keep their
+     * full length: the spill passes the border column over an empty
+     * background, and over a background-backed row it pushes the
+     * surviving tail rightward instead of overwriting it (clipping them
+     * to the frame would be a deliberate behavior change and is not
+     * done).
      *
      * Clamped to a minimum of 2: below that no item row can ever exist,
      * and at exactly 2 the frame is header + separator only — no chrome
      * row survives the clamp. helpBar/statusBar rows are appended BELOW
      * the windowed region — the composited frame may exceed $h when they
      * are visible — but are reserved for by the terminal-row budget, so
-     * the whole frame still fits a short screen (-029).
+     * the whole frame still fits a short screen (-029). That reservation
+     * collapses before the floor is reached: when it would starve the
+     * list of its only item row while items exist, the help row goes
+     * first, then the status row (-002). The floor is a floor, not a
+     * promise — on a screen too short to spare header + separator +
+     * reserved chrome the frame can still overrun by the rows the
+     * terminal could not spare (-009, disclosed posture: a slightly
+     * overflowing minimal frame beats rendering nothing honest; the
+     * stricter bars-hide alternative is an owner call and not taken).
      */
     public function withWindowHeight(int $h): self
     {
@@ -669,7 +686,7 @@ final class QuickPick
         // clone in the family sees the resize and no clone's identity is
         // frozen into the installed handler (-013).
         $model = $this;
-        $probe = static fn(): array => $model->ttySize();
+        $probe = static fn (): array => $model->ttySize();
 
         if ($installer !== null) {
             return (bool) $installer(self::STDIN_DESCRIPTOR, $probe, $this->sigwinchHandler());
@@ -1226,7 +1243,34 @@ final class QuickPick
         $reservedChrome = ($border !== null ? 2 : 0)
             + ($this->helpBar !== null && $this->helpBar->isVisible() ? 1 : 0)
             + ($this->statusBar !== null && $this->statusBar->isVisible() ? 1 : 0);
-        $rowBudget = $this->effectiveRows($size['rows'], $reservedChrome);
+        $rowBudget      = $this->effectiveRows($size['rows'], $reservedChrome);
+
+        // -002: a window too short to afford even ONE item row while items
+        // exist is the bars' fault before it is the screen's — help/status
+        // are chrome BELOW the window, so the first collapse retires their
+        // reservation and drops them for this frame (help first, then
+        // status), one row at a time, while the frozen height is not the
+        // binding cap (dropping buys nothing against a min() ceiling). If
+        // even the bare frame cannot pay, buildOverlayLines() replaces the
+        // separator band with an honest notice instead of painting a list
+        // that reads as silently empty.
+        $dropHelpBar   = false;
+        $dropStatusBar = false;
+        while (
+            $rowBudget <= 2
+            && $size['rows'] - $reservedChrome < $this->windowHeight
+            && \count($this->filteredItems) > 0
+        ) {
+            if (!$dropHelpBar && $this->helpBar !== null && $this->helpBar->isVisible()) {
+                $dropHelpBar = true;
+            } elseif (!$dropStatusBar && $this->statusBar !== null && $this->statusBar->isVisible()) {
+                $dropStatusBar = true;
+            } else {
+                break;
+            }
+            $reservedChrome--;
+            $rowBudget = $this->effectiveRows($size['rows'], $reservedChrome);
+        }
 
         $bgLines = \explode("\n", $backgroundView);
         // -052: a background ending in "\n" carries that terminator as its
@@ -1242,15 +1286,21 @@ final class QuickPick
             \array_pop($bgLines);
         }
 
+        // -002 floor: after every collapse the screen still cannot pay for
+        // one item row while items exist — the separator band becomes an
+        // honest notice instead of a silently empty list (and the border
+        // must not overwrite it with its middle rule).
+        $starved = $rowBudget - 2 < 1 && \count($this->filteredItems) > 0;
+
         // Build the overlay once — the previous code built it twice (once just to
         // count lines for padding, once to composite).
-        $lines = $this->buildOverlayLines($innerWidth, $rowBudget);
+        $lines = $this->buildOverlayLines($innerWidth, $rowBudget, $starved, !$dropHelpBar, !$dropStatusBar);
         if ($border !== null) {
-            $lines = $this->applyBorder($lines, $border, $innerWidth);
+            $lines = $this->applyBorder($lines, $border, $innerWidth, $starved);
         }
         if ($this->style !== null) {
             $style = $this->style;
-            $lines = \array_map(static fn(string $line): string => $style->render($line), $lines);
+            $lines = \array_map(static fn (string $line): string => $style->render($line), $lines);
         }
 
         $totalOverlayLines = \count($lines);
@@ -1274,11 +1324,15 @@ final class QuickPick
      * @param list<string> $lines      Rows already padded to $innerWidth
      * @param Border       $border     Host-configured runes (trusted input)
      * @param int          $innerWidth Content width between the side runes
+     * @param bool         $starved    -002: the separator row carries the
+     *                                 honest window-too-short notice instead
+     *                                 of the plain rule, so the middle-rule
+     *                                 rewrite must leave it alone.
      * @return list<string>            Framed rows (count + 2)
      */
-    private function applyBorder(array $lines, Border $border, int $innerWidth): array
+    private function applyBorder(array $lines, Border $border, int $innerWidth, bool $starved = false): array
     {
-        if (\count($lines) >= 2) {
+        if (!$starved && \count($lines) >= 2) {
             $lines[1] = \str_repeat($border->top, $innerWidth);
         }
         foreach ($lines as $i => $line) {
@@ -1299,17 +1353,28 @@ final class QuickPick
     /**
      * Build the array of overlay lines for the current state at the given width.
      *
-     * @param int $winWidth  Content width of the windowed region
-     * @param int $rowBudget Row budget for the windowed region, computed by
-     *                       view() from the frozen windowHeight minus whatever
-     *                       the live terminal cannot spare (-029); the -002
-     *                       invariant reads against THIS number, not the
-     *                       frozen one.
+     * @param int  $winWidth      Content width of the windowed region
+     * @param int  $rowBudget     Row budget for the windowed region, computed
+     *                            by view() from the frozen windowHeight minus
+     *                            whatever the live terminal cannot spare
+     *                            (-029); the -002 invariant reads against
+     *                            THIS number, not the frozen one.
+     * @param bool $starved       -002: the budget cannot pay for one item row
+     *                            even after the chrome collapse, so the
+     *                            separator band becomes an honest notice.
+     * @param bool $showHelpBar   -002: false when view() collapsed the help
+     *                            row to buy the window an item row.
+     * @param bool $showStatusBar -002: same, for the status row.
      *
      * @return list<string>
      */
-    private function buildOverlayLines(int $winWidth, int $rowBudget): array
-    {
+    private function buildOverlayLines(
+        int $winWidth,
+        int $rowBudget,
+        bool $starved = false,
+        bool $showHelpBar = true,
+        bool $showStatusBar = true
+    ): array {
         $prompt   = $this->prompt;
         $filter   = $this->filterText;
         // The header echoes the filter text typed at runtime and the prompt
@@ -1329,54 +1394,128 @@ final class QuickPick
             $winWidth
         );
 
+        $items = $this->filteredItems;
+        $count = \count($items);
+
         $lines = [$headerLine];
+
+        if ($starved) {
+            // -002: the budget cannot pay for one item row while items wait
+            // behind it (and view()'s chrome collapse found nothing left to
+            // cut). An empty list band reads as a broken search, so the
+            // separator band becomes an honest one-line notice instead.
+            $lines[] = Width::padRight(
+                Lang::t('window_too_short', ['count' => $count]),
+                $winWidth
+            );
+
+            return $this->finishWindow($lines, $winWidth, $rowBudget, $showHelpBar, $showStatusBar);
+        }
 
         $sep = \str_repeat('─', $winWidth);
         $lines[] = $sep;
 
-        $items = $this->filteredItems;
-        $count = \count($items);
-        $visibleRows = \max(0, $rowBudget - 2);
-        // M13: when the corpus overflows the window the list used to slide
-        // silently — the user could not tell where in a 10k-item history they
-        // were. Reserve one row for a position marker. -002: the marker is
-        // suppressed when reserving its row would empty the list band — a
-        // frame that silently grew a row, or emitted the inverted range
-        // 'showing 2-1 of 3', is worse than no marker at all.
-        $markerNeeded = $count > $visibleRows;
-        if ($markerNeeded) {
-            if ($visibleRows > 1) {
-                $visibleRows--;
-            } else {
-                $markerNeeded = false;
-            }
-        }
-        $maxShow = \min($count, $visibleRows);
-        $top = $this->cursor < $visibleRows
-            ? 0
-            : \min($this->cursor - $visibleRows + 1, $count - $visibleRows);
-        $top = \max(0, $top);
+        // -003/-004: every row the frame emits — items, headers, marker,
+        // disclosure — is paid for out of the budget BEFORE the band is
+        // fixed. The old math reserved the marker row but counted item
+        // slots only, so headers grew the band past the budget and the
+        // slice amputated whatever landed in the tail (usually the marker
+        // or the -032 disclosure). One chrome row carries the overflow
+        // marker, the anchor disclosure, or both folded together.
+        $band       = \max(0, $rowBudget - 2);
+        $disclosure = $this->anchorDropped > 0;
 
         // Grouped rows (§6 #19): the run tracker is display state only — the
         // cursor and mouse-row zones keep indexing $items, headers carry no
         // zone. A label change (including a reset through an ungrouped item)
-        // emits one header for the new run.
-        $prevGroup = '';
+        // emits one header for the new run. -003: the walk counts each
+        // header as the row it really is, so maxShow is the number of ITEMS
+        // that fit once their headers are paid for. When the shrink would
+        // push the cursor off the painted tail, top slides back and the
+        // window re-walks — the selected row is the one row the frame must
+        // keep visible.
+        $grouped = $this->groupHeaders && $this->groupLabelFor !== null;
+        $fit     = function (int $band) use ($count, $items, $grouped): array {
+            $visibleRows = $band;
+            $top         = $this->cursor < $visibleRows
+                ? 0
+                : \max(0, \min($this->cursor - $visibleRows + 1, $count - $visibleRows));
+
+            $walk = function (int $start) use ($count, $items, $grouped, $visibleRows): array {
+                $rows  = 0;
+                $max   = 0;
+                $prev  = '';
+                $heads = [];
+                for ($i = $start; $i < $count; $i++) {
+                    $label   = $grouped ? ($this->groupLabelFor)($items[$i]->value()) : null;
+                    $labeled = \is_string($label) && $label !== '';
+                    $header  = ($labeled && $label !== $prev) ? 1 : 0;
+                    if ($rows + $header + 1 > $visibleRows) {
+                        if ($header === 1 && $rows + 1 <= $visibleRows) {
+                            // The header would push its own item off the band:
+                            // paint the row unlabelled — the run continues from
+                            // above the window — rather than drop the item.
+                            $header = 0;
+                        } else {
+                            break;
+                        }
+                    }
+                    $rows += $header + 1;
+                    $heads[$max] = $header === 1 ? $label : null;
+                    $max++;
+                    $prev = $labeled ? $label : '';
+                }
+
+                return [$max, $heads];
+            };
+
+            [$maxShow, $headerAt] = $walk($top);
+            // -003: the selected row is the one row the frame must keep
+            // visible. A header can cost the window its last slot, pushing
+            // the cursor off the painted tail — slide top forward (and, if
+            // the re-walk from there costs another slot, back) until the
+            // cursor lands inside [top, top+maxShow). Walking from the
+            // cursor's own index always paints at least it, so this
+            // terminates; the guard bound is belt-and-braces.
+            for ($pass = 0; $pass < 16 && $maxShow > 0 && ($this->cursor < $top || $this->cursor >= $top + $maxShow); $pass++) {
+                $next = $this->cursor < $top
+                    ? \max(0, $this->cursor)
+                    : \min($this->cursor, $count - 1);
+                if ($next === $top) {
+                    break;
+                }
+                $top                  = $next;
+                [$maxShow, $headerAt] = $walk($top);
+            }
+
+            return [$top, $maxShow, $headerAt];
+        };
+
+        // First pass at the full band; overflow the walk itself reveals
+        // (headers eating slots count even when count <= band) or a pending
+        // anchor disclosure buys the reserved chrome row — but only while
+        // the band can still afford an item: -002 suppressed the marker at
+        // band 1 rather than grow the frame, and the same law now covers
+        // the folded disclosure.
+        [$top, $maxShow, $headerAt] = $fit($band);
+        $chromeRow                  = false;
+        if ($count > 0 && $band >= 2 && ($count > $maxShow || $disclosure)) {
+            $band      = $band - 1;
+            $chromeRow = true;
+            [$top, $maxShow, $headerAt] = $fit($band);
+        }
+        $overflow = $count > $maxShow;
 
         for ($i = 0; $i < $maxShow; $i++) {
             $actualIndex = $top + $i;
             $isSelected  = ($actualIndex === $this->cursor);
             $rawValue    = $items[$actualIndex]->value();
 
-            if ($this->groupHeaders && $this->groupLabelFor !== null) {
-                $label = ($this->groupLabelFor)($rawValue);
-                if (\is_string($label) && $label !== '' && $label !== $prevGroup) {
-                    $header = $this->groupHeaderStyle !== ''
-                        ? $this->groupHeaderStyle . UntrustedText::guard($label) . "\e[0m"
-                        : UntrustedText::guard($label);
-                    $lines[] = Width::padRight(Width::truncateAnsi($header, $winWidth), $winWidth);
-                }
-                $prevGroup = \is_string($label) ? $label : '';
+            if ($headerAt[$i] !== null) {
+                $header = $this->groupHeaderStyle !== ''
+                    ? $this->groupHeaderStyle . UntrustedText::guard($headerAt[$i]) . "\e[0m"
+                    : UntrustedText::guard($headerAt[$i]);
+                $lines[] = Width::padRight(Width::truncateAnsi($header, $winWidth), $winWidth);
             }
             // Guard the raw value BEFORE handing it to the formatter: the
             // value may come from sugar-readline's FileHistory or any other corpus
@@ -1399,11 +1538,17 @@ final class QuickPick
             $lines[] = $itemStr;
         }
 
-        if ($markerNeeded) {
-            $lines[] = Width::padRight(
-                Lang::t('showing_range', ['from' => $top + 1, 'to' => $top + $maxShow, 'total' => $count]),
-                $winWidth
-            );
+        if ($chromeRow && $overflow) {
+            // -003: the range describes rows ACTUALLY PAINTED (top+maxShow),
+            // not slots the walk could not afford. -004: when the anchor
+            // bias hid items too, the disclosure folds into this same
+            // reserved row instead of spending a second one the slice would
+            // eat.
+            $markerText = Lang::t('showing_range', ['from' => $top + 1, 'to' => $top + $maxShow, 'total' => $count]);
+            if ($disclosure) {
+                $markerText .= Lang::t('anchor_hidden_inline', ['count' => $this->anchorDropped]);
+            }
+            $lines[] = Width::padRight($markerText, $winWidth);
         } elseif ($count === 0) {
             // M12: an empty result set used to render as blank rows —
             // indistinguishable from a frozen UI. Say so, and say WHY:
@@ -1411,29 +1556,56 @@ final class QuickPick
             // items' (nothing to pick); a filter that matched nothing
             // prints 'no matches' (the filter is the problem).
             $lines[] = Width::padRight($filter !== '' ? Lang::t('no_matches') : Lang::t('no_items'), $winWidth);
+            // -032: the anchor rule is documented, but a silent drop still
+            // reads as "the search is broken". Say what the bias hid — on a
+            // drop, not on a rule. Catalogue-wrapped with the rest of the
+            // chrome rows (S-15). With no items there is no overflow
+            // marker to fold into, so the census keeps its own row — but
+            // only while the budget still has it (-004: never in the slice
+            // tail; a band too short to pay suppresses it, the -002 law).
+            if ($disclosure && \count($lines) < $rowBudget) {
+                $lines[] = Width::padRight(
+                    Lang::t('anchor_hidden', ['count' => $this->anchorDropped]),
+                    $winWidth
+                );
+            }
+        } elseif ($disclosure) {
+            // -032/-004: a drop without overflow — the disclosure owns the
+            // reserved chrome row (or is suppressed when the band was too
+            // short to reserve one, rather than amputated by the slice).
+            if (\count($lines) < $rowBudget) {
+                $lines[] = Width::padRight(
+                    Lang::t('anchor_hidden', ['count' => $this->anchorDropped]),
+                    $winWidth
+                );
+            }
         }
 
-        // -032: the anchor rule is documented, but a silent drop still reads
-        // as "the search is broken". Say what the bias hid — on a drop, not
-        // on a rule. Catalogue-wrapped with the rest of the chrome rows (S-15).
-        if ($this->anchorDropped > 0) {
-            $lines[] = Width::padRight(
-                Lang::t('anchor_hidden', ['count' => $this->anchorDropped]),
-                $winWidth
-            );
-        }
+        return $this->finishWindow($lines, $winWidth, $rowBudget, $showHelpBar, $showStatusBar);
+    }
 
+    /**
+     * Pad or clamp the windowed region to exactly $rowBudget and append the
+     * help/status chrome the frame still has room for.
+     *
+     * @param list<string> $lines
+     * @return list<string>
+     */
+    private function finishWindow(array $lines, int $winWidth, int $rowBudget, bool $showHelpBar, bool $showStatusBar): array
+    {
         // -002 invariant: the windowed region never emits more than the
         // row budget (padded up to exactly it below); help/status chrome
         // appends under it by design and is outside this budget — but IS
-        // reserved for it by view()'s row clamp (-029).
+        // reserved for it by view()'s row clamp (-029), and -002 lets that
+        // clamp collapse the bars when their reservation would starve the
+        // list of its only item row.
         $lines = \array_slice($lines, 0, $rowBudget);
 
         while (\count($lines) < $rowBudget) {
             $lines[] = \str_repeat(' ', $winWidth);
         }
 
-        if ($this->helpBar !== null && $this->helpBar->isVisible()) {
+        if ($showHelpBar && $this->helpBar !== null && $this->helpBar->isVisible()) {
             $helpLine = $this->helpBar->render();
             if ($helpLine !== '') {
                 $helpLine = Width::padRight(Width::truncateAnsi($helpLine, $winWidth), $winWidth);
@@ -1441,7 +1613,7 @@ final class QuickPick
             }
         }
 
-        if ($this->statusBar !== null && $this->statusBar->isVisible()) {
+        if ($showStatusBar && $this->statusBar !== null && $this->statusBar->isVisible()) {
             $statusLine = $this->statusBar->render();
             if ($statusLine !== '') {
                 $statusLine = Width::padRight(Width::truncateAnsi($statusLine, $winWidth), $winWidth);
@@ -1463,8 +1635,16 @@ final class QuickPick
      * the screen spares only `ttyRows - reservedChrome` for it, where
      * reservedChrome counts the rows appended after the window (border
      * top+bottom, one row per visible help/status bar). The floor keeps
-     * the two rows every frame must have (header + separator — the -002
-     * lesson: anything smaller renders nothing honest).
+     * the two rows every frame must have (header + the separator band —
+     * the -002 lesson: anything smaller renders nothing honest), and
+     * -002's collapse arm in view() spends the bar reservations before
+     * the floor is reached. The floor is a FLOOR, stated honestly: on a
+     * terminal shorter than header + separator + reserved chrome, the
+     * two-row minimum means the composed frame can still overrun the
+     * screen by the rows the terminal could not spare — a slightly
+     * overflowing minimal frame was judged better than rendering nothing
+     * at all (the stricter alternative, hiding the chrome bars entirely
+     * to buy those rows back, is a disclosed owner call and not taken).
      */
     private function effectiveRows(int $ttyRows, int $reservedChrome): int
     {
@@ -1693,10 +1873,10 @@ final class QuickPick
         // (matchAll may use alphabetical tie-break which differs from original order)
         \usort(
             $scored,
-            static fn(array $a, array $b): int => ($b['score'] <=> $a['score']) ?: ($a['order'] <=> $b['order']),
+            static fn (array $a, array $b): int => ($b['score'] <=> $a['score']) ?: ($a['order'] <=> $b['order']),
         );
 
-        return \array_map(static fn(array $s): Item => $s['item'], $scored);
+        return \array_map(static fn (array $s): Item => $s['item'], $scored);
     }
 
     /**
@@ -1727,10 +1907,10 @@ final class QuickPick
 
         \usort(
             $scored,
-            static fn(array $a, array $b): int => ($b['score'] <=> $a['score']) ?: ($a['order'] <=> $b['order']),
+            static fn (array $a, array $b): int => ($b['score'] <=> $a['score']) ?: ($a['order'] <=> $b['order']),
         );
 
-        return \array_map(static fn(array $s): Item => $s['item'], $scored);
+        return \array_map(static fn (array $s): Item => $s['item'], $scored);
     }
 
     private function computeWidth(): int

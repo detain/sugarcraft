@@ -41,7 +41,7 @@ final class LangParityTest extends TestCase
     private const GLYPH_KEYS = ['filter_caret', 'filter_overflow'];
 
     /** Prose keys: they carry the two-space chrome indent. */
-    private const INDENT_KEYS = ['showing_range', 'no_matches', 'no_items', 'anchor_hidden'];
+    private const INDENT_KEYS = ['showing_range', 'no_matches', 'no_items', 'anchor_hidden', 'window_too_short'];
 
     public static function localeProvider(): array
     {

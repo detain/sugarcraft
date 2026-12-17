@@ -138,6 +138,98 @@ final class GroupedRowsTest extends TestCase
         self::assertCount(\count($off), $on, 'headers may only displace item rows, never grow the frame');
     }
 
+    /**
+     * -003 witness/cure: the old window math reserved the marker row but
+     * counted ITEM slots only, so a header-heavy run grew the band past the
+     * budget and the slice amputated the tail (the marker itself). The walk
+     * now counts every emitted row, so the frame pays for its headers.
+     */
+    public function testHeadersAreCountedInTheRowBudget(): void
+    {
+        $values = ['a1', 'a2', 'b1', 'b2', 'a3', 'b3'];
+        $resolver = static fn (string $v): ?string => \str_starts_with($v, 'a') ? 'A' : 'B';
+
+        $pick = $this->pick($values)
+            ->withGroupLabel($resolver)
+            ->withGroupHeaders()
+            ->withWindowHeight(5)
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 30])
+            ->show();
+
+        $lines = \explode("\n", $pick->view(''));
+
+        self::assertCount(5, $lines, 'header + marker + items together never exceed the 5-row budget');
+        self::assertStringContainsString('↕', \implode("\n", $lines), 'the marker survives headers instead of being sliced off');
+        self::assertMatchesRegularExpression('/↕ showing 1-1 of 6/', $lines[4], 'the range describes rows actually painted');
+    }
+
+    public function testSelectedRowIsAlwaysPaintedAcrossTheGroupedRun(): void
+    {
+        $values = ['a1', 'a2', 'b1', 'b2', 'a3', 'b3'];
+        $resolver = static fn (string $v): ?string => \str_starts_with($v, 'a') ? 'A' : 'B';
+
+        $pick = $this->pick($values)
+            ->withGroupLabel($resolver)
+            ->withGroupHeaders()
+            ->withWindowHeight(4)
+            ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 30])
+            ->show();
+
+        // h=4: band 2 minus the reserved marker row = one item slot, and a
+        // run-opening header costs that slot too. Walking the cursor must
+        // slide the window so the SELECTED item is always inside it.
+        for ($i = 0; $i < \count($values); $i++) {
+            $picked = $i === 0 ? $pick : $pick->cursorDown($i);
+            $lines  = \explode("\n", $picked->view(''));
+
+            self::assertLessThanOrEqual(4, \count($lines), "cursor $i: emitted-line count must fit the budget");
+            self::assertStringContainsString(
+                $values[$i],
+                \implode("\n", $lines),
+                "cursor $i: the selected row must appear in the frame"
+            );
+        }
+    }
+
+    public function testMarkerSurvivesHeadersAcrossTheBudgetSweep(): void
+    {
+        $values = ['a1', 'a2', 'b1', 'b2', 'a3', 'b3'];
+        $resolver = static fn (string $v): ?string => \str_starts_with($v, 'a') ? 'A' : 'B';
+
+        // h=3 keeps the -002 suppression law (band 1 cannot pay for the
+        // marker at all), so the sweep starts where a chrome row is affordable.
+        for ($height = 4; $height <= 7; $height++) {
+            $pick  = $this->pick($values)
+                ->withGroupLabel($resolver)
+                ->withGroupHeaders()
+                ->withWindowHeight($height)
+                ->withTtySizeProvider(static fn (): array => ['cols' => 40, 'rows' => 30])
+                ->show();
+            $lines = \explode("\n", $pick->view(''));
+            $frame = \implode("\n", $lines);
+
+            self::assertLessThanOrEqual($height, \count($lines), "h=$height: emitted-line count exceeds the budget");
+            self::assertStringContainsString('↕ showing', $frame, "h=$height: overflow of 6 items must carry the marker");
+            self::assertMatchesRegularExpression(
+                '/↕ showing (\d+)-(\d+) of 6/',
+                $frame,
+                "h=$height: honest range"
+            );
+            \preg_match('/↕ showing (\d+)-(\d+) of 6/', $frame, $m);
+            $paintedItems = 0;
+            foreach ($lines as $line) {
+                if (\preg_match('/^\s*(?:●\s+)?\d+\.\s/', $line) === 1) {
+                    $paintedItems++;
+                }
+            }
+            self::assertSame(
+                (int) $m[2] - (int) $m[1] + 1,
+                $paintedItems,
+                "h=$height: the range must describe rows actually painted"
+            );
+        }
+    }
+
     public function testCursorAndRowZoneVocabularyNeverSeeHeaderRows(): void
     {
         $values = ['apple', 'avocado', 'banana'];

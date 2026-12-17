@@ -20,6 +20,8 @@ return [
     'no_matches' => '  no matches',
     'no_items' => '  no items',
     'anchor_hidden' => '  {count} hidden by anchor bias',
+    'anchor_hidden_inline' => ' (+{count} hidden by anchor bias)',
+    'window_too_short' => '  {count} hidden — window too short',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

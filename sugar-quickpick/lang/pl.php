@@ -19,6 +19,8 @@ return [
     'no_matches' => '  brak dopasowań',
     'no_items' => '  brak elementów',
     'anchor_hidden' => '  {count} ukrytych przez preferencję kotwicy',
+    'anchor_hidden_inline' => ' (+{count} ukrytych przez preferencję kotwicy)',
+    'window_too_short' => '  {count} ukrytych — okno zbyt niskie',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

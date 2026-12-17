@@ -19,6 +19,8 @@ return [
     'no_matches' => '  žádné shody',
     'no_items' => '  žádné položky',
     'anchor_hidden' => '  {count} skryto kvůli zvýraznění kotvy',
+    'anchor_hidden_inline' => ' (+{count} skryto kvůli zvýraznění kotvy)',
+    'window_too_short' => '  {count} skryto — okno je příliš nízké',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

@@ -19,6 +19,8 @@ return [
     'no_matches' => '  无匹配项',
     'no_items' => '  无项目',
     'anchor_hidden' => '  锚点偏好隐藏了 {count} 项',
+    'anchor_hidden_inline' => ' (+锚点偏好隐藏了 {count} 项)',
+    'window_too_short' => '  {count} 项隐藏 — 窗口太短',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

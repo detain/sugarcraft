@@ -19,6 +19,8 @@ return [
     'no_matches' => '  일치 없음',
     'no_items' => '  항목 없음',
     'anchor_hidden' => '  앵커 편향으로 {count}개 숨김',
+    'anchor_hidden_inline' => ' (+앵커 편향으로 {count}개 숨김)',
+    'window_too_short' => '  {count}개 숨김 — 창이 너무 짧음',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

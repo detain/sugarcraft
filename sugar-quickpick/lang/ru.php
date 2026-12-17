@@ -19,6 +19,8 @@ return [
     'no_matches' => '  нет совпадений',
     'no_items' => '  нет элементов',
     'anchor_hidden' => '  {count} скрыто из-за смещения якоря',
+    'anchor_hidden_inline' => ' (+{count} скрыто из-за смещения якоря)',
+    'window_too_short' => '  {count} скрыто — окно слишком короткое',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];

@@ -233,21 +233,33 @@ public function withMatchStyle(string $ansiStyle): self
 
 // Set overlay window height in rows INCLUDING header+separator, so the
 // visible item count is height − 2 (clamped to a minimum of 2) — minus one
-// more row when the overflow marker is needed. Two chrome states live in
-// the item area and consume an item row: the marker `  ↕ showing %d-%d of
-// %d` (1-based visible window, on overflow) and, when a non-empty filter
-// matches nothing, `  no matches`. Both are pad-only — never intentionally
-// truncated — so on a frame narrower than the text they keep their full
-// length: over an empty background they spill past where the right border
-// would sit, and over a background-backed row the spill pushes that row's
-// surviving tail rightward instead of overwriting it. Truncating them to
-// the frame width would be a behavior change and is deliberately not done.
+// more row when the overflow marker is needed. Chrome states live in the
+// item area and consume an item row: the marker `  ↕ showing %d-%d of %d`
+// (1-based window of rows ACTUALLY PAINTED, on overflow), the anchor-bias
+// disclosure — folded into the marker row when both fire, `  N hidden by
+// anchor bias` on its own otherwise —, `  no matches` when a non-empty
+// filter matches nothing, and `  N hidden — window too short` when the
+// budget cannot afford a single item row while items exist (-002/-004).
+// All are pad-only — never intentionally truncated — so on a frame
+// narrower than the text they keep their full length: over an empty
+// background they spill past where the right border would sit, and over a
+// background-backed row the spill pushes that row's surviving tail
+// rightward instead of overwriting it. Truncating them to the frame width
+// would be a behavior change and is deliberately not done.
 // HelpBar and StatusBar rows append BELOW this height. The value is a
 // MAXIMUM: each frame also budgets the live terminal's rows — the windowed
 // region shrinks to `min(h, rows − reserved chrome)` (border and visible
 // help/status rows come off the screen first; a two-row minimum frame is
 // the floor), so a tall frozen window never spills past a short terminal
-// (-029, shrink-only: growing back recovers up to h, never past it).
+// (-029, shrink-only: growing back recovers up to h, never past it). The
+// reservation collapses before the floor is reached: when it would starve
+// the list of its only item row while items exist, the help row goes
+// first, then the status row (-002). The floor is a floor, not a promise:
+// on a screen too short to spare header + separator + reserved chrome,
+// the frame can still overrun by the rows the terminal could not spare —
+// a slightly overflowing minimal frame was judged better than rendering
+// nothing honest (-009, disclosed posture; the stricter bars-hide
+// alternative is an owner call and not taken).
 public function withWindowHeight(int $h): self
 
 // Set overlay width. 0 (default) = auto: the computed prompt+items width is
@@ -327,9 +339,6 @@ public function withStyle(?\SugarCraft\Style\Style $style): self
 // rendered line is hard-clipped to the overlay width (no ellipsis), so a
 // wide legend under-reports its own keys at narrow widths — size the
 // overlay to fit the legend or keep the legend short. Auto width never
-// measures the legend (-010): help/status lines are chrome below the
-// window, not content the frame is sized for, so a wide legend widens
-// nothing — pass an explicit withWindowWidth() that fits it. Auto width never
 // measures the legend (-010): help/status lines are chrome below the
 // window, not content the frame is sized for, so a wide legend widens
 // nothing — pass an explicit withWindowWidth() that fits it.
@@ -449,11 +458,14 @@ $pick = $pick
 ```
 
 Headers are display-only furniture: they label contiguous runs (a run that
-resumes after another label gets a fresh header), they consume the existing
-window budget instead of growing the frame, and they never enter the cursor
-index or the `quickpick:row:<n>` mouse-zone vocabulary. Label text goes
-through the same untrusted sweep as item values, so a forged hyperlink in a
-host label cannot reach the screen.
+resumes after another label gets a fresh header), they never enter the
+cursor index or the `quickpick:row:<n>` mouse-zone vocabulary, and — the
+-003 guarantee — every header is COUNTED IN the row budget: the window
+walk pays for each header it emits, shrinks the item count so all emitted
+lines fit the budget, keeps the selected row painted (the window slides to
+it), and the overflow marker survives headers instead of being sliced off.
+Label text goes through the same untrusted sweep as item values, so a
+forged hyperlink in a host label cannot reach the screen.
 
 ## API — Item interface
 

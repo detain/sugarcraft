@@ -19,6 +19,8 @@ return [
     'no_matches' => '  マッチなし',
     'no_items' => '  項目なし',
     'anchor_hidden' => '  アンカーバイアスにより {count} 件非表示',
+    'anchor_hidden_inline' => ' (+アンカーバイアスにより {count} 件非表示)',
+    'window_too_short' => '  {count} 件非表示 — ウィンドウが高さ不足',
     'filter_overflow' => '▏⋯',
     'filter_caret' => '▏',
 ];
