@@ -228,6 +228,7 @@ trait CapturesProcessOutput
      *     stdout: string,
      *     stderr: string,
      *     exitCode: int,
+     *     signal?: int|null,
      *     truncatedBytes: int,
      *     stdoutDropped: int,
      *     stderrDropped: int,
@@ -338,7 +339,7 @@ trait CapturesProcessOutput
      * runCaptured()'s answer for a run ChildRun finished: the streams, the exit, the
      * per-stream drops, and the pipe-failure note when the read failed.
      *
-     * @return array{stdout:string,stderr:string,exitCode:int,truncatedBytes:int,stdoutDropped:int,stderrDropped:int,stdoutMidLine:bool,stderrMidLine:bool,timedOut:bool,groupKilled:bool}
+     * @return array{stdout:string,stderr:string,exitCode:int,signal?:int|null,truncatedBytes:int,stdoutDropped:int,stderrDropped:int,stdoutMidLine:bool,stderrMidLine:bool,timedOut:bool,groupKilled:bool}
      */
     private static function capturedResult(ChildResult $r, bool $groupKilled): array
     {
@@ -365,6 +366,9 @@ trait CapturesProcessOutput
             // A signal death reads -1 from ChildRun's poll, which is not the number the
             // result reports: the signal is, as proc_close() gives it on an unpolled child.
             'exitCode' => $timedOut ? 124 : ($r->signal ?? $r->exitCode ?? -1),
+            // Kept apart so a reader can tell a signal death from an exit
+            // status that happens to carry the same number.
+            'signal' => $timedOut ? null : $r->signal,
             'truncatedBytes' => $r->droppedBytes,
             'stdoutDropped' => $stdoutDropped,
             'stderrDropped' => $stderrDropped,

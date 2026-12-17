@@ -207,6 +207,80 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
     }
 
     /**
+     * The session-review slip: Edit and Read sent `path` instead of
+     * `file_path`. The empty default resolved to the workspace root and the
+     * model read "not a regular file: <root>" or a raw fread() warning. The
+     * dispatch now refuses the call up front, naming the missing parameter,
+     * the unknown one with its likely meaning, and the names the tool takes;
+     * the file is never touched.
+     */
+    public function testABuiltInToolMissingARequiredParameterIsRefusedWithTheNamesSpelledOut(): void
+    {
+        file_put_contents($this->markerDir . '/target.txt', "alpha\n");
+        $edit = new \SugarCraft\Code\Tools\BuiltIn\Edit($this->markerDir);
+        $read = new \SugarCraft\Code\Tools\BuiltIn\Read($this->markerDir);
+
+        $messages = $this->dispatch([
+            new ToolCall('call_edit', 'Edit', ['path' => 'target.txt', 'old_string' => 'alpha', 'new_string' => 'beta', 'description' => 'swap']),
+            new ToolCall('call_read', 'Read', ['path' => 'target.txt']),
+        ], [$edit, $read]);
+
+        $this->assertCount(2, $messages);
+        foreach ($messages as $message) {
+            $this->assertTrue($message->isError());
+            $this->assertStringContainsString('missing required parameter `file_path`', $message->content());
+            $this->assertStringContainsString('`path` (did you mean `file_path`?)', $message->content());
+            $this->assertStringNotContainsString($this->markerDir, $message->content(), 'no workspace-root fallback');
+        }
+        $this->assertStringStartsWith('Edit was not run', $messages[0]->content());
+        $this->assertStringContainsString('Read takes: `file_path`, `offset`, `limit`, `description`.', $messages[1]->content());
+        $this->assertSame("alpha\n", file_get_contents($this->markerDir . '/target.txt'), 'the edit never ran');
+    }
+
+    /**
+     * Only a missing required parameter refuses: `description` is a display
+     * label every tool reads with a default, and an extra key beside a
+     * complete call passes through — a working call is never refused over
+     * it. A non-built-in tool's schema is not policed at all.
+     */
+    public function testALabelOnlyOmissionOrAnExtraKeyStillRuns(): void
+    {
+        file_put_contents($this->markerDir . '/target.txt', "alpha\n");
+        $read = new \SugarCraft\Code\Tools\BuiltIn\Read($this->markerDir);
+        $spy = new class implements Tool {
+            public function name(): string { return 'strict_spy'; }
+            public function description(): string { return 'declares a required parameter'; }
+            public function inputSchema(): array { return ['type' => 'object', 'properties' => ['needed' => ['type' => 'string']], 'required' => ['needed']]; }
+            public function execute(array $args): ToolResult { return new ToolResult(toolCallId: 'strict_spy', content: 'spy ran'); }
+        };
+
+        $messages = $this->dispatch([
+            new ToolCall('call_read', 'Read', ['file_path' => 'target.txt', 'extra' => true]),
+            new ToolCall('call_spy', 'strict_spy', []),
+        ], [$read, $spy]);
+
+        $this->assertFalse($messages[0]->isError(), $messages[0]->content());
+        $this->assertStringContainsString('alpha', $messages[0]->content());
+        $this->assertSame('spy ran', $messages[1]->content());
+    }
+
+    /**
+     * A null value is read as absence, and with several names in play a
+     * misspelling is still matched to the name it meant.
+     */
+    public function testANullRequiredValueIsMissingAndACamelCaseSpellingIsMatched(): void
+    {
+        $messages = $this->dispatch([
+            new ToolCall('call_write', 'Write', ['filePath' => 'x.txt', 'content' => null]),
+        ], [new \SugarCraft\Code\Tools\BuiltIn\Write($this->markerDir)]);
+
+        $this->assertTrue($messages[0]->isError());
+        $this->assertStringContainsString('missing required parameters `file_path`, `content`', $messages[0]->content());
+        $this->assertStringContainsString('`filePath` (did you mean `file_path`?)', $messages[0]->content());
+        $this->assertFileDoesNotExist($this->markerDir . '/x.txt');
+    }
+
+    /**
      * C-TOOL-7.e, the streaming half: a reply that carries nothing but an
      * undecodable call is discarded and the SAME request re-issued; the
      * second reply's good call runs, and the discarded call never reaches

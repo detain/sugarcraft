@@ -2600,7 +2600,7 @@ final class Runtime
             );
         }
 
-        $malformed = self::malformedArguments($toolCall);
+        $malformed = self::malformedArguments($toolCall, $tool);
         if ($malformed !== null) {
             return $this->failure($toolCall, $malformed, $onEvent);
         }
@@ -2760,7 +2760,7 @@ final class Runtime
 
             // Audit A11: the sequential path's malformed-arguments refusal,
             // in the not-found job's shape - settled, never gated or forked.
-            $malformed = self::malformedArguments($toolCall);
+            $malformed = self::malformedArguments($toolCall, $tool);
             if ($malformed !== null) {
                 $jobs[] = [
                     'call' => $toolCall,
@@ -4281,7 +4281,7 @@ final class Runtime
             );
         }
 
-        $malformed = self::malformedArguments($toolCall);
+        $malformed = self::malformedArguments($toolCall, $tool);
         if ($malformed !== null) {
             return new ToolResult(toolCallId: $toolCall->id(), content: $malformed, isError: true);
         }
@@ -4842,12 +4842,20 @@ final class Runtime
      * error result. That is deliberate: re-sending the broken string could
      * make the server reject the whole request, and the error text already
      * quotes an excerpt of what the model sent.
+     *
+     * A call that decoded can still be unrunnable: a built-in tool missing a
+     * required parameter answers here too, through
+     * {@see \SugarCraft\Code\Tools\ArgumentCheck}, on the same terms —
+     * before any hook or permission prompt is spent on a call that cannot run.
      */
-    private static function malformedArguments(ToolCall $toolCall): ?string
+    private static function malformedArguments(ToolCall $toolCall, Tool $tool): ?string
     {
         $error = $toolCall->argumentsError();
         if ($error === null) {
-            return null;
+            // Decodable, but a built-in's required parameter may still be
+            // absent — a misspelt key reads as an empty path inside the tool,
+            // so the schema is asked here instead (ArgumentCheck says why).
+            return \SugarCraft\Code\Tools\ArgumentCheck::problem($tool, $toolCall->arguments());
         }
 
         // Worded as an ordinary tool error, not a refusal: no permission said

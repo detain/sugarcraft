@@ -206,10 +206,11 @@ final class ToolDescriptionGuidanceTest extends TestCase
             'description' => 'probe',
         ]);
 
-        // Branch 1 — failed, both streams: stderr is appended AFTER stdout.
+        // Branch 1 — failed, both streams: stderr is appended AFTER stdout,
+        // and the exit status line closes the result.
         $failed = $run('echo out; echo errmsg >&2; exit 1');
         $this->assertTrue($failed->isError());
-        $this->assertSame("out\nerrmsg", $failed->content());
+        $this->assertSame("out\nerrmsg\n[exit status 1]", $failed->content());
 
         // Branch 2 — nothing on stdout: stderr IS the answer, and not an error.
         $silent = $run('echo errmsg >&2');

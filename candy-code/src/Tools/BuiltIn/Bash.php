@@ -768,17 +768,76 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
         // A non-positive cap leaves truncateMerged() nothing to clip to, so the
         // joined stdout and stderr would reach the model at twice the ceiling.
         // The default is the same one the capture retained each stream to.
+        // A failed run says HOW it failed on its last line: without it a
+        // `grep -c` that printed `0` and exited 1 reads as normal output in an
+        // error-flagged result, and the model has to guess why. The trailer is
+        // paid for inside the cap, so the bound the description states holds.
+        $trailer = self::exitTrailer($run);
+        $cap = $this->maxOutputBytes > 0 ? $this->maxOutputBytes : self::DEFAULT_RETAINED_BYTES;
+        $body = $this->truncateMerged(
+            $this->mergeCapturedOutput($run),
+            $trailer === '' ? $cap : max(1, $cap - \strlen($trailer) - 1),
+        );
+
         return new ToolResult(
             toolCallId: $args['id'] ?? '',
-            content: $this->truncateMerged(
-                $this->mergeCapturedOutput($run),
-                $this->maxOutputBytes > 0 ? $this->maxOutputBytes : self::DEFAULT_RETAINED_BYTES,
-            ),
+            content: $trailer === '' ? $body : ($body === '' ? $trailer : $body . "\n" . $trailer),
             isError: $run['exitCode'] !== 0,
-            // Structure for the transcript row only: the text above is what
-            // the model reads and is deliberately unchanged by this field.
+            // Structure for the transcript row; the trailer above is the
+            // model's copy of the same fact.
             exitCode: is_int($run['exitCode'] ?? null) ? $run['exitCode'] : null,
         );
+    }
+
+    /**
+     * The last line of a failed run's result: `[exit status N]`, or the signal
+     * that killed it. Empty for a success, and for a timeout, whose own
+     * marker already says the command was stopped (its 124 is ours, not the
+     * command's).
+     *
+     * @param array<string, mixed> $run
+     */
+    private static function exitTrailer(array $run): string
+    {
+        $code = $run['exitCode'] ?? 0;
+        if (!\is_int($code) || $code === 0 || ($run['timedOut'] ?? false) === true) {
+            return '';
+        }
+
+        $signal = $run['signal'] ?? null;
+        if (\is_int($signal)) {
+            return sprintf('[killed by signal %d%s]', $signal, self::signalName($signal));
+        }
+
+        // bash reports a child it saw die of signal N as 128+N, so the number
+        // alone would hide that the command never chose its own exit.
+        if ($code > 128 && $code <= 128 + 64) {
+            return sprintf('[exit status %d: 128+%d, the command was killed by signal %d%s]', $code, $code - 128, $code - 128, self::signalName($code - 128));
+        }
+
+        return sprintf('[exit status %d]', $code);
+    }
+
+    /** ` (SIGKILL)` for the signals a command commonly dies of, else empty. */
+    private static function signalName(int $signal): string
+    {
+        $name = match ($signal) {
+            1 => 'SIGHUP',
+            2 => 'SIGINT',
+            3 => 'SIGQUIT',
+            4 => 'SIGILL',
+            6 => 'SIGABRT',
+            7 => 'SIGBUS',
+            8 => 'SIGFPE',
+            9 => 'SIGKILL',
+            11 => 'SIGSEGV',
+            13 => 'SIGPIPE',
+            14 => 'SIGALRM',
+            15 => 'SIGTERM',
+            default => null,
+        };
+
+        return $name === null ? '' : ' (' . $name . ')';
     }
 
     /**
