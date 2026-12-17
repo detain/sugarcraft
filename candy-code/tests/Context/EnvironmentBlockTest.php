@@ -32,6 +32,9 @@ final class EnvironmentBlockTest extends TestCase
      */
     private const EXPECTED_CAVEAT = 'Note: this git state is as of this prompt\'s render, not a snapshot from conversation start.';
 
+    /** The second caption line, written out for the reason EXPECTED_CAVEAT is. */
+    private const EXPECTED_SHARED_NOTE = 'The working tree may be shared: uncommitted changes below can be other people\'s or other agents\' work in progress, not yours.';
+
     private string $tempDir;
 
     protected function setUp(): void
@@ -946,9 +949,11 @@ final class EnvironmentBlockTest extends TestCase
         $this->assertSame(1, substr_count($first, self::EXPECTED_CAVEAT));
 
         // Position, not just presence: the caption opens the git section, so
-        // what follows it is the blank line and then the branch line.
+        // what follows it is the shared-tree line, the blank line and then the
+        // branch line.
+        $this->assertSame(1, substr_count($first, self::EXPECTED_SHARED_NOTE));
         $this->assertStringContainsString(
-            self::EXPECTED_CAVEAT . "\n\nCurrent branch: ",
+            self::EXPECTED_CAVEAT . "\n" . self::EXPECTED_SHARED_NOTE . "\n\nCurrent branch: ",
             $first,
             'the caption must stand at the head of the git section, above the branch line',
         );
@@ -1448,16 +1453,16 @@ final class EnvironmentBlockTest extends TestCase
             strpos(substr($viaLong, strpos($viaLong, 'Current branch: ') + \strlen('Current branch: ')), "\n\n"),
         );
         $this->assertStringStartsWith(
-            "seg00/seg01/seg02/seg03/seg04/seg05/seg06/seg07/seg08/seg09/seg10/seg11/\n",
+            substr($long, 0, 92) . "\n",
             $branchField,
-            'the kept fragment must be the first 72 bytes (MEASURED: budget 255 - marker 182 - 1)',
+            'the kept fragment must be the first 92 bytes (MEASURED: budget 255 - marker 162 - 1)',
         );
         $this->assertSame(
             1,
             preg_match('/\[truncated: (\d+) of (\d+) bytes omitted\./', $branchField, $m),
             'the clip must announce itself inside the branch field',
         );
-        $this->assertSame('287', $m[1], 'dropped bytes: 359 total minus the 72-byte kept fragment');
+        $this->assertSame('267', $m[1], 'dropped bytes: 359 total minus the 92-byte kept fragment');
         $this->assertSame('359', $m[2], 'the total named by the marker is the full ref length');
         $this->assertLessThanOrEqual(
             EnvironmentBlock::BRANCH_MAX_BYTES,
@@ -1683,7 +1688,7 @@ final class EnvironmentBlockTest extends TestCase
      * THE REF-CAP VECTOR, AT THE ASSEMBLED LEVEL. The false 255-byte argument
      * (per-path-component NAME_MAX mistaken for a whole-ref bound) is corrected
      * in {@see EnvironmentBlock::SUMMARY_MAX_BYTES}'s docblock, and the block
-     * render pins the exact 72+183 arithmetic above; what only the assembled
+     * render pins the exact 92+163 arithmetic above; what only the assembled
      * prompt can prove is that the model-read bytes of a REAL multi-segment
      * 359-byte ref (60 segments, created through real `git checkout -b`,
      * returned whole by real `branch --show-current`) arrive CLIPPED inside
@@ -1822,19 +1827,21 @@ final class EnvironmentBlockTest extends TestCase
         );
 
         // Escape-before-cap, in the bytes AND in the marker's own arithmetic:
-        // 400 B escaped in, 72 B kept (MEASURED: budget 255 - marker 182 - 1
-        // = exactly 9 whole `&lt;env>` tags), 328 dropped of a 400-B total.
+        // 400 B escaped in, 92 B kept (MEASURED: budget 255 - marker 162 - 1
+        // = 11 whole `&lt;env>` tags and the 4-byte `&lt;` of a twelfth — a
+        // value with no newline keeps its fragment, as clipToLine() documents),
+        // 308 dropped of a 400-B total.
         $this->assertStringStartsWith(
-            str_repeat('&lt;env>', 9),
+            str_repeat('&lt;env>', 11) . "&lt;\n",
             $branchField,
-            'the kept head must be the ESCAPED form - 9 whole `&lt;env>` tags, no raw `<` survives into the value',
+            'the kept head must be the ESCAPED form - 11 whole `&lt;env>` tags, no raw `<` survives into the value',
         );
         $this->assertSame(
             1,
             preg_match('/\[truncated: (\d+) of (\d+) bytes omitted\./', $branchField, $m),
             'the clip must announce itself inside the branch field',
         );
-        $this->assertSame('328', $m[1], 'dropped bytes: 400 escaped total minus the 72-byte kept fragment');
+        $this->assertSame('308', $m[1], 'dropped bytes: 400 escaped total minus the 92-byte kept fragment');
         $this->assertSame('400', $m[2], 'the total named by the marker is the ESCAPED length - escape ran before the cap (cap-first would say 250 and clip nothing)');
         $this->assertLessThanOrEqual(
             EnvironmentBlock::BRANCH_MAX_BYTES,
@@ -1958,6 +1965,7 @@ final class EnvironmentBlockTest extends TestCase
 
             $structural[] = match (true) {
                 $line === self::EXPECTED_CAVEAT => '<caption>',
+                $line === self::EXPECTED_SHARED_NOTE => '<shared note>',
                 $line === '' => '',
                 str_starts_with($line, 'Current branch: ') => 'Current branch:',
                 $line === 'Status:' => 'Status:',
@@ -1968,6 +1976,7 @@ final class EnvironmentBlockTest extends TestCase
 
         $this->assertSame([
             '<caption>',
+            '<shared note>',
             '',
             'Current branch:',
             '',

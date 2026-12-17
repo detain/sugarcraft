@@ -10,6 +10,7 @@ Model: claude-sonnet-4-6
 Current date: 2026-08-26
 
 Note: this git state is as of this prompt's render, not a snapshot from conversation start.
+The working tree may be shared: uncommitted changes below can be other people's or other agents' work in progress, not yours.
 
 Current branch: main
 

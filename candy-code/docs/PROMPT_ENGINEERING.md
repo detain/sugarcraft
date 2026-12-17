@@ -147,9 +147,13 @@ cache reuses work only up to the first differing byte, and a byte that moves ins
 re-prefills the whole conversation behind it.
 
 - **The `<turn-context>` row.** `Runtime::turnContext()` builds a `Context\TurnContextBlock`: the
-  git section (`EnvironmentBlock::renderVolatile()` — caveat, branch, porcelain status, recent
-  log and, after a write step, both diffs, each capped at `env.diffMaxBytes`, default
-  `EnvironmentBlock::DIFF_MAX_BYTES`, and left out altogether by `env.gitDiffAfterWrites: false`),
+  git section (`EnvironmentBlock::renderVolatile()` — caveat, a line saying the working tree may
+  be shared, so uncommitted changes can be other people's or other agents' work in progress,
+  branch, porcelain status, recent log and, after a write step, both diffs, each capped at
+  `env.diffMaxBytes`, default `EnvironmentBlock::DIFF_MAX_BYTES`, and left out altogether by
+  `env.gitDiffAfterWrites: false`; a clipped field ends in the block's own marker, which says the
+  section is size-capped and names the git commands that show the rest, not the tool marker's
+  "narrow the query"),
   the files this conversation's Edit and Write calls
   touched (`TurnContextBlock::recentlyModifiedIn()`), the memory notes most relevant to the latest
   user message (`Runtime::memoryRecall()` — a `Context\MemoryRecallBlock` fenced `memory-recall`, at

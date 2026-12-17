@@ -528,12 +528,14 @@ final class SessionStartHookWireTest extends TestCase
         // `candy-code` — 11,375 / 5bd53bacc4b762487906232855b56a86, agent golden untouched.
         // ISS-017's 2026-10-17 maxims exception clause then added 321: 11,696 /
         // 72734974e99015029f574114fe7d180f, one pure insertion, agent golden again
-        // untouched.)
+        // untouched. The 2026-12-16 shared-working-tree line under the git
+        // caption then added 126 to the agent golden only, which carries the
+        // whole git section: 1,060 -> 1,186 / caa681a5..., system golden untouched.)
         $this->assertSame(11696, // @rename-keep rename lane f1: two brand spellings lost 1 B each.
             filesize($fixtures . 'golden-system-prompt.txt'));
-        $this->assertSame(1060, filesize($fixtures . 'golden-agent-prompt.txt'));
+        $this->assertSame(1186, filesize($fixtures . 'golden-agent-prompt.txt'));
         $this->assertSame('72734974e99015029f574114fe7d180f', md5_file($fixtures . 'golden-system-prompt.txt'));
-        $this->assertSame('ef0326dd38535aaa2f1d715919bff26e', md5_file($fixtures . 'golden-agent-prompt.txt'));
+        $this->assertSame('caa681a59423d7575903d0c43830043f', md5_file($fixtures . 'golden-agent-prompt.txt'));
 
         // And a hooked turn changes neither.
         $recorder = new HookWireRecorder(1_000_000);
@@ -542,7 +544,7 @@ final class SessionStartHookWireTest extends TestCase
         ]), 'a turn with a session note attached');
 
         $this->assertSame('72734974e99015029f574114fe7d180f', md5_file($fixtures . 'golden-system-prompt.txt'));
-        $this->assertSame('ef0326dd38535aaa2f1d715919bff26e', md5_file($fixtures . 'golden-agent-prompt.txt'));
+        $this->assertSame('caa681a59423d7575903d0c43830043f', md5_file($fixtures . 'golden-agent-prompt.txt'));
     }
 
     // =========================================================================

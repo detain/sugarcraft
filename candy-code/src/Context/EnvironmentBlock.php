@@ -179,6 +179,29 @@ final readonly class EnvironmentBlock implements PromptSection
     use TruncatesOutput;
 
     /**
+     * This block's own truncation marker, in place of the tool wording the
+     * {@see TruncatesOutput} trait carries.
+     *
+     * The tool marker tells the model to "narrow the query", which is advice
+     * about a call it made; nothing here was a call. Read under a context
+     * section, a model took "739,242 of 743,786 bytes omitted" to mean those
+     * bytes had been put in its context, and saved that as a project memory.
+     * So this one keeps the shared `[truncated: N of M bytes omitted.` head that
+     * the model and the tests recognise, and then says what the section is and
+     * the command that shows the rest. Shorter than the tool marker, so every
+     * field's reserve still fits inside its own cap.
+     */
+    private function truncationMarker(int $droppedBytes, int $totalBytes): string
+    {
+        return sprintf(
+            '... [truncated: %d of %d bytes omitted. This section is size-capped, not a query result; '
+            . 'for the rest, run git yourself (git status, git log, git diff --stat).]',
+            $droppedBytes,
+            $totalBytes,
+        );
+    }
+
+    /**
      * Retained bytes per diff section, before the truncation marker's reserve.
      *
      * MEASURED, on this monorepo, which is the fair worst case the plan item
@@ -356,7 +379,10 @@ final readonly class EnvironmentBlock implements PromptSection
      * the part of this parenthesis that reproduces. An earlier revision
      * recorded 21,804 / 21,702 / +102 B here; those are of the 100-byte caption
      * this constant no longer carries, and all three are re-measured above at
-     * the shipped 91-byte one rather than adjusted on paper.)
+     * the shipped 91-byte one rather than adjusted on paper.) Those absolutes
+     * predate {@see SHARED_TREE_NOTE}: every render now carries that line and its
+     * newline under the caption as well, fixed-part text that moves each absolute
+     * by the same amount on any fixture and leaves the ceiling claim as it was.
      * `branch --show-current` is the one git read that does not go through
      * {@see gitField()}, and still does: its empty value is MEANINGFUL (a
      * detached HEAD reports empty and exits 0), so routing it through a helper
@@ -398,7 +424,7 @@ final readonly class EnvironmentBlock implements PromptSection
      * at +3 B a tag, growing those 250 bytes to 400. So what crosses 255 is
      * the ESCAPING, and it reaches even a single component: the field is
      * clipped at the cap and lands at exactly 255 B announcing
-     * `truncated: 328 of 400`, visibly, with the standard `truncated:`
+     * `truncated: 308 of 400`, visibly, with the standard `truncated:`
      * marker reserved INSIDE the 255. Byte-inertness at 250 belongs to refs
      * carrying NO roster tag at all (MEASURED: `r`×250 arrives whole, pinned
      * inside
@@ -731,6 +757,21 @@ final readonly class EnvironmentBlock implements PromptSection
      * cap.
      */
     private const GIT_STATE_CAVEAT = 'Note: this git state is as of this prompt\'s render, not a snapshot from conversation start.';
+
+    /**
+     * The second caption line: whose changes the state below shows.
+     *
+     * The status and both diffs read the WHOLE working tree, whoever wrote to
+     * it. In a tree shared with other people or with sub-agents that is their
+     * unfinished work as much as this session's — measured in one session, an
+     * orchestrator's every step carried its lanes' half-done edits to twelve
+     * language files and a rebuilt minified bundle, and nothing said they were
+     * not its own. Filtering to this session's writes would need a record of
+     * them this block does not have, and dropping the uncommitted state would
+     * take away the one view of the tree the model gets for free; so the block
+     * says what the state is, and the per-section caps keep it bounded.
+     */
+    private const SHARED_TREE_NOTE = 'The working tree may be shared: uncommitted changes below can be other people\'s or other agents\' work in progress, not yours.';
 
     /**
      * @param string             $cwd                Working directory rendered on the first line.
@@ -1573,7 +1614,7 @@ final readonly class EnvironmentBlock implements PromptSection
         // The caption goes FIRST: it is a claim about every line below it, the
         // branch line included. See GIT_STATE_CAVEAT for why the claim is the
         // opposite of the one upstream ships.
-        $section = self::GIT_STATE_CAVEAT . "\n\n"
+        $section = self::GIT_STATE_CAVEAT . "\n" . self::SHARED_TREE_NOTE . "\n\n"
             . "Current branch: {$branch}\n\nStatus:\n{$status}\n\nRecent commits:\n{$log}";
 
         // The P3.S2 gate: the two diff sections render only on the step after

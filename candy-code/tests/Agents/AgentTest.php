@@ -796,9 +796,12 @@ final class AgentTest extends TestCase
         // ({@see pinHostLines()}) rather than this host's kernel and PHP
         // build. It has to move when the golden is legitimately regenerated,
         // which is the cheap half of a discipline that already requires
-        // diffing old against new.
+        // diffing old against new. (The 1060 above is the length when that
+        // measurement was taken; the shared-working-tree line under the git
+        // caption, one inserted line of 125 bytes plus its newline, moved it
+        // to 1186.)
         self::assertSame(
-            1060,
+            1186,
             strlen($golden),
             'the agent-prompt golden is not its committed length - it has been truncated or padded '
             . 'somewhere the absence assertions below would scan straight past',
