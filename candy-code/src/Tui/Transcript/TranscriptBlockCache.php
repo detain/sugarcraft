@@ -20,7 +20,7 @@ namespace SugarCraft\Code\Tui\Transcript;
  *
  * Inputs that differ from block to block and cannot be folded into the
  * context cheaply (whether a row is expanded or focused, the Ctrl+O target,
- * a ledger badge, whether a run is live under a Task row) are recorded as
+ * a ledger badge, the delegated runs under a Task row) are recorded as
  * the render reads them, with the answer it got. The renderer re-asks each
  * one before it serves an entry; any changed answer means the block is
  * rendered again. A block whose bytes depend on something that changes from
@@ -36,9 +36,22 @@ final class TranscriptBlockCache
     /** @var \WeakMap<object, array<string, TranscriptBlockRecord>> */
     private \WeakMap $records;
 
+    private TranscriptLayout $layout;
+
     public function __construct()
     {
         $this->records = new \WeakMap();
+        $this->layout = new TranscriptLayout();
+    }
+
+    /**
+     * The last frame painted from this cache, block by block: the windowed
+     * transcript takes the blocks above the first changed one from it. Kept
+     * here so that a fresh cache starts from a fresh walk.
+     */
+    public function layout(): TranscriptLayout
+    {
+        return $this->layout;
     }
 
     /** The record for $owner's block in $slot, or null when none was kept. */

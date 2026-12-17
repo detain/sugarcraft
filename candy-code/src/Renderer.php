@@ -4606,13 +4606,13 @@ final class Renderer
     }
 
     /**
-     * A settled block from $cache when the record kept for $owner in $slot
-     * still holds ({@see blockRecordHolds()}), with the frame writes it made
-     * replayed; null when it has to be rendered ({@see keptBlock()}).
+     * The record $cache keeps for $owner in $slot when it still holds
+     * ({@see blockRecordHolds()}), with the frame writes it made replayed;
+     * null when the block has to be rendered ({@see keptBlock()}).
      *
      * @param array<string, bool> $expanded
      */
-    private static function servedBlock(TranscriptBlockCache $cache, object $owner, string $slot, string $context, bool $toolDefault, RenderFrame $frame, array $expanded, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents): ?string
+    private static function servedBlock(TranscriptBlockCache $cache, object $owner, string $slot, string $context, bool $toolDefault, RenderFrame $frame, array $expanded, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents): ?TranscriptBlockRecord
     {
         $record = $cache->get($owner, $slot);
         if ($record === null || !self::blockRecordHolds($record, $context, $toolDefault, $frame, $expanded, $ledger, $agents)) {
@@ -4621,17 +4621,18 @@ final class Renderer
         $frame->replay($record->writes);
         self::$windowStats['served']++;
 
-        return $record->bytes;
+        return $record;
     }
 
     /**
      * A settled block rendered by $render, its reads and frame writes
      * recorded, and kept for $owner in $slot unless it read something no
-     * record can hold.
+     * record can hold: the bytes, and the record kept (null when none was).
      *
      * @param \Closure(): string $render
+     * @return array{0: string, 1: TranscriptBlockRecord|null}
      */
-    private static function keptBlock(TranscriptBlockCache $cache, object $owner, string $slot, string $context, RenderFrame $frame, \Closure $render): string
+    private static function keptBlock(TranscriptBlockCache $cache, object $owner, string $slot, string $context, RenderFrame $frame, \Closure $render): array
     {
         self::$blockDeps = [];
         self::$blockVolatile = false;
@@ -4646,11 +4647,13 @@ final class Renderer
         self::$windowStats['rendered']++;
         if (self::$blockVolatile) {
             $cache->forget($owner, $slot);
-        } else {
-            $cache->put($owner, $slot, new TranscriptBlockRecord($context, $deps, $bytes, $writes));
-        }
 
-        return $bytes;
+            return [$bytes, null];
+        }
+        $record = new TranscriptBlockRecord($context, $deps, $bytes, $writes);
+        $cache->put($owner, $slot, $record);
+
+        return [$bytes, $record];
     }
 
     /**
@@ -4685,7 +4688,7 @@ final class Renderer
                 'f' => self::isFocusedToolRow($dep[1], $frame) === $dep[2],
                 'o' => ($dep[1] === $frame->ctrlOThoughtKey()) === $dep[2],
                 'b' => self::pruneBadge($ledger, $dep[1]) === $dep[2],
-                'a' => $agents === null || $agents->forCall($dep[1]) === [],
+                'a' => $agents === null || $agents->forCall($dep[1]) === $dep[2],
                 default => false,
             };
             if (!$holds) {
@@ -5322,14 +5325,14 @@ final class Renderer
             }
             $zoneMarks[] = $frame->zoneCounts();
 
-            return $owner === null ? null : self::servedBlock($cache, $owner, $slot, $context, $toolDefault, $frame, $expanded, $ledger, $agents);
+            return $owner === null ? null : self::servedBlock($cache, $owner, $slot, $context, $toolDefault, $frame, $expanded, $ledger, $agents)?->bytes;
         };
         $block = static function (?object $owner, string $slot, \Closure $render) use ($cache, $context, $frame): string {
             if ($cache === null) {
                 return $render();
             }
 
-            return $owner === null ? self::volatileBlock($render) : self::keptBlock($cache, $owner, $slot, $context, $frame, $render);
+            return $owner === null ? self::volatileBlock($render) : self::keptBlock($cache, $owner, $slot, $context, $frame, $render)[0];
         };
         $blocks = [];
         foreach ($history as $key => $msg) {
@@ -6210,12 +6213,14 @@ final class Renderer
             // settled-queue path it reads the replay, not the run.
             if ($agents !== null && $result->id !== null) {
                 $runs = $agents->forCall($result->id);
+                $elapsed = $result->durationMs === null ? null : $result->durationMs / 1000;
                 if (self::$blockDeps !== null) {
-                    // A run's line reads the registry's clock and spinner, so
-                    // a row with one under it is rendered on every frame.
-                    if ($runs === []) {
-                        self::$blockDeps[] = ['a', $result->id];
-                    } else {
+                    // A settled row draws only its finished runs, and a run
+                    // state is immutable: the row holds while the registry
+                    // answers with the same states, so it is painted again
+                    // only while a run under it moves or when one settles.
+                    self::$blockDeps[] = ['a', $result->id, $runs];
+                    if (self::settledRunsReadTheClock($runs, $elapsed)) {
                         self::$blockVolatile = true;
                     }
                 }
@@ -6225,7 +6230,7 @@ final class Renderer
                     $width,
                     $agents,
                     $frame,
-                    $result->durationMs === null ? null : $result->durationMs / 1000,
+                    $elapsed,
                     settled: true,
                 );
             }
@@ -7695,6 +7700,27 @@ final class Renderer
         }
 
         return $lines;
+    }
+
+    /**
+     * Whether {@see agentLines()} in its settled form reads the registry's
+     * clock for $runs: a finished run with a start but no finish time, timed
+     * from the clock unless it is the row's only run and $elapsed (the row's
+     * own duration) stands in. Unfinished runs are not drawn on a settled row,
+     * and a finished run's glyph is not the spinner.
+     *
+     * @param list<\SugarCraft\Code\Agents\Live\AgentLiveState> $runs
+     */
+    private static function settledRunsReadTheClock(array $runs, ?float $elapsed): bool
+    {
+        foreach ($runs as $run) {
+            if ($run->isFinished() && $run->finishedAt === null && $run->startedAt !== null
+                && ($elapsed === null || \count($runs) !== 1)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Lang key of the batch hint under a running Task batch (Appendix P §4.1). */

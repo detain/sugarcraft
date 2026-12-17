@@ -16,7 +16,8 @@ namespace SugarCraft\Code\Tui\Transcript;
  *  - `['f', key, bool]`       is the row key focused by the row cursor;
  *  - `['o', key, bool]`       is key the frame's Ctrl+O thought target;
  *  - `['b', result, ?string]` the context ledger's badge for a tool result;
- *  - `['a', callId]`          no delegated run is registered under the call.
+ *  - `['a', callId, runs]`    the delegated runs registered under the call,
+ *                              as the registry's (immutable) states.
  */
 final class TranscriptBlockRecord
 {

@@ -1048,7 +1048,43 @@ final class RenderMemoTest extends TestCase
         self::historyBlocks($history, null, $agents, $cache);
         self::assertNotNull($cache->get($history[3], 't'), 'a Task row with no run under it is kept');
         self::historyBlocks($history, null, $runs, $cache);
-        self::assertNull($cache->get($history[3], 't'), 'a Task row with a run under it is rendered every frame');
+        $settled = $cache->get($history[3], 't');
+        self::assertNotNull($settled, 'a Task row whose run has settled is kept, keyed on the run state');
+
+        // The settled row is served while the run's state stands, whatever
+        // the registry's clock does, and painted again when a run moves.
+        $runs->advance();
+        self::historyBlocks($history, null, $runs, $cache);
+        self::assertSame($settled, $cache->get($history[3], 't'), 'a clock tick serves the kept row');
+        $runs->apply(new SubAgentActivity('started', 'run_b', 'explore', '', 0, '', parentCallId: 'task1', stats: ['startedAt' => 999.0]));
+        $moved = self::historyBlocks($history, null, $runs, $cache);
+        self::assertNotSame($settled, $cache->get($history[3], 't'), 'a new run under the call paints the row again');
+        self::assertSame(self::historyBlocks($history, null, $runs, null), $moved);
+    }
+
+    /**
+     * A finished run with no finish time would be timed from the registry's
+     * clock, so a row drawing it cannot be kept; unfinished runs are not
+     * drawn on a settled row at all, so they never make it volatile.
+     */
+    public function testASettledRunTimedFromTheClockIsNotKept(): void
+    {
+        $runs = AgentLiveRegistry::new(static fn(): float => 1000.0);
+        $runs->apply(new SubAgentActivity('started', 'run_a', 'explore', '', 1, '', parentCallId: 'task1', stats: ['startedAt' => 990.0]));
+        $running = $runs->get('run_a');
+        self::assertNotNull($running);
+        $unstamped = (new ReflectionMethod($running, 'mutate'))->invoke($running, ['status' => \SugarCraft\Code\Agents\Live\AgentLiveState::STATUS_FINISHED, 'finishedAt' => null]);
+        $clock = new ReflectionMethod(Renderer::class, 'settledRunsReadTheClock');
+
+        self::assertFalse($clock->invoke(null, [$running], null), 'an unfinished run is not drawn on a settled row');
+        self::assertTrue($clock->invoke(null, [$unstamped], null));
+        self::assertFalse($clock->invoke(null, [$unstamped], 3.0), "the row's own duration times its only run");
+        self::assertTrue($clock->invoke(null, [$unstamped, $running], 3.0), 'two runs are each timed by their state');
+
+        $history = [Message::user('go'), Message::assistant('')->withToolResults([ToolResult::ok('Task', 'report', 'task1')])];
+        $cache = new TranscriptBlockCache();
+        self::historyBlocks($history, null, $runs, $cache);
+        self::assertNotNull($cache->get($history[1], 't'), 'a run still going is not drawn on the settled row, so the row is kept');
     }
 
     /**
