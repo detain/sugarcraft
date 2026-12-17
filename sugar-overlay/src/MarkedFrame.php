@@ -397,7 +397,16 @@ final class MarkedFrame
         // build the carried segment list from the surviving bytes' sources.
         $segs = $headSegs;
         if ($replay !== '') {
-            $segs[] = ['kind' => 'zone-open', 'bytes' => $replay, 'width' => 0, 'id' => (string) $zone];
+            // SO-22 (sugar-overlay-001): the id is the CAPTURED pre-pairing
+            // zone, not $zone — the tail phase has already paired the real
+            // close off (nulling $zone), and listing the replay with id ''
+            // forged it into sentinel garbage: a takeSegments over this list
+            // fails its keep-leg against the real close, the end-synth skips
+            // it via the 035 empty-id door, and the clipped zone vanishes
+            // from the hit map. This is the round-trip law at :157-164
+            // (the list re-tokenizes as the bytes) applied to the replay:
+            // the bytes carry $replayZone, so the segment's id must too.
+            $segs[] = ['kind' => 'zone-open', 'bytes' => $replay, 'width' => 0, 'id' => $replayZone ?? ''];
         }
         foreach ($tailSegs as $seg) {
             $segs[] = $seg;

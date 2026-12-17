@@ -19,6 +19,8 @@ namespace SugarCraft\Overlay\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Overlay\MarkedFrame;
+use SugarCraft\Overlay\Position;
+use SugarCraft\Overlay\Veil;
 
 final class MarkedFrameTest extends TestCase
 {
@@ -338,10 +340,132 @@ final class MarkedFrameTest extends TestCase
             ['kind' => 'text',       'bytes' => 'C',                'width' => 1, 'id' => ''],
         ];
 
-        [$tail, $width] = MarkedFrame::dropSegments($forged, 1);
+        [$tail, $width, $segs] = MarkedFrame::dropSegments($forged, 1);
 
         $this->assertStringNotContainsString("\xEE\x80\x81", $tail, 'no closing half is replayed for an empty-id claim');
         $this->assertStringNotContainsString(self::OPEN, $tail, 'nor is the opening half re-minted');
         $this->assertSame(1, $width);
+        // SO-22: the same refusal on the LIST side — an empty-id claim is
+        // never carried forward as a zone-open segment either (a take over
+        // that list would otherwise pair it against garbage).
+        $this->assertSame(
+            [],
+            \array_filter($segs, static fn (array $s): bool => $s['kind'] === 'zone-open'),
+            'the carried segment list holds no empty-id open claim',
+        );
+    }
+
+    public function testDropSegmentsCarriesTheCapturedZoneOpenId(): void
+    {
+        // SO-22 (sugar-overlay-001): the replayed open's bytes always
+        // carried the real id; the LIST used to read $zone after the tail
+        // phase had paired the close off (null), forging id => ''. A later
+        // takeSegments over that list failed the :216 byte-faithful
+        // keep-leg against the real close and the end-synth skipped it via
+        // the 035 empty-id door — the clipped zone vanished from the hit
+        // map. The fix seats the captured pre-pairing id; these are the
+        // list assertions that keep it there.
+        $line = $this->envelope('z1') . 'abcdefghijkl' . $this->envelope('/z1');
+        [$tail, $tailWidth, $segs] = MarkedFrame::dropSegments(MarkedFrame::segments($line), 1);
+
+        $opens = \array_values(\array_filter($segs, static fn (array $s): bool => $s['kind'] === 'zone-open'));
+        $this->assertCount(1, $opens, 'exactly one replayed open rides the carried list');
+        $this->assertSame('z1', $opens[0]['id'], 'the replayed open keeps the captured pre-pairing id');
+        $this->assertSame($this->envelope('z1'), $opens[0]['bytes']);
+        $this->assertSame($tail, \implode('', \array_column($segs, 'bytes')), 'the list re-emits the tail byte-for-byte');
+        $this->assertSame(11, $tailWidth);
+
+        // Budget 5 leaves the real close PAST the cut: the keep-leg must
+        // match it against the replayed id (pre-fix: id '' never matched,
+        // the close was dropped and no synth filled in).
+        [$cut, $cutWidth] = MarkedFrame::takeSegments($segs, 5);
+        $this->assertSame(5, $cutWidth);
+        $this->assertSame(
+            1,
+            \substr_count($cut, $this->envelope('/z1')),
+            'the real close round-trips through a take of the carried list',
+        );
+        $this->assertSame(
+            1,
+            \substr_count($cut, $this->envelope('z1')),
+            'and exactly one open — the end-synth adds no second half',
+        );
+    }
+
+    public function testTakeEndSynthClosesAReplayedZoneCutBeforeItsRealClose(): void
+    {
+        // SO-22 (sugar-overlay-001), the other door: a take whose budget
+        // stops INSIDE the replayed zone (no real close reached) must get
+        // the synthesized close at the end — pre-fix the replayed open
+        // listed id '' and the deliberate 035 forged-claim door skipped
+        // the synth, leaving an unmatched open on the wire.
+        $line = $this->envelope('z2') . 'abcdef' . $this->envelope('/z2');
+        [, , $segs] = MarkedFrame::dropSegments(MarkedFrame::segments($line), 1);
+        [$cut] = MarkedFrame::takeSegments($segs, 3);
+
+        $this->assertStringEndsWith($this->envelope('/z2'), $cut, 'the zone left open at the cut gets its closing half');
+    }
+
+    /**
+     * SO-22 (sugar-overlay-030): the composition law stated at
+     * MarkedFrame.php:157-164 — "that list re-tokenizes as itself, so
+     * carrying it forward (a take of a drop…) is exactly a second walk of
+     * the bytes" — pinned DIRECTLY instead of only transitively through
+     * Veil::composite. dropSegments' carried list must re-tokenize as its
+     * own bytes, and a take over that list must answer byte- and
+     * width-identically to a take over a fresh walk of the same bytes.
+     *
+     * @dataProvider roundTripCorpus
+     */
+    public function testDropListRoundTripsAsASecondWalk(string $line, int $skip, int $budget): void
+    {
+        [$bytes, , $segs] = MarkedFrame::dropSegments(MarkedFrame::segments($line), $skip);
+
+        $this->assertSame(
+            $segs,
+            MarkedFrame::segments($bytes),
+            'the carried list re-tokenizes as itself for [' . addcslashes($bytes, "\0..\37\177..\377") . ']',
+        );
+
+        [$carried, $carriedWidth] = MarkedFrame::takeSegments($segs, $budget);
+        [$second, $secondWidth] = MarkedFrame::takeSegments(MarkedFrame::segments($bytes), $budget);
+
+        $this->assertSame($second, $carried, 'take-of-drop == second walk (bytes)');
+        $this->assertSame($secondWidth, $carriedWidth, 'take-of-drop == second walk (width)');
+    }
+
+    /** @return array<string, array{0: string, 1: int, 2: int}> */
+    public static function roundTripCorpus(): array
+    {
+        return [
+            'zone-straddles-cut' => [self::OPEN . 'z1' . self::CLOSE . 'abcdefgh' . self::OPEN . '/z1' . self::CLOSE, 3, 4],
+            'zone-opens-mid-tail' => ['ab' . self::OPEN . 'z' . self::CLOSE . 'cdefgh' . self::OPEN . '/z' . self::CLOSE, 1, 3],
+            'sgr-pen-head' => ["\e[31m" . self::OPEN . 'p' . self::CLOSE . 'QRST' . self::OPEN . '/p' . self::CLOSE, 2, 2],
+            'two-zones-second-dropped' => [self::OPEN . 'a' . self::CLOSE . 'AA' . self::OPEN . '/a' . self::CLOSE . self::OPEN . 'b' . self::CLOSE . 'BB', 3, 2],
+            'plain-tail' => ['abcdef', 2, 3],
+            'wide-in-tail' => ['a日bcdef', 1, 3],
+        ];
+    }
+
+    public function testCompositeOfMarkedOverlayWiderThanBackdropKeepsTheZone(): void
+    {
+        // SO-22 (sugar-overlay-001), the production leg: Veil::place()'s
+        // x<0 left-clip is the default left-center path when an overlay is
+        // wider than the backdrop. Pre-fix the drop emitted an unmatched
+        // replayed open (bytes fine, LIST corrupted), the composite's take
+        // dropped the real close, and the frame shipped a zone the scanner
+        // could never close — zoneRects() answered [] and hit() NULL while
+        // the clipped zone text visibly occupied columns.
+        $veil = Veil::new()->withoutSession();
+        $fg = $veil->mark('menu', 'menu text here'); // 14 cells over a 4-cell backdrop → x = -5
+        $frame = $veil->composite($fg, 'abcd', Position::CENTER, Position::CENTER);
+
+        $scanned = $veil->scan($frame);
+        $rects = $scanned->zoneRects();
+        $this->assertNotSame([], $rects, 'the clipped zone survives the left-clip in the hit map');
+        $this->assertSame('menu', $rects[0]['id']);
+        $zone = $scanned->hit(1, 1);
+        $this->assertNotNull($zone, 'a click on the visible clipped text answers the zone');
+        $this->assertSame('menu', $zone->id);
     }
 }
