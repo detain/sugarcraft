@@ -494,6 +494,6 @@ final class ComparisonTruthDriftTest extends TestCase
             $narrative,
             'the §4.12 web sentence cites a stale method total',
         );
-        self::assertArrayHasKey('session.import', (array) $schema['methods'], 'the doc names session.import as the never-requested verb');
+        self::assertArrayHasKey('bg.autoDeliver', (array) $schema['methods'], 'the doc names bg.autoDeliver as the never-requested verb');
     }
 }

@@ -494,8 +494,7 @@ final class BgReconnectAtBootTest extends TestCase
      * Leave what a process that has since exited would have: a private IPC
      * directory holding the session's files (its daemon already gone), and
      * the session's index record.
-     */
-    /**
+     *
      * @param list<string> $tags
      * @return string the index record's path
      */
