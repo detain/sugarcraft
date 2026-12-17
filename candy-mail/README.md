@@ -497,9 +497,11 @@ swallows farewell errors — by then the message is already queued, and a
 protocol blip during the goodbye must not latch a false failure over a
 successful accept. For CI, `--render` is the pre-flight wire check: it prints
 the exact MIME document without dialing anything. (The success banner's
-literal value stays "Email sent" in all 17 catalogs — renaming it churns
-every translation for a wording win the README now carries honestly; decision
-recorded here per CM-18.)
+literal value is English-only: "Email sent" ships in `lang/en.php` alone and
+the other 16 of the 17 catalogs translate `cli.email_sent` (re-verified
+against `lang/` at tip 2026-12-17); renaming the English string would churn
+one catalog, not seventeen, and the wording win the README carries stands
+honestly either way.)
 
 Error **messages** follow the standard `LC_ALL`/`LC_MESSAGES`/`LANG` environment (17
 locales ship); the usage/help text is English by design. Examples under `examples/`
