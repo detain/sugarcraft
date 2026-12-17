@@ -25,6 +25,11 @@
 #     --dry-run        compute the split SHAs, compare them to the live remote
 #                      tips, print the plan table + the site WOULD-change
 #                      status — commit nothing, push nothing. Works tokenless.
+#     --yes            confirm a real run up front. Without it a real run
+#                      asks first: on a terminal you type the number of
+#                      remotes about to be force-pushed; with no terminal
+#                      (a pipe, cron) the run refuses until --yes is given.
+#                      --dry-run never asks.
 #     --no-site        skip the sugarcraft.github.io docs sync
 #     --site-only      skip the lib split wave; sync only the site
 #     --no-packagist   skip the post-push Packagist pings
@@ -45,6 +50,9 @@
 #                           set git@github.com:sugarcraft to push over SSH
 #   PACKAGIST_USERNAME      default 'detain'
 #   PACKAGIST_TOKEN         Packagist API token — enables the pings
+#   SUGARCRAFT_CI_CONCLUSION  optional: when set on a real run, only the
+#                           value 'success' publishes — any other conclusion
+#                           bails (the workflow's OD-7 gate, opt-in locally)
 #
 # Exit codes:
 #   0 clean · 1 any failure (a failing lib is named) · 2 usage error
@@ -68,6 +76,7 @@ cd "$REPO"
 # --- CLI ---------------------------------------------------------------------
 
 dry_run=0
+yes=0
 site_only=0
 no_site=0
 no_packagist=0
@@ -83,6 +92,7 @@ while [ $# -gt 0 ]; do
 		exit 0
 		;;
 	--dry-run) dry_run=1 ;;
+	--yes) yes=1 ;;
 	--site-only) site_only=1 ;;
 	--no-site) no_site=1 ;;
 	--no-packagist) no_packagist=1 ;;
@@ -118,6 +128,24 @@ done
 if [ "$site_only" = 1 ] && [ "$no_site" = 1 ]; then
 	echo "sync-sugarcraft-local: --site-only and --no-site cancel out; nothing to do" >&2
 	exit 2
+fi
+
+# Confirmation gate, part 1 of 2 (tooling-005): a real run force-pushes every
+# sugarcraft/* remote on the roster, and until now the only structural stop
+# was token presence — an operator with SUGARCRAFT_SYNC_TOKEN set who ran it
+# "to see what happens" published. With no --yes and no terminal to answer
+# the count prompt (a pipe, cron), refuse HERE: before the token probe, the
+# rev resolution, the splitsh fetch and any remote contact. Part 2 runs once
+# the plan is built below, where the remote count is known. --dry-run never
+# asks — it computes the same plan and pushes nothing.
+if [ "$dry_run" -eq 0 ] && [ "$yes" -eq 0 ] && [ ! -t 0 ]; then
+	cat >&2 <<'MSG'
+sync-sugarcraft-local: refusing an unconfirmed real run with no terminal to confirm on.
+  A real run force-pushes every sugarcraft/* remote on the roster.
+  Rehearse first (tokenless, pushes nothing): scripts/sync-sugarcraft-local.sh --dry-run
+  Then publish deliberately:                  scripts/sync-sugarcraft-local.sh --yes
+MSG
+	exit 1
 fi
 
 # Splitsh derives from commits, not the working tree, so every read below
@@ -338,7 +366,17 @@ elif [ "$mode" = affected ]; then
 	# A parse failure still fails SAFE (push everything), never silent.
 	affected=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); print(' '.join(d['affected']))" || true)
 	force_all=$(echo "$result" | python3 -c "import json,sys; d=json.load(sys.stdin); print('yes' if d['force_all'] else 'no')" || echo "yes")
-	if [ "$force_all" = "yes" ]; then
+	# The force_all → roster-arm decision is scripts/sync-sugarcraft-decision.php
+	# (tooling-005): yes|no pick the arm exactly as the inline if did, and a
+	# third value — which the producer above cannot emit, but a corrupted
+	# affected-libs verdict or a future edit can — fatals instead of silently
+	# falling into the affected arm. Every branch is table-tested in
+	# tools/tests/SyncSugarcraftDecisionTest.php.
+	arm="$(php scripts/sync-sugarcraft-decision.php roster --force-all "$force_all" 2>&1)" || {
+		echo "sync-sugarcraft-local: $arm" >&2
+		exit 1
+	}
+	if [ "$arm" = "all" ]; then
 		echo "force_all=yes — pushing all libs"
 		all_libs
 	else
@@ -360,6 +398,17 @@ if git rev-parse -q --verify refs/remotes/origin/master >/dev/null; then
 		behind=$(git rev-list --count "$REV"..refs/remotes/origin/master 2>/dev/null || echo "?")
 		echo "! note: origin/master (as last fetched) is $behind commit(s) ahead of $REV — this run will not publish them (no fetch performed)" >&2
 	fi
+fi
+
+# OD-7 consult (tooling-005): the workflow's fail-closed "publish only from a
+# tested commit" conclusion gate stays opt-in locally — this runner's
+# documented contract is owner-pinned publishing with CI-green NOT required
+# (header). When the operator names a conclusion anyway (SUGARCRAFT_CI_CONCLUSION,
+# e.g. pasted from the run that certified REV), the decision script's
+# conclusion arm judges it and a non-success value bails the run before any
+# push. Unset — the default — keeps the contract byte-identical to before.
+if [ -n "${SUGARCRAFT_CI_CONCLUSION:-}" ] && [ "$dry_run" -eq 0 ]; then
+	php scripts/sync-sugarcraft-decision.php conclusion --value "$SUGARCRAFT_CI_CONCLUSION" >/dev/null || exit 1
 fi
 
 echo "monorepo rev: $(git log -1 --format='%h %s' "$REV")"
@@ -434,6 +483,21 @@ if [ ! -s "$plan" ]; then
 	exit 1
 fi
 
+# Confirmation gate, part 2 of 2: on a terminal, a real run without --yes
+# acknowledges the plan by typing the number of remotes about to be
+# force-pushed — proving the operator counted what they are publishing
+# rather than re-running last month's invocation. --yes skips the prompt;
+# the no-terminal case already refused in part 1.
+if [ "$dry_run" -eq 0 ] && [ "$yes" -eq 0 ]; then
+	planned=$(wc -l <"$plan" | tr -d '[:space:]')
+	printf 'About to force-push %s sugarcraft/* remote(s) from %s.\nType that number to confirm, anything else to abort: ' "$planned" "${REV:0:7}" >&2
+	read -r typed || typed=""
+	if [ "$typed" != "$planned" ]; then
+		echo "sync-sugarcraft-local: aborting — '$typed' is not the planned remote count ($planned). Re-run with --yes to skip this prompt." >&2
+		exit 1
+	fi
+fi
+
 # --- phase 2: push wave / dry comparison ---------------------------------------
 
 if [ "$dry_run" -eq 1 ]; then
@@ -462,23 +526,23 @@ if [ "$dry_run" -eq 1 ]; then
 	printf '%-26s %-41s %-41s %-13s %s\n' 'lib' 'split-sha' 'remote-tip' 'status' 'prev-rename'
 	while IFS='|' read -r lib sha prev bs _pushdir; do
 		tip="$(cat "$tipdir/$lib.txt" 2>/dev/null || echo ERROR)"
-		case "$tip" in
-		ERROR)
-			status="remote-error"
+		# The tip → status classification is the decision script's status arm
+		# (tooling-005): sentinels first, then the exact-sha match, then
+		# would-change — the precedence the inline case had, now table-tested.
+		status=$(php scripts/sync-sugarcraft-decision.php status --tip "$tip" --sha "$sha")
+		case "$status" in
+		remote-error)
 			errored=$((errored + 1))
 			err_names+=("$lib")
 			;;
-		MISSING)
-			status="new-repo"
+		new-repo)
 			newrepo=$((newrepo + 1))
 			new_names+=("$lib")
 			;;
-		"$sha")
-			status="no-op"
+		no-op)
 			noop=$((noop + 1))
 			;;
 		*)
-			status="would-change"
 			change=$((change + 1))
 			change_names+=("$lib")
 			;;

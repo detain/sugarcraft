@@ -226,6 +226,40 @@ phrasing override only. To make step 3 unnecessary for *future* repos, set
 the org-wide default-branch name to `master` in
 <https://github.com/organizations/sugarcraft/settings/repository-defaults>.
 
+### Publishing a sync from your own box: `scripts/sync-sugarcraft-local.sh`
+
+`scripts/sync-sugarcraft-local.sh` is the local twin of the workflow's
+`sync-libs` + `sync-site` jobs (minus the CI-green gate, which stays
+workflow-only): it force-pushes `sugarcraft/<lib>` masters for every lib
+on the roster — ~60 remotes in a default run. Treat it as the bulk-publish
+tool it is:
+
+```bash
+scripts/sync-sugarcraft-local.sh --dry-run          # rehearsal: plan table, ZERO pushes, tokenless
+scripts/sync-sugarcraft-local.sh --dry-run --libs sugar-focus   # same, scoped to named libs
+scripts/sync-sugarcraft-local.sh --yes              # real run, confirmed up front
+scripts/sync-sugarcraft-local.sh                    # real run: at a terminal, type the
+                                                    # planned remote-count to confirm;
+                                                    # with no terminal (pipe, cron) it
+                                                    # refuses and names both sanctioned
+                                                    # shapes above
+```
+
+`--dry-run` computes every split SHA, compares each to the live remote tip,
+and prints the plan table (no-op / would-change / new-repo / remote-error)
+plus the site WOULD-change status — it commits and pushes nothing, and
+needs no token. Run it before every real sync. A real run needs a token
+(`SUGARCRAFT_SYNC_TOKEN`, or a logged-in `gh`); setting `SUGARCRAFT_CI_CONCLUSION`
+re-arms the workflow's OD-7 fail-closed gate locally: only a `success`
+conclusion publishes, anything else bails.
+
+The decision arms (force_all → roster pick, CI conclusion → publish/bail,
+remote tip → dry-run status) live in
+`scripts/sync-sugarcraft-decision.php` — a pure predicate table-tested by
+`tools/tests/SyncSugarcraftDecisionTest.php`, in the
+`scripts/paratest-conservation.php` idiom. Change a verdict there, not in
+the bash.
+
 ## License
 
 By submitting a contribution, you agree to license it under the
