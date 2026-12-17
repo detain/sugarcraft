@@ -39,7 +39,7 @@ ships as `App\` — called out in the table below.
 | Library | Status | Notes |
 |---|:---:|---|
 | **SugarAsync** (`sugar-async/`) | 🟢 ready | Shared async vocabulary — CancellationToken, Subscriptions, AsyncOps (withTimeout, withDeadline, cancellable, retry, debounce, throttle, all/race, pendingNotice, singleFlight), TTL async cache. Dependents: sugar-forms, sugar-vterm, candy-sql, candy-mail, candy-git-server, candy-codetime. |
-| **SugarCraft** (`sugar-core/`) | 🟢 ready | MVC-style Model–Update–View runtime — Model / Msg / Cmd / Program. Namespace follows the suffix rule (`sugar-core` → `SugarCraft\Core\`). |
+| **SugarCraft Core** (`sugar-core/`) | 🟢 ready | MVC-style Model–Update–View runtime — Model / Msg / Cmd / Program. Namespace follows the suffix rule (`sugar-core` → `SugarCraft\Core\`). |
 | **SugarStyle** (`sugar-style/`) | 🟢 ready | Declarative styling + layout. |
 | **SugarSpring** (`sugar-spring/`) | 🟢 ready | Damped spring physics + Newtonian projectile simulation. |
 | **SugarMouse** (`sugar-mouse/`) | 🟢 ready | Self-contained mouse hit-testing (tag the output, scan the frame, look up the id) + ZoneClickTracker for press/release deduplication, plus the absorbed bubblezone-style `Zones` facade and the `Zones\Manager` layer (hover / drag / multi-click trackers) under `SugarCraft\Mouse\Zones` — the mouse foundation its TUI consumers build on. Pointer-driven; keyboard paths are consumer-owned — see sugar-mouse README Accessibility. |
@@ -157,7 +157,7 @@ and describe what the package does.
 | Prefix | Meaning | Example uses |
 |---|---|---|
 | **Candy-** | runnable apps, CLI tools, games | coding agent (CandyCode), git TUI (CandyGit), file manager (CandyFiles) |
-| **Sugar-** | libraries — components, data, engines, primitives | forms (SugarForms), charts (SugarCharts), runtime (SugarCraft) |
+| **Sugar-** | libraries — components, data, engines, primitives | forms (SugarForms), charts (SugarCharts), runtime (SugarCraft Core) |
 
 History: the `Honey-` math/physics family was retired with the 2026-10
 rename. <!-- @rename-keep -->
@@ -224,7 +224,7 @@ maps each package to its upstream.
 | SugarCli (sugar-cli/) | [fang](https://github.com/charmbracelet/fang) (output shape only; the argv layer is original — `CommandSpec::parse()` returns values or usage errors instead of exiting, cobra itself is not ported; surface inventory in [research](research/libraries/sugar-cli-research.md)) |
 | SugarColorprofile (sugar-colorprofile/) | [colorprofile](https://github.com/charmbracelet/colorprofile) |
 | SugarConstraints (sugar-constraints/) | [ratatui](https://github.com/ratatui/ratatui) |
-| SugarCraft (sugar-core/) | [Bubble Tea](https://github.com/charmbracelet/bubbletea) |
+| SugarCraft Core (sugar-core/) | [Bubble Tea](https://github.com/charmbracelet/bubbletea) |
 | SugarDashboard (sugar-dashboard/) | [bubble-grid](https://github.com/shahar3/bubble-grid) · [btop](https://github.com/aristocratos/btop) · [bubbleboxer](https://github.com/treilik/bubbleboxer) · [termui](https://github.com/gizak/termui) · [lattice](https://github.com/floatpane/lattice) · [bubbletea-tilelayout](https://github.com/mko88/bubbletea-tilelayout) · [go-tealeaves](https://github.com/mikeschinkel/go-tealeaves) · [Homedash2](https://github.com/lamarios/Homedash2) (multi-antecedent — patterns adapted across the lineage, not a class-for-class port of any single one; roster as spelled in the package description; API is 2.0-era: the legacy `get*()` accessors are deprecated BC forwarders, REMOVED-IN 2.0.0) |
 | SugarDatepicker (sugar-datepicker/) | [bubble-datepicker](https://github.com/EthanEFung/bubble-datepicker) |
 | SugarDiff (sugar-diff/) | none — first-party |
