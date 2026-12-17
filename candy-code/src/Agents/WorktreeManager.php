@@ -96,7 +96,9 @@ use SugarCraft\Code\Workspace\GitRunner;
  * {@see \SugarCraft\Code\Cli\MainWorktree::enter()} builds one to seat a
  * `--worktree` MAIN session in its own tree — the one builder
  * that RELEASES through the same instance it created, under the exit law its
- * class doc-block states.
+ * class doc-block states. {@see \SugarCraft\Code\Cli\LaunchContext::harnessReadRoots()}
+ * also builds one, only to read {@see scratchBasePath()}: it creates,
+ * releases and sweeps nothing, so none of the five sites can fire from it.
  *
  * WHAT THIS PARAGRAPH ONCE SAID: "These fire while the alternate screen is up,
  * so today they land as unprefixed lines on a frame the renderer believes it

@@ -417,7 +417,7 @@ final class WorktreeRemovalReportingTest extends TestCase
     }
 
     /**
-     * EXACTLY SIX PLACES IN `src/` OR `bin/` BUILD A `WorktreeManager`, BY
+     * EXACTLY SEVEN PLACES IN `src/` OR `bin/` BUILD A `WorktreeManager`, BY
      * ANY SHAPE (roadmap 4.9): `LaunchContext::tools()` (the body moved out of
      * `Bootstrap::tools()` at v4:S1b W7-E C1, 2026-10-21; the door delegates),
      * for `Task`'s isolated
@@ -429,7 +429,8 @@ final class WorktreeRemovalReportingTest extends TestCase
      * MAIN session itself in one, and `WorktreeHandoff`'s per-call
      * construction (a5, cc-eval hand-off bank — a hand-off report is a
      * question about NOW, so it reads the registry fresh from disk instead of
-     * reusing the launch's manager).
+     * reusing the launch's manager), and `LaunchContext::harnessReadRoots()`,
+     * which reads only the scratch base path for the parent's read roots.
      *
      * This test pinned ZERO while the class was dormant, and said that the day
      * it redded would be good news — someone wired the class. Roadmap 4.9 did;
@@ -438,7 +439,7 @@ final class WorktreeRemovalReportingTest extends TestCase
      * scored a false zero that way), so a further builder — or a lost one — is
      * a red that sends the reader to the doc-blocks describing who builds it.
      */
-    public function testExactlyTheSixWiredBuildersConstructAWorktreeManager(): void
+    public function testExactlyTheSevenWiredBuildersConstructAWorktreeManager(): void
     {
         $root = \dirname(__DIR__, 2);
         $files = self::phpSources($root);
@@ -470,6 +471,10 @@ final class WorktreeRemovalReportingTest extends TestCase
                 'src/Background/BackgroundSessionRunner.php: new',
                 // W7-E C1 (v4:S1b, 2026-10-21): tools() construction moved with
                 // the body onto Cli/LaunchContext.php — same builder, new file.
+                'src/Cli/LaunchContext.php: new',
+                // The seventh: LaunchContext::harnessReadRoots() builds one only
+                // to read scratchBasePath() for the parent's read-only roots; it
+                // creates, releases and sweeps nothing.
                 'src/Cli/LaunchContext.php: new',
                 // C-AGT-6.c: the walk reports this builder's FOUR WorktreeManager
                 // calls, not one: ::mainAgentId, ::new, and ::mainBranchName twice

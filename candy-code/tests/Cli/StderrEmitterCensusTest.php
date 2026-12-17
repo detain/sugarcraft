@@ -1801,6 +1801,10 @@ final class StderrEmitterCensusTest extends TestCase
         // RS-AGENT-A5 (wf/a5): +WorktreeHandoff — the `agents handoff` report
         // builds one per invocation to read the registry (branchOf and the
         // path/dirty probes); it never creates, removes, or releases a worktree.
+        // LaunchContext's second site: harnessReadRoots() builds one only to
+        // read scratchBasePath() — the parent's read-only root for scratch
+        // directories outside the project. It creates, releases and sweeps
+        // nothing, so no seam site fires from it.
         self::assertSame(
             // W5-C (v4:F5): the runner's path changed, so ksort() lands it first.
             // W7-E (2026-10-21, S1b composition split): tools()'s body — the
@@ -1808,7 +1812,7 @@ final class StderrEmitterCensusTest extends TestCase
             // LaunchContext, so the construction site lands there now; the
             // Bootstrap::tools() public delegate keeps the doc-blocks' claim
             // about which door builds it true.
-            ['src/Agents/EngineExecutor.php' => 1, 'src/Agents/WorktreeHandoff.php' => 1, 'src/Background/BackgroundSessionRunner.php' => 1, 'src/Cli/LaunchContext.php' => 1, 'src/Cli/MainWorktree.php' => 4, 'src/Host/Commands/BackgroundCommand.php' => 1],
+            ['src/Agents/EngineExecutor.php' => 1, 'src/Agents/WorktreeHandoff.php' => 1, 'src/Background/BackgroundSessionRunner.php' => 1, 'src/Cli/LaunchContext.php' => 2, 'src/Cli/MainWorktree.php' => 4, 'src/Host/Commands/BackgroundCommand.php' => 1],
             $built,
             'the set of files that construct — or statically call — a WorktreeManager moved. Its five '
                 . 'seam sites fire wherever it is built: re-read WorktreeManager\'s class doc-block (which '
