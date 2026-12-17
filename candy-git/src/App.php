@@ -14,6 +14,7 @@ use SugarCraft\Core\Msg\ColorProfileMsg;
 use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
@@ -167,6 +168,16 @@ final class App implements Model
         public readonly int $refreshArrivals = 0,
         /** Whether any lane of the current generation reported a failure (P4-6a). */
         public readonly bool $refreshSawFailure = false,
+        /**
+         * candy-git-012: the live left-button press origin as `[Pane, ?int row]`
+         * — the zone the pointer went down on. The row-select fires on the
+         * release that matches it (release-arming, the lazygit convention), so
+         * a drag-off to another zone cancels. Null when no press awaits its
+         * release; the click arm writes it, the release arm consumes it.
+         *
+         * @var null|array{0: Pane, 1: ?int}
+         */
+        public readonly ?array $mousePress = null,
     ) {}
 
     public static function start(GitDriver $git): self
@@ -200,9 +211,12 @@ final class App implements Model
             return [$this, null];
         }
         if ($msg instanceof MouseClickMsg) {
-            // P4-6a (D23): a left press focuses the pane under the pointer
-            // and, when it lands on a painted list row, moves that pane's
-            // cursor onto it — the sibling of the keyboard cursor. This is
+            // P4-6a (D23) + candy-git-012: a left press focuses the pane
+            // under the pointer and records where it landed, but no longer
+            // moves the cursor. The row-select itself rides the matching
+            // release — lazygit's release-arming — so a press-drag-off
+            // cancels: a release whose zone disagrees with this origin acts
+            // on nothing (see the MouseReleaseMsg arm). This stays
             // navigation, not an action: the banners persist and the armed
             // confirm stays armed exactly as the j/k arms keep them
             // (candy-git-047/098).
@@ -216,6 +230,53 @@ final class App implements Model
             }
 
             [$pane, $row] = $hit;
+
+            return [$this->withAll(
+                pane: $pane,
+                error: $this->error,
+                successMessage: $this->successMessage,
+                pendingConfirm: $this->pendingConfirm,
+                pendingConfirmSet: true,
+                confirmWidget: $this->confirmWidget,
+                notice: $this->notice,
+                mousePress: [$pane, $row],
+                mousePressSet: true,
+            ), null];
+        }
+        if ($msg instanceof MouseReleaseMsg) {
+            // candy-git-012 (UXD FINDING-03): the action lands here, on
+            // release, and only when the release zone matches the press
+            // origin the click arm recorded. Press row A then release on B
+            // (a drag-off) acts on neither — B is not A's zone, and A's
+            // cursor move waits for a release that never comes. The press is
+            // consumed either way, so a later release cannot resurrect a
+            // cancelled one. A release with no live origin (a stray
+            // terminator, or one after the pointer left every painted row)
+            // answers to nothing.
+            if ($msg->button !== MouseButton::Left || $msg->action !== MouseAction::Release) {
+                return [$this, null];
+            }
+
+            $origin = $this->mousePress;
+            if ($origin === null) {
+                return [$this, null];
+            }
+
+            [$pane, $row] = $origin;
+            $hit = Renderer::hitTest($this, $msg->x, $msg->y);
+
+            if ($hit !== [$pane, $row]) {
+                return [$this->withAll(
+                    error: $this->error,
+                    successMessage: $this->successMessage,
+                    pendingConfirm: $this->pendingConfirm,
+                    pendingConfirmSet: true,
+                    confirmWidget: $this->confirmWidget,
+                    notice: $this->notice,
+                    mousePress: null,
+                    mousePressSet: true,
+                ), null];
+            }
 
             $statusCursor = $pane === Pane::Status && $row !== null
                 ? min($row, max(0, count($this->status) - 1)) : $this->statusCursor;
@@ -235,6 +296,8 @@ final class App implements Model
                 pendingConfirmSet: true,
                 confirmWidget: $this->confirmWidget,
                 notice: $this->notice,
+                mousePress: null,
+                mousePressSet: true,
             ), null];
         }
         if ($msg instanceof MouseWheelMsg) {
@@ -1439,6 +1502,8 @@ final class App implements Model
         bool $pendingBranchBaseSet = false,
         ?int $width = null,
         ?int $height = null,
+        ?array $mousePress = null,
+        bool $mousePressSet = false,
     ): self {
         return new self(
             git: $this->git,
@@ -1498,6 +1563,12 @@ final class App implements Model
             refreshGeneration: $refreshGeneration ?? $this->refreshGeneration,
             refreshArrivals: $refreshArrivals ?? $this->refreshArrivals,
             refreshSawFailure: $refreshSawFailure ?? $this->refreshSawFailure,
+            // The press origin is transient pointer state (candy-git-012):
+            // the click arm arms it, the release arm consumes it, and every
+            // other transition leaves it alone — a keyboard move between a
+            // press and its release does not erase where the button went
+            // down, because the terminal pairs the two events itself.
+            mousePress: $mousePressSet ? $mousePress : $this->mousePress,
         );
     }
 

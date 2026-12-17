@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\MouseAction;
@@ -17,8 +18,11 @@ use SugarCraft\Git\Pane;
 use SugarCraft\Git\Renderer;
 
 /**
- * The mouse click-to-select seat (P4-6a, D23): a left press focuses the pane
- * under the pointer and moves that pane's cursor onto the painted row it hit.
+ * The mouse click-to-select seat (P4-6a, D23) and its release-arming flip
+ * (candy-git-012): a left PRESS focuses the pane under the pointer and
+ * records where it landed; the cursor move onto the painted row — the action
+ * — rides the RELEASE whose zone matches that press origin, so a
+ * press-drag-off cancels (the lazygit convention).
  *
  * The coordinates below are DERIVED FROM THE RENDER, not hard-coded blind:
  * the fixture app is painted at 120x40 and every click lands on a cell whose
@@ -81,11 +85,31 @@ final class MouseSelectTest extends TestCase
         return new MouseClickMsg($x, $y, MouseButton::Left, MouseAction::Press);
     }
 
-    public function testAPressOnAPaintedStatusRowFocusesThePaneAndMovesTheCursor(): void
+    private static function release(int $x, int $y): MouseReleaseMsg
+    {
+        return new MouseReleaseMsg($x, $y, MouseButton::Left, MouseAction::Release);
+    }
+
+    /** The full click: press to focus, matching release to act (candy-git-012). */
+    private static function click(App $app, int $x, int $y): App
+    {
+        [$pressed] = $app->update(self::press($x, $y));
+        [$released] = $pressed->update(self::release($x, $y));
+
+        return $released;
+    }
+
+    // The release-arming flip (candy-git-012): each select pin below now
+    // drives a FULL click (press to focus + record the origin, matching
+    // release to move the cursor). The press-half is pinned on its own in
+    // testAPressAloneFocusesWithoutMovingTheCursor, and the drag-off cancel
+    // in testADragOffReleaseActsOnNeitherRow.
+
+    public function testAClickOnAPaintedStatusRowFocusesThePaneAndMovesTheCursor(): void
     {
         $app = self::paintedApp();
 
-        [$next] = $app->update(self::press(30, 5));
+        $next = self::click($app, 30, 5);
 
         $this->assertSame(Pane::Status, $next->pane);
         $this->assertSame(1, $next->statusCursor, 'beta.txt is row index one');
@@ -93,54 +117,111 @@ final class MouseSelectTest extends TestCase
         $this->assertSame(0, $next->logCursor);
     }
 
-    public function testAPressOnABranchesRowSelectsIt(): void
+    public function testAClickOnABranchesRowSelectsIt(): void
     {
         $app = self::paintedApp();
 
-        [$next] = $app->update(self::press(90, 4));
+        $next = self::click($app, 90, 4);
 
         $this->assertSame(Pane::Branches, $next->pane);
         $this->assertSame(0, $next->branchesCursor);
     }
 
-    public function testAPressOnTheStackedLogFrameSelectsItsRow(): void
+    public function testAClickOnTheStackedLogFrameSelectsItsRow(): void
     {
         $app = self::paintedApp(Pane::Status);
 
-        [$next] = $app->update(self::press(90, 9));
+        $next = self::click($app, 90, 9);
 
         $this->assertSame(Pane::Log, $next->pane);
         $this->assertSame(0, $next->logCursor);
     }
 
-    public function testAPressOnABorderOrTitleRowFocusesWithoutMovingTheCursor(): void
+    public function testAClickOnABorderOrTitleRowFocusesWithoutMovingTheCursor(): void
     {
         $app = self::paintedApp(Pane::Status);
 
-        [$border] = $app->update(self::press(90, 7)); // the log frame's top border
+        $border = self::click($app, 90, 7); // the log frame's top border
         $this->assertSame(Pane::Log, $border->pane);
         $this->assertSame(0, $border->logCursor, 'a border click selects no row');
 
-        [$title] = $app->update(self::press(90, 8)); // the log frame's title row
+        $title = self::click($app, 90, 8); // the log frame's title row
         $this->assertSame(Pane::Log, $title->pane);
         $this->assertSame(0, $title->logCursor);
     }
 
-    public function testAPressInTheGutterIsANoOp(): void
+    public function testAPressAloneFocusesWithoutMovingTheCursor(): void
     {
+        // candy-git-012: the press-half is focus + drag-start only. The
+        // cursor waits for the matching release, so a press-drag-off can
+        // cancel. Reverting the action gate to Press reddens the cursor
+        // assertion below.
         $app = self::paintedApp();
 
-        [$next] = $app->update(self::press(60, 4)); // the two-cell gutter
+        [$pressed] = $app->update(self::press(30, 5));
+
+        $this->assertSame(Pane::Status, $pressed->pane, 'the press still routes focus');
+        $this->assertSame(0, $pressed->statusCursor, 'the press alone selects no row');
+        $this->assertNotNull($pressed->mousePress, 'the press records its origin for the release to match');
+    }
+
+    public function testADragOffReleaseActsOnNeitherRow(): void
+    {
+        // candy-git-012: press beta (status row 1), release over the
+        // branches pane. The release zone disagrees with the press origin,
+        // so branches does not act and status never fires — the cursor
+        // stays where it was. This is the drag-off cancel.
+        $app = self::paintedApp();
+
+        [$pressed] = $app->update(self::press(30, 5));
+        [$released] = $pressed->update(self::release(90, 5));
+
+        $this->assertSame(0, $released->statusCursor, 'the pressed row never fires on a foreign release');
+        $this->assertSame(0, $released->branchesCursor, 'the row released over does not act either');
+        $this->assertNull($released->mousePress, 'the cancelled press is consumed');
+    }
+
+    public function testACancelledPressCannotBeResurrectedByALaterRelease(): void
+    {
+        // The press is consumed by the mismatched release, so a second
+        // release back on the original row answers to nothing — the action
+        // waits for its own fresh press.
+        $app = self::paintedApp();
+
+        [$pressed] = $app->update(self::press(30, 5));
+        [$cancelled] = $pressed->update(self::release(90, 5));
+        [$late] = $cancelled->update(self::release(30, 5));
+
+        $this->assertSame(0, $late->statusCursor, 'a stray release cannot fire a press it already cancelled');
+        $this->assertSame($cancelled, $late, 'the late release is a no-op once the origin is gone');
+    }
+
+    public function testAReleaseWithoutAPressOriginIsANoOp(): void
+    {
+        // A bare release (no preceding press) acts on nothing — the action
+        // is keyed to a live press origin, never to the pointer alone.
+        $app = self::paintedApp();
+
+        [$next] = $app->update(self::release(30, 5));
 
         $this->assertSame($app, $next);
     }
 
-    public function testAPressOnTheHeaderTheStripOrTheMarginIsANoOp(): void
+    public function testAClickInTheGutterIsANoOp(): void
+    {
+        $app = self::paintedApp();
+
+        $next = self::click($app, 60, 4); // the two-cell gutter
+
+        $this->assertSame($app, $next);
+    }
+
+    public function testAClickOnTheHeaderTheStripOrTheMarginIsANoOp(): void
     {
         $app = self::paintedApp();
 
         foreach ([[30, 1], [30, 11], [200, 4]] as [$x, $y]) {
-            [$next] = $app->update(self::press($x, $y));
+            $next = self::click($app, $x, $y);
             $this->assertSame($app, $next, "cell {$x},{$y} answers to no pane");
         }
     }
@@ -154,23 +235,29 @@ final class MouseSelectTest extends TestCase
             height: self::HEIGHT,
         ))->refresh();
 
-        [$next] = $app->update(self::press(30, 4));
+        $next = self::click($app, 30, 4);
 
         $this->assertSame($app, $next, 'the help overlay swallows the pointer');
     }
 
-    public function testReleaseAndRightButtonPressesAreIgnored(): void
+    public function testForeignButtonPressesAndStrayReleasesAreIgnored(): void
     {
         $app = self::paintedApp();
 
+        // A MouseClickMsg carrying a Release action is not the wire shape
+        // (InputReader routes releases to MouseReleaseMsg) and must stay a
+        // no-op in the click arm.
         [$released] = $app->update(new MouseClickMsg(30, 4, MouseButton::Left, MouseAction::Release));
         $this->assertSame($app, $released);
 
         [$right] = $app->update(new MouseClickMsg(30, 4, MouseButton::Right, MouseAction::Press));
         $this->assertSame($app, $right);
+
+        [$rightUp] = $app->update(new MouseReleaseMsg(30, 4, MouseButton::Right, MouseAction::Release));
+        $this->assertSame($app, $rightUp, 'a non-left release is not the click terminator');
     }
 
-    public function testASelectingPressKeepsTheBannersAndTheArmedConfirm(): void
+    public function testASelectingClickKeepsTheBannersAndTheArmedConfirm(): void
     {
         // Unrefreshed: the lists are empty so the click lands on the
         // empty-state filler row — focus only, which is exactly the row
@@ -187,7 +274,7 @@ final class MouseSelectTest extends TestCase
             height: self::HEIGHT,
         );
 
-        [$next] = $armed->update(self::press(30, 4));
+        $next = self::click($armed, 30, 4);
 
         $this->assertSame(Pane::Status, $next->pane, 'the click still routes focus');
         $this->assertSame('boom', $next->error, 'navigation acks nothing (candy-git-047/098)');
