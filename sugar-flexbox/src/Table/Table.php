@@ -208,9 +208,11 @@ final class Table
      * columns by index).
      *
      * Values must be strings or scalars convertible to one (null, bool,
-     * int, float, or an object with __toString); anything else throws,
-     * naming the column index — a silent 'Array' string used to poison
-     * cells and trip failOnWarning through strval()'s notice path.
+     * int, float, or an object with __toString); arrays, resources and
+     * objects without __toString throw, naming the column index — a
+     * silent 'Array' string used to poison cells and trip failOnWarning
+     * through strval()'s notice path, and strval() on a resource would
+     * have stored 'Resource id #N' as a cell.
      *
      * More values than columns throws, naming both counts — surplus
      * cells never render but still feed sorting and filtering. Fewer
@@ -229,6 +231,12 @@ final class Table
             if (\is_array($value)) {
                 throw new \InvalidArgumentException(
                     "Row value for column {$i} must be a string or scalar; array given."
+                );
+            }
+            if (\is_resource($value)) {
+                $kind = \get_resource_type($value);
+                throw new \InvalidArgumentException(
+                    "Row value for column {$i} must be a string or scalar; resource ({$kind}) given."
                 );
             }
             if (\is_object($value) && !\method_exists($value, '__toString')) {
@@ -386,7 +394,9 @@ final class Table
      *
      * The view is settled FIRST (a pending sort or filter is applied),
      * then the index must address a visible row: out-of-range refuses
-     * with the row count it checked. Silent acceptance used to let a
+     * with the row count it checked, and a view that settled to nothing
+     * refuses by saying it is empty — 'indexes run 0..0' contradicts
+     * itself. Silent acceptance used to let a
      * typo'd index park the selection on nothing — rawCurrentRow() answered
      * null and every keyboard interaction looked broken with no error
      * to point at. The one legal null-answer state is an empty view
@@ -396,9 +406,14 @@ final class Table
     {
         $this->ensureView();
         $visible = \count($this->rows);
+        if ($visible === 0) {
+            throw new \InvalidArgumentException(
+                "Cursor row {$rowIndex} is out of range: the settled view is empty — there is no row to address."
+            );
+        }
         if ($rowIndex < 0 || $rowIndex >= $visible) {
             throw new \InvalidArgumentException(
-                "Cursor row {$rowIndex} is out of range for a settled view of {$visible} row(s); indexes run 0.." . max(0, $visible - 1) . '.'
+                "Cursor row {$rowIndex} is out of range for a settled view of {$visible} row(s); indexes run 0.." . ($visible - 1) . '.'
             );
         }
         return $this->mutate(['cursorRow' => $rowIndex]);

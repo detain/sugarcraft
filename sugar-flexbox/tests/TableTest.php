@@ -398,6 +398,32 @@ final class TableTest extends TestCase
         $t->withCursor(0);
     }
 
+    public function testCursorDoorOnAnEmptySettledViewSaysItIsEmpty(): void
+    {
+        $t = Table::new()->addColumn(Column::new('Name', 10));
+
+        try {
+            $t->withCursor(0);
+            $this->fail('withCursor(0) on an empty settled view must throw');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('the settled view is empty', $e->getMessage());
+            // Zero rows have no range to name: '0..0' was a self-contradiction.
+            $this->assertStringNotContainsString('0..0', $e->getMessage());
+        }
+    }
+
+    public function testCursorDoorOnAFilterEmptiedViewSaysItIsEmpty(): void
+    {
+        $t = Table::new()
+            ->addColumn(Column::new('Name', 10))
+            ->addRow(['Alice'])
+            ->withFilter('zzz');
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('the settled view is empty');
+        $t->withCursor(0);
+    }
+
     public function testCursorRoundTripsTheSetIndex(): void
     {
         $t = (new Table())
@@ -670,6 +696,26 @@ final class TableTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('stdClass without __toString given');
         $t->addRow([new \stdClass()]);
+    }
+
+    public function testWithRowRefusesResourceNamingTheColumnIndex(): void
+    {
+        $t = Table::new()
+            ->addColumn(Column::new('A', 4))
+            ->addColumn(Column::new('B', 4));
+        $fh = fopen('php://memory', 'r');
+        try {
+            $t->withRow(['ok', $fh]);
+            $this->fail('withRow() must refuse a resource at the door');
+        } catch (\InvalidArgumentException $e) {
+            // strval() would have stored 'Resource id #N' as a silent cell.
+            $this->assertStringContainsString(
+                'column 1 must be a string or scalar; resource',
+                $e->getMessage()
+            );
+        } finally {
+            fclose($fh);
+        }
     }
 
     public function testAddRowAcceptsScalarsAndStringables(): void
