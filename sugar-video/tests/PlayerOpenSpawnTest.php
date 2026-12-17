@@ -275,7 +275,7 @@ final class PlayerOpenSpawnTest extends TestCase
     {
         $this->withStubChildren(function (): void {
             \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([
-                \SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true,
+                \SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel',
             ]));
             \SugarCraft\Video\Render\RendererFactory::setGraphicsGateForTesting(static fn (): bool => false);
             try {

@@ -231,9 +231,9 @@ final class MenuOverlayFrameTest extends TestCase
     private function armGraphicsCapableSeat(): void
     {
         RendererFactory::setDiagnoseForTesting(new ProbeReport([
-            Capability::Sixel->value => true,
-            Capability::KittyKeyboard->value => true,
-            Capability::ITerm2->value => true,
+            Capability::Sixel->value => 'terminfo:sixel',
+            Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty',
+            Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app',
         ]));
     }
 

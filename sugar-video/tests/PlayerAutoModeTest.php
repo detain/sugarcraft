@@ -59,7 +59,7 @@ final class PlayerAutoModeTest extends TestCase
 
     public function testTheChooserSeamResolvesKittyAtTheBoundary(): void
     {
-        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true, \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => true, \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => true]));
+        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel', \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty', \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app']));
         $player = $this->withoutPathBinaries(
             fn (): Player => Player::open(
                 $this->gif(),
@@ -78,7 +78,7 @@ final class PlayerAutoModeTest extends TestCase
 
     public function testTheChooserSeamResolvesSixelAtTheBoundary(): void
     {
-        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true, \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => true, \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => true]));
+        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel', \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty', \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app']));
         $player = $this->withoutPathBinaries(
             fn (): Player => Player::open(
                 $this->gif(),

@@ -36,7 +36,7 @@ final class QuitRetiresKittyFrameTest extends TestCase
     protected function setUp(): void
     {
         RendererFactory::setDiagnoseForTesting(new ProbeReport([
-            Capability::KittyKeyboard->value => true,
+            Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty',
         ]));
     }
 

@@ -39,10 +39,17 @@ final readonly class ProbeReport
     private array $capabilities;
 
     /**
-     * @param array<string, string>  $capabilities  Map of capability string key to its source string
+     * @param array<string, string>  $capabilities  Map of capability string key to its source string;
+     *                                              a boolean value is refused (cp-S07) — presence is
+     *                                              the report's only "detected" signal, so a truth
+     *                                              flag has no honest encoding: `true` would survive
+     *                                              as "1" and `false` as "" and both would read as
+     *                                              DETECTED through {@see has()}. Omit the key to
+     *                                              say "not detected".
      * @param \DateTimeImmutable     $detectedAt    Timestamp of probe execution
      *
-     * @throws \InvalidArgumentException when a key is not a known Capability value
+     * @throws \InvalidArgumentException when a key is not a known Capability value, or when a value
+     *                                   is a boolean instead of a source string
      */
     public function __construct(
         array $capabilities,
@@ -63,9 +70,19 @@ final readonly class ProbeReport
         // Belt sanitization (DM19): the detection chain already cleans its own
         // source strings, but a hand-built report — e.g. one replayed from a
         // captured hostile TERM — must not smuggle escape bytes into whatever
-        // prints this later.
+        // prints this later. Booleans refuse first (cp-S07): presence is the
+        // report's only "detected" signal, so a truth flag has no honest
+        // encoding — `true` would survive as "1" and `false` as "" and BOTH
+        // would read as DETECTED through has(), turning "not detected" into
+        // a silent false positive at the boundary.
         $clean = [];
         foreach ($capabilities as $key => $source) {
+            if (\is_bool($source)) {
+                throw new \InvalidArgumentException(\sprintf(
+                    'ProbeReport capability "%s" carries a boolean value; pass a source string or omit the key',
+                    (string) $key,
+                ));
+            }
             $clean[(string) $key] = Env::sanitize((string) $source);
         }
         $this->capabilities = $clean;

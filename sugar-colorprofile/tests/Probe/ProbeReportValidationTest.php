@@ -56,6 +56,41 @@ final class ProbeReportValidationTest extends TestCase
         $this->assertSame([], (new ProbeReport([]))->all());
     }
 
+    /**
+     * cp-S07 (sugar-colorprofile-002): a boolean value has no honest encoding
+     * in a source-string map — presence is the report's only "detected"
+     * signal, so `false` used to sanitize to '' and {@see ProbeReport::has()}
+     * still reported DETECTED (a silent false positive at the boundary,
+     * base-red proven at the parent). The ctor now refuses and names the key
+     * plus the remedy.
+     */
+    public function testConstructorRefusesBooleanFalseWithKeyAndRemedy(): void
+    {
+        try {
+            new ProbeReport([Capability::Sixel->value => false]);
+            $this->fail('a boolean value must throw InvalidArgumentException at the boundary');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString(
+                Capability::Sixel->value,
+                $e->getMessage(),
+                'the refusal must name the offending capability key',
+            );
+            $this->assertStringContainsString(
+                'pass a source string or omit the key',
+                $e->getMessage(),
+                'the refusal must carry the remedy',
+            );
+        }
+    }
+
+    public function testConstructorRefusesBooleanTrueToo(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('pass a source string or omit the key');
+
+        new ProbeReport([Capability::TrueColor->value => true]);
+    }
+
     public function testInfocmpBinaryAnswersConsistentlyAcrossCalls(): void
     {
         InfocmpBinary::reset();

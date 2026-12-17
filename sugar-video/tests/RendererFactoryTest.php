@@ -80,7 +80,7 @@ final class RendererFactoryTest extends TestCase
      */
     public function testCreateReturnsGraphicsRendererForSixelMode(): void
     {
-        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true, \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => true, \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => true]));
+        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel', \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty', \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app']));
         $renderer = RendererFactory::new(Mode::Sixel);
 
         $this->assertInstanceOf(GraphicsRenderer::class, $renderer);
@@ -92,7 +92,7 @@ final class RendererFactoryTest extends TestCase
      */
     public function testCreateReturnsGraphicsRendererForKittyMode(): void
     {
-        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true, \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => true, \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => true]));
+        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel', \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty', \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app']));
         $renderer = RendererFactory::new(Mode::Kitty);
 
         $this->assertInstanceOf(GraphicsRenderer::class, $renderer);
@@ -104,7 +104,7 @@ final class RendererFactoryTest extends TestCase
      */
     public function testCreateReturnsGraphicsRendererForIterm2Mode(): void
     {
-        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true, \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => true, \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => true]));
+        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel', \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty', \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app']));
         $renderer = RendererFactory::new(Mode::Iterm2);
 
         $this->assertInstanceOf(GraphicsRenderer::class, $renderer);
@@ -121,7 +121,7 @@ final class RendererFactoryTest extends TestCase
      */
     public function testCreateWithExplicitCellPxReturnsGraphicsRenderer(Mode $mode): void
     {
-        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true, \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => true, \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => true]));
+        \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([\SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel', \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty', \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app']));
         $renderer = RendererFactory::new($mode, 'standard', 12, 24);
 
         $this->assertInstanceOf(GraphicsRenderer::class, $renderer);
@@ -435,7 +435,7 @@ final class RendererFactoryTest extends TestCase
     public function testSupportAndCanRenderReadTheScriptedDoors(): void
     {
         RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([
-            \SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true,
+            \SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel',
         ]));
         RendererFactory::setGraphicsGateForTesting(static fn (): bool => true);
         $this->assertTrue(RendererFactory::canRender(Mode::Sixel, 80, 24));
@@ -462,7 +462,7 @@ final class RendererFactoryTest extends TestCase
         // documents and obeys). The seam feeds the report the real probe
         // would hand this seat.
         RendererFactory::setDiagnoseForTesting(new \SugarCraft\ColorProfile\Probe\ProbeReport([
-            \SugarCraft\ColorProfile\Probe\Capability::TrueColor->value => true,
+            \SugarCraft\ColorProfile\Probe\Capability::TrueColor->value => 'env:COLORTERM=truecolor',
         ]));
 
         $modes = RendererFactory::supportedModes();

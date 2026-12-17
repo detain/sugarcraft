@@ -22,9 +22,9 @@ use SugarCraft\Video\Render\RendererFactory;
 final class CapabilityDoorTest extends TestCase
 {
     private const GRAPHICS = [
-        Capability::Sixel->value => true,
-        Capability::KittyKeyboard->value => true,
-        Capability::ITerm2->value => true,
+        Capability::Sixel->value => 'terminfo:sixel',
+        Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty',
+        Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app',
     ];
 
     protected function tearDown(): void

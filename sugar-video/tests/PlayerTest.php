@@ -1178,9 +1178,9 @@ final class PlayerTest extends TestCase
 
         \SugarCraft\Video\Render\RendererFactory::setDiagnoseForTesting(
             new \SugarCraft\ColorProfile\Probe\ProbeReport([
-                \SugarCraft\ColorProfile\Probe\Capability::Sixel->value => true,
-                \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => true,
-                \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => true,
+                \SugarCraft\ColorProfile\Probe\Capability::Sixel->value => 'terminfo:sixel',
+                \SugarCraft\ColorProfile\Probe\Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty',
+                \SugarCraft\ColorProfile\Probe\Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app',
             ]),
         );
         try {
@@ -3160,9 +3160,9 @@ final class PlayerTest extends TestCase
         ];
 
         RendererFactory::setDiagnoseForTesting(new ProbeReport([
-            Capability::Sixel->value => true,
-            Capability::KittyKeyboard->value => true,
-            Capability::ITerm2->value => true,
+            Capability::Sixel->value => 'terminfo:sixel',
+            Capability::KittyKeyboard->value => 'env:TERM=xterm-kitty',
+            Capability::ITerm2->value => 'env:TERM_PROGRAM=iTerm.app',
         ]));
 
         try {
