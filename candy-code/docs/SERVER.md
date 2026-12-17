@@ -705,11 +705,15 @@ decides what a new prompt does:
   it, it goes out as the next turn; if the turn read it, it leaves the queue;
 - `interrupt` steers too, but the running step's tool calls that have not
   started are skipped so the turn reads it first; nothing running is
-  cancelled. Images or documents cannot ride the steer, so with `interrupt`
-  the text steers in and the attachments wait in the queue: at the settle they
-  go out as one follow-up (under a line naming the message the turn read), or,
-  if the turn never read the text, the whole message goes out — exactly once
-  either way.
+  cancelled.
+
+Images or documents cannot ride the steer, so on any delivery they wait in
+the queue with their message: a `queue` send goes out whole at the settle,
+text and attachments together, like any queued prompt; with `steer` or
+`interrupt` the text steers in and, at the settle, the attachments go out as
+one follow-up (under a line naming the message the turn read), or, if the
+turn never read the text, the whole message goes out — exactly once either
+way.
 
 Idle, a prompt starts a turn (`admitted: "started"`, with its `turnId`), or is
 parked behind a hook or command file that runs in a child
@@ -729,13 +733,11 @@ a claim — the handler re-sniffs the bytes and refuses a lie (`image_mime_misma
 image is at most 5 MiB and the images together at most 10 MiB
 (`image_budget_exceeded` beyond that); images and documents then share one
 decoded budget of 11 MiB, and a larger sum is refused
-`attachment_budget_exceeded`. Attachments ride only a prompt that STARTS a
-turn: while one runs, the `queue` and `steer` lanes carry text, so attachments
-are refused by name (`images_while_busy`, `documents_while_busy`) — an
-`interrupt` send carrying them steers its text in and holds them for the
-settle, as above — and a `/command` or `!bang` route,
-which would silently drop them, refuses instead (`images_with_command`,
-`documents_with_command`). Blast radius to know: an uploaded document re-enters
+`attachment_budget_exceeded`. These checks run the same whether a turn is
+running or not. Attachments ride only a prompt that STARTS a turn: while one
+runs, every delivery holds them for the settle, as above — and a `/command`
+or `!bang` route, which would silently drop them, refuses instead
+(`images_with_command`, `documents_with_command`). Blast radius to know: an uploaded document re-enters
 the model context on EVERY later turn until the planned document-resend fix,
 so it stays billable for the session; a repository file is better mentioned as
 `@path` (page-capped), and documents larger than the wire budget keep that route.

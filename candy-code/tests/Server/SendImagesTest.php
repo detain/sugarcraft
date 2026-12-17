@@ -18,8 +18,8 @@ use SugarCraft\Code\Tests\Support\TinyPng;
  * STARTS a turn. What is pinned: the SNIFF is the authority (a declared mime
  * is a claim; non-raster bytes — a data-URL pasted as text, a PDF — never
  * ride), the budgets bound (count at ingress, decoded bytes at the handler),
- * the busy law (queue and steer lanes carry strings, so images arrive only
- * with a turn they start or an interrupt that starts one), and the reload
+ * the busy law (while a turn runs, every delivery holds them for the settle,
+ * checked the same as an idle send), and the reload
  * path (the saved row replays the snapshot exactly as the TUI's paste does).
  */
 final class SendImagesTest extends TestCase
@@ -186,7 +186,12 @@ final class SendImagesTest extends TestCase
         }
     }
 
-    public function testImagesWhileATurnRunsWaitForTheTurnTheyStart(): void
+    /**
+     * While a turn runs, every delivery admits images: they never ride the
+     * running turn, and never cancel it, but wait on the host's queued entry
+     * and go out at the settle. `queue` sends its message whole.
+     */
+    public function testImagesQueuedWhileATurnRunsGoOutWholeAtTheSettle(): void
     {
         $client = $this->fixture->client();
         $sessionId = $this->fixture->session($client);
@@ -194,18 +199,71 @@ final class SendImagesTest extends TestCase
         self::assertSame('started', $first['admitted']);
         $image = [['mime' => 'image/png', 'data' => \base64_encode($this->png(8))]];
 
-        foreach (['queue', 'steer'] as $delivery) {
-            $refused = $client->request('session.send', ['sessionId' => $sessionId, 'text' => 'look', 'images' => $image, 'delivery' => $delivery]);
-            self::assertSame('images_while_busy', $refused['error']['data']['kind'], "the {$delivery} lane carries strings, not images");
-        }
-        $interrupted = $client->request('session.send', ['sessionId' => $sessionId, 'text' => 'look', 'images' => $image, 'delivery' => 'interrupt']);
-        self::assertArrayNotHasKey('error', $interrupted, 'interrupt admits them while the turn runs');
-        self::assertSame('steered', $interrupted['result']['admitted'] ?? null, 'the text steers in; the running turn is not cancelled');
-        self::assertCount(1, $this->fixture->backend->userMessages, 'no turn of their own yet');
+        $queued = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'look', 'images' => $image, 'delivery' => 'queue']);
+        self::assertSame('queued', $queued['admitted']);
+        self::assertCount(1, $this->fixture->backend->userMessages, 'no turn of their own yet, and the running one is not cancelled');
+        self::assertFalse($this->fixture->backend->cancellation()?->isCancelled() ?? true);
 
         $this->fixture->backend->settle(Message::assistant('done'));
         self::assertCount(2, $this->fixture->backend->userMessages, 'they go out at the settle');
+        self::assertSame('look', $this->fixture->backend->userMessages[1]->content, 'with their text, as one message');
+        self::assertCount(1, $this->fixture->backend->userMessages[1]->attachments);
         self::assertSame($image[0]['data'], \base64_encode($this->fixture->backend->userMessages[1]->attachments[0]->data));
+
+        $this->fixture->backend->settle(Message::assistant('seen'));
+        self::assertCount(2, $this->fixture->backend->userMessages, 'sent exactly once');
+    }
+
+    /** A `steer` or `interrupt` the turn never read goes out whole at the settle, once. */
+    public function testImagesSteeredWhileATurnRunsGoOutWholeWhenTheTurnNeverReadTheText(): void
+    {
+        foreach (['steer', 'interrupt'] as $delivery) {
+            $fixture = ProtocolFixture::new();
+            try {
+                $client = $fixture->client();
+                $sessionId = $fixture->session($client);
+                $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'running']);
+                $image = [['mime' => 'image/png', 'data' => \base64_encode($this->png(8))]];
+
+                $steered = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'look', 'images' => $image, 'delivery' => $delivery]);
+                self::assertSame('steered', $steered['admitted'], "{$delivery}: the text steers in; the running turn is not cancelled");
+                self::assertCount(1, $fixture->backend->userMessages, "{$delivery}: no turn of their own yet");
+
+                $fixture->backend->settle(Message::assistant('ended before the step boundary'));
+                self::assertCount(2, $fixture->backend->userMessages, "{$delivery}: they go out at the settle");
+                self::assertSame('look', $fixture->backend->userMessages[1]->content, "{$delivery}: the unread text goes with them");
+                self::assertSame($image[0]['data'], \base64_encode($fixture->backend->userMessages[1]->attachments[0]->data));
+
+                $fixture->backend->settle(Message::assistant('seen'));
+                self::assertCount(2, $fixture->backend->userMessages, "{$delivery}: sent exactly once");
+            } finally {
+                $fixture->tearDown();
+            }
+        }
+    }
+
+    /** The sniff and the size ceiling hold while a turn runs, on every delivery. */
+    public function testImagesSentWhileATurnRunsAreCheckedTheSameWay(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'running']);
+        $gif = 'GIF89a' . \str_repeat('x', 32);
+
+        foreach (['queue', 'steer', 'interrupt'] as $delivery) {
+            $mismatch = $client->request('session.send', [
+                'sessionId' => $sessionId, 'text' => 'x', 'delivery' => $delivery,
+                'images' => [['mime' => 'image/png', 'data' => \base64_encode($gif)]],
+            ]);
+            self::assertSame('image_mime_mismatch', $mismatch['error']['data']['kind'] ?? null, "{$delivery}: a lying mime is refused while busy");
+
+            $huge = $client->request('session.send', [
+                'sessionId' => $sessionId, 'text' => 'x', 'delivery' => $delivery,
+                'images' => [['mime' => 'image/png', 'data' => \base64_encode(TinyPng::tooLargeToCheck())]],
+            ]);
+            self::assertSame('image_too_large', $huge['error']['data']['kind'] ?? null, "{$delivery}: an oversize image is refused while busy");
+        }
+        self::assertSame([], $client->call('session.queue', ['sessionId' => $sessionId])['items'], 'nothing refused was queued');
     }
 
     public function testACommandOrBangTakingNoImagesIsRefusedNotStripped(): void

@@ -34,20 +34,21 @@ use SugarCraft\Code\Server\ServerConfig;
  * durable `message.created` event, under its seq.
  *
  * Delivery while a turn runs: `queue` (the default), `steer`, or `interrupt`
- * (cancel the running turn, then send). The server caps the turns running at
- * once (`server.maxConcurrentTurns`); a prompt that would start one more is
+ * (a steer that skips the running step's unstarted calls; nothing running is
+ * cancelled). The server caps the turns running at once
+ * (`server.maxConcurrentTurns`); a prompt that would start one more is
  * refused `busy`, retryable.
  *
  * `session.send` also carries `images` (WEB-5b): up to four pasted base64
  * rasters, sniffed at the door and attached to the prompt that STARTS a turn.
- * The queue and steer lanes hold text (their `session.queue` rows are
- * strings), so images sent while a turn runs are refused `images_while_busy`
- * rather than silently dropped.
+ * Sent while a turn runs, on any delivery, they wait on the host's queued
+ * entry and go out at the settle: whole with their text when it was queued
+ * or its steer was never read, alone under a caption when the turn read it.
  *
  * Alongside them `session.send` carries `documents` (C-WEB-4.e): up to two
  * base64 PDFs, sniffed the same way, sharing one decoded-byte budget with the
- * images. The same busy and command lanes refuse them by name —
- * `documents_while_busy`, `documents_with_command` — and uploads re-enter the
+ * images. The command lane refuses them by name — `documents_with_command` —
+ * and uploads re-enter the
  * model context on every later turn until the CTX-2-P1 resend fix lands, so
  * the window an uploaded document stays billable is the session, not the turn.
  */
@@ -140,25 +141,14 @@ final class TurnMethods
                 throw RpcError::invalidParams(\sprintf('the images and documents together exceed %d decoded bytes', self::MAX_ATTACHMENT_TOTAL_BYTES), 'attachment_budget_exceeded');
             }
         }
-        // Attachments ride only a prompt that starts its turn. While one
-        // runs, `interrupt` is the busy path that admits them: its text
-        // steers in and they wait on the host's queued entry for the settle,
-        // so the running turn is never cancelled to make room for them. The
-        // plain `queue` and `steer` lanes still refuse them by name.
-        if ($images !== [] && $host->isBusy() && $delivery !== QueueMode::Interrupt) {
-            throw RpcError::of(
-                ErrorCode::Conflict,
-                'images ride only a prompt that starts a turn; wait for the running turn, or send with delivery "interrupt"',
-                'images_while_busy',
-            );
-        }
-        if ($documents !== [] && $host->isBusy() && $delivery !== QueueMode::Interrupt) {
-            throw RpcError::of(
-                ErrorCode::Conflict,
-                'documents ride only a prompt that starts a turn; wait for the running turn, or send with delivery "interrupt"',
-                'documents_while_busy',
-            );
-        }
+        // Attachments ride only a prompt that starts its turn, so while one
+        // runs every delivery holds them on the host's queued entry for the
+        // settle ({@see \SugarCraft\Code\Host\QueuedSubmission}): `queue`
+        // sends the whole message then; `steer` and `interrupt` steer the
+        // text in and send the attachments alone if the turn read it, or
+        // the whole message if it never did. The running turn is never
+        // cancelled for them, and the checks above apply the same on every
+        // delivery, busy or idle.
         // A leading `/word` or `!cmd` is routed by the host BEFORE the prose
         // path that attaches images — a command body or a shell run has no
         // attachment leg to miss them into. Refuse loudly what would

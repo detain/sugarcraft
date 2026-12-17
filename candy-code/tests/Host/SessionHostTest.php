@@ -297,6 +297,63 @@ final class SessionHostTest extends TestCase
         self::assertSame([], $host->queued());
     }
 
+    /** A `queue` send carrying attachments waits behind the turn and goes out whole, once. */
+    public function testAQueuedSubmissionWithAttachmentsGoesOutWholeAtTheSettle(): void
+    {
+        $backend = new \SugarCraft\Code\Tests\Server\Support\ScriptedTurnBackend();
+        $host = $this->host($backend);
+        $host->submit('slow one');
+        $image = self::image();
+
+        $ticket = $host->submit('look at this', SubmitOptions::new()->withDelivery(QueueMode::Followup)->withAttachments([$image]));
+
+        self::assertSame(TurnTicket::QUEUED, $ticket->admitted);
+        self::assertSame([], $backend->cancellation()?->takeSteers(), 'a queued message is not steered in');
+        self::assertFalse($backend->cancellation()?->isCancelled() ?? true, 'the running turn was not cancelled');
+
+        $backend->settle(Message::assistant('done'));
+
+        self::assertCount(2, $backend->userMessages);
+        self::assertSame('look at this', $backend->userMessages[1]->content, 'text and attachments together');
+        self::assertCount(1, $backend->userMessages[1]->attachments);
+        self::assertSame($image->data, $backend->userMessages[1]->attachments[0]->data);
+
+        $backend->settle(Message::assistant('seen'));
+        self::assertCount(2, $backend->userMessages, 'sent exactly once');
+    }
+
+    /**
+     * A plain `steer` carrying attachments takes the interrupt's path without
+     * skipping anything: the text steers in, and once read, the settle sends
+     * the attachments alone under the caption.
+     */
+    public function testASteerWithAttachmentsTheTurnReadSendsOnlyTheAttachmentsAtTheSettle(): void
+    {
+        $backend = new \SugarCraft\Code\Tests\Server\Support\ScriptedTurnBackend();
+        $host = $this->host($backend);
+        $host->submit('slow one');
+        $image = self::image();
+
+        $ticket = $host->submit('look at this', SubmitOptions::new()->withDelivery(QueueMode::Steer)->withAttachments([$image]));
+
+        self::assertSame(TurnTicket::STEERED, $ticket->admitted);
+        self::assertSame(
+            [['steerId' => (string) $ticket->steerId, 'text' => 'look at this', 'interrupt' => false]],
+            $backend->cancellation()?->takeSteers(),
+            'the text reaches the turn through the steer lane, skipping nothing',
+        );
+
+        $backend->cancellation()?->acknowledgeSteer((string) $ticket->steerId, 1);
+        $backend->settle(Message::assistant('done'));
+
+        self::assertCount(2, $backend->userMessages, 'one follow-up, and only one');
+        self::assertSame(TurnController::new()->steerAttachmentsCaption('look at this'), $backend->userMessages[1]->content);
+        self::assertSame($image->data, $backend->userMessages[1]->attachments[0]->data);
+
+        $backend->settle(Message::assistant('seen'));
+        self::assertCount(2, $backend->userMessages, 'nothing goes out again');
+    }
+
     private static function image(): \SugarCraft\Code\Attachment
     {
         return new \SugarCraft\Code\Attachment('shot.png', \SugarCraft\Code\AttachmentType::Image, \SugarCraft\Code\Tests\Support\TinyPng::BYTES, 'image/png');

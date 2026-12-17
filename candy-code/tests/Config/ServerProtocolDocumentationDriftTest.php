@@ -115,7 +115,6 @@ final class ServerProtocolDocumentationDriftTest extends TestCase
         $attachmentKinds = [
             'image_mime_mismatch', 'document_mime_mismatch',
             'image_budget_exceeded', 'attachment_budget_exceeded',
-            'images_while_busy', 'documents_while_busy',
             'images_with_command', 'documents_with_command',
         ];
         $handler = (string) \file_get_contents(__DIR__ . '/../../src/Protocol/Methods/TurnMethods.php');

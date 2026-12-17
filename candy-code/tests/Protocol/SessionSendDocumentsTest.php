@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Protocol;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\AttachmentType;
+use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Methods\TurnMethods;
 use SugarCraft\Code\Protocol\Params;
@@ -18,7 +19,8 @@ use SugarCraft\Code\Tests\Support\TinyPng;
  * WEB-5b images — only to the prompt that STARTS a turn. What is pinned: the
  * PDF sniff admits real `%PDF-` bytes and refuses anything else, the budgets
  * bound (count at ingress, the SHARED images+documents decoded budget at the
- * handler), the busy law (`documents_while_busy`), the command law
+ * handler), the busy law (held for the settle on every delivery, checked
+ * the same as an idle send), the command law
  * (`documents_with_command`), and the reload path (the saved row replays the
  * upload, which matters because documents re-enter context every later turn —
  * the CTX-2-P1 blast radius the page now states).
@@ -152,25 +154,66 @@ final class SessionSendDocumentsTest extends TestCase
         }
     }
 
-    public function testDocumentsWhileATurnRunsWaitForTheTurnTheyStart(): void
+    /**
+     * While a turn runs, every delivery admits documents and holds them for
+     * the settle, never cancelling the turn. `queue` sends the message whole;
+     * a `steer` or `interrupt` the turn read sends the documents alone, under
+     * the caption naming the text it already has.
+     */
+    public function testDocumentsWhileATurnRunsWaitForTheSettle(): void
+    {
+        $document = [['mime' => 'application/pdf', 'data' => \base64_encode($this->pdf(8))]];
+        foreach (['queue', 'steer', 'interrupt'] as $delivery) {
+            $fixture = ProtocolFixture::new();
+            try {
+                $client = $fixture->client();
+                $sessionId = $fixture->session($client);
+                $first = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'running']);
+                self::assertSame('started', $first['admitted']);
+
+                $answer = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'read this', 'documents' => $document, 'delivery' => $delivery]);
+                self::assertSame($delivery === 'queue' ? 'queued' : 'steered', $answer['admitted'], "{$delivery} admits it while the turn runs");
+                self::assertCount(1, $fixture->backend->userMessages, "{$delivery}: the running turn is not cancelled for it");
+                self::assertFalse($fixture->backend->cancellation()?->isCancelled() ?? true);
+                if ($delivery !== 'queue') {
+                    // The turn reads the text at its step boundary.
+                    $fixture->backend->cancellation()?->acknowledgeSteer((string) $answer['steerId'], 1);
+                }
+
+                $fixture->backend->settle(Message::assistant('done'));
+                self::assertCount(2, $fixture->backend->userMessages, "{$delivery}: it goes out at the settle");
+                $followUp = $fixture->backend->userMessages[1];
+                self::assertSame(
+                    $delivery === 'queue' ? 'read this' : TurnController::new()->steerAttachmentsCaption('read this'),
+                    $followUp->content,
+                    $delivery === 'queue' ? 'a queued message goes out whole' : "{$delivery}: the read text is not sent twice",
+                );
+                self::assertCount(1, $followUp->attachments);
+                self::assertSame($document[0]['data'], \base64_encode($followUp->attachments[0]->data));
+
+                $fixture->backend->settle(Message::assistant('seen'));
+                self::assertCount(2, $fixture->backend->userMessages, "{$delivery}: sent exactly once");
+            } finally {
+                $fixture->tearDown();
+            }
+        }
+    }
+
+    /** The document sniff holds while a turn runs, on every delivery. */
+    public function testDocumentsSentWhileATurnRunsAreCheckedTheSameWay(): void
     {
         $client = $this->fixture->client();
         $sessionId = $this->fixture->session($client);
-        $first = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'running']);
-        self::assertSame('started', $first['admitted']);
-        $document = [['mime' => 'application/pdf', 'data' => \base64_encode($this->pdf(8))]];
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'running']);
 
-        foreach (['queue', 'steer'] as $delivery) {
-            $refused = $client->request('session.send', ['sessionId' => $sessionId, 'text' => 'read this', 'documents' => $document, 'delivery' => $delivery]);
-            self::assertSame('documents_while_busy', $refused['error']['data']['kind'], "the {$delivery} lane carries strings, not documents");
+        foreach (['queue', 'steer', 'interrupt'] as $delivery) {
+            $notPdf = $client->request('session.send', [
+                'sessionId' => $sessionId, 'text' => 'x', 'delivery' => $delivery,
+                'documents' => [['mime' => 'application/pdf', 'data' => \base64_encode('not a pdf at all')]],
+            ]);
+            self::assertSame('document_not_decodable', $notPdf['error']['data']['kind'] ?? null, "{$delivery}: bytes that are no document are refused while busy");
         }
-        $interrupted = $client->request('session.send', ['sessionId' => $sessionId, 'text' => 'read this', 'documents' => $document, 'delivery' => 'interrupt']);
-        self::assertArrayNotHasKey('error', $interrupted, 'interrupt admits it while the turn runs');
-        self::assertCount(1, $this->fixture->backend->userMessages, 'the running turn is not cancelled for it');
-
-        $this->fixture->backend->settle(\SugarCraft\Code\Message::assistant('done'));
-        self::assertCount(2, $this->fixture->backend->userMessages, 'it goes out at the settle');
-        self::assertSame($document[0]['data'], \base64_encode($this->fixture->backend->userMessages[1]->attachments[0]->data));
+        self::assertSame([], $client->call('session.queue', ['sessionId' => $sessionId])['items'], 'nothing refused was queued');
     }
 
     public function testACommandOrBangTakingNoDocumentsIsRefusedNotStripped(): void
