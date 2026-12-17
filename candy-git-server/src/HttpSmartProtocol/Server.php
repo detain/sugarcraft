@@ -8,6 +8,7 @@ use SugarCraft\GitServer\{AccessControl, Config, Repo, Stats, User, UserStore};
 use SugarCraft\GitServer\Git\{PktLine, ReceivePack, StatelessRpc, UploadPack};
 use SugarCraft\GitServer\LFS\LFSHandler;
 use SugarCraft\GitServer\LFS\LocalStorageBackend;
+use SugarCraft\GitServer\LFS\ObjectTooLarge;
 
 /**
  * HTTP server that speaks the Git smart protocol.
@@ -759,8 +760,13 @@ final class Server
      * GET /{repo}/info/lfs/objects/{oid} — download an object.
      *
      * The handleRequest() contract returns the body as one string, so
-     * the object is buffered here; readAll() drains the backend stream
-     * in a single C-level copy rather than PHP-level chunk loops.
+     * the object is buffered here — but NEVER unbounded (GS-006): the
+     * stat pre-check refuses anything over the transfer cap before the
+     * backend door even opens, and readAll() itself runs slice-bounded
+     * (≤16 KiB per fread) with the running total verified against the
+     * cap as each slice lands. The old shape drained the stream in one
+     * C-level copy that materialized a hostile/huge object whole before
+     * anyone could refuse it.
      *
      * Downloads do not re-hash (041): the oid is a storage key, not a
      * per-read checksum, and hashing every byte would put digest-level
@@ -783,9 +789,12 @@ final class Server
 
         // The object is content-addressed and lands atomically, so its
         // stat size is stable: refuse to MATERIALIZE anything past the
-        // transfer cap — readAll() of a hostile/huge object must not be
-        // the thing that discovers the limit. Verified again after the
-        // read (trust-but-verify the stat under a benign race).
+        // transfer cap — the stat answer is the cheap gate before the
+        // door opens. The cap travels INTO the door as well, so the
+        // trust-but-verify of the stat happens as a running total during
+        // the read (the old after-the-fact strlen check is subsumed: a
+        // stream longer than the cap now throws before any surplus
+        // bytes accumulate past one slice).
         $cap = $this->maxRequestBodyBytes();
         if ($backend->size($oid) > $cap) {
             return $this->errorResponse(413, 'Object too large');
@@ -794,8 +803,13 @@ final class Server
         $this->stats()->recordLfsDownload();
 
         $this->responseHeaders['Content-Type'] = 'application/octet-stream';
-        $this->body = $backend->readAll($oid);
-        if (\strlen($this->body) > $cap) {
+        try {
+            $this->body = $backend->readAll($oid, $cap);
+        } catch (ObjectTooLarge) {
+            // The file outran its stat between the gate and the read (a
+            // benign race the trust-but-verify was always for), or the
+            // stat lied. Same 413 answer, refused without buffering the
+            // surplus.
             return $this->errorResponse(413, 'Object too large');
         }
         $this->responseHeaders['Content-Length'] = (string) \strlen($this->body);

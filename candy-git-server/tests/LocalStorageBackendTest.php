@@ -139,6 +139,88 @@ final class LocalStorageBackendTest extends TestCase
         $backend->readAll('65acc4da954246fe4d887e4510f96d1042689034531f3b0c03d94bb7bff9abf6');
     }
 
+    public function testReadAllRefusesAnOverCapObjectInsteadOfBufferingItWhole(): void
+    {
+        // GS-006: the read door is bounded. An object past the caller's
+        // cap must throw ObjectTooLarge with at most one slice of surplus
+        // in hand — the old single stream_get_contents materialized the
+        // whole payload before anyone could refuse it.
+        $backend = new LocalStorageBackend($this->tmpDir);
+        $payload = \str_repeat('cap', 1400); // 4200 bytes behind a 1 KiB cap
+        $oid = \hash('sha256', $payload);
+        $backend->writeBytes($oid, $payload);
+
+        try {
+            $backend->readAll($oid, 1024);
+            $this->fail('readAll() must refuse an object past the caller cap');
+        } catch (\SugarCraft\GitServer\LFS\ObjectTooLarge $e) {
+            $this->assertStringContainsString('exceeds the 1024-byte read cap', $e->getMessage());
+        }
+
+        // Boundary arms: exactly the cap is the largest honest read;
+        // cap+1 is the refusal. The gate is `>`, not `>=`.
+        $exact = \str_repeat('x', 1024);
+        $exactOid = \hash('sha256', $exact);
+        $backend->writeBytes($exactOid, $exact);
+        $this->assertSame($exact, $backend->readAll($exactOid, 1024));
+
+        $over = $exact . 'y';
+        $overOid = \hash('sha256', $over);
+        $backend->writeBytes($overOid, $over);
+        $this->expectException(\SugarCraft\GitServer\LFS\ObjectTooLarge::class);
+        $backend->readAll($overOid, 1024);
+    }
+
+    public function testReadAllStreamsSliceCrossingPayloadsByteExactly(): void
+    {
+        // The multi-slice path is what GS-006 introduced, so it is what
+        // reassembly is tested on: 90_000 bytes ≈ 5.5 READ_CHUNK_BYTES
+        // slices, joined byte-exact under both the default and an
+        // explicit at-length cap.
+        $backend = new LocalStorageBackend($this->tmpDir);
+        $payload = \str_repeat('lfs', 30000);
+        $oid = \hash('sha256', $payload);
+        $backend->writeBytes($oid, $payload);
+
+        $this->assertSame($payload, $backend->readAll($oid));
+        $this->assertSame($payload, $backend->readAll($oid, \strlen($payload)));
+    }
+
+    public function testReadAllDefaultCapIsTheTwinOfTheHandlerCeiling(): void
+    {
+        // The backend names LFSHandler::MAX_OBJECT_BYTES as the twin its
+        // default ceiling must not drift from (the import would cycle,
+        // same posture as the OID_PATTERN twin above) — pin the parity,
+        // and the ≤16 KiB framing quantum the finding's law states.
+        $this->assertSame(
+            \SugarCraft\GitServer\LFS\LFSHandler::MAX_OBJECT_BYTES,
+            LocalStorageBackend::MAX_READ_BYTES,
+            'backend default read ceiling and handler object ceiling must be the same number'
+        );
+        $this->assertSame(
+            \SugarCraft\GitServer\HttpSmartProtocol\Server::DEFAULT_MAX_BODY_BYTES,
+            LocalStorageBackend::MAX_READ_BYTES,
+            'the router cap default and the door default must be the same number'
+        );
+        $this->assertSame(16384, LocalStorageBackend::READ_CHUNK_BYTES, 'one ≤16 KiB slice per fread');
+    }
+
+    public function testReadAllReadsThroughBoundedSlicesNotAWholeStreamDrain(): void
+    {
+        // GS-006 structural leg: the cap arm is behaviorally visible (the
+        // over-cap pin above), but a refactor back to one
+        // stream_get_contents that merely counted afterwards would reopen
+        // the unbounded C-level copy the finding names. The source shape
+        // is the pin the behavioral arms cannot carry — same posture as
+        // the listener's separate-writes guard.
+        $method = new \ReflectionMethod(LocalStorageBackend::class, 'readAll');
+        $lines = \file((string) $method->getFileName());
+        $source = \implode('', \array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+
+        $this->assertStringContainsString('\\fread($handle, self::READ_CHUNK_BYTES)', $source, 'the read advances through the bounded quantum');
+        $this->assertStringNotContainsString('stream_get_contents', $source, 'the whole-stream drain must not return');
+    }
+
     public function testWriteCreatesNestedDirectories(): void
     {
         $backend = new LocalStorageBackend($this->tmpDir);

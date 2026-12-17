@@ -90,24 +90,67 @@ final class LocalStorageBackend implements LFSStorageBackendInterface
     }
 
     /**
-     * Read an object fully into memory and close the handle.
+     * Read quantum for {@see readAll()}: one ≤16 KiB slice per fread.
+     * The framing law the era copy states for streamed bodies; the
+     * socket leg of the serve path keeps the lib's 64 KiB HttpWire
+     * drain, this bounds the memory leg.
+     */
+    public const READ_CHUNK_BYTES = 16384;
+
+    /**
+     * Default readAll() ceiling when the caller names none — the lib's
+     * object-size ceiling (twin of LFSHandler::MAX_OBJECT_BYTES and
+     * Server::DEFAULT_MAX_BODY_BYTES; the import would cycle, so the
+     * number is stated once here and pinned to its twin in tests).
+     */
+    public const MAX_READ_BYTES = 268435456;
+
+    /**
+     * Read an object fully into memory and close the handle, bounded.
      *
      * Convenience over {@see read()}, which returns an open handle the
-     * caller must close.
+     * caller must close. GS-006: this used to be ONE unbounded whole-
+     * stream drain — an over-cap object was materialized in full
+     * before anyone could refuse it, and a hostile file the router's
+     * stat pre-check had just measured could still be drained whole by
+     * any direct caller. The read now advances in READ_CHUNK_BYTES
+     * slices and the running total is verified against the cap as each
+     * slice lands: an over-cap object is refused with at most one slice
+     * past the cap in hand, never buffered whole. The serve path also
+     * refuses earlier (the router's stat check before this door opens),
+     * so the cap is validated before the read AND during it.
      *
+     * @param int|null $maxBytes Ceiling this read must fit; null applies
+     *                           the backend default {@see MAX_READ_BYTES}.
+     *                           The HTTP router passes http.max_pack_bytes
+     *                           so the refusal happens at the same number
+     *                           the transfer is capped to.
      * @throws \RuntimeException if the object is missing or unreadable
+     * @throws ObjectTooLarge    if the object is larger than $maxBytes
      */
-    public function readAll(string $oid): string
+    public function readAll(string $oid, ?int $maxBytes = null): string
     {
+        $cap    = $maxBytes ?? self::MAX_READ_BYTES;
         $handle = $this->read($oid);
+        $data   = '';
         try {
-            $data = \stream_get_contents($handle);
+            while (true) {
+                $chunk = \fread($handle, self::READ_CHUNK_BYTES);
+                if ($chunk === false) {
+                    throw new \RuntimeException("Cannot read LFS object {$oid}");
+                }
+                if ($chunk === '') {
+                    break; // EOF (or a zero-length read): nothing more is coming
+                }
+                if (\strlen($data) + \strlen($chunk) > $cap) {
+                    throw new ObjectTooLarge("LFS object {$oid} exceeds the {$cap}-byte read cap");
+                }
+                $data .= $chunk;
+            }
         } finally {
             \fclose($handle);
         }
-        if ($data === false) {
-            throw new \RuntimeException("Cannot read LFS object {$oid}");
-        }
+
         return $data;
     }
 

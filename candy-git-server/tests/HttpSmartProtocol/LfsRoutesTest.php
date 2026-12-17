@@ -452,4 +452,24 @@ final class LfsRoutesTest extends TestCase
         self::assertStringContainsString('instanceof LocalStorageBackend', $source, 'the default backend is recognized at the door');
         self::assertStringContainsString('$backend->writeBytes($oid, $body)', $source, 'the bytes door is the default path');
     }
+
+    public function testDownloadReadsThroughTheCapBoundedDoor(): void
+    {
+        // Structural leg of GS-006: the router's stat pre-check answers
+        // the honest over-cap case, but the read itself must carry the
+        // cap into the door (the backend verifies the running total per
+        // ≤16 KiB slice) and launder the stream-side refusal into the
+        // protocol's own 413. A refactor back to the unbounded one-arg
+        // readAll — or to the old after-the-fact strlen re-check — is
+        // behaviorally invisible at suite scale on the default backend,
+        // so the source shape is the pin (same posture as the bytes-door
+        // guard above).
+        $method = new \ReflectionMethod(Server::class, 'handleLfsDownload');
+        $lines = \file((string) $method->getFileName());
+        $source = \implode('', \array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+
+        self::assertStringContainsString('$backend->readAll($oid, $cap)', $source, 'the transfer cap travels into the read door');
+        self::assertStringContainsString('catch (ObjectTooLarge)', $source, 'a stream past the cap answers 413, not the generic 500');
+        self::assertStringNotContainsString('$backend->readAll($oid);', $source, 'the unbounded door call must not return');
+    }
 }
