@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Git\App;
+use SugarCraft\Git\CherryPick;
 use SugarCraft\Git\DiffViewer;
 use SugarCraft\Git\InteractiveRebase;
 use SugarCraft\Git\Pane;
@@ -504,5 +505,65 @@ final class HeightBudgetTest extends TestCase
             'git' => $git, 'status' => $status, 'branches' => $branches,
             'log' => $log, 'width' => 80, 'height' => $height,
         ], $arm));
+    }
+
+    // ---------------------------------------------------------------- cherry-pick collect bar
+
+    private function collectingApp(int $height): App
+    {
+        $git = new FixtureGit(self::statusRows(20), self::branchRows(15), self::logRows(15));
+        return new App($git, status: self::statusRows(20), branches: self::branchRows(15),
+            log: self::logRows(15), width: 80, height: $height,
+            cherryPick: CherryPick::collecting()->withCommitRef('abc1234'));
+    }
+
+    /**
+     * candy-git-STEP-08 (candy-git-008): the cherry-pick collect state is a
+     * deliberate one-row prompt bar (Renderer's barLine, tail-windowed per
+     * candy-git-046), and it must survive the frame at EVERY sized height —
+     * the register's tight-height band probed green (h=5, the minimum the
+     * chrome floor can still carry a bar, through h=10), while the real
+     * collapse sat above it: once both stacked panes fit (area >= 6) the
+     * right column ships two frame title rows against the base budget's
+     * one-row cushion, the frame over-ships by exactly one, and the hard
+     * ceiling eats the LAST chrome row — the bar itself. Typed refs went
+     * fully caret-blind at h=11..30 (pre-fix probe) while the keyboard
+     * stayed bound to the vanished buffer. listRows now bills the stacked
+     * regime's extra title row; these pins hold both ends of the band.
+     */
+    #[DataProvider('heightsCarryingTheCollectBar')]
+    public function testTheCherryPickCollectBarSurvivesAtEverySizedHeight(int $height): void
+    {
+        $app  = $this->collectingApp($height);
+        $view = $app->view();
+        self::assertStringContainsString('cherry-pick: ', $view,
+            'the collect bar must survive the ceiling at h=' . $height);
+        self::assertStringContainsString('abc1234', $view,
+            'and its accumulated ref tail is on screen at h=' . $height);
+        self::assertLessThanOrEqual($height, self::frameRows($view),
+            'the frame ships no more rows than the terminal has at h=' . $height);
+
+        // The caret law: what you type is what you see — the freshly
+        // appended character must ride the SHIPPED tail window, never fall
+        // under the ceiling with the keyboard still bound to the buffer.
+        [$typed, ] = $app->update(new KeyMsg(KeyType::Char, 'z'));
+        self::assertTrue($typed->cherryPick?->collecting, 'the char went to the buffer');
+        self::assertStringContainsString('abc1234z', $typed->view(),
+            'the just-typed tail is visible at h=' . $height,);
+        self::assertLessThanOrEqual($height, self::frameRows($typed->view()));
+    }
+
+    /** @return array<string, array{int}> */
+    public static function heightsCarryingTheCollectBar(): array
+    {
+        $out = [];
+        // 5 = the minimum height the collect bar can exist at (at 4 the
+        // header + body + hint + notice floor leaves no row for it); 8..10
+        // is the register's tight band (status-frame regime); 11..30 is the
+        // laptop band where the stacked column pre-ship ate the bar.
+        foreach ([5, 8, 9, 10, 11, 12, 13, 16, 23, 30] as $h) {
+            $out['h=' . $h] = [$h];
+        }
+        return $out;
     }
 }

@@ -993,7 +993,28 @@ final class App implements Model
         if ($this->stashFiltering)          { $used++; } // candy-git-029 filter bar
         if ($this->cherryPick !== null && $this->cherryPick->collecting) { $used++; }
         if ($this->cursorTarget() !== null)               { $used++; } // candy-git-022 modeline row
-        return max(1, $this->height - $used);
+        $area = max(1, $this->height - $used);
+        // candy-git-STEP-08 (candy-git-008): the stacked right column SHIPS
+        // two frame title rows its budget never billed. STEP-02 named the
+        // over-ship (bodyRegionRows = area + 2 once branches AND log render,
+        // area + 1 while only the status frame does) and paid it for the
+        // overlay path by subtracting bodyRegionRows in overlayBodyRows();
+        // the no-overlay path kept only the base 3's trailing-row charge as
+        // cushion, which absorbs the status regime's +1 (area 3..5 — the
+        // h=8 probe ships flush) but not the stacked regime's +2. From the
+        // height where BOTH stacked panes fit (logBodyRows > 0 needs
+        // area >= 6) the frame over-shipped one row and the hard ceiling
+        // ate the LAST chrome row — while the cherry-pick collect bar owns
+        // the keyboard that is the bar itself: typed refs went fully
+        // caret-blind at every laptop height (h=11..30 probed), the inverse
+        // of the register's tight-height band, where the bar in fact
+        // paints. One row off the area below an open overlay would
+        // double-bill what overlayBodyRows already subtracts, so the charge
+        // is gated on the panes owning the region.
+        if (!$this->overlayOpen() && $area >= 6) {
+            $area--;
+        }
+        return $area;
     }
 
     /**
