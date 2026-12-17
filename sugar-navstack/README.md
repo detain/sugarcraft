@@ -405,9 +405,12 @@ single dispatch choke (first action in roster order wins); `withAction()`,
 in a chord is a wildcard, and an explicit `'ctrl' => false` refuses the
 chorded form. `Breadcrumb::handleKey(KeyMsg)` consults the bar's map and
 routes a matched chord to exactly the intent methods above — it answers
-whether the CHORD was claimed, not whether anything moved (a clamped
-End-at-End is still handled; an unrendered bar still claims). A key the map
-does not bind returns `false` for the host's own fall-through; unbound
+whether the bar ACTED, not merely whether the chord matched: a matched
+chord claims the key while crumbs are visible (a clamped End-at-End is
+still handled), but on a bar with nothing visible — never rendered,
+fully elided, or an empty stack — it returns `false`, refusing to
+swallow a key it cannot move. A key the map
+does not bind likewise returns `false` for the host's own fall-through; unbound
 actions are refused, so a map that binds nothing claims nothing. Swap
 vocabulary with `withNavKeyMap()` (`null` restores the defaults) and render
 legends from `keyHelp()` — one row per chord spelling, in action order,

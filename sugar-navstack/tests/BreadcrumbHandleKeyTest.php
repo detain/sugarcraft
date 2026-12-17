@@ -15,8 +15,10 @@ use SugarCraft\NavStack\NavStack;
  * The keyboard integration end to end: a chord arrives, the active map
  * recognises it, and the NS-16 intent family moves — with render() as
  * the only thing that acknowledges. The law under test is the pairing:
- * handleKey() returns TRUE exactly when the chord matched, whether or
- * not anything moved; unclaimed keys fall through with FALSE.
+ * handleKey() returns TRUE exactly when the chord matched AND the bar
+ * has a visible crumb to act on; unclaimed keys and matched chords on a
+ * nothing-visible bar fall through with FALSE (sugar-navstack-010
+ * flipped the old claim-at-idle contract).
  */
 final class BreadcrumbHandleKeyTest extends TestCase
 {
@@ -106,15 +108,30 @@ final class BreadcrumbHandleKeyTest extends TestCase
         $this->assertNull($this->shownFocus($bar));
     }
 
-    public function testUnrenderedBarClaimsTheChordWithNothingToMove(): void
+    public function testUnrenderedBarRefusesTheChordItCannotActOn(): void
     {
-        // Empty visible set: the movement no-ops (silent law), the chord
-        // is still claimed — handleKey must not report a fall-through for
-        // a key the map owns.
+        // sugar-navstack-010 (flipped from the old claim-at-idle pin
+        // testUnrenderedBarClaimsTheChordWithNothingToMove): an empty
+        // visible set means no focus intent can move, so the keyboard
+        // door hands the chord back — handleKey returns FALSE and the
+        // host keeps its own binding for the key.
         $bar = Breadcrumb::new();
 
-        $this->assertTrue($bar->handleKey(new KeyMsg(KeyType::Right)));
+        $this->assertFalse($bar->handleKey(new KeyMsg(KeyType::Right)));
         $this->assertNull($bar->focusedIndex());
+    }
+
+    public function testEmptyStackRenderRefusesTheChordToo(): void
+    {
+        // The refusal is keyed on the visible set, not on whether a
+        // render happened: a bar that rendered an empty stack has
+        // nothing to move either, and falls through the same way.
+        $bar = Breadcrumb::new();
+        $bar->render(NavStack::new());
+
+        $this->assertSame([], $bar->visibleIndices());
+        $this->assertFalse($bar->handleKey(new KeyMsg(KeyType::Home)));
+        $this->assertFalse($bar->handleKey(new KeyMsg(KeyType::End)));
     }
 
     public function testWithNavKeyMapSwapsTheVocabulary(): void

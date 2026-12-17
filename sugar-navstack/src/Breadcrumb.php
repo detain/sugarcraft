@@ -165,13 +165,19 @@ final class Breadcrumb
 
     /**
      * Keyboard integration: translate a key through the active map and
-     * run the matched focus intent. Returns true when the chord matched
-     * (the movement itself may clamp silently on an empty visible set —
-     * the same law the direct focus* calls follow), false when unclaimed
-     * so the host can fall through.
+     * run the matched focus intent. Returns true only when the bar can
+     * act: the chord must match AND something must be visible. A matched
+     * chord on a bar with an empty visible set — never rendered, fully
+     * elided, or an empty stack — returns false (sugar-navstack-010):
+     * the direct focus* calls still no-op silently there, but the
+     * keyboard door refuses to swallow a key it cannot move, so the host
+     * falls through.
      */
     public function handleKey(KeyMsg $msg): bool
     {
+        if ($this->frame()->visibleIndices() === []) {
+            return false;
+        }
         switch ($this->keyMap()->match($msg)) {
             case NavKeyMap::FOCUS_FIRST:
                 $this->focusFirst();
