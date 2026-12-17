@@ -294,9 +294,15 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
     /**
      * Title / description, then the track: '[' + filled blocks + handle +
      * empty blocks + ']' followed by the value label. The glyphs are the
-     * U+2588 / U+2591 block pair with a U+25C6 diamond handle, unpainted
-     * like Confirm's raw-reverse pills — these widgets carry no themeable
-     * style slots (rationale).
+     * U+2588 / U+2591 block pair with a U+25C6 diamond handle.
+     *
+     * sugar-forms-004: the handle is this widget's cursor surface and now
+     * rides the ItemList 029 slot-routing law (`ItemList::renderLines()`):
+     * focused renders the theme cursor slot, blurred dims the handle to
+     * the option slot — focus became visible where the widget already
+     * carried $focused and nothing read it. Null theme is the standalone
+     * contract: the legacy UNPAINTED glyph bytes, focused or not, so the
+     * slider golden never moves.
      */
     public function view(bool $showErrors = true, ?Theme $theme = null): string
     {
@@ -315,7 +321,10 @@ final class Slider implements \SugarCraft\Forms\Field, \SugarCraft\Forms\Hydrata
         if ($filled > $cells) {
             $filled = $cells;
         }
-        $lines[] = '[' . str_repeat('█', $filled) . '◆' . str_repeat('░', $cells - $filled) . ']'
+        $handle = $theme === null
+            ? '◆'
+            : ($this->focused ? self::themedHighlight('◆', $theme) : self::themedOption('◆', $theme));
+        $lines[] = '[' . str_repeat('█', $filled) . $handle . str_repeat('░', $cells - $filled) . ']'
             . ' ' . (string) $this->value;
         return implode("\n", $lines);
     }

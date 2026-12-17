@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Forms\Field\Slider;
+use SugarCraft\Forms\Theme;
 use SugarCraft\Forms\Validator\Validator;
 
 /**
@@ -283,6 +284,44 @@ final class SliderTest extends TestCase
         $s = Slider::new('s', 0, 10, 1, 5)->withWidth(5);
         $this->assertStringNotContainsString("\n\n", $s->view());
         $this->assertSame('[██◆░░] 5', $s->view());
+    }
+
+    // ------------------------------------------------------------------
+    // Focus visibility (sugar-forms-004): the ItemList 029 slot-routing law
+    // ------------------------------------------------------------------
+
+    public function testFocusedHandleRidesTheCursorSlotAndBlurredDimsToTheOptionSlot(): void
+    {
+        $s       = Slider::new('s', 0, 4, 1, 2)->withWidth(5);
+        [$foc, ] = $s->focus();
+        $blur    = $foc->blur();
+        $ansi    = Theme::ansi();
+
+        // Byte pins of both polarities. ansi()'s cursor slot IS the legacy
+        // reverse pair and its option slot is plain, so the focused arm
+        // keeps the handle reverse and the blurred arm dims to the bare
+        // glyph — focus becomes visible where $focused was carried unread.
+        self::assertSame("[██\x1b[7m◆\x1b[0m░░] 2", $foc->view(true, $ansi));
+        self::assertSame('[██◆░░] 2', $blur->view(true, $ansi));
+        self::assertNotSame($foc->view(true, $ansi), $blur->view(true, $ansi), 'focused ≠ blurred');
+
+        // A coloured cursor slot repaints the handle — the dead-slot claim
+        // (hard-coded glyph, identical under every preset) is what died.
+        $dracula = Theme::dracula();
+        self::assertSame("[██\x1b[7m\x1b[38;2;255;121;198m◆\x1b[0m░░] 2", $foc->view(true, $dracula));
+        self::assertSame("[██\x1b[38;2;248;248;242m◆\x1b[0m░░] 2", $blur->view(true, $dracula));
+
+        // The focus treatment rides the handle ONLY: the filled/empty block
+        // run and the value label stay unthemed bytes in both polarities,
+        // so the lattice read stays legible under either slot.
+        self::assertStringContainsString('[██', $blur->view(true, $dracula));
+        self::assertStringContainsString('░░] 2', $foc->view(true, $dracula));
+
+        // Standalone null theme is the legacy contract: unpainted glyph for
+        // BOTH polarities, focused and blurred byte-identical — which is
+        // why the slider golden never moves.
+        self::assertSame('[██◆░░] 2', $foc->view());
+        self::assertSame($foc->view(), $blur->view());
     }
 
     // ------------------------------------------------------------------

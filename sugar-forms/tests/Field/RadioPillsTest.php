@@ -14,6 +14,7 @@ use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Forms\Field\RadioPills;
+use SugarCraft\Forms\Theme;
 
 /**
  * crush_media W3.3 (droppable half): horizontal radio-pill row — Confirm's
@@ -181,6 +182,81 @@ final class RadioPillsTest extends TestCase
         self::assertSame($expected, $row);
         $second = explode("\n", $this->pillsAt('ab', 'c')->withValue('c')->view())[0];
         self::assertSame(' ab ' . '   ' . Ansi::sgr(Ansi::REVERSE) . ' c ' . Ansi::reset(), $second);
+    }
+
+    // ------------------------------------------------------------------
+    // Focus visibility (sugar-forms-004): the ItemList 029 slot-routing law
+    // ------------------------------------------------------------------
+
+    private function themedRow(RadioPills $p, Theme $theme): string
+    {
+        return explode("\n", $p->view(true, $theme))[0];
+    }
+
+    public function testFocusedPillRowRidesTheCursorSlotAndBlurredDimsToTheOptionSlot(): void
+    {
+        $p       = $this->pillsAt('ab', 'c');
+        [$foc, ] = $p->focus();
+        $blur    = $foc->blur();
+        $ansi    = Theme::ansi();
+
+        // Byte pins of both polarities. ansi()'s cursor slot IS the legacy
+        // reverse pair and its option slot is plain, so the focused row
+        // keeps the selected pill reverse and the blurred row dims it to
+        // plain — focus becomes visible where $focused was carried unread.
+        self::assertSame(
+            Ansi::sgr(Ansi::REVERSE) . ' ab ' . Ansi::reset() . '   ' . ' c ',
+            $this->themedRow($foc, $ansi),
+        );
+        self::assertSame(' ab     c ', $this->themedRow($blur, $ansi));
+        self::assertNotSame($foc->view(true, $ansi), $blur->view(true, $ansi), 'focused ≠ blurred');
+
+        // Selection stays distinguishable from focus: the focused + UNSELECTED
+        // pill rides the plain option slot, the focused + SELECTED pill rides
+        // the cursor slot — the two highlights are different bytes.
+        self::assertNotSame(
+            $this->themedRow($foc, $ansi),
+            $this->themedRow($foc->withValue('c'), $ansi),
+            'focused + unselected ≠ focused + selected',
+        );
+
+        // A coloured cursor slot repaints the selected pill and a coloured
+        // option slot repaints the rest — the dead-slot claim (hard-coded
+        // reverse, identical under every preset) is what died here.
+        $dracula = Theme::dracula();
+        self::assertSame(
+            "\x1b[7m\x1b[38;2;255;121;198m ab \x1b[0m   \x1b[38;2;248;248;242m c \x1b[0m",
+            $this->themedRow($foc, $dracula),
+        );
+        self::assertSame(
+            "\x1b[38;2;248;248;242m ab \x1b[0m   \x1b[38;2;248;248;242m c \x1b[0m",
+            $this->themedRow($blur, $dracula),
+        );
+
+        // Standalone null theme is the legacy contract: raw-reverse
+        // selection for BOTH polarities, focused and blurred byte-identical
+        // — which is why the radiopills golden never moves.
+        self::assertSame($this->firstRow($foc), $this->firstRow($blur));
+        self::assertStringContainsString(Ansi::sgr(Ansi::REVERSE), $this->firstRow($blur));
+    }
+
+    public function testWindowedPillRowCarriesTheSameFocusPolarity(): void
+    {
+        // The window path paints through the same closure as the fast path,
+        // so the 029 polarity must hold there too — and the ellipsis marker
+        // stays unthemed chrome in both arms.
+        $at      = $this->nnRoster()->withWidth(40)->withValue('openai');
+        [$foc, ] = $at->focus();
+        $blur    = $foc->blur();
+        $ansi    = Theme::ansi();
+
+        self::assertSame(
+            $this->highlight('openai') . '   ' . ' azure ' . '   ' . ' anthropic ' . '   ' . '…',
+            $this->themedRow($foc, $ansi),
+            'the focused window opens on the cursor-slot pill',
+        );
+        self::assertStringNotContainsString(Ansi::sgr(Ansi::REVERSE), $this->themedRow($blur, $ansi), 'a blurred window dims its highlight away');
+        self::assertStringEndsWith('…', $this->themedRow($blur, $ansi), 'the tail marker survives the dim');
     }
 
     public function testWideLabelsUseCodepointCellsForClicks(): void

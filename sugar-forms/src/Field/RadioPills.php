@@ -276,10 +276,12 @@ final class RadioPills implements Field, Hydratable
     }
 
     /**
-     * Title / description, then the pill row — the selected pill in raw
-     * reverse video, the rest plain, separated by three dead cells (the
-     * Confirm idiom, deliberately unpainted: 3.9 — these widgets carry
-     * no themeable style slots).
+     * Title / description, then the pill row — the selected pill on the
+     * theme cursor slot while focused, dimmed to the option slot while
+     * blurred, the rest on the option slot, separated by three dead cells
+     * (sugar-forms-004: the row now rides the ItemList 029 slot-routing
+     * law). Null theme is the standalone contract: the legacy raw-reverse
+     * pill, focused or not, exactly as 3.9 shipped it.
      */
     public function view(bool $showErrors = true, ?Theme $theme = null): string
     {
@@ -336,23 +338,35 @@ final class RadioPills implements Field, Hydratable
     // ------------------------------------------------------------------
 
     /**
-     * The pill row as rendered: the selected pill in raw reverse video, the
-     * rest plain, cells joined by three dead cells. With no width set (or a
-     * roster that fits it) this is the whole roster; otherwise the window
-     * from {@see pillWindow()} plus an ellipsis on each clipped side, cut to
-     * the budget as a final guarantee.
+     * The pill row as rendered: cells joined by three dead cells. The
+     * selected pill rides the theme cursor slot while focused and dims to
+     * the option slot while blurred (the ItemList 029 law — the row already
+     * carried $focused; nothing read it), the rest ride the option slot;
+     * null theme keeps the legacy raw-reverse selection and plain rest.
+     * With no width set (or a roster that fits it) this is the whole
+     * roster; otherwise the window from {@see pillWindow()} plus an
+     * ellipsis on each clipped side, cut to the budget as a final
+     * guarantee.
      */
     private function buildPillRow(?Theme $theme = null): string
     {
         $gap = str_repeat(' ', self::GAP);
+        // One paint site for both the full-row fast path and the windowed
+        // path, so the 029 polarity cannot drift between them.
+        $paint = static function (string $label, bool $selected, bool $focused) use ($theme): string {
+            $pill = ' ' . RenderSafe::clean($label) . ' ';
+            if (!$selected) {
+                return self::themedOption($pill, $theme);
+            }
+            return $focused || $theme === null
+                ? self::themedHighlight($pill, $theme)
+                : self::themedOption($pill, $theme);
+        };
         [$first, $last, $head, $tail] = $this->pillWindow();
         if ($first === 0 && $last === count($this->options) - 1 && !$head && !$tail) {
             $cells = [];
             foreach ($this->options as $index => $label) {
-                $pill = ' ' . RenderSafe::clean($label) . ' ';
-                $cells[] = $index === $this->cursor
-                    ? self::themedHighlight($pill, $theme)
-                    : $pill;
+                $cells[] = $paint($label, $index === $this->cursor, $this->focused);
             }
             return implode($gap, $cells);
         }
@@ -362,10 +376,7 @@ final class RadioPills implements Field, Hydratable
             $parts[] = self::ELLIPSIS;
         }
         for ($index = $first; $index <= $last; ++$index) {
-            $pill = ' ' . RenderSafe::clean($this->options[$index]) . ' ';
-            $parts[] = $index === $this->cursor
-                ? self::themedHighlight($pill, $theme)
-                : $pill;
+            $parts[] = $paint($this->options[$index], $index === $this->cursor, $this->focused);
         }
         if ($tail) {
             $parts[] = self::ELLIPSIS;
