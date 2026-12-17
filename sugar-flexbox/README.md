@@ -79,7 +79,8 @@ intercept.
   in both regions (the footer is clamped when the document is shorter than header + footer), and a document that FITS the box —
   nothing scrolled out — renders the plain streaming frame instead of reserving blank bands for pinned rows
 - **Sync partner** — `withLinkedViewport($other)` is a decorative association: it marks the viewport as synced and is readable via
-  `hasLinkedViewport()`, but propagates nothing (scroll state never crosses to the partner)
+  `hasLinkedViewport()`, and the bare accessor `linkedViewport()` answers WHICH partner (the same instance that was attached, or
+  `null` when none is), but propagates nothing (scroll state never crosses to the partner)
 - **Mouse wheel** — `withMouseWheelEnabled(bool)` arms it and `withMouseWheelDelta($lines)`
   sizes the step (default 3); wheel motion reaches the same `update()` door as keys (`MouseWheelMsg`)
 - **Horizontal scrolling** — `scrollLeft()` / `scrollRight()` shift by `withHorizontalStep($cells)`

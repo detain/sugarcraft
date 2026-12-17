@@ -163,6 +163,27 @@ final class ViewportQueryTest extends TestCase
         $this->assertSame(7, $vp->yOffset());
     }
 
+    /**
+     * FBX-S27: the bare accessor beside hasLinkedViewport() answers WHICH
+     * partner — the round-trip returns the SAME instance, and an unlinked
+     * viewport answers null (null is itself the meaning 'no partner', so
+     * no $XSet sentinel rides along).
+     */
+    public function testLinkedViewportRoundTripsTheAttachedInstance(): void
+    {
+        $this->assertNull(Viewport::new()->linkedViewport());
+
+        $partner = Viewport::new(40, 10);
+        $linked = Viewport::new()->withLinkedViewport($partner);
+
+        $this->assertSame($partner, $linked->linkedViewport());
+        $this->assertTrue($linked->hasLinkedViewport());
+        // One-way and decorative: the receiver of the wither changed, the
+        // partner instance never acquired a link of its own.
+        $this->assertFalse($partner->hasLinkedViewport());
+        $this->assertNull($partner->linkedViewport());
+    }
+
     // ---- Combined navigation and query ----------------------------------
 
     public function testAtTopAfterGotoTop(): void

@@ -144,6 +144,18 @@ final readonly class Viewport implements Model
     }
 
     /**
+     * The partner recorded by {@see self::withLinkedViewport()}, or null
+     * when none is attached — the WHICH beside
+     * {@see self::hasLinkedViewport()}'s WHETHER (FBX-S27: the bare
+     * accessor was the missing half of the pair; null is itself the
+     * meaning 'no partner', so no `$XSet` sentinel rides along).
+     */
+    public function linkedViewport(): ?Viewport
+    {
+        return $this->syncedViewport;
+    }
+
+    /**
      * @deprecated Renamed to {@see self::withLinkedViewport()} — the old
      *     name promised offset coupling it never had (finding-067).
      *     REMOVED-IN: 2.0.0.
