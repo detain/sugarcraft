@@ -1374,7 +1374,7 @@ final class FocusRingTest extends TestCase
         self::assertCacheConsistent($ring);
     }
 
-    public function testRestoreNoFocusLegHonoursTheEnabledWall(): void
+    public function testRestoreNoFocusLegHonorsTheEnabledWall(): void
     {
         $ring = FocusRing::restore(['ids' => ['a', 'b'], 'disabled' => ['a']]);
 

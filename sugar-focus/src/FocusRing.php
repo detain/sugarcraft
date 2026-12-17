@@ -401,7 +401,7 @@ final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializab
         }
 
         // Flags carry over for survivors only, computed before the fallback so it
-        // can honour the enabled wall.
+        // can honor the enabled wall.
         $disabled = array_intersect_key($this->disabled, array_fill_keys($unique, true));
 
         $newIndex = array_search($this->current(), $unique, true);
@@ -748,7 +748,7 @@ final class FocusRing implements \Countable, \IteratorAggregate, \JsonSerializab
         $count = count($ids);
 
         // The disabled set is resolved BEFORE the focus legs: the fallback
-        // route needs it to honour the enabled wall below.
+        // route needs it to honor the enabled wall below.
         $disabled = [];
         $rawDisabled = $snapshot['disabled'] ?? [];
         if (is_array($rawDisabled)) {

@@ -78,7 +78,7 @@ status row per panel as well — `> FOCUS`, `> parked`, `idle`, `off` — and a
 footer naming the focused region (WCAG 1.4.1 *Use of Color*; border
 strength itself under 1.4.11 *Non-text Contrast*).
 
-## Behaviour
+## Behavior
 
 - A **non-empty ring always has exactly one focused region**; an empty ring
   focuses nothing (`current()` is `null`, `index()` is `-1`).
@@ -177,10 +177,10 @@ $ring = FocusRing::fromJson($json)
   live on the running ring — the disabled set included, so `r` after `s`
   restores exactly what `x` had parked.
 
-The ring never sanitises ids for you, and snapshot data is the one input you
+The ring never sanitizes ids for you, and snapshot data is the one input you
 do not control: a restored id is whatever the file said. Ids flow to
 `current()` verbatim — the demo prints `current()` raw in its footer — so any
-id you paint must first pass through your terminal-sanitisation layer. The
+id you paint must first pass through your terminal-sanitization layer. The
 sugar-core companion has exactly these helpers:
 `SugarCraft\Core\Util\Sanitize::untrusted()` for plain output, and
 `untrustedForMarkedFrames()` when frames carry sugar-mouse zones. A restored
