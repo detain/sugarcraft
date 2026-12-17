@@ -163,6 +163,14 @@ async function stop(): Promise<void> {
 
 async function answer(askId: string, reply: Reply, cascade: boolean, note: string, failed: () => void, save = false): Promise<void> {
   notice.value = null
+  // candy-code-web-033: the refusal line describes the answer attempted here,
+  // so it clears on the next attempt — the drawer's semantics, matched for
+  // parity. A terminal refusal (already_resolved/ask_not_found) is swallowed
+  // into the store's roster drop and unmounts the card: without this clear
+  // the stale refusal outlives the card it names, surviving until some
+  // later failure overwrites it. A non-terminal refusal re-sets it in the
+  // catch below — today's MA-34 re-arm posture, unchanged.
+  error.value = null
   try {
     notice.value = await session.value.respond(askId, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}) })
   } catch (failure) {

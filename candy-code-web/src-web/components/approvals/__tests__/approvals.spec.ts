@@ -178,6 +178,33 @@ describe('approvals drawer', () => {
     expect(wrapper.find('[data-testid="ask-save-confirm"]').exists()).toBe(true)
   })
 
+  // candy-code-web-033: a terminal refusal (`already_resolved` /
+  // `ask_not_found`) means the question is gone server-side — another client
+  // won or the ask never existed. The approvals store swallows those kinds
+  // and drops the row, so the card must leave with it: a re-armed button on
+  // a vanished ask repeats the same failing round trip forever. Mutation
+  // proof: revert the store's terminal branch and the card stays (error row
+  // + re-armed buttons) — this pin reddens.
+  it('a terminal refusal disposes the card and sends nothing further', async () => {
+    const { wire, wrapper } = await setUp()
+    wire.serverEvent('permission.asked', ask('k1', 'a'))
+    useLayoutStore().toggleApprovals(true)
+    await flushPromises()
+
+    await wrapper.find('[data-testid="ask-once"]').trigger('click')
+    expect(wire.sent('permission.respond')).toHaveLength(1)
+    wire.socket.fail(-32009, 'already_resolved')
+    await flushPromises()
+
+    expect(wrapper.find('[data-ask-id="k1"]').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    // The dead affordance is gone, not re-armed: nothing left to click, and
+    // the roster count stays put (the badge agrees the question left).
+    expect(wrapper.findAll('[data-testid="ask-once"]')).toHaveLength(0)
+    expect(wrapper.find('[data-testid="approvals-count"]').text()).toBe('0')
+    expect(wire.sent('permission.respond')).toHaveLength(1)
+  })
+
   // candy-code-web-046 (asymmetry closure): SessionView's answer catch calls
   // only failed() and its draft survives. The same transport hiccup through
   // the drawer must yield the OBSERVABLE-EQUAL result — same error line, same

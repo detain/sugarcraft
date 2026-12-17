@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useSessionStore } from '../../stores/session'
-import { Wire } from '../../components/grid/__tests__/harness'
+import { ask, Wire } from '../../components/grid/__tests__/harness'
 import SessionView from '../SessionView.vue'
 
 let wire: Wire
@@ -88,5 +88,54 @@ describe('stale window on the pane (m38)', () => {
     await flushPromises()
     expect(session.stale).toBe(false)
     expect(wrapper.find('[data-testid="session-stale"]').exists()).toBe(false)
+  })
+})
+
+/**
+ * candy-code-web-033: a terminal refusal (`already_resolved` / `ask_not_found`)
+ * means the question is gone server-side. The session store swallows those
+ * kinds and drops the ask from the roster, so the card unmounts — and the
+ * error row from the earlier attempt on that same card must leave with it.
+ * Before the clear-on-attempt, the row naming a vanished ask stood until some
+ * later failure overwrote it. Mutation proof: drop the `error.value = null`
+ * at the top of answer() and the last leg reddens; drop the store's terminal
+ * swallow and the card-exists leg reddens (the drawer pin mirrors it there).
+ */
+describe('terminal refusal disposes the card (candy-code-web-033)', () => {
+  it('a re-attempt refused already_resolved retires the card and its stale error row', async () => {
+    // Its own open, not openSession(): the durable event cursor discards
+    // anything at or below throughSeq, and openSession freezes that at 1
+    // while the harness numbers the first event 1.
+    wire = await Wire.connect()
+    const session = useSessionStore('s1')
+    const subscribed = session.subscribe()
+    wire.answer('session.subscribe', {
+      reset: true,
+      throughSeq: 0,
+      pendingAsks: [],
+      snapshot: { sessionId: 's1', status: 'idle', lastSeq: 0, pendingAsks: [], queue: [], messages: [] },
+    })
+    await subscribed
+    const wrapper = mount(SessionView, { props: { id: 's1' }, global: { plugins: [] } })
+    wire.event('s1', 'permission.requested', ask('k1', 's1'))
+    await flushPromises()
+
+    // First attempt: a transient failure — the MA-34 posture, untouched by
+    // this step. The row names it and the card re-arms.
+    await wrapper.find('[data-ask-id="k1"] [data-testid="ask-once"]').trigger('click')
+    wire.socket.fail(-32000, 'transport close', 'the socket went away')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="session-error"]').text()).toBe('the socket went away')
+    expect(wrapper.find('[data-ask-id="k1"] [data-testid="ask-once"]').attributes('disabled')).toBeUndefined()
+
+    // Second attempt: the server answers terminal — another client won. The
+    // ask leaves the roster, the card unmounts, and the refusal row naming
+    // the first attempt clears on the disposition, not on a later failure.
+    await wrapper.find('[data-ask-id="k1"] [data-testid="ask-once"]').trigger('click')
+    wire.socket.fail(-32009, 'already_resolved')
+    await flushPromises()
+    expect(wrapper.find('[data-ask-id="k1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-error"]').exists()).toBe(false)
+    expect(wire.sent('permission.respond')).toHaveLength(2)
   })
 })

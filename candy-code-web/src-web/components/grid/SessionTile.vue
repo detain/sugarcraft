@@ -96,6 +96,12 @@ async function send(): Promise<void> {
 
 async function answer(askId: string, reply: Reply, cascade: boolean, note = '', save = false): Promise<void> {
   notice.value = null
+  // candy-code-web-033: the refusal row must not outlive the card it names.
+  // A terminal refusal (already_resolved/ask_not_found) is swallowed into the
+  // store's roster drop and unmounts the tile's card; clearing on every
+  // attempt (the drawer's semantics) retires the row with it, while a
+  // non-terminal refusal re-sets it in the catch (MA-34 posture, unchanged).
+  error.value = null
   try {
     notice.value = await session.value.respond(askId, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}) })
   } catch (failure) {
