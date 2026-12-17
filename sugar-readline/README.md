@@ -350,14 +350,21 @@ mask the EOF honesty the pump promises. The façade carries the guard inside
 `enableRawMode()` as well, but hosts should keep theirs: it is what makes
 the `finally` unconditional.
 
-Raw mode deliberately clears `ISIG` — that is this library's long-standing
-reading of "raw" (the old hand-rolled `-isig` recipe did the same, and full
-termios raw is what the flagship TUIs run). With signals on, Ctrl+C is a
-SIGINT death before any restore could run, and Ctrl+S freezes output as
-XOFF, so those chords never reach the prompt. Signals off means they arrive
-as ordinary bytes and the prompt acts on each one: Ctrl+C aborts (an
-`aborted` result, value left empty) and Ctrl+S reaches forward history
-search.
+Raw mode flips two independent line-discipline flags, and the two chords
+the prompt reclaims have two separate causes. Ctrl+C dies as SIGINT before
+any restore could run because signal generation is on; raw mode clears
+`ISIG`, so 0x03 arrives as an ordinary byte and the prompt aborts (an
+`aborted` result, value left empty). Ctrl+S freezes output as an XOFF stop
+because flow control is on; raw mode clears `IXON`, so 0x13 arrives as an
+ordinary byte and reaches forward history search. `interactive()` already
+carries both flips: it runs the full raw mode of sugar-core's `Tty` façade
+— libc `cfmakeraw` where FFI is available, `stty raw -echo` where it is
+not — and both spellings turn `ISIG` and `IXON` off. That is this
+library's long-standing reading of "raw" (the old hand-rolled `-isig`
+recipe did the same, and full termios raw is what the flagship TUIs run).
+Sugar-core's lightweight `Util\RawMode` stty helper is a different raw
+path on purpose: it clears `IXON` but deliberately keeps `ISIG` enabled,
+so Ctrl+C stays a SIGINT cancel channel there.
 
 Full raw also clears `OPOST`, so nothing expands a bare LF into CR+LF at the
 device layer any more. The painter emits its own CR before every line feed
@@ -438,15 +445,17 @@ sequence a terminal can send.
   (GNU `delete-char-or-eof`).
 - `Key::CtrlU` / `Key::CtrlK` — delete to start / end of line; Ctrl+W deletes the previous word
 - `Key::CtrlR` / `Key::CtrlS` — reverse / forward incremental history
-  search. Ctrl+S needs the `-ixon` recipe (see *Terminal mode* above):
-  without it the discipline intercepts 0x13 as an XOFF stop-output request
-  instead of opening the search, and Ctrl+Q (XON) unfreezes output.
+  search. Ctrl+S needs `IXON` cleared (see *Terminal mode* above —
+  `interactive()` does it): without it the discipline intercepts 0x13 as
+  an XOFF stop-output request instead of opening the search, and Ctrl+Q
+  (XON) unfreezes output.
 - Ctrl+Z / Ctrl+Y — undo / redo the last edit run (a run of consecutive typing collapses into one undo step)
 - Ctrl+L — `Readline` clears the screen and repaints the prompt
 - `Key::PageUp` / `Key::PageDown` — jump the selection list by one page
 - `Key::Escape` / `Key::CtrlC` — abort. Each surface keeps its exception:
-  - On a real tty the Ctrl+C chord requires the `-isig` recipe above; with
-    signal generation still on, 0x03 raises SIGINT before the prompt sees it.
+  - On a real tty the Ctrl+C chord requires `ISIG` cleared (see *Terminal
+    mode* above — `interactive()` does it); with signal generation still
+    on, 0x03 raises SIGINT before the prompt sees it.
   - Inside an attached `EmacsMode`, Escape is the meta prefix instead
     (a second Escape cancels it); use Ctrl+C to abort there.
   - Inside an attached `ViMode`, Escape only switches submodes (insert to
@@ -563,9 +572,10 @@ still read the submode and paint it themselves.
 
 With a history attached (`withHistory()`), Ctrl+R enters reverse
 incremental search and Ctrl+S forward search, in any mode. Ctrl+S only
-arrives at all on a terminal with flow control switched off: without the
-`-ixon` recipe, 0x13 stops the output instead of opening the search (see
-*Key bindings*, Ctrl+R/Ctrl+S, for the recovery chord). Typed characters
+arrives at all on a terminal with flow control switched off: without
+`IXON` cleared — `interactive()` does it — 0x13 stops the output instead
+of opening the search (see *Key bindings*, Ctrl+R/Ctrl+S, for the recovery
+chord). Typed characters
 refine the query, repeated Ctrl+R/Ctrl+S steps through older/newer matches,
 Enter accepts the match into the buffer (without submitting), and
 Escape/Ctrl+G cancels back to the original line — and so does Ctrl+C while a
@@ -681,8 +691,9 @@ Each prompt is a state machine with three states: pending, submitted, aborted.
 - `abort()` discards the prompt; `value()` / `selectedValues()` then return
   empty. Default bindings reach it through `Key::Escape` or `Key::CtrlC`
   (inside an attached `EmacsMode`, Ctrl+C — Escape is the meta prefix there).
-  Two exceptions: on a live tty the Ctrl+C chord requires the `-isig`
-  raw-mode recipe above — with signals on, it is a SIGINT death, not an abort;
+  Two exceptions: on a live tty the Ctrl+C chord requires `ISIG` cleared
+  (see *Terminal mode* above — `interactive()` does it) — with signals on,
+  it is a SIGINT death, not an abort;
   and while an incremental history search is active, these keys cancel the
   search back to the original line, with abort resuming ownership on the
   next keypress.
