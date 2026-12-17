@@ -5815,6 +5815,9 @@ final class ChatTest extends TestCase
             $depth = 0;
             $args = [''];
             for ($j = $i + 1; $j < count($tokens); $j++) {
+                if (is_array($tokens[$j]) && $tokens[$j][0] === T_COMMENT) {
+                    continue;
+                }
                 $text = is_array($tokens[$j]) ? $tokens[$j][1] : $tokens[$j];
                 if ($text === '(' || $text === '[') {
                     $depth++;
@@ -5832,7 +5835,7 @@ final class ChatTest extends TestCase
                 }
                 $args[count($args) - 1] .= $text;
             }
-            $producer = trim((string) preg_replace('~//[^\n]*~', '', $token[1] === 'withKey' ? $args[1] : $args[2]));
+            $producer = trim($token[1] === 'withKey' ? $args[1] : $args[2]);
             $producers[] = $producer;
             $this->assertMatchesRegularExpression(
                 '/\AChat\\\\SteadyTick::(producer|bound)\(/',
