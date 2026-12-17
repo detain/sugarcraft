@@ -24,12 +24,13 @@ The plain-text surfaces that exist on purpose:
 - With `NO_COLOR` or `CLICOLOR=0` the whole frame renders with zero SGR:
   shape carries every fact color used to carry, and empty cells render as
   `·` so the grid stays readable as text-ish structure.
-  Caveat kept honest: `CLICOLOR_FORCE=1` / `FORCE_COLOR` vouch for the
-  terminal and skip the no-TTY refusal, so under either one a redirected
-  stdout receives real escape bytes.
+  Caveat kept honest: `CLICOLOR_FORCE=1` / `FORCE_COLOR` declare that a
+  terminal is present and skip the no-TTY refusal, so under either one a
+  redirected stdout receives real escape bytes.
 
-Play itself requires a terminal at the documented posture: the solo frame
-is 40 columns wide with an honest 40x24 floor (the sidebar reflows by
+Play itself requires a terminal at the documented posture (the frame layout
+its size and capabilities select): the solo frame is 40 columns wide with
+an honest 40x24 floor (the sidebar reflows by
 budget; below the floor a resize notice paints and play freezes until the
 terminal is wide and tall enough again — and it is the *rows* that bind:
 the duel needs all 33 of them, so columns alone do not restore a frame).
@@ -69,7 +70,8 @@ describes the defaults — press `h` to see *your* table.
 
 ## Motion and flashing
 
-- **Earned moments flash rows into the sidebar card.** A `T-SPIN`,
+- **Earned moments — the special-clear badges a difficult clear awards —
+  flash rows into the sidebar card.** A `T-SPIN`,
   `TETRIS`, `PERFECT CLEAR`, `combo xN` or `B2B armed` row appears (and
   disappears) as the state arms; the versus strip carries the same story
   compactly. The vocabulary is plain text and the rows are additive — the

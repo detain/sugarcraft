@@ -291,11 +291,11 @@ $game = $game->addGarbageRows(2);     // push two garbage rows from the bottom</
     <tr><td>Space</td><td>Hard drop</td></tr>
     <tr><td>c</td><td>Hold the piece</td></tr>
     <tr><td>p</td><td>Pause or resume</td></tr>
-    <tr><td>h</td><td>Open or close the key reference card, from any posture</td></tr>
+    <tr><td>h</td><td>Open or close the key reference card, at any terminal size</td></tr>
     <tr><td>r</td><td>New game. It asks first during play, and it is instant after game over</td></tr>
     <tr><td>q</td><td>Quit. It asks first during play, and <code>Ctrl+C</code> leaves in one press</td></tr>
     </table>
-    <p>In VS mode, <code>r</code> starts a new game only after game over, because a live forfeit belongs to the solo confirm. <code>q</code> quits at once, with no confirm, and the help card does not open in the duel.</p>
+    <p>In VS mode, <code>r</code> starts a new game only after game over, because a live forfeit belongs to the solo game's confirmation prompt. <code>q</code> quits at once, with no confirmation prompt, and the help card does not open in the duel.</p>
 
     <h3 id="remapping-keys" style="margin-top: 24px;">Remapping keys</h3>
     <p>An action id is one of <code>quit</code>, <code>pause</code>, <code>restart</code>, <code>hold</code>, <code>move-left</code>, <code>move-right</code>, <code>soft-drop</code>, <code>rotate-cw</code>, <code>rotate-ccw</code>, <code>rotate-180</code>, <code>hard-drop</code>, <code>begin</code> and <code>help</code>. A token is a single character such as <code>"b"</code>, a key name such as <code>"left"</code>, <code>"space"</code> or <code>"enter"</code>, or a <code>ctrl+</code> chord such as <code>"ctrl+c"</code>. Tokens are case-folded when the file loads.</p>
@@ -309,7 +309,7 @@ $game = $game->addGarbageRows(2);     // push two garbage rows from the bottom</
     <tr><td>One token bound to two actions</td><td>Allowed. Each screen dispatches in one context, so <code>space</code> can be both hard drop and begin.</td></tr>
     <tr><td>Modifiers</td><td>A <code>ctrl</code> press fires only <code>ctrl+</code> tokens, and a plain press fires only plain tokens. One exception: Shift over a named key other than <code>space</code>, such as Shift+Left or Shift+Enter, still fires the bare token unless an action binds that exact <code>shift+</code> chord. Alt never falls back. A bare <code>q</code> binding does not answer <code>Ctrl+Q</code>.</td></tr>
     </table>
-    <p>The key reference <code>h</code> paints the full card over the frame, even on a floor-sized terminal, and the world freezes while the card is open. <code>docs/ACCESSIBILITY.md</code> lists the same key vocabulary for screen-reader and color-free use.</p>
+    <p>The key reference <code>h</code> paints the full key card over the frame, even on a floor-sized terminal, and the world freezes while the card is open. <code>docs/ACCESSIBILITY.md</code> lists the same key vocabulary for screen-reader and color-free use.</p>
 
     <h3 id="terminal-contracts" style="margin-top: 24px;">Terminal contracts</h3>
     <ul>
@@ -717,7 +717,7 @@ points 100, lines 0, level 0</code></pre>
     <p>Neither <code>XDG_CONFIG_HOME</code> nor <code>HOME</code> resolves to an absolute path, so there is no place to write. The game then plays as if no record existed, and the run is not remembered. The same happens when the directory cannot be written. Set <code>HOME</code> to an absolute path to fix it.</p>
 
     <h3 id="escape-codes-appear-in-a-redirected-file" style="margin-top: 24px;">Escape codes appear in a redirected file</h3>
-    <p><code>CLICOLOR_FORCE=1</code> or <code>FORCE_COLOR</code> is set, and those variables vouch for a terminal that is not there. Unset them, or set <code>NO_COLOR=1</code>, to keep the output plain.</p>
+    <p><code>CLICOLOR_FORCE=1</code> or <code>FORCE_COLOR</code> is set, and those variables declare a terminal that is not there. Unset them, or set <code>NO_COLOR=1</code>, to keep the output plain.</p>
 
     <h3 id="the-interface-is-in-english-not-my-language" style="margin-top: 24px;">The interface is in English, not my language</h3>
     <p>The locale is read from <code>LC_ALL</code>, then <code>LC_MESSAGES</code>, then <code>LANG</code>, and the first value that is set and is not <code>C</code> or <code>POSIX</code> wins. Set one of them to a shipped locale, such as <code>de_DE.UTF-8</code>. The shipped catalogs are ar, cs, de, en, es, fr, it, ja, ko, nl, pl, pt, pt-br, ru, tr and zh-cn.</p>

@@ -99,7 +99,8 @@ The terminal contracts, each pinned by its own suite:
   Below the floor a resize notice paints instead and play freezes until the
   terminal is big enough again — widening only the *columns* does not
   restore a short frame; rows are what the notice waits for.
-- **The duel.** The VS board has one posture: 54x33, exact. There is no
+- **The duel.** The VS board has one posture (the house word for the frame
+  layout a terminal's size and capabilities select): 54x33, exact. There is no
   compact versus frame — the match strip, both boards and the banners all
   need every row: at or above 54x33 the match plays, below it the resize
   notice paints (`tests/VsRendererTest.php`).
@@ -113,10 +114,10 @@ The terminal contracts, each pinned by its own suite:
   color postures too) (`tests/ColourPostureTest.php`).
 
 The zero-escape promise covers the default environment. The escape hatches
-`CLICOLOR_FORCE=1` and `FORCE_COLOR` vouch for the terminal and skip the
-stdout-is-not-a-TTY rung, so under either one a piped stdout is neither
-refused nor plain — escapes are painted into the redirect as if the terminal
-were there.
+`CLICOLOR_FORCE=1` and `FORCE_COLOR` declare that a terminal is present and
+skip the stdout-is-not-a-TTY check, so under either one a piped stdout is
+neither refused nor plain — escapes are painted into the redirect as if the
+terminal were there.
 
 ## VS Computer Mode
 
@@ -144,8 +145,8 @@ difficulty lives on its own board's pace. Last player standing wins!
 | Space     | Hard drop         |
 | c         | Hold piece        |
 | p         | Pause / resume    |
-| r         | New game (after game over only; during play it is inert by design — a live forfeit belongs to the solo confirm, not to the duel) |
-| q         | Quit (immediate — the duel keeps no confirm toll; `Ctrl+C` leaves in one press too) |
+| r         | New game (after game over only; during play it is inert by design — a live forfeit belongs to the solo game's confirmation prompt, not to the duel) |
+| q         | Quit (immediate — the duel never asks for confirmation; `Ctrl+C` leaves in one press too) |
 
 The versus strip teaches the table itself: its key rows are never budgeted
 out, and once a moment is earned the row carries the same award, `xN`
@@ -189,7 +190,7 @@ The table above is the shipped default. The on-screen help card, the
 versus strip, the intro card's key line, the one-row sidebar pointer, the
 confirm prompts and the `--help` screen are all derived from the live
 table, so a remap shows up wherever the game teaches its own keys (see
-"Remapping keys"). The key reference `h` paints the full card over the
+"Remapping keys"). The key reference `h` paints the full key card over the
 frame from any posture — live play, pause, even a floor-sized terminal
 where the sidebar card cannot fit — and the world freezes while it reads.
 `--help` carries the same derived card plus the terminal floor, read from
