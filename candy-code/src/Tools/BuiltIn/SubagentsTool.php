@@ -28,6 +28,14 @@ use SugarCraft\Code\Tools\ToolResult;
  * continues it. A run still marked running whose process is gone is listed
  * as `lost`, never as running forever.
  *
+ * `list` SHOWS THE RUNNING ONES BY DEFAULT. A long conversation launches
+ * hundreds of runs, nearly all finished; a roster of the newest fifty,
+ * whatever their state, hid an older run still working and buried the few
+ * live ones in finished rows. So `list` shows what `status` asks for
+ * (running by default) under a one-line count — how many run now, and how
+ * many settled since the previous `list` — the figures an agent keeping a
+ * set number of workers busy acts on. `wait` shows the runs it waited on.
+ *
  * MESSAGES FROM SUB-AGENTS. A sub-agent's reply to the session's own agent
  * (`SendMessage` with `to: "parent"`) waits in the mailbox addressed to
  * {@see AgentRunCards::MAIN}; `list` and `wait` hand each one out once,
@@ -47,6 +55,10 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
     public const NAME = 'Subagents';
 
     public const ACTIONS = ['list', 'wait', 'cancel'];
+
+    /** What `list` may show: the runs still working, the finished ones, or both. */
+    public const STATUSES = ['running', 'settled', 'all'];
+
 
     /** How long `wait` waits when the call names no `timeout_seconds`. */
     public const DEFAULT_WAIT_SECONDS = 30;
@@ -118,7 +130,8 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
     {
         return 'See and manage the sub-agents you launched with Task. `list` names each one — its id, agent,'
             . ' status, the background `agent_id` it was started as, and the resume id that continues a finished'
-            . ' one — and `wait` blocks until one of the named (or, with no `ids`, any running) sub-agents finishes'
+            . ' one; by default only the running ones, under a count of how many run now and how many settled'
+            . ' since your last `list` (`status: "settled"` or `"all"` lists the finished ones) — and `wait` blocks until one of the named (or, with no `ids`, any running) sub-agents finishes'
             . ' or sends you a message, or until `timeout_seconds` (default ' . self::DEFAULT_WAIT_SECONDS . ', at most '
             . self::MAX_WAIT_SECONDS . ') runs out; `wait` with'
             . ' `timeout_seconds: 0` is a snapshot. `cancel` stops each named running sub-agent at its next tool or'
@@ -147,6 +160,12 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
                     'description' => 'For `wait` and `cancel`: sub-agent ids as `list` shows them (a run id, a'
                         . ' background `agent_id` or a resume id). `cancel` needs at least one; `wait` with none'
                         . ' waits on every running sub-agent',
+                ],
+                'status' => [
+                    'type' => 'string',
+                    'enum' => self::STATUSES,
+                    'description' => 'For `list`: `running` (the default) lists the sub-agents still working,'
+                        . ' `settled` the finished, failed, cancelled or lost ones, `all` both',
                 ],
                 'timeout_seconds' => [
                     'type' => 'integer',
@@ -179,8 +198,13 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
             }
         }
 
+        $status = $args['status'] ?? 'running';
+        if ($action === 'list' && !\in_array($status, self::STATUSES, true)) {
+            return new ToolResult($callId, sprintf('`status` is one of %s', implode(', ', self::STATUSES)), true);
+        }
+
         return match ($action) {
-            'list' => new ToolResult($callId, $this->report($scope, $this->children($scope), [])),
+            'list' => new ToolResult($callId, $this->listing($scope, (string) $status)),
             'wait' => $this->wait($callId, $scope, $ids, $args['timeout_seconds'] ?? null),
             'cancel' => $this->cancel($callId, $scope, $ids),
         };
@@ -240,7 +264,18 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
             default => sprintf('Waited %d s; %d sub-agent%s still running.', $seconds, $live, $live === 1 ? ' is' : 's are'),
         };
 
-        return new ToolResult($callId, $head . "\n\n" . $this->report($scope, $children, $messages, false));
+        $shown = array_values(array_filter(
+            $children,
+            static fn (array $card): bool => self::select($watched, [$card['runId']])[0] !== [],
+        ));
+
+        return new ToolResult($callId, $head . "\n\n" . $this->report(
+            $scope,
+            $shown,
+            $messages,
+            false,
+            $children === [] ? null : 'None of them is running; `list` with `status: "settled"` names the finished ones.',
+        ));
     }
 
     /**
@@ -293,6 +328,42 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
     }
 
     /**
+     * `list`: the count line, then the runs $status asks for. Listing moves
+     * the mark the next count's "settled since" is measured from.
+     */
+    private function listing(string $scope, string $status): string
+    {
+        $children = $this->children($scope);
+        $running = array_values(array_filter($children, static fn (array $card): bool => AgentRunCards::isLive($card)));
+        $settled = array_values(array_filter($children, static fn (array $card): bool => !AgentRunCards::isLive($card)));
+
+        $since = AgentRunCards::moveListedMark($scope, $this->root);
+        $count = $since === null
+            ? sprintf('Running %d · settled %d.', \count($running), \count($settled))
+            : sprintf(
+                'Running %d · settled since your last list %d (%d in all).',
+                \count($running),
+                \count(array_filter($settled, static fn (array $card): bool => $card['finishedAt'] > $since)),
+                \count($settled),
+            );
+
+        $shown = match ($status) {
+            'running' => $running,
+            'settled' => $settled,
+            default => $children,
+        };
+        if ($shown === [] && $children !== [] && $status !== 'all') {
+            return $count . "\n\n" . $this->report($scope, [], [], true, sprintf(
+                'None of your sub-agents is %s; `status: "%s"` lists the others.',
+                $status === 'running' ? 'running' : 'settled',
+                $status === 'running' ? 'settled' : 'running',
+            ));
+        }
+
+        return $count . "\n\n" . $this->report($scope, $shown, [], true, null, $status === 'all' ? '' : $status . ' ');
+    }
+
+    /**
      * The messages waiting for the session's own agent, each taken once,
      * framed as untrusted.
      *
@@ -331,7 +402,7 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
      * @param list<array<string, mixed>> $children
      * @param list<string>               $messages framed
      */
-    private function report(string $scope, array $children, array $messages, bool $drain = true): string
+    private function report(string $scope, array $children, array $messages, bool $drain = true, ?string $empty = null, string $kind = ''): string
     {
         if ($drain) {
             $messages = [...$messages, ...$this->drainReplies($scope)];
@@ -340,9 +411,9 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
         $shown = \array_slice($children, -self::MAX_LISTED);
         $lines = [];
         if ($shown === []) {
-            $lines[] = 'You have launched no sub-agents in this conversation.';
+            $lines[] = $empty ?? 'You have launched no sub-agents in this conversation.';
         } else {
-            $lines[] = sprintf('Your sub-agents (%d, oldest first%s):', \count($children), \count($children) > \count($shown) ? sprintf(', the newest %d shown', \count($shown)) : '');
+            $lines[] = sprintf('Your %ssub-agents (%d, oldest first%s):', $kind, \count($children), \count($children) > \count($shown) ? sprintf(', the newest %d shown', \count($shown)) : '');
             foreach ($shown as $card) {
                 $lines[] = self::line($card);
             }
