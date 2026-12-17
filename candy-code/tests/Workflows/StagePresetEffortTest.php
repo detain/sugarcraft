@@ -182,9 +182,11 @@ final class StagePresetEffortTest extends TestCase
         self::assertTrue($result->isSuccess(), (string) $result->firstFailure()?->error);
         self::assertSame('medium', $provider->requests[0]->reasoningEffort);
         self::assertNull($provider->requests[1]->reasoningEffort);
-        // The preset body, not the bare word: the system turn's env block quotes
-        // recent commit subjects, which may say anything.
+        // Both readings: the preset body must be absent from the whole turn, and the bare
+        // word absent from everything outside the <env> block, which quotes the checkout's
+        // recent commit subjects, and those may name a reviewer.
         self::assertStringNotContainsString('You are the reviewer.', self::systemTurn($provider, 1));
+        self::assertStringNotContainsString('reviewer', (string) preg_replace('~<env>.*?</env>~s', '', self::systemTurn($provider, 1)));
     }
 
     public function testParallelAgentsEachSpeakWithTheirOwnPresetBody(): void

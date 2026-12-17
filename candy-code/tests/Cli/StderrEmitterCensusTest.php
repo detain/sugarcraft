@@ -1805,6 +1805,9 @@ final class StderrEmitterCensusTest extends TestCase
         // read scratchBasePath() — the parent's read-only root for scratch
         // directories outside the project. It creates, releases and sweeps
         // nothing, so no seam site fires from it.
+        // +LaneTail, read-only the same way: a background run cut off by a
+        // timeout or a stop settles, and its announcement names the worktree
+        // and branch the run kept (branchOf and worktreePath only).
         self::assertSame(
             // W5-C (v4:F5): the runner's path changed, so ksort() lands it first.
             // W7-E (2026-10-21, S1b composition split): tools()'s body — the
@@ -1812,7 +1815,7 @@ final class StderrEmitterCensusTest extends TestCase
             // LaunchContext, so the construction site lands there now; the
             // Bootstrap::tools() public delegate keeps the doc-blocks' claim
             // about which door builds it true.
-            ['src/Agents/EngineExecutor.php' => 1, 'src/Agents/WorktreeHandoff.php' => 1, 'src/Background/BackgroundSessionRunner.php' => 1, 'src/Cli/LaunchContext.php' => 2, 'src/Cli/MainWorktree.php' => 4, 'src/Host/Commands/BackgroundCommand.php' => 1],
+            ['src/Agents/EngineExecutor.php' => 1, 'src/Agents/WorktreeHandoff.php' => 1, 'src/Background/BackgroundSessionRunner.php' => 1, 'src/Background/LaneTail.php' => 1, 'src/Cli/LaunchContext.php' => 2, 'src/Cli/MainWorktree.php' => 4, 'src/Host/Commands/BackgroundCommand.php' => 1],
             $built,
             'the set of files that construct — or statically call — a WorktreeManager moved. Its five '
                 . 'seam sites fire wherever it is built: re-read WorktreeManager\'s class doc-block (which '

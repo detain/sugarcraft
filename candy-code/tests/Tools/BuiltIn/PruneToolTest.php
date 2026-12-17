@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Tools\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\BackgroundResultInbox;
+use SugarCraft\Code\Context\Pruning\BackgroundResultRow;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\ContextProjector;
 use SugarCraft\Code\Context\Pruning\LedgerDelta;
@@ -195,7 +196,7 @@ final class PruneToolTest extends TestCase
         ]);
 
         $this->assertFalse($result->isError(), $result->content());
-        $this->assertStringContainsString('background result ×1', $result->content());
+        $this->assertStringContainsString(BackgroundResultRow::TOOL . ' ×1', $result->content());
         $this->assertStringContainsString('r1 (a prompt, not a tool result)', $result->content());
         $key = ContextLedger::rowKeys($rows)[1];
         $this->assertSame(PruneKind::Distilled, $this->ledger->prune($key)?->kind);
@@ -203,10 +204,13 @@ final class PruneToolTest extends TestCase
 
         $sent = ContextProjector::new()->withRefTags()->project($rows, $this->ledger)->messages;
         $this->assertSame(
-            RefTag::appendTo(PrunedOutputPlaceholder::distilled('background result', ['description' => 'sess_1 completed'], 'sess_1: lexer ported, tests green', 2, $report), 2),
+            RefTag::appendTo(PrunedOutputPlaceholder::distilled(BackgroundResultRow::TOOL, ['description' => 'sess_1 completed'], 'sess_1: lexer ported, tests green', 2, $report), 2),
             $sent[1]->content(),
         );
         $this->assertSame(RefTag::appendTo('look around', 1), $sent[0]->content(), 'the prompt is sent as typed');
+        $this->assertTrue(BackgroundResultRow::isOne(RefTag::appendTo($report, 2)), 'a ref tag does not hide it');
+        $this->assertFalse(BackgroundResultRow::isOne('[Background session is what I asked about]'));
+        $this->assertSame([], BackgroundResultRow::arguments('no header here'));
         $this->assertStringContainsString('can be pruned or distilled like an output', Prune::new()->description());
 
         $recalled = Recall::new()->withLedger(fn (): array => [$this->ledger, $rows], static fn (LedgerDelta $d): ?ContextLedger => null)->execute(['ref' => 'r2']);
