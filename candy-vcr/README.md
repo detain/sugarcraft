@@ -748,7 +748,7 @@ $cassette = (new Compiler())->compile($result['ast'], 'demo.tape');
 | `Wait /pattern/` | ⚠️ | CONDITION wait — upstream blocks until output matches; the record-side compiler has no live stream to poll, so it emits no event, advances no clock, and reports the mismatch through the compiler's problem channel — a warning by default, a hard error under `--strict`. |
 | `Screenshot <path>` | ✅ | Captures current frame to PNG path during render. |
 | `Source <path>` | ✅ | Inlines and compiles another .tape file at this point. |
-| `Key <name>` | ✅ | Named-key byte roster (finding 005); a name outside the roster is reported through the problem channel. |
+| `Key <name>` | ✅ | Named-key byte roster; a name outside the roster is reported through the problem channel. |
 | `Modifier <key>` | ✅ | Latches Alt (or Shift) so the following key event carries it. |
 | `Copy "text"` | ✅ | Emits an OSC 52 clipboard-set sequence (`ESC ]52;c;<base64> BEL`) — the bytes upstream's clipboard copy produces, on the wire. |
 | `Paste` | ⚠️ | Needs a clipboard to read from; the record-side compiler emits no bytes — reported through the problem channel (warning, hard error under `--strict`). |
