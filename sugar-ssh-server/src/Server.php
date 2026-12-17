@@ -138,8 +138,12 @@ final class Server
      * value discarded) now registers nothing — take the returned
      * server, as every example and doc here does.
      *
-     * `use()` keeps the upstream Go library's option-list name;
-     * {@see withMiddleware()} is the varargs sibling of the same door.
+     * `use()` is the express.js middleware-registration name, not a wish
+     * one: charmbracelet/wish attaches the same pipeline through its
+     * `WithMiddleware` option and ships no `use` symbol. The onion
+     * composition the two spellings build is the parity that holds here —
+     * {@see withMiddleware()} is the varargs sibling of this same door,
+     * and that one does mirror wish's variadic option-list form.
      */
     public function use(Middleware $m): self
     {

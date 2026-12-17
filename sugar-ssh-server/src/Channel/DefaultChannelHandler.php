@@ -373,8 +373,12 @@ final class DefaultChannelHandler implements ChannelHandler
 
     public function handleSignal(SignalMsg $msg, Session $session): void
     {
-        // Map RFC-4254 signal names to PHP SIG* constants. The
-        // constants come from ext-pcntl (or ext-posix), so each is
+        // Map signal names to PHP SIG* constants. RFC 4254 §6.9 defines
+        // six of them — TERM, INT, QUIT, KILL, USR1, USR2 — and the HUP
+        // and WINCH entries below are OpenSSH extension practice, which
+        // carries the host's wider signal table, so this map is a
+        // deliberate superset of the RFC list rather than the RFC list.
+        // The constants come from ext-pcntl (or ext-posix), so each is
         // resolved through \defined() FIRST — reading an undefined
         // constant throws Error before `??` can fall back, which
         // would fatal exactly on the pcntl-less hosts this map must

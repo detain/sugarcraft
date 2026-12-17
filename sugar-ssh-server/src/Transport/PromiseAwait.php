@@ -47,9 +47,13 @@ use SugarCraft\SshServer\Lang;
  * hop) is now caught mechanically: a process-wide spin counter makes a
  * nested `settle()` throw a `LogicException` at entry, before it can
  * hijack the outer spin, rather than surfacing later as a spurious
- * `transport.async_timeout` over live work. The ceiling is pre-existing
- * and bounds an await of already-issued work, which the single-settle
- * rule deliberately keeps.
+ * `transport.async_timeout` over live work. That door covers the NESTED
+ * shape only: the counter cannot tell a host loop from this library's own
+ * synchronous walk, so the plain form of this violation — awaiting from a
+ * host callback — stays on the caller rather than being caught here (see
+ * {@see self::$spinDepth}). The ceiling is pre-existing and bounds an
+ * await of already-issued work, which the single-settle rule deliberately
+ * keeps.
  *
  * One settle point: this is invoked from exactly one place — the
  * transport stack walk ({@see DispatchesMiddlewareStack}) — and now
@@ -59,7 +63,17 @@ use SugarCraft\SshServer\Lang;
  * consulted at ENTRY only, deliberately: polling for it would mean
  * arming a repeating timer on a loop this class does not own.
  *
- * Mirrors charmbracelet/wish PromiseDispatch.awaitPromise.
+ * Own lineage, not a port: charmbracelet/wish is synchronous Go — its
+ * middleware wrap an `ssh.Handler` and the library carries no promise
+ * machinery of any kind — so this class mirrors no upstream symbol. A
+ * stale wish promise-await cite, inherited from the pre-rename candy-wish
+ * source, stood on this line until the 2026-12-17 audit struck it. What
+ * landed in its place is the truth: this is the library's own react/promise
+ * settle loop, and its nearest shipped sibling is
+ * {@see \SugarCraft\Async\Await::until()}, which drives the same shared
+ * loop for the same purpose and — unlike this class — also probes whether
+ * that loop is already running underneath the caller, the half of Law 2
+ * this file cannot enforce (see {@see self::$spinDepth}).
  */
 final class PromiseAwait
 {
@@ -76,6 +90,18 @@ final class PromiseAwait
      * currently driving. A second entry while one is running is the
      * stacked-async-hop shape that corrupts the outer spin, so it is
      * refused at the door instead of discovered at the ceiling.
+     *
+     * Documented limitation (2026-12-17): this counter sees NESTED settles
+     * only — the detectable half of Law 2. A `settle()` called from a host
+     * application's own loop callback is indistinguishable from this
+     * library's synchronous `Middleware::handle()` walk, so it passes the
+     * door and the `stop()` in {@see self::settle()} ends the HOST's loop.
+     * Closing that half needs a running-state probe react/event-loop does
+     * not publish;
+     * {@see \SugarCraft\Async\Await} reaches one by reading each shipped
+     * loop's private `running` flag reflectively, and an explicit
+     * `allowLoopOwnership` opt-in on `settle()` is the other route.
+     * Revisit this door when either lands.
      */
     private static int $spinDepth = 0;
 
@@ -116,7 +142,10 @@ final class PromiseAwait
         // Law 2, mechanically: the loop has one owner per spin. An await
         // entered from inside another await's spin (stacked async hops)
         // would end the OUTER spin at the INNER promise's decision and
-        // strand the outer ceiling — refuse it by name instead. The
+        // strand the outer ceiling — refuse it by name instead. That is
+        // the detectable half only: a settle() entered from a host loop
+        // this class never started leaves the counter at zero and stops
+        // that loop instead (see the $spinDepth limitation note). The
         // message is a developer-facing contract string, outside the
         // peer-answer catalogue (PromiseDispatchTest's TypeError arm
         // and the Auth doors' LogicException set this precedent).
