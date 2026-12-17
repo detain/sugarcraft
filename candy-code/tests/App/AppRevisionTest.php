@@ -16,9 +16,11 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Tui\AgentStrip;
 use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
@@ -43,6 +45,10 @@ use SugarCraft\Core\View;
 final class AppRevisionTest extends TestCase
 {
     private const GENERATION = 3;
+
+    private const PARKED_SESSION = 'revision-parked-session';
+
+    private const FOREGROUND_SESSION = 'revision-foreground-session';
 
     private float $now = 1000.0;
 
@@ -143,9 +149,138 @@ final class AppRevisionTest extends TestCase
         self::assertNull($cmd);
         self::assertSame($revision, $next->revision());
 
+        // Painted once, so the paint record is this frame's and not one an
+        // earlier test left behind.
+        $first = $this->frame($this->program($app), $app);
         [$next] = $app->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
         self::assertSame($app, $next);
-        self::assertNotSame($revision, $next->revision(), 'a parked pump tick is not inert: the live registry is shared');
+        self::assertSame($app->revision(), $next->revision(), 'the foreground read no live-agent clock, so the parked pump tick keeps it');
+        self::assertInstanceOf(View::class, $first);
+    }
+
+    /**
+     * The shared registry's clock is what a parked tab's pump moves. A
+     * foreground showing nothing live, including finished runs that left
+     * the strip long ago, does not depend on it, so the tick skips view().
+     */
+    public function testAParkedPumpTickSkipsViewWhenTheForegroundShowsNothingLive(): void
+    {
+        [$app, $live] = $this->sharedRegistryDeck();
+        for ($i = 1; $i <= 5; $i++) {
+            $this->liveRun($live, 'old-' . $i, self::FOREGROUND_SESSION, finished: true);
+        }
+        $this->now += AgentStrip::LINGER_SECONDS + 5;
+        $live->advance();
+        $program = $this->program($app);
+        $first = $this->frame($program, $app);
+        $revision = $app->revision();
+
+        foreach ([0.1, 0.35, 1.0, 7.0] as $step) {
+            $this->now += $step;
+            [$next] = $app->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
+            self::assertSame($app, $next);
+            self::assertSame($revision, $next->revision(), 'the clock moved, but nothing the frame drew reads it');
+            self::assertSame($first, $this->frame($program, $next), 'view() did not run');
+        }
+    }
+
+    /** A running agent on the foreground's strip animates off that clock, so each tick repaints. */
+    public function testAParkedPumpTickRepaintsAForegroundShowingALiveAgent(): void
+    {
+        [$app, $live] = $this->sharedRegistryDeck();
+        $this->liveRun($live, 'fg-run', self::FOREGROUND_SESSION);
+        $program = $this->program($app);
+        $first = $this->frame($program, $app);
+        self::assertStringContainsString('explore', self::plain($first->body));
+        $revision = $app->revision();
+
+        $this->now += 0.1;
+        [$next] = $app->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
+
+        self::assertSame($app, $next);
+        self::assertNotSame($revision, $next->revision(), 'the strip\'s spinner moved with the shared clock');
+        self::assertNotSame($first, $this->frame($program, $next));
+    }
+
+    /**
+     * The parked tab's own running agent is listed on the foreground's
+     * window list, so its glyph moves with the tick it pumps.
+     */
+    public function testAParkedPumpTickRepaintsWhenTheForegroundListsTheParkedTabsLiveAgent(): void
+    {
+        [$app, $live] = $this->sharedRegistryDeck();
+        $this->liveRun($live, 'parked-run', self::PARKED_SESSION);
+        $program = $this->program($app);
+        $first = $this->frame($program, $app);
+        $revision = $app->revision();
+
+        $this->now += 0.1;
+        [$next] = $app->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
+
+        self::assertNotSame($revision, $next->revision());
+        self::assertNotSame($first, $this->frame($program, $next));
+    }
+
+    /**
+     * A beat folded into the shared registry changes the runs the frame drew
+     * from, whatever the clock did.
+     */
+    public function testAParkedPumpTickRepaintsWhenTheRunsTheFrameReadChanged(): void
+    {
+        [$app, $live] = $this->sharedRegistryDeck();
+        $this->liveRun($live, 'fg-run', self::FOREGROUND_SESSION, finished: true);
+        $program = $this->program($app);
+        $this->frame($program, $app);
+        $revision = $app->revision();
+
+        $this->liveRun($live, 'fg-run-2', self::FOREGROUND_SESSION, finished: true);
+        [$next] = $app->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
+
+        self::assertNotSame($revision, $next->revision());
+    }
+
+    /**
+     * A settled run still lingering on the strip draws no clock, so ticks
+     * inside its linger skip view(); the tick that ages it out repaints once,
+     * and the strip loses it.
+     */
+    public function testASettledRunOnTheStripRepaintsOnlyWhenItLeaves(): void
+    {
+        [$app, $live] = $this->sharedRegistryDeck();
+        $this->liveRun($live, 'done-run', self::FOREGROUND_SESSION, finished: true);
+        $program = $this->program($app);
+        $first = $this->frame($program, $app);
+        self::assertMatchesRegularExpression('/agents: \\S explore/u', self::plain($first->body), 'the finished run lingers on the strip');
+        $revision = $app->revision();
+
+        $this->now += AgentStrip::LINGER_SECONDS - 1;
+        [$next] = $app->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
+        self::assertSame($revision, $next->revision(), 'still lingering: the strip shows the same chip');
+        self::assertSame($first, $this->frame($program, $next));
+
+        $this->now += 2;
+        [$next] = $next->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
+        self::assertNotSame($revision, $next->revision(), 'the run aged out of the strip');
+        $aged = $this->frame($program, $next);
+        self::assertStringNotContainsString('agents:', self::plain($aged->body), 'and the strip went with it');
+        $revision = $next->revision();
+
+        $this->now += 5;
+        [$next] = $next->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
+        self::assertSame($revision, $next->revision(), 'gone from the strip, it no longer ties the frame to the clock');
+    }
+
+    /** The foreground's own pump tick is never judged by the paint record: it always repaints. */
+    public function testTheForegroundsOwnPumpTickStillRepaints(): void
+    {
+        [$app] = $this->sharedRegistryDeck();
+        $program = $this->program($app);
+        $this->frame($program, $app);
+        $revision = $app->revision();
+
+        [$next] = $app->update(new TabScopedMsg('tab-2', new ToolEventPumpMsg()));
+
+        self::assertNotSame($revision, $next->revision());
     }
 
     public function testAnInertTickClearsAPaintedSlowWarningOnceThenSkipsAgain(): void
@@ -214,6 +349,35 @@ final class AppRevisionTest extends TestCase
         [$next] = $app->update(new TranscriptFlushMsg());
         self::assertSame($revision, $next->revision(), 'the state noted is what LoopHealth reported, not what fit');
         self::assertSame($first, $this->frame($program, $next));
+    }
+
+    /**
+     * Two tabs whose Chats share one live-agent registry, as a workspace's
+     * tabs do, on this test's clock: tab-1 parked, tab-2 in the foreground.
+     *
+     * @return array{0: App, 1: AgentLiveRegistry}
+     */
+    private function sharedRegistryDeck(): array
+    {
+        $live = AgentLiveRegistry::new(fn (): float => $this->now);
+        $workspace = WorkspaceContext::new()->withService(AgentLiveRegistry::class, $live);
+        $app = App::new($this->createMock(ProviderInterface::class), 'test-model')
+            ->withChat((new Chat(backend: new EchoBackend(), workspace: $workspace))->withCurrentSessionId(self::PARKED_SESSION))
+            ->withTabFactory(static fn (?string $sessionId): Chat => (new Chat(backend: new EchoBackend(), workspace: $workspace))
+                ->withCurrentSessionId($sessionId ?? self::FOREGROUND_SESSION));
+        [$app] = $app->update(new WindowSizeMsg(120, 40));
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'n', ctrl: true));
+        self::assertSame('tab-2', $app->deck?->activeKey());
+
+        return [$app, $live];
+    }
+
+    private function liveRun(AgentLiveRegistry $live, string $id, string $session, bool $finished = false): void
+    {
+        $live->apply(new SubAgentActivity(SubAgentActivity::OP_STARTED, $id, 'explore', 'a task', 1, '', parentCallId: 'call_' . $id, parentSessionId: $session));
+        if ($finished) {
+            $live->apply(new SubAgentActivity(SubAgentActivity::OP_FINISHED, $id, 'explore', '', 2, 'done', parentCallId: 'call_' . $id, parentSessionId: $session));
+        }
     }
 
     /** @param int $cols wide enough, for the slow-UI tests, that the bar has room for the warning */

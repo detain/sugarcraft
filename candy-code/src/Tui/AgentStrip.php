@@ -84,7 +84,7 @@ final class AgentStrip
      */
     public static function items(AgentLiveRegistry $live, array $dismissed = []): array
     {
-        return self::filter($live->all(), $dismissed, $live->now());
+        return self::filter($live->all(), $dismissed, $live);
     }
 
     /**
@@ -100,30 +100,36 @@ final class AgentStrip
      */
     public static function itemsFor(AgentLiveRegistry $live, array $dismissed, ?string $sessionId): array
     {
-        return self::filter($live->forSession($sessionId), $dismissed, $live->now());
+        return self::filter($live->forSession($sessionId), $dismissed, $live);
     }
 
     /**
      * Dismissed ids off, finished runs past their linger off; the rest in
      * the order given.
      *
+     * The linger check asks the registry {@see AgentLiveRegistry::passed()}
+     * instead of reading its clock. Finished runs stay in the registry long
+     * after they leave the strip, and a frame that read the clock for them
+     * would depend on every tick of every tab. The threshold read makes the
+     * frame depend only on the moment a run actually leaves the strip, which
+     * is the one clock change it shows. A finished run with no end time
+     * never ages out, so it needs no read at all.
+     *
      * @param list<AgentLiveState> $states
      * @param array<string, true>  $dismissed
      *
      * @return list<AgentLiveState>
      */
-    private static function filter(array $states, array $dismissed, float $now): array
+    private static function filter(array $states, array $dismissed, AgentLiveRegistry $live): array
     {
         $items = [];
         foreach ($states as $state) {
             if (isset($dismissed[$state->id])) {
                 continue;
             }
-            if ($state->isFinished()) {
-                $ended = $state->finishedAt ?? $now;
-                if ($now - $ended > self::LINGER_SECONDS) {
-                    continue;
-                }
+            if ($state->isFinished() && $state->finishedAt !== null
+                && $live->passed($state->finishedAt + self::LINGER_SECONDS)) {
+                continue;
             }
             $items[] = $state;
         }

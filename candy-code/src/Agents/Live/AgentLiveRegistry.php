@@ -30,6 +30,25 @@ use SugarCraft\Style\Style;
  *
  * Finished runs stay (their line is part of the Task row) until there are
  * more than {@see MAX_FINISHED} of them, when the oldest finished ones go.
+ *
+ * WHAT A FRAME READ. The registry is shared by every tab of a workspace, so a
+ * parked tab's pump tick advances the clock the foreground frame reads from.
+ * Repainting the foreground on every such tick costs a full frame for nothing
+ * when that frame showed nothing that moves with the clock. So the App
+ * brackets its paint with {@see beginPaint()} and {@see endPaint()}, and the
+ * reads in between note what the frame depended on: the run set (by
+ * {@see $version}), and the clock values it used. {@see paintedIsStale()}
+ * then answers whether a later tick moved any of them.
+ *
+ * A frame's clock reads count only when they could have reached the screen:
+ * when the registry held a run still going, or when the frame showed a turn
+ * in progress (its spinner and elapsed figures run on this clock whether or
+ * not any agent is delegated). A frame that showed only settled runs can
+ * read {@see now()} and {@see spinnerFrame()} freely (several renderers read
+ * them before they know whether anything live is among their rows) without
+ * turning every tick into a repaint. The strip's linger check uses
+ * {@see passed()}, a threshold read that only goes stale when its answer
+ * flips.
  */
 final class AgentLiveRegistry
 {
@@ -78,6 +97,49 @@ final class AgentLiveRegistry
 
     /** @var \WeakMap<object, self>|null */
     private static ?\WeakMap $owned = null;
+
+    /** Whether a paint is in progress, so reads are noted ({@see beginPaint()}). */
+    private static bool $painting = false;
+
+    /** Counts paints; a registry's notes belong to the paint whose number they carry. */
+    private static int $paintNumber = 0;
+
+    /** Whether the paint showed a turn in progress, which makes every clock read it made visible. */
+    private static bool $paintedTurn = false;
+
+    /**
+     * The registries the last paint read, each holding its own notes.
+     *
+     * @var \WeakMap<self, true>|null
+     */
+    private static ?\WeakMap $paintedRegistries = null;
+
+    /**
+     * Bumped by every fold that changes the run set or a run's state, so a
+     * paint can tell whether the runs it drew are still the runs held.
+     */
+    private int $version = 0;
+
+    /** The paint the notes below belong to ({@see $paintNumber}). */
+    private int $notesPaint = 0;
+
+    /** {@see $version} as the paint read the runs, or null when it did not read them. */
+    private ?int $paintedVersion = null;
+
+    /** {@see now()} as the paint read it, or null when it did not. */
+    private ?float $paintedNow = null;
+
+    /** {@see spinnerFrame()} as the paint read it, or null when it did not. */
+    private ?int $paintedFrame = null;
+
+    /** Whether a run was still going when the paint ended, so its clock reads were visible. */
+    private bool $paintedLive = false;
+
+    /** The earliest {@see passed()} deadline the paint saw as not yet passed. */
+    private ?float $paintedPending = null;
+
+    /** The latest {@see passed()} deadline the paint saw as passed. */
+    private ?float $paintedPassed = null;
 
     /** @var array<string, AgentLiveState> run id → state, oldest first */
     private array $states = [];
@@ -178,6 +240,7 @@ final class AgentLiveRegistry
 
         $this->states[$activity->id] = $next;
         $this->lastBeatAt[$activity->id] = $this->now;
+        $this->version++;
         if ($next->parentCallId !== '') {
             $ids = $this->byCall[$next->parentCallId] ?? [];
             // A Task call runs one delegation. A NEW run under a call whose
@@ -225,6 +288,7 @@ final class AgentLiveRegistry
      */
     public function forCall(string $parentCallId): array
     {
+        $this->noteRunsRead();
         $states = [];
         foreach ($this->byCall[$parentCallId] ?? [] as $id) {
             if (isset($this->states[$id])) {
@@ -237,12 +301,16 @@ final class AgentLiveRegistry
 
     public function get(string $id): ?AgentLiveState
     {
+        $this->noteRunsRead();
+
         return $this->states[$id] ?? null;
     }
 
     /** @return list<AgentLiveState> every run known, oldest first */
     public function all(): array
     {
+        $this->noteRunsRead();
+
         return array_values($this->states);
     }
 
@@ -262,6 +330,7 @@ final class AgentLiveRegistry
             return $this->all();
         }
 
+        $this->noteRunsRead();
         $states = [];
         foreach ($this->states as $state) {
             if ($state->parentSessionId === $sessionId) {
@@ -292,7 +361,35 @@ final class AgentLiveRegistry
     /** The clock as of the last {@see advance()}, seconds. */
     public function now(): float
     {
+        if (self::$painting) {
+            $this->notesForThisPaint()->paintedNow = $this->now;
+        }
+
         return $this->now;
+    }
+
+    /**
+     * Whether the clock, as of the last {@see advance()}, is past $deadline.
+     *
+     * The threshold form of {@see now()} for a reader that only compares the
+     * clock with a fixed moment, such as the strip's linger check. During a
+     * paint it notes the answer rather than the clock, so the frame goes
+     * stale only when the answer flips ({@see paintedIsStale()}), not on
+     * every tick.
+     */
+    public function passed(float $deadline): bool
+    {
+        $passed = $this->now > $deadline;
+        if (self::$painting) {
+            $notes = $this->notesForThisPaint();
+            if ($passed) {
+                $notes->paintedPassed = max($notes->paintedPassed ?? $deadline, $deadline);
+            } else {
+                $notes->paintedPending = min($notes->paintedPending ?? $deadline, $deadline);
+            }
+        }
+
+        return $passed;
     }
 
     /**
@@ -304,13 +401,67 @@ final class AgentLiveRegistry
      */
     public function lastBeatAt(string $id): ?float
     {
+        $this->noteRunsRead();
+
         return $this->lastBeatAt[$id] ?? null;
     }
 
     /** Index into {@see brailleFrames()} as of the last {@see advance()}. */
     public function spinnerFrame(): int
     {
+        if (self::$painting) {
+            $this->notesForThisPaint()->paintedFrame = $this->spinnerFrame;
+        }
+
         return $this->spinnerFrame;
+    }
+
+    /**
+     * Start noting what the frame about to be rendered reads from every
+     * registry. Called by the App right before it renders; the notes of the
+     * previous paint are dropped, because the new frame replaces that one.
+     *
+     * @param bool $turnShown whether the frame shows a turn in progress, whose
+     *        spinner and elapsed figures read the clock with no run going
+     */
+    public static function beginPaint(bool $turnShown = false): void
+    {
+        self::$painting = true;
+        self::$paintNumber++;
+        self::$paintedTurn = $turnShown;
+        self::$paintedRegistries = new \WeakMap();
+    }
+
+    /**
+     * Stop noting reads. Records, per registry whose clock the frame read,
+     * whether a run was still going: outside a turn in progress, only then
+     * could a clock value have reached the screen.
+     */
+    public static function endPaint(): void
+    {
+        self::$painting = false;
+        foreach (self::$paintedRegistries ?? [] as $registry => $_) {
+            if ($registry->paintedNow !== null || $registry->paintedFrame !== null) {
+                $registry->paintedLive = $registry->hasRunGoing();
+            }
+        }
+    }
+
+    /**
+     * Whether something the last paint read from a registry has moved since:
+     * the run set it drew, a {@see passed()} answer, or, when the frame could
+     * show the clock (a run still going, or a turn in progress), the clock
+     * value or spinner frame it used. False when nothing was painted yet.
+     */
+    public static function paintedIsStale(): bool
+    {
+        foreach (self::$paintedRegistries ?? [] as $registry => $_) {
+            if ($registry->movedSincePaint()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -355,6 +506,61 @@ final class AgentLiveRegistry
         $count = count($frames);
 
         return $frames[((($frame % $count) + $count) % $count)];
+    }
+
+    /** During a paint, note the run set the frame is drawn from. */
+    private function noteRunsRead(): void
+    {
+        if (self::$painting) {
+            $this->notesForThisPaint()->paintedVersion = $this->version;
+        }
+    }
+
+    /** This registry, with its notes reset when they belong to an earlier paint. */
+    private function notesForThisPaint(): self
+    {
+        if ($this->notesPaint !== self::$paintNumber) {
+            $this->notesPaint = self::$paintNumber;
+            $this->paintedVersion = null;
+            $this->paintedNow = null;
+            $this->paintedFrame = null;
+            $this->paintedLive = false;
+            $this->paintedPending = null;
+            $this->paintedPassed = null;
+            self::$paintedRegistries ??= new \WeakMap();
+            self::$paintedRegistries[$this] = true;
+        }
+
+        return $this;
+    }
+
+    private function movedSincePaint(): bool
+    {
+        if ($this->paintedVersion !== null && $this->paintedVersion !== $this->version) {
+            return true;
+        }
+        if (($this->paintedPending !== null && $this->now > $this->paintedPending)
+            || ($this->paintedPassed !== null && $this->now <= $this->paintedPassed)) {
+            return true;
+        }
+        if (!$this->paintedLive && !self::$paintedTurn) {
+            return false;
+        }
+
+        return ($this->paintedNow !== null && $this->paintedNow !== $this->now)
+            || ($this->paintedFrame !== null && $this->paintedFrame !== $this->spinnerFrame);
+    }
+
+    /** Whether any run is queued or running. */
+    private function hasRunGoing(): bool
+    {
+        foreach ($this->states as $state) {
+            if (!$state->isFinished()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -379,6 +379,156 @@ final class AgentLiveRegistryTest extends TestCase
         self::assertSame(['run_s1'], array_values(array_map(static fn ($s): string => $s->id, $registry->forSession('ses_top'))));
     }
 
+    /** passed() compares the STORED clock with a deadline; the live clock is not read. */
+    public function testPassedIsAThresholdReadOfTheStoredClock(): void
+    {
+        $now = 100.0;
+        $registry = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+
+        self::assertFalse($registry->passed(100.0), 'at the deadline is not past it');
+        self::assertTrue($registry->passed(99.5));
+        $now = 200.0;
+        self::assertFalse($registry->passed(150.0), 'the clock moves only on advance()');
+        $registry->advance();
+        self::assertTrue($registry->passed(150.0));
+    }
+
+    /**
+     * A frame that drew only settled runs may read the clock (renderers read
+     * it before they know what their rows hold), but what it showed does not
+     * depend on it: a later tick leaves it current. A new beat does not.
+     */
+    public function testAPaintOfSettledRunsGoesStaleOnTheirChangeNotOnTheClock(): void
+    {
+        $now = 100.0;
+        $registry = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+        $registry->apply(self::frame('started', 'run_a', 1, 'tc_1'));
+        $registry->apply(self::frame('finished', 'run_a', 2, 'tc_1'));
+
+        $this->paint(static function () use ($registry): void {
+            $registry->all();
+            $registry->now();
+            $registry->spinnerFrame();
+        });
+        $now = 107.3;
+        $registry->advance();
+        self::assertFalse(AgentLiveRegistry::paintedIsStale(), 'nothing live was drawn off the clock');
+
+        $registry->apply(self::frame('started', 'run_b', 1, 'tc_2'));
+        self::assertTrue(AgentLiveRegistry::paintedIsStale(), 'the runs the frame drew from changed');
+    }
+
+    /** With a run still going, the clock values the frame used are what it shows. */
+    public function testAPaintWithARunGoingGoesStaleWhenTheClockItReadMoves(): void
+    {
+        $now = 100.0;
+        $registry = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+        $registry->apply(self::frame('started', 'run_a', 1, 'tc_1'));
+
+        $this->paint(static function () use ($registry): void {
+            $registry->forCall('tc_1');
+            $registry->now();
+        });
+        self::assertFalse(AgentLiveRegistry::paintedIsStale());
+        $now = 100.5;
+        $registry->advance();
+        self::assertTrue(AgentLiveRegistry::paintedIsStale());
+    }
+
+    /** A turn in progress shows the clock (spinner, elapsed) with no delegated run at all. */
+    public function testAPaintShowingATurnCountsItsClockReadsWithNoRunGoing(): void
+    {
+        $now = 100.0;
+        $registry = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+
+        $this->paint(static function () use ($registry): void {
+            $registry->spinnerFrame();
+        }, turnShown: true);
+        $now = 100.5;
+        $registry->advance();
+        self::assertTrue(AgentLiveRegistry::paintedIsStale());
+
+        $this->paint(static function () use ($registry): void {
+            $registry->spinnerFrame();
+        });
+        $now = 101.5;
+        $registry->advance();
+        self::assertFalse(AgentLiveRegistry::paintedIsStale(), 'the same read, outside a turn and with no run going');
+    }
+
+    /** A threshold read ties the frame to the moment its answer flips, not to every tick. */
+    public function testAPassedReadGoesStaleOnlyWhenItsAnswerFlips(): void
+    {
+        $now = 100.0;
+        $registry = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+
+        $this->paint(static function () use ($registry): void {
+            $registry->passed(110.0);
+            $registry->passed(120.0);
+            $registry->passed(90.0);
+        });
+        $now = 109.9;
+        $registry->advance();
+        self::assertFalse(AgentLiveRegistry::paintedIsStale(), 'no answer changed yet');
+        $now = 110.1;
+        $registry->advance();
+        self::assertTrue(AgentLiveRegistry::paintedIsStale(), 'the earliest pending deadline passed');
+
+        $now = 95.0;
+        $registry->advance();
+        $this->paint(static function () use ($registry): void {
+            $registry->passed(90.0);
+        });
+        $now = 89.0;
+        $registry->advance();
+        self::assertTrue(AgentLiveRegistry::paintedIsStale(), 'a clock set back un-passes a deadline too');
+    }
+
+    /** Reads outside a paint are not noted, and each paint replaces the last one's notes. */
+    public function testOnlyTheLastPaintsReadsCount(): void
+    {
+        $now = 100.0;
+        $registry = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+        $registry->apply(self::frame('started', 'run_a', 1, 'tc_1'));
+
+        $this->paint(static function () use ($registry): void {
+            $registry->now();
+        });
+        $this->paint(static function (): void {
+        });
+        $registry->all();
+        $registry->now();
+        $now = 101.0;
+        $registry->advance();
+        $registry->apply(self::frame('started', 'run_b', 1, 'tc_2'));
+
+        self::assertCount(2, $registry->all(), 'the clock and the runs both moved');
+        self::assertFalse(AgentLiveRegistry::paintedIsStale(), 'the last paint read nothing from this registry');
+    }
+
+    /** Run $reads between beginPaint() and endPaint(), as App::view() brackets a render. */
+    private function paint(\Closure $reads, bool $turnShown = false): void
+    {
+        AgentLiveRegistry::beginPaint($turnShown);
+        try {
+            $reads();
+        } finally {
+            AgentLiveRegistry::endPaint();
+        }
+    }
+
     /**
      * @param list<ActivityItem> $items
      * @param array<string, int|float> $stats

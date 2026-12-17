@@ -27,6 +27,7 @@ use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\App\Tabs\CloseTabMsg;
 use SugarCraft\Code\App\Tabs\CycleTabMsg;
 use SugarCraft\Code\App\Tabs\OpenTabMsg;
@@ -266,6 +267,11 @@ final class App implements Model, RevisionCapable
      * One exception rides on top: while the slow-UI warning's on/off state
      * differs from the one the last frame was rendered against, an inert
      * message repaints too ({@see LoopHealth::paintedIsStale()}).
+     *
+     * The live pump is not listed, but a PARKED tab's pump tick that returns
+     * the same App is judged on what it moved instead: it keeps the revision
+     * unless it changed something the last frame read from a live-agent
+     * registry ({@see AgentLiveRegistry::paintedIsStale()}).
      *
      * @var list<class-string<CoreMsg>>
      */
@@ -3611,6 +3617,7 @@ final class App implements Model, RevisionCapable
         // the live foreground Chat — the only place the launch's session id
         // and tab name are known. With no factory the check is a single
         // null read and the shell below runs exactly as it did before.
+        $parkedPump = $this->isParkedPumpTick($msg);
         [$next, $cmd] = $this->armDeck()->updateShell($msg);
 
         // An App returned unchanged can still have moved something a frame
@@ -3621,11 +3628,38 @@ final class App implements Model, RevisionCapable
         // bar reads LoopHealth at paint time, so an idle session would repaint
         // the memoized frame's warning until something else repainted. One
         // fresh revision when its on/off state changed clears it for a frame.
-        if ($next === $this && (!self::isInert($msg) || LoopHealth::paintedIsStale())) {
+        //
+        // A parked tab's pump tick that left this App unchanged keeps the
+        // revision too, unless it moved something the last frame read from a
+        // live-agent registry. The registry is shared by every tab, so the
+        // tick advances the clock the foreground reads; but a frame with no
+        // agent running and no turn in progress does not show that clock.
+        if ($next === $this
+            && (!(self::isInert($msg) || ($parkedPump && !AgentLiveRegistry::paintedIsStale()))
+                || LoopHealth::paintedIsStale())) {
             $this->bumpRevision();
         }
 
         return [$next, $cmd];
+    }
+
+    /**
+     * Whether $msg is a live-pump tick for a tab other than the foreground.
+     *
+     * What the parked tab's pump changes besides its own model is the shared
+     * registry ({@see AgentLiveRegistry::paintedIsStale()} covers that) and
+     * the process-wide tool-tail and preview slots. Those slots are keyed by
+     * tool call, and the parked tab's calls are not rows the foreground draws;
+     * a foreground row that reads a slot is a running one, whose own tab's
+     * pump repaints it. Anything else the tick changes comes back as a new
+     * model, and so as a new App.
+     */
+    private function isParkedPumpTick(CoreMsg $msg): bool
+    {
+        return $msg instanceof TabScopedMsg
+            && $msg->inner() instanceof ToolEventPumpMsg
+            && $this->deck !== null
+            && $msg->tabKey() !== $this->deck->activeKey();
     }
 
     /**
@@ -3636,14 +3670,18 @@ final class App implements Model, RevisionCapable
      * Every App instance gets its own revision the first time it is asked,
      * so each with*() rebuild through {@see mutate()} is a new revision.
      * {@see update()} adds the other case: a message that returns this same
-     * App gets a new revision unless it is on {@see INERT_MSGS}.
+     * App gets a new revision unless it is on {@see INERT_MSGS}, or is a
+     * parked tab's pump tick that moved nothing the last frame read from a
+     * live-agent registry.
      *
      * Time-driven glyphs keep moving because their ticks are messages that
      * repaint. The live spinner and every elapsed figure read the
      * registry's stored clock, which only the live pump's tick advances.
      * The settings toast is removed by its own expiry message, and the
      * cursor does not blink. The status-bar cache age and the Tasks pane read
-     * the wall clock in view(), but no inert message was ever their tick.
+     * the wall clock in view(), but no inert message was ever their tick. A
+     * parked tab's pump tick is not theirs either: with one idle tab nothing
+     * ticks for them, and a parked tab's work does not change what they show.
      */
     public function revision(): int
     {
@@ -6469,9 +6507,15 @@ final class App implements Model, RevisionCapable
         // Note the slow-UI warning's state this frame is rendered against, so
         // update() can tell when an inert message would leave it stale.
         LoopHealth::markPainted();
+        // Note what this frame reads from the live-agent registries, so a
+        // parked tab's pump tick can tell whether it moved any of it. A turn
+        // in progress draws its spinner and elapsed figures off that clock
+        // whether or not an agent is running.
+        AgentLiveRegistry::beginPaint($this->chat !== null && ($this->chat->inFlight || $this->chat->isStreaming()));
         try {
             return TuiRenderer::renderView($this, $this->cols, $this->rows);
         } finally {
+            AgentLiveRegistry::endPaint();
             Renderer::setPaletteAbandoned(false);
             Renderer::setAgentView(null);
             Renderer::setAgentsPaneDocked(false);

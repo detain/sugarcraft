@@ -50,6 +50,35 @@ final class AgentStripTest extends TestCase
         $this->assertSame(['r1'], self::ids(AgentStrip::items($live)), 'a finished run leaves after the linger');
     }
 
+    /**
+     * The linger is a threshold read: a frame listing a finished run depends
+     * on the moment the run leaves, not on every tick before it. The run
+     * still shows at exactly LINGER_SECONDS and leaves just past it.
+     */
+    public function testTheLingerCheckTiesAPaintOnlyToTheMomentARunLeaves(): void
+    {
+        $live = $this->registry();
+        $live->apply(self::started('r1', 'explore', 'call_1'));
+        $live->apply(self::finished('r1', 'explore', 'call_1'));
+
+        AgentLiveRegistry::beginPaint();
+        try {
+            $this->assertSame(['r1'], self::ids(AgentStrip::items($live)));
+        } finally {
+            AgentLiveRegistry::endPaint();
+        }
+
+        $this->now += AgentStrip::LINGER_SECONDS;
+        $live->advance();
+        $this->assertFalse(AgentLiveRegistry::paintedIsStale(), 'still lingering: the painted list is current');
+        $this->assertSame(['r1'], self::ids(AgentStrip::items($live)), 'at exactly the linger it still shows');
+
+        $this->now += 0.5;
+        $live->advance();
+        $this->assertTrue(AgentLiveRegistry::paintedIsStale(), 'the run left, so the painted list is not current');
+        $this->assertSame([], self::ids(AgentStrip::items($live)));
+    }
+
     public function testTheRowNamesEachRunWithItsStateAndTheHint(): void
     {
         $live = $this->registry();
