@@ -12,9 +12,9 @@ use SugarCraft\Kv\Support\ValueCipher;
  * KV-CIPHER: pins the Store/Database wiring of the at-rest envelope codec.
  *
  * The codec itself (SupportValueCipherTest) owns the math; this file owns
- * the THREADING law: mode defaulting, fail-soft writes, the envelope
- * detection law at every reader, the row-transplant flag check, and the
- * idempotent in-place migration. Reads that inspect bytes-on-disk open a
+ * the THREADING law: mode defaulting, fail-soft writes, the cipher-gated
+ * envelope detection law at every reader (candy-kv-009), the
+ * row-transplant flag check, and the idempotent in-place migration. Reads that inspect bytes-on-disk open a
  * raw \SQLite3 handle on purpose — going through Store would re-enter the
  * very code under test.
  */
@@ -84,23 +84,59 @@ final class SupportValueCipherStoreWiringTest extends TestCase
         self::assertSame($secretBytes, $byKey['payload']);
     }
 
-    public function testSealedRowCannotBeEchoedAsPlaintextByAnUnconfiguredStore(): void
+    public function testSealedRowOnAnUnconfiguredStoreReadsBackAsRawEnvelopeBytes(): void
     {
         $this->requireRealCrypto();
         $store = $this->encryptedStore();
         $store->set('secret', 'classified-value');
+        $envelope = $this->forensicValue('default', 'secret');
         unset($store);
 
+        // candy-kv-009 flip-in-step: the envelope question is asked only
+        // when a cipher is present. An unconfigured store echoes the
+        // on-disk bytes verbatim — the old shape-only refusal is what made
+        // the shape plantable by any writer of raw value bytes, and the
+        // envelope is ciphertext: echoing it leaks no plaintext.
         $plain = new Store($this->dir);
 
-        try {
-            $plain->get('secret');
-            self::fail('reading a sealed row with encryption off must refuse loudly');
-        } catch (\RuntimeException $e) {
-            self::assertStringContainsString('is sealed', $e->getMessage());
-            self::assertStringContainsString('cannot be read as plaintext', $e->getMessage());
-            self::assertStringNotContainsString('classified-value', $e->getMessage());
+        self::assertSame($envelope, $plain->get('secret'));
+        self::assertTrue(ValueCipher::isEnvelope($envelope));
+
+        // The walks that the old refusal aborted forever now complete.
+        $keys = \iterator_to_array($plain->list('*', null, false, 'keys'));
+        self::assertSame(['secret'], $keys);
+        $all = [];
+        foreach ($plain->list('*', null, false, 'all') as $entry) {
+            $all[$entry->key] = $entry->rawValue();
         }
+        self::assertSame(['secret' => $envelope], $all);
+    }
+
+    public function testEnvelopeShapedValuePlantedBySetReadsBackByteIdentical(): void
+    {
+        $store = new Store($this->dir);
+        self::assertSame('off', $store->encryptionMode());
+
+        // The plant: a text value shaped exactly like a sealed envelope.
+        // On a cipherless store it is plaintext by law — every read door
+        // must hand the bytes back untouched (candy-kv-009).
+        $shape = ValueCipher::PREFIX . \base64_encode(\str_repeat('K', 45));
+        $store->set('poison', $shape);
+
+        self::assertSame($shape, $store->get('poison'));
+        self::assertSame($shape, $this->forensicValue('default', 'poison'));
+        self::assertSame($shape, $store->entry('poison')->rawValue());
+
+        $all = [];
+        foreach ($store->list('*', null, false, 'all') as $entry) {
+            $all[$entry->key] = $entry->rawValue();
+        }
+        self::assertSame(['poison' => $shape], $all);
+
+        // keys-only mode reads through openRow too (Database::list): under
+        // the shape-only gate this enumeration died on its own row.
+        self::assertSame(['poison'], \iterator_to_array($store->list('*', null, false, 'keys')));
+        self::assertSame([$shape], \iterator_to_array($store->list('*', null, false, 'values')));
     }
 
     public function testBinaryFlagMismatchOnARowedEnvelopeIsRefused(): void

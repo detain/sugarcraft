@@ -18,8 +18,9 @@ use SugarCraft\Kv\Tests\Support\SpawnBounded;
  * CLI cannot be armed with a fake secret — SecretStore's test seam lives
  * in the parent process — so these pins cover the refusal surfaces, the
  * one-time availability announce, the ignore-and-report env law, and the
- * sealed-without-configuration hard refusal, all against a D-Bus address
- * that cannot resolve.
+ * cipher-gated envelope read law (candy-kv-009: an unconfigured CLI echoes
+ * the stored envelope bytes instead of refusing), all against a D-Bus
+ * address that cannot resolve.
  */
 final class CliEncryptVerbTest extends TestCase
 {
@@ -125,7 +126,7 @@ final class CliEncryptVerbTest extends TestCase
         self::assertStringContainsString('expected "auto"', $result['stderr']);
     }
 
-    public function testSealedRowsRefuseToReadThroughAnUnconfiguredCli(): void
+    public function testSealedRowsReadBackAsRawEnvelopeThroughAnUnconfiguredCli(): void
     {
         if (!ValueCipher::cryptoAvailable()) {
             $this->markTestSkipped('Sealing the seed row needs real AES-256-GCM.');
@@ -133,14 +134,30 @@ final class CliEncryptVerbTest extends TestCase
 
         $sealed = new Store($this->xdg . '/skate', 'default', 'auto', null, static fn (string $entry): ?string => 's3cret');
         $sealed->set('alpha', 'top-secret');
-        self::assertSame('top-secret', $sealed->get('alpha'));
+        unset($sealed);
 
+        // The envelope bytes come off the file directly: reading through a
+        // ciphered Store would hand back the plaintext instead.
+        $db = new \SQLite3($this->xdg . '/skate/default.db');
+        $stmt = $db->prepare('SELECT value FROM entries WHERE key = :key');
+        $stmt->bindValue(':key', 'alpha', \SQLITE3_TEXT);
+        $raw = $stmt->execute()->fetchArray(\SQLITE3_NUM);
+        $stmt->close();
+        $db->close();
+        self::assertIsArray($raw);
+        $envelope = (string) $raw[0];
+        self::assertTrue(ValueCipher::isEnvelope($envelope), 'the ciphered store sealed the row at rest');
+
+        // candy-kv-009 flip-in-step: the CLI without a configured cipher
+        // never asks the envelope question — it hands back the stored
+        // bytes. The old hard refusal bricked every read of a store whose
+        // shape happened to match (or was poisoned to match); the echoed
+        // envelope is ciphertext, so this leaks no plaintext.
         $result = self::spawnKv(['get', 'alpha'], $this->xdg);
 
-        self::assertSame(1, $result['exit'], 'reading a sealed row without a configured cipher is a runtime failure: ' . $result['stderr']);
-        self::assertStringContainsString('is sealed', $result['stderr']);
-        self::assertStringContainsString('cannot be read as plaintext', $result['stderr']);
-        self::assertStringNotContainsString(ValueCipher::PREFIX, $result['stderr'] . $result['stdout'], 'the refusal must not echo envelope bytes');
+        self::assertSame(0, $result['exit'], 'a cipherless read is a plaintext read, not a failure: ' . $result['stderr']);
+        self::assertSame($envelope, $result['stdout']);
+        self::assertStringNotContainsString('top-secret', $result['stdout'] . $result['stderr']);
     }
 
     public function testEncryptUnknownDatabaseMissSpeaksTheLocale(): void

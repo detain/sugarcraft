@@ -41,9 +41,11 @@ use SugarCraft\Kv\Support\ValueCipher;
  *
  * When a ValueCipher is attached the value column additionally rides the
  * KVENC1: envelope at rest (Support\ValueCipher): sealing happens at the
- * single set() writer, and every row carrying the envelope shape on read is
- * opened — or refused loudly — before callers ever see it. A sealed row read
- * WITHOUT a cipher is a hard error, never a silent echo of envelope bytes.
+ * single set() writer, and on an encrypted store every row carrying the
+ * envelope shape on read is opened — or refused loudly on an authentication
+ * failure — before callers ever see it. A store WITHOUT a cipher never
+ * interprets the shape: envelope-shaped bytes are plaintext there and read
+ * back byte-identical (candy-kv-009).
  */
 final class Database
 {
@@ -920,30 +922,33 @@ final class Database
     }
 
     /**
-     * Open a row's value in place when it carries the envelope shape.
+     * Open a row's value in place when it carries the envelope shape — but
+     * only on a store that is configured encrypted.
      *
      * Detection law (pinned in tests/SupportValueCipherStoreWiringTest.php):
-     * the envelope prefix is checked on EVERY row regardless of cipher
-     * presence. A sealed row in a store with no cipher is a hard refusal —
-     * never an echo of KVENC1: bytes — mirroring Entry::rawValue()'s
-     * corrupt-base64 doctrine. Non-envelope rows pass through untouched,
-     * byte-identical.
+     * the envelope question is asked only when a cipher is present. A
+     * cipherless store never interprets bytes as an envelope: a value that
+     * merely LOOKS like `KVENC1:` + strict base64 (plantable through `set`
+     * or an untrusted `import`) is plaintext by law and passes through
+     * byte-identical. The old shape-only refusal was a self-inflicted
+     * read-DoS amplifier (candy-kv-009): one poisoned row aborted every
+     * `list`/`export`/`get` walk forever, and the poisonous row could not
+     * be located to be deleted. On an encrypted store the frame's auth tag
+     * decides — a shape that fails authentication still fails loudly
+     * (openSealed → ValueCipher::open), so a tampered or transplanted
+     * envelope can never silently substitute content.
      *
      * @param array<string,mixed> $row
      * @return array<string,mixed>
      */
     private function openRow(array $row): array
     {
+        if ($this->cipher === null) {
+            return $row;
+        }
         $value = (string) $row['value'];
         if (!ValueCipher::isEnvelope($value)) {
             return $row;
-        }
-        if ($this->cipher === null) {
-            throw new \RuntimeException(\sprintf(
-                "candy-kv: value for key '%s' in database '%s' is sealed and this store has no encryption configured, so it cannot be read as plaintext.",
-                (string) $row['key'],
-                $this->name,
-            ));
         }
         [$plain, $flag] = $this->openSealed((string) $row['key'], $value);
         if ($flag !== ((int) $row['binary'] === 1)) {

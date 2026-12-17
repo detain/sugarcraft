@@ -48,11 +48,14 @@ namespace SugarCraft\Kv\Support;
  *    protected the same way text is once sealed — the envelope wraps the
  *    base64 form, and open() hands it back for the usual decode);
  *  - an exact match on `KVENC1:` + strict-base64 — the full envelope shape
- *    — is treated as a sealed row even in mode 'off': the read then fails
- *    LOUD (no cipher, missing key, tampered bytes) rather than echo back
- *    envelope bytes as "content". This is the one admitted ambiguity (a
- *    hand-authored text value shaped exactly like an envelope); fail-loud,
- *    never silently-mis-decrypt, is the house doctrine for it.
+ *    — is interpreted as a sealed row ONLY on a store configured encrypted:
+ *    there the frame's auth tag decides, and a shape that fails
+ *    authentication fails LOUD (missing key, tampered bytes) rather than
+ *    substitute content. On a mode 'off' store the shape question is never
+ *    asked — an envelope-shaped value is plaintext and reads back
+ *    byte-identical, because a shape-only refusal there is a plantable
+ *    read-DoS: any writer of raw value bytes could brick every read of the
+ *    database forever (candy-kv-009).
  */
 final class ValueCipher
 {
