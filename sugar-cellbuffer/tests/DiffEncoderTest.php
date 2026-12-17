@@ -307,6 +307,79 @@ final class DiffEncoderTest extends TestCase
         $this->assertSame("\x1b[1;1H\x1b]8;;https://example.com\x1b\\L\x1b]8;;\x1b\\", $bytes);
     }
 
+    public function testRepeatedIdenticalSetHyperlinkOpEmitsOneOpen(): void
+    {
+        // MM04 (sugar-cellbuffer-016): the SetStyleOp redundant-skip has a
+        // hyperlink twin — re-asserting the live link (same url+id VALUE)
+        // emits nothing, so the stream carries one open plus the end-of-
+        // stream close flush.
+        $link = Hyperlink::new('https://a.com');
+        $bytes = $this->encoder->encode([
+            new SetHyperlinkOp($link),
+            new SetHyperlinkOp($link),
+            new SetHyperlinkOp($link),
+        ]);
+
+        $this->assertSame("\x1b[1;1H\x1b]8;;https://a.com\x1b\\\x1b]8;;\x1b\\", $bytes);
+    }
+
+    public function testSetHyperlinkOpSwitchClosesBeforeOpening(): void
+    {
+        // MM04: a link switch mirrors encodeSetCells() — the live link is
+        // closed before the new one opens. Two bare OSC 8 opens back to
+        // back leave the first link dangling on the wire.
+        $bytes = $this->encoder->encode([
+            new SetHyperlinkOp(Hyperlink::new('https://a.com')),
+            new SetHyperlinkOp(Hyperlink::new('https://b.com', 'bid')),
+        ]);
+
+        $this->assertSame(
+            "\x1b[1;1H\x1b]8;;https://a.com\x1b\\\x1b]8;;\x1b\\"
+            . "\x1b]8;id=bid;https://b.com\x1b\\\x1b]8;;\x1b\\",
+            $bytes
+        );
+    }
+
+    public function testIdOnlySetHyperlinkOpSwitchClosesBeforeOpening(): void
+    {
+        // Same url, different id is a switch, not a re-assert: valuesEqual
+        // covers url AND id, so the close-before-open leg rides this too.
+        $bytes = $this->encoder->encode([
+            new SetHyperlinkOp(Hyperlink::new('https://a.com')),
+            new SetHyperlinkOp(Hyperlink::new('https://a.com', 'otherid')),
+        ]);
+
+        $this->assertSame(
+            "\x1b[1;1H\x1b]8;;https://a.com\x1b\\\x1b]8;;\x1b\\"
+            . "\x1b]8;id=otherid;https://a.com\x1b\\\x1b]8;;\x1b\\",
+            $bytes
+        );
+    }
+
+    public function testRealDiffHyperlinkSwitchFrameIsByteIdenticalAcrossTheFix(): void
+    {
+        // MM04 acceptance: the skip + close-before-open only ever touch
+        // hand-built shapes — real Buffer::diff() already ships close-then-
+        // open pairs, so its frames stay byte-identical. The pin below is
+        // the pre-fix capture of this four-cell stream: open, url+id
+        // switch, link-less cell, id-only switch.
+        $prev = Buffer::new(4, 1);
+        $curr = $prev
+            ->withCellAt(0, 0, Cell::new('A', null, Hyperlink::new('https://a.com')))
+            ->withCellAt(1, 0, Cell::new('B', null, Hyperlink::new('https://b.com', 'bid')))
+            ->withCellAt(2, 0, Cell::new('C'))
+            ->withCellAt(3, 0, Cell::new('D', null, Hyperlink::new('https://a.com', 'otherid')));
+
+        $bytes = (new DiffEncoder())->encode($curr->diff($prev));
+
+        $this->assertSame(
+            "\x1b[1;1H\x1b]8;;https://a.com\x1b\\A\x1b]8;;\x1b\\"
+            . "\x1b]8;id=bid;https://b.com\x1b\\B\x1b]8;;\x1b\\C"
+            . "\x1b]8;id=otherid;https://a.com\x1b\\D\x1b]8;;\x1b\\",
+            $bytes
+        );
+    }
+
     public function testEncodeMoveCursorZeroPositionIsNoOp(): void
     {
         // Initial cursor is (1,1) 1-based = (0,0) 0-based.

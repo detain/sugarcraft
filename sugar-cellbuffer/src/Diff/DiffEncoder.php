@@ -298,9 +298,27 @@ final class DiffEncoder
             return '';
         }
 
+        // Twin of the SetStyleOp redundant-skip: re-asserting the live link
+        // by value (url+id, not identity) carries no transition, so it
+        // emits nothing. Real Buffer::diff() never produces this shape — it
+        // tracks pendingLink under the same valuesEqual law — only
+        // hand-built op streams (the README-documented consumer path) do.
+        if (Hyperlink::valuesEqual($this->currentLink, $op->hyperlink)) {
+            return '';
+        }
+
+        $out = '';
+
+        // Link switch: close the live link before opening the new one,
+        // mirroring encodeSetCells(). Two bare OSC 8 opens back to back
+        // leave the first link dangling on the wire.
+        if ($this->currentLink !== null) {
+            $out .= Hyperlink::CLOSE;
+        }
+
         $this->currentLink = $op->hyperlink;
 
-        return $this->openHyperlink($op->hyperlink);
+        return $out . $this->openHyperlink($op->hyperlink);
     }
 
     /**
