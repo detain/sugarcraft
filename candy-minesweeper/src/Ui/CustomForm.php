@@ -39,10 +39,16 @@ use SugarCraft\Forms\Validator\Validator;
  */
 final class CustomForm
 {
-    /** Field digit caps: sides 2..50 need 2 digits, the mine count up to
-     *  50×50−9 = 471 needs 3. Typing past the cap is a dead keypress —
-     *  refusing at submit would let a bored finger type "1234567890" and
-     *  blame the player for a number they cannot even hold on screen. */
+    /** Field digit caps: sides 2..50 need 2 digits. The mine field caps at
+     *  3 — 999 covers every count the preset ladder can ask for (the
+     *  Expert 30×16 board's own validator ceiling is 30×16−9 = 471),
+     *  while the custom validator ceiling 50×50−9 = 2491 is 4 digits and
+     *  stays out of the form's reach by ruling (review D-2, option (i)):
+     *  counts 1000-2491 are the CLI door's, which hands ints straight to
+     *  CustomDifficulty::fromInput(). Typing past the cap is a dead
+     *  keypress — refusing at submit would let a bored finger type
+     *  "1234567890" and blame the player for a number they cannot even
+     *  hold on screen. */
     private const MAX_DIGITS = [self::FIELD_WIDTH => 2, self::FIELD_HEIGHT => 2, self::FIELD_MINES => 3];
 
     public const FIELD_WIDTH  = 0;

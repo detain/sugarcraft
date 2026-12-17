@@ -6,6 +6,7 @@ namespace SugarCraft\Minesweeper\Tests\Ui;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Forms\Validator\Validator;
+use SugarCraft\Minesweeper\Ui\CustomDifficulty;
 use SugarCraft\Minesweeper\Ui\CustomForm;
 
 /**
@@ -122,5 +123,51 @@ final class CustomFormFormsTest extends TestCase
         $form = CustomForm::seeded();
         $difficulty = $form->submit();
         self::assertGreaterThan(0, $difficulty->mines);
+    }
+
+    public function testTheCapCommentStatesItsOwnArithmeticTruthfully(): void
+    {
+        $src = (string) file_get_contents(__DIR__ . '/../../src/Ui/CustomForm.php');
+        $decl = strpos($src, 'private const MAX_DIGITS');
+        self::assertIsInt($decl, 'the cap constant must keep its name for this pin');
+        $open = strrpos(substr($src, 0, $decl), '/**');
+        self::assertIsInt($open);
+        $comment = substr($src, $open);
+
+        // Every "A×B−C = D" derivation the comment shows must actually
+        // compute: the pre-fix comment claimed 50×50−9 = 471, which is
+        // the Expert board's bound, not the 50×50 one.
+        preg_match_all('/(\d+)\x{00D7}(\d+)\x{2212}(\d+)\s*=\s*(\d+)/u', $comment, $claims, PREG_SET_ORDER);
+        self::assertNotSame([], $claims, 'the cap comment must show its arithmetic');
+        foreach ($claims as $claim) {
+            self::assertSame(
+                (int) $claim[1] * (int) $claim[2] - (int) $claim[3],
+                (int) $claim[4],
+                'the comment mis-derives ' . $claim[0],
+            );
+        }
+
+        // And it must name the reach the constant actually grants, derived
+        // from MAX_DIGITS rather than restated as a bare numeral.
+        $digits = (new \ReflectionClass(CustomForm::class))->getConstant('MAX_DIGITS');
+        self::assertIsArray($digits);
+        self::assertStringContainsString(
+            str_repeat('9', $digits[CustomForm::FIELD_MINES]),
+            $comment,
+            'the comment must state the cap the constant enforces',
+        );
+    }
+
+    public function testTheFormCapStaysBelowTheValidatorCeilingByRuling(): void
+    {
+        // Review D-2, option (i): the 3-digit mines field tops out at 999
+        // while a 50×50 board's validator ceiling is 2491 — the 4th digit
+        // stays a dead keypress, and the high counts belong to the CLI door.
+        $form = new CustomForm(field: CustomForm::FIELD_MINES);
+        $typed = $form->withDigit('1')->withDigit('0')->withDigit('0')->withDigit('0');
+        self::assertSame('100', $typed->mines, 'the press past the cap must stay inert');
+
+        $difficulty = CustomDifficulty::fromInput(50, 50, 1000);
+        self::assertSame(1000, $difficulty->mines, 'the validator accepts what the form cannot type');
     }
 }
