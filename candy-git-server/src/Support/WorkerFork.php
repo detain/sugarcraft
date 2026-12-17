@@ -23,13 +23,23 @@ namespace SugarCraft\GitServer\Support;
  * Two per-worker bounds make the pool self-healing:
  *  - a DEATH PIPE (socketpair): the child's copy of the parent's write
  *    end observes EOF the moment the parent dies by ANY means — including
- *    SIGKILL, where POSIX-ignored TERM handlers and inherited loops cannot
- *    help. An orphaned worker therefore exits at its next select tick,
- *    releasing the client socket and every inherited descriptor.
+ *    SIGKILL, where nobody is left to send the worker a TERM at all (the
+ *    parent's ladder in terminateAll() never ran). An orphaned worker
+ *    therefore exits at its next select tick, releasing the client socket
+ *    and every inherited descriptor.
  *  - pcntl_alarm ceiling: an absolute wall-clock bound on one request; a
  *    worker stuck inside a blocking library call wakes on SIGALRM and
  *    exits. (stream_select returns early on signals, so the alarm bites
  *    even mid-poll.)
+ *
+ * GS-020 adjudication (2026-12-17): the worker has no self-kill — it
+ * never signals itself, with SIGKILL or anything else (probed: no
+ * getmypid/posix_kill self-target in any revision of this class). Its
+ * whole self-reap is the two cooperative cues above, each an exit(0);
+ * the TERM→wait→KILL ladder is parent-side only (terminateAll, with
+ * TERM_GRACE_SECONDS between rungs), and the death pipe is the dated
+ * exception for the one case a ladder cannot cover: a SIGKILLed parent
+ * has no one left to run it.
  *
  * Kill-tree boundary: terminateAll() signals THIS pool's direct children
  * only; a worker that itself spawned helpers (a git child through
