@@ -190,6 +190,42 @@ final class InTurnCompressionTest extends TestCase
         }
     }
 
+    /**
+     * The derived reminder limits follow the model's own window, not only the
+     * absolute compaction cap: a small-window model compacts well below the
+     * 200K cap, so limits derived from the cap would remind it only after it
+     * had already compacted. The same ~55K-token history is reminded on a
+     * 100K window (compaction at 85K, minimum 51K) and not on a 1M one (the
+     * 200K cap, minimum 120K).
+     */
+    public function testTheDerivedReminderLimitsFollowTheModelsWindow(): void
+    {
+        $history = static fn (): array => [
+            Message::user('read a.php'),
+            Message::assistant('')->withToolCalls([new RowCall('Read', ['file_path' => 'a.php'], 'old')])->withStepId('s_x_1')->withUserVisible(false),
+            Message::assistant('read')->withToolResults([new RowResult('Read', str_repeat('source line here ', 13_000), null, 'old')])->withStepId('s_x_1'),
+            Message::assistant('read it')->withStepId('s_x_2'),
+            Message::user('now what'),
+        ];
+        $nudged = static function (CompleteRequest $request): bool {
+            foreach ($request->messages as $message) {
+                if (str_contains($message->content(), NudgePolicy::OPEN)) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        $small = new ScriptedProvider([new CompleteResponse(content: 'hi')], contextWindow: 100_000);
+        $this->engine($small)->withContextLedger(self::auto())->complete($history());
+        $this->assertTrue($nudged($small->requests[0]), 'past 60% of a 100K window\'s compaction point');
+
+        $large = new ScriptedProvider([new CompleteResponse(content: 'hi')], contextWindow: 1_000_000);
+        $this->engine($large)->withContextLedger(self::auto())->complete($history());
+        $this->assertFalse($nudged($large->requests[0]), 'under 60% of the 200K cap');
+    }
+
     // ── harness ─────────────────────────────────────────────────────────
 
     private function engine(ScriptedProvider $provider, string $output = 'a.php line'): EngineBackend

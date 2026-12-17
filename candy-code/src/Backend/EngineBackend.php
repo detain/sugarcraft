@@ -2387,9 +2387,12 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // never rewrites bytes the provider already cached. Only where a
             // host keeps the session's ledger, in the `auto` mode; cleared
             // after a successful Prune / Compress (the cooldown).
+            // The limits derive from THIS model's compaction point: without
+            // the window they follow the absolute cap, and a small-window
+            // model would be reminded only after it had already compacted.
             if ($this->contextLedger !== null) {
                 [$anchorTokens, $anchorRows] = $pressureAnchor;
-                $nudge = $this->compactorConfig()->nudgePolicy()->decide(
+                $nudge = $this->compactorConfig()->nudgePolicy($contextWindow)->decide(
                     $anchorTokens !== null
                         ? $anchorTokens + \SugarCraft\Code\Context\ContextPressure::ofMessages(\array_slice($app->messages, $anchorRows))
                         : \SugarCraft\Code\Context\ContextPressure::ofMessages($app->messages),
