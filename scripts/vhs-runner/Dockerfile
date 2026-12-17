@@ -72,8 +72,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         xdg-utils \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -sS https://getcomposer.org/installer | php -- \
-        --install-dir=/usr/local/bin --filename=composer
+# tooling-018: the composer leg verifies like the vhs/ttyd legs below — the
+# getcomposer.org installer is no longer piped into php unverified (no -f, no
+# hash: an error page fed php anyway). The pinned stable phar is read straight
+# from the committed pins.env (COPY'd from the build context, sourced, then
+# removed) rather than build-args, so every image build — weekly cron or local
+# recipe — verifies against the same file the pins discipline reviews. Empty
+# pin = fail closed.
+COPY pins.env /tmp/pins.env
+RUN . /tmp/pins.env \
+    && test -n "$COMPOSER_VERSION" && test -n "$COMPOSER_SHA256" \
+    && curl -fsSL -o /tmp/composer.phar \
+        "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" \
+    && echo "$COMPOSER_SHA256  /tmp/composer.phar" | sha256sum -c - \
+    && mv /tmp/composer.phar /usr/local/bin/composer \
+    && chmod +x /usr/local/bin/composer \
+    && rm /tmp/pins.env
 
 ARG VHS_VERSION
 ARG TTYD_VERSION
