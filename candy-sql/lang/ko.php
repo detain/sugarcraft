@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => '리스트 커서 이동',
     'help.editor_cursor' => '에디터 커서 이동',
     'help.cell_cursor' => '셀 커서 이동',
+    'help.page_browse' => '테이블 미리보기를 100행 단위 창으로 페이지 이동',
     'help.edit_cell' => '커서 아래 셀 편집',
     'help.insert_row' => '행 삽입',
     'help.delete_row' => '커서 아래 행 삭제',

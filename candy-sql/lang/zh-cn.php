@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => '移动列表光标',
     'help.editor_cursor' => '移动编辑器光标',
     'help.cell_cursor' => '移动单元格光标',
+    'help.page_browse' => '以 100 行窗口翻阅表预览',
     'help.edit_cell' => '编辑光标下的单元格',
     'help.insert_row' => '插入行',
     'help.delete_row' => '删除光标下的行',

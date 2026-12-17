@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'move the cursor in the active list',
     'help.editor_cursor' => 'move the editor cursor between lines',
     'help.cell_cursor' => 'move the cell cursor between columns',
+    'help.page_browse' => 'page the table preview in 100-row windows (Tables / Rows)',
     'help.edit_cell' => 'edit the cell under the cursor (Rows pane)',
     'help.insert_row' => 'insert a row: Enter steps the columns',
     'help.delete_row' => 'delete the row under the cursor (Rows pane)',

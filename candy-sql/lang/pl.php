@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'przesuń kursor listy',
     'help.editor_cursor' => 'przesuń kursor edytora',
     'help.cell_cursor' => 'przesuń kursor komórki',
+    'help.page_browse' => 'przełączaj podgląd tabeli w oknach po 100 wierszy',
     'help.edit_cell' => 'edytuj komórkę pod kursorem',
     'help.insert_row' => 'wstaw wiersz',
     'help.delete_row' => 'usuń wiersz pod kursorem',

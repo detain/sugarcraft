@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'تحريك مؤشر القائمة',
     'help.editor_cursor' => 'تحريك مؤشر المحرر',
     'help.cell_cursor' => 'تحريك مؤشر الخلية',
+    'help.page_browse' => 'تصفح معاينة الجدول بنوافذ من 100 صف',
     'help.edit_cell' => 'تحرير الخلية تحت المؤشر',
     'help.insert_row' => 'إدراج صف',
     'help.delete_row' => 'حذف الصف تحت المؤشر',

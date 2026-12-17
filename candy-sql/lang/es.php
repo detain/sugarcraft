@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'mover el cursor de lista',
     'help.editor_cursor' => 'mover el cursor del editor',
     'help.cell_cursor' => 'mover el cursor de celda',
+    'help.page_browse' => 'desplazar la vista previa de la tabla en ventanas de 100 filas',
     'help.edit_cell' => 'editar la celda bajo el cursor',
     'help.insert_row' => 'insertar fila',
     'help.delete_row' => 'eliminar la fila bajo el cursor',

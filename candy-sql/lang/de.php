@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'Listenmarktor bewegen',
     'help.editor_cursor' => 'Editormarktor bewegen',
     'help.cell_cursor' => 'Zellenmarktor bewegen',
+    'help.page_browse' => 'Tabellenvorschau in Fenstern mit 100 Zeilen blättern',
     'help.edit_cell' => 'Zelle unter dem Marktor bearbeiten',
     'help.insert_row' => 'Zeile einfügen',
     'help.delete_row' => 'Zeile unter dem Marktor löschen',

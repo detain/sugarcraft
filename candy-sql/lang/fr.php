@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'déplacer le curseur de liste',
     'help.editor_cursor' => 'déplacer le curseur de l’éditeur',
     'help.cell_cursor' => 'déplacer le curseur de cellule',
+    'help.page_browse' => 'paginer l’aperçu de la table par fenêtres de 100 lignes',
     'help.edit_cell' => 'modifier la cellule sous le curseur',
     'help.insert_row' => 'insérer une ligne',
     'help.delete_row' => 'supprimer la ligne sous le curseur',

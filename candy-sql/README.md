@@ -174,6 +174,8 @@ than spraying unreadable bytes.
 | `↑/↓` or `j/k`     | Move cursor in active list pane                 |
 | `↑/↓` (query pane) | Move the editor cursor between lines (chars reach the buffer, so this never scrolls a list here) |
 | `←/→` or `h/l`     | Move the Rows pane's cell cursor between columns, scrolling the grid to keep it in view (`App::handleRowsKey`) |
+| `PgDn` (Tables or Rows pane) | Page the table preview forward one 100-row server-side window (SQL-O11; inert for a query-pane result and while the `/` filter line is open) |
+| `PgUp` (Tables or Rows pane) | Page the table preview back one 100-row server-side window (SQL-O11; the status line counts `page X (rows a–b)`) |
 | `e` (Rows pane)    | Edit the cell under the cursor — table preview only; shows the `UPDATE`, writes on `Enter` (see *Editing table data*) |
 | `o` (Rows pane)    | Insert a row: `Enter` steps through the columns (empty = `DEFAULT`), then confirm |
 | `D` (Rows pane)    | Delete the row under the cursor — shows the `DELETE`, writes on `Enter` |

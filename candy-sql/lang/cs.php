@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'posunout kurzor seznamu',
     'help.editor_cursor' => 'posunout kurzor editoru',
     'help.cell_cursor' => 'posunout kurzor buňky',
+    'help.page_browse' => 'stránkovat náhled tabulky ve oknech po 100 řádcích',
     'help.edit_cell' => 'upravit buňku pod kurzorem',
     'help.insert_row' => 'vložit řádek',
     'help.delete_row' => 'smazat řádek pod kurzorem',

@@ -34,6 +34,8 @@ final class KeyMap
         ['cell' => '↑/↓ or j/k', 'text' => 'help.list_cursor'],
         ['cell' => '↑/↓ (query pane)', 'text' => 'help.editor_cursor'],
         ['cell' => '←/→ or h/l', 'text' => 'help.cell_cursor'],
+        ['cell' => 'PgDn (Tables or Rows pane)', 'text' => 'help.page_browse'],
+        ['cell' => 'PgUp (Tables or Rows pane)', 'text' => 'help.page_browse'],
         ['cell' => 'e (Rows pane)', 'text' => 'help.edit_cell'],
         ['cell' => 'o (Rows pane)', 'text' => 'help.insert_row'],
         ['cell' => 'D (Rows pane)', 'text' => 'help.delete_row'],

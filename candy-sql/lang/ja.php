@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'リストカーソルを移動',
     'help.editor_cursor' => 'エディタカーソルを移動',
     'help.cell_cursor' => 'セルカーソルを移動',
+    'help.page_browse' => 'テーブルプレビューを100行単位のウィンドウでページ送り',
     'help.edit_cell' => 'カーソル下のセルを編集',
     'help.insert_row' => '行を挿入',
     'help.delete_row' => 'カーソル下の行を削除',

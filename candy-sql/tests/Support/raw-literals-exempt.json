@@ -230,6 +230,8 @@
         "dated": "2026-11-14",
         "literals": {
             "↑/↓ (query pane)": 1,
+            "PgDn (Tables or Rows pane)": 1,
+            "PgUp (Tables or Rows pane)": 1,
             "e (Rows pane)": 1,
             "o (Rows pane)": 1,
             "D (Rows pane)": 1,

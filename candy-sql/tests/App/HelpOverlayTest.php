@@ -196,6 +196,8 @@ final class HelpOverlayTest extends TestCase
             '↑/↓ or j/k' => ['tests/AppTest.php'],
             '↑/↓ (query pane)' => ['tests/App/HistoryRecallTest.php'],
             '←/→ or h/l' => ['tests/ResultTableCursorTest.php'],
+            'PgDn (Tables or Rows pane)' => ['tests/AppTest.php'],
+            'PgUp (Tables or Rows pane)' => ['tests/AppTest.php'],
             'e (Rows pane)' => ['tests/App/CellEditTest.php'],
             'o (Rows pane)' => ['tests/App/CellEditTest.php'],
             'D (Rows pane)' => ['tests/App/CellEditTest.php'],

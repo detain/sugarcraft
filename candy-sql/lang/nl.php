@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'lijstcursor verplaatsen',
     'help.editor_cursor' => 'editorcursor verplaatsen',
     'help.cell_cursor' => 'celcursor verplaatsen',
+    'help.page_browse' => 'door het tabelvoorbeeld bladeren in vensters van 100 rijen',
     'help.edit_cell' => 'bewerk de cel onder de cursor',
     'help.insert_row' => 'rij invoegen',
     'help.delete_row' => 'verwijder de rij onder de cursor',

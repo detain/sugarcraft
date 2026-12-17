@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'sposta il cursore dell’elenco',
     'help.editor_cursor' => 'sposta il cursore dell’editor',
     'help.cell_cursor' => 'sposta il cursore della cella',
+    'help.page_browse' => 'scorrere l’anteprima della tabella in finestre da 100 righe',
     'help.edit_cell' => 'modifica la cella sotto il cursore',
     'help.insert_row' => 'inserisci una riga',
     'help.delete_row' => 'elimina la riga sotto il cursore',

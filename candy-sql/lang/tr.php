@@ -56,6 +56,7 @@ return [
     'help.list_cursor' => 'liste imlecini taşı',
     'help.editor_cursor' => 'düzenleyici imlecini taşı',
     'help.cell_cursor' => 'hücre imlecini taşı',
+    'help.page_browse' => 'tablo önizlemesini 100 satırlık pencerelerle sayfa sayfa gez',
     'help.edit_cell' => 'imleç altındaki hücreyi düzenle',
     'help.insert_row' => 'satır ekle',
     'help.delete_row' => 'imleç altındaki satırı sil',
