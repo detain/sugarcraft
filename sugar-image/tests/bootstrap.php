@@ -11,7 +11,10 @@ require __DIR__ . '/../vendor/autoload.php';
 // what decides this suite is the run of non-loop tests before the first arm.
 //
 // That is a THRESHOLD, not a certainty, and the pin is here because the margin
-// is thin — not because a failure was demonstrated. The SHAPE, measured on this
+// is thin — not because a failure was demonstrated. The 5s cap and the ~1s
+// headroom it leaves are entries on the lib's named-threshold roster in
+// CALIBER_LEARNINGS.md (si-S22, 2026-12-17): change one, change the roster row
+// in the same commit, deliberately. The SHAPE, measured on this
 // host over 21 unpinned runs (PHP 8.3 + ext-uv, a lazily-constructed
 // pass-through LoopInterface decorator over ExtUvLoop logging every arm and
 // every run(); "gap" = the loop's last run() exit to the first arm of a 5s

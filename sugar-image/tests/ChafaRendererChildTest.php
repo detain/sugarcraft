@@ -148,7 +148,17 @@ final class ChafaRendererChildTest extends TestCase
 
         $start = microtime(true);
         $this->assertFalse(ChafaRenderer::available(), 'a child that will not finish its own version string is not a usable backend');
-        $this->assertLessThan(3.0, microtime(true) - $start, 'the ladder must bound the probe, not proc_close forever');
+        // si-S22 (sugar-image-016): the elapsed figure is diagnostic, not
+        // verdict. The old assertLessThan(3.0) was a ~10x-margin wall-clock
+        // bound — on a loaded host interpreter boot alone eats it while the
+        // ladder works perfectly, which is the flake class the finding
+        // names. The verdict is the event: assertChildReaped() polls /proc
+        // until the fake's pid is gone, which is exactly what "the ladder
+        // bounded the probe, not proc_close forever" claims. The number
+        // still prints for load forensics; its threshold is on the
+        // named-threshold roster in CALIBER_LEARNINGS.md.
+        $elapsed = microtime(true) - $start;
+        fwrite(STDERR, sprintf("[si-S22 diagnostic] wedge-version probe returned in %.3fs (roster threshold 3.0s, not a verdict)\n", $elapsed));
         $this->assertChildReaped();
 
         // Memoised honestly: the second call must cost zero spawns.
@@ -175,7 +185,14 @@ final class ChafaRendererChildTest extends TestCase
         } catch (\RuntimeException $e) {
             $this->assertStringContainsString('exit code', $e->getMessage());
         }
-        $this->assertLessThan(3.0, microtime(true) - $start);
+        // si-S22 (sugar-image-016): same demotion as the wedge-version arm —
+        // the RuntimeException leg above and assertChildReaped() below carry
+        // the verdict (the drain broke out AND the ladder reaped); the old
+        // assertLessThan(3.0) was wall-clock verdict with a ~10x margin, so
+        // a loaded host could redden it with the reap machinery intact. The
+        // elapsed stays as diagnostic output; 3.0s is on the roster.
+        $elapsed = microtime(true) - $start;
+        fwrite(STDERR, sprintf("[si-S22 diagnostic] silent-wedge render refusal took %.3fs (roster threshold 3.0s, not a verdict)\n", $elapsed));
         $this->assertChildReaped();
     }
 

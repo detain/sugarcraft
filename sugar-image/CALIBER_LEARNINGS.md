@@ -468,3 +468,29 @@ kept as design rationale for what shipped._
   graphics protocol docs), which is a wire-format source, not an
   architecture source. Test files are exempt: they prove THIS lib's
   contract and citing upstream per-test would be theatre.
+
+- **[Named-threshold roster]** (si-S22, 2026-12-17, finding sugar-image-016):
+  every wall-clock threshold this lib's tests arm or print lives on this
+  roster; changing one is a deliberate act, so the same commit edits the
+  row. The law the roster serves: a timing number is DIAGNOSTIC, never the
+  verdict — the verdict is an event (`assertChildReaped()` polling /proc
+  until the pid is gone, or the exception the drain raises).
+  - `tests/ChafaRendererChildTest.php` — the 3.0s figure in the
+    `[si-S22 diagnostic]` lines of the wedge-version and silent-wedge arms.
+    It was two `assertLessThan(3.0)` verdicts (~10x margins over the
+    200ms/150ms reap ladder) and was demoted to stderr output: on a loaded
+    host interpreter boot alone eats 3s while the ladder works perfectly,
+    which is the flake class the finding names.
+  - `tests/bootstrap.php` — the 5s async safety-timer cap and its ~1s
+    LoopPin headroom, self-documented there as "a THRESHOLD, not a
+    certainty" with the re-measure recipe; `pinStableClock()` stays the
+    FIRST touch of `Loop::get()` in the file (the headroom comment is
+    prose above it, never a second call site).
+  - `src/Renderer/ChafaRenderer.php` `TERM_GRACE_MS = 1000` — production
+    reap-ladder grace; tests override it via `setReapBudgetsForTesting`
+    (the wedge arms use 200/150ms), so the roster entry is the default,
+    not the fixtures.
+  - `tests/ChafaRendererChildTest.php` `assertChildReaped()` 2.0s /proc
+    poll deadline — the event-bound itself; it bounds the WAIT for the
+    reap event, it does not replace it, so unlike the demoted 3.0s it is
+    the verdict's own timeout and stays.
