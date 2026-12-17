@@ -32,7 +32,9 @@ use SugarCraft\Code\Host\Commands\HostCommand;
  *   and answers a null one with `CommandResult::clientOnly()`.
  * - {@see $midTurn} says what the command does when typed while a turn runs
  *   ({@see MidTurnPolicy}); {@see MidTurnPolicy::Refuse} unless the spec says
- *   otherwise.
+ *   otherwise. A command whose forms differ — one that lists AND one that
+ *   changes — decides per draft through {@see $midTurnForms} instead, read by
+ *   {@see midTurnFor()}.
  */
 final class BuiltInCommand
 {
@@ -49,6 +51,7 @@ final class BuiltInCommand
         public readonly ?string $hostCommand,
         public readonly array $subcommands = [],
         public readonly MidTurnPolicy $midTurn = MidTurnPolicy::Refuse,
+        public readonly ?\Closure $midTurnForms = null,
     ) {
     }
 
@@ -68,6 +71,45 @@ final class BuiltInCommand
     public function withMidTurn(MidTurnPolicy $policy): self
     {
         return $this->mutate(['midTurn' => $policy]);
+    }
+
+    /**
+     * Decide the mid-turn policy per draft: $resolver is handed the whole
+     * trimmed draft — the text the handler itself parses — and answers the
+     * policy for that form. It is the spec's own reading of its handler: a
+     * form that only shows something runs beside the turn, a form that
+     * changes something waits for the settle.
+     *
+     * A closure rather than a word table because the forms are not one shape:
+     * `/pruning` judges its whole argument against the mode names, `/mcp` drops
+     * an optional `auth` noun and tells `login` from `login <server>`, and the
+     * background-work commands reuse the read-verb lists their read-only-window
+     * gate already keeps, so the two judgements cannot drift apart.
+     *
+     * @param \Closure(string): MidTurnPolicy $resolver
+     */
+    public function withMidTurnForms(\Closure $resolver): self
+    {
+        return $this->mutate(['midTurnForms' => $resolver]);
+    }
+
+    /**
+     * What the trimmed draft $text does when typed while a turn runs: its
+     * form's policy when the spec decides per form ({@see withMidTurnForms()}),
+     * else the command's one {@see $midTurn}.
+     */
+    public function midTurnFor(string $text): MidTurnPolicy
+    {
+        if ($this->midTurnForms === null) {
+            return $this->midTurn;
+        }
+
+        $policy = ($this->midTurnForms)($text);
+        if (!$policy instanceof MidTurnPolicy) {
+            throw new \UnexpectedValueException("/{$this->spec->name}'s mid-turn resolver must answer a " . MidTurnPolicy::class);
+        }
+
+        return $policy;
     }
 
     /** Extra spellings that reach the same handler without a row of their own. */
@@ -167,6 +209,7 @@ final class BuiltInCommand
             $state['hostCommand'],
             $state['subcommands'],
             $state['midTurn'],
+            $state['midTurnForms'],
         );
     }
 }

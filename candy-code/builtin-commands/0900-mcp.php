@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
+use SugarCraft\Code\Host\Commands\McpAuthHostCommand;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -24,4 +26,17 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteLabel: Lang::t('cmd.mcp.label'),
     argumentHint: Lang::t('cmd.mcp.hint'),
 ))->withHandler('handleMcpAuthCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\McpAuthHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\McpAuthHostCommand::class)
+    // Mid-turn, judged on the argv the handler itself reads (either spelling,
+    // `auth` noun or not): the list and the bare `login` guide only show and
+    // run now; `login <server>` forks a login, and `add`, `remove`,
+    // `reconnect`, `enable` and `disable` change credentials, config or live
+    // servers, so they queue — as does a word the command does not know.
+    ->withMidTurnForms(static function (string $text): MidTurnPolicy {
+        $argv = McpAuthHostCommand::arguments($text);
+        $sub = $argv[0] ?? 'list';
+        $server = trim($argv[1] ?? '');
+        $shows = $sub === 'list' || ($sub === 'login' && ($server === '' || str_starts_with($server, '--')));
+
+        return $shows ? MidTurnPolicy::Run : MidTurnPolicy::Queue;
+    });

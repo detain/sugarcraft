@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
+use SugarCraft\Code\Host\Commands\CommandText;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -31,4 +33,13 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::ShowPermissions,
     argumentHint: Lang::t('cmd.permissions.hint'),
 ))->withHandler('handlePermissionsCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\PermissionsCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\PermissionsCommand::class)
+    // Mid-turn the report, `saved` and `explain` only read, so they run now;
+    // `mode`, `revoke` and `forget` change the gate or the saved rules, and
+    // any other word queues too: the table cannot prove a word the command
+    // learns later only reads, and the report it gets today waits a moment.
+    ->withMidTurnForms(static fn (string $text): MidTurnPolicy => \in_array(
+        strtolower(CommandText::words($text)[0] ?? ''),
+        ['', 'saved', 'explain'],
+        true,
+    ) ? MidTurnPolicy::Run : MidTurnPolicy::Queue);

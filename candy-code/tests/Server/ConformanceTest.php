@@ -424,6 +424,62 @@ final class ConformanceTest extends TestCase
         self::assertContains($queued['queueId'], \array_column(\array_column($client->events('turn.dequeued'), 'data'), 'queueId'));
     }
 
+    /**
+     * The per-form half of that table, through `command.exec`'s `args`: for
+     * each command that mixes a form that only shows with one that changes,
+     * the show form answers now and the change form is held as a queued
+     * admission — the same split the keyboard makes — and they run at the
+     * settle as commands, never as prompts.
+     */
+    public function testCommandExecMidTurnRunsShowFormsAndQueuesChangeForms(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'long job']);
+
+        $pairs = [
+            ['permissions', 'saved', 'mode plan'],
+            ['tasks', 'tail 3', 'stop 3'],
+            ['shells', 'output 2', 'stop 2'],
+            ['pruning', '', 'manual'],
+            ['skills', 'proposed', 'reload'],
+            ['schedules', 'list', 'delete nightly'],
+            ['mcp', 'list', 'reconnect'],
+            // `/sessions` is a terminal picker: past the mid-turn gate it gets
+            // the same ui_only answer it gets at idle, never command_refused.
+            ['sessions', 'auth', null],
+            ['share', 'list', 'serve'],
+        ];
+        $held = [];
+        foreach ($pairs as [$name, $show, $change]) {
+            // `args` must be non-empty when sent, so a bare form leaves it out.
+            $ran = $client->request('command.exec', ['sessionId' => $sessionId, 'name' => $name] + ($show === '' ? [] : ['args' => $show]));
+            if ($change === null) {
+                self::assertSame('ui_only', $ran['error']['data']['kind'] ?? null, "/{$name} {$show} is let through mid-turn");
+                continue;
+            }
+            self::assertArrayNotHasKey('error', $ran, "/{$name} {$show} answers now");
+            self::assertArrayNotHasKey('admitted', $ran['result'], "/{$name} {$show} is not queued");
+
+            $queued = $client->call('command.exec', ['sessionId' => $sessionId, 'name' => $name, 'args' => $change]);
+            self::assertSame('queued', $queued['admitted'] ?? null, "/{$name} {$change} waits for the settle");
+            $held[] = "/{$name} {$change}";
+        }
+        self::assertSame($held, \array_column($client->call('session.queue', ['sessionId' => $sessionId])['items'], 'text'));
+
+        // session.send takes the same split.
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => '/tasks list']);
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => '/tasks stop 9']);
+        $held[] = '/tasks stop 9';
+        self::assertSame($held, \array_column($client->call('session.queue', ['sessionId' => $sessionId])['items'], 'text'));
+
+        $this->fixture->backend->settle(Message::assistant('done'));
+        $this->fixture->run();
+        self::assertSame([], $this->fixture->hub->get($sessionId)?->queued(), 'every queued form ran at the settle');
+        self::assertSame(['long job'], $this->fixture->backend->sent, 'as commands, never as prompts');
+    }
+
     public function testSettingsAreMaskedAndOnlyAllowlistedKeysAreWritable(): void
     {
         $client = $this->fixture->client();

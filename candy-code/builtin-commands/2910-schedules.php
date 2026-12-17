@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
+use SugarCraft\Code\Host\Commands\CommandText;
+use SugarCraft\Code\Host\Commands\SchedulesCommand;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -15,4 +18,9 @@ use SugarCraft\Code\Palette\PaletteAction;
 return BuiltInCommand::new(
     CommandSpec::new('schedules', Lang::t('cmd.schedules.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.schedules.hint'), paletteAction: PaletteAction::ShowSchedules),
 )->withHandler('handleSchedulesCommand')->withAliases('schedule')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\SchedulesCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\SchedulesCommand::class)
+    // Mid-turn the same judgement: the list runs now; `add`, `enable`,
+    // `disable` and `delete` persist rows and queue, as does an unknown word.
+    ->withMidTurnForms(static fn (string $text): MidTurnPolicy => SchedulesCommand::isReadOnlyVerb(CommandText::tokens($text)[1] ?? 'list')
+        ? MidTurnPolicy::Run
+        : MidTurnPolicy::Queue);

@@ -317,9 +317,9 @@ final class TurnController
      * - A command file or MCP prompt ($customCommand, the caller's lookup) is a
      *   PROMPT, so it is queued behind the turn like one.
      * - Every other `/`-prefixed draft, and the bare `mcp auth …` spelling,
-     *   follows its built-in's {@see MidTurnPolicy} ({@see commandPolicy()}):
-     *   view-only commands run now, `/compact`, `/model` and their kind are
-     *   queued for the next idle boundary, and the rest — the destructive and
+     *   follows its built-in's {@see MidTurnPolicy} for the form typed
+     *   ({@see commandPolicy()}): show forms run now, `/compact`, `/model` and
+     *   change forms queue for the next idle boundary, and the rest — the destructive and
      *   session-switching ones, and anything unclassified or unknown — are
      *   refused, because a queued `/clear` would fire minutes later on a
      *   transcript the user is reading.
@@ -369,20 +369,27 @@ final class TurnController
     }
 
     /**
-     * The mid-turn policy of the built-in $text names, read off its spec the
-     * way {@see \SugarCraft\Code\Chat::dispatchCommand()} finds the handler:
+     * The mid-turn policy of the draft $text, read off the spec of the
+     * built-in it names the way {@see \SugarCraft\Code\Chat::dispatchCommand()}
+     * finds the handler, and judged on the whole draft
+     * ({@see \SugarCraft\Code\Commands\Specs\BuiltInCommand::midTurnFor()}): a
+     * command may run its show forms and queue the forms that change things.
+     * The bare `mcp auth …` form is judged as the `/mcp` it dispatches to.
      * {@see MidTurnPolicy::Refuse} for a spelling no built-in accepts (an
-     * unknown `/word`, `/exit now`) and for the bare `mcp auth …` form.
+     * unknown `/word`, `/exit now`).
      */
     public static function commandPolicy(string $text): MidTurnPolicy
     {
+        if (self::isBareMcpAuthCommand($text)) {
+            return BuiltInCommands::forSpelling('mcp')?->midTurnFor($text) ?? MidTurnPolicy::Refuse;
+        }
         $parsed = (new CommandParser())->parse($text);
         if ($parsed === null || !str_starts_with($text, '/' . $parsed->name)) {
             return MidTurnPolicy::Refuse;
         }
         $command = BuiltInCommands::forSpelling($parsed->name);
 
-        return $command !== null && $command->accepts($text, $parsed->name) ? $command->midTurn : MidTurnPolicy::Refuse;
+        return $command !== null && $command->accepts($text, $parsed->name) ? $command->midTurnFor($text) : MidTurnPolicy::Refuse;
     }
 
     /**

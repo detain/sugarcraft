@@ -75,7 +75,10 @@ final class TurnControllerTest extends TestCase
         self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/review-pr 12', false, $enter, customCommand: true), 'a command file is a prompt, queued');
         self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/btw', false, $enter, customCommand: true), 'a btw.md claims the name and is a prompt');
         self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/exit now', false, $enter), 'only the bare spelling quits');
-        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('mcp auth list', false, $enter));
+        self::assertSame(TurnController::ROUTE_RUN_COMMAND, $turns->midTurnRoute('mcp auth list', false, $enter), 'the bare mcp spelling is judged as /mcp: its list shows');
+        self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('mcp auth add https://x.test', false, $enter), 'and a change waits');
+        self::assertSame(TurnController::ROUTE_RUN_COMMAND, $turns->midTurnRoute('/shells output 2', false, $enter), 'a show form of a mixed command answers now');
+        self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/shells stop 2', false, $enter), 'its change form waits for the turn');
         self::assertSame(TurnController::ROUTE_STEER, $turns->midTurnRoute('mcp authentication fails, why?', false, $enter), 'prose is not the bare mcp spelling (audit 15b-11)');
         self::assertSame(TurnController::ROUTE_QUEUE, $turns->midTurnRoute('!git status', false, $enter), 'a !cmd is never steered into the turn');
         self::assertSame(TurnController::ROUTE_STEER, $turns->midTurnRoute('also check the tests', false, $enter), 'Enter steers (decision D6)');

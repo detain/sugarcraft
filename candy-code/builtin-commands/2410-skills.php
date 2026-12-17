@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
+use SugarCraft\Code\Host\Commands\CommandText;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -20,4 +22,13 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::ListSkills,
     argumentHint: Lang::t('cmd.skills.hint'),
 ))->withHandler('handleSkillsCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\SkillsHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\SkillsHostCommand::class)
+    // Mid-turn the listings (bare, `installed`, `list`, `proposed`) and
+    // `history` only read, so they run now; `new`, `accept`, `reject`,
+    // `enable`, `disable`, `reload` and `undo` write skills or the live
+    // registry, and any other word queues with them (fail closed).
+    ->withMidTurnForms(static fn (string $text): MidTurnPolicy => \in_array(
+        strtolower(CommandText::words($text)[0] ?? ''),
+        ['', 'installed', 'list', 'proposed', 'history'],
+        true,
+    ) ? MidTurnPolicy::Run : MidTurnPolicy::Queue);

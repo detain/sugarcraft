@@ -11,6 +11,7 @@ use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Commands\Specs\CommandArguments;
+use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Host\Commands\HostCommand;
 use SugarCraft\Code\Host\Commands\PermissionsCommand;
 
@@ -136,6 +137,39 @@ final class BuiltInCommandsTest extends TestCase
         self::assertSame(CommandArguments::None, $routed->arguments);
         self::assertSame(['zz', 'zzz'], $routed->spellings());
         self::assertSame($spec, $routed->spec);
+    }
+
+    /**
+     * A spec decides its mid-turn policy once ({@see BuiltInCommand::withMidTurn()})
+     * or per draft ({@see BuiltInCommand::withMidTurnForms()}); the resolver is
+     * handed the whole draft and wins over the single policy, and the wither
+     * leaves the instance it was called on alone.
+     */
+    public function testTheMidTurnPolicyIsDecidedOnceOrPerForm(): void
+    {
+        $bare = BuiltInCommand::new(CommandSpec::new('zz', 'z', 'App'))->withHandler('handleKeysCommand');
+        self::assertSame(MidTurnPolicy::Refuse, $bare->midTurnFor('/zz list'), 'Refuse unless the spec says otherwise');
+        self::assertSame(MidTurnPolicy::Run, $bare->withMidTurn(MidTurnPolicy::Run)->midTurnFor('/zz stop'));
+
+        $seen = [];
+        $forms = $bare->withMidTurn(MidTurnPolicy::Run)->withMidTurnForms(static function (string $text) use (&$seen): MidTurnPolicy {
+            $seen[] = $text;
+
+            return str_ends_with($text, 'stop') ? MidTurnPolicy::Queue : MidTurnPolicy::Run;
+        });
+        self::assertNull($bare->midTurnForms);
+        self::assertSame(MidTurnPolicy::Run, $forms->midTurnFor('/zz list'));
+        self::assertSame(MidTurnPolicy::Queue, $forms->midTurnFor('/zz stop'));
+        self::assertSame(['/zz list', '/zz stop'], $seen, 'the resolver reads the whole draft');
+    }
+
+    public function testAMidTurnResolverMustAnswerAPolicy(): void
+    {
+        $spec = BuiltInCommand::new(CommandSpec::new('zz', 'z', 'App'))
+            ->withMidTurnForms(static fn (string $text): string => 'run');
+
+        $this->expectException(\UnexpectedValueException::class);
+        $spec->midTurnFor('/zz');
     }
 
     /**

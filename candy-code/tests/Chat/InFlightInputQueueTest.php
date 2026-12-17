@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Chat;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\KeyType;
@@ -660,6 +661,117 @@ final class InFlightInputQueueTest extends TestCase
         foreach (['help', 'context', 'usage', 'keys'] as $name) {
             $this->assertContains($name, $seen['run'] ?? [], "/{$name} must run mid-turn");
         }
+        // The commands that decide per form: the bare spelling of each only
+        // shows, so it runs — except `/share`, whose bare form writes an export.
+        foreach (['permissions', 'tasks', 'shells', 'pruning', 'skills', 'schedules', 'mcp', 'sessions'] as $name) {
+            $this->assertContains($name, $seen['run'] ?? [], "bare /{$name} only shows, so it must run mid-turn");
+        }
+        $this->assertContains('share', $seen['queue'] ?? [], 'bare /share writes an export file, so it must queue mid-turn');
+        // The two that stay refused whatever their form.
+        foreach (['recap', 'instructions'] as $name) {
+            $this->assertContains($name, $seen['refuse'] ?? [], "/{$name} must stay refused mid-turn");
+        }
+    }
+
+    /**
+     * The per-form table, form by form, for the commands that mix a form
+     * that only shows with one that changes something: the show forms run
+     * beside the turn, the change forms (and words a command does not know)
+     * wait for the settle. Judged on the whole draft, so the colon spelling,
+     * an alias, letter case and the bare `mcp auth` spelling classify as the
+     * handler would read them.
+     *
+     * @return iterable<string, array{0: string, 1: MidTurnPolicy}>
+     */
+    public static function perFormPolicies(): iterable
+    {
+        $run = MidTurnPolicy::Run;
+        $queue = MidTurnPolicy::Queue;
+        $forms = [
+            '/permissions' => $run, '/permissions saved' => $run, '/permissions explain Bash(ls)' => $run,
+            '/permissions mode plan' => $queue, '/permissions MODE plan' => $queue, '/permissions revoke all' => $queue,
+            '/permissions forget 1' => $queue, '/permissions rules' => $queue,
+            '/tasks' => $run, '/tasks list' => $run, '/tasks tail 3' => $run, '/tasks stop 3' => $queue, '/tasks frob' => $queue,
+            '/shells' => $run, '/shells list' => $run, '/shells output 2' => $run, '/shells:output 2' => $run,
+            '/shells send 2 y' => $queue, '/shells stop 2' => $queue, '/shells:stop 2' => $queue, '/shells STOP 2' => $queue,
+            '/pruning' => $run, '/pruning manual' => $queue, '/pruning default' => $queue, '/pruning bogus' => $queue,
+            '/skills' => $run, '/skills installed' => $run, '/skills list' => $run, '/skills proposed' => $run,
+            '/skills history tidy' => $run, '/skills new tidy' => $queue, '/skills accept tidy' => $queue,
+            '/skills reject tidy' => $queue, '/skills enable tidy' => $queue, '/skills disable tidy' => $queue,
+            '/skills reload' => $queue, '/skills undo tidy' => $queue,
+            '/schedules' => $run, '/schedules list' => $run, '/schedule list' => $run,
+            '/schedules add 5m check' => $queue, '/schedules enable n' => $queue, '/schedules disable n' => $queue,
+            '/schedules delete n' => $queue, '/schedule delete n' => $queue,
+            '/mcp' => $run, '/mcp list' => $run, '/mcp auth' => $run, '/mcp auth list' => $run, '/mcp login' => $run,
+            '/mcp login --help' => $run, 'mcp auth list' => $run, 'mcp auth login' => $run,
+            '/mcp login github' => $queue, '/mcp auth login github' => $queue, '/mcp add https://x.test' => $queue,
+            '/mcp remove https://x.test' => $queue, '/mcp reconnect' => $queue, '/mcp enable gh' => $queue,
+            '/mcp disable gh' => $queue, 'mcp auth add https://x.test' => $queue,
+            '/sessions' => $run, '/sessions auth refactor' => $run,
+            '/share list' => $run, '/share LIST' => $run, '/share' => $queue, '/share md' => $queue,
+            '/share serve 7' => $queue, '/share revoke abc' => $queue,
+            '/recap' => MidTurnPolicy::Refuse, '/instructions' => MidTurnPolicy::Refuse,
+        ];
+        foreach ($forms as $text => $policy) {
+            yield $text => [$text, $policy];
+        }
+    }
+
+    #[DataProvider('perFormPolicies')]
+    public function testEachFormFollowsItsOwnMidTurnPolicy(string $text, MidTurnPolicy $expected): void
+    {
+        $this->assertSame($expected, TurnController::commandPolicy($text));
+    }
+
+    /**
+     * The same table driven through the keyboard: for each of the nine, one
+     * show form typed mid-turn answers now with rows the agent never reads,
+     * and one change form waits in the queue with the queued notice. `/sessions`
+     * has no change form — every spelling opens the picker.
+     *
+     * @return iterable<string, array{0: string, 1: ?string}>
+     */
+    public static function showAndChangeForms(): iterable
+    {
+        yield 'permissions' => ['/permissions saved', '/permissions mode plan'];
+        yield 'tasks' => ['/tasks tail 3', '/tasks stop 3'];
+        yield 'shells' => ['/shells output 2', '/shells stop 2'];
+        yield 'pruning' => ['/pruning', '/pruning manual'];
+        yield 'skills' => ['/skills proposed', '/skills reload'];
+        yield 'schedules' => ['/schedules list', '/schedules delete nightly'];
+        yield 'mcp' => ['/mcp list', '/mcp reconnect'];
+        yield 'sessions' => ['/sessions auth', null];
+        yield 'share' => ['/share list', '/share serve'];
+    }
+
+    #[DataProvider('showAndChangeForms')]
+    public function testAShowFormRunsMidTurnAndAChangeFormQueues(string $show, ?string $change): void
+    {
+        $chat = $this->inFlight();
+        $before = count($chat->history);
+        $generation = $this->generationOf($chat);
+
+        [$ran] = $this->withDraft($chat, $show)->update(new KeyMsg(KeyType::Enter, ''));
+        $this->assertSame([], $ran->queuedPrompts(), "{$show} runs now, it is never queued");
+        $this->assertGreaterThan($before, count($ran->history), "{$show} answers now");
+        foreach (array_slice($ran->history, $before) as $i => $row) {
+            $this->assertTrue($row->uiOnly, "{$show} wrote row {$i} the model would read");
+        }
+        $this->assertTrue($ran->inFlight, "{$show} must leave the running turn alone");
+        $this->assertSame($generation, $this->generationOf($ran));
+
+        if ($change === null) {
+            return;
+        }
+
+        [$held, $cmd] = $this->withDraft($chat, $change)->update(new KeyMsg(KeyType::Enter, ''));
+        $this->assertNull($cmd, "{$change} must not dispatch mid-turn");
+        $this->assertSame([$change], $held->queuedPrompts(), "{$change} waits for the settle");
+        $this->assertSame('', $held->inputBuf, 'the draft is consumed, like a queued prompt');
+        $this->assertCount($before + 1, $held->history, "{$change} answers with exactly one notice");
+        $this->assertStringContainsString($change, $this->lastOf($held)->content);
+        $this->assertStringContainsString('runs as soon as this turn finishes', $this->lastOf($held)->content);
+        $this->assertTrue($held->inFlight);
     }
 
     /**
@@ -859,20 +971,28 @@ final class InFlightInputQueueTest extends TestCase
     /**
      * The leading-slash-less `mcp auth …` spelling {@see Chat::dispatchCommand()}
      * accepts ahead of the parse. It is the one command form the `/` rule would
-     * miss, so it is claimed explicitly and asserted explicitly.
+     * miss, so it is claimed explicitly and asserted explicitly: judged as the
+     * `/mcp` it dispatches to, its list runs now and a change queues.
      */
-    public function testTheBareMcpAuthSpellingIsRefusedMidTurnToo(): void
+    public function testTheBareMcpAuthSpellingFollowsTheMcpForms(): void
     {
         $chat = $this->inFlight();
         $before = count($chat->history);
 
-        [$after, $cmd] = $this->withDraft($chat, 'mcp auth list')->update(new KeyMsg(KeyType::Enter, ''));
+        [$listed] = $this->withDraft($chat, 'mcp auth list')->update(new KeyMsg(KeyType::Enter, ''));
+        $this->assertSame([], $listed->queuedPrompts(), 'the list runs now, and is not queued as prose either');
+        $this->assertGreaterThan($before, count($listed->history));
+        foreach (array_slice($listed->history, $before) as $row) {
+            $this->assertTrue($row->uiOnly, 'the list writes nothing the model reads');
+        }
+        $this->assertTrue($listed->inFlight);
 
+        [$held, $cmd] = $this->withDraft($chat, 'mcp auth add https://x.test')->update(new KeyMsg(KeyType::Enter, ''));
         $this->assertNull($cmd);
-        $this->assertSame([], $after->queuedPrompts(), 'and it is not queued as prose either');
-        $this->assertCount($before + 1, $after->history);
-        $this->assertStringContainsString('mcp auth list', $this->lastOf($after)->content);
-        $this->assertSame('mcp auth list', $after->inputBuf, 'draft kept');
+        $this->assertSame(['mcp auth add https://x.test'], $held->queuedPrompts(), 'a change waits for the settle');
+        $this->assertCount($before + 1, $held->history);
+        $this->assertStringContainsString('mcp auth add', $this->lastOf($held)->content);
+        $this->assertSame('', $held->inputBuf, 'draft consumed');
     }
 
     /**
