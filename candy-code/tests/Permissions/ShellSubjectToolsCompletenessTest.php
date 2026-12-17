@@ -11,10 +11,9 @@ use SugarCraft\Code\Permissions\ShellSubjectTools;
 
 /**
  * rv-php-2 (crush-review-1014): the shell-subject roster `Bash` + `PtyRun`
- * lives in SIX production places — three now read {@see ShellSubjectTools},
- * three still hold literals: SafetyClassifier's `match` arm (patterns cannot
- * interpolate a constant), and Renderer + Runtime, files the fix lane may not
- * edit. This test is the mechanical stitch: it re-derives the roster from
+ * lives in SIX production places — four now read {@see ShellSubjectTools},
+ * two still hold literals: SafetyClassifier's `match` arm (patterns cannot
+ * interpolate a constant), and Runtime, a file the fix lane may not edit. This test is the mechanical stitch: it re-derives the roster from
  * the canonical class and greps EVERY site — owned and foreign alike,
  * read-only — so adding a shell tool without wiring all six reddens here
  * instead of silently unbinding a `Deny Bash(rm *)` rule from the new tool.
@@ -25,7 +24,8 @@ use SugarCraft\Code\Permissions\ShellSubjectTools;
  *     (moved out of PermissionGate.php at CC4-1; the gate calls it)
  *  3. src/Permissions/SessionPermissionMemo.php — grantArguments calls covers()
  *  4. src/Permissions/SafetyClassifier.php      — literals in the classifyBash arm
- *  5. src/Renderer.php                          — literals in the $isShell predicate
+ *  5. src/Tui/PermissionModal/PermissionModalLayout.php — the $isShell predicate
+ *     (moved out of Renderer.php with the modal; it calls covers())
  *  6. src/Runtime.php                           — WRITE_CAPABLE_TOOL_NAMES superset
  */
 final class ShellSubjectToolsCompletenessTest extends TestCase
@@ -102,23 +102,24 @@ final class ShellSubjectToolsCompletenessTest extends TestCase
 
     public function testRendererShellPredicateMatchesTheRoster(): void
     {
-        // Site 5 (foreign file, read-only pin): the modal's subject lines.
-        $source = self::src('Renderer.php');
+        // Site 5: the modal's subject lines.
+        $source = self::src('Tui/PermissionModal/PermissionModalLayout.php');
         self::assertSame(
             1,
             preg_match('/\$isShell = ([^;]+);/s', $source, $m),
-            'Renderer::$isShell predicate vanished or gained a statement break — re-anchor this pin',
+            'PermissionModalLayout::$isShell predicate vanished or gained a statement break — re-anchor this pin',
         );
         $expression = $m[1];
         if (str_contains($expression, 'ShellSubjectTools')) {
-            $this->expectNotToPerformAssertions();
+            // The site adopted the roster: pin that it still asks it.
+            self::assertStringContainsString('ShellSubjectTools::covers(', $expression, 'the modal\'s $isShell no longer asks ShellSubjectTools::covers()');
 
-            return; // the site adopted the roster; nothing left to pin textually
+            return;
         }
         self::assertSame(
             ShellSubjectTools::NAMES,
             self::quotedLiterals($expression),
-            'Renderer\'s inline shell-tool list diverged from the canonical roster — update it or route it through ShellSubjectTools::covers()',
+            'PermissionModalLayout\'s inline shell-tool list diverged from the canonical roster — update it or route it through ShellSubjectTools::covers()',
         );
     }
 

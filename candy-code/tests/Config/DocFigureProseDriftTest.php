@@ -1021,13 +1021,13 @@ final class DocFigureProseDriftTest extends TestCase
         );
         self::assertSame(
             1,
-            preg_match('/keeps\s+\*\s+`PERMISSION_PROMPT_MAX_ROWS` = (\d+) wrapped rows/s', $askDoc, $m),
-            'the modal-bound cite no longer names the renderer constant with its digit',
+            preg_match('/keeps\s+\*\s+`PROMPT_MAX_ROWS` = (\d+) wrapped rows/s', $askDoc, $m),
+            'the modal-bound cite no longer names the permission-text constant with its digit',
         );
         self::assertSame(
-            (int) (new \ReflectionClass(Renderer::class))->getConstant('PERMISSION_PROMPT_MAX_ROWS'),
+            \SugarCraft\Code\Tui\PermissionModal\PermissionText::PROMPT_MAX_ROWS,
             (int) $m[1],
-            'prose wrapped-rows figure drifted from PERMISSION_PROMPT_MAX_ROWS',
+            'prose wrapped-rows figure drifted from PermissionText::PROMPT_MAX_ROWS',
         );
 
         $envMax = (int) $hookClass->getConstant('MAX_ENV_ENTRY_BYTES');

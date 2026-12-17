@@ -406,12 +406,15 @@ final class KeyBindingRegistryTest extends TestCase
      * `chat.voice` — the `Alt+V` voice-take toggle beside `chat.plan-mode`.
      * The foreground detach carries it on: 175 -> 176 live (176 all), 18
      * groups, with `chat.detach-agents` — the mid-turn `Ctrl+B` that sends
-     * the turn's foreground sub-agents to the background.
+     * the turn's foreground sub-agents to the background. The permission
+     * modal's scroll keys carry it on: 176 -> 177 live (177 all), 18 groups,
+     * with `permission.scroll` — the `↑ / ↓` that scrolls a question taller
+     * than its box.
      */
     public function testTheDeclaredShapeIsWhatTheDocblocksSayItIs(): void
     {
-        $this->assertCount(176, KeyBindingRegistry::all(), 'update the docblocks that state this count');
-        $this->assertCount(176, KeyBindingRegistry::live(), 'update the docblocks that state this count');
+        $this->assertCount(177, KeyBindingRegistry::all(), 'update the docblocks that state this count');
+        $this->assertCount(177, KeyBindingRegistry::live(), 'update the docblocks that state this count');
         $this->assertCount(0, KeyBindingRegistry::dormant(), 'update the docblocks that state this count');
         $this->assertCount(18, KeyBindingRegistry::grouped(), 'update the docblocks that state this count');
     }

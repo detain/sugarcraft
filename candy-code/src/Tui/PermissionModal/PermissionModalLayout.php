@@ -225,7 +225,8 @@ final class PermissionModalLayout
 
         // Both shell tools carry their command line under `command`; show it
         // as a `$ …` block so the human approves the exact shell text either way.
-        $command = $call->name === 'Bash' || $call->name === 'PtyRun' ? ($arguments['command'] ?? null) : null;
+        $isShell = ShellSubjectTools::covers($call->name);
+        $command = $isShell ? ($arguments['command'] ?? null) : null;
         if (\is_string($command) && trim($command) !== '') {
             $sections[] = new BodySection([
                 ...($askStated ? [] : self::paint($header, PermissionText::wrap(Lang::t('tui.permission.run_command'), $inner))),

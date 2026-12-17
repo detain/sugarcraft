@@ -9,23 +9,24 @@ use SugarCraft\Code\Tools\BuiltIn\PtyRun;
 /**
  * The canonical roster of tools whose subject IS a shell command line.
  *
- * Three of the six sites below were routed through this class by fix lane
- * f-perms-sec ({@see PermissionRule}, {@see PermissionGate}, {@see
- * SessionPermissionMemo}). The other three keep literals — SafetyClassifier's
- * `match` arm cannot interpolate a constant, and Renderer/Runtime sit in
- * files that lane may not edit — until they adopt it, the completeness test
- * pins their literals against this roster.
+ * Four of the six sites below read this class: {@see PermissionRule},
+ * {@see PermissionGate} and {@see SessionPermissionMemo} were routed through
+ * it by fix lane f-perms-sec, and the permission modal's subject lines
+ * adopted it when the modal moved out of Renderer. The other two keep
+ * literals — SafetyClassifier's `match` arm cannot interpolate a constant,
+ * and Runtime sits in a file that lane may not edit — until they adopt it,
+ * the completeness test pins their literals against this roster.
  *
  * rv-php-2 (crush-review-1014): the pair `Bash` + `PtyRun` was hand-copied
  * across six production sites — permission matching ({@see PermissionRule}),
  * the rm-rf breaker ({@see PermissionGate}), the classifier dispatch
  * ({@see SafetyClassifier}), the argument-scoped memo ({@see
- * SessionPermissionMemo}), the modal's subject lines (Renderer) and the
+ * SessionPermissionMemo}), the modal's subject lines (PermissionModalLayout) and the
  * write-capable roster (Runtime). A seventh shell tool added without all six
  * updates silently denies restrictive rules binding it (or binds allow rules
  * too widely). This class is the single source; the sites read it, and
  * tests/Permissions/ShellSubjectToolsCompletenessTest.php greps every site —
- * including the three still holding literals — so a divergence goes red at CI
+ * including the two still holding literals — so a divergence goes red at CI
  * rather than at review time.
  *
  * WHY `PtyRun` IS HERE AT ALL: it runs `/bin/sh -c` on its `command`, so a

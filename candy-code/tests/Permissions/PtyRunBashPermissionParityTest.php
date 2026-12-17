@@ -337,12 +337,14 @@ final class PtyRunBashPermissionParityTest extends TestCase
         );
         $body = $m[0];
 
+        // The arm asks the canonical shell roster, so both tools ride it.
+        $this->assertStringContainsString(
+            'ShellSubjectTools::covers($call->name)',
+            $body,
+            "the modal's shell arm must ask the shell roster or a command renders as a bare argument dump",
+        );
         foreach (['Bash', 'PtyRun'] as $tool) {
-            $this->assertStringContainsString(
-                "'{$tool}'",
-                $body,
-                "the modal's shell arm must name {$tool} or its command renders as a bare argument dump",
-            );
+            $this->assertTrue(ShellSubjectTools::covers($tool), "the shell roster must cover {$tool}");
         }
         $this->assertStringContainsString('tui.permission.run_command', $body, 'the `$ command` block itself went away');
     }

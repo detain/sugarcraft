@@ -1732,7 +1732,7 @@ final class ScriptHookTest extends TestCase
      * version of this comment claimed. THE MODEL is told the question was cut:
      * the marker names both figures and 262,144 bytes reach `settleAsk()` as
      * 16,465. THE HUMAN is not, and does not need to be —
-     * {@see \SugarCraft\Code\Renderer::wrapPermissionText()} already keeps 8
+     * {@see \SugarCraft\Code\Tui\PermissionModal\PermissionText::wrap()} already keeps 8
      * wrapped rows and appends its own "… N more lines", and the clip does not
      * engage until 16,384 bytes, which is some two hundred rows. Measured at 76
      * columns: a 16,384-byte question renders as 8 rows and "… 209 more lines",
