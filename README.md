@@ -29,11 +29,15 @@ composer require sugarcraft/sugarcraft        # umbrella metapackage — every l
 composer require sugarcraft/sugar-style   # …or just the package you need
 ```
 
-> **Before you install** — `sugarcraft/*` packages publish from `dev-master`
-> until their first tags are cut, so a Composer project left on the default
-> `stable` minimum-stability cannot resolve them. Add
+> **Before you install** — most `sugarcraft/*` packages require their siblings
+> on `dev-master`, so a Composer project left on the default `stable`
+> minimum-stability cannot resolve the fleet today. Add
 > `"minimum-stability": "dev", "prefer-stable": true` to your root
-> `composer.json` (or suffix your require with `@dev`).
+> `composer.json` (or suffix your require with `@dev`). Per-package `v0.1.x`
+> tags are cut across the fleet and the tagged set grows release by release; a
+> tag is what makes a stable constraint possible for that package, but a
+> package whose own requires still name `dev-master` siblings needs the
+> `@dev` form regardless — check both before pinning.
 
 ## What's in the box
 
@@ -189,9 +193,13 @@ Per-package port status is tracked in [docs/MATCHUPS.md](./docs/MATCHUPS.md);
 with its own composer package and PHPUnit suite — while 🟡/🔴 rows list the
 remaining gaps in their Notes. CI publishes per-library coverage to Codecov,
 and the rendering libraries pin their output with snapshot-ANSI tests.
-Artifacts publish from `dev-master` until first version tags are cut: only
-`candy-code` and `candy-top` carry v-tags (v0.1.x) so far. The per-package
-port matrix above lives in this repository — [docs/MATCHUPS.md](./docs/MATCHUPS.md)
+Every package publishes from `dev-master`, and per-package `v0.1.x` tags are
+cut from it across the fleet — the tagged set grows release by release, so a
+stable constraint is possible only once the tag exists for that package (and
+only once its own requires stop naming `dev-master` siblings). Alongside the
+versioned releases, every phar-capable app publishes a rolling
+`<app>/latest` channel. The per-package port matrix above lives in this
+repository — [docs/MATCHUPS.md](./docs/MATCHUPS.md)
 is its single source of truth — and each library's `README.md` documents its
 full public API.
 

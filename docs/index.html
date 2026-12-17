@@ -800,7 +800,7 @@
 
         <div class="callout">
             <h3>Before you install</h3>
-            <p><code>sugarcraft/*</code> packages publish from <code>dev-master</code> until their first tags are cut, so a Composer project left on the default <code>stable</code> minimum-stability cannot resolve them. Add <code>"minimum-stability": "dev", "prefer-stable": true</code> to your root <code>composer.json</code> (or suffix your require with <code>@dev</code>).</p>
+            <p>Most <code>sugarcraft/*</code> packages require their siblings on <code>dev-master</code>, so a Composer project left on the default <code>stable</code> minimum-stability cannot resolve the fleet today. Add <code>"minimum-stability": "dev", "prefer-stable": true</code> to your root <code>composer.json</code> (or suffix your require with <code>@dev</code>). Per-package <code>v0.1.x</code> tags are cut across the fleet and the tagged set grows release by release; a tag is what makes a stable constraint possible for that package, but a package whose own requires still name <code>dev-master</code> siblings needs the <code>@dev</code> form regardless — check both before pinning.</p>
         </div>
 
         <div class="quickstart">

@@ -6,11 +6,15 @@ for "I want to X, which package is that?", and the install-path truth stated
 once. New to the vocabulary? [docs/GLOSSARY.md](GLOSSARY.md) defines every
 term below.
 
-> **Before you install** — `sugarcraft/*` packages publish from `dev-master`
-> until their first tags are cut, so a Composer project left on the default
-> `stable` minimum-stability cannot resolve them. Add
+> **Before you install** — most `sugarcraft/*` packages require their siblings
+> on `dev-master`, so a Composer project left on the default `stable`
+> minimum-stability cannot resolve the fleet today. Add
 > `"minimum-stability": "dev", "prefer-stable": true` to your root
-> `composer.json` (or suffix your require with `@dev`).
+> `composer.json` (or suffix your require with `@dev`). Per-package `v0.1.x`
+> tags are cut across the fleet and the tagged set grows release by release; a
+> tag is what makes a stable constraint possible for that package, but a
+> package whose own requires still name `dev-master` siblings needs the
+> `@dev` form regardless — check both before pinning.
 
 ## Route A — run a finished app (no Composer needed)
 
