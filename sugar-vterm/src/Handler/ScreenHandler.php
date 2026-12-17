@@ -1005,7 +1005,13 @@ final class ScreenHandler implements SubparamsAwareHandler
         // (charmbracelet x/vt index() "always clears"; xterm too).
         $this->wrapPending = false;
         if ($this->cursor->row >= $this->scrollRegionBottom) {
-            $this->scrollUp(1);
+            // A one-row region is non-scrollable (sugar-vterm-032): xterm's
+            // scrollTToBottom requires top < bottom, so IND at the bottom
+            // of a degenerate region leaves the cursor on the sole row
+            // instead of evicting its content.
+            if ($this->regionIsScrollable()) {
+                $this->scrollUp(1);
+            }
         } else {
             $this->cursor = $this->cursor->withRow($this->cursor->row + 1);
         }
@@ -1016,7 +1022,10 @@ final class ScreenHandler implements SubparamsAwareHandler
         // RI / back-index: vertical move only — xterm's reverse_index and
         // charmbracelet x/vt both preserve the phantom state here.
         if ($this->cursor->row <= $this->scrollRegionTop) {
-            $this->scrollDown(1);
+            // Non-scrollable one-row region — see index().
+            if ($this->regionIsScrollable()) {
+                $this->scrollDown(1);
+            }
         } else {
             $this->cursor = $this->cursor->withRow($this->cursor->row - 1);
         }
@@ -1037,7 +1046,10 @@ final class ScreenHandler implements SubparamsAwareHandler
         $this->wrapPending = false;
         $this->cursor = $this->cursor->withCol(0);
         if ($this->cursor->row >= $this->scrollRegionBottom) {
-            $this->scrollUp(1);
+            // Non-scrollable one-row region — see index().
+            if ($this->regionIsScrollable()) {
+                $this->scrollUp(1);
+            }
             return $this->cursor;
         }
         $this->cursor = $this->cursor->withRow($this->cursor->row + 1);
@@ -1914,6 +1926,18 @@ final class ScreenHandler implements SubparamsAwareHandler
     }
 
     /**
+     * True when the DECSTBM region spans at least two rows — the geometry a
+     * scroll actually needs. A one-row region (top === bottom) is
+     * non-scrollable: xterm's scrollTToBottom/scrollTToTop bail when
+     * top >= bottom, so IND/RI/LF at the margin keep the cursor on the sole
+     * row instead of evicting it (sugar-vterm-032).
+     */
+    private function regionIsScrollable(): bool
+    {
+        return $this->scrollRegionBottom > $this->scrollRegionTop;
+    }
+
+    /**
      * Copy the row at the given absolute index as `array<int, Cell>`.
      *
      * Buffer::row() hands the row over by value (copy-on-write, readonly
@@ -1982,6 +2006,18 @@ final class ScreenHandler implements SubparamsAwareHandler
         if ($this->scrollRegionBottom > $rows - 1) {
             $this->scrollRegionBottom = $rows - 1;
             $this->scrollRegionTop = min($this->scrollRegionTop, $rows - 1);
+            if ($this->scrollRegionTop >= $this->scrollRegionBottom) {
+                // The shrink pushed the whole region off (or onto a single
+                // row of) the new screen. A degenerate [r,r] clamp strands
+                // the cursor at the last row and freezes scrolling — every
+                // line fed past it silently destroyed the row's content
+                // (sugar-vterm-002: DECSTBM 20;23 + resize to 10 rows
+                // clamped to [9,9]). xterm resets the margins to full screen
+                // when the region cannot survive the resize; a sub-region
+                // that still fits keeps its clamp above.
+                $this->scrollRegionTop = 0;
+                $this->scrollRegionBottom = $rows - 1;
+            }
         } elseif ($wasFullScreenRegion) {
             $this->scrollRegionBottom = $rows - 1;
         }
@@ -1995,6 +2031,13 @@ final class ScreenHandler implements SubparamsAwareHandler
             if ($this->savedScrollRegionBottom > $rows - 1) {
                 $this->savedScrollRegionBottom = $rows - 1;
                 $this->savedScrollRegionTop = min($this->savedScrollRegionTop, $rows - 1);
+                // Same degenerate-clamp law as the active region above: the
+                // parked margins must not hand back a [r,r] region on
+                // leaving alt either.
+                if ($this->savedScrollRegionTop >= $this->savedScrollRegionBottom) {
+                    $this->savedScrollRegionTop = 0;
+                    $this->savedScrollRegionBottom = $rows - 1;
+                }
             } elseif ($savedWasFullScreen) {
                 $this->savedScrollRegionBottom = $rows - 1;
             }
