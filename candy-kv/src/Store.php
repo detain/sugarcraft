@@ -173,6 +173,14 @@ final class Store
         if ($entryKey === '') {
             throw new \InvalidArgumentException('Entry key must not be empty.');
         }
+        // candy-kv-008: the key-side encoding law. json_encode refuses a
+        // malformed key at export with a message naming nothing but
+        // json_last_error_msg(), so one invalid-UTF-8 key made the whole
+        // database permanently unexportable in JSON and left no pointer to
+        // the poison. Refuse at the write door and name the offender.
+        if (!\mb_check_encoding($key, 'UTF-8')) {
+            throw new \InvalidArgumentException(\sprintf('Entry key "%s" is not valid UTF-8.', $key));
+        }
         $stored = $binary ? \base64_encode($value) : $value;
         return $this->database($dbName, create: true)->set($entryKey, $stored, $binary, $ttlSeconds);
     }

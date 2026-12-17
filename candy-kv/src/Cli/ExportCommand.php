@@ -266,7 +266,14 @@ final class ExportCommand
                 // non-UTF-8 value into the base64 binary envelope, so anything still
                 // carrying invalid bytes is a key or an unforeseen field — and there
                 // a failed encode that throws LOUD beats a silent U+FFFD rewrite.
-                throw new \RuntimeException('Failed to encode JSON: ' . \json_last_error_msg());
+                // candy-kv-008 belt: the loud failure must be FINDABLE — a
+                // store poisoned before the write-door law (or via a
+                // lower-level writer) gets the offending key named, so the
+                // operator can delete the poison instead of facing an
+                // unexportable database with no pointer to the cause.
+                throw new \RuntimeException(
+                    'Failed to encode JSON for key "' . (string) $key . '": ' . \json_last_error_msg()
+                );
             }
             // A single-pair pretty encode is "{\n" INNER "\n}"; the inner
             // keeps the object's real 4-space indentation, so concatenating

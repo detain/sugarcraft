@@ -194,6 +194,15 @@ final class FlatDocumentNormaliser
             // poison the pre-pass's completeness.
             throw new \InvalidArgumentException('Entry key must not be empty.');
         }
+        // candy-kv-008: the same encoding law Store::set enforces at its
+        // own door, on the same shared pre-write route — a malformed key
+        // that reaches storage bricks `export json` for the whole
+        // database, so the pre-pass refuses it (naming it) before any
+        // commit. The YAML parser leg screens such documents earlier;
+        // this door is the law's authority for every caller.
+        if (!\mb_check_encoding($key, 'UTF-8')) {
+            throw new \InvalidArgumentException(\sprintf('Entry key "%s" is not valid UTF-8.', $key));
+        }
     }
 
     /**

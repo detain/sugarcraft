@@ -614,6 +614,29 @@ final class StoreTest extends TestCase
         $this->assertSame('hunter2', $this->store->get('token@passwords'));
     }
 
+    public function testSetRefusesAnInvalidUtf8KeyAndPersistsNothing(): void
+    {
+        // candy-kv-008: an invalid-UTF-8 key used to persist happily and
+        // then brick `export json` for the whole database forever — the
+        // write door now enforces the encoding law and names the offender.
+        try {
+            $this->store->set("p\xffo", 'v');
+            $this->fail('Expected InvalidArgumentException for the malformed key.');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('is not valid UTF-8', $e->getMessage());
+            $this->assertStringContainsString("p\xffo", $e->getMessage(), 'the refusal names the offending key');
+        }
+        $this->assertSame([], \iterator_to_array($this->store->list()), 'a refused key may leave no database behind');
+    }
+
+    public function testSetStillAcceptsMultibyteUtf8Keys(): void
+    {
+        // The law is an ENCODING law, not an ASCII law — valid multibyte
+        // keys must keep flowing, or the door is a regression.
+        $this->store->set('ключ-π-🔑', 'v');
+        $this->assertSame('v', $this->store->get('ключ-π-🔑'));
+    }
+
     // ─── Step 15 (a): setFile throws on unreadable source ────────────────────
 
     public function testSetFileThrowsOnNonexistentSource(): void

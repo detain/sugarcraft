@@ -611,6 +611,28 @@ final class ImportExportTest extends TestCase
         $cli->exportToString('json', 'x');
     }
 
+    public function testJsonExportOfAPoisonedStoreNamesTheOffendingKeyInTheEncodeFailure(): void
+    {
+        // candy-kv-008 belt: a store poisoned before the write-door law
+        // (planted through the lower-level writer, the legacy shape) holds
+        // an invalid-UTF-8 key json_encode refuses. The bare
+        // json_last_error_msg() pointed nowhere — the database had no JSON
+        // backup path and no pointer to the poison. The throw now names the
+        // key so the operator can find it and delete it.
+        $db = new \SugarCraft\Kv\Database($this->store->dataDir() . '/testdb.db', 'testdb', true);
+        $db->set("p\xffo", 'legacy');
+        $db->close();
+
+        $cli = new \SugarCraft\Kv\Cli\ExportCommand($this->store);
+        try {
+            $cli->exportToString('json');
+            self::fail('Expected RuntimeException for the poisoned key.');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('Failed to encode JSON', $e->getMessage());
+            self::assertStringContainsString("p\xffo", $e->getMessage(), 'the failure names the poison so it can be found and deleted');
+        }
+    }
+
     public function testExportToStringThrowsOnUnknownFormat(): void    {
         $cli = new \SugarCraft\Kv\Cli\ExportCommand($this->store);
 
@@ -908,6 +930,24 @@ final class ImportExportTest extends TestCase
             self::assertStringContainsString('must not be empty', $e->getMessage());
         }
         $this->assertSame('', $this->store->get('good'));
+    }
+
+    public function testTheNormaliserKeyDoorRefusesAnInvalidUtf8KeyAndNamesIt(): void
+    {
+        // candy-kv-008: validatedEntryKey refused only emptiness, so the
+        // shared pre-write door let a malformed key through to storage —
+        // where it later bricked `export json` for the whole database. The
+        // parser legs screen malformed documents before the walk reaches
+        // here (YAML dies at its UTF-8 gate, JSON at json_decode), so this
+        // pins the door itself, the law's authority for every caller.
+        try {
+            \SugarCraft\Kv\Import\FlatDocumentNormaliser::validatedEntryKey("p\xffo", $this->store);
+            self::fail('Expected InvalidArgumentException for the malformed key.');
+        } catch (\InvalidArgumentException $e) {
+            self::assertStringContainsString('is not valid UTF-8', $e->getMessage());
+            self::assertStringContainsString("p\xffo", $e->getMessage(), 'the refusal names the offending key');
+        }
+        $this->assertSame([], \iterator_to_array($this->store->list()));
     }
 
     public function testAHorizonBreachingDocumentTtlIsRefusedBeforeAnyWrite(): void
