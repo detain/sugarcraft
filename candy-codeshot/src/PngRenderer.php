@@ -96,7 +96,7 @@ final class PngRenderer
         int $padding = 24,
         int $borderRadius = 8,
     ) {
-        // Mirror SvgRenderer's constructor door (M13).
+        // Mirror SvgRenderer's constructor door.
         $this->padding      = max(0, min(self::MAX_PADDING, $padding));
         $this->borderRadius = max(0, min(self::MAX_BORDER_RADIUS, $borderRadius));
         $this->colorCache = new \WeakMap();

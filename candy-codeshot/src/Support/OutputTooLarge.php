@@ -39,7 +39,7 @@ final class OutputTooLarge extends \RuntimeException
      * The cap as people read it. A pixel ceiling is not a MiB quantity, so the
      * label digit-groups it ("40,000,000") instead of the bare wall of digits
      * the English message interpolates; the CLI feeds this into
-     * cli.pixels_exceeded {cap} ().
+     * cli.pixels_exceeded {cap}.
      */
     public function capLabel(): string
     {

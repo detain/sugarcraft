@@ -7,8 +7,8 @@ namespace SugarCraft\CodeShot\Theme;
 /**
  * Font-family sanitisation shared by the theme loaders.
  *
- * Both loaders used to carry byte-identical private copies of this door
- * () — the same drift-invisible duplication that
+ * Both loaders used to carry byte-identical private copies of this
+ * door — the same drift-invisible duplication that
  * justified extracting {@see NormalizesHexColor}. One implementation,
  * two callers, and the admitted charset can no longer fork.
  */

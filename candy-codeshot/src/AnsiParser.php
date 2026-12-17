@@ -41,7 +41,7 @@ final class AnsiParser
     ];
 
     /**
-     * The six xterm cube intensities (, ). A class constant, not a
+     * The six xterm cube intensities. A class constant, not a
      * per-call local: the 6..231 color band is a hot path and the table is
      * pure data.
      *
@@ -53,7 +53,7 @@ final class AnsiParser
      * Parse one line of ANSI text into a list of styled segments.
      *
      * Adjacent runs that end up carrying the *same* style merge into one
-     * segment (, ): a sender that re-emits an unchanged color —
+     * segment: a sender that re-emits an unchanged color —
      * `SGR 32` after `SGR 32`, or any no-op parameter in between — used to
      * inflate the markup 5-15x with per-token repaint elements that paint
      * exactly what one element paints. The merge is style-exact (fg, bg,
@@ -106,7 +106,7 @@ final class AnsiParser
         $handler = new SgrStateHandler($state, $textBuf, $flush, $segments);
 
         // Feed a UTF-8-clean line so the strict parser replaces malformed
-        // bytes instead of forwarding them verbatim into the document (M12).
+        // bytes instead of forwarding them verbatim into the document.
         // The door is the line-level normalize above: once mb_check_encoding
         // passes (or mb_convert_encoding has substituted), every rune in the
         // line is well-formed, so the parser's per-rune re-validation is pure
@@ -136,8 +136,8 @@ final class AnsiParser
      * The color at xterm-256 palette index `$i`.
      *
      * The contract is the table itself: indices 0..255, nothing else. An
-     * out-of-table index is a CALLER ERROR, not a lookup to be guessed at
-     * (, ): silently clamping or falling back used to let a
+     * out-of-table index is a CALLER ERROR, not a lookup to be guessed at.
+     * Silently clamping or falling back used to let a
      * renderer-killing `#2b02b02b0` out of a public API, and `-1` a
      * historic white. Dispatch resolves the other half of the same
      * decision (SgrStateHandler::flatColour ignores out-of-range params

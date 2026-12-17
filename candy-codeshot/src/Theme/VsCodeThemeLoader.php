@@ -24,7 +24,7 @@ final class VsCodeThemeLoader
     use SanitizesFontFamily;
 
     /**
-     * Maps TextMate scope roots to Theme syntax-token slots ().
+     * Maps TextMate scope roots to Theme syntax-token slots.
      *
      * The tokenColors array cascades last-wins (see buildPropertyMap),
      * which is VS Code's own documented precedence, so a theme repeating
@@ -53,7 +53,7 @@ final class VsCodeThemeLoader
      * Load a Theme from a VS Code JSON theme file at `$path`.
      *
      * Only a regular, readable file is opened: `file_exists` alone admits
-     * FIFOs and sockets, whose untimed read would block forever ().
+     * FIFOs and sockets, whose untimed read would block forever.
      * The read carries a 10 s stream timeout — an honest backstop only for
      * stream-wrapper paths (a hung NFS regular file cannot be interrupted by
      * it, which is exactly why the is_file door above is the real defense) —
@@ -162,7 +162,7 @@ final class VsCodeThemeLoader
         ], '#30363d');
 
         // Token scopes now feed only the syntax slots; chrome comes from UI
-        // keys alone (). The gutter still backs off to the theme's
+        // keys alone. The gutter still backs off to the theme's
         // comment color when the theme carries no editorLineNumber key —
         // reading chrome and code in one hue is the older house default, and
         // a UI key always wins over that fallback.

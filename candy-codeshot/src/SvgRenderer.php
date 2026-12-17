@@ -564,7 +564,7 @@ final class SvgRenderer
 
         // htmlspecialchars() silently returns '' for non-empty invalid UTF-8
         // — the whole string misrepresented as empty. Convert
-        // lossily-but-honestly first (the M12 rule the segment channel in
+        // lossily-but-honestly first (the rule the segment channel in
         // AnsiParser already applies), which also makes the /u pass below
         // safe: preg with /u fails outright on malformed subjects.
         if (!mb_check_encoding($s, 'UTF-8')) {

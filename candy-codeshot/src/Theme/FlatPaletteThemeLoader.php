@@ -18,7 +18,7 @@ use SugarCraft\CodeShot\Theme;
  * keyed PascalCase (`CommentPreproc`, `KeywordConstant`…) with bold/italic
  * fields this shape has no place for, so a real chroma export binds
  * nothing through the lowercase map below. The name and the former
- * "chroma JSON theme file" claim were inherited fiction ().
+ * "chroma JSON theme file" claim were inherited fiction.
  * Modeled on charmbracelet/freeze's theme JSON (a flat properties + colors
  * object), reduced to the slots this library paints.
  */
@@ -28,7 +28,7 @@ final class FlatPaletteThemeLoader
     use SanitizesFontFamily;
 
     /**
-     * Maps flat-palette token names to Theme syntax-token slots () — never
+     * Maps flat-palette token names to Theme syntax-token slots — never
      * to chrome colors: a `keyword` token tinting the traffic lights was
      * the same mis-mapping the VS Code loader carried.
      *
@@ -59,7 +59,7 @@ final class FlatPaletteThemeLoader
      * Load a Theme from a flat JSON palette file at `$path`.
      *
      * Only a regular, readable file is opened: `file_exists` alone admits
-     * FIFOs and sockets, whose untimed read would block forever ().
+     * FIFOs and sockets, whose untimed read would block forever.
      * The read carries a 10 s stream timeout — an honest backstop only for
      * stream-wrapper paths (a hung NFS regular file cannot be interrupted by
      * it, which is exactly why the is_file door above is the real defense) —
@@ -181,7 +181,7 @@ final class FlatPaletteThemeLoader
             ?? self::coerceColor($data['background'] ?? null)
             ?? '#30363d';
 
-        // Chrome from UI keys only (); the comment token stays a gutter
+        // Chrome from UI keys only; the comment token stays a gutter
         // FALLBACK for palettes carrying no lineNumberColor, mirroring the VS
         // Code loader. Previously the token overrode even an explicit UI key.
         $lineNumber = self::coerceColor($data['lineNumberColor'] ?? null)

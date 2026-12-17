@@ -55,7 +55,7 @@ final class CodeHighlighter
     ) {}
 
     /**
-     * Memoized `$hex => opening SGR` (, ). Keyed by the color itself,
+     * Memoized `$hex => opening SGR`. Keyed by the color itself,
      * so a shared preset instance can never hand one theme's opener to another:
      * equal keys mean equal bytes by construction. Empty string marks a color
      * too malformed to wrap.
