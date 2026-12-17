@@ -783,10 +783,20 @@ final class EscapeDecoder
                 $runs[] = $pm[2];
             }
             if (!$this->validateDigits($runs)) {
-                // Oversized/non-digit parameter span: one counted drop of the
-                // digits seen so far, resync on the remainder.
+                // Oversized parameter span: the whole parameter+final frame is
+                // **one** counted drop — the sibling law the ";0" guard and the
+                // unknown-final branch already keep. Dropping only the digits
+                // leaked the final byte as a fabricated printable keystroke.
                 $this->droppedUnknownCount++;
-                return ['events' => [], 'remaining' => substr($afterO, $span)];
+                return ['events' => [], 'remaining' => substr($afterO, $span + 1)];
+            }
+            // xterm's legacy modified SS3 always carries num=1
+            // (`ESC O 1;<mod> <final>`); any other leading number is a
+            // malformed frame — one counted drop of the whole span, the gate
+            // the CSI modified-key branch applies to its leading number.
+            if ((int) $pm[1] !== 1) {
+                $this->droppedUnknownCount++;
+                return ['events' => [], 'remaining' => substr($afterO, $span + 1)];
             }
             // Modifier param is 1 + bitmask; absent is an explicit no-modifier
             // (";1" de-bases to 0 the same way fromXtermParam's callers rely on).

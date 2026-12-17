@@ -228,6 +228,59 @@ final class EscapeDecoderTest extends TestCase
         $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
     }
 
+    public function testOversizedSS3ParameterSpanDropsWholeFrameNoLeak(): void
+    {
+        // An SS3 parameter span that fails digit hygiene (11 digits saturate
+        // the (int) cast) is **one** counted drop of the whole
+        // parameter+final span. Dropping only the digits left the final byte
+        // behind and fabricated a printable KeyEvent("P").
+        $before = $this->decoder->droppedUnknownCount();
+        $events = $this->decoder->decode("\x1bO12345678901P");
+        $this->assertSame([], $events);
+        $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
+        $this->assertSame('', $this->decoder->remainder());
+
+        // Same frame split across two decode() calls at a chunk boundary: the
+        // digit run buffers until its final byte arrives, then the joined
+        // frame drops identically — no printable leak either way.
+        $split = new EscapeDecoder();
+        $beforeSplit = $split->droppedUnknownCount();
+        $this->assertSame([], $split->decode("\x1bO123456789"));
+        $this->assertSame("\x1bO123456789", $split->remainder());
+        $this->assertSame([], $split->decode("01P"));
+        $this->assertSame($beforeSplit + 1, $split->droppedUnknownCount());
+        $this->assertSame('', $split->remainder());
+    }
+
+    public function testSS3LeadingNumberMustBeOne(): void
+    {
+        // xterm's legacy modified SS3 is always `ESC O 1;<mod> <final>`; a
+        // leading number other than 1 is a malformed frame — one counted drop
+        // of the whole span, the same gate the CSI modified-key branch
+        // applies, never a fabricated ArrowRight+Shift.
+        $before = $this->decoder->droppedUnknownCount();
+        $events = $this->decoder->decode("\x1bO4;2C");
+        $this->assertSame([], $events);
+        $this->assertSame($before + 1, $this->decoder->droppedUnknownCount());
+        $this->assertSame('', $this->decoder->remainder());
+
+        // Split at the ';' boundary: the incomplete modifier buffers, then
+        // the joined frame drops as one counted drop.
+        $split = new EscapeDecoder();
+        $beforeSplit = $split->droppedUnknownCount();
+        $this->assertSame([], $split->decode("\x1bO4;"));
+        $this->assertSame("\x1bO4;", $split->remainder());
+        $this->assertSame([], $split->decode("2C"));
+        $this->assertSame($beforeSplit + 1, $split->droppedUnknownCount());
+        $this->assertSame('', $split->remainder());
+
+        // num=1 still decodes modified keys.
+        $ok = $this->decoder->decode("\x1bO1;2C");
+        $this->assertCount(1, $ok);
+        $this->assertSame('ArrowRight', $ok[0]->key);
+        $this->assertTrue($ok[0]->modifiers->includes(KeyModifier::SHIFT));
+    }
+
     public function testF5(): void
     {
         $events = $this->decoder->decode("\x1b[15~");
