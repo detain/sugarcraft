@@ -5,7 +5,12 @@ This file is written from `git log`, not from the phase-tracking JSON/MD
 files under `.candy-code-build/` and `.opencode/memory/` — those logs were
 found to contradict each other and the actual code during the remediation
 audit described below, so treat *this* file plus `git log` as the source of
-truth going forward.
+truth going forward. The promise is pinned by
+`tests/Config/ChangelogCoverageDriftTest.php`: the newest dated section must
+stay within three weeks of the newest commit touching `src/`, `bin/` or
+`lang/`, every commit cited here must resolve in the repository, and the
+`candy-code/latest` row of the table below must match the tag's real
+position on disk.
 
 ## Tag anchors
 
@@ -16,7 +21,156 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-11-04) | everything through the media surface and help screen (2026-11) | the 2026-11-05 migration and the 2026-11-12 wave are untagged on master |
+| `candy-code/latest` | rolling (last moved 2026-12-12, `b49327cf9a`) | everything through the plugin split and campaign scrub (2026-12-10) | the Windows wave (2026-12-13), the background-agent round (2026-12-16) and the launch-warning fold (2026-12-17) |
+
+## Added — launch-warning fold and shared-tree scope, 2026-12-17
+
+The newest work, and the head of a backfill: the sections down to the review
+remediation wave record a month of phase work this file had omitted, so it
+keeps the promise its header makes. Grouped by subject; every bullet cites
+the commits it summarizes.
+
+- **The launch warnings are one transcript row** — "N startup warnings —
+  /notices for details" — and only a session-blocking error keeps a row of its
+  own, whole; `/notices` still lists every warning in full (`5889e1329b`).
+- **`serve` hands a background result to the agent that started it, like the
+  TUI** (`4b282cc38d`), and background results reach the running turn at its
+  next step, all of them together (`1359cbb0e2`).
+- **A compaction keeps the summary rows it carries instead of storing a new
+  copy of each** (`3e28bfbf09`).
+- **While background agents share the working tree, the turn-context git
+  section shows only this session's own changes**, with one line counting the
+  other changed files and pointing at `git status` (`1512e96563`).
+
+## Added — background agents, mid-turn control and windowed rendering, 2026-12-16
+
+### Background agents and sub-agent control
+
+- **`Ctrl+B` sends the turn's foreground sub-agents to the background**
+  (`d9a33db11c`), and a running foreground sub-agent can be detached to the
+  background (`2eea39a512`).
+- **Background Task runs show everywhere an agent shows**: the window strip
+  (whose chips can be closed, `cae0810ff2`), the live-agent column (tiles for
+  background agents, `185d1dff36`), the chips and the Agent View
+  (`b35e38d34c`).
+
+### Mid-turn input policy
+
+- **Slash commands typed mid-turn run, queue or are refused by policy**
+  (`ed3fec6ffa`); nine mixed commands run their show forms mid-turn and queue
+  the rest (`851c80c9bb`).
+- **Waiting messages sit in an outbox above the input until delivered**
+  (`992d78fb98`).
+
+### Compaction, context and notices
+
+- **Compaction is idempotent on its own summary rows** — an earlier round's
+  `[summary]` row is carried as it stands, carried rows are held to 16,000
+  characters newest first (`5d1792ffba`).
+- **The default automatic compaction cap rises to 200,000 tokens**
+  (`0f392e4781`).
+- **In-turn context reminders derive their limits from the model's window**
+  (`e6ff07a344`) and follow the compaction point, firing only when a prune can
+  help — 60%/90% of where automatic compaction fires, not a fixed 60K/120K
+  (`f4a1ed50bf`).
+- **The cache-break notice names its cause** — the part candy-code changed,
+  or a prefix sent unchanged that the provider did not reuse (`296bc4116e`).
+- **A finished run of thoughts and tool calls folds into one summary row**
+  (`cd430f4e9f`).
+
+### Rendering and save cost
+
+- **Only the transcript blocks that reach the viewport are painted**
+  (`b4086b91e4`), each block is fitted once rather than on every frame
+  (`b4758508fe`), and a transcript save works only on the rows that changed
+  (`6025f5e939`).
+
+## Changed — native Windows becomes a supported host, 2026-12-13
+
+The December Windows wave made candy-code usable and its suite green on a
+native Windows host, after the first Windows legs landed alongside the
+November platform work (`4983569551` SystemClipboard on `clip.exe`,
+`fd53d59da0` capture deadlines that fire while output flows):
+
+- **The whole tool surface answers drive paths**: path, lock and repo-root
+  handling (`70dac67b8b`), OpenSSL keys, npm shims and Windows paths
+  (`eba0b225d4`), npm CLIs run without `cmd.exe` (`ecb2cb70d2`), drive paths,
+  session locks and fish quoting (`44e0019968`), Git Bash for command
+  substitutions and NUL descriptors (`18c005d5fc`), POSIX quoting for Git Bash
+  (`4c09394253`).
+- **Grep announces instructions under a Windows root and voice capture opens
+  NUL** (`f69f365c26`); Code Mode's tool bridge runs on Windows
+  (`14c37f35c8`).
+- **The suites pass**: candy-code and sugar-core usable on a native Windows
+  host (`07bb385535`), then the suites green there (`b11b5aca25`).
+
+## Changed — plugin split, library consolidation and the campaign scrub, 2026-12-10
+
+The month's structural work moved families out of candy-code into their
+canonical SugarCraft homes, and scrubbed internal campaign IDs out of shipped
+documentation:
+
+- **The plugin tier wired up**: channels take the plugin contracts and
+  `PluginContext` (`008f59144a`), serve boot passes channel settings and the
+  state dir (`d710ebd054`), the serve protocol constants and state reads
+  delegate to sugar-serve-protocol (`8ddfac8c82`, `5f94301628`),
+  `BundleDiscovery` and `BundleSource` delegate to sugar-plugins
+  (`0ee31b8e44`, `8869b35027`), `PromptFence` delegates to sugar-plugins
+  (`89125a4b6d`), and `candy-discord` / `candy-msteams` own their Lang
+  catalogs (`a2c1453147`).
+- **Project-scope bundles**: `--project` scope flag for `bundles install`
+  (`87b85d626d`), `bundles update` refuses project bundles by name without an
+  owned home (`e3a209bd0e`), and the launch recommendation excludes
+  project-tier installs (`f98cc5f2ed`).
+- **Writes go through the canonical primitives**: host export and sentinel
+  writes publish through `AtomicTextFile` (`19f673c0a8`), `McpTrustPins`
+  likewise (`67e4cbbace`), the user-config sidecar lock takes `LockFile`
+  directly (`22d2de1072`), and `ContainedPath` switches to sugar-core
+  `PathJail` (`a50e6c8f76`).
+- **Provider and transport families moved to their libraries**: JSON-RPC
+  callers onto the sugar-mcp-client codec (`bc0576124d`), the MCP OAuth
+  cluster and HTTP-family transports into sugar-mcp-client behind seams
+  (`41fac5afdf`, `6bc2452f04`), cancellation onto sugar-async
+  `CancellationSource` (`c702c5aadb`, `f9fc759099`), the `JsonLines\Reader`
+  consumers re-pointed at sugar-async (`970a88e53a`), `Await::until`
+  (`3a74a3decf`) and `RateGate` (`2ef44f9dca`) ride sugar-async too.
+- **Content families consolidated**: unified-diff header assembly, hunk
+  relocation and the EditMatcher chain onto sugar-diff (`c82979dc1c`,
+  `791a74576e`), the clipboard image ladder onto sugar-clipboard
+  (`d740e80925`, `f0867f7167`), MessagePicker and HistorySearch filtering
+  backed by sugar-quickpick (`7e0c58ea34`, `90ead26773`) with palette and
+  picker cursors routed through `Selection` (`66915f0ccb`), key-reference
+  rows composed through sugar-widgets Help (`1439e9c225`), the settings and
+  media tab strips drawn through sugar-widgets Tabs (`deabea9c3e`,
+  `f876b3db3d`), the session strip through Tabs (`d94d8d8f20`), the chord
+  grammar delegating to sugar-core KeyBindings (`dcb0223f47`), the log tail
+  and audit window reading through sugar-log (`08782a3b2e`, `42391d2a7f`),
+  WebFetch references and the frontmatter fence reading sugar-markdown
+  (`ad7924c163`, `1bb0400218`).
+- **Process lifetime onto the shared ladder**: `ProcessReaper` deleted, every
+  caller on sugar-core `BoundedShutdown` (`9ae51d03ac`, `848db3b314`); shell
+  substitution and git calls bounded by their timeout (`69c0de8176`) with the
+  process group recorded at spawn (`b537918a3f`).
+- **Behavior fixes that rode the same window**: `ConfirmRemoveHook` asks on a
+  destructive match instead of denying (`98f9faca13`), real Ctrl+Tab bytes
+  map onto the tab cycle (`efb7ed53d8`), foreground `serve` exits on SIGTERM
+  sent during startup (`603c8845f3`), `pumpProgress` stats the progress file
+  and tails it from an offset (`73dd6b522c`), `--model` and
+  `$CANDY_CODE_MODEL` resolve through the typed resolver (`439403bdbd`), the
+  merged config memoises per process keyed by file bytes (`cc7d01835c`), and
+  the rm root-or-home floor moved into `Permissions/RmRfFloor`
+  (`425184e820`). A symlinked bundle manifest is refused before the read
+  (`22430d889d`).
+- **PNG intake hardening**: bodies are verified at the media door and an
+  over-cap damaged PNG is called damaged (`3e44aeefe7`), the verify is bound
+  by a scanline ceiling (`6c7590d4ad`) with a shared inflate budget and an
+  XXH128-keyed memo (`caa88b05bc`), a corrupt body is refused on every attach
+  path (`11b05a9f2b`), an over-cap mask is refused from its header before any
+  GD decode (`aaae723fb8`), and an interrupted verify aborts the attach
+  instead of verdicting damage (`f2b10b898e`).
+- **Campaign-ID scrub**: internal campaign tracker citations stripped from
+  the published API summaries and shipped docblocks (`496e1ba478`,
+  `dffa5070e9`, `01d5b6b00f`, `474cda066c`, `9403291cc9`).
 
 ## Changed — review remediation wave, 2026-11-12
 
