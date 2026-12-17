@@ -20,6 +20,15 @@ namespace SugarCraft\Diff\Edit;
  * The score divides by the LONGER of the two middles, so a block with extra or
  * missing lines pays for them; for each first-line anchor only the best-scoring
  * closing anchor within twice `old_string`'s length is kept.
+ *
+ * When the budget runs out the scan stops where it stands and returns the
+ * candidates it COMPLETED before exhaustion — a truncated list, not an empty
+ * one. From a truncated result a caller may conclude every candidate it holds
+ * is a real match, but never that the list is complete: a lone surviving
+ * candidate no longer proves uniqueness, and a caller that requires one
+ * (as {@see EditMatcher} does) should treat exhaustion as reason to distrust
+ * the stage's answer, which is why the ceilings below are sized to make
+ * exhaustion on ordinary files unreachable rather than merely survivable.
  */
 final class BlockAnchorMatcher implements MatchStage
 {
@@ -30,11 +39,30 @@ final class BlockAnchorMatcher implements MatchStage
      * Line-pair comparisons one search may spend. A file full of `{`/`}` lines
      * offers thousands of anchor pairs, and every pair costs an edit distance
      * per middle line: MEASURED before this bound, a miss over a 284 KB file of
-     * 8,333 such blocks took 8.1 s. Past the budget the stage reports no match —
-     * the conservative answer, since the stages before it have already failed
-     * and the model then gets the closest-window hints instead.
+     * 8,333 such blocks took 8.1 s. The count alone is blind to line LENGTH
+     * (sugar-diff-001), which is why {@see MAX_LINE_CELLS} exists beside it;
+     * its meaning is UNCHANGED since before that finding — on the 1-2 character
+     * brace lines it was tuned for this ceiling still bites first, so existing
+     * callers keep the exact limit they were measured against. Past either
+     * ceiling the stage stops scanning and returns the candidates completed
+     * before exhaustion (see the class docblock).
      */
     private const MAX_LINE_COMPARISONS = 200_000;
+
+    /**
+     * Byte cells one search may spend: every line pair {@see similarity()}
+     * scores is charged strlen(a) x strlen(b), the size of the edit-distance DP
+     * its comparison actually pays. Without this the budget counted pairs while
+     * a pair's cost grew quadratically in its line length (sugar-diff-001) —
+     * MEASURED, 10 pairs of 12,000-character lines consumed 10 of 200,000 pair
+     * units yet cost 1.44 BILLION byte cells and 2.4 s on this machine, and
+     * spending the whole pair budget on such lines would take hours. 16M cells
+     * is exactly 10,000 comparisons of 40-character lines (40.7 ms wall,
+     * measured) — a hard bound on the worst case, and far above what a
+     * legitimate search on a real file spends, since the early-abort arm in
+     * similarity() prunes hopeless pairs for free.
+     */
+    private const MAX_LINE_CELLS = 16_000_000;
 
     public function name(): string
     {
@@ -54,6 +82,7 @@ final class BlockAnchorMatcher implements MatchStage
         $have = array_map('trim', $index->lines);
         $middle = \array_slice($want, 1, $n - 2);
         $budget = self::MAX_LINE_COMPARISONS;
+        $cells = self::MAX_LINE_CELLS;
         $candidates = [];
 
         foreach ($have as $i => $line) {
@@ -73,9 +102,16 @@ final class BlockAnchorMatcher implements MatchStage
                 if (min($between, \count($middle)) < self::THRESHOLD * max($between, \count($middle))) {
                     continue;
                 }
-                $score = self::similarity($middle, \array_slice($have, $i + 1, $between), $budget);
-                if ($budget <= 0) {
-                    return [];
+                $score = self::similarity($middle, \array_slice($have, $i + 1, $between), $budget, $cells);
+                if ($budget <= 0 || $cells <= 0) {
+                    // Exhaustion lands mid-loop: the scan stops here, but the
+                    // candidates COMPLETED before this pair are kept (they are
+                    // real matches). This anchor's $best is dropped: its
+                    // closing-anchor window was never fully scored, so it is
+                    // provisional at best. A caller sees a truncated list —
+                    // every entry is trustworthy, completeness is not (see the
+                    // class docblock).
+                    return $candidates;
                 }
                 if ($score >= self::THRESHOLD && ($best === null || $score > $best[1])) {
                     $best = [$j, $score];
@@ -112,10 +148,21 @@ final class BlockAnchorMatcher implements MatchStage
      * Average per-line similarity of two runs of trimmed lines, over the longer
      * run (a line with no partner scores 0). Two empty runs are identical.
      *
+     * Both budgets are charged INSIDE the loop, so exhaustion lands mid-run
+     * rather than only at this call's boundary. `$budget` counts line pairs
+     * (one decrement per comparison); `$cells` counts the byte cells of the
+     * edit distances actually paid, strlen(a) x strlen(b) per pair — the
+     * dimension a pair's cost grows in (sugar-diff-001). A pair whose cost no
+     * longer fits in `$cells` is REFUSED, never paid: the remaining cells are
+     * spent, and the score returned is the pessimistic average of the lines
+     * completed so far (uncompared lines count as unmatched, 0), which an
+     * exhausted caller discards anyway. Either ledger reaching 0 is the
+     * caller's stop signal.
+     *
      * @param list<string> $a
      * @param list<string> $b
      */
-    public static function similarity(array $a, array $b, ?int &$budget = null): float
+    public static function similarity(array $a, array $b, ?int &$budget = null, ?int &$cells = null): float
     {
         $longest = max(\count($a), \count($b));
         if ($longest === 0) {
@@ -130,10 +177,24 @@ final class BlockAnchorMatcher implements MatchStage
             if (($sum + ($longest - $k)) / $longest < self::THRESHOLD) {
                 return ($sum + ($longest - $k)) / $longest;
             }
+            if ($budget !== null && $budget <= 0) {
+                return $sum / $longest;
+            }
+            $x = $a[$k] ?? null;
+            $y = $b[$k] ?? null;
+            if ($cells !== null) {
+                $cost = ($x === null || $y === null) ? 0 : strlen($x) * strlen($y);
+                if ($cost > $cells) {
+                    $cells = 0;
+
+                    return $sum / $longest;
+                }
+                $cells -= $cost;
+            }
             if ($budget !== null) {
                 $budget--;
             }
-            $sum += self::lineSimilarity($a[$k] ?? null, $b[$k] ?? null);
+            $sum += self::lineSimilarity($x, $y);
         }
 
         return $sum / $longest;
