@@ -744,8 +744,10 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      * through {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool}, so the
      * preset's grants, model, effort and step cap apply and the run is
      * resumable. Its keys are `agent` (required), and optionally
-     * `description`, `model`, `resume`, `permissionMode` and `scope` — names
-     * and modes, never secrets, because they ride the daemon's argv.
+     * `description`, `model`, `resume`, `permissionMode`, `scope` and
+     * `affinity` (the session-affinity seed of a run moved here from the
+     * foreground) — names, modes and ids, never secrets, because they ride
+     * the daemon's argv.
      *
      * $permissionMode is the SPAWN's session mode (ISS-004): a top-level key
      * of the daemon config, applied by {@see BackgroundSessionRunner::backend()}

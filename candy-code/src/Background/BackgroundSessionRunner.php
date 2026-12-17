@@ -331,7 +331,7 @@ final class BackgroundSessionRunner
         }
 
         $clean = [];
-        foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'scope'] as $key) {
+        foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'scope', 'affinity'] as $key) {
             if (\is_string($delegation[$key] ?? null) && $delegation[$key] !== '') {
                 $clean[$key] = $delegation[$key];
             }
@@ -777,6 +777,9 @@ final class BackgroundSessionRunner
         $tool = (new \SugarCraft\Code\Tools\BuiltIn\TaskTool($agents))
             ->withEngine($backend)
             ->withDelegationScope($this->delegation['scope'] ?? null)
+            // A run moved here from the foreground keeps its affinity seed, so
+            // its requests go to the backend that already holds its prefix.
+            ->withAffinityKey($this->delegation['affinity'] ?? null)
             ->withWorktreeManager(\SugarCraft\Code\Agents\WorktreeManager::new(
                 $this->workingDirectory !== '' ? $this->workingDirectory : (getcwd() ?: '.'),
             ));

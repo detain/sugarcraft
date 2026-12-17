@@ -357,6 +357,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * @param \SugarCraft\Code\Agents\Board\Board|null $board the member's view of
      *        its parallel batch's shared board (roadmap 4.5, {@see withBoard()});
      *        set only on the copy a batch member runs
+     * @param string|null $affinityKey the session-affinity seed the run this
+     *        tool starts sends instead of its own ({@see withAffinityKey()});
+     *        null derives one per run ({@see subAgentAffinityKey()})
      */
     public function __construct(
         private ?AgentManager $agentManager = null,
@@ -378,6 +381,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         private ?string $slotRoot = null,
         private ?\SugarCraft\Code\Agents\WorktreeManager $worktreeManager = null,
         private ?\SugarCraft\Code\Agents\Board\Board $board = null,
+        private ?string $affinityKey = null,
     ) {}
 
     /**
@@ -494,6 +498,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             'delegationScope' => $scope,
             'backgroundSupervisor' => null,
             'siblingSpend' => null,
+            // The seed belongs to the run that was moved, not to the runs it
+            // delegates: each of those keeps its own warm prefix.
+            'affinityKey' => null,
         ]);
     }
 
@@ -607,6 +614,19 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     public function withSubAgentEmitter(\Closure $emitter): self
     {
         return $this->mutate(['subAgentEmitter' => $emitter]);
+    }
+
+    /**
+     * The same tool, sending $key as the session-affinity seed of the run it
+     * starts, in place of the seed {@see subAgentAffinityKey()} derives for a
+     * new run. The background session that continues a run the user moved to
+     * the background is given the moved run's seed, so its requests reach the
+     * backend that already holds that conversation's prefix. Null restores
+     * the derived seed.
+     */
+    public function withAffinityKey(?string $key): self
+    {
+        return $this->mutate(['affinityKey' => $key === '' ? null : $key]);
     }
 
     /**
@@ -1198,8 +1218,11 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * in the Agent View) to a background session, and answer the delegating
      * call at once — so the parent turn goes on instead of waiting for it.
      *
-     * The run has already stopped at a step boundary and been saved
-     * ($resumeId, $resume); the session resumes that saved conversation
+     * The run has already stopped and been saved ($resumeId, $resume): at a
+     * tool start or step boundary, or in the middle of a provider reply,
+     * which it abandoned because the saved conversation ends before that
+     * reply and the session asks for it again. The answer opens with
+     * `{"backgrounded": "<session id>"}`. The session resumes that saved conversation
      * through this tool in its own process exactly as `Task(background:
      * true, resume: …)` would ({@see startInBackground()}), so the preset's
      * grants, model and step cap still hold, and the host adopts the session
@@ -1225,6 +1248,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         ?Usage $spent,
         \Closure $finish,
         string $notes,
+        ?string $affinityKey = null,
     ): ToolResult {
         $stopped = sprintf('sub-agent "%s" was stopped to move it to the background', $agentName);
         $session = null;
@@ -1239,6 +1263,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                     $description !== '' ? $description : self::snippet($task, 60),
                     $model,
                     $resumeId,
+                    $affinityKey,
                 );
             } catch (\Throwable $e) {
                 $why = sprintf('%s, but no background session could be started (%s)', $stopped, $e->getMessage());
@@ -1261,7 +1286,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
 
         return new ToolResult(
             toolCallId: $toolCallId,
-            content: (string) json_encode(['agent_id' => $session->id, 'status' => 'running', 'background' => true], JSON_UNESCAPED_SLASHES)
+            // `backgrounded` first: the one key that says this foreground call
+            // was detached, not started in the background.
+            content: (string) json_encode(['backgrounded' => $session->id, 'agent_id' => $session->id, 'status' => 'running', 'background' => true], JSON_UNESCAPED_SLASHES)
                 . "\n\n" . sprintf(
                     'The user moved this sub-agent to the background %s, so this call returns now; the run goes on'
                     . ' in the same conversation. ',
@@ -1278,9 +1305,13 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * $resumeId, continues that saved run with $prompt — through this tool in
      * the session daemon ({@see \SugarCraft\Code\Background\BackgroundSessionRunner}).
      *
+     * $affinityKey, when given, is the session-affinity seed the session's
+     * requests send ({@see withAffinityKey()}): a moved run's own, so the
+     * continuation reaches the backend that holds its prefix.
+     *
      * @throws \Throwable when the session cannot be started
      */
-    private function spawnDelegation(string $agentName, string $prompt, string $description, string $model, string $resumeId): \SugarCraft\Code\Background\BackgroundSession
+    private function spawnDelegation(string $agentName, string $prompt, string $description, string $model, string $resumeId, ?string $affinityKey = null): \SugarCraft\Code\Background\BackgroundSession
     {
         $agent = $this->agentManager?->get($agentName);
         $engine = $this->engine;
@@ -1296,6 +1327,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             'resume' => $resumeId,
             'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
             'scope' => $this->delegationScope ?? $engine->sessionId() ?? '',
+            'affinity' => $affinityKey ?? '',
         ], static fn (string $value): bool => $value !== '');
 
         // No-fork exception (P4-12 CC-1, verdict cc1-ss). This is the one
@@ -2243,13 +2275,31 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             if (!$control['background']) {
                 return;
             }
-            $control['background'] = false;
             if ($canBackground) {
+                // The request stays set: a stop point that swallows the throw
+                // (a reply continuation, a best-effort compaction) leaves it
+                // for the next one rather than dropping the user's request.
                 throw new \SugarCraft\Code\Support\RunPromotedToBackground();
             }
+            $control['background'] = false;
             $why = 'cannot move to the background: only a run the main conversation delegated can, on a launch that starts background sessions';
             $record('⧗ ' . $why, ActivityItem::text('⧗ ' . $why));
             $log?->append(SubAgentTranscriptLog::T_STATUS, ['status' => 'inbox', 'outcome' => 'stayed in the foreground', 'error' => $why]);
+        };
+        // The provider reply in flight is no reason to make the parent wait:
+        // a detach that arrives while the reply streams abandons it, and the
+        // background session asks for it again from the saved conversation,
+        // which never held the partial reply. Only while the step is still
+        // the reply, from its start to its first tool: once a tool has run,
+        // stopping before the step is saved would make the session run that
+        // tool again, so a detach then waits for the next tool start or step.
+        // A delta that arrives during a tool is a nested run's relay, or the
+        // heartbeat's empty beat, never this run's reply.
+        $replying = false;
+        $promoteMidReply = static function () use (&$control, &$replying, $canBackground, $promoteIfAsked): void {
+            if ($replying && $control['background'] && $canBackground) {
+                $promoteIfAsked();
+            }
         };
         $stopIfControlled = static function (bool $stepBoundary) use (
             &$control, $readControls, $controlClock, $pauseCapSeconds, $record, $log, $orphanGuard, $onHeartbeat, $promoteIfAsked,
@@ -2295,6 +2345,10 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // lives exactly as long as this run, as $seat does above.
         [$tools, $boardSeat] = $this->joinBoard($tools, $manager, $subAgent);
 
+        // Computed once: a run moved to the background hands the same seed to
+        // the session that continues it.
+        $affinityKey = $this->affinityKey ?? self::subAgentAffinityKey($parentSessionId, $subAgent->id);
+
         // The widened engine describes the DELEGATION — tools, step cap,
         // sibling spend mirror, usage observer, inbox — not one attempt,
         // so the blank-return resume loop below re-asks on this same
@@ -2309,7 +2363,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             // Its own affinity header, not the parent's: siblings no longer
             // pile onto the parent's backend, and this run's own requests
             // still share one warm prefix. The session id stays the parent's.
-            ->withAffinityKey(self::subAgentAffinityKey($parentSessionId, $subAgent->id));
+            ->withAffinityKey($affinityKey);
 
         // A blank final report used to end the delegation as a refusal on
         // the spot; the same policy the pooled stage path applies now
@@ -2344,7 +2398,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // narrower type made every sub-agent Bash that printed
                         // output die with a TypeError after the command had
                         // started. A tail frame only proves the run is alive.
-                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use ($onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog, $phases): void {
+                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use (&$replying, $onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog, $phases): void {
                             if ($event instanceof \SugarCraft\Code\Events\ContextLedgerChanged) {
                                 return;
                             }
@@ -2356,6 +2410,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                             // Before the call runs; a throw from a finished
                             // event would only become that call's result.
                             if ($event instanceof ToolStarted) {
+                                $replying = false;
                                 $stopIfCancelled();
                                 $stopIfControlled(false);
                             }
@@ -2399,9 +2454,10 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                                 $event->result->durationMs() ?? 0,
                             ));
                         },
-                        onReasoning: static function (string $delta) use ($onProgress, $readControls, &$think, $foldThink, $flushIfDue, &$logThought, $markStreaming): void {
+                        onReasoning: static function (string $delta) use ($onProgress, $readControls, $promoteMidReply, &$think, $foldThink, $flushIfDue, &$logThought, $markStreaming): void {
                             $onProgress();
                             $readControls(false);
+                            $promoteMidReply();
                             $logThought .= $delta;
                             // The heartbeat's "alive, nothing to show" frame is an
                             // empty delta ({@see EngineBackend::turnTools()}) — it
@@ -2428,9 +2484,10 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // gets it too, per chunk: one `writing:` trail line
                         // holding the burst's newest
                         // text, so a prose-only run is live while it streams.
-                        onToken: static function (string $delta) use ($onProgress, $readControls, $buffer, $flushIfDue, &$logProse, $markStreaming, $subAgent, &$prose, &$proseBase, &$lines): void {
+                        onToken: static function (string $delta) use ($onProgress, $readControls, $promoteMidReply, $buffer, $flushIfDue, &$logProse, $markStreaming, $subAgent, &$prose, &$proseBase, &$lines): void {
                             $onProgress();
                             $readControls(false);
+                            $promoteMidReply();
                             $logProse .= $delta;
                             if ($delta !== '') {
                                 $markStreaming();
@@ -2462,11 +2519,12 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // last step leave now rather than after a long call.
                         // The step count and token totals stay with the usage
                         // observer, which bills each step as it lands.
-                        onStep: static function (\SugarCraft\Code\Events\StepStarted|\SugarCraft\Code\Events\UsageUpdated $event) use (&$stats, $flushIfDue, $stopIfCancelled, $stopIfControlled, $phases): void {
+                        onStep: static function (\SugarCraft\Code\Events\StepStarted|\SugarCraft\Code\Events\UsageUpdated $event) use (&$replying, &$stats, $flushIfDue, $stopIfCancelled, $stopIfControlled, $phases): void {
                             if ($event instanceof \SugarCraft\Code\Events\StepStarted) {
                                 $stopIfCancelled();
                                 // The step boundary: where a pause holds.
                                 $stopIfControlled(true);
+                                $replying = true;
                                 $phases->requestSent();
                                 $stats['maxSteps'] = $event->maxSteps;
                             }
@@ -2487,6 +2545,13 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 if ($failure->getPrevious() instanceof \SugarCraft\Code\Support\RunPromotedToBackground) {
                     [$worktreeNote, $keptWorktree] = $this->leaveWorktree($worktree, $agentName);
                     $resume = $this->suspend($agentName, $failure->transcript, $resumes, $suspension['id'] ?? null, $resumeId, $logPath, $runLedger, $keptWorktree);
+                    // The text not yet written to the log belongs to the step
+                    // the run stopped in, which the saved conversation does not
+                    // hold: the session writes that step again, so logging it
+                    // here would put the reply in the log twice.
+                    $logProse = '';
+                    $logThought = '';
+                    $think = '';
                     // The log is complete before the session can append to it.
                     $foldThink();
                     $flushLog();
@@ -2505,6 +2570,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         $spent,
                         $finish,
                         ($inboxTrailer === '' ? '' : "\n\n" . $inboxTrailer) . $worktreeNote . $runNote,
+                        $affinityKey,
                     );
                 }
                 $cancelled = $failure->getPrevious() instanceof \SugarCraft\Code\Support\ToolCallCancelled;

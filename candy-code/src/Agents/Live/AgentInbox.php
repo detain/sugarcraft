@@ -161,6 +161,8 @@ final class AgentInbox
      * {@see takeControls()}, never as conversation text.
      *
      * @throws \InvalidArgumentException for an unknown verb or id
+     * @throws \LogicException            for a user control on an inbox with no key
+     * @throws \RuntimeException          when the mailbox cannot be written
      */
     public function control(string $agentId, string $verb, string $from = AgentMessage::FROM_USER): AgentMessage
     {

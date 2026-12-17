@@ -124,6 +124,7 @@ return [
     'Tools/ShellStopTest.php' => 1,
     'Tools/TaskNestingDepthCapTest.php' => 2,
     'Tools/TaskToolBackgroundTest.php' => 1,
+    'Tools/TaskToolPromoteToBackgroundTest.php' => 1,
     'Tools/WebSearchTransportTest.php' => 1,
     'Tools/WorkflowToolForkTest.php' => 1,
     'Tui/Components/AgentDashboardPaneTest.php' => 3,
