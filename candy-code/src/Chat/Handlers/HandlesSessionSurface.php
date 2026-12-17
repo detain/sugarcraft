@@ -252,6 +252,8 @@ trait HandlesSessionSurface
             $settled = $this->backgroundSupervisor?->session($msg->sessionId);
             if ($settled !== null) {
                 $statuses[$msg->sessionId] = $settled->status->value;
+                // Never announced, so no later launch should announce it either.
+                $this->backgroundSupervisor?->markAnnounced($msg->sessionId);
             }
 
             return [$this->mutate([

@@ -224,6 +224,15 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     private array $bufferMtimes = [];
 
     /**
+     * Sessions adopted already settled from a record that kept their result
+     * ({@see SettledRecord}) and not yet listed by {@see poll()}. Being
+     * inactive, nothing else would arm the host's poll for them or list them.
+     *
+     * @var array<string, true>
+     */
+    private array $adoptedSettled = [];
+
+    /**
      * The process this supervisor was built in, as an index-record owner
      * stamp (roadmap 4.3-2). A session is recorded as owned by THIS process
      * even when the spawn happens in a process forked from it: a background
@@ -706,7 +715,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         // process's behalf joins here — this is what the host's background
         // poll is armed by, so it is where such a session must first appear.
         $this->adoptHandedOff();
-        if ($this->hasOwnedPending()) {
+        if ($this->hasOwnedPending() || $this->adoptedSettled !== []) {
             return true;
         }
 
@@ -1666,16 +1675,18 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * this method's to delete. The `rmdir` is the "last one out" test: it
      * fails, harmlessly, while any sibling session still has files there.
      */
-    private function releaseIpcFiles(string $id): void
+    private function releaseIpcFiles(string $id, bool $keepRecord = false): void
     {
         $ipc = $this->sessionIpc[$id] ?? null;
         if ($ipc === null) {
             return;
         }
 
-        // The session is settled and absorbed, so its index record goes too:
-        // there is nothing left for a later process to adopt (roadmap 4.3-3).
-        $this->dropIndexRecord($id);
+        // The session is settled and absorbed, so its index record goes too,
+        // unless it now holds the result still to be announced (roadmap 4.3-3).
+        if (!$keepRecord) {
+            $this->dropIndexRecord($id);
+        }
 
         // A session re-adopted from the index lives in the directory of the
         // process that SPAWNED it, which {@see reconnect()} verified is a
@@ -1901,7 +1912,8 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * it is no longer active, and the caller never saw it running, so its id
      * is not known either. Listing it from the snapshot taken before the tick
      * lets the caller report it settled, and announce its result, exactly
-     * once like any other.
+     * once like any other. A handed-off session adopted already settled
+     * ({@see SettledRecord}) is listed by the first poll after it joins.
      *
      * @param list<string>     $knownIds the ids the caller has already reported
      * @param int|null         $now      Unix timestamp seam, passed to {@see tick()}
@@ -1910,7 +1922,8 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
     public function poll(array $knownIds = [], ?int $now = null): array
     {
         $this->adoptHandedOff();
-        $before = array_keys($this->activeSessions());
+        $before = [...array_keys($this->activeSessions()), ...array_keys($this->adoptedSettled)];
+        $this->adoptedSettled = [];
         $this->tick($now);
 
         $sessions = $this->activeSessions();
@@ -1992,8 +2005,11 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         unset($this->bufferMtimes[$id]);
 
         // The buffer is absorbed and the daemon is gone: nothing will read
-        // or write these files again (audit BG-2).
-        $this->releaseIpcFiles($id);
+        // or write these files again (audit BG-2). The result stays in the
+        // index record until it is announced ({@see markAnnounced()}), so a
+        // host that dies first leaves it for the next launch to deliver. A
+        // run the user stopped is never announced, so it keeps nothing.
+        $this->releaseIpcFiles($id, !$stopped && $this->keepSettledRecord($id, $session));
 
         if ($stopped) {
             $this->onSessionStopped($session);
@@ -2723,6 +2739,44 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
     }
 
     /**
+     * Write settled $session's result into its index record
+     * ({@see SettledRecord}), so the record outlives the reap until the
+     * result is announced. False when there is no record to keep it in.
+     */
+    private function keepSettledRecord(string $id, BackgroundSession $session): bool
+    {
+        $dir = $this->indexDir(false);
+        if ($dir === null || preg_match(self::SESSION_ID_PATTERN, $id) !== 1) {
+            return false;
+        }
+        $path = $dir . '/' . $id . '.json';
+        $record = json_decode((string) @file_get_contents($path), true);
+        if (!is_array($record) || ($record['id'] ?? null) !== $id) {
+            return false;
+        }
+        $record[SettledRecord::KEY] = SettledRecord::of($session);
+        $encoded = json_encode($record, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+
+        return $encoded !== false && ToolIpcFiles::write($path, $encoded);
+    }
+
+    /**
+     * The results of $sessionIds have been handed to the agent: drop the
+     * index records that kept them ({@see SettledRecord}), so no later launch
+     * announces them again. A host calls this right after the hand-off: the
+     * running turn's inbox took the result, a turn carrying it started, or
+     * it was settled with nothing to announce.
+     */
+    public function markAnnounced(string ...$sessionIds): void
+    {
+        foreach ($sessionIds as $id) {
+            if (($this->sessions[$id] ?? null)?->isSettled() === true) {
+                $this->dropIndexRecord($id);
+            }
+        }
+    }
+
+    /**
      * Remove a settled session's record, and the index directory once it is
      * empty — the BG-2 rule that a finished `/bg` leaves nothing in the temp
      * dir. The `rmdir` fails harmlessly while any other record remains.
@@ -2841,8 +2895,8 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * handed to it — newest last (roadmap 4.3-2: the "Active subagents" row a
      * turn's dispatch carries). Read from the index rather than this
      * instance's table, so any supervisor of the process gives the same
-     * answer. Settled sessions are gone from the index, so they are not
-     * listed.
+     * answer. A settled session's record, kept only until its result is
+     * announced ({@see SettledRecord}), is not listed.
      *
      * @return list<array{id: string, name: string, agent: string, task: string, createdAt: int, background: bool}>
      */
@@ -2860,7 +2914,9 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
                 continue;
             }
             $record = json_decode((string) @file_get_contents($path), true);
-            if (!is_array($record) || ($record['id'] ?? null) !== $id || !self::isThisProcess($record['owner'] ?? null)) {
+            if (!is_array($record) || ($record['id'] ?? null) !== $id || !self::isThisProcess($record['owner'] ?? null)
+                || isset($record[SettledRecord::KEY])
+            ) {
                 continue;
             }
             $tags = is_array($record['tags'] ?? null) ? $record['tags'] : [];
@@ -2944,8 +3000,11 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             }
 
             $record = json_decode((string) stream_get_contents($handle), true);
-            $ipc = is_array($record) ? $this->recordIpc($record, $id, $uid) : null;
-            if ($ipc === null) {
+            // A settled record's daemon and IPC files are gone by design: what
+            // there is to adopt is the result it holds.
+            $settled = is_array($record) && ($record['id'] ?? null) === $id && is_array($record[SettledRecord::KEY] ?? null);
+            $ipc = is_array($record) && !$settled ? $this->recordIpc($record, $id, $uid) : null;
+            if ($ipc === null && !$settled) {
                 // Unreadable, or its IPC directory is gone: nothing left to
                 // adopt. It is in this uid's own private directory, so it is
                 // this uid's to delete.
@@ -2965,7 +3024,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             } elseif ($recordDirectory !== $want) {
                 // Another project's session, left for that project's next
                 // launch — unless it is long dead, when nothing will claim it.
-                if (!$this->isProcessRunning($ipc['pid'], $ipc['startTime'])
+                if (($ipc === null || !$this->isProcessRunning($ipc['pid'], $ipc['startTime']))
                     && time() - (int) ($record['createdAt'] ?? 0) > self::STALE_IPC_DIR_SECONDS
                 ) {
                     @unlink($path);
@@ -2995,10 +3054,17 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             timeoutSeconds: is_int($record['timeoutSeconds'] ?? null) ? $record['timeoutSeconds'] : 3600,
             tags: is_array($record['tags'] ?? null) ? array_values(array_filter($record['tags'], 'is_string')) : null,
             createdAt: (new \DateTimeImmutable())->setTimestamp(is_int($record['createdAt'] ?? null) ? $record['createdAt'] : time()),
-        ))->withStatus(BackgroundSessionStatus::Running);
+        ));
+        $session = $ipc === null
+            ? (SettledRecord::restore($session, $record[SettledRecord::KEY]) ?? $session->withStatus(BackgroundSessionStatus::Failed))
+            : $session->withStatus(BackgroundSessionStatus::Running);
 
         $this->sessions[$id] = $session;
-        $this->sessionIpc[$id] = $ipc;
+        if ($ipc !== null) {
+            $this->sessionIpc[$id] = $ipc;
+        } elseif ($handoff) {
+            $this->adoptedSettled[$id] = true;
+        }
 
         return $session;
     }

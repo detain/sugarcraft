@@ -359,6 +359,9 @@ final class BackgroundEvents
             return 1;
         }
         ($this->emit)(self::COMPLETED, $this->summary($session));
+        // The event is this host's hand-off: the record that kept the result
+        // for a later launch is no longer needed ({@see \SugarCraft\Code\Background\SettledRecord}).
+        $this->supervisor->markAnnounced($session->id);
         $emitted = 2 + $this->cancelAsksFor($session->id);
 
         return $emitted;

@@ -19718,6 +19718,7 @@ final class Chat implements Model
 
         $notices = [];
         $announcements = [];
+        $settledIds = [];
         $heartbeatAlerts = [];
         foreach ($statuses as $id => $status) {
             $previous = $this->backgroundStatuses[$id] ?? null;
@@ -19735,6 +19736,7 @@ final class Chat implements Model
                 ['id' => $id, 'name' => $name, 'status' => $status],
             ));
             if ($session !== null && $session->isSettled()) {
+                $settledIds[] = $id;
                 // C-AGT-5.c: the heartbeat's silence contract. An OK answer is
                 // the check SAYING nothing is wrong — no turn, no bell. Every
                 // other settled answer (text, or a failed/timeout run that
@@ -19790,7 +19792,7 @@ final class Chat implements Model
         }
 
         // Mid-turn the bundle also goes to the running turn's inbox, read at its next step.
-        [$announced, $announcedNotice] = $this->queuedAnnouncement($announcements);
+        [$announced, $announcedNotice] = $this->queuedAnnouncement($announcements, $settledIds);
         $notices = $announcedNotice === null ? $notices : [...$notices, $announcedNotice];
 
         // Loop prompts queue as turns of their OWN (each prompt is one turn);

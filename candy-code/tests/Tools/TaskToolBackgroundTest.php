@@ -171,6 +171,7 @@ final class TaskToolBackgroundTest extends TestCase
             [$again] = $polled->update(new \SugarCraft\Code\App\BackgroundTickMsg());
             $this->assertSame($polled->history, $again->history, 'announced once');
             $this->assertSame([], $inbox->drain(3));
+            $this->assertFileDoesNotExist($this->indexDir() . '/' . $id . '.json', 'the inbox holds it now, so the index record is released');
         } finally {
             $this->removeTree($inbox->directory());
         }
@@ -194,6 +195,94 @@ final class TaskToolBackgroundTest extends TestCase
 
         $this->assertSame(['bg.started', 'bg.completed'], array_column($events, 0), 'reported settled, once');
         $this->assertSame('failed', $background->reported()[$id] ?? null);
+        $this->assertFileDoesNotExist($this->indexDir() . '/' . $id . '.json', '`bg.completed` was the hand-off');
+    }
+
+    /**
+     * A record handed off already settled (the turn child reaped the run
+     * before the host adopted it) is adopted with its kept result, arms the
+     * host's poll although nothing is active, and is reported once.
+     */
+    public function testAHandedOffRecordThatAlreadyHoldsItsResultIsReportedOnce(): void
+    {
+        $id = $this->spawnFromAForkedTurn(new BackgroundSupervisor(tempRoot: $this->root));
+        $this->waitForTheDaemonToExit($id);
+        $path = $this->indexDir() . '/' . $id . '.json';
+        $record = json_decode((string) file_get_contents($path), true);
+        $record[\SugarCraft\Code\Background\SettledRecord::KEY] = ['status' => 'completed', 'output' => 'KEPT-ANSWER', 'error' => null, 'tokens' => 7, 'cost' => 0.0, 'unpriced' => false, 'completedAt' => time()];
+        file_put_contents($path, (string) json_encode($record));
+
+        $host = new BackgroundSupervisor(tempRoot: $this->root);
+        $events = [];
+        $background = \SugarCraft\Code\Host\BackgroundEvents::new($host, $this->fixtureHome, static function (string $type, array $payload) use (&$events): void {
+            $events[] = [$type, $payload['bgId'] ?? $payload['id'] ?? null];
+        });
+        $this->assertTrue($host->hasActiveSessions(), 'a settled adoption still arms the poll');
+        $this->assertSame('KEPT-ANSWER', $host->getSession($id)?->output);
+
+        $background->poll();
+        $background->poll();
+
+        $this->assertSame(['bg.started', 'bg.completed'], array_column($events, 0), 'reported settled, once');
+        $this->assertSame('completed', $background->reported()[$id] ?? null);
+        $this->assertFalse($host->hasActiveSessions(), 'and the poll disarms after');
+        $this->assertFileDoesNotExist($path);
+    }
+
+    /**
+     * A host that reaped a run and died before handing its result to the
+     * agent leaves the result in the run's index record. The next launch of
+     * the project adopts it settled and announces it, as a turn when idle;
+     * that hand-off releases the record, so a third launch finds nothing.
+     */
+    public function testAResultReapedByAHostThatDiedIsDeliveredByTheNextLaunchOnce(): void
+    {
+        $out = $this->fixtureHome . '/dead-host.json';
+        $pid = $this->forkTracked();
+        if ($pid === 0) {
+            // The host that dies: it spawns, reaps the settled run, and exits
+            // before announcing anything.
+            $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+            $result = $this->task($supervisor)->execute(['id' => 'c1', 'description' => 'Audit the parser', 'prompt' => 'audit src/Parser', 'agent' => 'coder', 'background' => true]);
+            preg_match('/"agent_id":"([^"]+)"/', $result->content(), $m);
+            $id = $m[1] ?? '';
+            $this->pollUntil(static function () use ($supervisor, $id): bool {
+                $supervisor->tick();
+
+                return $supervisor->getSession($id)?->isSettled() ?? true;
+            });
+            file_put_contents($out, (string) json_encode(['id' => $id, 'status' => $supervisor->getSession($id)?->status->value]));
+            \SugarCraft\Code\Support\ForkedChild::exitNow();
+        }
+        pcntl_waitpid($pid, $status);
+        $dead = json_decode((string) file_get_contents($out), true);
+        $id = (string) ($dead['id'] ?? '');
+        $this->assertSame('failed', $dead['status'] ?? null, 'the dead host reaped it');
+        $record = json_decode((string) file_get_contents($this->indexDir() . '/' . $id . '.json'), true);
+        $this->assertSame('failed', $record[\SugarCraft\Code\Background\SettledRecord::KEY]['status'] ?? null, 'and its record kept the result');
+
+        // The next launch, as Bootstrap::chat() builds it.
+        $next = new BackgroundSupervisor(tempRoot: $this->root);
+        $adopted = $next->reconnect($this->fixtureHome);
+        $this->assertSame([$id], array_keys($adopted));
+        $this->assertSame(BackgroundSessionStatus::Failed, $adopted[$id]->status);
+        $this->assertStringContainsString('needs the engine backend', (string) $adopted[$id]->error);
+        $chat = new \SugarCraft\Code\Chat(
+            backend: new \SugarCraft\Code\Backend\EchoBackend(),
+            backgroundSupervisor: $next,
+            backgroundStatuses: [$id => BackgroundSupervisor::ADOPTED_STATUS],
+        );
+
+        [$announced] = $chat->update(new \SugarCraft\Code\App\BackgroundTickMsg());
+
+        $this->assertTrue($announced->inFlight, 'an idle launch sends the result as a turn');
+        $rows = array_values(array_filter(
+            $announced->history,
+            static fn (\SugarCraft\Code\Message $m): bool => $m->role === \SugarCraft\Code\Role::User && str_contains($m->content, "[Background session {$id} ('Audit the parser (@coder)') failed]"),
+        ));
+        $this->assertCount(1, $rows);
+        $this->assertFileDoesNotExist($this->indexDir() . '/' . $id . '.json', 'the turn carrying it released the record');
+        $this->assertSame([], (new BackgroundSupervisor(tempRoot: $this->root))->reconnect($this->fixtureHome), 'a third launch announces nothing again');
     }
 
     public function testAPresetThatSaysBackgroundRunsInTheBackgroundAndFalseOverridesIt(): void

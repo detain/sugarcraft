@@ -329,17 +329,28 @@ trait HandlesPromptQueue
      * engine session, no owned home, a write that failed) the result simply
      * waits for the turn to end, as it always did.
      *
+     * The sessions $sessionIds settled with these results keep them in their
+     * index records until they are handed over
+     * ({@see \SugarCraft\Code\Background\SettledRecord}): at once when the
+     * running turn's inbox took them, which is on disk; otherwise the entry
+     * carries the ids and {@see releaseQueuedPrompts()} releases the records
+     * when a turn carrying it starts.
+     *
      * @param list<string> $announcements
+     * @param list<string> $sessionIds
      * @return array{0: string|QueuedPrompt|null, 1: ?Message}
      */
-    private function queuedAnnouncement(array $announcements): array
+    private function queuedAnnouncement(array $announcements, array $sessionIds = []): array
     {
         if ($announcements === []) {
+            // Settled with nothing to announce (a heartbeat that found nothing).
+            $this->backgroundSupervisor?->markAnnounced(...$sessionIds);
+
             return [null, null];
         }
         $text = implode("\n\n", $announcements);
         if (!$this->inFlight) {
-            return [$text, null];
+            return [$sessionIds === [] ? $text : QueuedPrompt::new($text)->withAnnouncedSessionIds($sessionIds), null];
         }
 
         $count = count($announcements);
@@ -356,7 +367,13 @@ trait HandlesPromptQueue
             default => Lang::t('chat.background.into_turn.other', ['count' => $count]),
         });
 
-        return [$id === null ? $text : QueuedPrompt::new($text)->withBackgroundResultId($id), $notice];
+        if ($id !== null) {
+            $this->backgroundSupervisor?->markAnnounced(...$sessionIds);
+
+            return [QueuedPrompt::new($text)->withBackgroundResultId($id), $notice];
+        }
+
+        return [$sessionIds === [] ? $text : QueuedPrompt::new($text)->withAnnouncedSessionIds($sessionIds), $notice];
     }
 
     /** The session's background result inbox, or null when the backend has no engine session to name one by. */
@@ -567,6 +584,9 @@ trait HandlesPromptQueue
                 break;
             }
 
+            // A turn carrying these background results has started: their
+            // index records no longer need to keep them.
+            $after->backgroundSupervisor?->markAnnounced(...$entry->announcedSessionIds);
             $chat = $after;
         }
 

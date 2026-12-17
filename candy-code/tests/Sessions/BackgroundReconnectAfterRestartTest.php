@@ -108,6 +108,11 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
         $this->assertStringContainsString('1.2K tokens', $settled->announcement());
         $this->assertStringContainsString('$0.0123', $settled->announcement());
 
+        // The result stays in the record until it is announced.
+        $kept = json_decode((string) file_get_contents($files['record']), true);
+        $this->assertSame('completed', $kept[\SugarCraft\Code\Background\SettledRecord::KEY]['status'] ?? null);
+        $supervisor->markAnnounced('sess_20261004120000_aaaaaaaa');
+
         foreach ($files as $path) {
             $this->assertFileDoesNotExist($path, 'a settled adopted session left a file behind');
         }
@@ -225,6 +230,8 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
         $settled = $second->getSession($session->id);
         $this->assertSame(BackgroundSessionStatus::Completed, $settled?->status, 'the adopted daemon never settled');
         $this->assertStringContainsString('READOPTED42', $settled->output);
+        $this->assertStringContainsString('READOPTED42', (string) (json_decode((string) file_get_contents($recordPath), true)[\SugarCraft\Code\Background\SettledRecord::KEY]['output'] ?? ''), 'kept until announced');
+        $second->markAnnounced($session->id);
         $this->assertFileDoesNotExist($recordPath);
         $this->assertFileDoesNotExist($ipc['bufferPath']);
     }

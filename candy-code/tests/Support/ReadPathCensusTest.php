@@ -1245,6 +1245,9 @@ final class ReadPathCensusTest extends TestCase
                 . 'the server-minted nonce name from the vetted record, or the derived legacy '
                 . 'pair — inside the same 0700 IPC directory; only rows whose askId is the '
                 . 'content-hash shape and whose reply is a known word are read at all',
+            'SELF_LOCATED — keepSettledRecord() reads the `<id>.json` index record of a session '
+                . 'this supervisor just reaped, in the 0700 index directory indexDir() verified, '
+                . 'named by a SESSION_ID_PATTERN id; only a record whose id matches is rewritten',
         ],
         'Backend/BackgroundResultInbox.php|file_get_contents' => [
             'SELF_LOCATED — drain() reads one result file from the session\'s own 0700 inbox '

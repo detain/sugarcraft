@@ -27,6 +27,10 @@ namespace SugarCraft\Code\Chat;
  *   left for the running turn ({@see \SugarCraft\Code\Backend\BackgroundResultInbox}).
  *   The settle withdraws whatever the turn never took and sends it, and
  *   drops the entry when the turn read it, so it goes out exactly once.
+ * - {@see $announcedSessionIds}: the background sessions whose settled
+ *   results this entry carries. Their index records keep each result until
+ *   the entry goes out, so a host that dies with it still queued leaves it for
+ *   the next launch ({@see \SugarCraft\Code\Background\SettledRecord}).
  */
 final class QueuedPrompt
 {
@@ -41,6 +45,8 @@ final class QueuedPrompt
         public readonly bool $fromPaste,
         public readonly ?int $deliveredAtStep,
         public readonly ?string $backgroundResultId = null,
+        /** @var list<string> */
+        public readonly array $announcedSessionIds = [],
     ) {
     }
 
@@ -79,6 +85,12 @@ final class QueuedPrompt
         return $this->mutate(['backgroundResultId' => $id]);
     }
 
+    /** @param list<string> $sessionIds the background sessions whose results this entry carries */
+    public function withAnnouncedSessionIds(array $sessionIds): self
+    {
+        return $this->mutate(['announcedSessionIds' => array_values($sessionIds)]);
+    }
+
     public function withFromPaste(bool $fromPaste): self
     {
         return $this->mutate(['fromPaste' => $fromPaste]);
@@ -105,6 +117,7 @@ final class QueuedPrompt
             'fromPaste' => $this->fromPaste,
             'deliveredAtStep' => $this->deliveredAtStep,
             'backgroundResultId' => $this->backgroundResultId,
+            'announcedSessionIds' => $this->announcedSessionIds,
             ...$changes,
         ];
 
@@ -115,6 +128,7 @@ final class QueuedPrompt
             (bool) $state['fromPaste'],
             $state['deliveredAtStep'] === null ? null : (int) $state['deliveredAtStep'],
             $state['backgroundResultId'] === null ? null : (string) $state['backgroundResultId'],
+            array_values(array_map('strval', (array) $state['announcedSessionIds'])),
         );
     }
 }
