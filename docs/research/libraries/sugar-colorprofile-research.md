@@ -44,12 +44,23 @@ Priority order:
 |---------|---------------|-----------------------------------|
 | CLICOLOR/CLICOLOR_FORCE support | ❌ Missing | ✅ Full support |
 | Terminfo `Tc`/`RGB` capability detection | ❌ Missing | ✅ Via terminfo.Load() |
-| Windows color detection (WinAPI) | ❌ Missing | ✅ windowsColorProfile() |
+| Windows color detection (WinAPI) | ⚠️ Open, tracked — dated disposition in `sugar-colorprofile/CALIBER_LEARNINGS.md` (`[parity:windows-winapi]`, 2026-12-17); env ladder only | ✅ `windowsColorProfile()` (GetConsoleMode, Windows 10 1511+ build gate) |
 | TERM=dumb special handling | ⚠️ Partial | ✅ Full dumb terminal handling |
 | `TERM=xterm-*-truecolor` patterns | ❌ Missing | ✅ `xterm-ghostty`, `xterm-kitty` |
 | Google Cloud Shell detection | ❌ Missing | ✅ `GOOGLE_CLOUD_SHELL=true` |
-| WT_SESSION (Windows Terminal) | ❌ Missing | ✅ TrueColor on Windows |
+| WT_SESSION (Windows Terminal) | ✅ Shipped — `src/DetectionChain.php:224-227` (ladder step 9) | ✅ TrueColor on Windows |
 | tmux/screen COLORTERM handling | ❌ Incorrect | ✅ Ignores COLORTERM for screen |
+
+> **Windows-axis note (2026-12-17, sugar-colorprofile-016 / STEP-18):** the
+> WinAPI row is the library's only open Windows-detection gap and is tracked
+> with a dated disposition in `sugar-colorprofile/CALIBER_LEARNINGS.md`
+> (`[parity:windows-winapi]`): no console-API leg exists, FFI is absent from
+> the lib's dependency budget, and the owner ruling (planned FFI probe vs
+> explicit rejection) is pending — the gap, not the choice, is the defect.
+> The `WT_SESSION` row was stale as first written: the env rung has since
+> shipped. On real Windows outside Windows Terminal the env ladder remains
+> the whole answer; the upstream leg is a documented-parity observation, not
+> a tested result — no CI job here runs a Windows console.
 
 ---
 

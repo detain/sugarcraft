@@ -58,7 +58,11 @@ failing. The package's direct dependencies are `sugarcraft/sugar-core`
 POSIX-only by design — it queries the compiled terminfo database. The env
 ladder's Windows/macOS legs (`WT_SESSION`, the iTerm/Apple_Terminal hints)
 are untested by this repository's CI, whose ladder legs run on Linux only;
-on Windows the library answers from the env ladder alone. Case matters more
+on Windows the library answers from the env ladder alone: upstream's native
+console-API leg (`windowsColorProfile()`, a GetConsoleMode-family probe behind
+its own Windows 10 1511+ build gate) has no counterpart here, and that parity
+gap is tracked with a dated disposition in `CALIBER_LEARNINGS.md`
+(`[parity:windows-winapi]`, 2026-12-17). Case matters more
 there than anywhere else: env keys are matched **case-exactly**, while the
 Windows environment block is case-insensitive at the OS layer — an unusual
 spelling such as `No_Color` can exist in the shell's view and still miss
