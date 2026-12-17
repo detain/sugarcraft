@@ -6,6 +6,7 @@ namespace SugarCraft\Gallery\Tests;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\I18n\T;
 use SugarCraft\Gallery\PosterCard;
 use SugarCraft\Gallery\PosterGrid;
 
@@ -16,6 +17,20 @@ use SugarCraft\Gallery\PosterGrid;
  */
 final class GridIngressAndAffordanceTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        // Hermetic (sg-S20 / sugar-gallery-008): emptyMessage() resolves
+        // grid.empty through the T registry live, so pin the assertion
+        // locale instead of inheriting whatever an earlier test in the
+        // process left set — the house pattern of RailGuardTest.
+        T::setLocale('en');
+    }
+
+    protected function tearDown(): void
+    {
+        T::reset();
+    }
+
     private function grid(): PosterGrid
     {
         return PosterGrid::new(10, 4, 2, 1)->withViewport(48, 18);

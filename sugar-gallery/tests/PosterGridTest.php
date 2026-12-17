@@ -15,6 +15,20 @@ use SugarCraft\Mouse\Zones\Manager as ZoneManager;
 
 final class PosterGridTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        // Hermetic (sg-S20 / sugar-gallery-008): the grid's empty notice and
+        // the failed-cell body resolve through the T registry live, so pin
+        // the assertion locale instead of inheriting the runner's or an
+        // earlier test's — the house pattern of RailGuardTest.
+        T::setLocale('en');
+    }
+
+    protected function tearDown(): void
+    {
+        T::reset();
+    }
+
     /**
      * A standard grid: cardWidth 10, posterHeight 3 (→ cellHeight 5), spacing
      * 2/1, viewport 48×18 → 4 columns × 3 visible rows.
@@ -685,15 +699,23 @@ final class PosterGridTest extends TestCase
         // (the default helper's 10-cell grid would truncate them before the
         // sweep question ever arises).
         $g = PosterGrid::new(24, 1, 0, 0)->withViewport(40, 10)->withReset(1)->withItems([0 => (new PosterCard('0', 'X'))->withFailed()]);
-        T::setLocale('en');
         PosterGrid::clearBoxCache();
         $english = $g->render(true);
-        T::setLocale('de');
-        $german = $g->render(true);
-        T::setLocale('en');
-
         self::assertStringContainsString('(unavailable)', $english);
-        self::assertStringContainsString('(nicht verfügbar)', $german, 'the fallback key keeps the notice locale-live');
+
+        // The de-window rides try/finally (sg-S20 / sugar-gallery-008): the
+        // old straight-line restore stranded the WHOLE process in German if
+        // anything between setLocale('de') and the restore threw — every
+        // later test in the shard then asserted against translated bytes.
+        // House shape from PosterCardTest's locale-live pin.
+        $previous = T::locale();
+        try {
+            T::setLocale('de');
+            $german = $g->render(true);
+            self::assertStringContainsString('(nicht verfügbar)', $german, 'the fallback key keeps the notice locale-live');
+        } finally {
+            T::setLocale($previous);
+        }
     }
 
     public function testTheBoxMemoEvictsTheOldestHalfPastTheCap(): void

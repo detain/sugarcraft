@@ -11,8 +11,14 @@ use PHPUnit\Framework\TestCase;
  * Locale parity guard for the docs-review-1023 M2 finding: lang/ once shipped
  * ONLY en.php with zero Lang::t callers anywhere — a dormant phantom i18n
  * surface. The family is now wired (src/Lang.php + Rail's empty-state lookup)
- * and backfilled to the 16-locale set the fleet ships; en.php is the source
+ * and backfilled to the 16-locale set this lib ships; en.php is the source
  * of truth — every locale must carry exactly its key set, in order.
+ *
+ * (sg-S20 / sugar-gallery-060: the retired clause called that 16-locale set
+ * "what the fleet ships" — false as a fleet statement. LOCALES.md recommends
+ * 17 codes including zh-tw and the fleet is mixed; whether THIS lib grows
+ * zh-tw is a root-scope roster question, and
+ * testTheSixteenLocaleFamilyIsPresent is what pins the 16 measured here.)
  */
 final class LocaleParityTest extends TestCase
 {
