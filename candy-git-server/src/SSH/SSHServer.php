@@ -21,6 +21,23 @@ use SugarCraft\GitServer\{AccessControl, Config, Repo, User};
  * host wrapper can supply) is verified against the account's
  * authorized_keys before anything else runs.
  *
+ * TRUST MODEL — `SSH_AUTH_INFO_0` is a real capability grant, not a hint
+ * (candy-git-server-STEP-02). sshd mints it (only when the operator sets
+ * `ExposeAuthInfo yes`) from the key that PASSED the host's own public-key
+ * authentication, and the ForceCommand child inherits it as an ordinary
+ * environment variable. Inside this dispatcher the tuple (SSH_USER,
+ * SSH_AUTH_INFO_0) IS the identity: whoever can place a byte sequence in
+ * that variable that matches an account's authorized_keys authenticates
+ * AS that account — a local process able to set the child's environment,
+ * or an sshd configuration that lets the client steer the variable, is a
+ * key forgery against this layer. Two consequences the operator owns:
+ * the jail's account store must not be world-readable if other local
+ * users share the box, and `ExposeAuthInfo` must be enabled only under a
+ * ForceCommand'd account whose environment sshd controls. Nothing here
+ * re-derives the key from the live connection; the env export is the
+ * single credential channel (pinned behaviorally in
+ * tests/SSH/SSHServerTest.php).
+ *
  * Port of charmbracelet/soft-serve SSHServer.
  *
  * @see https://github.com/charmbracelet/soft-serve

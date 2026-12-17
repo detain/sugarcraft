@@ -196,6 +196,169 @@ final class StatelessRpcOutcomeTest extends TestCase
         StatelessRpc::advertise('git-upload-pack', $this->tmpDir, 0.5);
     }
 
+    // -------------------------------------------------------------------------
+    // candy-git-server-002: the spawn-time containment floor. The old
+    // doctrine said "the repo path is trusted server config, never client
+    // input" but nothing enforced it — a '..'-laden path reaching either
+    // spawn route got a git child against whatever it addressed (probe at
+    // the base: advertise() served 254 advertisement bytes of an
+    // outside-the-jail repo through `jail/../outside.git`). Every fixture
+    // below must answer the NAMED refusal AND prove no child was ever
+    // built: fakeGit logs its own invocation to $this->spawnLog, so a
+    // green pin carries both the refusal and the empty log.
+    // -------------------------------------------------------------------------
+
+    /**
+     * @return array<string, string> fixture label => request-derived path
+     */
+    private static function traversalFixtures(): array
+    {
+        $jail = \sys_get_temp_dir();
+
+        return [
+            'raw ..'            => $jail . '/gs02-jail/../gs02-outside.git',
+            'percent ..'         => $jail . '/gs02-jail/%2e%2e/gs02-outside.git',
+            'percent slash'      => $jail . '/gs02-jail/..%2fgs02-outside.git',
+            'double-encoded'     => $jail . '/gs02-jail/%252e%252e/gs02-outside.git',
+            'uppercase percent'  => $jail . '/gs02-jail/%2E%2E/gs02-outside.git',
+        ];
+    }
+
+    public function testEveryTraversalEncodingIsRefusedByNameOnBothSpawnRoutes(): void
+    {
+        $this->fakeGit('echo SPAWNED >> ' . \escapeshellarg($this->spawnLog()) . '; exit 3');
+
+        foreach (self::traversalFixtures() as $label => $path) {
+            try {
+                StatelessRpc::advertise('git-upload-pack', $path, 5.0);
+                self::fail("{$label}: advertise() must refuse a traversal path, not spawn");
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('stateless-rpc spawn refused', $e->getMessage(), $label . ': the refusal is named');
+                self::assertStringContainsString('traversal', $e->getMessage(), $label . ': the refusal says what it refuses');
+            }
+
+            try {
+                StatelessRpc::negotiate('git-upload-pack', $path, "junk\n", 1 << 20, 5.0);
+                self::fail("{$label}: negotiate() must refuse a traversal path, not spawn");
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString('stateless-rpc spawn refused', $e->getMessage(), $label . ': the refusal is named');
+            }
+        }
+
+        self::assertFileDoesNotExist($this->spawnLog(), 'the guard sits BEFORE proc_open: no child was ever constructed');
+    }
+
+    public function testAnAbsolutePathEscapingTheDeclaredJailIsRefusedWithoutAnyDotDot(): void
+    {
+        // The realpath door: the lexical floor cannot see this one — the
+        // path is plain and absolute, it simply lives outside the jail.
+        // A symlink out of the jail is refused by the same door (realpath
+        // resolves it), which is what the jail assert is for.
+        $this->fakeGit('echo SPAWNED >> ' . \escapeshellarg($this->spawnLog()) . '; exit 3');
+
+        $outside = $this->tmpDir . '-outside.git';
+        \mkdir($outside, 0755, true);
+
+        try {
+            StatelessRpc::advertise('git-upload-pack', $outside, 5.0, StatelessRpc::ADVERTISE_MAX_RESPONSE_BYTES, $this->tmpDir . '/repositories');
+            self::fail('a path outside the declared jail must be refused');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('outside the configured jail', $e->getMessage());
+        }
+        self::assertFileDoesNotExist($this->spawnLog(), 'the jail assert runs before the child is built');
+
+        @\rmdir($outside);
+    }
+
+    public function testASymlinkEscapeFromTheJailIsRefusedByTheRealpathDoor(): void
+    {
+        $this->fakeGit('echo SPAWNED >> ' . \escapeshellarg($this->spawnLog()) . '; exit 3');
+
+        $jail = $this->tmpDir . '/repositories';
+        $outside = $this->tmpDir . '-target.git';
+        \mkdir($outside, 0755, true);
+        $link = $jail . '/linked.git';
+        $this->assertTrue(@\symlink($outside, $link), 'symlink unavailable on this host');
+
+        try {
+            StatelessRpc::negotiate('git-upload-pack', $link, "junk\n", 1 << 20, 5.0, $jail);
+            self::fail('a symlink resolving outside the jail must be refused');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('outside the configured jail', $e->getMessage());
+        }
+        self::assertFileDoesNotExist($this->spawnLog());
+
+        @\unlink($link);
+        @\rmdir($outside);
+    }
+
+    public function testTheJailDoorStaysShutWhenTheConfiguredRootItselfDoesNotResolve(): void
+    {
+        // Fail-closed: a declared jail that does not realpath is the
+        // server's condition, and the answer is a named refusal — never a
+        // silent downgrade to the lexical floor.
+        $this->fakeGit('echo SPAWNED >> ' . \escapeshellarg($this->spawnLog()) . '; exit 3');
+
+        try {
+            StatelessRpc::advertise('git-upload-pack', $this->tmpDir . '/repositories', 5.0, StatelessRpc::ADVERTISE_MAX_RESPONSE_BYTES, $this->tmpDir . '/no-such-jail');
+            self::fail('an unresolvable declared jail must refuse, not pass');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('jail does not resolve', $e->getMessage());
+        }
+        self::assertFileDoesNotExist($this->spawnLog());
+    }
+
+    public function testARepoInsideTheDeclaredJailStillSpawnsNormally(): void
+    {
+        // The other half of the mutation proof: neutering the containment
+        // code must not be indistinguishable from neutering service — an
+        // in-jail path keeps reaching the (fake) child.
+        $this->fakeGit('echo SPAWNED >> ' . \escapeshellarg($this->spawnLog()) . '; exit 0');
+
+        $inside = $this->tmpDir . '/repositories/ok.git';
+        \mkdir($inside, 0755, true);
+
+        StatelessRpc::advertise('git-upload-pack', $inside, 5.0, StatelessRpc::ADVERTISE_MAX_RESPONSE_BYTES, $this->tmpDir . '/repositories');
+
+        self::assertFileExists($this->spawnLog(), 'the in-jail spawn route stays live');
+    }
+
+    public function testTheHttpSurfaceTurnsTheGuardRefusalIntoAFiftyNotAGitChild(): void
+    {
+        // Registry-poisoning shape: a registered Repo whose PATH carries a
+        // traversal token (an attacker-influenced config or a poisoned
+        // scan) must answer the wire with the server-side 500, and the
+        // fake git must never run. This pins the Server wiring — the
+        // jail root travels to every negotiate/advertise call.
+        $this->fakeGit('echo SPAWNED >> ' . \escapeshellarg($this->spawnLog()) . '; exit 3');
+        \file_put_contents(
+            $this->tmpDir . '/poison.yaml',
+            "name: \"Poison\"\ngit: { allow_anonymous_read: true }\n"
+        );
+        $config = Config::load($this->tmpDir . '/poison.yaml');
+
+        AccessControl::instance()->setAllowAnonymousRead(true);
+        try {
+            $server = new Server($config, AccessControl::instance());
+            $server->setRepoJailRoot($this->tmpDir . '/repositories');
+            // A public repo so the access gate passes and the request
+            // reaches the spawn floor.
+            $server->registerRepo(Repo::new('poisoned.git', $this->tmpDir . '/repositories/../poisoned.git')->withPublic(true));
+
+            $response = $server->handleRequest('POST', '/poisoned.git/git-upload-pack', '', [], 'junk-body');
+
+            self::assertSame(500, $response['status'], 'the guard refusal is the server condition behind the generic 500, never a git child');
+            self::assertFileDoesNotExist($this->spawnLog(), 'no negotiation child was built from the poisoned path');
+        } finally {
+            AccessControl::instance()->setAllowAnonymousRead(false);
+        }
+    }
+
+    private function spawnLog(): string
+    {
+        return $this->tmpDir . '/spawned.log';
+    }
+
     private function strip(string $body, string $service): string
     {
         return (new \ReflectionMethod(StatelessRpc::class, 'stripServiceHeader'))->invoke(null, $service, $body);

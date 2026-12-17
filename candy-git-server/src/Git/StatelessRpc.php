@@ -14,10 +14,24 @@ use SugarCraft\Core\Util\Proc\WindowsPipes;
  * negotiates by spawning `git upload-pack --stateless-rpc` (and, for the
  * advertisement half of receive-pack, `git receive-pack --stateless-rpc`)
  * per request, exactly the way git's own http-backend does. Spawns go
- * through proc_open ARGV ARRAYS — never a shell string — per house law; the
- * repo path is trusted server config (the doctrine lives at the MONOREPO
- * ROOT's docs/TRUST-BOUNDARY.md — that path is not shipped inside this
- * package, so the citation names its home), never client input.
+ * through proc_open ARGV ARRAYS — never a shell string — per house law.
+ *
+ * The path handed to a spawn is NOT taken on the caller's word (candy-git-server-002):
+ * the old doctrine said "the repo path is trusted server config, never
+ * client input", but nothing at the choke point enforced it — a caller that
+ * routed a request-derived path here (or a registry poisoned by one) got a
+ * git child against whatever the string addressed, `..` segments and
+ * percent-encoded spellings included. Every spawn route now runs
+ * assertSpawnPathAllowed() BEFORE the child is built: a raw or
+ * percent-decoded traversal token is refused by name, and when the caller
+ * passes the configured repository root ($jailRoot — the HTTP launcher
+ * threads it from `serve --http --repo-root`), the path must realpath to a
+ * location inside that root, so symlink and absolute escapes are refused
+ * too. A null root means the deployment declared no jail for this route;
+ * the lexical floor still applies and the registry stays the containment
+ * authority (the doctrine lives at the MONOREPO ROOT's docs/TRUST-BOUNDARY.md
+ * — that path is not shipped inside this package, so the citation names
+ * its home).
  *
  * Child-lifetime discipline: every spawn
  * function carries its own request-scoped reap — a bounded stdin write and
@@ -163,6 +177,67 @@ final class StatelessRpc
     }
 
     /**
+     * The spawn-time containment floor (candy-git-server-002), run at the
+     * top of EVERY route that builds a git child from a path — advertise()
+     * and negotiate() — before proc_open, so no child is ever constructed
+     * from a request-derived string this function would refuse.
+     *
+     * Two doors, both fail-closed:
+     *  - the lexical floor (always on): a raw '..' token, or one that
+     *    surfaces after one or two percent-decode passes (%2e%2e, %2E%2E,
+     *    ..%2f, %252e%252e). The charset gate upstream names a plain
+     *    component; it never claimed containment — this is the door that
+     *    refuses the traversal itself, whatever route carried it here.
+     *  - the jail assert (on when the caller declares a root): the
+     *    realpath of the path must be the root or live beneath it.
+     *
+     * @param string|null $jailRoot the configured repository root. When
+     *    the deployment declares one (the HTTP launcher threads
+     *    `serve --http --repo-root` through
+     *    {@see \SugarCraft\GitServer\HttpSmartProtocol\Server::setRepoJailRoot()}),
+     *    the path must realpath INTO it — absolute-escape and symlink
+     *    paths are refused there even though they carry no '..' token.
+     *    Null means this route declared no jail: the registry is the
+     *    containment authority and the lexical floor still applies.
+     *
+     * @throws \RuntimeException with a NAMED refusal on every reject arm.
+     */
+    private static function assertSpawnPathAllowed(string $repoPath, ?string $jailRoot): void
+    {
+        if ($repoPath === '' || \str_contains($repoPath, "\0")) {
+            throw new \RuntimeException('stateless-rpc spawn refused: empty or NUL-bearing repository path');
+        }
+
+        // Decode ladder: pass 1 catches the raw token and %2e%2e / ..%2f
+        // spellings; pass 2 catches double-encoding (%252e%252e). Capping
+        // at two passes is deliberate — three-plus encodings are not a
+        // shape any HTTP layer delivers decoded, and the floor is a
+        // refusal, not a decoder.
+        $candidate = $repoPath;
+        for ($pass = 0; $pass < 2; $pass++) {
+            $candidate = \rawurldecode($candidate);
+            if (\str_contains($candidate, '..')) {
+                throw new \RuntimeException(
+                    'stateless-rpc spawn refused: path traversal token in repository path (' . $repoPath . ')'
+                );
+            }
+        }
+
+        if ($jailRoot === null) {
+            return;
+        }
+
+        $jail = \realpath($jailRoot);
+        if ($jail === false) {
+            throw new \RuntimeException('stateless-rpc spawn refused: configured repository jail does not resolve (' . $jailRoot . ')');
+        }
+        $real = \realpath($repoPath);
+        if ($real === false || ($real !== $jail && !\str_starts_with($real, $jail . '/'))) {
+            throw new \RuntimeException('stateless-rpc spawn refused: repository path resolves outside the configured jail (' . $repoPath . ')');
+        }
+    }
+
+    /**
      * The git sub-command implementing a smart-HTTP service, or null when
      * the service name is not a git transport service at all.
      */
@@ -185,15 +260,21 @@ final class StatelessRpc
      * @param int $maxBytes cap on the child's answer; overflow is a named
      *                      refusal (S15, finding 111) — never an unbounded
      *                      accumulation
+     * @param string|null $jailRoot the configured repository root the
+     *                              path must resolve inside — see
+     *                              {@see self::assertSpawnPathAllowed()}
      *
-     * @throws \RuntimeException when the child cannot start or fails
+     * @throws \RuntimeException when the path is refused or the child
+     *                           cannot start or fails
      */
-    public static function advertise(string $service, string $repoPath, ?float $deadlineSeconds = null, int $maxBytes = self::ADVERTISE_MAX_RESPONSE_BYTES): string
+    public static function advertise(string $service, string $repoPath, ?float $deadlineSeconds = null, int $maxBytes = self::ADVERTISE_MAX_RESPONSE_BYTES, ?string $jailRoot = null): string
     {
         $binary = self::binaryFor($service);
         if ($binary === null) {
             throw new \RuntimeException('unknown smart-HTTP service: ' . $service);
         }
+
+        self::assertSpawnPathAllowed($repoPath, $jailRoot);
 
         $proc = \proc_open(
             ['git', '-C', $repoPath, $binary, '--stateless-rpc', '--advertise-refs', '.'],
@@ -280,24 +361,31 @@ final class StatelessRpc
      * @param int        $maxBytes        refuse responses above this many bytes
      * @param float|null $deadlineSeconds production default stays
      *                                    {@see NEGOTIATE_DEADLINE_SECONDS}
+     * @param string|null $jailRoot       the configured repository root the
+     *                                    path must resolve inside — see
+     *                                    {@see self::assertSpawnPathAllowed()}
      *
      * @return array{bytes: string, reason: string, stderrTail: string, exitCode: int}
      *         bytes is whatever was collected before the verdict (full
      *         response only on REASON_OK); stderrTail is the bounded tail
      *         the child wrote to its error pipe.
-     * @throws \RuntimeException when the child cannot start
+     * @throws \RuntimeException when the path is refused or the child
+     *                           cannot start
      */
     public static function negotiate(
         string $service,
         string $repoPath,
         string $body,
         int $maxBytes,
-        ?float $deadlineSeconds = null
+        ?float $deadlineSeconds = null,
+        ?string $jailRoot = null
     ): array {
         $binary = self::binaryFor($service);
         if ($binary === null) {
             throw new \RuntimeException('unknown smart-HTTP service: ' . $service);
         }
+
+        self::assertSpawnPathAllowed($repoPath, $jailRoot);
 
         // git's http-backend strips the service header (plus its flush)
         // before handing the body to a stateless-rpc child; measured on this

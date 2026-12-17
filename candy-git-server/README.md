@@ -397,6 +397,22 @@ Match User git
     ExposeAuthInfo yes
 ```
 
+Read the trust boundary before you set `ExposeAuthInfo yes`: the key
+exported in `SSH_AUTH_INFO_0` is a **real capability grant**, not a hint.
+sshd mints it from the key that passed the host's own public-key
+authentication, and the ForceCommand child inherits it as an ordinary
+environment variable — inside the dispatcher, `(SSH_USER,
+SSH_AUTH_INFO_0)` IS the identity, and anything that can place a
+byte sequence in that variable matching an account's stored key
+authenticates AS that account. That makes two things the operator owns:
+the data path holding the account store must not be readable by other
+local users who share the box (a stolen account key plus a settable
+environment is the whole credential), and `ExposeAuthInfo` belongs only
+under a ForceCommand'd account whose environment sshd itself controls.
+Nothing in the dispatcher re-derives the key from the live connection;
+the env export is the single credential channel on this path (pinned by
+`tests/SSH/SSHServerTest.php`).
+
 Accounts and their keys live in the server's own store, not in anyone's
 `authorized_keys` — sshd's account authentication stays yours to arrange;
 the git-layer key check consults what `user add`/`user key` persisted:

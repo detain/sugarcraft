@@ -240,8 +240,8 @@
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static binaryFor(string $service): ?string</code></td><td>The git sub-command implementing a smart-HTTP service, or null when the service name is not a git transport service at all.</td></tr>
-<tr><td><code>static advertise(string $service, string $repoPath, ?float $deadlineSeconds = null, int $maxBytes = self::ADVERTISE_MAX_RESPONSE_BYTES): string</code></td><td>Run <code>git &lt;binary&gt; --stateless-rpc --advertise-refs</code> over $repoPath and return its raw pkt-framed advertisement bytes.</td></tr>
-<tr><td><code>static negotiate(string $service, string $repoPath, string $body, int $maxBytes, ?float $deadlineSeconds = null): array</code></td><td>Run one stateless-rpc negotiation: feed $body (the smart-HTTP request body, service header included — clients send it) to <code>git &lt;binary&gt; --stateless-rpc</code> and return the response.</td></tr>
+<tr><td><code>static advertise(string $service, string $repoPath, ?float $deadlineSeconds = null, int $maxBytes = self::ADVERTISE_MAX_RESPONSE_BYTES, ?string $jailRoot = null): string</code></td><td>Run <code>git &lt;binary&gt; --stateless-rpc --advertise-refs</code> over $repoPath and return its raw pkt-framed advertisement bytes.</td></tr>
+<tr><td><code>static negotiate(string $service, string $repoPath, string $body, int $maxBytes, ?float $deadlineSeconds = null, ?string $jailRoot = null): array</code></td><td>Run one stateless-rpc negotiation: feed $body (the smart-HTTP request body, service header included — clients send it) to <code>git &lt;binary&gt; --stateless-rpc</code> and return the response.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-gitserver-git-stdiopipe"><code>StdioPipe</code> <small>final class</small></h4>
@@ -311,6 +311,7 @@
 <tr><td><code>__construct(Config $config, ?AccessControl $accessControl = null)</code></td><td></td></tr>
 <tr><td><code>setAllowAnonymousRead(bool $allowed): void</code></td><td>Runtime arm surface for THIS server&#039;s own matrix (fixtures and embedders): raises or lowers only the instance posture, never the process-global lever the daemon and SSH transports own.</td></tr>
 <tr><td><code>accessControl(): AccessControl</code></td><td>The matrix this server consults: hosts that want to share one posture across transports pass the same object in at construction, fixtures can flip the lever without reaching through the server.</td></tr>
+<tr><td><code>setRepoJailRoot(string $root): void</code></td><td>Declare the repository jail (candy-git-server-002): every path this server hands to a stateless-rpc spawn must realpath inside it. The <code>serve --http --repo-root</code> launcher threads its root through here, so a poisoned registry entry — or any route that reaches a spawn with a request-derived string — gets a named refusal instead of a git child. Unset (embedders, fixtures that register repos outside any root) keeps only the lexical traversal floor; the registry remains the containment authority.</td></tr>
 <tr><td><code>watchUserStore(string $dataPath): void</code></td><td>Arm the live account store watch: users are then resolved from this file (re-checked cheaply per authenticated request) underneath the instance registry. Pass the data directory holding users.json.</td></tr>
 <tr><td><code>setStats(Stats $stats): void</code></td><td>Inject a stats collector (default: the shared Stats instance).</td></tr>
 <tr><td><code>maxRequestBodyBytes(): int</code></td><td>Effective single-source request-body cap (config or the default).</td></tr>

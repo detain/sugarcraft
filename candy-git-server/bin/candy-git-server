@@ -355,6 +355,11 @@ function cmdServeHttp(array $args): int
     }
 
     $server = new \SugarCraft\GitServer\HttpSmartProtocol\Server($config);
+    // candy-git-server-002: the scan root IS this launcher's jail, so
+    // every stateless-rpc spawn it serves must realpath inside it. The
+    // charset gate on repo names never claimed containment — declaring
+    // the root here turns it into a spawn-time assertion, not a hope.
+    $server->setRepoJailRoot($repoRoot);
     // 011 (G-2): the boot snapshot becomes a LIVE watch instead of a
     // registerUser dump. Registering persisted accounts into the instance
     // map at boot is what made every account change invisible until a
@@ -496,6 +501,17 @@ function cmdServeHttp(array $args): int
  * account), SSH_ORIGINAL_COMMAND (what the client actually asked for) and
  * SSH_AUTH_INFO_0 (the presented public key, only when sshd sets
  * ExposeAuthInfo — the README recipe names it).
+ *
+ * Trust boundary (candy-git-server-STEP-02): SSH_AUTH_INFO_0 is a REAL
+ * capability grant, not a hint — sshd mints it from the key that passed
+ * the host's own authentication, but the child inherits it as an ordinary
+ * environment variable, so anything able to set this process's env with a
+ * byte sequence matching an account's stored key authenticates AS that
+ * account. Enable ExposeAuthInfo only under a ForceCommand'd account whose
+ * environment sshd controls, and keep the data path (the account store)
+ * off other local users' read. The SSHServer class docblock and the
+ * README SSH section carry the full statement; the two-arm behavior pin
+ * lives in tests/SSH/SSHServerTest.php.
  *
  * An interactive shell request (no SSH_ORIGINAL_COMMAND) is refused rather
  * than served: the step-02 TUI path is unbuilt, and a raw shell is never

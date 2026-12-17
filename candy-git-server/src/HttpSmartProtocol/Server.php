@@ -83,6 +83,13 @@ final class Server
 
     private Config $config;
 
+    /**
+     * The configured repository jail this server threads into every
+     * stateless-rpc spawn (candy-git-server-002). Null until the
+     * launcher declares one — see {@see self::setRepoJailRoot()}.
+     */
+    private ?string $repoJailRoot = null;
+
     /** @var array<string, Repo> repo name => Repo */
     private array $repos = [];
 
@@ -191,6 +198,21 @@ final class Server
     public function accessControl(): AccessControl
     {
         return $this->accessControl;
+    }
+
+    /**
+     * Declare the repository jail (candy-git-server-002): every path this
+     * server hands to a stateless-rpc spawn must realpath inside it. The
+     * `serve --http --repo-root` launcher threads its root through here,
+     * so a poisoned registry entry — or any route that reaches a spawn
+     * with a request-derived string — gets a named refusal instead of a
+     * git child. Unset (embedders, fixtures that register repos outside
+     * any root) keeps only the lexical traversal floor; the registry
+     * remains the containment authority.
+     */
+    public function setRepoJailRoot(string $root): void
+    {
+        $this->repoJailRoot = $root;
     }
 
     /**
@@ -574,7 +596,7 @@ final class Server
         // was not configurable).
         $maxBytes = $this->maxRequestBodyBytes();
         $deadline = $this->config->gitMaxTimeout > 0 ? (float) $this->config->gitMaxTimeout : null;
-        $result = StatelessRpc::negotiate('git-upload-pack', $repo->path(), $body, $maxBytes, $deadline);
+        $result = StatelessRpc::negotiate('git-upload-pack', $repo->path(), $body, $maxBytes, $deadline, $this->repoJailRoot);
 
         // Typed outcome: overflow is 413, a wedged child is 504 —
         // answering 413 for a timeout told clients to send SMALLER
@@ -624,7 +646,7 @@ final class Server
 
         $maxBytes = $this->maxRequestBodyBytes();
         $deadline = $this->config->gitMaxTimeout > 0 ? (float) $this->config->gitMaxTimeout : null;
-        $result = StatelessRpc::negotiate('git-receive-pack', $repo->path(), $body, $maxBytes, $deadline);
+        $result = StatelessRpc::negotiate('git-receive-pack', $repo->path(), $body, $maxBytes, $deadline, $this->repoJailRoot);
 
         if ($result['reason'] === StatelessRpc::REASON_OVERFLOW) {
             return $this->errorResponse(413, 'Packfile too large');
@@ -995,7 +1017,7 @@ final class Server
     {
         return PktLine::encode("# service={$service}\n")
             . PktLine::flush()
-            . StatelessRpc::advertise($service, $repo->path());
+            . StatelessRpc::advertise($service, $repo->path(), null, StatelessRpc::ADVERTISE_MAX_RESPONSE_BYTES, $this->repoJailRoot);
     }
 
         /**

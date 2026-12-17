@@ -295,6 +295,55 @@ final class SSHServerTest extends TestCase
     }
 
     // -------------------------------------------------------------------------
+    // Trust-model pin (candy-git-server-STEP-02): SSH_AUTH_INFO_0 is a real
+    // capability grant, not a hint. The (username, presented-key) pair the
+    // dispatcher receives IS the whole identity this layer checks — nothing
+    // about the connection stream itself participates. Both arms run over
+    // an inert php://memory handle to make that explicit: the key bytes
+    // carry the session, and a username without them never does.
+    // -------------------------------------------------------------------------
+
+    public function testTheExportedKeyTupleIsTheWholeCredentialForThisTransport(): void
+    {
+        $user = User::new('alice')->withAdmin(true)->addAuthorizedKey(self::ALICE_KEY);
+        $this->server->registerUser($user);
+
+        // Grant arm: the authorized key string alone authenticates — the
+        // session passes auth and reaches repo routing (the ghost name
+        // refuses below auth; the point is authenticatedUser was SET).
+        $stream = \fopen('php://memory', 'r+');
+        $result = $this->server->handleConnection(
+            $stream,
+            'alice',
+            'git-upload-pack /trust-model-ghost-' . \uniqid(),
+            self::ALICE_KEY
+        );
+        $this->assertSame(1, $result, 'the ghost repo still refuses the session');
+        $this->assertSame(
+            'alice',
+            $this->server->authenticatedUser()?->username,
+            'the exported key tuple carried the identity across an inert stream'
+        );
+        \fclose($stream);
+
+        // Refusal arm: the same username with no key at all — the env
+        // export is the single credential channel, so its absence is not
+        // "less proof" but no proof. A FRESH server: handleConnection()
+        // only ever SETS authenticatedUser on a passing auth, so the
+        // grant arm's identity would otherwise still stand here.
+        $refusal = new SSHServer($this->config);
+        $refusal->registerUser(User::new('alice')->withAdmin(true)->addAuthorizedKey(self::ALICE_KEY));
+        $stream = \fopen('php://memory', 'r+');
+        $result = $refusal->handleConnection($stream, 'alice', 'git-upload-pack /trust-model-ghost-' . \uniqid(), null);
+        $this->assertSame(1, $result);
+        $this->assertNull(
+            $refusal->authenticatedUser(),
+            'a username never authenticates without the key bytes'
+        );
+        \fclose($stream);
+    }
+
+    // -------------------------------------------------------------------------
     // Empty/null-key auth-bypass regression tests
     //
     // A known username plus a null / empty / whitespace-only presented key
