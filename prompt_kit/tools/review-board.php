@@ -209,6 +209,14 @@ final class ReviewBoard
         }
     }
 
+    /** Run labels prefix lane ids, branches and /tmp dirs, so they must not contain the '-' that separates them. */
+    public static function assertRunLabel(string $run): void
+    {
+        if (!preg_match('/^[a-z][a-z0-9]{2,}$/', $run)) {
+            throw new RuntimeException("run label '$run' must be lowercase letters and digits only (e.g. rp1218a), so its prefix cannot match another run");
+        }
+    }
+
     public static function now(): string
     {
         return gmdate('Y-m-d\TH:i:s\Z');
@@ -705,6 +713,7 @@ final class ReviewBoard
         if ($ids === []) {
             throw new RuntimeException('claim needs at least one step id');
         }
+        self::assertRunLabel($run);
         $this->lockExclusive();
         $rows = $this->readBoard();
         $index = self::index($rows);
@@ -1248,6 +1257,67 @@ final class ReviewBoard
         }
 
         return false;
+    }
+
+    // ------------------------------------------------------------------
+    // sweep
+    // ------------------------------------------------------------------
+
+    /**
+     * Remove one run's lane residue: worktrees under /tmp/rp-<run>-*, their
+     * lane/<run>-* branches, and the /tmp/rp-<run>-* directories.
+     *
+     * Scoped by the run label alone, so a sweep can never reach another run's
+     * live lanes; a blanket `git worktree prune` is deliberately absent.
+     *
+     * @return array<string, mixed>
+     */
+    public function sweep(string $run, bool $dryRun): array
+    {
+        self::assertRunLabel($run);
+        $prefix = "/tmp/rp-$run-";
+        $out = ['run' => $run, 'dry_run' => $dryRun, 'worktrees' => [], 'branches' => [], 'dirs' => []];
+        foreach (explode("\n", (string) $this->git(['worktree', 'list', '--porcelain'])) as $line) {
+            if (str_starts_with($line, 'worktree ') && str_starts_with(substr($line, 9), $prefix)) {
+                $out['worktrees'][] = substr($line, 9);
+            }
+        }
+        foreach (explode("\n", trim((string) $this->git(['for-each-ref', '--format=%(refname:short)', "refs/heads/lane/$run-*"]))) as $ref) {
+            if ($ref !== '') {
+                $out['branches'][] = $ref;
+            }
+        }
+        foreach (glob($prefix . '*', GLOB_ONLYDIR) ?: [] as $dir) {
+            $out['dirs'][] = $dir;
+        }
+        if ($dryRun) {
+            return $out;
+        }
+        $failed = [];
+        foreach ($out['worktrees'] as $wt) {
+            if ($this->git(['worktree', 'remove', '--force', $wt]) === null) {
+                $failed[] = "worktree $wt";
+            }
+        }
+        foreach ($out['branches'] as $ref) {
+            if ($this->git(['branch', '-D', $ref]) === null) {
+                $failed[] = "branch $ref";
+            }
+        }
+        foreach ($out['dirs'] as $dir) {
+            $real = realpath($dir);
+            if ($real === false || !str_starts_with($real . '/', $prefix)) {
+                $failed[] = "dir $dir (resolves outside $prefix*)";
+                continue;
+            }
+            if ($this->pipe(['rm', '-rf', '--', $real]) === null) {
+                $failed[] = "dir $dir";
+            }
+        }
+        $out['failed'] = $failed;
+        $out['left'] = count(glob($prefix . '*') ?: []);
+
+        return $out;
     }
 
     // ------------------------------------------------------------------
@@ -2111,9 +2181,10 @@ review-board.php — the review pipeline's board CLI (JSON on stdout, exit 1 on 
                                      DECISIONS.md, targets/, slim plan_review.md (originals kept as *.full.md / *.legacy.tsv)
   check                              validate the board; exit 1 on any error (run before every dispatch)
   status [--offline]                 anchor (ls-remote), census, live runs, RESUME doc, seat amendments owed
-  ready [--n N] [--order shortest|longest] [--many-per-target] [--lane-prefix P] [--out ctx.json]
+  ready --run R [--n N] [--order shortest|longest] [--many-per-target] [--out ctx.json]
                                      next eligible wave (default 15, max 20, shortest-first, one per target,
-                                     prereqs met, locks disjoint from active rows); --out writes the workflow context
+                                     prereqs met, locks disjoint from active rows); lanes are <R>-NN-<pkg><step>;
+                                     --out writes the workflow context (the `steps` param)
   claim <id>... --run R [--owner O] | claim --from ctx.json --run R
                                      pending/fix -> running, owned by run R (all-or-nothing)
   release --run R [--reason T]       a dead run's rows: running -> pending (or fix if mid-loop); clears ownership
@@ -2122,8 +2193,9 @@ review-board.php — the review pipeline's board CLI (JSON on stdout, exit 1 on 
                                      identity, empty body, patch-id), flip status, write ledgers + wave log
   book <id> --status S [--sha SHA] [--patch-id P] [--run R] [--note T] [--force]
                                      book one row by hand (a done with --sha is disk-verified first)
-  next-round [--n N] [--max-rounds 20] [--lane-prefix P] [--out ctx.json]
+  next-round --run R [--n N] [--max-rounds 20] [--out ctx.json]
                                      rows in `fix` with their stored cure order: the fix-round.yaml context
+  sweep --run R [--dry-run]          remove run R's lane residue: /tmp/rp-<R>-* worktrees and dirs, lane/<R>-* branches
   rulings <id>                       the resolved owner/doctrine choice for a step
   promote <follow-on-id>...          put follow-on steps on the board as pending rows
   set <id> --status S --reason T [--round N]
@@ -2161,7 +2233,7 @@ TXT;
 
                 return 0;
             }
-            if (in_array($a, ['--no-twin', '--no-git', '--offline', '--promote-referenced', '--many-per-target', '--force'], true)) {
+            if (in_array($a, ['--no-twin', '--no-git', '--offline', '--promote-referenced', '--many-per-target', '--force', '--dry-run'], true)) {
                 $flags[$a] = true;
                 continue;
             }
@@ -2211,7 +2283,7 @@ TXT;
 
             return $v;
         };
-        $prefix = $str('--lane-prefix', 'rp' . gmdate('md'));
+        $prefix = $str('--lane-prefix', $str('--run', 'rp' . gmdate('md')));
         switch ($cmd) {
             case 'migrate':
                 $board->lockExclusive();
@@ -2270,6 +2342,8 @@ TXT;
                 $board->ledger($args[0], ['event' => $need('--event'), 'text' => $need('--text')]);
 
                 return ['noted' => $args[0]];
+            case 'sweep':
+                return $board->sweep($need('--run'), isset($flags['--dry-run']));
             case 'sync-twin':
                 $board->lockExclusive();
                 $reviews = dirname($board->boardPath());
