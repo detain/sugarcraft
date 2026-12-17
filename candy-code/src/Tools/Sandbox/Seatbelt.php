@@ -150,6 +150,7 @@ final readonly class Seatbelt implements SandboxBackend
         ?string $tmpDir = null,
         ?string $chdir = null,
         array $readOnlyBinds = [],
+        array $writableBinds = [],
     ): array {
         $root = JailPaths::normalise($writableRoot);
         if ($chdir !== null && JailPaths::normalise($chdir) !== $root) {
@@ -162,7 +163,7 @@ final readonly class Seatbelt implements SandboxBackend
             );
         }
 
-        [$profile, $params] = $this->profile($root, $tmpDir, $readOnlyBinds);
+        [$profile, $params] = $this->profile($root, $tmpDir, $readOnlyBinds, $writableBinds);
 
         $argv = [$this->resolvedBinary(), '-p', $profile];
         foreach ($params as $name => $value) {
@@ -183,8 +184,9 @@ final readonly class Seatbelt implements SandboxBackend
         ?string $tmpDir = null,
         ?string $chdir = null,
         array $readOnlyBinds = [],
+        array $writableBinds = [],
     ): string {
-        return implode(' ', array_map('escapeshellarg', $this->argv($writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds)))
+        return implode(' ', array_map('escapeshellarg', $this->argv($writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $writableBinds)))
             . ' ' . $shellCommand;
     }
 
@@ -271,7 +273,7 @@ final readonly class Seatbelt implements SandboxBackend
      *
      * @return array{0: string, 1: array<string, string>}
      */
-    private function profile(string $root, ?string $tmpDir, array $readOnlyBinds): array
+    private function profile(string $root, ?string $tmpDir, array $readOnlyBinds, array $writableBinds = []): array
     {
         $params = ['ROOT' => $root];
         $lines = [
@@ -289,6 +291,16 @@ final readonly class Seatbelt implements SandboxBackend
         if ($tmp !== '' && $tmp !== self::PRIVATE_TMP && $tmp !== '/tmp' && $tmp !== '/' && is_dir($tmp)) {
             $params['TMP'] = $tmp;
             $lines[] = '(allow file-write* (subpath (param "TMP")))';
+        }
+        // Extra writable directories (a worktree agent's scratch) are allowed
+        // here, BEFORE the escape-hatch denies below — last match wins, so a
+        // protected path stays denied even if one of these contained it.
+        foreach (array_values($writableBinds) as $i => $path) {
+            $bind = JailPaths::normalise($path);
+            if ($bind !== '' && $bind !== '/' && is_dir($bind)) {
+                $params['RW_' . $i] = $bind;
+                $lines[] = '(allow file-write* (subpath (param "RW_' . $i . '")))';
+            }
         }
         $lines[] = '(allow file-write* (subpath "' . self::PRIVATE_TMP . '"))';
         $lines[] = '(allow file-write* (subpath "' . self::PRIVATE_FOLDERS . '"))';

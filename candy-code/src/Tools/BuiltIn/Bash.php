@@ -810,7 +810,11 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
                     isError: true,
                 );
             }
-            $cmd = $this->sandbox->wrap($cmd, $this->writableRoot(), $interactive);
+            // The scratch directory is the jail's second writable place: the
+            // exported TMPDIR would fail every write inside bwrap/Seatbelt
+            // without its own bind.
+            $scratch = $this->worktreeJail?->config()->scratchDir;
+            $cmd = $this->sandbox->wrap($cmd, $this->writableRoot(), $interactive, writableBinds: $scratch === null ? [] : [$scratch]);
         }
 
         // The background half of SHL-1, riding the SAME wrapped command the

@@ -458,7 +458,11 @@ final readonly class PtyRun implements Tool, AcceptsWorktreeJail, AcceptsHeartbe
             steps: $parsed,
             heartbeat: $heartbeat,
             onChunk: $onChunk,
-            spawnArgvPrefix: $this->sandbox?->argv($this->writableRoot(), interactive: true) ?? [],
+            spawnArgvPrefix: $this->sandbox?->argv(
+                $this->writableRoot(),
+                interactive: true,
+                writableBinds: ($scratch = $this->worktreeJail?->config()->scratchDir) === null ? [] : [$scratch],
+            ) ?? [],
         );
 
         $progress?->finish();

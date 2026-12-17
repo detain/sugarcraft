@@ -374,8 +374,9 @@ final readonly class Bubblewrap implements SandboxBackend
         ?string $tmpDir = null,
         ?string $chdir = null,
         array $readOnlyBinds = [],
+        array $writableBinds = [],
     ): array {
-        return $this->jailArgv($writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $this->hardened());
+        return $this->jailArgv($writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $this->hardened(), $writableBinds);
     }
 
     /**
@@ -388,6 +389,7 @@ final readonly class Bubblewrap implements SandboxBackend
      * {@see argv()} has always built.
      *
      * @param list<string> $readOnlyBinds
+     * @param list<string> $writableBinds
      *
      * @return list<string>
      */
@@ -398,6 +400,7 @@ final readonly class Bubblewrap implements SandboxBackend
         ?string $chdir,
         array $readOnlyBinds,
         bool $hardened,
+        array $writableBinds = [],
     ): array {
         $root = JailPaths::normalise($writableRoot);
         $argv = [$this->resolvedBinary(), '--die-with-parent', '--unshare-all'];
@@ -445,6 +448,17 @@ final readonly class Bubblewrap implements SandboxBackend
         }
 
         array_push($argv, '--bind', $root, $root);
+        // Extra writable directories (a worktree agent's scratch) bind on the
+        // real host path, AFTER the private `--tmpfs /tmp`, so files written
+        // there outlive the command even under /tmp — unlike $TMPDIR, which is
+        // private to the jail. Bound BEFORE the protected-path re-binds below,
+        // so a protected path can never be reopened through one.
+        foreach (array_values($writableBinds) as $path) {
+            $bind = JailPaths::normalise($path);
+            if ($bind !== '' && $bind !== '/' && $bind !== $root && is_dir($bind)) {
+                array_push($argv, '--bind', $bind, $bind);
+            }
+        }
         foreach (JailPaths::gitDirs($root) as $gitDir => $linked) {
             // A linked worktree's git directories sit outside the root and
             // would otherwise stay read-only — with them every commit.
@@ -522,12 +536,14 @@ final readonly class Bubblewrap implements SandboxBackend
         ?string $tmpDir = null,
         ?string $chdir = null,
         array $readOnlyBinds = [],
+        array $writableBinds = [],
     ): string {
-        return $this->jailWrap($shellCommand, $writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $this->hardened());
+        return $this->jailWrap($shellCommand, $writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $this->hardened(), $writableBinds);
     }
 
     /**
      * @param list<string> $readOnlyBinds
+     * @param list<string> $writableBinds
      */
     private function jailWrap(
         string $shellCommand,
@@ -537,8 +553,9 @@ final readonly class Bubblewrap implements SandboxBackend
         ?string $chdir,
         array $readOnlyBinds,
         bool $hardened,
+        array $writableBinds = [],
     ): string {
-        return implode(' ', array_map('escapeshellarg', $this->jailArgv($writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $hardened)))
+        return implode(' ', array_map('escapeshellarg', $this->jailArgv($writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $hardened, $writableBinds)))
             . ' ' . $shellCommand;
     }
 

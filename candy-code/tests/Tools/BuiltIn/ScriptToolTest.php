@@ -163,12 +163,12 @@ final class ScriptToolTest extends TestCase
             }
 
             /** @return list<string> */
-            public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = []): array
+            public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): array
             {
                 return [];
             }
 
-            public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = []): string
+            public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): string
             {
                 return $shellCommand;
             }
@@ -452,12 +452,12 @@ final class ScriptToolTest extends TestCase
             }
 
             /** @return list<string> */
-            public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = []): array
+            public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): array
             {
                 return [];
             }
 
-            public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = []): string
+            public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): string
             {
                 return $shellCommand;
             }

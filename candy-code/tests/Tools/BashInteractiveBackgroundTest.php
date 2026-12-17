@@ -99,6 +99,7 @@ final class BashInteractiveBackgroundTest extends TestCase
                 ?string $tmpDir = null,
                 ?string $chdir = null,
                 array $readOnlyBinds = [],
+                array $writableBinds = [],
             ): array {
                 return [];
             }
@@ -110,6 +111,7 @@ final class BashInteractiveBackgroundTest extends TestCase
                 ?string $tmpDir = null,
                 ?string $chdir = null,
                 array $readOnlyBinds = [],
+                array $writableBinds = [],
             ): string {
                 $this->seen->calls++;
                 $this->seen->interactive = $interactive;
@@ -178,13 +180,13 @@ final class BashInteractiveBackgroundTest extends TestCase
         // interactive branch that passes `$cmd` on. Deleting either half (a
         // route that re-reads $script, or a moved wrap) reddens here.
         $source = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Tools/BuiltIn/Bash.php');
-        $wrapAt = strpos($source, '$cmd = $this->sandbox->wrap($cmd, $this->writableRoot(), $interactive)');
+        $wrapAt = strpos($source, '$cmd = $this->sandbox->wrap($cmd, $this->writableRoot(), $interactive, writableBinds: ');
         self::assertSame(1, substr_count($source, '$this->registry->startInteractive('), 'exactly one interactive background hand-off exists — the route is a door, not a menu');
         $routeAt = strpos($source, '$this->registry->startInteractive(');
         self::assertIsInt($wrapAt, 'the sandbox wrap reassignment moved or changed shape — re-anchor');
         self::assertIsInt($routeAt, 'the interactive background route lost its startInteractive call');
         self::assertLessThan($routeAt, $wrapAt, 'the wrap must happen before the hand-off');
-        $between = substr($source, $wrapAt + strlen('$cmd = $this->sandbox->wrap($cmd, $this->writableRoot(), $interactive)'), $routeAt - $wrapAt);
+        $between = substr($source, $wrapAt + strlen('$cmd = $this->sandbox->wrap($cmd, $this->writableRoot(), $interactive, writableBinds: '), $routeAt - $wrapAt);
         self::assertStringNotContainsString('$cmd =', $between, 'nothing may re-spell $cmd between the wrap and the hand-off — the staged command must carry the jail prefix');
         $handoff = substr($source, $routeAt, 260);
         self::assertStringContainsString("\n                    \$cmd,", $handoff, 'the hand-off argument is the wrapped $cmd variable');

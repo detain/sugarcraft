@@ -54,7 +54,10 @@ interface SandboxBackend
      * $interactive drops the jail's terminal detach where that is a choice
      * (bwrap's `--new-session`); $tmpDir '' skips the private-tmp arm;
      * $chdir null means the writable root; $readOnlyBinds names extra
-     * paths under the root that must stay read-only.
+     * paths under the root that must stay read-only; $writableBinds names
+     * extra directories OUTSIDE the root that must stay writable (a
+     * worktree agent's scratch directory) — never a reason to widen the
+     * root itself, and the root's protected paths still win over them.
      *
      * @return list<string>
      */
@@ -64,6 +67,7 @@ interface SandboxBackend
         ?string $tmpDir = null,
         ?string $chdir = null,
         array $readOnlyBinds = [],
+        array $writableBinds = [],
     ): array;
 
     /**
@@ -77,6 +81,7 @@ interface SandboxBackend
         ?string $tmpDir = null,
         ?string $chdir = null,
         array $readOnlyBinds = [],
+        array $writableBinds = [],
     ): string;
 
     /**

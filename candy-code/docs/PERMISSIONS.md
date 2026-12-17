@@ -1568,7 +1568,10 @@ What it holds and what it does not:
 - **The working root is the jail root.** A worktree-isolated teammate gets its
   own worktree writable, never the project root above it. In a linked worktree
   the worktree's gitdir and the common `.git` it points at are bound writable
-  too, so `git commit` still works there.
+  too, so `git commit` still works there. The teammate's scratch directory
+  (its `TMPDIR`, under the worktrees directory's `.scratch/`) is bound
+  writable as well, on the real host path, so what it writes there survives
+  the command and the run.
 - **Escape hatches stay read-only inside the root**: `.git/hooks`,
   `.git/config` (a hook, `core.hooksPath` or `core.fsmonitor` written there
   would run unsandboxed the next time *you* run git), the project's
@@ -1668,8 +1671,8 @@ is on, so a "Read-only file system" (Linux) or "Operation not permitted"
 something to work around. Where the platform backend is unavailable, the remaining
 layer is the heuristic `BashEscapeDenyHook` — which in this product runs only
 on worktree-isolated teammate turns, where `EngineBackend` registers it
-against the worktree root; an ordinary session gets it only if the embedder
-registers it by hand.
+against the worktree root (the run's scratch directory counts as inside); an
+ordinary session gets it only if the embedder registers it by hand.
 
 ## Inspecting the live policy
 

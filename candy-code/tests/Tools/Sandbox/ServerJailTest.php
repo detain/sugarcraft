@@ -328,6 +328,7 @@ final class RecordingTestJail implements SandboxBackend
         ?string $tmpDir = null,
         ?string $chdir = null,
         array $readOnlyBinds = [],
+        array $writableBinds = [],
     ): array {
         $this->calls[] = ['root' => $writableRoot, 'chdir' => $chdir];
 
@@ -341,6 +342,7 @@ final class RecordingTestJail implements SandboxBackend
         ?string $tmpDir = null,
         ?string $chdir = null,
         array $readOnlyBinds = [],
+        array $writableBinds = [],
     ): string {
         return implode(' ', $this->argv($writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds)) . ' ' . $shellCommand;
     }

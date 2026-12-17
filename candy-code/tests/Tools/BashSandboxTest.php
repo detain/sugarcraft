@@ -279,6 +279,44 @@ final class BashSandboxTest extends TestCase
         self::assertNotNull($bash->sandbox(), 'the jail rebind keeps the sandbox');
     }
 
+    public function testAWorktreeAgentsScratchDirectoryIsBoundWritableBesideItsWorktree(): void
+    {
+        $worktree = $this->tmpDir . '/worktree';
+        $scratch = $this->tmpDir . '/scratch';
+        mkdir($worktree);
+        mkdir($scratch);
+        $worktree = (string) realpath($worktree);
+        $scratch = (string) realpath($scratch);
+        $log = $this->tmpDir . '/shim.log';
+
+        $bash = (new Bash($this->root, sandbox: Bubblewrap::new($this->shim($log))))
+            ->withWorktreeJail(new \SugarCraft\Code\Agents\PathJail($worktree, (new \SugarCraft\Code\Agents\PathJailConfig())->withScratchDir($scratch)));
+        $bash->execute(['command' => 'true', 'description' => 'probe']);
+
+        $argv = file($log, FILE_IGNORE_NEW_LINES);
+        self::assertIsArray($argv);
+        self::assertTrue($this->hasSequence($argv, ['--bind', $scratch, $scratch]), 'the exported TMPDIR must be writable inside the jail');
+        $tmpfs = array_search('--tmpfs', $argv, true);
+        $bind = array_search($scratch, $argv, true);
+        self::assertIsInt($tmpfs);
+        self::assertGreaterThan($tmpfs, $bind, 'bound after the private /tmp, so a scratch under /tmp is the host directory');
+    }
+
+    public function testAWritableBindNeverReopensTheRootOrAProtectedPath(): void
+    {
+        $extra = $this->tmpDir . '/extra';
+        mkdir($extra);
+        $extra = (string) realpath($extra);
+
+        $argv = Bubblewrap::new('bwrap')->argv($this->root, false, '', writableBinds: [$extra, '/', $this->tmpDir . '/missing']);
+
+        self::assertTrue($this->hasSequence($argv, ['--bind', $extra, $extra]));
+        self::assertFalse($this->hasSequence($argv, ['--bind', '/', '/']), 'the host root is never a writable bind');
+        self::assertFalse(in_array($this->tmpDir . '/missing', $argv, true), 'a missing directory binds nothing');
+        $protected = rtrim($this->root, '/') . '/' . Bubblewrap::PROTECTED_PATHS[0];
+        self::assertGreaterThan(array_search($extra, $argv, true), array_search($protected, $argv, true), 'protected re-binds come after, so they win');
+    }
+
     public function testASandboxThatCannotStartRefusesAndRunsNothing(): void
     {
         $broken = $this->tmpDir . '/broken-bwrap';

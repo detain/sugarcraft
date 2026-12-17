@@ -205,12 +205,12 @@ final class UserScriptToolTest extends TestCase
                     return '/usr/bin/env';
                 }
 
-                public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = []): array
+                public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): array
                 {
                     return [];
                 }
 
-                public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = []): string
+                public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): string
                 {
                     // The wrap is consulted EXACTLY once per call; the echo
                     // is the witness that the wrapped string (not the raw
@@ -264,12 +264,12 @@ final class UserScriptToolTest extends TestCase
                     return '/usr/bin/env';
                 }
 
-                public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = []): array
+                public function argv(string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): array
                 {
                     return [];
                 }
 
-                public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = []): string
+                public function wrap(string $shellCommand, string $writableRoot, bool $interactive = false, ?string $tmpDir = null, ?string $chdir = null, array $readOnlyBinds = [], array $writableBinds = []): string
                 {
                     self::fail('a backend whose probe refused must never reach wrap');
                 }

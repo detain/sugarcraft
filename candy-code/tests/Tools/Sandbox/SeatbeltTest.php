@@ -264,6 +264,28 @@ final class SeatbeltTest extends TestCase
         self::assertStringContainsString('(deny file-write*', $lines[$at]);
     }
 
+    public function testExtraWritableBindsAreAllowedBeforeTheHatchesShut(): void
+    {
+        $scratch = $this->tmpDir . '/scratch-dir';
+        mkdir($scratch, 0o700, true);
+
+        $argv = Seatbelt::new('/usr/bin/sandbox-exec')->argv($this->root, false, '', null, [], [$scratch . '/', '/', $this->tmpDir . '/missing']);
+        $params = [];
+        $tail = \array_slice($argv, 3);
+        for ($i = 0; $i < count($tail); $i += 2) {
+            [$k, $v] = explode('=', $tail[$i + 1], 2);
+            $params[$k] = $v;
+        }
+        $lines = explode("\n", $argv[2]);
+        $where = $this->lineFinder($lines);
+
+        self::assertSame(JailPaths::normalise($scratch), $params['RW_0'] ?? null);
+        self::assertArrayNotHasKey('RW_1', $params, 'the host root is never a writable bind');
+        self::assertArrayNotHasKey('RW_2', $params, 'a missing directory allows nothing');
+        self::assertStringContainsString('(allow file-write*', $lines[$where('(param "RW_0")')]);
+        self::assertLessThan($where('(param "PROTECT_0")'), $where('(param "RW_0")'), 'last match wins: the protected denies come after');
+    }
+
     // ─── network arm ─────────────────────────────────────────────────────
 
     public function testNoNetworkDeniesIpButKeepsLocalUnixSockets(): void
