@@ -121,6 +121,24 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
      */
     private const CANCEL_NOTICE_TIMEOUT_SECONDS = 2.0;
 
+    /**
+     * sugar-mcp-client-001 (STEP-38): the ceiling on ONE buffered response
+     * body, in bytes. The 2xx legs were the last unbounded buffers in this
+     * transport family: the error leg already reads at most 4096 bytes, the
+     * stdio leg already refuses frames past
+     * {@see StdioMcpServer::MAX_FRAME_BYTES}'s 64 MiB, and this restatement
+     * of that same figure (the library restates rather than imports, so the
+     * ceiling never silently widens or narrows when a sibling changes) makes
+     * the two HTTP walls agree with the stdio wall. The cap is armed twice:
+     * on the wire, where the Guzzle `progress` option aborts the curl
+     * transfer the moment the body passes it (a response never reaches this
+     * process's memory whole), and at the read, where
+     * {@see self::readCappedBody()} refuses whatever a caller-supplied
+     * handler already buffered — the refusal is the same named one either
+     * way, so a consumer branches on one voice.
+     */
+    private const MAX_RESPONSE_BYTES = 67108864; // 64 * 1024 * 1024
+
     /** @var array<McpTool> */
     private array $tools = [];
 
@@ -821,6 +839,19 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
             // overrides the client default in Guzzle, so the caller's
             // `timeout` above still governs the whole request.
             'connect_timeout' => self::CONNECT_TIMEOUT_SECONDS,
+            // sugar-mcp-client-001 (STEP-38): the wire-side response cap. The
+            // buffered curl handler receives the body into memory as the
+            // transfer runs; this callback fires alongside it and aborts the
+            // moment the download passes MAX_RESPONSE_BYTES, so a hostile body
+            // never reaches this process's memory whole. Guzzle stores the
+            // throwable the callback raised and rethrows it VERBATIM at
+            // finish() (its own comment: "As it was thrown, for callers that
+            // catch it by its type"), so the named refusal below surfaces at
+            // the send() call site with its message intact — and it is a
+            // RuntimeException, not a TransferException, so dispatch()'s
+            // abandonment catch never re-wraps it. This arms the curl/stream
+            // handlers; readCappedBody() below is the handler-agnostic twin.
+            'progress' => $this->responseCapCallback(),
             // NOT 'stream' => true: Guzzle serves streamed bodies through PHP's
             // http wrapper, whose dechunking filter blocks a read until its
             // buffer fills or the socket closes — MEASURED against
@@ -829,6 +860,71 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
             // and the spec has the server close an SSE reply stream once the
             // response is sent (both reference SDKs do).
         ] + $options);
+    }
+
+    /**
+     * The {@see self::send()} `progress` callback: throws the named refusal
+     * once the curl transfer has taken in more than
+     * {@see self::MAX_RESPONSE_BYTES} body bytes. Bound as a method (not an
+     * inline closure) so the read-side {@see self::readCappedBody()} and the
+     * wire-side abort share ONE refusal voice through
+     * {@see self::refuseOversizedResponse()}.
+     */
+    private function responseCapCallback(): \Closure
+    {
+        return static function (int $downloadSize, int $downloaded, int $uploadSize, int $uploaded): void {
+            if ($downloaded > self::MAX_RESPONSE_BYTES) {
+                self::refuseOversizedResponse();
+            }
+        };
+    }
+
+    /**
+     * The single voice both response-cap legs raise. Phrased in the
+     * transport's own refusal idiom — the named-server, "refusing to buffer"
+     * shape the event-stream flood gate ({@see SseLineParser::readStreamChunk()})
+     * and stdio's frame cap already use — so a consumer branches on one
+     * message whether the cap fired on the wire or at the read.
+     */
+    private static function refuseOversizedResponse(): void
+    {
+        throw new \RuntimeException(
+            'the response body carried more than ' . self::MAX_RESPONSE_BYTES
+            . ' bytes — refusing to buffer an unbounded response',
+        );
+    }
+
+    /**
+     * The handler-agnostic read of a buffered 2xx body, capped at
+     * {@see self::MAX_RESPONSE_BYTES}. The curl `progress` abort above cannot
+     * be relied on alone: the constructor accepts any Guzzle handler, and a
+     * caller-supplied one (MockHandler in the suite, a custom transport in a
+     * product) hands back a body that is already whole in memory. So the read
+     * itself counts bytes in 8192-byte slices — the same slice the SSE reply
+     * reader uses — and refuses past the ceiling rather than calling
+     * `getContents()` on an unbounded buffer. The body is closed on every
+     * exit, refusal included.
+     */
+    private function readCappedBody(StreamInterface $body): string
+    {
+        $bytes = '';
+
+        try {
+            while (!$body->eof()) {
+                $chunk = $body->read(8192);
+                if ($chunk === '') {
+                    break; // a stream that stops answering without reaching eof: nothing left to read
+                }
+                $bytes .= $chunk;
+                if (strlen($bytes) > self::MAX_RESPONSE_BYTES) {
+                    self::refuseOversizedResponse();
+                }
+            }
+        } finally {
+            $body->close();
+        }
+
+        return $bytes;
     }
 
     /**
@@ -979,6 +1075,12 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
      * a JSON array is a batch and the entry carrying $id is picked. Null when
      * the body is not JSON-RPC at all.
      *
+     * sugar-mcp-client-001 (STEP-38): the JSON leg reads through
+     * {@see self::readCappedBody()} instead of `getContents()` — the whole
+     * body is no longer pulled into one string off an unbounded buffer; the
+     * 2xx leg was the last wide-open reader in this transport (the error leg
+     * already capped at 4096 bytes, and the asymmetry the register names).
+     *
      * @return array<mixed>|null
      */
     private function replyFor(ResponseInterface $response, int|string $id): ?array
@@ -989,7 +1091,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
             return $this->replyFromEventStream($response->getBody(), $id);
         }
 
-        $data = json_decode($response->getBody()->getContents(), true);
+        $data = json_decode($this->readCappedBody($response->getBody()), true);
         if (!is_array($data) || $data === []) {
             return null;
         }
@@ -1023,7 +1125,7 @@ final class HttpMcpServer implements McpServer, McpResourceProvider, McpPromptPr
         try {
             $parser = new SseLineParser(static function () use ($body): string {
                 return $body->eof() ? '' : $body->read(8192);
-            });
+            }, $this->name);
             $reply = $parser->replyTo($id, $this->hasDesk() ? $this->onInboundFrames(...) : null);
         } finally {
             $body->close();

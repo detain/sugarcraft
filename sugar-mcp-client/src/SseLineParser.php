@@ -21,9 +21,13 @@ use SugarCraft\Async\SseReader;
  *
  * P3-7 moved this class into sugar-mcp-client and handed the line/field
  * state machine itself to {@see SseReader} (sugar-async) — the SAME framer
- * the JSON-RPC line transports use — with no line cap, reproducing the old
- * unbounded framing loop byte-for-byte; the differential pins in
- * `SseLineParserDifferentialTest` are what "reproducing" means. Everything
+ * the JSON-RPC line transports use — reproducing the old framing loop
+ * byte-for-byte below the cap the old loop never had; the differential pins
+ * in `SseLineParserDifferentialTest` are what "reproducing" means.
+ * sugar-mcp-client-001 (STEP-38) closed that gap: the old loop was
+ * UNBOUNDED, and {@see MAX_EVENT_LINE_BYTES} now caps one framing line
+ * while {@see MAX_TOTAL_STREAM_BYTES} caps a whole response across every
+ * re-armed wait. Everything
  * else — the stream-mode socket machinery, the head gates, the chunked
  * decode, the hostile-flood bound and the wait deadline — stays here,
  * verbatim, because it is transport policy, not SSE framing.
@@ -55,13 +59,44 @@ final class SseLineParser
     /** Hostile-flood bound per wait, measured in bytes handed to the framing loop. */
     private const MAX_STREAM_BYTES_PER_WAIT = 8388608;
 
+    /**
+     * sugar-mcp-client-001 (STEP-38): the ceiling on ONE framing line. The
+     * register names it directly — the {@see StdioMcpServer::MAX_FRAME_BYTES}
+     * 64 MiB analog, restated here (same law as stdio's restatement: the
+     * ceiling never silently widens or narrows when a sibling changes). The
+     * framer's own idiom is drop-dont-throw + {@see SseReader::takeOversized()};
+     * this transport turns that drop into the loud refusal below, because a
+     * server that streams a 64 MiB line without terminating it is not
+     * speaking SSE no matter what it eventually says — exactly stdio's law.
+     */
+    private const MAX_EVENT_LINE_BYTES = 67108864; // 64 * 1024 * 1024
+
+    /**
+     * sugar-mcp-client-001 (STEP-38): the TOTAL bytes one response may hand
+     * to the framing loop, across every re-armed wait.
+     * {@see MAX_STREAM_BYTES_PER_WAIT} bounds a single wait and resets on
+     * every {@see beginWait()}, so the idle pumps (which re-arm at 0.001 s)
+     * let a hostile endpoint grow this process's memory without limit —
+     * measured at the parent: 70 MiB arriving in ten 7 MiB waits refused
+     * nothing. The number is 32 waits — 32 x the 8 MiB per-wait figure this
+     * class already ships, itself the era's flood bound — chosen so the two
+     * walls stay independently observable: a legitimate response may carry
+     * several framing lines each under the 64 MiB per-line ceiling, so the
+     * cumulative wall must sit above it, while any endpoint streaming past
+     * a quarter gigabyte into one parser is not answering this client, it
+     * is drowning it. A stream that passes either wall is refused BY NAME;
+     * the legacy transport's own drop law turns the refusal into a bounded
+     * reconnect, never a dead session.
+     */
+    private const MAX_TOTAL_STREAM_BYTES = 268435456; // 32 * 8 MiB = 256 * 1024 * 1024
+
     /** The open-window bound: writing the GET and reading its head. */
     private const STREAM_TIMEOUT_SECONDS = 10.0;
 
     /** The media type the persistent GET is opened with and demanded back. */
     public const STREAM_ACCEPT = 'text/event-stream';
 
-    /** The shared line/field framer (unbounded cap: the old loop had none). */
+    /** The shared line/field framer, capped at {@see self::MAX_EVENT_LINE_BYTES} per line. */
     private readonly SseReader $framer;
 
     /** @var list<array{event: string, data: string}> events dispatched by the last feed, not yet handed out */
@@ -95,6 +130,10 @@ final class SseLineParser
     /** Bytes handed to the framing loop since the current wait began (hostile-flood bound). */
     private int $fedBytesInWait = 0;
 
+    /** Bytes handed to the framing loop since this parser was constructed
+     *  (sugar-mcp-client-001: the TOTAL-response bound, never re-armed). */
+    private int $fedBytesTotal = 0;
+
     /** Chunked-decode state (transfer-encoding: chunked is what real servers send). */
     private bool $chunked = false;
 
@@ -108,10 +147,14 @@ final class SseLineParser
      * @param \Closure(): string|null $read next chunk of wire bytes, `''` at
      *        end of stream; null switches the parser to stream mode, where it
      *        reads its own socket — only {@see openEventStream()} passes null.
+     * @param string $name server name carried into the response-cap refusals;
+     *        STEP-38 added it so a closure-mode refusal names the refusing
+     *        server like every stream-mode one already did.
      */
-    public function __construct(private readonly ?\Closure $read = null)
+    public function __construct(private readonly ?\Closure $read = null, string $name = '')
     {
-        $this->framer = new SseReader();
+        $this->name = $name;
+        $this->framer = new SseReader(self::MAX_EVENT_LINE_BYTES);
     }
 
     /**
@@ -273,6 +316,13 @@ final class SseLineParser
      * left unterminated by end-of-stream is still examined — a server that
      * closes right after its last data line has said what it meant to.
      *
+     * sugar-mcp-client-001 (STEP-38): the walk carries the response's two
+     * caps. Bytes fed here accumulate against
+     * {@see self::MAX_TOTAL_STREAM_BYTES} for the parser's whole life —
+     * across every re-armed wait, in BOTH construction modes — and a framing
+     * line the framer dropped for exceeding {@see self::MAX_EVENT_LINE_BYTES}
+     * is refused by name rather than silently discarded.
+     *
      * Lines end in CRLF, LF or CR; `:` lines are comments/keep-alives;
      * `data:` lines accumulate and join with "\n"; one leading space after
      * the colon is dropped; a field with no colon is the field with an empty
@@ -308,7 +358,36 @@ final class SseLineParser
                 $this->atEnd = true;
                 continue;
             }
+
+            // STEP-38: the response-level walls, armed in BOTH construction
+            // modes. The total counter never resets — beginWait() re-arms
+            // only the per-wait burst bound — so ten 7 MiB waits (each legal
+            // against MAX_STREAM_BYTES_PER_WAIT, which is what the idle pump
+            // re-arms every millisecond) cross this wall on the first byte
+            // past it. The overshoot is one chunk: the refusal is honest for
+            // having read one read's worth too many, the same posture as
+            // stdio's readBuffer check.
+            $this->fedBytesTotal += strlen($chunk);
+            if ($this->fedBytesTotal > self::MAX_TOTAL_STREAM_BYTES) {
+                throw new \RuntimeException(
+                    'MCP server ' . $this->name . ': the response carried more than '
+                    . self::MAX_TOTAL_STREAM_BYTES . ' bytes in total, across '
+                    . 'every wait — refusing to buffer an unbounded response',
+                );
+            }
+
             $this->eventQueue = $this->framer->feed($chunk);
+
+            // The framer's own idiom is drop-dont-throw; this transport
+            // refuses instead (the stdio frame-cap law): a server that
+            // streams a line past MAX_EVENT_LINE_BYTES without terminating
+            // it is not speaking SSE, and half a line never parses.
+            if ($this->framer->takeOversized() > 0) {
+                throw new \RuntimeException(
+                    'MCP server ' . $this->name . ': the response carried a framing line past '
+                    . self::MAX_EVENT_LINE_BYTES . ' bytes — refusing to buffer an unbounded response',
+                );
+            }
         }
     }
 

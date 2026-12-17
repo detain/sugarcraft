@@ -187,6 +187,18 @@ transport scrubs nothing. Treat them like the diagnostics below: render
 through `SugarCraft\Core\Util\Sanitize::untrusted()` before any terminal
 echo, as the quick start does.
 
+**A hostile HTTP/SSE endpoint cannot grow this process's memory.** The same
+project-tier config that lets a server entry name an executable lets it name
+an endpoint, so the HTTP family carries the same size walls stdio has: one
+buffered 2xx response body is refused past 64 MiB (aborted on the wire during
+the curl transfer, and refused again at the read for whatever a
+caller-supplied handler already buffered), one SSE framing line is refused
+past 64 MiB, and one SSE response is refused past 256 MiB *in total* — a
+budget that never re-arms, so an idle pump reopening its 8 MiB per-wait
+window every millisecond cannot launder an endless stream. Every one of these
+refusals is named and loud: a capped stream is refused, never passed on
+truncated.
+
 ## Injection seams
 
 Every secret, path, and product policy the transports used to hardcode is now

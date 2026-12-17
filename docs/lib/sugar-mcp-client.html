@@ -635,7 +635,7 @@ $server = new StdioMcpServer(
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly ?\Closure $read = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly ?\Closure $read = null, string $name = &#039;&#039;)</code></td><td></td></tr>
 <tr><td><code>socketHandle()</code></td><td>The socket behind a stream-mode parser, or null once detached.</td></tr>
 <tr><td><code>detachSocket()</code></td><td>Hand the socket to the caller and forget it — the transport then owns the close-vs-retain decision (a forked child never closes the handle its parent opened; see the retain law on SseMcpServer).</td></tr>
 <tr><td><code>beginWait(float $seconds, string $label): void</code></td><td>Open a bounded wait: every read until endWait() carries this deadline and names this label in its timeout refusal. The flood bound restarts per wait, as it did on the transport this reader moved from.</td></tr>
