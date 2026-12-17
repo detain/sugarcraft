@@ -81,6 +81,15 @@ final class Logger
     private ?string $errorStreamPath = null;
 
     /**
+     * [sugar-log-003] Latch for the lazy-reopen notice: set when a revive
+     * attempt has already announced its failure, cleared when a revive
+     * succeeds. Bounds the notice to one line per outage so a long reopen
+     * failure cannot flood STDERR, while the [M8] per-record loss notices
+     * keep firing (a lost record must always be announced).
+     */
+    private bool $reopenNoticeSent = false;
+
+    /**
      * [sugar-log-031] Ids of streams that currently hold a torn (newline-less)
      * record fragment: the next record written to that stream leads with a
      * resync newline so the fragment can never fuse with a fresh record
@@ -229,6 +238,17 @@ final class Logger
 
         $caller = $this->reportCaller ? CallerFormatter::find() : null;
         $time = new \DateTimeImmutable();
+
+        // [sugar-log-001]/[sugar-log-003] Dead-handle revive: a derived
+        // logger (withPrefix() and friends clone the object) shares the
+        // parent's path-opened handle, and a rotation by EITHER logger
+        // closes it; a reopen that fails at rotation time leaves the same
+        // dead handle behind. Every write attempt revives a dead
+        // path-opened stream from its recorded path, so one logger's
+        // rotation — or one transiently unopenable file — never silently
+        // costs a sibling its records. Caller-managed resources report no
+        // path and are never reopened here (closing them would be a lie).
+        $this->reviveStreams();
 
         $target = $this->stream;
         if ($this->errorStream !== null && $level->value >= ($this->errorStreamAt ?? Level::Error)->value) {
@@ -538,6 +558,11 @@ final class Logger
      * prefix state is the constructor's (`prefix:` named arg), and to drop a
      * prefix mid-flight you install a prefixless child built from the same
      * knobs.
+     *
+     * [sugar-log-001] The child shares this logger's stream handle; a
+     * rotation by either side closes it, and each side's next write revives
+     * its own handle from the path, so neither logger loses records to the
+     * other's rotation.
      */
     public function withPrefix(string $prefix): self
     {
@@ -871,6 +896,68 @@ final class Logger
     }
 
     /**
+     * [sugar-log-001, sugar-log-003] Revive pass, run at the top of every
+     * emit: a path-opened stream whose handle died (a sibling logger's
+     * rotation closed the shared resource, or a rotation-time reopen failed)
+     * is reopened from its recorded path before the record routes. The
+     * reopen is per-logger — each revived logger owns its fresh handle — and
+     * retried on every write, so a failed reopen is a transient outage, not
+     * a permanent one.
+     */
+    private function reviveStreams(): void
+    {
+        if ($this->streamPath !== null && !\is_resource($this->stream)) {
+            $this->stream = $this->reviveHandle($this->stream, $this->streamPath);
+        }
+
+        if ($this->errorStreamPath !== null && !\is_resource($this->errorStream)) {
+            $this->errorStream = $this->reviveHandle($this->errorStream, $this->errorStreamPath);
+        }
+    }
+
+    /**
+     * Reopen $path append-mode. Success clears the notice latch so the next
+     * outage can speak again; failure keeps the dead handle in place (the
+     * writeRecord guard then announces the lost record, [M8]) and announces
+     * the reopen failure at most once per outage — a bounded cadence, never
+     * a silent permanent swallow and never a flood.
+     */
+    private function reviveHandle(mixed $dead, string $path): mixed
+    {
+        $reopened = @\fopen($path, 'a');
+
+        if (\is_resource($reopened)) {
+            $this->reopenNoticeSent = false;
+
+            return $reopened;
+        }
+
+        if (!$this->reopenNoticeSent) {
+            $this->reopenNoticeSent = true;
+            $this->reportReopenFailure($path);
+        }
+
+        return $dead;
+    }
+
+    /**
+     * Announce a failed revive on stderr. Same shape rule as
+     * reportRotationFailure(): plain English, control-byte swept, never
+     * thrown, never lang-catalogued.
+     */
+    private function reportReopenFailure(string $path): void
+    {
+        $stderr = Stdio::err();
+
+        if ($stderr === null) {
+            return;
+        }
+
+        $safe = \str_replace(["\n", "\r", "\t"], ' ', Sanitize::untrusted($path));
+        @\fwrite($stderr, '[sugar-log] log reopen failed: \'' . $safe . '\' (each lost record is announced separately)' . "\n");
+    }
+
+    /**
      * Rotate the stream's backing file when the policy says it is big enough.
      *
      * Runs BEFORE the record that trips the bound (SL-ROT-1): the finished
@@ -893,13 +980,17 @@ final class Logger
             return $target;
         }
 
+        // [sugar-log-003 precision duty] Flush BEFORE the size stat: fstat
+        // reads the on-disk file, so a stat taken while bytes still sit in
+        // the stream's userspace buffer under-reads the generation and
+        // rotation fires late by exactly the buffered bytes.
+        @\fflush($target);
         $size = (int) (\fstat($target)['size'] ?? 0);
 
         if (!$rotation->shouldRotate($size)) {
             return $target;
         }
 
-        @\fflush($target);
         @\fclose($target);
 
         try {
@@ -913,6 +1004,8 @@ final class Logger
         if (!\is_resource($reopened)) {
             // The old handle is gone; announce it and let the next write
             // through this target report the loss via writeRecord's guard.
+            // The outage is transient from here: every later emit re-opens
+            // the path through reviveStreams() [sugar-log-003].
             $this->reportRotationFailure('cannot reopen \'' . $path . '\' after rotation');
             return $target;
         }

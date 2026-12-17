@@ -1297,4 +1297,124 @@ final class LoggerTest extends TestCase
         $this->assertStringContainsString('partial write only: INF one ', $result['stderr']);
         $this->assertStringContainsString('partial write only: INF two ', $result['stderr']);
     }
+
+    public function testDerivedLoggerRecoversSilentlyAfterTheParentRotates(): void
+    {
+        // [sugar-log-001] withPrefix() clones the logger, so the child shares
+        // the parent's stream resource. When the PARENT rotates, its fclose
+        // kills that shared handle and the reopen lands only in the parent's
+        // slot — before the fix the child's next write died on writeRecord's
+        // dead-resource guard: a stderr notice and a permanently lost record.
+        // The pin runs in a child process because the notice channel is the
+        // real STDERR (StderrNoticeCapture's contract).
+        $result = Support\StderrNoticeCapture::run(<<<'PHP'
+            $dir = \sys_get_temp_dir() . '/sugar-log-derive-' . \uniqid('sl-', true);
+            \mkdir($dir, 0700);
+            $path = $dir . '/app.log';
+            $parent = SugarCraft\Log\Logger::new(stream: $path, reportTimestamp: false, rotation: SugarCraft\Log\Rotator::new(1));
+            $child = $parent->withPrefix('svc');
+            $parent->info('one');
+            $parent->info('two');   // rotates: closes the shared handle, reopens the parent's slot only
+            $child->info('three');  // the child still holds the closed handle
+            $child->flush();
+            echo \file_get_contents($path);
+            foreach ((array) \glob($dir . '/*') as $f) {
+                \unlink($f);
+            }
+            \rmdir($dir);
+            PHP);
+
+        $this->assertSame(0, $result['exitCode']);
+        $this->assertStringContainsString(
+            'INF svc three',
+            $result['stdout'],
+            'the child record must land in the current file after the parent rotation',
+        );
+        $this->assertSame('', $result['stderr'], 'recovery is silent: no notice for a record that did land');
+    }
+
+    public function testFailedReopenIsATransientOutageThatClearsOnTheNextWrite(): void
+    {
+        if (\posix_geteuid() === 0) {
+            $this->markTestSkipped('Root ignores file and directory permissions.');
+        }
+
+        // [sugar-log-003] The rotation close happens before the reopen, so a
+        // reopen failure leaves the logger holding a dead handle with no
+        // later retry — a permanent per-process outage. The fix makes every
+        // write attempt a revive: while the condition stands the record is
+        // lost and announced (the [M8] loss contract), the reopen notice
+        // fires ONCE per outage (bounded cadence), and the first write after
+        // the condition clears lands with no notice at all.
+        $result = Support\StderrNoticeCapture::run(<<<'PHP'
+            $dir = \sys_get_temp_dir() . '/sugar-log-outage-' . \uniqid('sl-', true);
+            \mkdir($dir, 0700);
+            $path = $dir . '/app.log';
+            $logger = SugarCraft\Log\Logger::new(stream: $path, reportTimestamp: false, rotation: SugarCraft\Log\Rotator::new(1));
+            $logger->info('pre');
+            // Unwritable file + unwritable directory: the rename AND the reopen both fail.
+            \chmod($path, 0400);
+            \chmod($dir, 0500);
+            $logger->info('lost-a');
+            $logger->info('lost-b');
+            $logger->info('lost-c');
+            \chmod($dir, 0700);
+            \chmod($path, 0600);
+            $logger->info('resumed');
+            $logger->flush();
+            echo \file_get_contents($path);
+            \unlink($path);
+            foreach ((array) \glob($dir . '/*') as $f) {
+                \unlink($f);
+            }
+            \rmdir($dir);
+            PHP);
+
+        $this->assertSame(0, $result['exitCode']);
+        $this->assertStringContainsString(
+            'INF resumed',
+            $result['stdout'],
+            'logging must resume once the reopen condition clears',
+        );
+        $this->assertStringNotContainsString('lost-', $result['stdout'], 'outage records never sneak into the file');
+
+        // Bounded notice cadence: three failed reopen attempts (lost-b,
+        // lost-c, and the rotation-time failure), ONE reopen notice.
+        $this->assertSame(
+            1,
+            \substr_count($result['stderr'], 'log reopen failed'),
+            'the reopen notice fires once per outage, not once per write',
+        );
+        // The [M8] loss contract stands: every record that could not land is announced.
+        $this->assertSame(3, \substr_count($result['stderr'], 'log write failed'));
+    }
+
+    public function testRotationBoundaryCountsEveryBufferedByteBeforeDeciding(): void
+    {
+        // [sugar-log-003 precision duty] The size stat must follow the flush:
+        // fstat sees the ON-DISK file, so a stat taken before the pending
+        // bytes leave PHP's userspace buffer under-reads the generation and
+        // rotation fires late by exactly the buffered bytes. The boundary
+        // record-count is the observable: at maxBytes 16 with 9-byte records,
+        // the third write — and only the third — finds the file at 18.
+        $logger = Logger::new(stream: $this->tempPath, reportTimestamp: false, rotation: Rotator::new(16));
+        $logger->info('aaaa'); // lands: size 0 < 16
+        $logger->info('bbbb'); // lands: size 9 < 16
+        $logger->info('cccc'); // size 18 >= 16: rotates first, then lands fresh
+
+        $generation = $this->tempPath . '.1';
+        $this->assertFileExists($generation);
+        $this->assertSame(
+            2,
+            \substr_count((string) \file_get_contents($generation), "\n"),
+            'exactly the two pre-boundary records close the rotated generation',
+        );
+        $this->assertSame(
+            1,
+            \substr_count((string) \file_get_contents($this->tempPath), "\n"),
+            'exactly the boundary record opens the fresh generation',
+        );
+
+        @\unlink($generation);
+    }
 }
