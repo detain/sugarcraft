@@ -122,22 +122,28 @@ final class ImageLayer
      * {@see place()}, but also reporting the overlay id the bytes were assigned.
      *
      * The id is a property of the content while the content still claims it
-     * (dedup is by `xxh3` of $bytes), so a repeat placement returns the id
-     * that content already holds — never a new one. Releasing the image
+     * (dedup is by `xxh3` of $bytes, verified byte-for-byte against the live
+     * placement on every hit), so a repeat placement returns the id that
+     * content already holds — never a new one, unless the hit proves the
+     * claim sits on different bytes (collision, below). Releasing the image
      * ({@see release()}/{@see releaseAllExcept()}) forfeits the claim: the
      * id returns to the pool and re-placing the bytes re-registers them,
      * under the lowest free id (typically the one just freed). It is `null`
      * only when the id space is exhausted, in which case the returned
      * marker is a blank block.
      *
-     * Digest-collision posture (finding 096): the content key is a 64-bit
-     * hash. Two byte strings that collide share an id, and the later
-     * placement silently SWAPS the image behind it (the picture goes wrong;
-     * no metadata corrupts). Accepted deliberately: the inputs are locally
-     * encoded images, not adversarial, and a 2^-64-per-pair accident costs
-     * less than verify-and-rekey would — every dedup hit would have to
-     * byte-compare against the live placement to tell "same image" from
-     * "same unlucky hash".
+     * Digest-collision posture (finding 096, premise flipped 2026-12-17 per
+     * finding 067): the content key is a 64-bit hash, so two byte strings
+     * can share one digest. The old posture accepted the resulting SWAP of
+     * the image behind the shared id (the picture goes wrong; no metadata
+     * corrupts) on the premise that the inputs are locally encoded images,
+     * not adversarial — that premise is retired: inputs may be network/
+     * model-sourced. Every dedup hit now byte-compares against the live
+     * placement, and foreign bytes mint a fresh slot instead of
+     * substituting the displayed picture. The table holds one row per
+     * digest, so a colliding pair can claim only one id at a time:
+     * alternating re-placements between the two cost one id per switch —
+     * degraded dedup, never a wrong render.
      *
      * Do not try to recover the id from `array_key_last(placements())`: a dedup
      * hit re-assigns an existing key without moving it, so that reports the
@@ -163,6 +169,16 @@ final class ImageLayer
 
         $digest = hash('xxh3', $bytes);
         $id = $this->idByDigest[$digest] ?? null;
+
+        if ($id !== null && isset($this->placementById[$id]) && $this->placementById[$id]->bytes !== $bytes) {
+            // A 64-bit digest collides: a LIVE placement holds different
+            // bytes under this key (finding 067). Honouring the claim would
+            // overwrite that picture's slot, so drop it and mint a fresh
+            // slot below. A slot that is merely gone (removeById keeps the
+            // claim so the bytes return to the id the markers reference) is
+            // not a collision.
+            $id = null;
+        }
 
         if ($id === null) {
             $candidate = $this->lowestFreeId();
@@ -329,8 +345,9 @@ final class ImageLayer
      * exhausted it stayed exhausted forever: releases never gave ids back.
      * A claim lives only while content could still re-place under it —
      * active placements and removeById'd-but-terminal-held bytes — so the
-     * union of `idByDigest`'s values IS the used set, and released ids fall
-     * straight back into the pool.
+     * union of `idByDigest`'s values and `placementById`'s keys IS the used
+     * set (the key leg covers a live slot whose row a colliding blob took
+     * over, finding 067), and released ids fall straight back into the pool.
      *
      * The pool starts at 1, not 0 (finding sugar-image-004): the Kitty
      * protocol holds id 0 out as the store-wide selector — `a=d,i=0` deletes
@@ -345,7 +362,11 @@ final class ImageLayer
      */
     private function lowestFreeId(): int
     {
-        $claimed = array_flip(array_values($this->idByDigest));
+        // A live slot is in use even when no digest row points at it: the
+        // only way that happens is a collision re-key (finding 067), and
+        // handing that id to fresh content would substitute the displayed
+        // picture through the back door.
+        $claimed = array_flip([...array_values($this->idByDigest), ...array_keys($this->placementById)]);
 
         $candidate = 1;
         while (isset($claimed[$candidate])) {

@@ -393,4 +393,52 @@ final class ImageLayerTest extends TestCase
         self::assertSame("\x1b[REC;D1\x07", $layer->release($a->imageId));
         self::assertSame(['1'], $recorder->deleted);
     }
+
+    /**
+     * sugar-image-067: the dedup key is a 64-bit hash, so two different byte
+     * strings can share one digest — and a hit must never swap the picture
+     * behind the live id. xxh3 collisions are not findable by hand, so the
+     * claim table is reflection-forced into the exact state one leaves: the
+     * digest of a foreign blob already mapping to a live id.
+     */
+    public function testDigestCollisionMintsAFreshSlotInsteadOfSubstitutingThePicture(): void
+    {
+        $layer = new ImageLayer();
+        self::assertSame(1, $layer->placeTracked('PICTURE-A', 4, 1)->imageId);
+
+        $table = new \ReflectionProperty(ImageLayer::class, 'idByDigest');
+        $table->setValue($layer, [hash('xxh3', 'PICTURE-B') => 1]);
+
+        $second = $layer->placeTracked('PICTURE-B', 4, 1);
+
+        self::assertSame(2, $second->imageId, 'a colliding blob must not inherit the live id');
+        self::assertSame('PICTURE-A', $layer->placements()[1]->bytes, 'the first picture survives the hit');
+        self::assertSame('PICTURE-B', $layer->placements()[2]->bytes);
+        self::assertSame(ImageOverlay::markerBlock(2, 4, 1), $second->marker);
+
+        [, $paints] = ImageOverlay::resolve($second->marker, $layer->placements());
+        self::assertSame('PICTURE-B', $paints[0]['bytes'], 'the marker paints the bytes that placed it');
+    }
+
+    public function testCollidingPairRekeysWithoutRecyclingALiveSlot(): void
+    {
+        $layer = new ImageLayer();
+        self::assertSame(1, $layer->placeTracked('PICTURE-C', 3, 1)->imageId);
+
+        $table = new \ReflectionProperty(ImageLayer::class, 'idByDigest');
+        $table->setValue($layer, [hash('xxh3', 'PICTURE-D') => 1]);
+
+        self::assertSame(2, $layer->placeTracked('PICTURE-D', 3, 1)->imageId, 'collision → fresh slot');
+        self::assertSame(2, $layer->placeTracked('PICTURE-D', 3, 1)->imageId, 'the re-keyed claim self-dedupes');
+
+        // C's slot is live but its digest row was taken by the collision; a
+        // fresh blob must not be handed that occupied id.
+        self::assertSame(3, $layer->placeTracked('PICTURE-E', 3, 1)->imageId, 'live slots stay out of the pool');
+        self::assertSame('PICTURE-C', $layer->placements()[1]->bytes);
+
+        // C lost its claim, so it re-registers — on its own slot, never over
+        // D's picture.
+        self::assertSame(4, $layer->placeTracked('PICTURE-C', 3, 1)->imageId);
+        self::assertSame('PICTURE-D', $layer->placements()[2]->bytes, 'D keeps its slot and render');
+    }
 }
