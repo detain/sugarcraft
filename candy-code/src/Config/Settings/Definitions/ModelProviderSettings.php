@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Config\Settings\Definitions;
 
+use SugarCraft\Code\Agents\ModelAliases;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
@@ -15,6 +16,7 @@ use SugarCraft\Code\Config\Settings\SettingDefinition;
 use SugarCraft\Code\Config\Settings\SettingDefinitionSet;
 use SugarCraft\Code\Config\Settings\SettingType;
 use SugarCraft\Code\Config\Settings\UiEditability;
+use SugarCraft\Code\Config\Settings\Validator\ModelAliasesValidator;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Providers\ProviderFactory;
 use SugarCraft\Code\Providers\ShapesServiceTier;
@@ -127,6 +129,20 @@ final class ModelProviderSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.modelPrices.help'))
                 ->withReaderSymbol(ProviderFactory::class . '::userTierModelPrices')
                 ->withReadBy('`ProviderFactory::createOpenAI()`, `createAnthropic()`, `createVertex()`, `createBedrock()`, `createCustom()` → `userTierModelPrices()`'),
+            // A name → model id map for the names presets and plans ask for
+            // (Claude Code's `sonnet`, …). Spend like `models`: it decides
+            // which model every delegated run bills, so no project may set it.
+            SettingDefinition::new(ModelAliases::SETTINGS_KEY, SettingType::Map, [])
+                ->withCategory(SettingCategory::ModelProvider)
+                ->withRiskClass(RiskClass::Spend)
+                ->withLayered()
+                ->withUi(UiEditability::Complex)
+                ->withApplyMode(ApplyMode::NextTurn)
+                ->withValidators(ModelAliasesValidator::new())
+                ->withLabel(Lang::t('settings.modelAliases.label'))
+                ->withHelp(Lang::t('settings.modelAliases.help'))
+                ->withReaderSymbol(ModelAliases::class . '::current')
+                ->withReadBy('`ModelChoice::decide()` / `resolveAsk()` → `ModelAliases::current()`, for `TaskTool`, workflow stages (`EngineExecutor::modelDecision()`) and command `model:` (`TurnController::commandTurnModel()`)'),
             SettingDefinition::new('extraBody', SettingType::Map)
                 ->withCategory(SettingCategory::ModelProvider)
                 ->withRiskClass(RiskClass::Egress)

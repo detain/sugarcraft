@@ -17,6 +17,7 @@ use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
+use SugarCraft\Code\Agents\ModelAliases;
 use SugarCraft\Code\Agents\StagePreset;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Async\CancellationSource;
@@ -560,6 +561,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /** @var array<string, true> P2-2: mandatory notices already made this run, so a repeated refusal is announced once. */
     private array $announcedOnce = [];
+
+    /** The operator's `modelAliases`, read once per outermost run (null: not read yet). */
+    private ?ModelAliases $modelAliases = null;
 
     /** P2-2: the outermost run's id, for the sink's meta. */
     private string $announceRunId = '';
@@ -2972,6 +2976,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // P2-2: a fresh announcement list per outermost run.
             $this->announcements = [];
             $this->announcedOnce = [];
+            $this->modelAliases = null;
             $this->announceRunId = $resolvedWorkflowId;
             $this->announceStage = null;
         }
@@ -4558,8 +4563,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 stallRestarts: $task->restarts,
                 isolation: $task->isolation ?? \SugarCraft\Code\Agents\Isolation::None,
                 outputSchema: $task->outputSchema,
-                // S2: the per-stage model ask; null keeps today's session-default dial.
-                model: $task->model,
+                // The per-stage model, resolved here so a fallback is announced once per run.
+                model: $this->stageModel($task, $agent),
                 permissionGate: $this->stageGate($task),
                 // P1-6: the task's reasoning effort (its own, or its preset's).
                 effort: $task->effort,
@@ -4712,8 +4717,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 stallRestarts: $task->restarts,
                 isolation: $task->isolation ?? \SugarCraft\Code\Agents\Isolation::None,
                 outputSchema: $task->outputSchema,
-                // S2: the per-stage model ask; null keeps today's session-default dial.
-                model: $task->model,
+                // The per-stage model, resolved here so a fallback is announced once per run.
+                model: $this->stageModel($task, $agent),
                 permissionGate: $this->stageGate($task),
                 // P1-6: the task's reasoning effort (its own, or its preset's).
                 effort: $task->effort,
@@ -4861,8 +4866,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             stallRestarts: $task->restarts,
             isolation: $task->isolation ?? \SugarCraft\Code\Agents\Isolation::None,
             outputSchema: $task->outputSchema,
-            // S2: the per-stage model ask; null keeps today's session-default dial.
-            model: $task->model,
+            // The per-stage model, resolved here so a fallback is announced once per run.
+            model: $this->stageModel($task, $taskAgent),
             permissionGate: $this->stageGate($task),
             // P1-6: the task's reasoning effort (its own, or its preset's).
             effort: $task->effort,
@@ -4946,8 +4951,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 stallRestarts: $verifier->restarts,
                 isolation: $verifier->isolation ?? \SugarCraft\Code\Agents\Isolation::None,
                 outputSchema: $verifier->outputSchema,
-                // S2: the per-stage model ask; null keeps today's session-default dial.
-                model: $verifier->model,
+                // The per-stage model, resolved here so a fallback is announced once per run.
+                model: $this->stageModel($verifier, $verifierAgent),
                 permissionGate: $this->stageGate($verifier),
                 // P1-6: the task's reasoning effort (its own, or its preset's).
                 effort: $verifier->effort,
@@ -5135,7 +5140,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     stallRestarts: $verifier->restarts,
                     isolation: $verifier->isolation ?? \SugarCraft\Code\Agents\Isolation::None,
                     outputSchema: $verifier->outputSchema,
-                    model: $verifier->model,
+                    model: $this->stageModel($verifier, $agent),
                     permissionGate: $this->stageGate($verifier),
                     // P1-6: the task's reasoning effort (its own, or its preset's).
                     effort: $verifier->effort,
@@ -5554,6 +5559,47 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * The model one stage agent dials: the task's `model:` (its own, or its
+     * preset's) through the same ladder every door consults, decided HERE in
+     * the parent so a fallback is announced once per asked name per run —
+     * a 40-item map whose preset says `sonnet` makes one notice, not forty.
+     * A name the session cannot serve runs on the session's model (null);
+     * nothing refuses on model grounds. Without an engine-backed executor
+     * there is nothing to judge against, and the ask rides through as is.
+     */
+    private function stageModel(WorkflowTask $task, Agent $agent): ?string
+    {
+        if ($task->model === null) {
+            return null;
+        }
+        $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
+        $engine = $executor instanceof EngineExecutor ? $executor->engine() : null;
+        if (!$executor instanceof EngineExecutor || $engine === null) {
+            return $task->model;
+        }
+
+        $preset = $this->presetOf($task);
+        $origin = $preset !== null && $preset->model !== null && trim($preset->model) === trim($task->model)
+            ? sprintf('preset "%s"', $task->preset)
+            : sprintf('task "%s"', $task->name ?? $task->agentType);
+        $this->modelAliases ??= ModelAliases::current();
+        $decision = $executor->modelDecision($agent, $task->model, $this->modelAliases, $origin);
+        if ($decision->fellBack()) {
+            $this->announceOnce('model_fallback:' . strtolower($decision->asked), \SugarCraft\Code\Lang::t(
+                $decision->via === null ? 'workflows.model_fallback' : 'workflows.model_fallback_mapped',
+                [
+                    'asked' => $decision->asked,
+                    'origin' => $decision->origin,
+                    'reason' => (string) $decision->why(),
+                    'model' => $engine->servedModel() ?? $engine->model(),
+                ],
+            ));
+        }
+
+        return $decision->pin;
+    }
+
+    /**
      * The wall-clock bound one stage agent carries, in seconds, 0 for none:
      * the task's own `timeout` (a preset's is merged into it), else the
      * stage budget, else `subagentTimeoutSeconds`. An agent carries no
@@ -5790,8 +5836,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 stallRestarts: $task->restarts,
                 isolation: $task->isolation ?? \SugarCraft\Code\Agents\Isolation::None,
                 outputSchema: $task->outputSchema,
-                // S2: the per-stage model ask; null keeps today's session-default dial.
-                model: $task->model,
+                // The per-stage model, resolved here so a fallback is announced once per run.
+                model: $this->stageModel($task, $agent),
                 permissionGate: $this->stageGate($task),
                 // P1-6: the task's reasoning effort (its own, or its preset's).
                 effort: $task->effort,

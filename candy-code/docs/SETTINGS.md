@@ -230,6 +230,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 | `advisorModel` | `Bootstrap::advisorBackend()` | **no** |
 | `maxOutputTokens` | `EngineBackend::complete()` | **no** |
 | `modelPrices` | `ProviderFactory::createOpenAI()`, `createAnthropic()`, `createVertex()`, `createBedrock()`, `createCustom()` → `userTierModelPrices()` | **no** |
+| `modelAliases` | `ModelChoice::decide()` / `resolveAsk()` → `ModelAliases::current()`, for `TaskTool`, workflow stages (`EngineExecutor::modelDecision()`) and command `model:` (`TurnController::commandTurnModel()`) | **no** |
 | `extraBody` | `ProviderFactory::createCustom()` → `CustomProvider` | **no** |
 | `thinkingBudget` | `ProviderFactory::createVertex()` → `VertexProvider`, `createAnthropic()` → `AnthropicProvider` | **no** |
 | `reasoningEffort` | `Bootstrap::backend()`, `backendFor()`, `Chat::applySettings()` → `resolvedReasoningEffort()` | **no** |
@@ -384,7 +385,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 <!-- settings:layered:end -->
 
 Every key in that table has a real reader named beside it, and the table is
-COMPLETE — `LayeredSettings::LAYERED_KEYS` is exactly these one hundred and fifty-nine, and the
+COMPLETE — `LayeredSettings::LAYERED_KEYS` is exactly these one hundred and sixty, and the
 "Project may set" column is exactly `PROJECT_TIER_KEYS`. Both halves are
 asserted by `TrustKeyDocumentationDriftTest`, so a key added to either constant
 without a row here reds rather than drifting. The table and that count are
@@ -1237,6 +1238,27 @@ Every `compaction.*` key but `compaction.refillLimit` is tuning a trusted
 project may set: a repository whose exchanges are unusually heavy may move
 them, and your own `settings.json` still outranks it.
 
+## Routing model names: `modelAliases`
+
+Presets, workflow tasks, `Task` calls and command frontmatter name models, and
+names copied from Claude Code (`sonnet`, `opus`, `haiku`) mean nothing to a
+self-hosted server. `modelAliases` in `~/.candy-code/config.json` routes them:
+
+```json
+{"modelAliases": {"sonnet": "nvidia/Qwen3.8-Flash-Next-NVFP4", "opus": "nvidia/Qwen3.8-Flash-Next-NVFP4", "haiku": "inherit"}}
+```
+
+A mapped name dials its target (a delegation's trail says
+`model: <target> (sonnet via modelAliases)`); `inherit` runs on the session's
+model without a notice. A name the map does not cover, and the server cannot
+serve, still runs on the session's model with a notice — once per name per
+workflow run, once per delegated run. Names match trimmed and
+case-insensitively, and a target is never looked up again (a target that is
+itself a name is refused). It is a Spend key, so only the user tier may set it,
+and like every map a higher tier replaces the whole map rather than merging
+entries. It does not rename `/model`, `--model` or the `titleModel` family:
+those are explicit picks of real ids.
+
 ## The model catalog the palette lists
 
 The model rows the Ctrl+P "Switch Model" palette and `candy-code models all`
@@ -1293,6 +1315,7 @@ project-settable.
 | `advisorModel` | Model & Provider | string | unset | U C | `CANDY_CODE_ADVISOR_MODEL` | restart | spend |
 | `maxOutputTokens` | Model & Provider | int | unset | U C | — | next turn | spend |
 | `modelPrices` | Model & Provider | object | `{}` | U C | — | restart | spend |
+| `modelAliases` | Model & Provider | object | `{}` | U C | — | next turn | spend |
 | `extraBody` | Model & Provider | object | unset | U C | — | restart | egress |
 | `thinkingBudget` | Model & Provider | int | unset | U C | — | restart | spend |
 | `reasoningEffort` | Model & Provider | string | unset | U C | — | live | spend |
@@ -1548,7 +1571,9 @@ launch's own parser, `Bootstrap::permissionRules()`, so a rule with no
 grammar rejects refuses the save rather than being skipped at the next launch
 (a skipped `deny` would widen what runs), for a
 `modelPrices` entry that is not `{"input": n, "output": n}` with non-negative
-numbers (an optional `cached` likewise), for a
+numbers (an optional `cached` likewise), for a `modelAliases` map whose name is
+empty or `inherit`, whose target is not a model id (or `inherit`), or whose
+target is itself a name in the map, for a
 project-tier key a project may not set, and for the trust lists — those change
 only through the confirmed trust action, on your `config.json` alone, and like
 every trust grant they apply from the next launch. **A reset deletes the key**
@@ -1619,18 +1644,18 @@ Saved is not applied: see the next section for when each key takes effect.
 | Applies | When a saved change takes effect | Keys |
 |---|---|---|
 | live | At once, in the running session (`Chat::applySettings()`); a key that rebuilds the engine waits for a running turn to end | `provider`, `reasoningEffort`, `maxToolSteps`, `maxCostUsd`, `agentStallSeconds`, `compaction.reminderPercent`, `compaction.autoPercent`, `compaction.blockPercent`, `compaction.keepRecent`, `compaction.summaryUserChars`, `compaction.summaryAssistantChars`, `compaction.toolOutputChars`, `compaction.reminderTokens`, `compaction.autoTokens`, `compaction.blockTokens`, `compaction.modelTokenCaps`, `compaction.idleOfferSeconds`, `compaction.mode`, `compaction.refillLimit`, `compaction.idleAuto`, `history.maxUserTurns`, `contextPruning.toolResultKeepTurns`, `contextPruning.toolResultMinChars`, `contextPruning.toolResultPlaceholderChars`, `autoReviewScope`, `memory.projectNoteMaxBytes`, `theme`, `statusLine`, `layout`, `queueMode`, `terminalBackground`, `mouse`, `mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `agentListLingerSeconds`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`, `sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `vimMode`, `screenReader` |
-| next turn | From the next turn: the engine re-reads the merged settings at every turn start | `maxOutputTokens`, `parallelToolCalls`, `parallelToolDeadlineSeconds`, `contextPruning.minContextTokens`, `contextPruning.maxContextTokens`, `contextPruning.nudgeFrequency`, `contextPruning.iterationNudgeThreshold`, `contextPruning.compress`, `repoMap.enabled`, `repoMap.maxBytes`, `env.gitDiffAfterWrites`, `env.diffMaxBytes`, `contextPruning.mode`, `permissions.autoStrikeLimit`, `permissions.autoTotalLimit`, `permissions.autoAllowReadOnly`, `redactToolOutput`, `toolOutputCapBytes`, `mcpResultCapBytes`, `readMaxBytes`, `readPageLines`, `readPageBytes`, `toolSpillWindowPercent`, `toolInstructionCapBytes`, `toolSpillCaptureBytes`, `toolSpillMinCapBytes`, `globMaxMatches`, `webFetchMaxBytes`, `webFetchTimeoutSeconds`, `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`, `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`, `grepTimeoutSeconds`, `requireReadBeforeWrite`, `sd.timeoutSeconds`, `rules.standingMaxBytes`, `skills.pathNudges`, `memory.promptMaxEntries`, `memory.promptMaxBytes`, `memory.entryMaxBytes`, `memory.userMaxEntries`, `memory.userMaxBytes`, `memory.autoConsolidate`, `memory.dreamIntervalSeconds`, `memory.dreamProposeSkills`, `embeddingModel`, `skills.listingMaxBytes`, `subagentMaxTurns`, `subagentTimeoutSeconds`, `subagentMaxDepth`, `subagentMaxActive`, `turnIdleTimeoutSeconds`, `streamIdleTimeoutSeconds`, `streamHeaderTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`, `temperature` |
+| next turn | From the next turn: the engine re-reads the merged settings at every turn start | `maxOutputTokens`, `modelAliases`, `parallelToolCalls`, `parallelToolDeadlineSeconds`, `contextPruning.minContextTokens`, `contextPruning.maxContextTokens`, `contextPruning.nudgeFrequency`, `contextPruning.iterationNudgeThreshold`, `contextPruning.compress`, `repoMap.enabled`, `repoMap.maxBytes`, `env.gitDiffAfterWrites`, `env.diffMaxBytes`, `contextPruning.mode`, `permissions.autoStrikeLimit`, `permissions.autoTotalLimit`, `permissions.autoAllowReadOnly`, `redactToolOutput`, `toolOutputCapBytes`, `mcpResultCapBytes`, `readMaxBytes`, `readPageLines`, `readPageBytes`, `toolSpillWindowPercent`, `toolInstructionCapBytes`, `toolSpillCaptureBytes`, `toolSpillMinCapBytes`, `globMaxMatches`, `webFetchMaxBytes`, `webFetchTimeoutSeconds`, `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`, `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`, `grepTimeoutSeconds`, `requireReadBeforeWrite`, `sd.timeoutSeconds`, `rules.standingMaxBytes`, `skills.pathNudges`, `memory.promptMaxEntries`, `memory.promptMaxBytes`, `memory.entryMaxBytes`, `memory.userMaxEntries`, `memory.userMaxBytes`, `memory.autoConsolidate`, `memory.dreamIntervalSeconds`, `memory.dreamProposeSkills`, `embeddingModel`, `skills.listingMaxBytes`, `subagentMaxTurns`, `subagentTimeoutSeconds`, `subagentMaxDepth`, `subagentMaxActive`, `turnIdleTimeoutSeconds`, `streamIdleTimeoutSeconds`, `streamHeaderTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`, `temperature` |
 | reload | On `/keys reload`, or at the next launch: the saved file is re-read and re-applied when you say the word | `keybindings` |
 | restart | At the next launch: read once while the session is built | `models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`, `modelPrices`, `extraBody`, `thinkingBudget`, `serviceTier`, `promptCache`, `promptCache.keepWarm`, `symbolMap.enabled`, `notices.transcriptLimit`, `contextWindow`, `permissionMode`, `permissionRules`, `autoReview`, `autoReviewModel`, `secretEnvAllowlist`, `allowedTools`, `disabledTools`, `references`, `bashSandbox`, `bashSandboxNestedUserns`, `sandboxScope`, `sandboxAllowedDomains`, `testCommand`, `autoTest`, `webSearchMaxResults`, `webSearchTimeoutSeconds`, `webSearchEndpoint`, `webSearchBackend`, `sd.baseUrl`, `sd.apiKey`, `sd.defaultModel`, `ui.imageRenderMode`, `sd.presets`, `ui.mediaDisplayOverrides`, `sd.savePattern`, `voice.baseUrl`, `voice.apiKey`, `voice.model`, `voice.language`, `voice.maxSeconds`, `instructions`, `instructions.walkToRoot`, `instructionsExclude`, `disabledRules`, `disabledSkills`, `enabledSkills`, `pluginPaths`, `subagentModel`, `subagentMaxConcurrent`, `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `notify`, `watchFiles`, `sessionRetentionDays`, `transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`, `hooksDefaultTimeoutSeconds`, `disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`, `server.host`, `server.port`, `server.allowedOrigins`, `server.allowedHosts`, `server.allowedIps`, `server.trustedProxies`, `server.maxOpenSessions`, `server.maxConcurrentTurns`, `server.askTimeoutSeconds`, `server.drainSeconds`, `server.allowBypass`, `server.dirBrowse`, `server.clientTools`, `server.browseRoot`, `webhooks`, `webhooksOut`, `channels.discord`, `channels.msteams`, `connectTimeoutSeconds`, `debug.skills`, `debug.commands`, `debug.rules`, `debug.stream` |
 | next launch | At the next launch, and only then: frozen for the life of the process | `trustedProjectHooks`, `trustedProjectMcp`, `trustedProjectCommands`, `trustedProjectSettings`, `trustedBundleCommands`, `trustedBundleChannels`, `mcpPromptShell`, `claudeMcpBinary`, `claudeMcpArgs`, `claudeMcpEnv` |
 
-**In numbers:** fifty live, fifty-eight next turn, one reload, ninety-two
-restart and ten next launch.
+**In numbers:** fifty live, fifty-nine next turn, one reload, ninety-two restart
+and ten next launch.
 
-**This session only** accepts `maxOutputTokens`, `reasoningEffort`,
-`parallelToolCalls`, `parallelToolDeadlineSeconds`, `maxToolSteps`,
-`maxCostUsd`, `compaction.reminderPercent`, `compaction.autoPercent`,
-`compaction.blockPercent`, `compaction.keepRecent`,
+**This session only** accepts `maxOutputTokens`, `modelAliases`,
+`reasoningEffort`, `parallelToolCalls`, `parallelToolDeadlineSeconds`,
+`maxToolSteps`, `maxCostUsd`, `compaction.reminderPercent`,
+`compaction.autoPercent`, `compaction.blockPercent`, `compaction.keepRecent`,
 `compaction.summaryUserChars`, `compaction.summaryAssistantChars`,
 `compaction.toolOutputChars`, `compaction.reminderTokens`,
 `compaction.autoTokens`, `compaction.blockTokens`, `compaction.modelTokenCaps`,
@@ -1950,16 +1975,16 @@ outranks the session but never the environment or a flag
 - [`ENVIRONMENT.md`](ENVIRONMENT.md) — the environment variables that sit above
   this stack.
   <!-- settings:env-split:begin -->
-  They do not cover it: only twenty-seven of the one hundred and fifty-nine
-  layered keys have an env override (`provider`, `models`, `titleModel`,
-  `summaryModel`, `advisorModel`, `serviceTier`, `promptCache`,
-  `parallelToolCalls`, `parallelToolDeadlineSeconds`, `maxCostUsd`, `autoReview`,
-  `webSearchEndpoint`, `sd.baseUrl`, `ui.imageRenderMode`, `terminalBackground`,
-  `mouse`, `mouseClicks`, `sessionRetentionDays`, `sessions.autoTitle`,
+  They do not cover it: only twenty-seven of the one hundred and sixty layered
+  keys have an env override (`provider`, `models`, `titleModel`, `summaryModel`,
+  `advisorModel`, `serviceTier`, `promptCache`, `parallelToolCalls`,
+  `parallelToolDeadlineSeconds`, `maxCostUsd`, `autoReview`, `webSearchEndpoint`,
+  `sd.baseUrl`, `ui.imageRenderMode`, `terminalBackground`, `mouse`,
+  `mouseClicks`, `sessionRetentionDays`, `sessions.autoTitle`,
   `promptSuggestions`, `sessions.awayRecap`, `mcp.enabled`,
   `connectTimeoutSeconds`, `debug.skills`, `debug.commands`, `debug.rules`,
-  `debug.stream`). `providers`, `maxOutputTokens`, `modelPrices`, `extraBody`,
-  `thinkingBudget`, `reasoningEffort`, `maxToolSteps`,
+  `debug.stream`). `providers`, `maxOutputTokens`, `modelPrices`, `modelAliases`,
+  `extraBody`, `thinkingBudget`, `reasoningEffort`, `maxToolSteps`,
   `compaction.reminderPercent`, `compaction.autoPercent`,
   `compaction.blockPercent`, `compaction.keepRecent`,
   `compaction.summaryUserChars`, `compaction.summaryAssistantChars`,

@@ -176,6 +176,24 @@ final class EngineExecutor implements ForksAskFreeAgents
         return $this->grantManager;
     }
 
+    /**
+     * How this executor's engine would answer a model ask for one agent —
+     * the same {@see ModelChoice} ladder every door consults — so the
+     * workflow engine can resolve, and announce, a stage's model in the
+     * parent before a single dial. With no engine bound the ask is kept as
+     * a pin: nothing here can judge it.
+     */
+    public function modelDecision(Agent $agent, string $requested, ?ModelAliases $aliases = null, string $origin = 'this stage'): ModelDecision
+    {
+        if ($this->engine === null) {
+            $asked = trim($requested);
+
+            return $asked === '' || $asked === ModelAliases::INHERIT ? ModelDecision::session() : ModelDecision::pinned($asked, $asked, $origin);
+        }
+
+        return ModelChoice::decide($this->engine, $agent, $requested, $aliases, $origin);
+    }
+
     public function engine(): ?EngineBackend
     {
         return $this->engine;
@@ -301,31 +319,17 @@ final class EngineExecutor implements ForksAskFreeAgents
             );
         }
 
-        // S2 (wf-g2g3): a stage that asks for a model by name rides the SAME
-        // ladder a delegation consults (ModelChoice — session equality, tier
-        // aliases, server feasibility), but the stage door phrases the
-        // outcome the way G3 phrases an unservable schema: REFUSE, never
-        // dial a stand-in. A plan author who pinned `model:` asked for that
-        // model's answer; silently answering from a different one is exactly
-        // the 'runtime-ignored' shape the model spec bans. Checked before the
-        // worktree enter: a refused stage builds no tree and never calls.
+        // A stage that asks for a model by name rides the SAME ladder a
+        // delegation consults (ModelChoice — session equality, modelAliases,
+        // tier names, server feasibility). The workflow engine resolves it in
+        // the parent first and announces a fallback once per name per run;
+        // this is the same decision for an embedder that dispatches a stage
+        // agent directly. A name the session cannot serve is never a refusal:
+        // the run goes ahead on the session's model, and the row's run model
+        // (set below) says which model really answered.
         $runModel = null;
         if ($agent->model !== null) {
-            [$pin, $unservable] = ModelChoice::decide($this->engine, $agent->agent, $agent->model);
-            if ($unservable !== null) {
-                return self::failed(
-                    $agent,
-                    $startedAt,
-                    sprintf(
-                        'agent "%s" asks to run on model "%s", %s; the run was not started, because a stage that names a model means that model (this session runs "%s")',
-                        $agent->agent->name,
-                        $unservable['asked'],
-                        $unservable['why'],
-                        $this->engine->servedModel() ?? $this->engine->model(),
-                    ),
-                );
-            }
-            $runModel = $pin;
+            $runModel = $this->modelDecision($agent->agent, $agent->model)->pin;
         }
 
         // R4-m1 disclosure: delegation tools (DelegatesToEngine — Task, and

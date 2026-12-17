@@ -583,7 +583,11 @@ compactor must keep), so clear or start over. Moving the tiers is
   an SGLang server, so the run used the session's current model. The result
   ends with `[model: <session model> (agent "…" asked for "sonnet", …)]` and
   the live trail's first line says the same. Give the preset `model: inherit`
-  (or the served model's id) to drop the note. A preset `effort:` on a
+  (or the served model's id), or map the name once for every preset under
+  `modelAliases` in `~/.candy-code/config.json`
+  (`{"modelAliases": {"sonnet": "<served id>"}}`), to drop the note. A
+  workflow stage does the same — it runs on the session's model and the run
+  announces it once per asked name (it no longer fails the stage). A preset `effort:` on a
   provider other than `sglang` is ignored the same way, with an
   `[effort: … ignored]` note.
 

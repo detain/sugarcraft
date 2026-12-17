@@ -580,14 +580,16 @@ final class TurnController
      * exactly the ONE turn its expansion is sent as — never the session, so
      * the next turn runs on the session's model without any restore step.
      *
-     * THE TASK RULE, RE-DERIVED (plan §6 R13: one rule, one spelling):
-     * {@see TaskTool}'s `chooseModel()` honours the asked-for model unless it
-     * plainly cannot be — an id with whitespace or control bytes, a Claude
-     * Code tier name no model of this session's tier answers to, a server
-     * reporting it serves another model, or a single-model server — and each
-     * "cannot" falls back to the session's model WITH a notice instead of
-     * refusing. Decided from what the provider already knows; never a probe
-     * request (E646's neighbour: no network per keystroke).
+     * THE TASK RULE, ONE COPY (plan §6 R13: one rule, one spelling): the
+     * {@see \SugarCraft\Code\Agents\ModelChoice} ladder `Task` and workflow
+     * stages consult — `modelAliases` first, then the asked-for model unless
+     * it plainly cannot be served (an id with whitespace or control bytes, an
+     * unmapped Claude Code tier name no model of this session's tier answers
+     * to, a server reporting it serves another model, or a single-model
+     * server) — and each "cannot" falls back to the session's model WITH a
+     * notice instead of refusing. Decided from what the provider already
+     * knows; never a probe request (E646's neighbour: no network per
+     * keystroke).
      *
      * Returns null when nothing applies: no `model:`, or a delegation key set
      * (then the model rides {@see wrapCommandDelegation()} and Task decides it),
@@ -610,43 +612,21 @@ final class TurnController
             return null;
         }
 
-        $session = $engine->model();
-        if ($model === $session) {
-            return null;
-        }
-
-        $provider = $engine->provider()->name();
-        $fallback = function (string $reasonKey) use ($spec, $model, $provider): array {
+        $decision = \SugarCraft\Code\Agents\ModelChoice::resolveAsk(
+            $engine,
+            $model,
+            sprintf('command "/%s"', $spec->name),
+            \SugarCraft\Code\Agents\ModelAliases::current(),
+        );
+        if ($decision->fellBack()) {
             return [null, Lang::t('host.turn.command_model_fallback', [
                 'name' => $spec->name,
                 'model' => $model,
-                'reason' => Lang::t($reasonKey, ['provider' => $provider]),
+                'reason' => (string) $decision->why(),
             ])];
-        };
-
-        if (preg_match('/[\s[:cntrl:]]/', $model) === 1) {
-            return $fallback('host.turn.command_model_fallback.not_an_id');
         }
 
-        if (\in_array(strtolower($model), TaskTool::CLAUDE_MODEL_ALIASES, true)) {
-            if (str_contains(strtolower($session), strtolower($model))) {
-                return null;
-            }
-
-            return $fallback('host.turn.command_model_fallback.alias_unanswered');
-        }
-
-        $served = $engine->servedModel();
-        if ($served !== null) {
-            return $served === $model
-                ? [$model, null]
-                : $fallback('host.turn.command_model_fallback.not_served');
-        }
-        if ($engine->servesOneModel()) {
-            return $fallback('host.turn.command_model_fallback.single_model');
-        }
-
-        return [$model, null];
+        return $decision->pin === null ? null : [$decision->pin, null];
     }
 
     /**

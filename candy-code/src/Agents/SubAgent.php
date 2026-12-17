@@ -70,8 +70,9 @@ final class SubAgent
     public int $outputLines = 0;
     /**
      * The model this run really executes on, when that differs from what its
-     * preset asked for: a Task run always uses the session's engine, so a
-     * preset's `model: sonnet` is a request it never honours. '' means
+     * preset asked for: a name the session's server cannot serve (a tier
+     * name like `sonnet` on a single-model server) runs on the session's
+     * model instead, and `modelAliases` may route it elsewhere. '' means
      * "the preset's model is the truth". Read through {@see model()}.
      */
     public string $runModel = '';
@@ -181,8 +182,8 @@ final class SubAgent
         public readonly ?string $teammateId = null,
         // G3: decoded-trusted JSON-schema document constraining this run's terminal turn; null = free-text report.
         public readonly ?array $outputSchema = null,
-        // S2: the model THIS stage asked to dial on (the ladder in ModelChoice
-        // judges it at dispatch; a stage ask that cannot be honoured refuses).
+        // S2: the model THIS stage dials on, already judged by the ModelChoice
+        // ladder in the parent (a name the session cannot serve arrives as null).
         // Distinct from $runModel (what actually ran) and $agent->model (preset
         // ask); null keeps today's session-default path byte-identical.
         public readonly ?string $model = null,

@@ -79,6 +79,8 @@ The model delegates by calling `Task`:
 
 The model a run uses is the call's `model`, else the preset's (unless it says
 `inherit`), else the `subagentModel` setting, else the session's own model.
+A name the `modelAliases` setting maps (`"sonnet": "<served id>"`) dials its
+target, and the live trail says `model: <target> (sonnet via modelAliases)`.
 When the provider cannot serve the one chosen — `model: sonnet` on a
 self-hosted server, or any id other than the one an SGLang server runs — the
 run uses the session's model and its result carries a `[model: …]` note saying

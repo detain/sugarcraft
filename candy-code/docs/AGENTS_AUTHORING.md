@@ -282,6 +282,14 @@ The provider is always the session's. The model is the first of:
 4. the session's current model, so a `/model` switch reaches an inheriting
    agent.
 
+Before anything judges the chosen name, the `modelAliases` user setting may
+route it: `"modelAliases": {"sonnet": "<served id>", "opus": "<served id>",
+"haiku": "inherit"}` makes a preset copied from Claude Code run on a model
+this server actually serves (a target of `inherit` runs on the session's model
+without a notice). Names match case-insensitively; a target is never looked up
+again. The same map applies to workflow stages and command `model:`
+frontmatter. A project cannot set it ([`SETTINGS.md`](SETTINGS.md)).
+
 A model the provider cannot serve is never relabelled and never refused: the
 run goes ahead on the **session's current model** instead, and says so once —
 a line at the head of the sub-agent's live trail, and a note on the `Task`
@@ -293,14 +301,16 @@ result the calling model reads, such as
 
 That happens when the asked-for model is:
 
-- a Claude Code tier name (`sonnet`, `opus`, `haiku`) and the session's own
-  model is not of that tier — no other provider has a model by that name, so
+- a Claude Code tier name (`sonnet`, `opus`, `haiku`) that `modelAliases` does
+  not map, and the session's own model is not of that tier — no other provider has a model by that name, so
   on an Anthropic session of the same tier it simply resolves to the session's
   model;
 - not the model a single-model server serves: an SGLang server runs one model,
   so any other id falls back, whether or not the server has reported its name
   yet;
-- not a model id at all (it contains whitespace or control characters).
+- not a model id at all (it contains whitespace or control characters);
+- mapped by `modelAliases` to a target the server does not serve (the note
+  names the entry).
 
 The decision uses only what the provider already knows (SGLang's discovered
 served model, the provider's type) — no request is made per delegation. Every

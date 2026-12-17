@@ -1660,7 +1660,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // session's own model (or without the effort), and says so once — a
         // line on the run's live trail for the person, and a note on the
         // result for the model ($runNote, on every return once the run starts).
-        [$runModel, $modelFallback] = self::chooseModel($engine, $subAgent->agent, $requestedModel);
+        [$runModel, $modelFallback, $modelDecision] = self::chooseModel($engine, $subAgent->agent, $requestedModel);
         if ($runModel !== null) {
             $engine = $engine->withModel($runModel);
         }
@@ -1669,6 +1669,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             'model' => $engine->servedModel() ?? $engine->model(),
             'asked' => $modelFallback['asked'],
         ])];
+        // A name routed through modelAliases runs on another model than the
+        // one it names; say so quietly, so the substitution is never hidden.
+        if ($modelDecision->aliased() && !$modelDecision->fellBack()) {
+            $trailNotes[] = \SugarCraft\Code\Lang::t('agents.trail.model_alias', [
+                'model' => $runModel ?? $engine->servedModel() ?? $engine->model(),
+                'asked' => $modelDecision->asked,
+            ]);
+        }
         $effort = $declaredEffort ?? $subAgent->agent->effort;
         $effortBy = $declaredEffort !== null ? $declaredEffortBy : sprintf('agent "%s"', $agentName);
         if ($effort !== null) {
@@ -2987,39 +2995,38 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * First of: the call's own `model` argument, the agent's model when it
      * names one ({@see \SugarCraft\Code\Agents\Agent::$inheritsModel} —
      * a preset's `model:` or the `subagentModel` setting), the session's
-     * model. The asked-for model is honoured unless it plainly cannot be:
+     * model; a name the operator's `modelAliases` maps is routed to its
+     * target first. The asked-for model is honoured unless it plainly cannot be:
      * a Claude Code tier alias no model of this session's tier answers to,
      * a server that reports serving another ({@see EngineBackend::servedModel()}),
      * a single-model server ({@see EngineBackend::servesOneModel()}), or an
      * id no provider could take (whitespace or control bytes). Decided from
      * what the provider already knows — never a request per delegation.
      *
-     * @return array{0: ?string, 1: ?array{asked: string, note: string}}
-     *         [model to pin, the fallback taken (null when none)]
+     * @return array{0: ?string, 1: ?array{asked: string, note: string}, 2: \SugarCraft\Code\Agents\ModelDecision}
+     *         [model to pin, the fallback taken (null when none), the decision]
      */
     private static function chooseModel(EngineBackend $engine, \SugarCraft\Code\Agents\Agent $agent, string $requested): array
     {
-        // S2 (wf-g2g3): the ladder itself lives in {@see \SugarCraft\Code\Agents\ModelChoice}
-        // — the one copy a workflow stage consults too. This wrapper only phrases
-        // the fallback the way a delegation phrases it: an annotated note that
-        // runs continues past, byte-identical to the sentence this method always
-        // composed. The stage door instead refuses; the difference is law per
-        // door, not a second copy of the reasoning.
-        [$pin, $fallback] = \SugarCraft\Code\Agents\ModelChoice::decide($engine, $agent, $requested);
-        if ($fallback === null) {
-            return [$pin, null];
+        // The ladder itself lives in {@see \SugarCraft\Code\Agents\ModelChoice}
+        // — the one copy workflow stages and commands consult too. This wrapper
+        // only phrases the fallback the way a delegation phrases it: an
+        // annotated note the run continues past.
+        $decision = \SugarCraft\Code\Agents\ModelChoice::decide($engine, $agent, $requested);
+        if (!$decision->fellBack()) {
+            return [$decision->pin, null, $decision];
         }
 
         return [null, [
-            'asked' => $fallback['asked'],
+            'asked' => $decision->asked,
             'note' => sprintf(
                 'model: %s (%s asked for "%s", %s; the run used this session\'s model instead)',
                 $engine->servedModel() ?? $engine->model(),
-                $fallback['origin'],
-                $fallback['asked'],
-                $fallback['why'],
+                $decision->origin,
+                $decision->asked,
+                (string) $decision->why(),
             ),
-        ]];
+        ], $decision];
     }
 
     /**

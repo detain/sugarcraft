@@ -77,7 +77,7 @@ final class WorkflowGrammarGlossary
         'retries' => 're-run after a failure or timeout; only on agents that are safe to run twice',
         'outputSchema' => 'a JSON Schema (map, inline JSON string or file path) for a structured answer, read later with `{{stage.<pointer>}}`',
         'isolation' => '`worktree` runs the agent in its own git worktree, never auto-merged',
-        'model' => 'run this task on a named model instead of the session\'s',
+        'model' => 'run this task on a named model instead of the session\'s (a name the session cannot serve runs on the session\'s model, with one notice per run; `modelAliases` in the user config maps names)',
         'resource' => 'an exclusive host lock name held for the whole stage (one GPU, one display)',
         'lockWaitSeconds' => 'seconds to wait for that `resource` lock before the stage fails (default 60)',
         'timeout' => 'this task\'s own seconds (unset: the preset\'s, then the stage budget, then `subagentTimeoutSeconds`, then none); the smaller of it and the stage budget wins',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Workflows;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
@@ -12,8 +13,10 @@ use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Workflows\TaskBuilder;
@@ -30,14 +33,16 @@ use SugarCraft\Code\Workflows\WorkflowTask;
  * S2: a stage's `model:` ask rides the SAME channel a delegation's model
  * override rides (EngineBackend::withModel → the App the Runtime stamps onto
  * every request), decided by the ONE ladder ({@see
- * \SugarCraft\Code\Agents\ModelChoice}) TaskTool consults. The stage law
- * differs where it must: an ask the session cannot answer REFUSES the stage
- * before a single dial — a plan author who pinned a model's answer never
- * silently gets another model's. Absent, the dial is byte-identical to the
- * session default.
+ * \SugarCraft\Code\Agents\ModelChoice}) TaskTool consults. An ask the
+ * session cannot answer runs on the session's model — the workflow engine
+ * resolves it in the parent and announces it once per asked name per run;
+ * `modelAliases` routes names first. Absent, the dial is byte-identical to
+ * the session default.
  */
 final class StageModelSelectionTest extends TestCase
 {
+    use HomeSandboxTrait;
+
     private string $tempDir;
 
     /** @var list<SubAgent> */
@@ -47,14 +52,23 @@ final class StageModelSelectionTest extends TestCase
     {
         $this->tempDir = sys_get_temp_dir() . '/candy_code_wf_model_' . uniqid('', true);
         mkdir($this->tempDir . '/workflows', 0755, true);
+        $this->useHomeSandbox($this->tempDir . '/home');
     }
 
     protected function tearDown(): void
     {
+        $this->restoreHomeSandbox();
         foreach (glob($this->tempDir . '/workflows/*') ?: [] as $file) {
             @unlink($file);
         }
         @rmdir($this->tempDir . '/workflows');
+        if (is_dir($this->tempDir . '/home')) {
+            $tree = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->tempDir . '/home', \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($tree as $node) {
+                $node->isDir() && !$node->isLink() ? @rmdir($node->getPathname()) : @unlink($node->getPathname());
+            }
+            @rmdir($this->tempDir . '/home');
+        }
         @rmdir($this->tempDir);
     }
 
@@ -153,34 +167,29 @@ final class StageModelSelectionTest extends TestCase
         self::assertSame('other-model', $agent->runModel, 'and the run reports the model it dialed');
     }
 
-    public function testAClaudeTierNameTheSessionCannotAnswerForRefusesTheStage(): void
+    public function testAClaudeTierNameTheSessionCannotAnswerForRunsOnTheSessionModel(): void
     {
-        $provider = new ScriptedProvider([new CompleteResponse(content: 'never')]);
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'stage report')]);
+        $agent = $this->stageWithModel('sonnet');
 
-        $result = (new EngineExecutor(EngineBackend::new($provider, 'm')))->execute(
-            $this->stageWithModel('sonnet'),
-            $this->modelWire(),
-        );
+        $result = (new EngineExecutor(EngineBackend::new($provider, 'm')))->execute($agent, $this->modelWire());
 
-        self::assertSame(AgentStatus::Failed, $result->status);
-        self::assertStringContainsString('asks to run on model "sonnet"', (string) $result->error?->getMessage());
-        self::assertStringContainsString('was not started', (string) $result->error?->getMessage());
-        self::assertSame([], $provider->requests, 'a refused stage never dials');
+        self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
+        self::assertSame('m', $provider->requests[0]->model, 'an unservable name never stops the stage');
+        self::assertSame('m', $agent->runModel, 'and the row reports the model that really answered');
     }
 
-    public function testAnIdThatIsNotAModelRefusesTheStage(): void
+    public function testAnIdThatIsNotAModelRunsOnTheSessionModel(): void
     {
-        $provider = new ScriptedProvider([new CompleteResponse(content: 'never')]);
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'stage report')]);
 
         $result = (new EngineExecutor(EngineBackend::new($provider, 'm')))->execute(
             $this->stageWithModel('two words'),
             $this->modelWire(),
         );
 
-        self::assertSame(AgentStatus::Failed, $result->status);
-        self::assertStringContainsString('which is not a model id', (string) $result->error?->getMessage());
-        self::assertStringContainsString('was not started', (string) $result->error?->getMessage());
-        self::assertSame([], $provider->requests);
+        self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
+        self::assertSame('m', $provider->requests[0]->model);
     }
 
     public function testAnAbsentModelAskDialsTheSessionDefaultUnchanged(): void
@@ -217,6 +226,44 @@ final class StageModelSelectionTest extends TestCase
 
         self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
         self::assertSame('m', $provider->requests[0]->model, 'a bare coder preset has no model of its own — session floor');
+    }
+
+    // ------------------------------------------------------------------ parent-side resolution
+
+    /** A map whose preset asks for an unservable name runs every item, on the session model, with ONE notice. */
+    public function testAMapStageAskingAnUnservableNameAnnouncesOncePerRun(): void
+    {
+        [$result, $provider] = $this->runReviewerMap(3);
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
+        self::assertSame(['qwen', 'qwen', 'qwen'], array_map(static fn (CompleteRequest $r): string => $r->model, $provider->requests));
+        $notices = array_values(array_filter($result->announcements, static fn (string $line): bool => str_contains($line, 'Model "sonnet"')));
+        self::assertCount(1, $notices, implode("\n", $result->announcements));
+        self::assertStringContainsString('(preset "reviewer"), a Claude Code tier name no scripted model answers to', $notices[0]);
+        self::assertStringContainsString('runs on "qwen"', $notices[0]);
+        self::assertStringContainsString('modelAliases', $notices[0]);
+    }
+
+    public function testAMappedNameDialsItsTargetWithoutANotice(): void
+    {
+        Bootstrap::writeUserConfig(['modelAliases' => ['sonnet' => 'big/model']]);
+
+        [$result, $provider] = $this->runReviewerMap(2);
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
+        self::assertSame(['big/model', 'big/model'], array_map(static fn (CompleteRequest $r): string => $r->model, $provider->requests));
+        self::assertSame([], array_values(array_filter($result->announcements, static fn (string $line): bool => str_contains($line, 'sonnet'))));
+    }
+
+    public function testAnInheritAliasRunsOnTheSessionModelSilently(): void
+    {
+        Bootstrap::writeUserConfig(['modelAliases' => ['SONNET' => 'inherit']]);
+
+        [$result, $provider] = $this->runReviewerMap(2);
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
+        self::assertSame(['qwen', 'qwen'], array_map(static fn (CompleteRequest $r): string => $r->model, $provider->requests));
+        self::assertSame([], array_values(array_filter($result->announcements, static fn (string $line): bool => str_contains($line, 'sonnet'))));
     }
 
     // ------------------------------------------------------------------ YAML boundary
@@ -321,6 +368,43 @@ final class StageModelSelectionTest extends TestCase
             startedAt: new \DateTimeImmutable(),
             completedAt: new \DateTimeImmutable(),
         );
+    }
+
+    /**
+     * A map of $items items whose one step runs as a `reviewer` preset that
+     * says `model: sonnet`, on an engine-backed pool whose session runs "qwen".
+     *
+     * @return array{0: \SugarCraft\Code\Workflows\WorkflowResult, 1: ScriptedProvider}
+     */
+    private function runReviewerMap(int $items): array
+    {
+        $provider = new ScriptedProvider(array_fill(0, $items, new CompleteResponse(content: 'reviewed')));
+        $engine = new WorkflowEngine(
+            new WorkflowRegistry($this->tempDir . '/workflows'),
+            new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'qwen'))),
+        );
+        $engine->setAgentRoster([new Agent(
+            name: 'reviewer',
+            description: 'reviews',
+            prompt: 'You review.',
+            model: 'sonnet',
+            provider: 'x',
+            tools: [],
+            skillNames: [],
+            hooks: [],
+            isActive: false,
+        )]);
+        $workflow = (new WorkflowRegistry())->fromYamlString(<<<'YAML'
+            name: review-map
+            stages:
+              - name: per
+                type: map
+                from: {context: items}
+                steps:
+                  - {name: r1s, preset: reviewer, prompt: "review {{item}}", tools: []}
+            YAML);
+
+        return [$engine->runFromPhp(static fn () => $workflow, ['items' => array_map(static fn (int $i): string => 'item' . $i, range(1, $items))]), $provider];
     }
 
     private function threadEngine(WorkflowRegistry $registry): WorkflowEngine

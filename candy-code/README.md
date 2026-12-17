@@ -1439,12 +1439,13 @@ them, and says when every other key a save changes applies.
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
 <!-- settings:layered:begin -->
-Only these one hundred and fifty-nine keys are layered — `provider`, `models`,
+Only these one hundred and sixty keys are layered — `provider`, `models`,
 `providers`, `titleModel`, `summaryModel`, `advisorModel`, `maxOutputTokens`,
-`modelPrices`, `extraBody`, `thinkingBudget`, `reasoningEffort`, `serviceTier`,
-`promptCache`, `parallelToolCalls`, `parallelToolDeadlineSeconds`,
-`maxToolSteps`, `maxCostUsd`, `compaction.reminderPercent`,
-`compaction.autoPercent`, `compaction.blockPercent`, `compaction.keepRecent`,
+`modelPrices`, `modelAliases`, `extraBody`, `thinkingBudget`, `reasoningEffort`,
+`serviceTier`, `promptCache`, `parallelToolCalls`,
+`parallelToolDeadlineSeconds`, `maxToolSteps`, `maxCostUsd`,
+`compaction.reminderPercent`, `compaction.autoPercent`,
+`compaction.blockPercent`, `compaction.keepRecent`,
 `compaction.summaryUserChars`, `compaction.summaryAssistantChars`,
 `compaction.toolOutputChars`, `compaction.reminderTokens`,
 `compaction.autoTokens`, `compaction.blockTokens`, `compaction.modelTokenCaps`,
@@ -1534,7 +1535,7 @@ in precedence only.
 > user-tier only. Details per key in
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
-Even for a trusted project, ninety-five keys are **never** taken from a project file:
+Even for a trusted project, ninety-six keys are **never** taken from a project file:
 `statusLine`, because its value is a shell command this app runs on a timer —
 a project-tier one would be arbitrary code execution on clone-and-launch, with
 no tool call and no permission gate anywhere in the path; `lintCommands`, for
@@ -1578,8 +1579,8 @@ clone can run up; `modelPrices`, because it sets the rate every billed token
 converts at — the mirrored direction on the same money axis, where a
 project-supplied map could zero a rate and silently blind the spend cap and the
 `/budget` totals, the exact failure the unpriced-model notice exists to make
-loud; `models`, `titleModel`, `summaryModel`, `advisorModel`, `subagentModel`
-and `embeddingModel`, because they choose the model the session itself and every
+loud; `models`, `titleModel`, `summaryModel`, `advisorModel`, `subagentModel`,
+`modelAliases` and `embeddingModel`, because they choose the model the session itself and every
 title, prompt suggestion, `/compact` summary, `Advisor` consult, delegated sub-agent run and
 memory-recall embedding run on with the operator's key — within one provider the price spread is over 100×, and a model with no
 price on file bills as $0, so a project-chosen one blinds the spend cap the same

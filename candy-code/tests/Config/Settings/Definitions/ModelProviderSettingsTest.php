@@ -33,6 +33,7 @@ final class ModelProviderSettingsTest extends TestCase
             'advisorModel' => ['String', 'Spend', false, true],
             'maxOutputTokens' => ['Int', 'Spend', false, true],
             'modelPrices' => ['Map', 'Spend', false, true],
+            'modelAliases' => ['Map', 'Spend', false, true],
             'extraBody' => ['Map', 'Egress', false, true],
             'thinkingBudget' => ['Int', 'Spend', false, true],
             'reasoningEffort' => ['String', 'Spend', false, true],

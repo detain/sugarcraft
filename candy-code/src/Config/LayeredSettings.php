@@ -551,6 +551,7 @@ final class LayeredSettings
         'advisorModel',
         'maxOutputTokens',
         'modelPrices',
+        'modelAliases',
         'extraBody',
         'thinkingBudget',
         'reasoningEffort',
