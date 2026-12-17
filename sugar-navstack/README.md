@@ -531,6 +531,10 @@ design — they are yours to feed safely:
   docblock). Sanitize any user data you embed in it yourself — the published
   door for that is `NavStack::safeTitle()` (byte-identical to the sanitizer
   the library surfaces run; `TitleSanitizer` itself stays `@internal`).
+  Styling survives, but the bar stays one physical row: a return carrying CR
+  or LF throws `itemRenderer return must be single-line` at render time, the
+  same refusal the separator and truncator doors give (a renderer that mints
+  a second row would silently misroute every click the geometry resolves).
 - `viewHtml($href)`: your callback's URL lands in `href="..."` with only
   quote-escaping applied, so a returned `javascript:` or `data:` URL passes
   straight through — `$href` MUST return a validated absolute path or an

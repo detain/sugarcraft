@@ -211,6 +211,68 @@ final class BreadcrumbTest extends TestCase
         $bc->render($s);
     }
 
+    // ─── MM-04: itemRenderer return honors the single-row invariant (sugar-navstack-008) ──
+
+    public function testItemRendererNewlineReturnThrowsSingleLine(): void
+    {
+        // The renderer's raw return is the ONE leg emitted untouched, so
+        // before MM-04 it was the only channel that could silently mint a
+        // second physical row while the width math and the row-offset
+        // geometry all assume one. REFUSED, not folded, in the separator
+        // family's vocabulary — the exact message is pinned by name, so a
+        // fold or a reworded door reddens here. The gate is render-time
+        // (the NS-17 smoke call checks TYPE only, so the lazy-breaker
+        // pattern above keeps working): the crumb throws before doRender,
+        // leaving the frame untouched.
+        $s = new NavStack();
+        $s->push('Home')->push('Settings');
+
+        $bc = (new Breadcrumb())->setItemRenderer(
+            static fn ($item, $i): string => $i === 1 ? "a\nb" : 'X'
+        );
+
+        try {
+            $bc->render($s);
+            $this->fail('multi-line renderer return accepted');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame('itemRenderer return must be single-line', $e->getMessage());
+        }
+    }
+
+    public function testItemRendererCarriageReturnReturnThrowsSingleLine(): void
+    {
+        // \r is the other half of the refused class — the separator door
+        // matches /[\r\n]/ and this gate reuses that regex, so a lone CR
+        // (which a terminal resolves to a row rewrite) throws identically.
+        $s = new NavStack();
+        $s->push('Home');
+
+        $bc = (new Breadcrumb())->setItemRenderer(static fn (): string => "one\rtwo");
+
+        try {
+            $bc->render($s);
+            $this->fail('CR-bearing renderer return accepted');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertSame('itemRenderer return must be single-line', $e->getMessage());
+        }
+    }
+
+    public function testSingleRowStyledRendererReturnPaintsUntouched(): void
+    {
+        // The untouched leg: a plain single-row styled return passes the
+        // gate and paints byte-for-byte — the refusal is scoped to the
+        // line-shape class, not to host styling (which the trust split
+        // keeps raw).
+        $s = new NavStack();
+        $s->push('Home');
+
+        $bc = (new Breadcrumb())->setItemRenderer(
+            static fn ($item): string => "\x1b[1m" . $item->title . "\x1b[0m"
+        );
+
+        $this->assertSame("\x1b[1mHome\x1b[0m", $bc->render($s));
+    }
+
     // ─── Breadcrumb ::new() factory ───────────────────────────────────────────
 
     public function testNewFactory(): void

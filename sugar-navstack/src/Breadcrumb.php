@@ -446,7 +446,13 @@ final class Breadcrumb
      *
      * Returned strings are emitted RAW — see the trust split in the class
      * docblock; theme styling is preserved, sanitizing host data is the
-     * closure's own responsibility.
+     * closure's own responsibility. One line-shape duty rides the return
+     * (MM-04): a string carrying CR or LF THROWS
+     * `itemRenderer return must be single-line` at render time — the
+     * refusal, not a fold, in the separator family's vocabulary (see
+     * {@see withSeparator()}; a fold would rewrite the host's theme bytes
+     * behind its back). The bar is a single-row widget and the raw leg
+     * cannot mint a second physical row.
      *
      * Width math counts VISIBLE CELLS — SGR bytes are stripped before
      * measuring (sugar-core Width), so a themed trail elides exactly where
@@ -863,6 +869,21 @@ final class Breadcrumb
 
             if ($title !== null && \is_string($title) === false) {
                 throw new \InvalidArgumentException('itemRenderer must return string|null');
+            }
+
+            // MM-04 (sugar-navstack-008): the single-row invariant. The
+            // renderer's return is the ONE leg emitted RAW (trust split), so
+            // before this gate it was the only channel that could silently
+            // mint a second physical row while Width math, scan(), hit() and
+            // elisionSpan() all assume one. REFUSED, not folded, in the
+            // separator family's vocabulary — withSeparator()/withTruncator()
+            // both throw "must be single-line" on the same /[\r\n]/ regex,
+            // and the lib's other raw leg (NavStack::view()'s gutter gate)
+            // refuses its control class by throw too. Folding would rewrite
+            // the host's theme bytes behind its back; the closure contract
+            // says single-line and the door now holds it.
+            if ($title !== null && \preg_match('/[\r\n]/', $title) === 1) {
+                throw new \InvalidArgumentException('itemRenderer return must be single-line');
             }
 
             // Default fallback path carries the UNTRUSTED stack title and
