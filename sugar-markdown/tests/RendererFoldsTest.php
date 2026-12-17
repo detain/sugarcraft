@@ -186,4 +186,69 @@ final class RendererFoldsTest extends TestCase
         // The marker is catalogued, so no locale string is hard-coded here.
         $this->assertSame(\SugarCraft\Markdown\Lang::t('fold.marker'), self::MARKER);
     }
+
+    /**
+     * Junk fold entries. sugar-markdown-010: before the constructor door these
+     * reached `array_flip()` in `renderChildren()`, which warned and silently
+     * dropped the entry (null/array/float/object) or stored the non-string on
+     * `folds` (int) — a PHP Warning instead of a clean refusal.
+     *
+     * @return array<string, array{0: array<mixed>, 1: string}>
+     */
+    public static function junkFoldEntries(): iterable
+    {
+        yield 'integer' => [[123], 'fold heading ID must be a string; got integer at index 0'];
+        yield 'null' => [[null], 'fold heading ID must be a string; got NULL at index 0'];
+        yield 'nested array' => [[['a']], 'fold heading ID must be a string; got array at index 0'];
+        yield 'second element float' => [['a', 1.5], 'fold heading ID must be a string; got double at index 1'];
+        yield 'boolean' => [[true], 'fold heading ID must be a string; got boolean at index 0'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('junkFoldEntries')]
+    public function testANonStringFoldEntryThrowsFromTheSetter(array $junk, string $expectedMessage): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($expectedMessage);
+
+        (new Renderer(Theme::plain()))->withFolds($junk);
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('junkFoldEntries')]
+    public function testANonStringFoldEntryThrowsFromDirectConstructionToo(array $junk, string $expectedMessage): void
+    {
+        // The door lives in the constructor, not only in withFolds(): the
+        // public constructor takes $folds directly and mutate() routes every
+        // with*() through it, so both entry paths refuse the same way.
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage($expectedMessage);
+
+        new Renderer(folds: $junk);
+    }
+
+    public function testTheThrowNamesTheElementTypeAndIndexNotItsValue(): void
+    {
+        // Fold IDs are caller-supplied text; a message dumping the array (or
+        // the offending value) could leak user content. The refusal names the
+        // index and the type only.
+        try {
+            (new Renderer(Theme::plain()))->withFolds(['top-secret-id', 987654]);
+            $this->fail('expected InvalidArgumentException for the integer entry');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('integer at index 1', $e->getMessage());
+            $this->assertStringNotContainsString('987654', $e->getMessage(), 'the message must not name the offending value');
+            $this->assertStringNotContainsString('top-secret-id', $e->getMessage(), 'the message must not dump the array');
+        }
+    }
+
+    public function testAValidFoldListStillRendersByteIdentically(): void
+    {
+        // The door only refuses non-strings; a valid list renders exactly as
+        // it did before validation landed (captured at tip, pre-fix).
+        $out = (new Renderer(Theme::plain()))->withFolds(['usage'])->render(self::DOC);
+
+        $this->assertSame(
+            "# Intro\n\nIntro body.\n\n## Usage\n\n" . self::MARKER . "\n\n### Options\n\nOptions body.\n\n## Notes\n\nNotes body.",
+            $out,
+        );
+    }
 }

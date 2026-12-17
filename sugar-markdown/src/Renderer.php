@@ -241,6 +241,20 @@ final class Renderer
         $this->fenceColumnBudget = $fenceColumnBudget;
         $this->styleSheetOverride = $styleSheetOverride;
         $this->lineNumbers = $lineNumbers;
+        // sugar-markdown-010: fold IDs reach array_flip() in renderChildren(),
+        // which warns and silently drops anything it cannot flip (null, array,
+        // float, object). Fail fast at the boundary, the same door style as
+        // $wrapWidth above, so every entry path — direct construction and
+        // every with*() routed through mutate() — is covered, not just the
+        // setter. The message names the element's type and index, never its
+        // value: fold IDs are caller-supplied text.
+        foreach ($folds as $foldIndex => $foldId) {
+            if (!is_string($foldId)) {
+                throw new \InvalidArgumentException(
+                    'fold heading ID must be a string; got ' . gettype($foldId) . ' at index ' . $foldIndex
+                );
+            }
+        }
         $this->folds = array_values(array_unique($folds));
         $this->textIsPlain = $this->theme->text === null || $this->isPlainStyle($this->theme->text);
     }
@@ -856,7 +870,8 @@ final class Renderer
      * text, the text a reader sees (with emoji expansion on, `:rocket: Launch`
      * is "launch", not "rocket-launch"). A caller deriving IDs from source
      * markdown must expand the same way first. An ID that matches no heading is ignored. Pass an empty list to unfold
-     * everything; the returned renderer carries the list given, without repeats.
+     * everything; the returned renderer carries the list given, without repeats. Every entry must be a string: a
+     * non-string element throws \InvalidArgumentException naming the element's index and type.
      *
      * @param list<string> $headingIds
      */
