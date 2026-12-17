@@ -672,6 +672,58 @@ final class MyModel implements QuickPickHost {
 > IMPLEMENTORS of the old single-return shape must adopt the tuple — the
 > alias cannot abstract a signature change.
 
+## Using QuickPick as a model-only engine
+
+`QuickPick` is not a TEA `Model` and does not become one: the class itself
+implements nothing (`src/QuickPick.php:40` — `final class QuickPick`, no
+interface), and `QuickPickHost` above is a contract the HOST implements, not
+a superclass the engine needs. The filter/cursor/selection layer is
+therefore usable on its own, and a host that paints its own rows never
+calls `view()`. That is how every in-repo consumer actually uses it:
+
+- `candy-code/src/Tui/HistorySearch.php` and
+  `candy-code/src/Tui/MessagePicker/MessagePicker.php` rebuild the engine
+  per keystroke (`QuickPick::new($entries)->withFilterFn(...)`) and read
+  the survivors back through `items()`; MessagePicker keeps its own
+  `msg-row:` zone vocabulary rather than the picker's.
+- `sugar-dashboard/src/Components/Form/CommandPalette.php` seeds a
+  `withRanker()` engine, calls `type($query)` on it, and renders the
+  returned `items()` in its own component loop — the engine cursor is
+  unused there.
+- `candy-ssh-launcher/src/Picker.php` holds the engine as its model state
+  and drives `type()` / `cursorUp()` / `cursorDown()` from its own key
+  loop, drawing each row itself.
+
+The split is the same across all four: **the host owns rows, keys and
+zones; the engine owns items, filter and cursor.** Each host re-derives
+internals the engine keeps private — the visible-row budget for paging
+(ssh-launcher's `pageSpan()`) and the per-item match indices for
+highlighting — because those accessors do not exist yet; the gap is
+tracked as sugar-quickpick-061 and -063 (each queued as its own step), and
+the mouse row-zone vocabulary (`rowZoneId()` / `itemAtRowZoneId()` /
+`clickRow()`, the `quickpick:row:` ids the Grouped rows section names) is
+the same story for pointer hosts. Until those land, a model-only
+integration should budget for that re-derivation.
+
+The flip side is worth stating plainly: `view()` and that mouse row-zone
+API have ZERO in-repo consumers today — every claim about them in this
+README is exercised by the package's own tests, not by a shipping app.
+
+```php
+use SugarCraft\QuickPick\QuickPick;
+
+// The engine alone: items + filter + cursor. No frame is ever composed.
+$pick = QuickPick::new(['apple', 'banana', 'cherry', 'date', 'elderberry']);
+
+$pick = $pick->type('a');            // host decoded the key; engine re-filters
+foreach ($pick->items() as $item) {  // host owns the rows: draw them your way
+    echo $item->value(), "\n";        // apple, banana, date
+}
+$pick = $pick->cursorDown();         // host owns the keys; engine owns the cursor
+echo $pick->cursor(), ' -> ', $pick->selected()?->value() ?? '(none)', "\n";
+// 1 -> banana
+```
+
 ## License
 
 MIT
@@ -707,8 +759,12 @@ a view string you already render — command palette, file picker, quick-fix.
 It is not a form control: if the choice is one field inside a larger
 input flow, `sugar-forms`/`sugar-widgets` own that lifecycle (focus, submit,
 validation); if you need a persistent interactive table, that is
-`sugar-table` or `sugar-treelist`. As of this writing no in-repo app consumes
-it — it is published as a building block. Upstream mapping lives in
+`sugar-table` or `sugar-treelist`. It is consumed in-repo: `candy-code`'s
+`HistorySearch` and `MessagePicker`, `sugar-dashboard`'s `CommandPalette` and
+`candy-ssh-launcher`'s `Picker` all drive it — every one of them model-only
+(see *Using QuickPick as a model-only engine* above). The sentence this
+paragraph carried until 2026-12-17 — "no in-repo app consumes it" — was false
+to disk. Upstream mapping lives in
 `docs/MATCHUPS.md`; the pre-port pattern research (Bubble Tea, bubbles/list,
 readline histories, Fish) is kept in
 `docs/research/libraries/sugar-quickpick-research.md`, which carries a dated
