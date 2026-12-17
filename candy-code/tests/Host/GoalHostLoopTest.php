@@ -153,7 +153,7 @@ final class GoalHostLoopTest extends TestCase
         self::addMarker($host, GoalState::new(GoalMode::Goal, 'ship the demo'));
         $generation = self::property($host, 'generation');
         self::setProperty($host, 'turn', new CancellationSource());
-        self::setProperty($host, 'queue', ['the user typed this next']);
+        self::setProperty($host, 'queue', [\SugarCraft\Code\Host\QueuedSubmission::new('the user typed this next')]);
 
         self::invoke($host, GoalState::new(GoalMode::Goal, 'ship the demo'), $generation);
         $this->drain($host);

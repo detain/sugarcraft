@@ -22,8 +22,8 @@ use SugarCraft\Code\Permissions\PermissionMode;
  *   boundary, after the step's calls ran, roadmap 1.C-3),
  *   {@see QueueMode::Followup} (queued for after it) or
  *   {@see QueueMode::Interrupt} (read at that boundary too, the step's
- *   unstarted calls skipped; with attachments, which cannot ride a running
- *   turn, it cancels the turn and sends now). Null
+ *   unstarted calls skipped; attachments, which cannot ride a running turn,
+ *   wait in the host's queue for the settle and never cancel it). Null
  *   is the host's default, {@see QueueMode::onEnter()} — what Enter does in the
  *   TUI, so a client that names no delivery behaves like the keyboard.
  * - **idempotencyKey** — echoed on the {@see TurnTicket}, so a client that
@@ -34,7 +34,8 @@ use SugarCraft\Code\Permissions\PermissionMode;
  *   rule {@see TurnController::userTurnMessage()} documents.
  * - **attachments** — images (or documents) the sender pasted alongside the
  *   text, decoded and sniffed by the wire handler (WEB-5b). They ride only a
- *   prompt that starts a turn; the host's queue and steer lanes hold strings.
+ *   prompt that starts a turn: the steer lane is text, so while a turn runs
+ *   they wait on the host's queued entry ({@see QueuedSubmission}).
  * - **modeCeiling** — the strictest permission mode this one submission's
  *   turn may run under (C-AGT-2.b). The TUI's `/review` is the shipped
  *   producer through its own gate clamp; on the serve side this is the door

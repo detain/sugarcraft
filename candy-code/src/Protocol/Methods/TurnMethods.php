@@ -140,11 +140,11 @@ final class TurnMethods
                 throw RpcError::invalidParams(\sprintf('the images and documents together exceed %d decoded bytes', self::MAX_ATTACHMENT_TOTAL_BYTES), 'attachment_budget_exceeded');
             }
         }
-        // The host's queue and steer lane carry TEXT only (`session.queue`
-        // rows are strings), so an image cannot ride a prompt that does not
-        // start its turn. An `interrupt` that carries them clears the running
-        // turn first and they go with the new one — the busy path that admits
-        // them (a text-only interrupt is a soft steer instead).
+        // Attachments ride only a prompt that starts its turn. While one
+        // runs, `interrupt` is the busy path that admits them: its text
+        // steers in and they wait on the host's queued entry for the settle,
+        // so the running turn is never cancelled to make room for them. The
+        // plain `queue` and `steer` lanes still refuse them by name.
         if ($images !== [] && $host->isBusy() && $delivery !== QueueMode::Interrupt) {
             throw RpcError::of(
                 ErrorCode::Conflict,

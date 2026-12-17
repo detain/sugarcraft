@@ -209,6 +209,99 @@ final class SessionHostTest extends TestCase
         self::assertFalse($backend->cancellation()?->takeSteers()[0]['interrupt'] ?? true, 'a plain steer skips nothing');
     }
 
+    /**
+     * An `interrupt` carrying attachments never cancels the running turn: the
+     * text steers in (read at the step boundary, unstarted calls skipped) and
+     * the attachments wait in the queue. Once the turn read the text, the
+     * settle sends the attachments alone, exactly once.
+     */
+    public function testAnInterruptWithAttachmentsSteersTheTextAndSendsTheAttachmentsAtTheSettle(): void
+    {
+        $backend = new \SugarCraft\Code\Tests\Server\Support\ScriptedTurnBackend();
+        $host = $this->host($backend);
+        $host->submit('slow one');
+        $backend->emit(new ToolStarted('c9', 'Bash', ['command' => 'sleep 99']));
+        $host->pump();
+        $image = self::image();
+
+        $ticket = $host->submit('look at this', SubmitOptions::new()->withDelivery(QueueMode::Interrupt)->withAttachments([$image]));
+
+        self::assertSame(TurnTicket::STEERED, $ticket->admitted, 'steered, not a cancel-and-resend');
+        self::assertTrue($host->isBusy());
+        self::assertFalse($backend->cancellation()?->isCancelled() ?? true, 'the running turn was not cancelled');
+        foreach ($host->history() as $row) {
+            self::assertNotSame(Chat::CANCELLED_TOOL_CALL, $row->content, 'no running row was rewritten');
+        }
+        self::assertSame(
+            [['steerId' => (string) $ticket->steerId, 'text' => 'look at this', 'interrupt' => true]],
+            $backend->cancellation()?->takeSteers(),
+            'the text reaches the turn through the steer lane, with interrupt semantics',
+        );
+        self::assertSame(['look at this'], $host->queued(), 'the attachments wait in the queue');
+
+        // The turn reads the steer at its step boundary, then ends.
+        $backend->cancellation()?->acknowledgeSteer((string) $ticket->steerId, 2);
+        $backend->settle(Message::assistant('done'));
+
+        self::assertCount(2, $backend->userMessages, 'one follow-up, and only one');
+        $followUp = $backend->userMessages[1];
+        self::assertSame(TurnController::new()->steerAttachmentsCaption('look at this'), $followUp->content, 'the text is not sent a second time');
+        self::assertCount(1, $followUp->attachments);
+        self::assertSame($image->data, $followUp->attachments[0]->data);
+        self::assertSame([], $host->queued());
+
+        $backend->settle(Message::assistant('seen'));
+        self::assertCount(2, $backend->userMessages, 'nothing goes out again');
+    }
+
+    /** A steer the turn never read goes out at the settle whole — text and attachments — once. */
+    public function testAnUnreadInterruptGoesOutWholeOnceAtTheSettle(): void
+    {
+        $backend = new \SugarCraft\Code\Tests\Server\Support\ScriptedTurnBackend();
+        $host = $this->host($backend);
+        $host->submit('slow one');
+        $image = self::image();
+
+        $ticket = $host->submit('look at this', SubmitOptions::new()->withDelivery(QueueMode::Interrupt)->withAttachments([$image]));
+        self::assertSame(TurnTicket::STEERED, $ticket->admitted);
+
+        $backend->settle(Message::assistant('ended before the step boundary'));
+
+        self::assertCount(2, $backend->userMessages);
+        self::assertSame('look at this', $backend->userMessages[1]->content);
+        self::assertCount(1, $backend->userMessages[1]->attachments);
+        self::assertSame($image->data, $backend->userMessages[1]->attachments[0]->data);
+
+        $backend->settle(Message::assistant('seen'));
+        self::assertCount(2, $backend->userMessages, 'sent exactly once');
+    }
+
+    /**
+     * A plain steer the turn read is done at the settle, by its receipt: the
+     * host never folds the turn's `[steering]` rows into its history, so a
+     * byte match there would find nothing and send it a second time.
+     */
+    public function testAReadSteerIsNotSentAgainAtTheSettle(): void
+    {
+        $backend = new \SugarCraft\Code\Tests\Server\Support\ScriptedTurnBackend();
+        $host = $this->host($backend);
+        $host->submit('first');
+        $read = $host->submit('read this', SubmitOptions::new()->withDelivery(QueueMode::Steer));
+        $host->submit('read this', SubmitOptions::new()->withDelivery(QueueMode::Steer));
+        self::assertSame(['read this', 'read this'], $host->queued());
+
+        $backend->cancellation()?->acknowledgeSteer((string) $read->steerId, 1);
+        $backend->settle(Message::assistant('done'));
+
+        self::assertSame(['first', 'read this'], $backend->sent, 'the identical twin the turn never read still goes out, once');
+        self::assertSame([], $host->queued());
+    }
+
+    private static function image(): \SugarCraft\Code\Attachment
+    {
+        return new \SugarCraft\Code\Attachment('shot.png', \SugarCraft\Code\AttachmentType::Image, \SugarCraft\Code\Tests\Support\TinyPng::BYTES, 'image/png');
+    }
+
     public function testCancelStrandsTheTurnsLateReply(): void
     {
         $backend = self::scripted();

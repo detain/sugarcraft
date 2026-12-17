@@ -180,6 +180,16 @@ final class TurnController
     }
 
     /**
+     * The line the attachments of an interrupt go out under once the running
+     * turn has read its text: the model already has the words, so this names
+     * them and the images or documents land beside it as one follow-up.
+     */
+    public function steerAttachmentsCaption(string $text): string
+    {
+        return Lang::t('host.turn.steer_attachments', ['draft' => self::quoteDraft($text)]);
+    }
+
+    /**
      * Why a command file whose template expanded to nothing was not sent.
      *
      * Refused visibly rather than swallowed: pressing Enter and watching

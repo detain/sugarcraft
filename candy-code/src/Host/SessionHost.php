@@ -151,7 +151,7 @@ final class SessionHost
     /** @var list<Message> */
     private array $history;
 
-    /** @var list<string> prompts waiting behind the running turn */
+    /** @var list<QueuedSubmission> prompts waiting behind the running turn */
     private array $queue = [];
 
     /** The dispatch in flight, or the token a parked submission holds. */
@@ -581,10 +581,10 @@ final class SessionHost
         return $this->history;
     }
 
-    /** @return list<string> */
+    /** @return list<string> the text of each prompt waiting behind the running turn */
     public function queued(): array
     {
-        return $this->queue;
+        return array_map(static fn (QueuedSubmission $entry): string => $entry->text, $this->queue);
     }
 
     /** Whether a turn (or a submission parked behind off-thread work) holds this session. */
@@ -618,7 +618,7 @@ final class SessionHost
         return SessionSnapshot::new(
             $this->sessionId,
             $this->history,
-            $this->queue,
+            $this->queued(),
             $this->isBusy(),
             $this->turnId(),
             $this->spentUsd(),
@@ -826,7 +826,7 @@ final class SessionHost
         unset($this->queue[$index]);
         $this->queue = array_values($this->queue);
 
-        return $removed;
+        return $removed->text;
     }
 
     /**
@@ -1669,15 +1669,31 @@ final class SessionHost
      * Send what is queued, the TUI's release rule: a steer the settled turn
      * delivered is done; the rest go out one at a time until one starts a turn
      * (or parks); a spend cap that would refuse them leaves them queued.
+     *
+     * Delivery is read off the turn's own receipts, by steer id
+     * ({@see QueuedSubmission::deliveredAtStep()}): this host never folds the
+     * turn's transcript into its history, so a byte match against hidden
+     * `[steering]` rows would find none and send every read steer twice. A
+     * read steer that carried attachments still goes out, as the attachments
+     * under a line naming the message the model already has.
      */
     private function releaseQueue(): void
     {
-        $this->queue = TurnController::withoutDeliveredSteers($this->queue, $this->history);
+        $this->queue = array_values(array_filter(
+            $this->queue,
+            static fn (QueuedSubmission $entry): bool => !$entry->isSpent(),
+        ));
+        $turns = $this->turns();
         while ($this->turn === null && $this->queue !== []) {
             if ($this->ledger()->capReached($this->spend, $this->workspace->maxCostUsd)) {
                 return;
             }
-            $this->admit((string) array_shift($this->queue), SubmitOptions::new());
+            $release = array_shift($this->queue)->release(
+                static fn (string $text): string => $turns->steerAttachmentsCaption($text),
+            );
+            if ($release !== null) {
+                $this->admit(...$release);
+            }
         }
     }
 

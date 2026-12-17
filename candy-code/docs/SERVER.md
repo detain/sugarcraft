@@ -705,8 +705,11 @@ decides what a new prompt does:
   it, it goes out as the next turn; if the turn read it, it leaves the queue;
 - `interrupt` steers too, but the running step's tool calls that have not
   started are skipped so the turn reads it first; nothing running is
-  cancelled. A send that carries images or documents cannot ride the running
-  turn, so with `interrupt` it cancels that turn and starts its own now.
+  cancelled. Images or documents cannot ride the steer, so with `interrupt`
+  the text steers in and the attachments wait in the queue: at the settle they
+  go out as one follow-up (under a line naming the message the turn read), or,
+  if the turn never read the text, the whole message goes out — exactly once
+  either way.
 
 Idle, a prompt starts a turn (`admitted: "started"`, with its `turnId`), or is
 parked behind a hook or command file that runs in a child
@@ -729,8 +732,8 @@ decoded budget of 11 MiB, and a larger sum is refused
 `attachment_budget_exceeded`. Attachments ride only a prompt that STARTS a
 turn: while one runs, the `queue` and `steer` lanes carry text, so attachments
 are refused by name (`images_while_busy`, `documents_while_busy`) — an
-`interrupt` send carrying them cancels the running turn and admits them into
-the one it starts — and a `/command` or `!bang` route,
+`interrupt` send carrying them steers its text in and holds them for the
+settle, as above — and a `/command` or `!bang` route,
 which would silently drop them, refuses instead (`images_with_command`,
 `documents_with_command`). Blast radius to know: an uploaded document re-enters
 the model context on EVERY later turn until the planned document-resend fix,

@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Host;
+
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Attachment;
+
+/**
+ * One entry of {@see SessionHost}'s queue: a submission that arrived while a
+ * turn was running and still has to go out, or still has to be accounted for.
+ *
+ * WHY MORE THAN A STRING. The queue used to hold bare text, so two things a
+ * headless sender asked for could not wait in it:
+ *
+ * - **attachments** — images and documents ride only a prompt that starts a
+ *   turn, so an `interrupt` that carried them used to stop the running turn
+ *   to send them now. They wait here instead and go out at the settle.
+ * - **the steer receipt** — a steer is also held here (never lost if the turn
+ *   ends before reading it). Whether the turn read it is answered by the
+ *   delivery receipt the turn's token recorded under {@see $steerId}, by id,
+ *   so two identical steers, one read, leave exactly one to send.
+ *
+ * The token reference is the one mutable thing read through this value: its
+ * receipts are final once the turn settled, which is when the queue is read.
+ */
+final class QueuedSubmission
+{
+    /**
+     * @param list<Attachment> $attachments
+     */
+    private function __construct(
+        public readonly string $text,
+        public readonly array $attachments,
+        public readonly bool $resolveMentions,
+        public readonly ?string $steerId,
+        private readonly ?CancellationSource $steeredInto,
+    ) {
+    }
+
+    /** A follow-up of $text, sent as typed when the running turn ends. */
+    public static function new(string $text): self
+    {
+        return new self($text, [], true, null, null);
+    }
+
+    /**
+     * A copy carrying $attachments to the prompt it sends.
+     *
+     * @param list<Attachment> $attachments
+     */
+    public function withAttachments(array $attachments): self
+    {
+        return $this->mutate(['attachments' => array_values($attachments)]);
+    }
+
+    /** A copy that does (true) or does not (false) attach its text's mentions when sent. */
+    public function withResolveMentions(bool $resolve): self
+    {
+        return $this->mutate(['resolveMentions' => $resolve]);
+    }
+
+    /** A copy recording that its text was steered into $turn under $steerId. */
+    public function withSteer(CancellationSource $turn, string $steerId): self
+    {
+        return $this->mutate(['steerId' => $steerId, 'steeredInto' => $turn]);
+    }
+
+    /** The step at which the turn read this entry's steer, or null when it never did. */
+    public function deliveredAtStep(): ?int
+    {
+        if ($this->steerId === null || $this->steeredInto === null) {
+            return null;
+        }
+
+        return $this->steeredInto->acknowledgedSteers()[$this->steerId] ?? null;
+    }
+
+    /**
+     * Whether nothing of this entry is left to send: the turn read its text
+     * and it carried no attachments.
+     */
+    public function isSpent(): bool
+    {
+        return $this->attachments === [] && $this->deliveredAtStep() !== null;
+    }
+
+    /**
+     * What this entry sends at the settle, as [text, options]: the whole
+     * message when the turn never read it; when it did, only the attachments,
+     * under a short line naming the message they belong to ($caption).
+     * Null when nothing is left to send ({@see isSpent()}).
+     *
+     * @param \Closure(string): string $caption builds the line from the text the turn already read
+     *
+     * @return array{0: string, 1: SubmitOptions}|null
+     */
+    public function release(\Closure $caption): ?array
+    {
+        if ($this->isSpent()) {
+            return null;
+        }
+        $options = SubmitOptions::new()->withAttachments($this->attachments);
+        if ($this->deliveredAtStep() === null) {
+            return [$this->text, $options->withResolveMentions($this->resolveMentions)];
+        }
+
+        // The text already reached the model; the caption is harness-written,
+        // so its words are never read for mentions.
+        return [$caption($this->text), $options->withResolveMentions(false)];
+    }
+
+    /** @param array<string, mixed> $changes */
+    private function mutate(array $changes): self
+    {
+        $state = [
+            'text' => $this->text,
+            'attachments' => $this->attachments,
+            'resolveMentions' => $this->resolveMentions,
+            'steerId' => $this->steerId,
+            'steeredInto' => $this->steeredInto,
+            ...$changes,
+        ];
+
+        return new self(
+            (string) $state['text'],
+            $state['attachments'],
+            (bool) $state['resolveMentions'],
+            $state['steerId'] === null ? null : (string) $state['steerId'],
+            $state['steeredInto'],
+        );
+    }
+}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host\SessionHost;
 
 use SugarCraft\Code\Host\CompactionService;
+use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\SessionTurnRules;
 use SugarCraft\Code\Host\SpendLedger;
 use SugarCraft\Code\Host\SubmitOptions;
@@ -132,7 +133,7 @@ trait SessionAdmission
             case TurnController::ROUTE_QUEUE_COMMAND:
                 // `/compact`, `/model`, a command file (a prompt): held like a
                 // follow-up and run by the settle's release, at idle.
-                $this->queue[] = $text;
+                $this->queue[] = QueuedSubmission::new($text);
 
                 return TurnTicket::queued(\count($this->queue));
 
@@ -141,25 +142,26 @@ trait SessionAdmission
                 return TurnTicket::refused($turns->hostCommandNotice($text));
 
             case TurnController::ROUTE_INTERRUPT:
-                // Images and documents ride only a prompt that starts its own
-                // turn (the steer lane is text), so an attachment-bearing
-                // interrupt still stops the running turn and sends now.
-                if ($options->attachments !== []) {
-                    $this->cancel();
-
-                    return $this->admit($text, $options);
-                }
-                // Otherwise it is the TUI's interrupt, soft: a steer that
-                // skips the running step's unstarted calls. Nothing running
-                // is cancelled and no row is rewritten.
+                // The TUI's interrupt, soft: a steer that skips the running
+                // step's unstarted calls. Nothing running is cancelled and no
+                // row is rewritten. Images and documents cannot ride the steer
+                // lane (it is text), so they wait on the queued entry below and
+                // go out at the settle — never dropped, never a reason to
+                // cancel the work in flight.
                 // no break
             case TurnController::ROUTE_STEER:
+                $entry = QueuedSubmission::new($text)
+                    ->withAttachments($options->attachments)
+                    ->withResolveMentions($options->resolveMentions);
+                $turn = $this->turn;
                 $steerId = $this->workspace->backend instanceof InteractiveTurn
-                    ? $this->turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT)
+                    ? $turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT)
                     : null;
                 // NEVER LOST, as in the TUI: a steer is also held as a
-                // follow-up, and the settle drops it if the turn read it.
-                $this->queue[] = $text;
+                // follow-up, and the settle drops it if the turn read it (by
+                // its receipt) — or, when attachments came with it, sends
+                // only those.
+                $this->queue[] = $steerId === null || $turn === null ? $entry : $entry->withSteer($turn, $steerId);
                 if ($steerId === null) {
                     return TurnTicket::queued(\count($this->queue));
                 }
@@ -167,7 +169,9 @@ trait SessionAdmission
                 return TurnTicket::steered($this->turnId(), $steerId, \count($this->queue));
 
             default:
-                $this->queue[] = $text;
+                $this->queue[] = QueuedSubmission::new($text)
+                    ->withAttachments($options->attachments)
+                    ->withResolveMentions($options->resolveMentions);
 
                 return TurnTicket::queued(\count($this->queue));
         }

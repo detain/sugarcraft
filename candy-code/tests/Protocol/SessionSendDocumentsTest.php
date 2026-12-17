@@ -165,7 +165,11 @@ final class SessionSendDocumentsTest extends TestCase
             self::assertSame('documents_while_busy', $refused['error']['data']['kind'], "the {$delivery} lane carries strings, not documents");
         }
         $interrupted = $client->request('session.send', ['sessionId' => $sessionId, 'text' => 'read this', 'documents' => $document, 'delivery' => 'interrupt']);
-        self::assertArrayNotHasKey('error', $interrupted, 'interrupt starts a turn, and the document rides that one');
+        self::assertArrayNotHasKey('error', $interrupted, 'interrupt admits it while the turn runs');
+        self::assertCount(1, $this->fixture->backend->userMessages, 'the running turn is not cancelled for it');
+
+        $this->fixture->backend->settle(\SugarCraft\Code\Message::assistant('done'));
+        self::assertCount(2, $this->fixture->backend->userMessages, 'it goes out at the settle');
         self::assertSame($document[0]['data'], \base64_encode($this->fixture->backend->userMessages[1]->attachments[0]->data));
     }
 

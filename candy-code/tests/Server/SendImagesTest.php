@@ -199,7 +199,12 @@ final class SendImagesTest extends TestCase
             self::assertSame('images_while_busy', $refused['error']['data']['kind'], "the {$delivery} lane carries strings, not images");
         }
         $interrupted = $client->request('session.send', ['sessionId' => $sessionId, 'text' => 'look', 'images' => $image, 'delivery' => 'interrupt']);
-        self::assertArrayNotHasKey('error', $interrupted, 'interrupt starts a turn, and the images ride that one');
+        self::assertArrayNotHasKey('error', $interrupted, 'interrupt admits them while the turn runs');
+        self::assertSame('steered', $interrupted['result']['admitted'] ?? null, 'the text steers in; the running turn is not cancelled');
+        self::assertCount(1, $this->fixture->backend->userMessages, 'no turn of their own yet');
+
+        $this->fixture->backend->settle(Message::assistant('done'));
+        self::assertCount(2, $this->fixture->backend->userMessages, 'they go out at the settle');
         self::assertSame($image[0]['data'], \base64_encode($this->fixture->backend->userMessages[1]->attachments[0]->data));
     }
 
