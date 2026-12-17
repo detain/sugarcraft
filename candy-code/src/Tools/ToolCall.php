@@ -228,51 +228,33 @@ final readonly class ToolCall
             return null;
         }
 
+        // Each piece is the SHORTEST run from its start to a closing brace
+        // that decodes: a proper prefix of an object never decodes, so that
+        // run is exactly the first whole object, braces inside strings and
+        // all, with the JSON parser doing the bracket and string bookkeeping.
         $pieces = [];
-        $depth = 0;
-        $inString = false;
-        $escaped = false;
-        $start = 0;
+        $offset = 0;
         $length = strlen($raw);
-        for ($i = 0; $i < $length; $i++) {
-            $char = $raw[$i];
-            if ($inString) {
-                if ($escaped) {
-                    $escaped = false;
-                } elseif ($char === '\\') {
-                    $escaped = true;
-                } elseif ($char === '"') {
-                    $inString = false;
+        while ($offset < $length) {
+            $piece = null;
+            $end = $offset;
+            while (($end = strpos($raw, '}', $end)) !== false) {
+                $decoded = json_decode(substr($raw, $offset, $end - $offset + 1), true);
+                if (is_array($decoded)) {
+                    $piece = $decoded;
+                    break;
                 }
-                continue;
+                $end++;
             }
-            if ($char === '"') {
-                $inString = true;
-            } elseif ($char === '{' || $char === '[') {
-                if ($depth === 0) {
-                    if (trim(substr($raw, $start, $i - $start)) !== '') {
-                        return null; // text between two objects
-                    }
-                    $start = $i;
-                }
-                $depth++;
-            } elseif ($char === '}' || $char === ']') {
-                $depth--;
-                if ($depth < 0) {
-                    return null;
-                }
-                if ($depth === 0) {
-                    $decoded = json_decode(substr($raw, $start, $i - $start + 1), true);
-                    if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
-                        return null;
-                    }
-                    $pieces[] = $decoded;
-                    $start = $i + 1;
-                }
+            if ($piece === null || $end === false || ($piece !== [] && array_is_list($piece))) {
+                return null;
             }
+            $pieces[] = $piece;
+            $offset = $end + 1;
+            $offset += strspn($raw, " \t\r\n", $offset);
         }
 
-        return $depth === 0 && trim(substr($raw, $start)) === '' && count($pieces) >= 2 ? $pieces : null;
+        return count($pieces) >= 2 ? $pieces : null;
     }
 
     /**

@@ -452,7 +452,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             return $args['background'];
         }
 
-        return ($this->agentManager?->get($agentName)?->background ?? false) || $this->backgroundDefault;
+        return ($this->agentManager?->get($agentName)->background ?? false) || $this->backgroundDefault;
     }
 
     /** What a background run is spawned through, or null when none is bound. */
