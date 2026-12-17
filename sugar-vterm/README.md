@@ -127,7 +127,7 @@ echoing that output anywhere.
 | Layer | Class | Role |
 |---|---|---|
 | Facade | `Terminal\Terminal` | Owns a Parser + ScreenHandler; `feed()` drives bytes in |
-| Parser | `SugarCraft\AnsiParser\Parser\Parser` | VT500 state machine (owned by **sugar-ansi-parser**; consumed via both facades — `src/Terminal/Terminal.php` and `src/Terminal.php`) — Paul Williams state machine, handles partial input, parses subparameters (`:`) |
+| Parser | `SugarCraft\AnsiParser\Parser\Parser` | VT500 state machine — owned by **sugar-ansi-parser**, consumed via both facades |
 | Handler | `SugarCraft\AnsiParser\Parser\CsiHandler` | CSI sequence handler contract (owned by sugar-ansi-parser) — vterm's `Parser\CsiHandlerImpl` implements it |
 | Handler | `SugarCraft\AnsiParser\Parser\OscHandler` | OSC sequence handler contract (owned by sugar-ansi-parser) — vterm's `Parser\OscHandlerImpl` implements it |
 | Handler | `Handler\ScreenHandler` | Dispatches parser actions to Buffer / Cursor / Sgr / Mode |
@@ -145,6 +145,11 @@ echoing that output anywhere.
 | Theme | `Theme` | 256-color palette + default fg/bg + factory methods for named themes |
 | Catalog | `Themes` | Bundled theme catalog: `all()` and `v1()` accessors |
 
+The `Parser` row is a summary only: the machine is a Paul Williams state
+machine that handles partial input and parses subparameters (`:`) natively —
+its own section, [Parser state machine](#parser-state-machine) below, carries
+the detail.
+
 ## Two Terminal classes
 
 sugar-vterm ships **two** Terminal entry-points for distinct use cases —
@@ -159,8 +164,25 @@ is a `class_alias` shim resolving to the canonical root `Cell`.
 
 | Class | Use case | Methods |
 |-------|----------|---------|
-| `SugarCraft\Vterm\Terminal\Terminal` | Full VT500 emulator — parses CSI/OSC/DCS, maintains Sgr/Mode/Hyperlink/Scrollback. | `new(cols, rows, ?scrollbackSize, ?buffer, ?cursor, ?mode, ?onFocusEvent)` factory — every param after `rows` is optional and named, so focus-event wiring or a pre-set DEC mode never needs positional fillers, `feed(bytes, ?respond)`, `feedAsync(bytes): PromiseInterface<string>`, `feedStream(ReadableStreamInterface, ?respond, ?cancellation): PromiseInterface<string>`, `replies()`, `flush()`, `screen()`, `cursor()`, `cols()`/`rows()` (live grid dimensions read straight from the handler buffer — current after a `resize()`, no `screen()` rebuild), `mode()`, `windowTitle()` (null until the first title), `palette()`, `clipboardEvents()` and `focusEvents()` (both drain-on-read), `resize(cols, rows)`, `isWrapPending()`, `bells(): int` (emulator-only, monotonic across RIS), `enableAltScreen()`/`disableAltScreen()`/`isAltScreen()`, `attachOnDcs(?\Closure)` (DCS passthrough sink; a string return is queued as a reply), plus `with*()` builders — `withTabStops`, `withScrollbackSize` and `withCellPixels` are supported API (`withCellPixels($widthPx, $heightPx)` sizes the advisory XTWINOPS 14t/16t replies), while `withBuffer`, `withCursor`, `withMode` and `withWindowTitle` carry an `@internal` mark in `src/Terminal/Terminal.php`: they are composition seams for tests and the parser path, not supported entry points. Grid intake is bounded by `MAX_COLS`/`MAX_ROWS` (4096 per axis) and `MAX_SCROLLBACK` (1 000 000 rows): `new`, `resize()` and `withScrollbackSize()` reject larger with `InvalidArgumentException` before allocating anything (see the grid-ceiling bullets under [Trust boundary and hostile input](#trust-boundary-and-hostile-input)). `create()` is deprecated — use `new()`. |
-| `SugarCraft\Vterm\Terminal` (root) | Lightweight emulator used by candy-vcr's renderer — produces `Snapshot` value objects directly. | `new(cols, rows, ?Theme)` factory (e.g. `Terminal::new(80, 24, $theme)` or named `theme:`), `theme()`, `feed(bytes): self` (mutates in place, returns `$this`), `snapshot(float $time = 0.0): Snapshot` (deep-copies the grid), `revision(): int` (counts `feed()`/`flush()` calls only — a direct `grid()` mutation does not bump it), `cursor(): Cursor`, `grid(): Buffer` (the LIVE mutable grid — a borrow, not a snapshot: `put()` through it changes the frame invisibly to `revision()`), `windowTitle(): string` (empty until the first title), `isWrapPending(): bool`, `flush(): void` (drains the parser so trailing OSC side effects land before the next `snapshot()`), `attachOnDcs(?\Closure)` (DCS passthrough sink for sixel-style payloads: fires for every DCS the parser consumes; a string return is ignored on this path; null restores the historical silent drop), `enableAltScreen()/`disableAltScreen()` exist for interface parity but always throw `\LogicException` — alt-screen machinery lives only on the full `Terminal\Terminal`. |
+| `SugarCraft\Vterm\Terminal\Terminal` | Full VT500 emulator — parses CSI/OSC/DCS, maintains Sgr/Mode/Hyperlink/Scrollback. | `new()`, `feed()`/`feedAsync()`/`feedStream()`, `screen()`, `cursor()`, `mode()`, `resize()`, `with*()` builders — every method itemized below. |
+| `SugarCraft\Vterm\Terminal` (root) | Lightweight emulator used by candy-vcr's renderer — produces `Snapshot` value objects directly. | `new()`, `feed()`, `snapshot()`, `revision()`, `grid()`, `cursor()`, `flush()` — every method itemized below. |
+
+**Full emulator method surface** (`SugarCraft\Vterm\Terminal\Terminal`):
+
+- `new(cols, rows, ?scrollbackSize, ?buffer, ?cursor, ?mode, ?onFocusEvent)` — every param after `rows` is optional and named, so focus-event wiring or a pre-set DEC mode never needs positional fillers. `create()` is deprecated — use `new()`.
+- Ingest: `feed(bytes, ?respond)`, `feedAsync(bytes): PromiseInterface<string>`, `feedStream(ReadableStreamInterface, ?respond, ?cancellation): PromiseInterface<string>`, `replies()`, `flush()`.
+- State reads: `screen()`, `cursor()`, `cols()`/`rows()` (live grid dimensions read straight from the handler buffer — current after a `resize()`, no `screen()` rebuild), `mode()`, `windowTitle()` (null until the first title), `palette()`, `clipboardEvents()` and `focusEvents()` (both drain-on-read), `isWrapPending()`, `bells(): int` (emulator-only, monotonic across RIS).
+- Alt screen and DCS: `enableAltScreen()`/`disableAltScreen()`/`isAltScreen()`, `attachOnDcs(?\Closure)` (DCS passthrough sink; a string return is queued as a reply), `resize(cols, rows)`.
+- `with*()` builders: `withTabStops`, `withScrollbackSize` and `withCellPixels` are supported API (`withCellPixels($widthPx, $heightPx)` sizes the advisory XTWINOPS 14t/16t replies), while `withBuffer`, `withCursor`, `withMode` and `withWindowTitle` carry an `@internal` mark in `src/Terminal/Terminal.php`: they are composition seams for tests and the parser path, not supported entry points.
+- Grid intake is bounded by `MAX_COLS`/`MAX_ROWS` (4096 per axis) and `MAX_SCROLLBACK` (1 000 000 rows): `new`, `resize()` and `withScrollbackSize()` reject larger with `InvalidArgumentException` before allocating anything (see the grid-ceiling bullets under [Trust boundary and hostile input](#trust-boundary-and-hostile-input)).
+
+**Root facade method surface** (`SugarCraft\Vterm\Terminal`):
+
+- `new(cols, rows, ?Theme)` factory (e.g. `Terminal::new(80, 24, $theme)` or named `theme:`), plus `theme()`.
+- `feed(bytes): self` mutates in place and returns `$this`; `snapshot(float $time = 0.0): Snapshot` deep-copies the grid; `flush(): void` drains the parser so trailing OSC side effects land before the next `snapshot()`.
+- State reads: `revision(): int` (counts `feed()`/`flush()` calls only — a direct `grid()` mutation does not bump it), `cursor(): Cursor`, `grid(): Buffer` (the LIVE mutable grid — a borrow, not a snapshot: `put()` through it changes the frame invisibly to `revision()`), `windowTitle(): string` (empty until the first title), `isWrapPending(): bool`.
+- `attachOnDcs(?\Closure)` is a DCS passthrough sink for sixel-style payloads: it fires for every DCS the parser consumes; a string return is ignored on this path; null restores the historical silent drop.
+- `enableAltScreen()`/`disableAltScreen()` exist for interface parity but always throw `\LogicException` — alt-screen machinery lives only on the full `Terminal\Terminal`.
 
 Grid dimensions read live on both facades; only the shape differs: the root
 exposes public readonly properties (`$term->cols`, `$term->rows`), the full
@@ -368,7 +390,7 @@ implements the superset.
 | `d` | VPA | (Handler) | Cursor to row N. |
 | `f` | HVP | `hvp($row, $col)` | Same as CUP — move cursor to (row, col). |
 | `g` | TBC | `tbc($mode=0)` | Tab clear: 0=column, 3=all (both engines share the `TabHandler` clear semantics; unknown modes no-op). |
-| `h` | DECSET (private, `?`-prefixed only) | `decset($mode, $prefix)` | Set mode; bare SM without the `?` prefix is inert on both engines (the emulator gate and `CsiHandlerImpl::decset` refuse it). `?7 h` enables DECAWM, `?25 h` cursor visible (`?12 h` accepted and discarded — xterm's blinking-cursor control, not a BCE gate; see [Background Color Erase (BCE)](#background-color-erase-bce)), `?1 h` DECCKM, `?3 h` DECKPAM, `?47/?1047/?1049 h` alt screen, `?1004 h` focus events, `?2026 h` synchronized output, `?6 h` DECOM, `?1000/?1001/?1002/?1003 h` mouse tracking, `?1005/?1006/?1015 h` mouse encoding, `?1048 h` cursor save/restore, `?2004 h` bracketed paste (the renderer's `decset` matches only `?7` and `?25` — every other mode named here is emulator-side state) — full roster below. |
+| `h` | DECSET (private, `?`-prefixed only) | `decset($mode, $prefix)` | Set mode; bare SM without the `?` prefix is inert on both engines (the emulator gate and `CsiHandlerImpl::decset` refuse it) — every private mode is itemized in the [DECSET/DECRST mode roster](#decsetdecrst-mode-roster-emulator-modehandler) below. |
 | `l` | DECRST (private, `?`-prefixed only) | `decrst($mode, $prefix)` | Reset mode (mirror of `h`; bare RM without the prefix is inert). |
 | `m` | SGR | `sgr($params)` | Set graphic rendition. Subparam colons (`4:1`..`4:5`) parsed. |
 | `r` | DECSTBM | `decstbm($top, $bottom)` | Set scroll region rows (1-indexed). |
@@ -462,10 +484,13 @@ emulator's `ScreenHandler`), and C0 controls (`\b \t \n
 
 ### Alt screen guard bracket (emission-side `Mode\AltScreen`)
 
-Everything in this section parses state; the library emits nothing for any of
-these modes. One documented emission exception exists for consumers that must
-bracket a *foreign* byte stream — a replay guard handing a terminal recorded
-output — and it is cataloged, not computed. `Mode\AltScreen` carries the
+The rule first: every mode in the roster above is parsed state, and the
+library emits nothing for those modes. The single exception is
+`Mode\AltScreen`, the one catalogued emission helper — canned bytes a
+consumer sends itself when it must bracket a *foreign* byte stream, such as
+a replay guard handing recorded output to a terminal. It is a lookup table of
+fixed sequences, not machinery the library runs: nothing in the parser or the
+alt-screen swap emits these bytes for you. `Mode\AltScreen` carries the
 DECSCO save/restore pair (`CSI ? 1049 s` saves the DEC private mode settings
 the 1049 family owns, `CSI ? 1049 u` restores them), cursor-show (DECNOP
 `CSI ? 25 h`), the bare SGR reset, and `RESTORE_GUARD` composing
@@ -862,7 +887,7 @@ abstains when the sink answers):
 use SugarCraft\Vterm\Terminal\Terminal;
 
 $vt = Terminal::new(cols: 80, rows: 24);
-$vt->feed("\x1b[6 q");                  // DECSCUSR: blinking bar
+$vt->feed("\x1b[6 q");                  // DECSCUSR: steady bar
 $vt->feed("\x1bP$ q6 q\x1b\\");         // DECRQSS for the same setting
 var_dump($vt->replies());              // one reply: DCS 1 $ r 6 SP q ST
 ```
@@ -1047,7 +1072,7 @@ Each subdirectory of `src/` owns a small piece of VT state:
 
 | Namespace | Purpose | Public surface |
 |-----------|---------|----------------|
-| `Buffer\Buffer` | Cell grid storage (`rows × cols` array of `Cell`). | `cell($row, $col)` (either coordinate out of bounds → `Cell::empty()`), `put($row, $col, $cell)` (out-of-grid writes silently ignored), `insertRows($count, $from, ?$top, ?$bottom)`, `deleteRows($count, $from, ?$top, ?$bottom)`, `dirtyRegion()`, `each(): Generator`, `copy(): array`, `clear(): self` (a NEW blank grid of the same size — the receiver is untouched and its dirty box resets; contrast `resize($cols, $rows): self`, which keeps in-bounds content), `equals(self $other): bool` (grid-for-grid comparison), `resize($cols, $rows): self` (refuses dims < 1, repairs wide pairs at the cut, marks the whole viewport dirty). Writes are split by intent: `put()` and the range operations mutate the receiver, while `resize()` and `clear()` return new grids. The silent out-of-bounds behaviour (`cell()` → `Cell::empty()`, out-of-grid `put()` ignored) is load-bearing, not an oversight: the emulator's scroll-region arithmetic reads and clips through these bounds-checked accesses and relies on them never throwing (the cross-lib throw-vs-silent note in `docs/MATCHUPS.md` resolves on the vterm side as documented behaviour). |
+| `Buffer\Buffer` | Cell grid storage (`rows × cols` array of `Cell`). | `cell($row, $col)` (either coordinate out of bounds → `Cell::empty()`), `put($row, $col, $cell)` (out-of-grid writes silently ignored), `insertRows($count, $from, ?$top, ?$bottom)`, `deleteRows($count, $from, ?$top, ?$bottom)`, `dirtyRegion()`, `each(): Generator`, `copy(): array`, `clear(): self` (a NEW blank grid of the same size — the receiver is untouched and its dirty box resets; contrast `resize($cols, $rows): self`, which keeps in-bounds content), `equals(self $other): bool` (grid-for-grid comparison), `resize($cols, $rows): self` (refuses dims < 1, repairs wide pairs at the cut, marks the whole viewport dirty); the write-intent split and the silent out-of-bounds rule are spelled out below the table. |
 | `Screen\Screen` | Immutable snapshot of Buffer + Scrollback — `fromBuffer()` copies the grid AND clones the ring, so captured screens keep the history they were born with; cell-level diff API. | `fromBuffer($buf, ?$scrollback)`, `lines()` (Generator: full-width rows, combining marks re-appended), `linesWithHistory()` (Generator: scrolled-off rows oldest-first, then visible), `cell($row, $col)` (out-of-bounds in EITHER coordinate returns `Cell::empty()`), `scrollback()` (`?Scrollback` — null when built via `fromBuffer($buf)` without a ring; the full `Terminal\Terminal::screen()` path always wires one), `diff($other)`. |
 | `Screen\Scrollback` | Ring buffer (default 1000 rows) for rows scrolled off the top. | `push($row)` (record a scrolled-off line, evicting the oldest at capacity), `count()`, `maxSize()`, `at($n)`, `all()`, `clear()` (drop every saved row — what `ED 3` calls). |
 | `Cell\Cell` | `class_alias` shim over the canonical root `SugarCraft\Vterm\Cell` — the one cell class for both engines (char + grapheme aliases, palette `fg`/`bg`, `attrs` bitfield, optional `Sgr`/truecolour/hyperlink/`Rendition`/combining payload). | Static `empty()`, `continuation($prev)`; `withFg($i)`, `withBg($i)`, `withAttrs($flags)`, `withFgTruecolor(?int)`, `withBgTruecolor(?int)`, `withRendition(Rendition)`, `withCombining($s)`; `sgr()`, `foreground()`/`background()` (`?Color`), `fgRgb()`/`bgRgb()` (`?array`), `colorSgr()`, `equals($other)`. |
@@ -1061,6 +1086,15 @@ Each subdirectory of `src/` owns a small piece of VT state:
 | `Msg\FocusInMsg` / `FocusOutMsg` | Focus event records — land in the emulator's bounded focus ring (DEC mode `1004`) and drain via `Terminal::focusEvents()`. | Plain DTOs. |
 | `Color\Color` | Color value object — palette index or truecolor RGB. | `default()`, `indexed16($i)`, `indexed256($i)`, `truecolor($r,$g,$b)`, `fromInt($kind,$v)`, `red()`, `green()`, `blue()`, `equals()`, `equalsOrBothNull(?self $a, ?self $b): bool` (static null-safe comparison: two nulls are equal, one null never is). |
 | `CursorShape` (root enum) | `BlinkingBlock` (0/1) / `SteadyBlock` (2) / `BlinkingUnderline` (3) / `SteadyUnderline` (4) / `BlinkingBar` (5) / `SteadyBar` (6). | `fromInt()`, `toInt()`. |
+
+Two `Buffer` rules sit behind that surface. Writes are split by intent: `put()`
+and the range operations mutate the receiver, while `resize()` and `clear()`
+return new grids. And the silent out-of-bounds behavior (`cell()` →
+`Cell::empty()`, out-of-grid `put()` ignored) is load-bearing, not an
+oversight: the emulator's scroll-region arithmetic reads and clips through
+these bounds-checked accesses and relies on them never throwing (the cross-lib
+throw-vs-silent note in `docs/MATCHUPS.md` resolves on the vterm side as
+documented behavior).
 
 ## Trust boundary and hostile input
 
