@@ -534,8 +534,15 @@ locale fall back to English; the en catalog is the last stop before the raw key.
 - `ResendTransport` — sends via Resend REST API (HTTPS)
 - `MailgunTransport` — sends via the Mailgun REST API (HTTPS, multipart, US/EU regions)
 - `Tui\ComposeModel` — the interactive compose form behind `candy-mail tui`
+- `Tui\TextBuffer` — the immutable edit buffer behind each compose field (codepoint
+  cursor; control characters never enter it, and a single-line buffer folds line
+  breaks into spaces)
+- `Tui\SendResultMsg` — the message that carries a finished send (transport name, or
+  the error text) back to the compose screen
 - `SmtpTransport` — sends via direct SMTP (TCP/TLS)
 - `Mailer` — high-level API wrapping a Transport
+- `Support\OffLoopSender` — launches the `mail-send-child` worker and maps its exit
+  status back into the TUI's send promise (see [Execution modes](#execution-modes))
 - `MissingTransportConfig` — the typed `RuntimeException` for "no transport is
   configured": the CLI's `--render` path catches exactly this type to keep the
   offline preview reachable for a genuinely unconfigured send, while every other
@@ -544,6 +551,38 @@ locale fall back to English; the en catalog is the last stop before the raw key.
   callers catch it by type to separate unconfigured from misconfigured — the
   class exists precisely so no comparison against a translated message can drift.
 - `Lang` — per-library translation facade over the shared sugar-core registry
+
+### Execution modes
+
+A send runs in one of two modes. The one-shot CLI and library calls run
+**in-process**: `Mailer::send()` dials on the caller's own stack. `candy-mail tui`
+runs each send **off-loop** instead — the reason is the blocking dial: an in-process
+SMTP conversation used to freeze every frame of the compose form until the wire
+exchange finished (`OffLoopSender` header docblock), so the dial moved out of the UI
+event loop rather than being made concurrent in place. Mechanically,
+`Support\OffLoopSender::send()` launches this package's own bin as a child
+(`PHP_BINARY` + `workerPath()` + the `mail-send-child` verb — an argv array, never a
+shell; inside a phar, `workerPath()` is the phar itself) and hands it the final
+`Email` plus the raw transport flags as a JSON envelope on STDIN. The outcome crosses
+back as the exit status with the transport name on STDOUT or the failure text on
+STDERR; the parent sweeps control bytes (`OffLoopSender::sanitize`) and the
+`ComposeModel` settles the result into its status line through `Tui\SendResultMsg`.
+
+What the child may see is narrow by construction. `OffLoopSender::childEnvironment()`
+is the whole environment the child gets — sugar-async's `ChildRun` replaces it, never
+merges — and it forwards exactly `PATH`, `HOME`, `TMP`, `TMPDIR`, `TEMP`, `LANG`,
+`LC_ALL`, `LC_CTYPE`, `RESEND_API_KEY` and the `CANDY_MAIL_*` prefix, so credentials
+outside that roster never reach the child. Transport configuration then resolves
+through the very same `buildTransport()` the in-process path uses, so the child
+cannot dial a different endpoint than the parent would have. The envelope itself
+rides STDIN uncapped today (the parent's one-shot body read carries the 4 MiB cap; a
+cap on the child's envelope read is a recorded follow-on), and no wall-clock timer or
+cancellation token is armed on the child: the dial is bounded only by the socket-level
+`--timeout`/`CANDY_MAIL_SMTP_TIMEOUT` budget inside it. While the send is in flight
+the model sits in `sending` mode and swallows every key — the quit chords included —
+so a wedged send has no user escape short of killing the process; localizing the
+parent's failure copy, bounding the poll and waking the quit chords are recorded
+follow-ons, and this paragraph owes a sync rider when they land.
 
 ## Shared foundations
 
