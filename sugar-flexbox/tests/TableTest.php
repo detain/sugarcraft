@@ -1302,4 +1302,202 @@ final class TableTest extends TestCase
             $again->buildLines()
         );
     }
+
+    // ---- FBX-S02: settle/append caches (sugar-flexbox-003, -008, -037) ----
+    //
+    // The caches are invisible: every pin here either reads internal
+    // cache state through reflection to state the invalidation law
+    // directly, compares a cache-served frame against a fresh-build twin
+    // byte for byte, or bounds wall time GENEROUSLY (>= 4x the measured
+    // cure on this machine) so the shape — not the constant — is what a
+    // regression moves. Baselines from the finding: 8k appends + rowCount
+    // = 5,493 ms unsorted and 291,398 ms sorted; 50 filter-only settles on
+    // 8k rows = 3,544 ms; the deep-window skip cost ≈ 0.4 ms/frame at 10k.
+
+    public function testFoldCacheSurvivesAppendsWithoutBeingNulled(): void
+    {
+        // sugar-flexbox-003 (a): the fold is index-addressed over
+        // append-only allRows, so an append must EXTEND the cache, never
+        // drop it. The old withRow() set foldedCells => null on every
+        // clone, charging each settle of a streaming feed a cold
+        // re-normalisation of the whole table.
+        $t = Table::new()
+            ->withColumn(Column::new('N', 10));
+        foreach (['alpha', 'Beta', 'gamma'] as $v) {
+            $t = $t->withRow([$v]);
+        }
+        $folded = new \ReflectionProperty(Table::class, 'foldedCells');
+
+        $settled = $t->withFilter('stra');
+        $this->assertSame(0, $settled->rowCount(), 'nothing matches yet; the settle still folds every row');
+        $this->assertIsArray($folded->getValue($settled), 'the settle populated the fold cache');
+        $this->assertCount(3, $folded->getValue($settled));
+
+        $appended = $settled->withRow(['Straße']);
+        $carried = $folded->getValue($appended);
+        $this->assertIsArray($carried, 'an append must PRESERVE the fold cache, not null it');
+        $this->assertCount(3, $carried, 'the existing indices ride through untouched');
+
+        $this->assertSame(1, $appended->rowCount(), 'the appended row folds on demand and matches');
+        $this->assertCount(4, $folded->getValue($appended), 'the cache extended, never rebuilt');
+    }
+
+    public function testStreamingFeedWithSortActiveMatchesBatchSortByteForByte(): void
+    {
+        // The permutation carry and the memoized key vectors must reorder
+        // nothing the old decorate-sort would have missed: a feed that
+        // settles after every append has to render EXACTLY the table a
+        // batch build + single sort produces — including the tie law
+        // (equal keys keep insertion order; the binary upper-bound
+        // insertion lands a new row after every equal older row).
+        $rows = [
+            ['Ann', '10'], ['straße', '2'], ['Ärger', '1'], ['Zoe', '100'],
+            ['strasse', '3'], ['amy', '7'], ['BO', '22'], ['Änn', '10'],
+        ];
+        $feed = Table::new()
+            ->withColumn(Column::new('Name', 9))
+            ->withColumn(Column::new('N', 5))
+            ->withSort(0, true);
+        foreach ($rows as $r) {
+            $feed = $feed->withRow($r);
+            $feed->rowCount(); // settle every append
+        }
+        $batch = Table::new()
+            ->withColumn(Column::new('Name', 9))
+            ->withColumn(Column::new('N', 5));
+        foreach ($rows as $r) {
+            $batch = $batch->withRow($r);
+        }
+        $batch = $batch->withSort(0, true);
+        $this->assertSame($batch->render(), $feed->render());
+
+        // A mid-feed state cycle (direction flip, filter, clear) driven
+        // per-append must agree with the same cycle batched at the end.
+        $cycled = Table::new()
+            ->withColumn(Column::new('Name', 9))
+            ->withColumn(Column::new('N', 5))
+            ->withSort(0, true);
+        foreach ($rows as $i => $r) {
+            $cycled = $cycled->withRow($r);
+            $cycled->rowCount();
+            if ($i === 2) {
+                $cycled = $cycled->withSort(0, false);
+                $cycled->rowCount();
+                $cycled = $cycled->withSort(0, true);
+            }
+            if ($i === 4) {
+                $cycled = $cycled->withFilter('str');
+                $cycled->rowCount();
+                $cycled = $cycled->clearFilter();
+            }
+        }
+        $cycled->rowCount();
+        $this->assertSame($batch->render(), $cycled->render(), 'the transient cycle must leave no residue in the caches');
+    }
+
+    public function testUnsortedStreamingFeedSettlesInIdentity(): void
+    {
+        // sugar-flexbox-003 (unsorted leg): with neither sort nor filter
+        // the settled view IS allRows — the CoW identity settle makes
+        // 8k appends + a read per append near-free. Pre-cure this cost
+        // 5,493 ms because every settle rebuilt the whole list. Cure
+        // measured 119 ms; the 1,000 ms ceiling is 8x headroom and still
+        // reddens on any rebuild-per-settle regression.
+        $t = Table::new()->withColumn(Column::new('N', 12));
+        $start = \hrtime(true);
+        for ($i = 0; $i < 8000; $i++) {
+            $t = $t->withRow([(string) (($i * 7) % 100000)]);
+            $this->assertSame($i + 1, $t->rowCount());
+        }
+        $ms = (int) ((\hrtime(true) - $start) / 1_000_000);
+        $this->assertLessThan(1000, $ms, "8k identity settles took {$ms} ms; the per-settle rebuild is back");
+    }
+
+    public function testSortedStreamingFeedStaysSubQuadratic(): void
+    {
+        // sugar-flexbox-003 (sorted leg): the fold, the key vectors and
+        // the permutation all ride across appends, so a sorted feed pays
+        // one binary insertion per row instead of a cold decorate-sort of
+        // the whole table. Pre-cure: 291,398 ms at 8k (quadratic); cure
+        // measured 2,430 ms at 8k and 700 ms at 4k. The pin runs 4k
+        // appends under a 4,000 ms ceiling (5.7x headroom); the old
+        // quadratic lands near 72,000 ms here.
+        $t = Table::new()
+            ->withColumn(Column::new('N', 12))
+            ->withColumn(Column::new('M', 12))
+            ->withSort(0, true);
+        $start = \hrtime(true);
+        for ($i = 0; $i < 4000; $i++) {
+            $t = $t->withRow([(string) (($i * 7) % 100000), 'x']);
+            $t->rowCount();
+        }
+        $ms = (int) ((\hrtime(true) - $start) / 1_000_000);
+        $this->assertLessThan(4000, $ms, "4k sorted settles took {$ms} ms; the per-settle re-decorate is back");
+        // Shape: doubling the feed must stay WELL under 4x the time —
+        // half the size re-measured on the same order.
+        $half = Table::new()
+            ->withColumn(Column::new('N', 12))
+            ->withColumn(Column::new('M', 12))
+            ->withSort(0, true);
+        $start = \hrtime(true);
+        for ($i = 0; $i < 2000; $i++) {
+            $half = $half->withRow([(string) (($i * 7) % 100000), 'x']);
+            $half->rowCount();
+        }
+        $halfMs = (int) ((\hrtime(true) - $start) / 1_000_000);
+        $this->assertLessThan(4 * $halfMs + 1500, $ms, 'the sorted feed grew quadratically against its half-size run');
+    }
+
+    public function testFilterOnlySettlesSkipSortKeyRebuild(): void
+    {
+        // sugar-flexbox-008: the derived sort-key vectors are memoized
+        // per (sortColIndex, secondary declarations, allRows version), so
+        // a filter keystroke re-runs ONLY the filter leg. Pre-cure: 50
+        // filter-only settles on 8k rows cost 3,544 ms (full re-decorate
+        // per keystroke); cure measured 197 ms. The 1,200 ms ceiling is
+        // 6x headroom and reddens on any regression that re-derives keys
+        // (or re-folds the world) per settle.
+        $t = Table::new()
+            ->withColumn(Column::new('N', 14))
+            ->withColumn(Column::new('M', 14))
+            ->withSort(0, true);
+        for ($i = 0; $i < 8000; $i++) {
+            $t = $t->withRow(['row' . (($i * 31) % 8000), 'val' . ($i % 97)]);
+        }
+        $t->rowCount(); // one cold settle decorates every row
+        $start = \hrtime(true);
+        for ($k = 0; $k < 50; $k++) {
+            $t->withFilter('al' . ($k % 97))->rowCount();
+        }
+        $ms = (int) ((\hrtime(true) - $start) / 1_000_000);
+        $this->assertLessThan(1200, $ms, "50 filter-only settles took {$ms} ms; the settle re-decorates sort keys again");
+    }
+
+    public function testDeepWindowBuildsBySliceNotLinearSkip(): void
+    {
+        // sugar-flexbox-037: the window is array_slice'd out of the
+        // settled list, so a scrolled frame costs its own height, not the
+        // scrolled-past prefix. Pre-cure the bare skip loop alone measured
+        // ≈80 ms per 200 frames at 10k rows (≈160 ms per 400); cure
+        // measured 2.2 ms per 200. The 400-frame run under a 40 ms ceiling
+        // is ~8x headroom over the cure and still 4x under the old skip —
+        // and the byte-identity of a sliced frame against a walked one is
+        // pinned by the window twin tests above, so no per-frame assert
+        // (itself tens of ms) belongs inside the timed loop.
+        $t = Table::new()->withColumn(Column::new('N', 12));
+        for ($i = 0; $i < 10000; $i++) {
+            $t = $t->withRow(['r' . $i]);
+        }
+        $t = $t->withVisibleRange(9900, 9920);
+        $first = $t->buildLines();
+        $this->assertCount(22, $first); // header + ruler + 20 window rows
+
+        $start = \hrtime(true);
+        for ($k = 0; $k < 400; $k++) {
+            $t->buildLines();
+        }
+        $ms = (int) ((\hrtime(true) - $start) / 1_000_000);
+        $this->assertSame($first, $t->buildLines(), 'the timed loop must not drift the frame');
+        $this->assertLessThan(40, $ms, "400 deep frames took {$ms} ms; the per-frame linear skip is back");
+    }
 }

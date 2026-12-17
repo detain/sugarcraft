@@ -68,6 +68,31 @@ final class Table
      */
     private ?array $foldedCells = null;
 
+    /**
+     * Memo identity (active column | authored-secondary signature) and the
+     * derived sort-key vectors for the first $keyVecRows canonical rows;
+     * see settledOrder() for the reuse law (sugar-flexbox-008).
+     *
+     * @var array<int, array{digit: ?string, num: ?float, fold: string}>
+     */
+    private string $keyVecKey = '';
+    private array $keyVec = [];
+    /** @var array<int, array<int, array{digit: ?string, num: ?float, fold: string}>> secondary column => row index => key */
+    private array $secKeyVecs = [];
+    private int $keyVecRows = 0;
+
+    /**
+     * allRows indices in settled sort order, carried across settles under
+     * $permKey (sort state) for $permRows rows — the append path extends it
+     * by binary insertion instead of re-running the decorate-sort
+     * (sugar-flexbox-003).
+     *
+     * @var list<int>|null
+     */
+    private ?array $perm = null;
+    private string $permKey = '';
+    private int $permRows = 0;
+
     /** Style for cursor row (ANSI string). */
     private string $cursorStyle = '';
 
@@ -210,13 +235,15 @@ final class Table
             );
         }
 
-        // The fold cache is index-addressed over allRows; appends cannot
-        // invalidate an existing index, but the dependency is stated
-        // here so a future row REWRITE busts it too.
+        // The fold cache is index-addressed over allRows and allRows is
+        // append-only: an existing index can never change meaning, so an
+        // append PRESERVES the fold (sugar-flexbox-003 — nulling it here
+        // charged a cold re-normalisation of the whole table to every
+        // settle of a streaming feed). The dependency is still stated: a
+        // future row REWRITE must drop the cache at this door.
         return $this->mutate([
             'allRows' => [...$this->allRows, \array_map(\strval(...), $values)],
             'viewDirty' => true,
-            'foldedCells' => null,
         ]);
     }
 
@@ -673,19 +700,23 @@ final class Table
 
         // Data rows — windowed, and served from the line memo wherever
         // the row is plain and its (view, layout) version still matches.
+        // The window is SLICED, not skipped: walking rows 0..$from only to
+        // `continue` past them charged every frame the whole scrolled-
+        // past prefix (sugar-flexbox-037). $this->rows is a list after
+        // rebuildView, so preserve_keys hands the view indices back.
         $from   = $this->visibleFrom;
         $to     = $this->visibleTo;
         $key    = $this->rowsVersion . ':' . $this->layoutVersion;
         $cached = $this->rowMemo;
         $memo   = [];
 
-        foreach ($this->rows as $ri => $row) {
-            if ($ri < $from) {
-                continue;
-            }
-            if ($to !== null && $ri >= $to) {
-                break;
-            }
+        $window = match (true) {
+            $from === 0 && $to === null => $this->rows, // CoW: no copy at all
+            $to === null => \array_slice($this->rows, $from, null, true),
+            default => \array_slice($this->rows, $from, $to - $from, true),
+        };
+
+        foreach ($window as $ri => $row) {
             $isCursor = ($ri === $this->cursorRow);
             if ($isCursor) {
                 $lines[] = $this->buildRowLine($ri, $row, true, $visibleCols);
@@ -829,77 +860,153 @@ final class Table
         // every cached row becomes stale the moment rows change identity.
         $this->rowsVersion++;
 
-        // Decorate-sort-undecorate, paired by allRows index: the sort
-        // compares ONE precomputed key per row instead of re-folding
-        // inside every comparison (finding-055: ~250 ms/20k of pure
-        // re-normalisation churn), and the index travels through the
-        // permutation into the filter, which reads the persistent fold
-        // cache instead of lowercasing the world per keystroke
-        // (finding-056).
-        $items = [];
-        $keys  = [];
         $sorting = $this->sortColIndex >= 0 && $this->sortColIndex < \count($this->columns);
-        if ($sorting) {
-            $colIdx = $this->sortColIndex;
-            $secs   = $this->secondarySortKeys();
-            $secKeys = [];
-            foreach ($this->allRows as $i => $row) {
-                $items[]  = [$i, $row];
-                $folded   = $this->foldedRow($i);
-                $keys[$i] = $this->sortKey($row[$colIdx] ?? '', $folded[$colIdx] ?? '');
-                foreach ($secs as $sec) {
-                    $secKeys[$sec['col']][$i] =
-                        $this->sortKey($row[$sec['col']] ?? '', $folded[$sec['col']] ?? '');
-                }
-            }
-            $asc = $this->sortAscending;
-            \usort($items, static function (array $a, array $b) use ($keys, $secKeys, $secs, $asc): int {
-                $cmp = self::compareSortKeys($keys[$a[0]], $keys[$b[0]]);
-                if ($cmp !== 0) {
-                    return $asc ? $cmp : -$cmp;
-                }
-                // Primary tie: walk the authored secondary keys in
-                // priority order, each with its own direction.
-                foreach ($secs as $sec) {
-                    $tie = self::compareSortKeys($secKeys[$sec['col']][$a[0]], $secKeys[$sec['col']][$b[0]]);
-                    if ($tie !== 0) {
-                        return $sec['dir'] > 0 ? $tie : -$tie;
-                    }
-                }
-                return 0;
-            });
-        } else {
-            foreach ($this->allRows as $i => $row) {
-                $items[] = [$i, $row];
-            }
-        }
 
-        if ($this->filterText !== '') {
-            $needle = self::fold($this->filterText);
-            $items = \array_values(\array_filter(
-                $items,
-                function (array $pair) use ($needle): bool {
-                    foreach ($this->foldedRow($pair[0]) as $folded) {
+        if (!$sorting && $this->filterText === '') {
+            // Identity settle: PHP arrays are copy-on-write, so sharing
+            // allRows IS the view — an append feed with neither sort nor
+            // filter settles in O(1) instead of re-copying the whole list
+            // per row (sugar-flexbox-003: 8k appends + rowCount per
+            // append cost 5,493 ms when every settle rebuilt it). Nothing
+            // writes an element of $rows, and CoW separates on a write in
+            // any case, so the shared array cannot leak mutation.
+            $this->rows = $this->allRows;
+        } else {
+            $order = $sorting
+                ? $this->settledOrder()
+                : ($this->allRows === [] ? [] : \range(0, \count($this->allRows) - 1));
+
+            if ($this->filterText !== '') {
+                $needle = self::fold($this->filterText);
+                $kept   = [];
+                foreach ($order as $i) {
+                    foreach ($this->foldedRow($i) as $folded) {
                         if ($folded !== '' && \str_contains($folded, $needle)) {
-                            return true;
+                            $kept[] = $i;
+                            break;
                         }
                     }
-                    return false;
                 }
-            ));
-        }
+                $order = $kept;
+            }
 
-        $rowsOut = [];
-        foreach ($items as [, $row]) {
-            $rowsOut[] = $row;
+            $rowsOut = [];
+            foreach ($order as $i) {
+                $rowsOut[] = $this->allRows[$i];
+            }
+            $this->rows = $rowsOut;
         }
-        $this->rows = $rowsOut;
 
         if ($this->cursorAnchor !== null) {
             $anchor = $this->cursorAnchor;
             $this->cursorAnchor = null;
             $this->cursorRow = $this->resolveCursorAnchor($anchor);
         }
+    }
+
+    /**
+     * The allRows indices in settled sort order, assembled from the
+     * memoized key vectors and the permutation carried across settles.
+     *
+     * The reuse law: allRows is append-only, so a stored cell's derived
+     * key can never change, and an order over the first m rows remains a
+     * valid prefix of the comparator once row m lands — new rows ride in
+     * by binary insertion at the upper bound (ties land after every equal
+     * older row, which is exactly what the stable usort produced; PHP 8
+     * sorts are stable). The caches re-key on the sort STATE:
+     * (sortColIndex, authored secondary declarations) for the key
+     * vectors, plus direction for the permutation — a column or
+     * declaration move rebuilds what it can no longer trust, a filter
+     * move rebuilds nothing (finding-055's decorate-sort-undecorate
+     * pairing survives here unchanged, it just stops re-decorating).
+     *
+     * @return list<int>
+     */
+    private function settledOrder(): array
+    {
+        $n    = \count($this->allRows);
+        $secs = $this->secondarySortKeys();
+
+        // Key identity: which columns feed the vectors. Direction is
+        // absent on purpose — flipping the sort reorders, it never
+        // re-derives a key.
+        $keySig = $this->sortColIndex . ':' . \implode(',', \array_map(
+            static fn (array $s): string => $s['col'] . ':' . $s['dir'] . ':' . $s['priority'],
+            $secs
+        ));
+        if ($this->keyVecKey !== $keySig || $this->keyVecRows > $n) {
+            $this->keyVec     = [];
+            $this->secKeyVecs = [];
+            $this->keyVecRows = 0;
+            $this->keyVecKey  = $keySig;
+        }
+        // Decorate: one precomputed key per row per sort column, built
+        // only for indices the memo has not seen (finding-055: comparing
+        // against a re-folded cell inside every comparison was ~250 ms
+        // per 20k of pure re-normalisation churn).
+        for ($i = $this->keyVecRows; $i < $n; $i++) {
+            $row    = $this->allRows[$i];
+            $folded = $this->foldedRow($i);
+            $this->keyVec[$i] =
+                $this->sortKey($row[$this->sortColIndex] ?? '', $folded[$this->sortColIndex] ?? '');
+            foreach ($secs as $sec) {
+                $this->secKeyVecs[$sec['col']][$i] =
+                    $this->sortKey($row[$sec['col']] ?? '', $folded[$sec['col']] ?? '');
+            }
+        }
+        $this->keyVecRows = $n;
+
+        $permKey = $keySig . ':' . ($this->sortAscending ? 'a' : 'd');
+        if ($this->perm === null || $this->permKey !== $permKey || $this->permRows > $n) {
+            // Cold (or sort state moved): decorate-sort from scratch over
+            // the index range. Ties keep index order through PHP 8's
+            // stable sort, the same law the old per-settle usort applied.
+            $perm = $n === 0 ? [] : \range(0, $n - 1);
+            \usort($perm, fn (int $a, int $b): int => $this->compareSettled($a, $b, $secs));
+        } else {
+            // Warm: extend the carried permutation, one binary upper-
+            // bound insertion per row appended since the last settle.
+            $perm = $this->perm;
+            for ($i = $this->permRows; $i < $n; $i++) {
+                $lo = 0;
+                $hi = \count($perm);
+                while ($lo < $hi) {
+                    $mid = intdiv($lo + $hi, 2);
+                    if ($this->compareSettled($perm[$mid], $i, $secs) <= 0) {
+                        $lo = $mid + 1;
+                    } else {
+                        $hi = $mid;
+                    }
+                }
+                \array_splice($perm, $lo, 0, [$i]);
+            }
+        }
+        $this->perm     = $perm;
+        $this->permKey  = $permKey;
+        $this->permRows = $n;
+        return $perm;
+    }
+
+    /**
+     * The settle comparator over memoized keys: the active column's key
+     * first (the Table owns its direction), then every authored
+     * secondary in priority order, each with its own direction (FBX-37).
+     *
+     * @param list<array{col: int, dir: int, priority: int}> $secs
+     */
+    private function compareSettled(int $a, int $b, array $secs): int
+    {
+        $cmp = self::compareSortKeys($this->keyVec[$a], $this->keyVec[$b]);
+        if ($cmp !== 0) {
+            return $this->sortAscending ? $cmp : -$cmp;
+        }
+        foreach ($secs as $sec) {
+            $tie = self::compareSortKeys($this->secKeyVecs[$sec['col']][$a], $this->secKeyVecs[$sec['col']][$b]);
+            if ($tie !== 0) {
+                return $sec['dir'] > 0 ? $tie : -$tie;
+            }
+        }
+        return 0;
     }
 
     /**
@@ -951,9 +1058,11 @@ final class Table
      * first need and kept for the life of this row set. allRows is
      * append-only — no stored cell ever changes once written — so an
      * index-keyed cache cannot go stale by construction; withRow()
-     * still drops it as the belt-and-braces statement of the
-     * dependency. A filter chain therefore pays the fold cost ONCE
-     * (first settle), then every keystroke is a predicate sweep over
+     * PRESERVES it across appends (sugar-flexbox-003: nulling it there
+     * charged every settle of a streaming feed a cold re-normalisation
+     * of the whole table) and a future row REWRITE must drop it at that
+     * door. A filter chain therefore pays the fold cost ONCE per row
+     * (first touch), then every keystroke is a predicate sweep over
      * cached keys instead of ~2×20k renormalisations at 20k rows.
      *
      * @return list<string>
