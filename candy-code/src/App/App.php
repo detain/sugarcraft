@@ -1472,6 +1472,26 @@ final class App implements Model, RevisionCapable
             }), null];
         }
 
+        // Background Task runs are not the chat's to control: their daemon
+        // reads no mailbox this launch can sign for, so they are split off
+        // and answered here, and only the rest go on to the chat.
+        $background = [];
+        foreach ($control->agentIds as $id) {
+            if ($this->chat?->agentLive()->get($id)?->isBackground() === true) {
+                $background[] = $id;
+            }
+        }
+        if ($background !== []) {
+            [$app, $cmd] = $this->controlBackgroundRuns($control->verb, $background);
+            $rest = array_values(array_diff($control->agentIds, $background));
+            if ($rest === []) {
+                return [$app, $cmd];
+            }
+            [$app, $more] = $app->deliverAgentControl(new \SugarCraft\Code\App\AgentControlMsg($control->verb, $rest, $control->text));
+
+            return [$app, $cmd === null ? $more : ($more === null ? $cmd : CoreCmd::batch($cmd, $more))];
+        }
+
         $app = $this->mutate(['agentCancelArmed' => null]);
         $names = $this->agentNames($control->agentIds);
         $now = microtime(true);
@@ -1500,6 +1520,48 @@ final class App implements Model, RevisionCapable
         }
 
         return $app->delegateToChat($control);
+    }
+
+    /**
+     * A control verb aimed at background `Task` runs. Their one control is
+     * the background session's own stop — the one `/bg stop <id>` runs — so
+     * a cancel or stop of a running one sends that, and says so. Every other
+     * verb (a message, an interrupt, a pause, a resume, opening its session,
+     * moving it to the background) is refused with the hint, rather than
+     * written to a mailbox nobody reads.
+     *
+     * @param list<string> $ids
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function controlBackgroundRuns(string $verb, array $ids): array
+    {
+        $names = $this->agentNames($ids);
+        if ($verb !== \SugarCraft\Code\App\AgentControlMsg::CANCEL && $verb !== \SugarCraft\Code\App\AgentControlMsg::STOP) {
+            return [$this->withStatus(Lang::t('tui.app.bg_agent.stop_only', ['names' => $names])), null];
+        }
+
+        $supervisor = $this->chat?->backgroundSupervisor();
+        $cmds = [];
+        $stopping = [];
+        foreach ($ids as $id) {
+            if ($supervisor === null || $this->chat?->agentLive()->get($id)?->isFinished() !== false) {
+                continue;
+            }
+            $stopping[] = $id;
+            $cmds[] = CoreCmd::promise(\SugarCraft\Code\Host\Commands\BackgroundCommand::stopThunk($supervisor, $id));
+        }
+        if ($stopping === []) {
+            return [$this->withStatus(Lang::t('tui.app.bg_agent.finished', ['names' => $names])), null];
+        }
+        // The stop is advanced by the background poll; this tick keeps it
+        // moving while nothing else wakes the loop, as `/bg stop` does.
+        $cmds[] = CoreCmd::send(new BackgroundTickMsg(rewake: true));
+
+        return [
+            $this->mutate(['agentCancelArmed' => null])->withStatus(Lang::t('tui.app.bg_agent.stopping', ['names' => $this->agentNames($stopping)])),
+            CoreCmd::batch(...$cmds),
+        ];
     }
 
     /**
@@ -3619,6 +3681,13 @@ final class App implements Model, RevisionCapable
         // null read and the shell below runs exactly as it did before.
         $parkedPump = $this->isParkedPumpTick($msg);
         [$next, $cmd] = $this->armDeck()->updateShell($msg);
+        // The background poll is also when background Task runs are read
+        // into the live registry: after the chat's own poll, so a session it
+        // settled this tick ends its run on the same frame its result lands.
+        $inner = $msg instanceof TabScopedMsg ? $msg->inner() : $msg;
+        if ($inner instanceof BackgroundTickMsg) {
+            $next->projectBackgroundRuns();
+        }
 
         // An App returned unchanged can still have moved something a frame
         // reads (see INERT_MSGS), so only a message verified as inert keeps
@@ -3641,6 +3710,33 @@ final class App implements Model, RevisionCapable
         }
 
         return [$next, $cmd];
+    }
+
+    /**
+     * Fold what every background `Task` run wrote since the last poll into
+     * the shared live registry ({@see \SugarCraft\Code\Agents\Live\BackgroundRunProjection}),
+     * so the strip, the chips, the session pane and the Agent View show it.
+     * A run's card names the tab session it belongs to; each tab's session
+     * is a place to look, and the foreground one takes a run with no card yet.
+     */
+    private function projectBackgroundRuns(): void
+    {
+        $chat = $this->chat;
+        if ($chat === null) {
+            return;
+        }
+
+        $fallback = $chat->currentSessionId();
+        $scopes = $fallback === null ? [] : [$fallback];
+        foreach ($this->deck?->keys() ?? [] as $key) {
+            $session = $this->deck->sessionOf($key);
+            if ($session !== null && $session !== '' && !\in_array($session, $scopes, true)) {
+                $scopes[] = $session;
+            }
+        }
+        $registry = $chat->agentLive();
+        \SugarCraft\Code\Agents\Live\BackgroundRunProjection::of($registry)
+            ->sync($registry, $chat->backgroundSupervisor(), $scopes, $fallback);
     }
 
     /**

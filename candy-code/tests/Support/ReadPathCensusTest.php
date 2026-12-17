@@ -218,8 +218,12 @@ final class ReadPathCensusTest extends TestCase
         'Agents/Live/AgentRunCards.php|glob' => [
             'NAMES_ONLY — lists one session\'s run directories under ~/.candy-code/mailboxes for their card.json',
         ],
+        'Agents/Live/BackgroundRunProjection.php|glob' => [
+            'NAMES_ONLY — lists one background session\'s directory under ~/.candy-code/subagents for its run\'s '
+                . 'transcript log; the path found is read only after SubAgentTranscriptLog::isLogPath() held it under that root',
+        ],
         'Agents/Live/AgentTranscriptTail.php|fopen' => [
-            'CALLER_SUPPLIED — a sub-agent transcript log; AgentManager::recordChildSession() opens one only after SubAgentTranscriptLog::isLogPath() held it under the transcript root',
+            'CALLER_SUPPLIED — a sub-agent transcript log; AgentManager::recordChildSession() and BackgroundRunProjection open one only after SubAgentTranscriptLog::isLogPath() held it under the transcript root',
         ],
         'Agents/Live/SessionMailbox.php|file_get_contents' => [
             'OWNED_HOME — take() reads one mail file whose name already matched FILE_PATTERN inside the session\'s own '

@@ -164,7 +164,7 @@ final class AgentDashboardPane
             foreach ($supervisor->activeSessions() as $session) {
                 // Keyed by session id because that is the key
                 // BackgroundSupervisor::onSessionStreaming() tracks under.
-                $entries[] = self::sessionEntry($session, $warnings[$session->id] ?? null);
+                $entries[] = self::sessionEntry($session, $warnings[$session->id] ?? null, projected: self::projected($chat, $session));
             }
         }
 
@@ -176,7 +176,10 @@ final class AgentDashboardPane
      * beside foreground runs: live (running, streaming or stalled) and
      * already printing something, so a silent or finished one opens no tile
      * — the same law {@see \SugarCraft\Code\Agents\AgentManager::liveRuns()}
-     * applies to foreground runs. Each tile's name wears the `⇣ bg` badge,
+     * applies to foreground runs. A background `Task` run the live registry
+     * follows is the exception: its session prints nothing before its result,
+     * so it gets a tile while it runs, showing its recent activity, keyed by
+     * its run id. Each tile's name wears the `⇣ bg` badge,
      * so the column says which agents are not this turn's own.
      *
      * @return list<AgentOutputState>
@@ -192,11 +195,15 @@ final class AgentDashboardPane
         $warnings = null;
         $tiles = [];
         foreach ($supervisor->activeSessions() as $session) {
-            if ($session->output === '' || !\in_array($session->status, $live, true)) {
+            // A background Task run prints nothing to its session until it
+            // ends, so it is not held to the printing rule: while running it
+            // gets a tile fed by what its transcript log showed on the poll.
+            $projected = self::projected($chat, $session);
+            if (($session->output === '' && $projected === null) || !\in_array($session->status, $live, true)) {
                 continue;
             }
             $warnings ??= $supervisor->stallWarnings();
-            $tiles[] = self::sessionEntry($session, $warnings[$session->id] ?? null, badge: true);
+            $tiles[] = self::sessionEntry($session, $warnings[$session->id] ?? null, badge: true, projected: $projected);
         }
 
         return $tiles;
@@ -698,8 +705,33 @@ final class AgentDashboardPane
      * so the producer and the renderer were both complete while nothing
      * joined them (Phase 8 item 3).
      */
-    private static function sessionEntry(BackgroundSession $session, ?StallWarning $stall = null, bool $badge = false): AgentOutputState
+    /**
+     * The recent activity lines of $session when it is a background `Task`
+     * run the live registry follows ({@see \SugarCraft\Code\Agents\Live\BackgroundRunProjection}),
+     * else null. In memory: the lines were read on the background poll.
+     *
+     * @return list<string>|null
+     */
+    private static function projected(\SugarCraft\Code\Chat $chat, BackgroundSession $session): ?array
     {
+        $registry = $chat->agentLive();
+        if ($registry->get($session->id)?->isBackground() !== true) {
+            return null;
+        }
+
+        return \SugarCraft\Code\Agents\Live\BackgroundRunProjection::of($registry)->recentLines($session->id);
+    }
+
+    /**
+     * @param list<string>|null $projected a followed background Task run's
+     *        recent activity, shown in place of its still-empty output and
+     *        keyed by its run id, so the row and tile open its Agent View
+     *        and take its stop
+     */
+    private static function sessionEntry(BackgroundSession $session, ?StallWarning $stall = null, bool $badge = false, ?array $projected = null): AgentOutputState
+    {
+        $output = $projected !== null && $session->output === '' ? implode("\n", $projected) : $session->output;
+
         return AgentOutputState::fromDisplayState(
             AgentDisplayState::new(
                 name: ($badge ? Lang::t('tui.agents.bg_badge') . ' ' : '') . self::safe($session->name),
@@ -710,10 +742,10 @@ final class AgentDashboardPane
                 costUsd: $session->costUsd,
             ),
             model: self::safe($session->agent->model),
-            outputBuffer: self::outputTail($session->output),
+            outputBuffer: self::outputTail($output),
             stallWarning: $stall,
-            totalLines: self::lineCount($session->output),
-            key: self::SESSION_KEY_PREFIX . $session->id,
+            totalLines: self::lineCount($output),
+            key: $projected !== null ? $session->id : self::SESSION_KEY_PREFIX . $session->id,
         );
     }
 

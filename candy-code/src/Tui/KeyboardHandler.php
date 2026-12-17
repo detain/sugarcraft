@@ -928,16 +928,26 @@ final class KeyboardHandler
             'left', 'up' => [$app->withAgentStripFocus($items[max(0, $at - 1)]->id), null],
             'right', 'down' => [$app->withAgentStripFocus($items[min(count($items) - 1, $at + 1)]->id), null],
             'enter' => [$app->openAgent($focused->id), null],
+            // A background run has no Task call to cancel: its stop is the
+            // background session's own, which the agent control routes to.
             'c' => $focused->isFinished()
                 ? [$app, null]
-                : [$app, new \SugarCraft\Code\App\CancelAgentRunMsg($focused->parentCallId)],
+                : [$app, self::stripCancel($focused)],
             'x' => $focused->isFinished()
                 ? [$app->dismissFromAgentStrip($focused->id), null]
-                : [$app, new \SugarCraft\Code\App\CancelAgentRunMsg($focused->parentCallId)],
+                : [$app, self::stripCancel($focused)],
             'escape', 'alt+up' => [$app->withAgentStripFocus(null), null],
             'alt+down' => [$app, null],
             default => null,
         };
+    }
+
+    /** The strip's stop for $state: its Task call's cancel, or a background run's own stop. */
+    private static function stripCancel(\SugarCraft\Code\Agents\Live\AgentLiveState $state): \SugarCraft\Core\Msg
+    {
+        return $state->isBackground()
+            ? new \SugarCraft\Code\App\AgentControlMsg(\SugarCraft\Code\App\AgentControlMsg::CANCEL, [$state->id])
+            : new \SugarCraft\Code\App\CancelAgentRunMsg($state->parentCallId);
     }
 
     /**

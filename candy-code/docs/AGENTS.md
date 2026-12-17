@@ -167,6 +167,15 @@ delegating session's, and since nobody is there to answer, a call that would
 ask is refused. Only your own agent's calls can go to the background; a nested
 run always runs in the foreground.
 
+While it works, a background run is on screen like a foreground one, read from
+its transcript log every background poll (about every 2 seconds): a chip in the
+agents strip and the window strip, a row under its tab in the session pane, a
+tile in the live-agent column, and an Agent View that tails its log. It ends
+when its session reports its result. Its one control is a stop — `Ctrl+X` `c`
+in its view, `c` or `x` on its chip, `c` in the Agents pane — which is
+`/bg stop <id>`; it takes no messages, pause or resume, and the status line
+says so if you try.
+
 `/bg <task>` and `/fork <prompt>` start background sessions by hand, with the
 roster's `default` agent (else its first native entry, else the built-in
 `coder`): `/bg` from a fresh conversation,
@@ -243,7 +252,9 @@ count, elapsed time, tokens and spend. When the run ends the spinner becomes
 without a report, resumable). The line never wraps: on a narrow terminal the
 spend goes first, then the tokens, then the tool count. Without `ext-pcntl`
 turns run in-process and the lines fill in when the turn ends rather than
-live. A background run has no live line; its result arrives as a message.
+live. A background run has no live line under its `Task` row; it shows in the
+strip, the live-agent column and its Agent View instead
+([Background runs](#background-runs)), and its result arrives as a message.
 
 ### The agents strip
 
@@ -340,7 +351,9 @@ output tail in place, as a click on a run's row does.
 that is running and has printed something gets a tile in a column on the
 right: the turn's own delegated runs first, then the background sessions
 (`/bg`, `Task` with `run_in_background`, a run moved with `Ctrl+X` `b`), whose
-tiles wear a `⇣ bg` badge. A silent or finished agent has no tile. When more
+tiles wear a `⇣ bg` badge. A background `Task` run gets its tile as soon as it
+runs, showing the tool calls and reply its log recorded. A silent or finished
+agent has no tile. When more
 agents are live than fit, the column says `+ N more agents` (the wheel scrolls
 it); inside a tile, `+ N more lines` counts output lines. A click on a tile's
 header opens that agent's view.
@@ -454,8 +467,8 @@ tightening), and `effort:` sets its reasoning effort. See
 
 - `Ctrl+X` `b` is not offered for a nested run — nor is the web client's
   `agents.control` `background`, which is refused for one.
-- A `/bg` session has no live line or Agent View transcript; the Agents pane
-  shows its output.
+- A `/bg` or `/fork` session (not a background `Task` run) has no live line
+  or Agent View transcript; the Agents pane shows its output.
 
 ## See also
 

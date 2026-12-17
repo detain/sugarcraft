@@ -784,6 +784,7 @@ candy-code/tests/Hooks/ScriptHookClaudeDialectTest.php	0.519	13
 candy-code/tests/Runtime/ToolOutputRedactionTest.php	0.518	24
 candy-code/tests/Chat/HeartbeatScheduleTest.php	0.515	9
 candy-code/tests/Chat/CallbackAuthoredRefusalTest.php	0.515	8
+candy-code/tests/App/BackgroundAgentRunsTest.php	0.513	9
 candy-code/tests/Format/FormatRunnerTest.php	0.511	31
 candy-code/tests/Support/TimedFileLockTest.php	0.508	7
 candy-code/tests/Renderer/StatusBarModelAndReadOnlyTest.php	0.508	10
@@ -902,6 +903,7 @@ candy-code/tests/Tools/BuiltIn/GrepOptionInjectionTest.php	0.301	32
 candy-code/tests/Memory/AgentMemoryTest.php	0.301	15
 candy-code/tests/Workflows/WorkflowFailureReportingTest.php	0.300	2
 candy-code/tests/Tools/BuiltIn/EditUniformIndentTest.php	0.300	10
+candy-code/tests/Agents/Live/BackgroundRunProjectionTest.php	0.300	6
 candy-code/tests/Providers/ProviderFactoryUserTierSettingsTest.php	0.299	33
 candy-code/tests/App/FirstRunWizardWiringTest.php	0.296	16
 candy-code/tests/Server/Pairing/QrEncoderTest.php	0.296	25

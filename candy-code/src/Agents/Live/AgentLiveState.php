@@ -268,6 +268,17 @@ final readonly class AgentLiveState
     }
 
     /**
+     * Whether this is a background `Task` run, folded in from its transcript
+     * log by {@see BackgroundRunProjection} under its background session's
+     * id. Such a run has no mailbox this launch can sign for and no Task row,
+     * so its only control is the background session's own stop.
+     */
+    public function isBackground(): bool
+    {
+        return preg_match(\SugarCraft\Code\Background\BackgroundSupervisor::SESSION_ID_PATTERN, $this->id) === 1;
+    }
+
+    /**
      * This row's coarse overlay state as the parsed case (v4-F15). Throws
      * on anything outside the three-value vocabulary — a foreign status
      * reaching the live overlay is a bug, not a state to render.
