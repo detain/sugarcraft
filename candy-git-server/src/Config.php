@@ -122,8 +122,11 @@ final class Config
      * saturation had no dial short of editing source. maxWorkers is how
      * many concurrent workers may live at once (each accepted connection
      * forks one; at the cap the serial arm serves the overflow client),
-     * ceilingSeconds is the pcntl_alarm hard stop that bounds a wedged
-     * worker's life. S07-vocabulary integers like the auth knobs above —
+     * ceilingSeconds is the hard stop that bounds a wedged worker's
+     * life — enforced twice since GS-008: the worker's own pcntl_alarm
+     * (cooperative) and the pool's parent-side TERM→KILL escalation in
+     * reap(), so a worker deaf to signals still dies at the bound.
+     * S07-vocabulary integers like the auth knobs above —
      * a bound that decodes '30s' into 30 is exactly the silent-misread
      * these refuse. Defaults mirror WorkerFork's constants; the ceiling
      * rides 1..86400 because it is a seconds count, and the pool 1..1024

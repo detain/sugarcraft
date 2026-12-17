@@ -426,6 +426,88 @@ final class WorkerForkTest extends TestCase
         $this->assertSame(0, $pool->live(), 'the manually-waited worker must drop its seat via the ECHILD branch');
     }
 
+    /**
+     * GS-008: the ceiling used to be a suggestion — its ONLY enforcer was
+     * the worker's own pcntl_alarm, so a worker that disarmed its signal
+     * dispositions (a handler installing SIG_IGN over the pool's $bye, or
+     * any wedged state that stops running PHP signal handlers) lived past
+     * the bound forever while the config claimed its life was bounded.
+     * The pool now escalates parent-side in reap(): at the ceiling TERM
+     * (the cooperative rung it missed), and after the same
+     * TERM_GRACE_SECONDS terminateAll() grants, KILL.
+     *
+     * Determinism: the worker makes itself deaf to TERM/INT/ALRM in its
+     * first handler tick (installed AFTER the pool armed $bye, so it wins
+     * the disposition), returns true forever, and the parent's death pipe
+     * stays open — nothing but the reap() escalation can end this worker.
+     * Removing the escalation branch leaves live() pinned at 1 for the
+     * whole 8 s census window and reddens exactly this test; an
+     * escalation that fired before the ceiling (e.g. comparing against a
+     * constant 0) trips the elapsed floor below instead.
+     */
+    public function testCeilingEscalatesParentSideEvenWhenTheWorkerIgnoresSignals(): void
+    {
+        $pool = new WorkerFork(maxWorkers: 64, ceilingSeconds: 1.0);
+        [$near, $far] = $this->pair();
+
+        $spawned = $pool->fork(static function ($client): bool {
+            // Installed over the pool's $bye: the alarm edge and every
+            // terminateAll TERM land on deaf ears from here on.
+            \pcntl_signal(\SIGTERM, \SIG_IGN);
+            \pcntl_signal(\SIGINT, \SIG_IGN);
+            \pcntl_signal(\SIGALRM, \SIG_IGN);
+            \fwrite($client, 'DEAF ' . \getmypid() . "\n");
+            \fflush($client);
+
+            return true; // never finishes on its own
+        }, $far);
+        $this->assertTrue($spawned);
+        \fclose($far);
+
+        $got = '';
+        \stream_set_blocking($near, false);
+        $until = \microtime(true) + 5.0;
+        while (\microtime(true) < $until && !\str_contains($got, "\n")) {
+            $chunk = \fread($near, 4096);
+            if ($chunk === false || ($chunk === '' && \feof($near))) {
+                break;
+            }
+            $got .= $chunk;
+            \usleep(10_000);
+        }
+        if (!\preg_match('/^DEAF (\d+)\n/', $got, $m)) {
+            $pool->terminateAll();
+            \fclose($near);
+            $this->fail('the deaf worker must announce itself: ' . $got);
+        }
+        $pid = (int) $m[1];
+
+        // The parent's reap() is the only execution available to the
+        // escalation, and live() is its public door — sweep until the
+        // seat frees or the census window closes.
+        $start = \microtime(true);
+        $deadline = $start + 8.0;
+        while (\microtime(true) < $deadline && $pool->live() > 0) {
+            \usleep(20_000);
+        }
+        $elapsed = \microtime(true) - $start;
+        \fclose($near);
+
+        $this->assertSame(0, $pool->live(), 'a worker deaf to every cooperative cue must still die at its ceiling — parent-side escalation');
+        $this->assertNull($this->processState($pid), 'the escalated worker must be gone, not merely unreaped');
+        // Earliest honest death for a deaf worker: the ceiling (1.0 s,
+        // measured from the fork, so ~from this announce) PLUS the
+        // TERM_GRACE the ladder owes before KILL — minus slack. A
+        // mutation that escalates early (a zeroed ceiling) or skips the
+        // TERM rung and KILLs at the bound dies inside this floor; one
+        // that never escalates trips the live() assertion above.
+        $this->assertGreaterThanOrEqual(
+            1.0 + WorkerFork::TERM_GRACE_SECONDS - 0.3,
+            $elapsed,
+            'the escalation must honour the ceiling and the TERM grace — cutting a healthy worker early is its own defect'
+        );
+    }
+
     /** @return array{0: resource, 1: resource} */
     private function pair(): array
     {

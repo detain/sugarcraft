@@ -27,10 +27,14 @@ namespace SugarCraft\GitServer\Support;
  *    parent's ladder in terminateAll() never ran). An orphaned worker
  *    therefore exits at its next select tick, releasing the client socket
  *    and every inherited descriptor.
- *  - pcntl_alarm ceiling: an absolute wall-clock bound on one request; a
- *    worker stuck inside a blocking library call wakes on SIGALRM and
- *    exits. (stream_select returns early on signals, so the alarm bites
- *    even mid-poll.)
+ *  - ceiling: an absolute wall-clock bound on one request, enforced on
+ *    BOTH sides. The worker arms pcntl_alarm itself and wakes on SIGALRM
+ *    even mid-poll (stream_select returns early on signals) — that is the
+ *    cooperative rung. GS-008 (2026-12-17): the same wall is enforced
+ *    parent-side in reap(), which escalates a worker older than its
+ *    ceiling on the TERM→KILL ladder, so the bound bites even on a worker
+ *    whose own signal dispositions went deaf (a handler that re-arms or
+ *    ignores SIGALRM used to make the ceiling a suggestion).
  *
  * GS-021 (2026-12-17): a stream_select FAILURE (false, not the 0 of a clean
  * timeout) is a third, non-cooperative death: the worker fares well on the
@@ -63,9 +67,14 @@ final class WorkerFork
 
     /**
      * Absolute wall for ONE request inside a worker. Matches the
-     * listener's write ceiling (WRITE_ABSOLUTE_SECONDS): a worker that
-     * cannot finish serving in that window is broken, and the alarm ends
-     * it rather than letting it inherit the connection forever.
+     * listener's write ceiling (HttpWire::ABSOLUTE_SECONDS): a worker
+     * that cannot finish serving in that window is broken, and the wall
+     * ends it rather than letting it inherit the connection forever.
+     * GS-008 (2026-12-17): the wall is enforced twice — the worker's own
+     * pcntl_alarm (cooperative: it writes the farewell and exits 0) and
+     * the pool's parent-side escalation in reap() (uncooperative: TERM,
+     * then KILL past the grace) — so a worker whose signal dispositions
+     * went deaf still dies at the bound.
      */
     public const DEFAULT_CEILING_SECONDS = 300.0;
 
@@ -84,7 +93,7 @@ final class WorkerFork
 
     private const POLL_SECONDS = 0.01;
 
-    /** @var array<int, array{pipe: resource, started: float}> pid => per-worker state (parent side) */
+    /** @var array<int, array{pipe: resource, started: float, termAt: float|null}> pid => per-worker state (parent side) */
     private array $workers = [];
 
     private int $peak = 0;
@@ -151,7 +160,7 @@ final class WorkerFork
         // Parent side: keep the death-pipe's write end open for exactly as
         // long as the worker is registered; close drops it to EOF.
         @\fclose($pair[0]);
-        $this->workers[$pid] = ['pipe' => $pair[1], 'started' => \microtime(true)];
+        $this->workers[$pid] = ['pipe' => $pair[1], 'started' => \microtime(true), 'termAt' => null];
         $this->total++;
         $this->peak = \max($this->peak, \count($this->workers));
 
@@ -287,14 +296,19 @@ final class WorkerFork
     }
 
     /**
-     * Non-blocking collect of every worker that has exited. Returns the
-     * count reaped; each reap also closes that worker's death-pipe end,
-     * which is what lets a live worker see EOF if the parent stops the
-     * pool.
+     * Non-blocking collect of every worker that has exited, and the
+     * parent-side rung of the ceiling (GS-008): a worker older than its
+     * bound is put on the same TERM→KILL ladder terminateAll() runs, so
+     * the wall bites even on a worker that stopped honouring signals.
+     * Returns the count reaped; each reap also closes that worker's
+     * death-pipe end, which is what lets a live worker see EOF if the
+     * parent stops the pool.
      */
     public function reap(): int
     {
-        $reaped = 0;
+        $reaped  = 0;
+        $now     = \microtime(true);
+        $ceiling = \max(1.0, \ceil($this->ceilingSeconds));
         foreach (\array_keys($this->workers) as $pid) {
             $result = \pcntl_waitpid($pid, $status, \WNOHANG);
             if ($result === $pid) {
@@ -307,6 +321,19 @@ final class WorkerFork
                 // capacity on a pid we can never wait for again.
                 @\fclose($this->workers[$pid]['pipe']);
                 unset($this->workers[$pid]);
+            } elseif ($now - $this->workers[$pid]['started'] >= $ceiling) {
+                // Past the wall. The cooperative alarm rung is the
+                // worker's own business; this is the escalation for the
+                // worker that did not take it — TERM once (termAt marks
+                // the rung), then KILL after the same grace terminateAll
+                // grants. Re-killing on later ticks is harmless: the
+                // collect branch drops the seat the moment it exits.
+                if ($this->workers[$pid]['termAt'] === null) {
+                    @\posix_kill($pid, \SIGTERM);
+                    $this->workers[$pid]['termAt'] = $now;
+                } elseif ($now - $this->workers[$pid]['termAt'] >= self::TERM_GRACE_SECONDS) {
+                    @\posix_kill($pid, \SIGKILL);
+                }
             }
         }
 
