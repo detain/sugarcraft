@@ -1195,6 +1195,43 @@ final class BackgroundShellRegistryTest extends TestCase
     }
 
     /**
+     * Every background Task lane is a launch of its own, so the day-long
+     * retention let a hundred dead `launch-<pid>` directories pile up in one
+     * working day. A dead launch's directory goes after the hour-long
+     * DEAD_LAUNCH_RETENTION_SECONDS, and a launch that owns a directory
+     * sweeps its dead siblings at teardown too, not only at its next start.
+     * A launch with no directory of its own touches nothing.
+     */
+    public function testTeardownSweepsDeadLaunchDirectoriesPastTheHourLongRetention(): void
+    {
+        if (!\function_exists('posix_kill')) {
+            $this->markTestSkipped('the dead-launch sweep needs posix_kill');
+        }
+        self::assertLessThan(BackgroundShellRegistry::CORPSE_RETENTION_SECONDS, BackgroundShellRegistry::DEAD_LAUNCH_RETENTION_SECONDS);
+
+        $registry = BackgroundShellRegistry::forSession('sweep-teardown', $this->root);
+        $parent = \dirname($registry->directoryPath());
+        $pidMax = (int) @\file_get_contents('/proc/sys/kernel/pid_max');
+        $dead = $pidMax > 4096 ? $pidMax - 4 : 2147483000;
+        self::assertFalse(@\posix_kill($dead, 0), 'the test needs a pid no process can hold on this host');
+
+        $twoHoursAgo = \time() - 7200;
+        $deadDir = $parent . '/launch-' . $dead;
+        self::assertTrue(\mkdir($deadDir, 0o700, true));
+        \file_put_contents($deadDir . '/sh-deadbeef.out', 'planted');
+        \touch($deadDir . '/sh-deadbeef.out', $twoHoursAgo);
+        \touch($deadDir, $twoHoursAgo);
+
+        $registry->teardown();
+        self::assertTrue(\is_dir($deadDir), 'a launch that owns no directory here sweeps nothing at teardown');
+
+        self::assertTrue(\mkdir($registry->directoryPath(), 0o700, true));
+        \touch($deadDir, $twoHoursAgo);
+        $registry->teardown();
+        self::assertFalse(\is_dir($deadDir), 'a dead launch two hours quiet is reclaimed at the next teardown');
+    }
+
+    /**
      * Drive the REAL sweep line that once called is_fifo(): plant a live FIFO
      * plus a plain file inside a dead `launch-<pid>` directory, run
      * sweepDeadLaunchDirs() with a ceiling that treats both as expired, and

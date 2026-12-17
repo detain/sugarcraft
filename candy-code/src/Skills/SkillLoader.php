@@ -1101,6 +1101,7 @@ final class SkillLoader
         if (!in_array($firstComponent, self::ASSET_SUBDIRS, true)) {
             throw new \RuntimeException(
                 "Asset path must be within " . implode('/', self::ASSET_SUBDIRS) . " subdirectory: $shownPath"
+                . $this->assetsHint($skillPath)
             );
         }
 
@@ -1113,7 +1114,7 @@ final class SkillLoader
         }
 
         if ($realAssetPath === false) {
-            throw new \RuntimeException("Asset path does not exist: $shownPath");
+            throw new \RuntimeException("Asset path does not exist: $shownPath" . $this->assetsHint($skillPath));
         }
 
         // Must be within skill directory (no path traversal). {@see \SugarCraft\Core\Util\PathJail}
@@ -1127,10 +1128,29 @@ final class SkillLoader
         }
 
         if (!is_file($assetPath)) {
-            throw new \RuntimeException('Asset not found: ' . SkillPromptLine::field($assetPath));
+            throw new \RuntimeException('Asset not found: ' . SkillPromptLine::field($assetPath) . $this->assetsHint($skillPath));
         }
 
         return SkillFileReader::read($assetPath, 'skill asset');
+    }
+
+    /**
+     * The sentence a failed asset load ends with: the assets this skill does
+     * bundle, or that it bundles none. A guessed path (`references/x.md` on a
+     * skill with no references) otherwise left the model to guess again or
+     * reach for Bash; naming what exists ends the search in one step.
+     */
+    private function assetsHint(string $skillPath): string
+    {
+        $assets = $this->listSkillAssets($skillPath);
+        if ($assets === []) {
+            return '. This skill bundles no assets; its SKILL.md body is all there is';
+        }
+
+        return '. This skill\'s assets: ' . implode(', ', array_map(
+            static fn (string $asset): string => SkillPromptLine::field($asset),
+            $assets,
+        ));
     }
 
     /**
