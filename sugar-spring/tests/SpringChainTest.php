@@ -417,8 +417,11 @@ final class SpringChainTest extends TestCase
     // Under REDUCE_MOTION every stage snaps in one tick, but the hand-off
     // still costs its own tick: final positions after 2n-1 ticks,
     // isComplete() on tick 2n. Shape coverage for 1 and 3 stages alongside
-    // the 2-stage case ReducedMotionTest tightens. putenv is restored in the
-    // same method — this file has no env setUp/tearDown of its own.
+    // the 2-stage case ReducedMotionTest tightens. REDUCE_MOTION is snapshotted
+    // and restored in the same method (the GoldenRenderTest pattern — SP-02
+    // struck the old delete-form "restore", which destroyed the ambient signal
+    // instead of handing it back); this file has no env setUp/tearDown of its
+    // own.
 
     /**
      * @group parallel-unsafe
@@ -428,6 +431,7 @@ final class SpringChainTest extends TestCase
      */
     public function testReducedMotionChainCompletesOnTickTwoNWithPositionsAtTwoNMinusOne(): void
     {
+        $savedReduceMotion = getenv('REDUCE_MOTION');
         putenv('REDUCE_MOTION=1');
         Spring::resetReducedMotionProbe(); // SPR-09: the verdict is memoized, the seam re-reads
 
@@ -456,7 +460,7 @@ final class SpringChainTest extends TestCase
                 $this->assertSame($targets, $halfway, 'final positions land on tick 2n-1');
             }
         } finally {
-            putenv('REDUCE_MOTION');
+            putenv($savedReduceMotion === false ? 'REDUCE_MOTION' : "REDUCE_MOTION={$savedReduceMotion}");
             Spring::resetReducedMotionProbe(); // do not leak the snap verdict into sibling tests
         }
     }

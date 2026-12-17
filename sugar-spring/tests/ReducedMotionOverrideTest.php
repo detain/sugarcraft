@@ -16,11 +16,19 @@ use SugarCraft\Spring\Spring;
  */
 final class ReducedMotionOverrideTest extends TestCase
 {
+    /** @var array<string, string|false> env values to restore after each test */
+    private array $savedEnv = [];
+
     protected function setUp(): void
     {
         parent::setUp();
-        putenv('REDUCE_MOTION');
-        putenv('PREFERS_REDUCED_MOTION');
+        // SP-02 (sugar-spring-003): snapshot-then-clear, restore in tearDown
+        // (the GoldenRenderTest pattern) — the old bare-name putenv in
+        // tearDown deleted the host's a11y signal instead of handing it back.
+        foreach (['REDUCE_MOTION', 'PREFERS_REDUCED_MOTION'] as $key) {
+            $this->savedEnv[$key] = getenv($key);
+            putenv($key);
+        }
         // SPR-09: the env probe is a process-wide memo — re-read the env this
         // test just cleared before letting any null-override leg consult it.
         Spring::resetReducedMotionProbe();
@@ -28,8 +36,10 @@ final class ReducedMotionOverrideTest extends TestCase
 
     protected function tearDown(): void
     {
-        putenv('REDUCE_MOTION');
-        putenv('PREFERS_REDUCED_MOTION');
+        foreach ($this->savedEnv as $key => $value) {
+            putenv($value === false ? $key : "{$key}={$value}");
+        }
+        $this->savedEnv = [];
         Spring::resetReducedMotionProbe();
         parent::tearDown();
     }

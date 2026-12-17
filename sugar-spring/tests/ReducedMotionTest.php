@@ -22,12 +22,21 @@ use PHPUnit\Framework\TestCase;
  */
 final class ReducedMotionTest extends TestCase
 {
+    /** @var array<string, string|false> env values to restore after each test */
+    private array $savedEnv = [];
+
     protected function setUp(): void
     {
         parent::setUp();
+        // SP-02 (sugar-spring-003): snapshot the env the class found — the
+        // GoldenRenderTest pattern — so tearDown hands it back instead of
+        // deleting it (bare-name putenv destroys an a11y host's preference
+        // for every later test in the process).
         // Ensure reduced motion is disabled by default
-        putenv('REDUCE_MOTION=0');
-        putenv('PREFERS_REDUCED_MOTION=0');
+        foreach (['REDUCE_MOTION', 'PREFERS_REDUCED_MOTION'] as $key) {
+            $this->savedEnv[$key] = getenv($key);
+            putenv("{$key}=0");
+        }
         // SPR-09: the env probe is memoized process-wide; re-read it against
         // the env this test is about to establish.
         Spring::resetReducedMotionProbe();
@@ -35,8 +44,10 @@ final class ReducedMotionTest extends TestCase
 
     protected function tearDown(): void
     {
-        putenv('REDUCE_MOTION');
-        putenv('PREFERS_REDUCED_MOTION');
+        foreach ($this->savedEnv as $key => $value) {
+            putenv($value === false ? $key : "{$key}={$value}");
+        }
+        $this->savedEnv = [];
         Spring::resetReducedMotionProbe();
         parent::tearDown();
     }
@@ -99,11 +110,23 @@ final class ReducedMotionTest extends TestCase
         $this->assertLessThan(100.0, $pos);
     }
 
+    /**
+     * Delete both signals for one leg (SP-02: spelled as a loop over the two
+     * keys so no bare-name `putenv('REDUCE_MOTION')` survives anywhere in this
+     * file — the class setUp/tearDown snapshot is what hands the host's own
+     * signal back).
+     */
+    private function clearMotionEnv(): void
+    {
+        foreach (['REDUCE_MOTION', 'PREFERS_REDUCED_MOTION'] as $key) {
+            putenv($key);
+        }
+    }
+
     public function testReducedMotionFromEnvOverridesDefault(): void
     {
         // Default (no env vars) - spring should animate normally
-        putenv('REDUCE_MOTION');
-        putenv('PREFERS_REDUCED_MOTION');
+        $this->clearMotionEnv();
 
         $spring = new Spring(1.0 / 60.0, 6.0, 1.0);
         [$posNormal] = $spring->update(0.0, 0.0, 100.0);
