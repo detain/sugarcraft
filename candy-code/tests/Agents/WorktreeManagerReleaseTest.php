@@ -181,4 +181,25 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertDirectoryDoesNotExist($scratch);
         $this->assertDirectoryExists($fresh);
     }
+
+    public function testTheParentCanReadAScratchBaseOutsideTheProject(): void
+    {
+        $outside = $this->root . '/elsewhere';
+        mkdir($outside);
+        putenv('CANDY_CODE_WORKTREES_DIR=' . $outside);
+
+        $this->assertContains(
+            $outside . '/' . WorktreeManager::SCRATCH_DIR,
+            \SugarCraft\Code\Cli\LaunchContext::harnessReadRoots($this->repo, null),
+            'a scratch base outside the root is listed as a read-only root, before any run creates it',
+        );
+
+        putenv('CANDY_CODE_WORKTREES_DIR');
+        mkdir($this->repo . '/.candy-code/worktrees', 0o700, true);
+        $this->assertNotContains(
+            WorktreeManager::new($this->repo)->scratchBasePath(),
+            \SugarCraft\Code\Cli\LaunchContext::harnessReadRoots($this->repo, null),
+            'the default in-project base is already inside the jail',
+        );
+    }
 }

@@ -1845,7 +1845,10 @@ final class LaunchContext
      * - the user workflows directory's `.running/`, where every run's stage
      *   captures are written — the `capture` path a Workflow result names;
      * - the base directory of every skill the registry holds — the "Base
-     *   directory for this skill" line the Skill tool prints.
+     *   directory for this skill" line the Skill tool prints;
+     * - the worktrees directory's `.scratch/`, where an isolated sub-agent
+     *   leaves files the Task result names — outside the root only when
+     *   `CANDY_CODE_WORKTREES_DIR` or the config moves the worktrees there.
      *
      * A model handed either path used to have its own Read refuse it, fall
      * back to Bash, and stop for a permission question. Directories inside
@@ -1855,7 +1858,14 @@ final class LaunchContext
      */
     public static function harnessReadRoots(string $root, ?\SugarCraft\Code\Skills\SkillRegistry $skills): array
     {
-        $inside = static fn (string $dir): bool => is_dir($dir) && \SugarCraft\Core\Util\PathJail::within($dir, $root);
+        // A directory that does not exist yet is compared by its parent, so a
+        // not-yet-created `.scratch` under an in-root worktrees base is still
+        // recognized as covered by the jail.
+        $inside = static function (string $dir) use ($root): bool {
+            $probe = is_dir($dir) ? $dir : dirname($dir);
+
+            return is_dir($probe) && \SugarCraft\Core\Util\PathJail::within($probe, $root);
+        };
 
         $roots = [];
         try {
@@ -1866,6 +1876,14 @@ final class LaunchContext
             $roots[] = ($real === false ? $configDir : $real) . '/workflows/.running';
         } catch (\Throwable) {
             // No trusted home: no user workflow runs, so no captures to read.
+        }
+        try {
+            // Like `.running`, listed before it exists: the first isolated
+            // run creates it.
+            $roots[] = \SugarCraft\Code\Agents\WorktreeManager::new($root)->scratchBasePath();
+        } catch (\Throwable) {
+            // An unusable worktrees base: no isolated run can start, so there
+            // is no scratch to read.
         }
 
         foreach ($skills?->all() ?? [] as $skill) {

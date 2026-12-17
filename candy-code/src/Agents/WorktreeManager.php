@@ -1076,6 +1076,18 @@ final class WorktreeManager
     public const SCRATCH_DIR = '.scratch';
 
     /**
+     * The directory every run's scratch directory sits under,
+     * `<base>/.scratch` — whether or not it exists yet. The launch lists it
+     * as a read-only root for the parent's file tools when the worktrees
+     * base lies outside the project, so a result naming a scratch file can
+     * be Read there.
+     */
+    public function scratchBasePath(): string
+    {
+        return $this->expandedBasePath . '/' . self::SCRATCH_DIR;
+    }
+
+    /**
      * The private scratch directory of $agentId's isolated run, created on
      * demand (mode 0700): `<base>/.scratch/<agentId>`.
      *
