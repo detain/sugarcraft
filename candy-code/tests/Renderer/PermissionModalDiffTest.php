@@ -17,6 +17,7 @@ use SugarCraft\Code\Tools\ToolCall as EngineToolCall;
 use SugarCraft\Code\Tui\PermissionModal\ModalBackdrop;
 use SugarCraft\Code\Tui\PermissionModal\PermissionModal;
 use SugarCraft\Code\Tui\PermissionModal\PermissionText;
+use SugarCraft\Code\Tui\SgrFill;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Ansi;
@@ -218,6 +219,17 @@ final class PermissionModalDiffTest extends TestCase
             $unfilled = self::unfilledInteriorCells($row);
             self::assertSame([], $unfilled, 'interior row ' . ($at + 1) . ' has cells on the terminal background: ' . Ansi::strip($row));
         }
+    }
+
+    public function testTheFillIsReopenedAfterEveryResetAndOnlyThere(): void
+    {
+        $open = "\e[48;5;236m";
+        self::assertSame(
+            "\e[1mkey\e[0m{$open} label\e[49m{$open} tail\e[m{$open}",
+            SgrFill::reassert("\e[1mkey\e[0m label\e[49m tail\e[m", $open),
+        );
+        self::assertSame("\e[38;5;0mblack\e[38;2;0;0;0mtoo", SgrFill::reassert("\e[38;5;0mblack\e[38;2;0;0;0mtoo", $open), 'a color argument of 0 is not a reset');
+        self::assertSame("a\e[0mb", SgrFill::reassert("a\e[0mb", ''), 'a profile with no color paints no fill');
     }
 
     public function testTheBlankedRowsAreTheOnesVeilCentersTheBoxOn(): void
