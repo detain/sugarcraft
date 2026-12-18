@@ -22,7 +22,6 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
-use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AskFreeGrant;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -37,6 +36,10 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\WorkflowTask;
+use SugarCraft\Code\Workflows\WorkflowAgentObserver;
+use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -156,6 +159,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         private ?\SugarCraft\Code\Background\BackgroundSupervisor $backgroundSupervisor = null,
         private string $backgroundDirectory = '',
         private bool $backgroundDefault = true,
+        private ?\Closure $backgroundSpawner = null,
     ) {
     }
 
@@ -204,6 +208,19 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     public function withBackgroundSupervisor(\SugarCraft\Code\Background\BackgroundSupervisor $supervisor, string $workingDirectory = ''): self
     {
         return $this->mutate(['backgroundSupervisor' => $supervisor, 'backgroundDirectory' => $workingDirectory]);
+    }
+
+    /**
+     * The same tool, starting its daemon sessions through $spawner instead of
+     * the supervisor's `spawnSession()` — a test seam: the closure receives
+     * spawnSession()'s named arguments and returns the session, so the
+     * delegation and the claim can be asserted without forking a daemon.
+     *
+     * @param \Closure(array<string, mixed>): BackgroundSession $spawner
+     */
+    public function withBackgroundSpawner(\Closure $spawner): self
+    {
+        return $this->mutate(['backgroundSpawner' => $spawner]);
     }
 
     /**
@@ -544,47 +561,43 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 ? ($engine->permissionGate()?->mode() === PermissionMode::BypassPermissions
                     ? null
                     : 'this resume carries no plan text to pre-check, and the session does not bypass permission prompts')
-                : $this->planAskFree($workflow, $engine);
+                : self::askFreeReason($workflow, $engine);
             if ($why === null) {
+                $recordDirectory = $workflows->runRecordDirectory();
+                $launch = new WorkflowBackgroundLaunch($this->backgroundSupervisor, $this->backgroundDirectory, $this->backgroundSpawner);
+                if ($resumeFrom !== null) {
+                    $refusal = $launch->resumeRefusal($recordDirectory, $resumeFrom);
+                    if ($refusal !== null) {
+                        return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $refusal, true);
+                    }
+                    // The edit the caller sent is the edit that runs: the
+                    // daemon takes this request before it resumes.
+                    if (!$idOnlyResume || $contextGiven) {
+                        WorkflowResumeRequest::write($recordDirectory, $resumeFrom, $idOnlyResume ? null : (string) $plan, $contextGiven ? $context : null);
+                    }
+                }
                 $runId = $resumeFrom ?? $workflows->claimPlanRun((string) $plan, $context);
-                $task = 'Run the stored workflow plan identified by resume id ' . $runId . ' to completion and report its result.';
-                $stageBound = $workflow?->timeout;
-                $session = $this->backgroundSupervisor->spawnSession(
-                    name: 'workflow: ' . ($workflow === null ? $runId : $workflow->name),
-                    agent: new Agent(
-                        name: 'workflow',
-                        description: 'Background workflow run ' . $runId,
-                        prompt: $task,
-                        model: $engine->model(),
-                        provider: $engine->provider()->name(),
-                        tools: [],
-                        skillNames: [],
-                        hooks: [],
-                        isActive: true,
-                    ),
-                    task: $task,
-                    workingDirectory: $this->backgroundDirectory !== '' ? $this->backgroundDirectory : (getcwd() ?: '.'),
-                    timeoutSeconds: $stageBound !== null && $stageBound > 0 ? $stageBound * max(1, count($workflow->stages)) : null,
-                    tags: array_values(array_filter([
-                        'workflow',
-                        'workflow-run:' . $runId,
-                        $engine->sessionId() === null ? null : BackgroundSession::PARENT_TAG_PREFIX . $engine->sessionId(),
-                    ], static fn (?string $tag): bool => $tag !== null)),
-                    delegation: array_filter([
-                        'kind' => 'workflow',
-                        'workflowRun' => $runId,
-                        'budget' => $budget === null ? '' : (string) $budget,
-                        'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
-                        'scope' => $engine->sessionId() ?? '',
-                    ], static fn (string $value): bool => $value !== ''),
-                    // Arm the daemon's ask relay with the same horizon the
-                    // foreground modal gives a question: a stage that asks is
-                    // put to the human here instead of being refused by the
-                    // headless approver, and a question nobody answers is a
-                    // decided refusal within the promised window — never a
-                    // daemon hanging on a relay nobody consumes.
-                    permissionAskTimeout: (float) \SugarCraft\Code\Backend\PendingAsk::EXPIRY_SECONDS,
-                );
+                try {
+                    $session = $launch->launch(
+                        $runId,
+                        $workflow === null ? $runId : $workflow->name,
+                        $engine,
+                        $registry->workflowsPath(),
+                        $recordDirectory,
+                        $budget,
+                    );
+                } catch (\Throwable $e) {
+                    if ($resumeFrom !== null) {
+                        WorkflowResumeRequest::take($recordDirectory, $resumeFrom);
+                    }
+
+                    return new ToolResult($toolCallId, sprintf(
+                        'Error: the background daemon could not be started (%s); run %s is claimed and resumes with resumeFrom %s, or pass background: false to run it in this turn.',
+                        $e->getMessage(),
+                        $runId,
+                        $runId,
+                    ), true);
+                }
                 Log::raw(sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId));
 
                 return new ToolResult(
@@ -592,7 +605,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                     sprintf(
                         'Workflow run %s is executing in the background as %s. Do not sleep or poll for it: when it settles, its summary '
                             . 'and report path arrive in this conversation as a new message, and a turn starts for it if none is running. '
-                            . 'Check it with the Subagents tool; a stopped or failed run resumes with resumeFrom %s. Carry on with other work meanwhile.',
+                            . 'The Subagents tool lists it (with its stage progress), waits on it and cancels it; a stopped or failed run '
+                            . 'resumes with resumeFrom %s. Carry on with other work meanwhile.',
                         $runId,
                         $session->id,
                         $runId,
@@ -612,16 +626,25 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $narration = $idOnlyResume ? null : new WorkflowNarration($this->subAgentEmitter, $toolCallId, $workflow->name);
         if ($narration !== null) {
             $workflows->setAnnouncementSink($narration->sink());
-        // Announced when the run is claimed, because a killed process never reaches
-        // the result that carries this ID. The TUI sees it on the Workflow row's
-        // live line (the narration channel, the only transcript-side surface this
-        // tool has); -p sees it on stderr via Log::raw.
-        $workflows->setRunStartedSink(static function (string $runId) use ($narration): void {
-            $line = sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId);
-            $narration->say($line);
-            Log::raw($line);
-        });
-        $narration->started();
+            // Announced when the run is claimed, because a killed process never reaches
+            // the result that carries this ID. The TUI sees it on the Workflow row's
+            // live line (the narration channel, the only transcript-side surface this
+            // tool has); -p sees it on stderr via Log::raw. The run's stage
+            // agents keep their transcripts and its progress journal from here
+            // on, in the foreground exactly as in the daemon.
+            $recordDirectory = $workflows->runRecordDirectory();
+            $stageNames = self::stageNamesOf($workflow);
+            $workflowName = $workflow->name;
+            $workflows->setRunStartedSink(static function (string $runId) use ($narration, $workflows, $executor, $recordDirectory, $workflowName, $stageNames): void {
+                $journal = WorkflowProgressJournal::forRun($recordDirectory, $runId);
+                $journal->runStarted($runId, $workflowName, $stageNames);
+                $workflows->setProgressSink($journal->sink());
+                $executor->attachObserver(new WorkflowAgentObserver($journal, $runId));
+                $line = sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId);
+                $narration->say($line);
+                Log::raw($line);
+            });
+            $narration->started();
         }
 
         try {
@@ -645,6 +668,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         }, $result->firstFailure()?->error);
 
         $captures = self::captureEveryStage($workflows->runRecordDirectory(), $workflow, $result);
+        WorkflowProgressJournal::forRun($workflows->runRecordDirectory(), $result->workflowId)
+            ->runEnded($result->status->value, $result->totalTokens, $result->totalCost);
 
         return new ToolResult(
             $toolCallId,
@@ -758,6 +783,23 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      * '' for a clean lint. Called only once errors have refused the run, so every
      * finding left is a warning. Shared with `/workflow run`.
      */
+    /**
+     * The plan's stage names in order, for its progress journal.
+     *
+     * @return list<string>
+     */
+    private static function stageNamesOf(Workflow $workflow): array
+    {
+        $names = [];
+        foreach ($workflow->stages as $stage) {
+            if (is_array($stage) && is_string($stage['name'] ?? null)) {
+                $names[] = $stage['name'];
+            }
+        }
+
+        return $names;
+    }
+
     public static function lintWarningHeader(WorkflowLinter $lint): string
     {
         $count = $lint->warningCount();
@@ -796,15 +838,30 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      * boots without a host turn and must never route back through
      * execute() (which could try to re-background under a supervisor).
      */
-    public static function backgroundEngine(EngineBackend $engine, string $workingDirectory = ''): WorkflowEngine
+    public static function backgroundEngine(EngineBackend $engine, string $workingDirectory = '', ?WorkflowRegistry $registry = null): WorkflowEngine
     {
-        try {
-            $workflowsPath = Bootstrap::trustedConfigDirPath() . '/workflows';
-        } catch (\Throwable) {
-            $workflowsPath = null;
+        return self::backgroundEngineWith($engine, $workingDirectory, $registry)[0];
+    }
+
+    /**
+     * {@see backgroundEngine()} and the executor its pool runs the stage
+     * agents on, so the daemon can attach the run's progress journal and
+     * transcripts to it ({@see EngineExecutor::attachObserver()}). A null
+     * registry is the user tier alone.
+     *
+     * @return array{0: WorkflowEngine, 1: EngineExecutor}
+     */
+    public static function backgroundEngineWith(EngineBackend $engine, string $workingDirectory = '', ?WorkflowRegistry $registry = null): array
+    {
+        if ($registry === null) {
+            try {
+                $workflowsPath = Bootstrap::trustedConfigDirPath() . '/workflows';
+            } catch (\Throwable) {
+                $workflowsPath = null;
+            }
+            $registry = $workflowsPath === null ? new WorkflowRegistry() : new WorkflowRegistry($workflowsPath);
         }
 
-        $registry = $workflowsPath === null ? new WorkflowRegistry() : new WorkflowRegistry($workflowsPath);
         $root = $workingDirectory !== '' ? $workingDirectory : null;
         $executor = new EngineExecutor($engine, heartbeat: null, forkAskFree: true);
         $workflows = new WorkflowEngine(
@@ -823,7 +880,19 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $engine->model(),
         ));
 
-        return $workflows;
+        return [$workflows, $executor];
+    }
+
+    /**
+     * The full report a background run leaves beside its record: every
+     * stage's output written to its capture file first (as a foreground
+     * call does), then the same headline and JSON document the tool returns.
+     */
+    public static function fullReport(Workflow $workflow, WorkflowResult $result, string $recordDirectory, ?int $budget = null): string
+    {
+        $captures = self::captureEveryStage($recordDirectory, $workflow, $result);
+
+        return self::report($workflow, $result, null, [], $captures, $budget, $workflow->maxTokens);
     }
 
     /**
@@ -837,7 +906,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      * The check fails toward the foreground: any stage shape it cannot
      * resolve is treated as ask-capable, never waved through.
      */
-    private function planAskFree(Workflow $workflow, EngineBackend $engine): ?string
+    public static function askFreeReason(Workflow $workflow, EngineBackend $engine): ?string
     {
         $gate = $engine->permissionGate();
         if ($gate !== null && $gate->mode() === PermissionMode::BypassPermissions) {
@@ -952,7 +1021,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      * @param array<string, array{agent: string, forked: bool, why: ?string}> $dispatchLog
      * @param array<string, string> $captures stage name => capture path
      */
-    private static function report(Workflow $workflow, WorkflowResult $result, WorkflowLinter $lint, array $dispatchLog = [], array $captures = [], ?int $budget = null, ?int $maxTokens = null): string
+    private static function report(Workflow $workflow, WorkflowResult $result, ?WorkflowLinter $lint, array $dispatchLog = [], array $captures = [], ?int $budget = null, ?int $maxTokens = null): string
     {
         $stageCount = count($workflow->stages);
         $succeeded = count(array_filter($result->stageResults, static fn (StageResult $s): bool => $s->isSuccess()));
@@ -979,7 +1048,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $lines[] = sprintf('The run is paused; call again with resumeFrom: %s (and a larger budget when a budget stopped it).', $result->workflowId);
         }
 
-        $warnings = self::lintWarningHeader($lint);
+        $warnings = $lint === null ? '' : self::lintWarningHeader($lint);
         if ($warnings !== '') {
             $lines[] = rtrim($warnings);
         }

@@ -11,7 +11,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Host\TurnController;
-use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
+use SugarCraft\Code\Workflows\BackgroundWorkflowRun;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
@@ -357,6 +357,12 @@ final class BackgroundSessionRunner
             if (\is_string($delegation[$key] ?? null) && $delegation[$key] !== '') {
                 $clean[$key] = $delegation[$key];
             }
+        }
+        // The user workflows directory a workflow run's record was claimed
+        // under: an absolute path, nothing that climbs.
+        $path = $delegation['workflowsPath'] ?? null;
+        if (\is_string($path) && \str_starts_with($path, '/') && !\str_contains($path, '/../') && !\str_contains($path, "\0")) {
+            $clean['workflowsPath'] = $path;
         }
         // The Task call's own bounds: digit strings only, anything else dropped.
         foreach (['maxTurns', 'timeout', 'budget'] as $key) {
@@ -744,21 +750,10 @@ final class BackgroundSessionRunner
      * follows the result — a refused or failed run settles the session
      * Failed with the first line of the reason.
      *
-     * NEVER WIDER THAN THE SESSION THAT ASKED. A daemon's gate is the launch's
-     * background-surface one (`/bg`'s, `bypass-permissions` unless
-     * configured otherwise), and the delegating session may have been stricter: the
-     * stricter of the two governs. With no one at a terminal an ASK is
+     * NEVER WIDER THAN THE SESSION THAT ASKED ({@see DelegatedPermissionGate},
+     * bypass inheritance included). With no one at a terminal an ASK is
      * refused ({@see self::backend()}'s console approver), and the run reads
      * that refusal like any other.
-     *
-     * AMENDMENT (owner ruling 2026-10-06, mirroring
-     * {@see \SugarCraft\Code\Agents\AgentManager::createSubAgent()}):
-     * `bypass-permissions` inherits. The delegation payload carries the
-     * delegating session's real mode, so a session that asked in bypass is
-     * stating the operator waived the prompts for this spawn's whole tree —
-     * the child runs bypass even when the daemon's own launch configured a
-     * stricter gate. The session's Deny rules ride the new gate unchanged;
-     * only the mode is replaced.
      */
     private function executeDelegation(Backend $backend, ?\SugarCraft\Code\Agents\AgentManager $agents): int
     {
@@ -778,29 +773,11 @@ final class BackgroundSessionRunner
             return 1;
         }
 
-        $backend = $backend->withSessionId($this->sessionId);
-        $gate = $backend->permissionGate();
-        $asked = \SugarCraft\Code\Permissions\PermissionMode::tryFrom($this->delegation['permissionMode'] ?? '');
-        if ($gate !== null && $asked !== null) {
-            if ($asked->isBypass() && !$gate->mode()->isBypass()) {
-                // Bypass inheritance, see the doc-block amendment: the session
-                // that asked runs prompt-free, so this spawn does too, even on
-                // a daemon launched with a stricter configured mode.
-                $backend = $backend->withPermissionGate(new \SugarCraft\Code\Permissions\PermissionGate(
-                    \SugarCraft\Code\Permissions\PermissionMode::BypassPermissions,
-                    $gate->rules(),
-                    null,
-                    'bypass-permissions inherited from the session that started this background agent',
-                ));
-            } elseif ($asked->isStricterThan($gate->mode())) {
-                $backend = $backend->withPermissionGate(new \SugarCraft\Code\Permissions\PermissionGate(
-                    $asked,
-                    $gate->rules(),
-                    null,
-                    'the session that started this background agent',
-                ));
-            }
-        }
+        $backend = DelegatedPermissionGate::clamp(
+            $backend->withSessionId($this->sessionId),
+            $this->delegation['permissionMode'] ?? '',
+            'this background agent',
+        );
 
         // Its seat (roadmap 4.7-3) is counted against the session that
         // started it, not against this daemon's own id.
@@ -882,15 +859,19 @@ final class BackgroundSessionRunner
     }
 
     /**
-     * The daemon's side of a backgrounded Workflow run. The host claimed and
-     * stored the plan before spawning and proved no stage can raise a
-     * permission ask, so the daemon resumes by id alone — the plan bytes
-     * never travel through the world-readable argv. The run's compact report
-     * becomes this session's buffer (announcements cap it later; the record
-     * directory keeps every stage file for anyone who needs all of it), and
-     * the terminal grammar matches a delegated agent session exactly so no
-     * consumer learns a second shape. A SIGTERM here is a normal stop: the
-     * engine writes a pause record mid-stage and the run stays resumable.
+     * The daemon's side of a backgrounded Workflow run
+     * ({@see \SugarCraft\Code\Workflows\BackgroundWorkflowRun}). The host
+     * claimed and stored the plan before spawning (and staged any edit a
+     * resume carried), so the daemon resumes by id alone — the plan bytes
+     * never travel through the world-readable argv. The run executes under
+     * the delegating session's permission mode, never a wider one
+     * ({@see DelegatedPermissionGate}, the same clamp a background Task
+     * gets). Its compact summary becomes this session's buffer and its full
+     * report lands beside the record; the terminal grammar matches a
+     * delegated agent session exactly so no consumer learns a second shape.
+     * A stop (`/bg stop`, `Subagents cancel`, `/workflow pause`) reaches the
+     * run as SIGTERM: the engine writes a clean pause record and the session
+     * settles `stopped`, resumable — as does a budget pause.
      */
     private function executeWorkflow(Backend $backend): int
     {
@@ -901,53 +882,37 @@ final class BackgroundSessionRunner
 
             return 1;
         }
+        $backend = DelegatedPermissionGate::clamp($backend, $this->delegation['permissionMode'] ?? '', 'this background workflow run');
 
         $budget = isset($this->delegation['budget']) && \preg_match('/^[1-9][0-9]{0,12}$/', $this->delegation['budget']) === 1
             ? (int) $this->delegation['budget']
             : null;
+        $workflowsPath = $this->delegation['workflowsPath'] ?? null;
 
-        $workflows = WorkflowTool::backgroundEngine($backend, $this->workingDirectory);
-        // /bg stop mid-plan: the engine's own handler already wrote the
-        // pause record that makes resumeFrom work; this arm names the pause
-        // in the session tail instead of leaving a silent 143 that the
-        // parent below settles as a plain failure.
-        $workflows->setSignalPauseHandler($this->workflowSignalPause($runId));
-        try {
-            $result = $workflows->resumePlan($runId, null, null, null, null, $budget);
-        } catch (\Throwable $e) {
-            $this->log('[session:task:failed] workflow run ' . $this->oneLine($runId) . ': '
-                . $this->oneLine(\mb_strimwidth($e->getMessage(), 0, 400, '…', 'UTF-8')));
+        $run = (new BackgroundWorkflowRun($backend, $this->workingDirectory, $workflowsPath))
+            ->execute($runId, $budget, $this->workflowSignalPause($runId));
 
-            return 1;
+        if ($run['summary'] !== '') {
+            $this->append($run['summary'] . "\n");
         }
 
-        $lines = [\sprintf(
-            'Workflow run %s %s%s',
-            $runId,
-            $result->status->name,
-            $result->isSuccess() ? '' : ' — ' . $this->oneLine((string) $result->firstFailure()?->error),
-        )];
-        foreach ($result->stageResults as $stage) {
-            $lines[] = \sprintf(
-                '  %s: %s%s',
-                $stage->stageName,
-                $stage->status->name,
-                $stage->error === null ? '' : ' — ' . \mb_strimwidth($stage->error, 0, 160, '…', 'UTF-8'),
-            );
-        }
-        $lines[] = 'Run record directory: ' . $workflows->runRecordDirectory();
-        $lines[] = 'Resume a stopped run with the Workflow tool: resumeFrom ' . $runId . '.';
-        $this->append(\mb_substr(\implode("\n", $lines), 0, 15_900, 'UTF-8') . "\n");
+        return match ($run['outcome']) {
+            BackgroundWorkflowRun::OUTCOME_COMPLETED => $this->settleWorkflow('[session:task:complete]', 0),
+            BackgroundWorkflowRun::OUTCOME_STOPPED => $this->settleWorkflow(
+                '[session:task:stopped] ' . $this->oneLine(\mb_strimwidth($run['reason'], 0, 400, '…', 'UTF-8'))
+                    . '; it stays resumable: resume with the Workflow tool: resumeFrom ' . $this->oneLine($runId),
+                self::WORKFLOW_STOPPED_EXIT,
+            ),
+            default => $this->settleWorkflow('[session:task:failed] ' . $this->oneLine(\mb_strimwidth($run['reason'], 0, 400, '…', 'UTF-8')), 1),
+        };
+    }
 
-        if (!$result->isSuccess()) {
-            $this->log('[session:task:failed] workflow run ' . $this->oneLine($runId) . ' did not complete');
+    /** Write a workflow run's terminal record and hand back its exit code. */
+    private function settleWorkflow(string $record, int $code): int
+    {
+        $this->log($record);
 
-            return 1;
-        }
-
-        $this->log('[session:task:complete]');
-
-        return 0;
+        return $code;
     }
 
     /**
@@ -1625,6 +1590,16 @@ final class BackgroundSessionRunner
      */
     private function stopWorker(int $worker): void
     {
+        // The worker's own children — the forked members of a parallel
+        // workflow stage, the commands their tools started — are found BEFORE
+        // the stop: once the worker exits they are reparented and nothing
+        // links them to this session any more.
+        $snapshot = \SugarCraft\Code\Support\ProcessTree::snapshot();
+        $descendants = [];
+        foreach (\SugarCraft\Code\Support\ProcessTree::descendants($worker, $snapshot) as $pid) {
+            $descendants[$pid] = $snapshot[$pid]['startTicks'] ?? null;
+        }
+
         $reaped = BoundedShutdown::escalate(
             function (int $signal) use ($worker): void {
                 $this->signalWorker($worker, $signal);
@@ -1641,6 +1616,35 @@ final class BackgroundSessionRunner
 
         if (!$reaped) {
             $this->log('[session:task:unreaped] worker survived signal 9 pid=' . $worker);
+        }
+
+        $this->stopOrphans($descendants);
+    }
+
+    /**
+     * End what the stopped worker left running: each process of the
+     * worker's tree that is still the one seen before the stop (same start
+     * time, so a recycled pid is never hit) is killed with its own tree. A
+     * forked stage agent would otherwise work on — and a long tool call in it
+     * outlive the stop — until its next parent check.
+     *
+     * @param array<int, ?int> $descendants pid => start ticks
+     */
+    private function stopOrphans(array $descendants): void
+    {
+        $killed = 0;
+        foreach ($descendants as $pid => $startTicks) {
+            $now = \SugarCraft\Code\Support\ProcessTree::stat($pid);
+            if ($now === null || $now['state'] === 'Z' || $now['state'] === 'X'
+                || ($startTicks !== null && $now['startTicks'] !== $startTicks)
+            ) {
+                continue;
+            }
+            \SugarCraft\Code\Support\ProcessContainment::killTree($pid);
+            $killed++;
+        }
+        if ($killed > 0) {
+            $this->log('[session:task:orphans] stopped ' . $killed . ' process(es) the worker left running');
         }
     }
 

@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Background;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
+use SugarCraft\Code\Background\BackgroundStopOutcome;
+use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Background\WorkflowDaemonRuns;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+
+/**
+ * Background workflow runs as any process of the user finds them: through
+ * the daemon's on-disk session index, not one supervisor's memory — the
+ * supervisor in a turn child knows only that turn's spawns — with liveness
+ * re-proved from the daemon's pid and start time, and a timed-out run ended.
+ */
+final class WorkflowDaemonRunsTest extends TestCase
+{
+    private string $root;
+
+    protected function setUp(): void
+    {
+        if (!\function_exists('posix_getuid')) {
+            self::markTestSkipped('the session index needs ext-posix');
+        }
+        $this->root = sys_get_temp_dir() . '/cc_wf_daemon_runs_' . bin2hex(random_bytes(5));
+        mkdir($this->root, 0o700);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->indexDir() . '/*') ?: [] as $file) {
+            @unlink($file);
+        }
+        @rmdir($this->indexDir());
+        foreach (glob($this->root . '/*') ?: [] as $file) {
+            @unlink($file);
+        }
+        @rmdir($this->root);
+    }
+
+    public function testARunAnotherProcessStartedIsFoundLiveThroughTheIndex(): void
+    {
+        $journal = $this->root . '/plan-0000000a-1' . WorkflowProgressJournal::SUFFIX;
+        $this->record('sess_20261218120000_aaaaaaa1', 'plan-0000000a-1', 'conv-1', posix_getppid(), journal: $journal);
+
+        $runs = (new WorkflowDaemonRuns($this->supervisor()))->forScope('conv-1');
+
+        self::assertCount(1, $runs);
+        self::assertTrue($runs[0]->live);
+        self::assertSame('plan-0000000a-1', $runs[0]->runId);
+        self::assertSame('running', $runs[0]->status);
+        self::assertSame($journal, $runs[0]->journal);
+        self::assertSame([], (new WorkflowDaemonRuns($this->supervisor()))->forScope('conv-2'), 'another conversation\'s run is not listed');
+    }
+
+    public function testASettledOrDeadRunIsNotLive(): void
+    {
+        $this->record('sess_20261218120000_aaaaaaa2', 'plan-0000000b-1', 'conv-1', posix_getppid(), settled: ['status' => 'completed']);
+        $this->record('sess_20261218120000_aaaaaaa3', 'plan-0000000c-1', 'conv-1', posix_getppid(), startTimeOffset: 1);
+
+        $runs = (new WorkflowDaemonRuns($this->supervisor()))->forScope('conv-1');
+
+        self::assertCount(2, $runs);
+        self::assertFalse($runs[0]->live);
+        self::assertSame('completed', $runs[0]->status);
+        self::assertFalse($runs[1]->live, 'a recycled pid is not the daemon');
+        self::assertNull((new WorkflowDaemonRuns($this->supervisor()))->liveFor('plan-0000000c-1'));
+    }
+
+    public function testATimedOutRunHasEnded(): void
+    {
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $supervisor->addSession(self::session('sess_20261218120000_aaaaaaa4', 'plan-0000000d-1', BackgroundSessionStatus::TimedOut));
+
+        $runs = (new WorkflowDaemonRuns($supervisor))->forScope('conv-1');
+
+        self::assertCount(1, $runs);
+        self::assertFalse($runs[0]->live, 'timed out is settled, not running');
+        self::assertSame('timed_out', $runs[0]->status);
+    }
+
+    public function testAStaleCopyOfTheTableIsNotEvidenceWhenTheIndexExists(): void
+    {
+        $this->record('sess_20261218120000_aaaaaaa5', 'plan-0000000e-1', 'conv-1', posix_getppid());
+        $supervisor = $this->supervisor();
+        $supervisor->addSession(self::session('sess_20261218120000_aaaaaaa6', 'plan-0000000f-1', BackgroundSessionStatus::Running));
+
+        $runs = (new WorkflowDaemonRuns($supervisor))->forScope('conv-1');
+
+        self::assertSame(['plan-0000000e-1'], array_map(static fn ($run): string => $run->runId, $runs), 'the session the index no longer holds was settled and announced');
+    }
+
+    public function testStoppingARunThisProcessDoesNotHoldSignalsItsDaemon(): void
+    {
+        $daemon = proc_open(['sleep', '30'], [], $pipes);
+        self::assertIsResource($daemon);
+        $pid = (int) proc_get_status($daemon)['pid'];
+        try {
+            $this->record('sess_20261218120000_aaaaaaa7', 'plan-00000010-1', 'conv-1', $pid);
+            $runs = new WorkflowDaemonRuns($this->supervisor());
+            $run = $runs->liveFor('plan-00000010-1');
+            self::assertNotNull($run);
+
+            self::assertSame(BackgroundStopOutcome::StoppedViaSignal, $runs->stop($run));
+            $status = proc_get_status($daemon);
+            for ($i = 0; $i < 300 && $status['running']; $i++) {
+                usleep(10_000);
+                $status = proc_get_status($daemon);
+            }
+            self::assertFalse($status['running'], 'the daemon received the stop');
+            self::assertSame(SIGTERM, $status['termsig']);
+        } finally {
+            @posix_kill($pid, 9);
+            proc_close($daemon);
+        }
+    }
+
+    private function supervisor(): BackgroundSupervisor
+    {
+        return new BackgroundSupervisor(tempRoot: $this->root);
+    }
+
+    /** @param ?array<string, mixed> $settled */
+    private function record(string $id, string $runId, string $parent, int $pid, ?array $settled = null, int $startTimeOffset = 0, ?string $journal = null): void
+    {
+        if (!is_dir($this->indexDir())) {
+            mkdir($this->indexDir(), 0o700);
+        }
+        $startTime = BackgroundSupervisor::procStartTime($pid);
+        if ($startTime === null) {
+            self::markTestSkipped('no /proc start time to prove liveness with');
+        }
+        $record = [
+            'id' => $id,
+            'name' => 'workflow: demo',
+            'tags' => array_values(array_filter([
+                'workflow',
+                'workflow-run:' . $runId,
+                $journal === null ? null : 'workflow-journal:' . $journal,
+                BackgroundSession::PARENT_TAG_PREFIX . $parent,
+            ])),
+            'createdAt' => 1_766_000_000 + (int) substr($id, -1),
+            'pid' => $pid,
+            'startTime' => $startTime + $startTimeOffset,
+        ];
+        if ($settled !== null) {
+            $record['settled'] = $settled;
+        }
+        file_put_contents($this->indexDir() . '/' . $id . '.json', (string) json_encode($record));
+    }
+
+    private function indexDir(): string
+    {
+        return $this->root . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . posix_getuid() . BackgroundSupervisor::INDEX_DIR_SUFFIX;
+    }
+
+    private static function session(string $id, string $runId, BackgroundSessionStatus $status): BackgroundSession
+    {
+        return new BackgroundSession(
+            id: $id,
+            name: 'workflow: demo',
+            agent: new Agent(name: 'workflow', description: 'd', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true),
+            task: 'demo task',
+            workingDirectory: '/tmp',
+            tags: ['workflow', 'workflow-run:' . $runId, BackgroundSession::PARENT_TAG_PREFIX . 'conv-1'],
+            status: $status,
+        );
+    }
+}

@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Tools;
 
+use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
@@ -15,8 +20,9 @@ use PHPUnit\Framework\TestCase;
 /**
  * The background dispatch decisions of the Workflow tool: what may leave the
  * turn, what must not, and how a run that cannot leave is reported. No test
- * here may reach spawnSession — every case is either refused, forced inline,
- * or held back by the ask-free gate before a daemon is ever asked for.
+ * here forks a daemon: the cases that reach the spawn hand it to a recording
+ * spawner ({@see WorkflowTool::withBackgroundSpawner()}) and assert the claim
+ * and the delegation the daemon would have been given.
  */
 final class WorkflowToolBackgroundTest extends TestCase
 {
@@ -121,6 +127,124 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertStringNotContainsString('Foreground note:', $result->content(), 'the daemon was never asked, so no reason was formed');
         self::assertStringContainsString("Workflow 'plan' completed", $result->content());
         self::assertCount(1, $provider->requests, 'the opt-out ran it here, not in the daemon');
+    }
+
+    public function testTheSuccessArmClaimsTheRunAndHandsTheDaemonItsDelegation(): void
+    {
+        $provider = new ScriptedProvider([]);
+        $workflows = $this->root();
+        $spawned = [];
+        $result = $this->daemonTool($provider, $workflows, $spawned)
+            ->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: go\n", 'budget' => 5000]);
+
+        self::assertFalse($result->isError(), $result->content());
+        self::assertCount(1, $spawned, 'one daemon session was asked for');
+        $named = $spawned[0];
+        $runId = $named['delegation']['workflowRun'] ?? '';
+        self::assertMatchesRegularExpression('/^plan-[0-9a-f]{8}-\d+$/', $runId);
+        self::assertFileExists($workflows . '/.running/' . $runId . '.plan', 'the run was claimed before the spawn');
+        self::assertSame([
+            'kind' => 'workflow',
+            'workflowRun' => $runId,
+            'workflowsPath' => $workflows,
+            'budget' => '5000',
+            'scope' => 'sess-parent',
+        ], $named['delegation']);
+        self::assertNull($named['timeoutSeconds'], 'each agent is bounded by its stage timeout, the run is not');
+        self::assertSame([
+            'workflow',
+            'workflow-run:' . $runId,
+            'workflow-journal:' . WorkflowProgressJournal::pathFor($workflows . '/.running', $runId),
+            BackgroundSession::PARENT_TAG_PREFIX . 'sess-parent',
+        ], $named['tags']);
+        self::assertSame('workflow: bg', $named['name']);
+        self::assertStringContainsString('Workflow run ' . $runId . ' is executing in the background as sess_20261218120000_0badcafe', $result->content());
+        self::assertSame([], $provider->requests, 'nothing ran in the turn');
+    }
+
+    public function testAResumeWithAnEditedPlanStagesTheEditForTheDaemon(): void
+    {
+        $workflows = $this->root();
+        $spawned = [];
+        $tool = $this->daemonTool(new ScriptedProvider([]), $workflows, $spawned);
+        $tool->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: first\n"]);
+        $runId = $spawned[0]['delegation']['workflowRun'];
+        $edited = "name: bg\nstages:\n  - name: a\n    prompt: second\n";
+
+        $result = $tool->execute(['plan' => $edited, 'resumeFrom' => $runId]);
+
+        self::assertFalse($result->isError(), $result->content());
+        self::assertCount(2, $spawned);
+        self::assertSame($runId, $spawned[1]['delegation']['workflowRun'], 'the same run resumes');
+        self::assertSame(['plan' => $edited, 'context' => null], WorkflowResumeRequest::take($workflows . '/.running', $runId), 'the daemon will run the edit');
+    }
+
+    public function testAResumeIsRefusedWhileTheDaemonStillRunsIt(): void
+    {
+        $workflows = $this->root();
+        $spawned = [];
+        $supervisor = $this->supervisor();
+        $tool = $this->daemonTool(new ScriptedProvider([]), $workflows, $spawned, $supervisor);
+        $tool->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: go\n"]);
+        $runId = $spawned[0]['delegation']['workflowRun'];
+        $supervisor->addSession(self::session($spawned[0], BackgroundSessionStatus::Running));
+
+        $result = $tool->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: go\n", 'resumeFrom' => $runId]);
+
+        self::assertTrue($result->isError());
+        self::assertStringContainsString('is already running in the background as session sess_20261218120000_0badcafe', $result->content());
+        self::assertCount(1, $spawned, 'no second driver was started');
+        self::assertFileDoesNotExist(WorkflowResumeRequest::pathFor($workflows . '/.running', $runId));
+    }
+
+    public function testAFailedSpawnWithdrawsTheStagedEdit(): void
+    {
+        $workflows = $this->root();
+        $spawned = [];
+        $tool = $this->daemonTool(new ScriptedProvider([]), $workflows, $spawned);
+        $tool->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: go\n"]);
+        $runId = $spawned[0]['delegation']['workflowRun'];
+
+        $result = $tool->withBackgroundSpawner(static fn (array $named): BackgroundSession => throw new \RuntimeException('no fork today'))
+            ->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: edited\n", 'resumeFrom' => $runId]);
+
+        self::assertTrue($result->isError());
+        self::assertStringContainsString('the background daemon could not be started (no fork today)', $result->content());
+        self::assertFileDoesNotExist(WorkflowResumeRequest::pathFor($workflows . '/.running', $runId), 'a later resume does not pick up a stale edit');
+    }
+
+    /**
+     * A tool whose daemon spawns are recorded into $spawned instead of forked.
+     *
+     * @param list<array<string, mixed>> $spawned
+     */
+    private function daemonTool(ScriptedProvider $provider, string $workflows, array &$spawned, ?BackgroundSupervisor $supervisor = null): WorkflowTool
+    {
+        return (new WorkflowTool($this->root(), workflowsPath: $workflows))
+            ->withEngine(EngineBackend::new($provider, 'm')->withSessionId('sess-parent'))
+            ->withBackgroundSupervisor($supervisor ?? $this->supervisor())
+            ->withBackgroundSpawner(static function (array $named) use (&$spawned): BackgroundSession {
+                $spawned[] = $named;
+
+                return self::session($named, BackgroundSessionStatus::Pending);
+            });
+    }
+
+    /** @param array<string, mixed> $named */
+    private static function session(array $named, BackgroundSessionStatus $status): BackgroundSession
+    {
+        $agent = $named['agent'];
+        self::assertInstanceOf(Agent::class, $agent);
+
+        return new BackgroundSession(
+            id: 'sess_20261218120000_0badcafe',
+            name: (string) $named['name'],
+            agent: $agent,
+            task: (string) $named['task'],
+            workingDirectory: (string) $named['workingDirectory'],
+            tags: $named['tags'],
+            status: $status,
+        );
     }
 
     private function supervisor(): BackgroundSupervisor

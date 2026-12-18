@@ -113,6 +113,43 @@ final class WorkflowToolTest extends TestCase
         }
     }
 
+    /**
+     * The same binding through the real dispatcher: the model calls Workflow,
+     * the Runtime injects the call's id, and every beat the run narrates hangs
+     * under that call — no `id` passed by hand.
+     */
+    public function testTheRuntimeHandsTheCallIdToTheRunAndEveryBeatCarriesIt(): void
+    {
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('call_from_runtime', WorkflowTool::NAME, [
+                'plan' => "stages:\n  - name: only\n    prompt: do it\n",
+                'background' => false,
+            ])]),
+            new CompleteResponse(content: 'all clear'),
+            new CompleteResponse(content: 'the run is done'),
+        ]);
+        $beats = [];
+        $engine = EngineBackend::new($provider, 'm')
+            ->withTools([new WorkflowTool($this->root())])
+            ->withPermissionGate(new PermissionGate(PermissionMode::BypassPermissions));
+
+        $reply = $engine->complete(
+            [\SugarCraft\Code\Message::user('run the plan')],
+            null,
+            static function (object $event) use (&$beats): void {
+                if ($event instanceof \SugarCraft\Code\Events\SubAgentActivity) {
+                    $beats[] = $event;
+                }
+            },
+        );
+
+        $this->assertSame('the run is done', $reply->content);
+        $this->assertNotSame([], $beats, 'the run narrated through the turn');
+        foreach ($beats as $beat) {
+            $this->assertSame('call_from_runtime', $beat->parentCallId, 'every beat carries the call the Runtime dispatched');
+        }
+    }
+
     public function testASavedWorkflowNameRunsTheFileTheRegistryHolds(): void
     {
         // Re-typing a multi-KB plan on every launch billed the whole body
@@ -141,7 +178,8 @@ final class WorkflowToolTest extends TestCase
         file_put_contents($dir . '/greet.yaml', "name: greet\nstages:\n  - name: only\n    prompt: hello {{who}} {{extra}}\n");
         file_put_contents($root . '/ctx.json', json_encode(['who' => 'file', 'extra' => 'from file']));
 
-        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);        $tool = (new WorkflowTool($root))
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
+        $tool = (new WorkflowTool($root))
             ->withWorkflowsPath($dir)
             ->withEngine(EngineBackend::new($provider, 'm'));
 

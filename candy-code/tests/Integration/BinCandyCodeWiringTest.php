@@ -1254,6 +1254,27 @@ final class BinCandyCodeWiringTest extends TestCase
         }
     }
 
+    /**
+     * The launch's Subagents tool reads the SAME daemon the Workflow tool
+     * hands its background runs to: without it, `Subagents` fell back to a
+     * fresh supervisor that had never seen a run, and status, wait and cancel
+     * of a background workflow answered "not yours" in production.
+     */
+    public function testTheLaunchSubagentsToolReadsTheWorkflowToolsDaemon(): void
+    {
+        $tools = $this->toolsByClass();
+        $workflow = $tools[\SugarCraft\Code\Tools\BuiltIn\WorkflowTool::class] ?? null;
+        $subagents = $tools[\SugarCraft\Code\Tools\BuiltIn\SubagentsTool::class] ?? null;
+        $this->assertNotNull($workflow, 'the launch set carries the Workflow tool');
+        $this->assertNotNull($subagents, 'the launch set carries the Subagents tool');
+
+        $supervisor = $this->privateValue($workflow, 'backgroundSupervisor');
+        $daemon = $this->privateValue($subagents, 'daemon');
+        $this->assertInstanceOf(\SugarCraft\Code\Background\BackgroundSupervisor::class, $supervisor);
+        $this->assertInstanceOf(\Closure::class, $daemon, 'Subagents was handed a daemon');
+        $this->assertSame($supervisor, $daemon(), 'and it is the Workflow tool\'s own supervisor');
+    }
+
     public function testTheRootScrapeActuallyFoundTheKnownRootResolvingFiles(): void
     {
         // Guards the scrape above from silently passing on an empty or

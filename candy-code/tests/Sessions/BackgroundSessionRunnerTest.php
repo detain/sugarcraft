@@ -1475,9 +1475,12 @@ final class BackgroundSessionRunnerTest extends TestCase
 
     public function testTheSignalPauseArmSitsBetweenTheEngineBuildAndTheResume(): void
     {
-        $source = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Background/BackgroundSessionRunner.php');
-        $build = strpos($source, 'WorkflowTool::backgroundEngine($backend, $this->workingDirectory)');
-        $arm = strpos($source, '$workflows->setSignalPauseHandler($this->workflowSignalPause($runId))');
+        $runner = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Background/BackgroundSessionRunner.php');
+        self::assertStringContainsString('->execute($runId, $budget, $this->workflowSignalPause($runId))', $runner);
+
+        $source = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Workflows/BackgroundWorkflowRun.php');
+        $build = strpos($source, 'WorkflowTool::backgroundEngineWith($this->backend, $this->workingDirectory, $registry)');
+        $arm = strpos($source, '$workflows->setSignalPauseHandler($signalPause)');
         $resume = strpos($source, '$workflows->resumePlan($runId');
 
         self::assertIsInt($build);

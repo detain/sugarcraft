@@ -326,8 +326,8 @@ final class SubagentsToolTest extends TestCase
         self::assertFalse($listed === '', 'the listing answered');
         self::assertStringContainsString('Workflow runs in the daemon (1):', $listed);
         self::assertStringContainsString(
-            '- sess_20261218120000_deadbeef · agent "workflow" · running · "workflow: demo" · resume id wf-9'
-            . ' · cancel by the session id; a stopped run resumes with `resumeFrom: "wf-9"`',
+            '- sess_20261218120000_deadbeef · agent "workflow" · running · "workflow: demo" · run id wf-9'
+            . ' · cancel by the session id or the run id; a stopped run resumes with `resumeFrom: "wf-9"`',
             $listed,
             'the row carries the id that cancels it and the door that continues it',
         );
@@ -388,6 +388,108 @@ final class SubagentsToolTest extends TestCase
 
         self::assertTrue($result->isError());
         self::assertStringContainsString('"sess_20261218120000_deadbeef" is not one of the sub-agents you launched', $result->content());
+    }
+
+    public function testWaitWaitsOnABackgroundWorkflowRunByItsRunId(): void
+    {
+        $engine = $this->engine(new ScriptedProvider([]), []);
+        $running = self::workflowSession(parent: $this->session);
+        $daemon = $this->daemonWith($running);
+        $supervisor = $daemon();
+        $now = 0.0;
+        $looks = 0;
+        $tool = SubagentsTool::new()->withDaemon($daemon)->withEngine($engine)->withWaitClock(
+            static function (float $seconds) use (&$now, &$looks, $supervisor, $running): void {
+                $now += $seconds;
+                if (++$looks === 2) {
+                    $supervisor->addSession(new BackgroundSession(
+                        id: $running->id,
+                        name: $running->name,
+                        agent: $running->agent,
+                        task: $running->task,
+                        workingDirectory: $running->workingDirectory,
+                        tags: $running->tags,
+                        status: BackgroundSessionStatus::Completed,
+                    ));
+                }
+            },
+            static function () use (&$now): float {
+                return $now;
+            },
+        );
+
+        $result = $tool->execute(['action' => 'wait', 'ids' => ['wf-9'], 'timeout_seconds' => 60]);
+
+        self::assertFalse($result->isError(), $result->content());
+        self::assertStringStartsWith('1 of the sub-agents you waited on finished.', $result->content());
+        self::assertStringContainsString('Workflow runs you waited on (1):', $result->content());
+        self::assertSame(2, $looks, 'it waited until the run settled, not a step longer');
+    }
+
+    public function testABareWaitWaitsOnTheRunningWorkflowRunsToo(): void
+    {
+        $engine = $this->engine(new ScriptedProvider([]), []);
+        $now = 0.0;
+        $tool = SubagentsTool::new()
+            ->withDaemon($this->daemonWith(self::workflowSession(parent: $this->session)))
+            ->withEngine($engine)
+            ->withWaitClock(
+                static function (float $seconds) use (&$now): void {
+                    $now += $seconds;
+                },
+                static function () use (&$now): float {
+                    return $now;
+                },
+            );
+
+        $result = $tool->execute(['action' => 'wait', 'timeout_seconds' => 5]);
+
+        self::assertStringStartsWith('Waited 5 s; 1 sub-agent is still running.', $result->content(), 'the running run was waited on, not reported as nothing to wait for');
+    }
+
+    public function testATimedOutWorkflowRunIsListedAsEndedNeverAsRunning(): void
+    {
+        $engine = $this->engine(new ScriptedProvider([]), []);
+        $timedOut = new BackgroundSession(
+            id: 'sess_20261218120000_deadbeef',
+            name: 'workflow: demo',
+            agent: new Agent(name: 'workflow', description: 'd', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true),
+            task: 'demo task',
+            workingDirectory: '/tmp',
+            tags: ['workflow', 'workflow-run:wf-9', BackgroundSession::PARENT_TAG_PREFIX . $this->session],
+            status: BackgroundSessionStatus::TimedOut,
+        );
+        $tool = SubagentsTool::new()->withDaemon($this->daemonWith($timedOut))->withEngine($engine);
+
+        $running = $tool->execute(['action' => 'list'])->content();
+        $settled = $tool->execute(['action' => 'list', 'status' => 'settled'])->content();
+
+        self::assertStringNotContainsString('Workflow runs in the daemon', $running);
+        self::assertStringContainsString('- sess_20261218120000_deadbeef · agent "workflow" · timed_out · "workflow: demo" · resume id wf-9', $settled);
+    }
+
+    public function testAListedRunCarriesItsStageProgressFromItsJournal(): void
+    {
+        $journal = \SugarCraft\Code\Workflows\WorkflowProgressJournal::at($this->storeDir . '/plan-0000000a-1.progress.jsonl');
+        $journal->runStarted('plan-0000000a-1', 'demo', ['scan', 'fix']);
+        $journal->stage('scan', 'started');
+        $journal->agentStarted('scan-1', 'coder', null);
+        $journal->agentStarted('scan-2', 'coder', null);
+        $journal->agentSettled('scan-1', 'coder', 'completed', 1200, 0.0, null, null);
+        $session = new BackgroundSession(
+            id: 'sess_20261218120000_deadbeef',
+            name: 'workflow: demo',
+            agent: new Agent(name: 'workflow', description: 'd', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true),
+            task: 'demo task',
+            workingDirectory: '/tmp',
+            tags: ['workflow', 'workflow-run:plan-0000000a-1', 'workflow-journal:' . $journal->path(), BackgroundSession::PARENT_TAG_PREFIX . $this->session],
+            status: BackgroundSessionStatus::Running,
+        );
+
+        $listed = SubagentsTool::new()->withDaemon($this->daemonWith($session))->withEngine($this->engine(new ScriptedProvider([]), []))
+            ->execute(['action' => 'list'])->content();
+
+        self::assertStringContainsString('running · scan 1/2 · 1 running · 1 ok · 1.2k tokens · "workflow: demo"', $listed);
     }
 
     /**

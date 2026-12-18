@@ -1,0 +1,157 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Workflows;
+
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
+use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Background\WorkflowDaemonRuns;
+
+/**
+ * Hands a claimed plan run to the session daemon — the one spawn both the
+ * `Workflow` tool's background path and `/workflow resume <runId>` use, so the
+ * delegation the daemon reads ({@see \SugarCraft\Code\Background\BackgroundSessionRunner})
+ * has a single writer.
+ *
+ * What travels: the run id (the plan and context are already stored beside
+ * the record, or staged as a {@see WorkflowResumeRequest}; plan bytes never
+ * ride the world-readable argv), the budget, the delegating session's
+ * permission mode (the daemon clamps to it,
+ * {@see \SugarCraft\Code\Background\DelegatedPermissionGate}), the scope, and
+ * the user workflows directory the record lives under, so the daemon resumes
+ * the very record the caller claimed. The tags name the run
+ * (`workflow-run:<id>`), its progress journal (`workflow-journal:<path>`) and
+ * the conversation it reports to.
+ *
+ * NO WALL-CLOCK BOUND ON THE SESSION. Each stage agent is already held to its
+ * stage's `config.timeout`; a whole-run bound of "timeout × stages" killed
+ * legitimate runs whose loops, fan-out waves or `uses:` ran more agents than
+ * stages, and a resume restarted it from zero. The run is bounded per agent,
+ * never per run — consistent with agents carrying no default timeout.
+ *
+ * The spawn itself is a seam (`$spawner`, the supervisor's `spawnSession()`
+ * by default), so a test can assert the delegation without forking a daemon.
+ */
+final class WorkflowBackgroundLaunch
+{
+    /**
+     * @param (\Closure(array<string, mixed>): BackgroundSession)|null $spawner receives spawnSession()'s named arguments
+     */
+    public function __construct(
+        private readonly BackgroundSupervisor $supervisor,
+        private readonly string $workingDirectory = '',
+        private readonly ?\Closure $spawner = null,
+    ) {
+    }
+
+    /**
+     * Why plan run $runId cannot be handed to the daemon for a resume now,
+     * or null when it can: an id that is not a plan run's, a run with no
+     * stored plan under $recordDirectory, or one some process — a daemon
+     * session or a foreground driver — is executing already.
+     */
+    public function resumeRefusal(string $recordDirectory, string $runId): ?string
+    {
+        if (!str_starts_with($runId, WorkflowEngine::PLAN_RUN_PREFIX) || str_contains($runId, '/') || str_contains($runId, '..') || str_contains($runId, "\0")) {
+            return sprintf("'%s' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched", $runId);
+        }
+        if (!is_file(rtrim($recordDirectory, '/') . '/' . $runId . '.plan')) {
+            return sprintf("no Workflow-tool run found with ID '%s' (no stored plan under %s); nothing was dispatched", $runId, $recordDirectory);
+        }
+        $daemon = (new WorkflowDaemonRuns($this->supervisor))->liveFor($runId);
+        if ($daemon !== null) {
+            return sprintf(
+                "Workflow '%s' is already running in the background as session %s; stop it first (Subagents cancel, or /workflow pause %s), then resume",
+                $runId,
+                $daemon->sessionId,
+                $runId,
+            );
+        }
+        $holder = WorkflowRunLease::liveHolder($recordDirectory, $runId);
+        if ($holder !== null) {
+            return sprintf("Workflow '%s' is running in another process (pid %d); nothing was dispatched", $runId, $holder);
+        }
+
+        return null;
+    }
+
+    /**
+     * Spawn the daemon session that executes (or resumes) claimed run $runId.
+     *
+     * @throws \Throwable when the daemon cannot be started
+     */
+    public function launch(
+        string $runId,
+        string $label,
+        EngineBackend $engine,
+        string $workflowsPath,
+        string $recordDirectory,
+        ?int $budget = null,
+    ): BackgroundSession {
+        $arguments = $this->arguments($runId, $label, $engine, $workflowsPath, $recordDirectory, $budget);
+        $spawner = $this->spawner ?? fn (array $named): BackgroundSession => $this->supervisor->spawnSession(...$named);
+
+        return $spawner($arguments);
+    }
+
+    /**
+     * The named arguments of the spawn {@see launch()} makes — for a caller
+     * on the event loop that starts it with `spawnSessionAsync()` instead.
+     *
+     * @return array<string, mixed>
+     */
+    public function arguments(
+        string $runId,
+        string $label,
+        EngineBackend $engine,
+        string $workflowsPath,
+        string $recordDirectory,
+        ?int $budget = null,
+    ): array {
+        $task = 'Run the stored workflow plan identified by resume id ' . $runId . ' to completion and report its result.';
+        $sessionId = $engine->sessionId();
+
+        return [
+            'name' => 'workflow: ' . $label,
+            'agent' => new Agent(
+                name: 'workflow',
+                description: 'Background workflow run ' . $runId,
+                prompt: $task,
+                model: $engine->model(),
+                provider: $engine->provider()->name(),
+                tools: [],
+                skillNames: [],
+                hooks: [],
+                isActive: true,
+            ),
+            'task' => $task,
+            'workingDirectory' => $this->workingDirectory !== '' ? $this->workingDirectory : (getcwd() ?: '.'),
+            'timeoutSeconds' => null,
+            'tags' => array_values(array_filter([
+                WorkflowRunProjection::WORKFLOW_TAG,
+                WorkflowRunProjection::RUN_TAG_PREFIX . $runId,
+                WorkflowRunProjection::JOURNAL_TAG_PREFIX . WorkflowProgressJournal::pathFor($recordDirectory, $runId),
+                $sessionId === null ? null : BackgroundSession::PARENT_TAG_PREFIX . $sessionId,
+            ], static fn (?string $tag): bool => $tag !== null)),
+            'delegation' => array_filter([
+                'kind' => 'workflow',
+                'workflowRun' => $runId,
+                'workflowsPath' => $workflowsPath,
+                'budget' => $budget === null ? '' : (string) $budget,
+                'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
+                'scope' => $sessionId ?? '',
+            ], static fn (string $value): bool => $value !== ''),
+            // Arm the daemon's ask relay with the same horizon the
+            // foreground modal gives a question: a stage that asks is put
+            // to the human instead of being refused by the headless
+            // approver, and a question nobody answers is a decided refusal
+            // within the promised window — never a daemon hanging on a
+            // relay nobody consumes.
+            'permissionAskTimeout' => (float) \SugarCraft\Code\Backend\PendingAsk::EXPIRY_SECONDS,
+        ];
+    }
+}

@@ -1664,9 +1664,13 @@ final class LaunchContext
             // under it and the host polls one instance's records. Headless -p
             // builds its tools elsewhere and never gets this feed, which is
             // the whole of the foreground guarantee for one-shot launches.
+            // Subagents lists, waits on and cancels those runs through the
+            // same supervisor (and, past this turn, the index it shares).
             foreach ($tools as $slot => $candidate) {
                 if ($candidate instanceof WorkflowTool) {
                     $tools[$slot] = $candidate->withBackgroundSupervisor($supervisor, $taskRoot);
+                } elseif ($candidate instanceof \SugarCraft\Code\Tools\BuiltIn\SubagentsTool) {
+                    $tools[$slot] = $candidate->withDaemon(static fn (): BackgroundSupervisor => $supervisor);
                 }
             }
 
