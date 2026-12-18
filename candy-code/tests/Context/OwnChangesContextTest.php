@@ -206,6 +206,8 @@ final class OwnChangesContextTest extends TestCase
 
         $supervisor->addSession($this->session('bg_done', BackgroundSessionStatus::Completed));
         self::assertNull(OwnChangesScope::of([$write, $task]), 'a finished session no longer shares the tree');
+        $supervisor->addSession($this->session('bg_late', BackgroundSessionStatus::TimedOut));
+        self::assertNull(OwnChangesScope::of([$write, $task]), 'a timed-out session has ended too, so it shares nothing');
 
         $supervisor->addSession($this->session('bg_live', BackgroundSessionStatus::Running));
         self::assertSame([$this->dir . '/x.txt'], OwnChangesScope::of([$write, $task]));

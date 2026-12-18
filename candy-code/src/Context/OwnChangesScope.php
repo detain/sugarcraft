@@ -51,7 +51,7 @@ final class OwnChangesScope
         foreach ($tools as $tool) {
             if ($tool instanceof TaskTool && !$backgroundActive) {
                 $supervisor = $tool->backgroundSupervisor();
-                $backgroundActive = $supervisor !== null && $supervisor->activeSessions() !== [];
+                $backgroundActive = $supervisor !== null && $supervisor->liveSessions() !== [];
             }
         }
         if ($backgroundActive) {

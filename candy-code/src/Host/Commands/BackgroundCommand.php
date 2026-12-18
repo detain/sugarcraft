@@ -279,7 +279,7 @@ final class BackgroundCommand implements HostCommand
     public static function stopUsage(BackgroundSupervisor $supervisor): string
     {
         $active = [];
-        foreach ($supervisor->activeSessions() as $id => $session) {
+        foreach ($supervisor->liveSessions() as $id => $session) {
             $active[] = "{$id} ('{$session->name}')";
         }
 

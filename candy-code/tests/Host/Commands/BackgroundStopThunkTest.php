@@ -23,6 +23,27 @@ use SugarCraft\Code\Host\Commands\BackgroundCommand;
  */
 final class BackgroundStopThunkTest extends TestCase
 {
+    /** A bare `/bg stop` offers only what is still running: a timed-out session has ended. */
+    public function testABareStopNeverOffersATimedOutSession(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        foreach (['sess_live' => BackgroundSessionStatus::Running, 'sess_late' => BackgroundSessionStatus::TimedOut] as $id => $status) {
+            $supervisor->addSession(new BackgroundSession(
+                id: $id,
+                name: $id,
+                agent: new Agent(name: 'bg', description: 'probe', prompt: 'go', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true),
+                task: 'go',
+                workingDirectory: '/tmp',
+                status: $status,
+            ));
+        }
+
+        $usage = BackgroundCommand::stopUsage($supervisor);
+
+        self::assertStringContainsString('sess_live', $usage);
+        self::assertStringNotContainsString('sess_late', $usage, 'a timed-out session is not something to stop');
+    }
+
     public function testAStopWhoseListenerThrowsWhileSettlingAFinishedDaemonIsAnsweredNotThrown(): void
     {
         $supervisor = new BackgroundSupervisor(new class implements SessionNotificationInterface, SessionStopNotificationInterface {

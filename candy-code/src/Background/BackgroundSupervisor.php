@@ -549,6 +549,20 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     }
 
     /**
+     * The sessions still doing work: {@see activeSessions()} less the ones
+     * that reached a final status the poll has not folded away yet — a
+     * session past its deadline above all, which {@see BackgroundSession::isActive()}
+     * still counts. Every surface that tells a user or the model what is
+     * RUNNING, or what there is to stop, reads this one.
+     *
+     * @return array<string, BackgroundSession>
+     */
+    public function liveSessions(): array
+    {
+        return array_filter($this->activeSessions(), static fn (BackgroundSession $session): bool => !$session->isSettled());
+    }
+
+    /**
      * BC forwarder for the pre-rename accessor name.
      *
      * @deprecated The `get`-prefixed form breaks the house bare-accessor
@@ -3209,6 +3223,44 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         usort($owned, static fn (array $a, array $b): int => [$a['createdAt'], $a['id']] <=> [$b['createdAt'], $b['id']]);
 
         return $owned;
+    }
+
+    /**
+     * Every session record in this user's index, whichever process spawned
+     * or owns it, decoded as written ({@see writeIndexRecord()}, plus the
+     * {@see SettledRecord} block once it settled). Read-only: nothing is
+     * adopted, pruned or locked.
+     *
+     * WHY. A tool runs in a forked turn child, whose copy of a supervisor
+     * knows only the sessions that turn spawned; the index is the one table
+     * every process of the user shares, so a run started in an earlier turn
+     * is still found here.
+     *
+     * Null when there is no index to read (no ext-posix, or the directory was
+     * never made or is not private): the caller then has only its own table.
+     *
+     * @return ?list<array<string, mixed>>
+     */
+    public function indexRecords(): ?array
+    {
+        $dir = $this->indexDir(false);
+        if ($dir === null) {
+            return null;
+        }
+
+        $records = [];
+        foreach (glob($dir . '/sess_*.json', GLOB_NOSORT) ?: [] as $path) {
+            $id = basename($path, '.json');
+            if (preg_match(self::SESSION_ID_PATTERN, $id) !== 1 || is_link($path)) {
+                continue;
+            }
+            $record = json_decode((string) @file_get_contents($path), true);
+            if (is_array($record) && ($record['id'] ?? null) === $id) {
+                $records[] = $record;
+            }
+        }
+
+        return $records;
     }
 
     /**
