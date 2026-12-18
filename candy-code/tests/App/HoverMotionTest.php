@@ -19,6 +19,7 @@ use SugarCraft\Code\Tui\Hover\HoverFrame;
 use SugarCraft\Code\Tui\Hover\HoverOverlay;
 use SugarCraft\Code\Tui\Hover\HoverState;
 use SugarCraft\Code\Tui\Hover\HoverTargets;
+use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\MouseAction;
@@ -73,6 +74,7 @@ final class HoverMotionTest extends TestCase
         App::resetPaneDragController();
         HoverState::reset();
         HoverFrame::reset();
+        LoopHealth::attach(null);
         (new \ReflectionProperty(Chat::class, 'pressGesture'))->setValue(null, null);
     }
 
@@ -160,6 +162,34 @@ final class HoverMotionTest extends TestCase
         self::assertSame(2, HoverFrame::fullRenders(), 'a real change renders');
         self::assertSame(LiveRenderer::CTXMETER_ZONE, HoverState::target()?->id, 'the pointer is re-tested against the new frame');
         self::assertStringContainsString(HoverOverlay::openSequence($app->theme()), explode("\n", $after['body'])[$y - 1]);
+    }
+
+    public function testAHoverChangeWhileTheWarningIsStaleRendersInFullInsteadOfChaining(): void
+    {
+        // The overlay path never reaches renderFrame, so it never calls
+        // markPainted: chaining a hover change onto a frame that still shows
+        // a stale slow-UI warning would pin the wrong warning state until the
+        // next non-inert message. The bump must instead render in full.
+        $slow = false;
+        LoopHealth::attach(function () use (&$slow): array {
+            return ['frame' => $slow ? 0.9 : 0.01, 'lag' => 0.0];
+        });
+
+        $app = $this->app();
+        $this->view($app);
+        self::assertFalse(LoopHealth::paintedIsStale(), 'fixture: the frame was painted against a healthy loop');
+
+        $slow = true;
+        [$x, $y] = $this->absolute($this->chatZone(LiveRenderer::CTXMETER_ZONE));
+        [$app] = $app->update($this->hoverAt($x, $y));
+        self::assertTrue(HoverState::wasHoverChange(), 'fixture: the motion moved the highlight');
+        self::assertTrue(LoopHealth::paintedIsStale(), 'fixture: the screen still shows the healthy-loop frame');
+
+        $this->view($app);
+
+        self::assertSame(2, HoverFrame::fullRenders(), 'the hover change did not chain over the stale warning: this frame rendered');
+        self::assertFalse(LoopHealth::paintedIsStale(), 'and the full paint settled the warning state');
+        self::assertSame(0, HoverFrame::overlayRenders(), 'nothing chained in between: both frames were full renders');
     }
 
     public function testAHeldButtonIsADragForTheChatNotAHover(): void

@@ -3767,8 +3767,9 @@ final class App implements Model, RevisionCapable
             && (!(self::isInert($msg) || HoverState::wasInert() || ($parkedPump && !AgentLiveRegistry::paintedIsStale()))
                 || LoopHealth::paintedIsStale())) {
             $from = $this->revision();
+            $hoverOnly = HoverState::wasHoverChange() && !LoopHealth::paintedIsStale();
             $this->bumpRevision();
-            if (HoverState::wasHoverChange()) {
+            if ($hoverOnly) {
                 HoverFrame::chain($from, $this->revision());
             }
         }
