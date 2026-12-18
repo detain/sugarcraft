@@ -1854,6 +1854,25 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * Claim a durable run identity for $planYaml without starting it: the
+     * stored plan and seed context land exactly as a foreground run writes
+     * them, and the returned id is all a background worker needs to resume
+     * the run by itself later (resumePlan() rebuilds the plan from the
+     * stored bytes when handed the id alone). No run-started narration
+     * fires — nothing is running yet, and a background dispatch has no
+     * host turn to narrate into.
+     *
+     * @param array<string, mixed> $context
+     */
+    public function claimPlanRun(string $planYaml, array $context = []): string
+    {
+        $runId = $this->claimPlanRunId($planYaml, $context);
+        $this->prunePlanRuns($runId);
+
+        return $runId;
+    }
+
+    /**
      * P1-8: (re)write a plan run's stored plan and seed context — what a
      * TUI resume re-reads and what the next resume's context is compared to.
      *
