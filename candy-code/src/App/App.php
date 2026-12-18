@@ -320,6 +320,22 @@ final class App implements Model, RevisionCapable
      */
     private static ?array $paintFocusKeys = null;
 
+    /**
+     * R4-TABARM: owner tags for the two armed-notice rows that must die with
+     * their arm. The tag IS the lang key so the row's own text can be
+     * re-derived (or reworded) without a second roster to keep in step.
+     */
+    private const ARM_CLOSE_OWNER = 'tabs.close_arm';
+    private const ARM_CHIP_OWNER = 'tui.window.chip_cancel_arm';
+
+    /**
+     * R4-TABARM: how many dispatched (non-inert) messages an armed notice may
+     * sit on the status row before it fades. An EVENT count, never a clock:
+     * the arm's own clock-free law (P1-6) and the E646 no-timers rule both
+     * stay whole — only the TEXT expires, the permission behind it never does.
+     */
+    private const ARM_NOTICE_TTL_EVENTS = 8;
+
     private function __construct(
         public readonly ProviderInterface $provider,
         public readonly string $model,
@@ -805,6 +821,25 @@ final class App implements Model, RevisionCapable
          */
         public readonly ?PermissionModeMenu $modeMenu = null,
         /**
+         * R4-TABARM: which arm, if any, currently owns the {@see $status}
+         * row. Null means the row holds a plain notice nobody may clear on
+         * the arms' behalf; a non-null tag ({@see ARM_CLOSE_OWNER},
+         * {@see ARM_CHIP_OWNER}) means the text is exactly that arm's notice.
+         * Every ordinary {@see withStatus()} write disowns the row, every
+         * arm-clear path drops the row it owns, and {@see withArmNoticeAged()}
+         * fades it after {@see ARM_NOTICE_TTL_EVENTS} messages either way —
+         * the notice never outlives its arm, and never needs a clock.
+         * Rides every mutate.
+         */
+        public readonly ?string $statusOwner = null,
+        /**
+         * R4-TABARM: how many dispatched messages the owned notice has
+         * survived; reset by every arm write, read by
+         * {@see withArmNoticeAged()}. Zero whenever nothing is owned.
+         * Rides every mutate.
+         */
+        public readonly int $statusAge = 0,
+        /**
          * TUIARCH-02 phase 2: the dock band as the LAST frame painted onto
          * this model measured it, or null while no measured frame stands
          * (headless runs, and the full-band dashboard/overlay frames whose
@@ -909,7 +944,53 @@ final class App implements Model, RevisionCapable
 
     public function withStatus(?string $v): self
     {
-        return $this->mutate(['status' => $v]);
+        // R4-TABARM: a plain notice owns nothing — overwriting the row drops
+        // any arm's tag with it, which is what keeps the clear-paths and the
+        // expiry from ever nulling somebody else's message.
+        return $this->mutate(['status' => $v, 'statusOwner' => null, 'statusAge' => 0]);
+    }
+
+    /**
+     * R4-TABARM: write the row as the notice of the named arm. The invariant
+     * a non-null owner implies is that the text IS that arm's notice; arm
+     * sites alone may set it, and {@see clearArmedNotice()} /
+     * {@see withArmNoticeAged()} are the only ways it fades.
+     */
+    private function withArmedStatus(string $text, string $owner): self
+    {
+        return $this->mutate(['status' => $text, 'statusOwner' => $owner, 'statusAge' => 0]);
+    }
+
+    /**
+     * R4-TABARM: drop the status row when (and only when) the arm that died
+     * is the one whose notice it carries. The arm's PERMISSION is cleared by
+     * each caller's own mutate; this is the notice half of the same gesture.
+     */
+    private function clearArmedNotice(string ...$owners): self
+    {
+        return in_array($this->statusOwner, $owners, true)
+            ? $this->mutate(['status' => null, 'statusOwner' => null, 'statusAge' => 0])
+            : $this;
+    }
+
+    /**
+     * R4-TABARM: age the owned notice once per dispatched message and fade
+     * it at the budget — the owner's "disappears after a little while",
+     * counted in events because the arm itself carries no clock (P1-6: a
+     * slow frame must never expire a confirmation, and here not even the
+     * text's disappearance can change that: a later press still closes).
+     * Purely hovered motion keeps its inert contract: the age only rides
+     * messages that already cost the frame budget.
+     */
+    private function withArmNoticeAged(): self
+    {
+        if ($this->statusOwner === null || HoverState::wasInert()) {
+            return $this;
+        }
+
+        return $this->statusAge >= self::ARM_NOTICE_TTL_EVENTS
+            ? $this->mutate(['status' => null, 'statusOwner' => null, 'statusAge' => 0])
+            : $this->mutate(['statusAge' => $this->statusAge + 1]);
     }
 
     public function withSessionId(?string $v): self
@@ -1130,17 +1211,17 @@ final class App implements Model, RevisionCapable
                 ? $this->dismissFromAgentStrip($runId)
                 : $this->mutate(['agentStripDismissed' => [...$this->keptAgentDismissals(), $runId => true]]);
 
-            return [$app->mutate(['pendingChipCancel' => null]), null];
+            return [$app->mutate(['pendingChipCancel' => null])->clearArmedNotice(self::ARM_CHIP_OWNER), null];
         }
 
         if ($this->pendingChipCancel !== $runId) {
             return [$this->mutate(['pendingChipCancel' => $runId])
-                ->withStatus(Lang::t('tui.window.chip_cancel_arm', [
+                ->withArmedStatus(Lang::t('tui.window.chip_cancel_arm', [
                     'name' => \SugarCraft\Core\Util\Sanitize::untrustedForMarkedFrames($state->name),
-                ])), null];
+                ]), self::ARM_CHIP_OWNER), null];
         }
 
-        $app = $this->mutate(['pendingChipCancel' => null]);
+        $app = $this->mutate(['pendingChipCancel' => null])->clearArmedNotice(self::ARM_CHIP_OWNER);
         $cmd = null;
         if (!$foreground && $tab !== null) {
             [$app, $cmd] = $app->switchTab($tab);
@@ -3988,7 +4069,7 @@ final class App implements Model, RevisionCapable
             default => $this->delegateToChat($msg),
         };
 
-        return [$result[0]->withIdleTabCloseDisarmed()->withSettledChipCancelDisarmed(), $result[1]];
+        return [$result[0]->withIdleTabCloseDisarmed()->withSettledChipCancelDisarmed()->withArmNoticeAged(), $result[1]];
     }
 
     /**
@@ -4019,7 +4100,7 @@ final class App implements Model, RevisionCapable
             }
         }
 
-        return $this->mutate(['pendingChipCancel' => null]);
+        return $this->mutate(['pendingChipCancel' => null])->clearArmedNotice(self::ARM_CHIP_OWNER);
     }
 
     /**
@@ -4042,7 +4123,7 @@ final class App implements Model, RevisionCapable
 
         return $model instanceof Chat && ($model->inFlight || $model->isStreaming())
             ? $this
-            : $this->mutate(['pendingTabClose' => null]);
+            : $this->mutate(['pendingTabClose' => null])->clearArmedNotice(self::ARM_CLOSE_OWNER);
     }
 
     /**
@@ -7090,6 +7171,8 @@ final class App implements Model, RevisionCapable
                 'skillPickerOptions' => [],
                 'skillPickerIndex' => 0,
                 'status' => Lang::t('tui.app.skill_disabled', ['name' => $skill->name]),
+                'statusOwner' => null,
+                'statusAge' => 0,
                 'error' => null,
             ]);
 
@@ -7112,6 +7195,8 @@ final class App implements Model, RevisionCapable
             'skillPickerOptions' => [],
             'skillPickerIndex' => 0,
             'status' => $status,
+            'statusOwner' => null,
+            'statusAge' => 0,
             'error' => null,
         ]);
 
@@ -7513,7 +7598,9 @@ final class App implements Model, RevisionCapable
         // P-TABS.g: mutate the deck BEFORE autoEnablePanes so the Sessions
         // auto-dock arm sees the count this very route produced, and hand the
         // settled app through the deck choke for the title + notices.
-        $app = $leaving->withChat($target)->mutate(['deck' => $deck, 'pendingTabClose' => null, 'pendingChipCancel' => null])->autoEnablePanes();
+        $app = $leaving->withChat($target)->mutate(['deck' => $deck, 'pendingTabClose' => null, 'pendingChipCancel' => null])
+            ->clearArmedNotice(self::ARM_CLOSE_OWNER, self::ARM_CHIP_OWNER)
+            ->autoEnablePanes();
 
         // P-AGENT.b: prune the per-tab memory to the deck's live keys (a
         // closed tab's remembered run must not outlive the tab, on the
@@ -7754,7 +7841,7 @@ final class App implements Model, RevisionCapable
             return $this->withDeckEffects(
                 $this
                     ->mutate(['pendingTabClose' => $key])
-                    ->withStatus(Lang::t('tabs.close_arm')),
+                    ->withArmedStatus(Lang::t('tabs.close_arm'), self::ARM_CLOSE_OWNER),
                 null,
             );
         }
@@ -7773,8 +7860,20 @@ final class App implements Model, RevisionCapable
             // switchTab() clears the arm as part of making the switch (a
             // switch is a fresh action); the recursion into the parked branch
             // must still carry it, or press two would only re-arm instead of
-            // closing the tab the user just confirmed away.
-            $carried = $switched->mutate(['pendingTabClose' => $this->pendingTabClose]);
+            // closing the tab the user just confirmed away. The arm's notice
+            // rides the carry for the same reason: the move-away is machinery
+            // inside one confirming press, not the user leaving the tab (the
+            // R4-TABARM clear belongs to the close this frame is about to do;
+            // a switch NOT inside a confirming press does clear it, above).
+            $noticeRides = $this->pendingTabClose !== null && $this->statusOwner === self::ARM_CLOSE_OWNER;
+            $carried = $switched->mutate($noticeRides
+                ? [
+                    'pendingTabClose' => $this->pendingTabClose,
+                    'status' => $this->status,
+                    'statusOwner' => $this->statusOwner,
+                    'statusAge' => $this->statusAge,
+                ]
+                : ['pendingTabClose' => $this->pendingTabClose]);
 
             [$closed, $closeCmd] = $carried->handleCloseTab(new CloseTabMsg($key));
 
@@ -7804,7 +7903,7 @@ final class App implements Model, RevisionCapable
 
         [$closed] = $deck->close($key);
 
-        return $this->withDeckEffects($this->mutate(['deck' => $closed, 'pendingTabClose' => null]), null);
+        return $this->withDeckEffects($this->mutate(['deck' => $closed, 'pendingTabClose' => null])->clearArmedNotice(self::ARM_CLOSE_OWNER), null);
     }
 
     /**
