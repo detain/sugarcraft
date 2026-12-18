@@ -20,7 +20,7 @@ use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
  * the caller linted and judged ask-free is the edit that executes, and the
  * new context is still compared against the one the run last used.
  *
- * RESULT DELIVERY (owner decision F3). The buffer gets a compact summary —
+ * RESULT DELIVERY. The buffer gets a compact summary —
  * the headline, one line per stage with its agent counts and spend, the
  * failures, the report path and the resume hint — well under the
  * announcement cap, and the full report (the same JSON document a foreground
