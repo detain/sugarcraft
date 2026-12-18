@@ -130,6 +130,21 @@ final class ContextRawDumpTest extends TestCase
         }
     }
 
+    /**
+     * The dump is the tools in wire shape, so a built-in list parameter's
+     * comma-list reading mark, this process's own instruction, is not in it.
+     */
+    public function testTheDumpCarriesNoCommaListMark(): void
+    {
+        $backend = EngineBackend::new(new ScriptedProvider([]), 'm')->withoutHooks()->withRoot($this->project)
+            ->withTools([new \SugarCraft\Code\Tools\BuiltIn\MemoryTool()]);
+
+        $tools = json_encode($backend->dumpSystemPrompt()['tools'], JSON_THROW_ON_ERROR);
+
+        self::assertStringContainsString('"tags"', $tools, 'the marked tool is in the dump');
+        self::assertStringNotContainsString(\SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST, $tools);
+    }
+
     /** The suffix the user spelled is read as the stem's, never doubled. */
     public function testASpelledSuffixIsReadAsTheStem(): void
     {

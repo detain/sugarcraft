@@ -142,6 +142,10 @@ final class McpServeHostTest extends TestCase
             self::assertNotSame('', $row['description']);
             self::assertSame('object', $row['inputSchema']['type'] ?? null, $row['name'] . ' must expose an object input schema');
         }
+        // RepoMap's file and identifier lists carry this process's comma-list
+        // reading marks; an MCP client is sent plain JSON Schema.
+        self::assertStringContainsString('mentioned_idents', (string) json_encode($reply['result']['tools']));
+        self::assertStringNotContainsString(\SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST, (string) json_encode($reply['result']['tools']));
     }
 
     public function testReadInsideTheRootSucceedsThroughTheChain(): void
