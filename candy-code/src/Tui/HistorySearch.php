@@ -244,7 +244,7 @@ final class HistorySearch
     {
         $inner = max(20, $cols - $shellChromeCols);
 
-        return [max(16, min($inner - 4, 76)), max(8, $rows - 4)];
+        return [max(16, OverlayWidth::picker($inner)), max(8, $rows - 4)];
     }
 
     public function render(int $width, int $height, Theme $theme): string

@@ -1114,7 +1114,7 @@ final class SessionPicker
     {
         $inner = max(20, $cols - $shellChromeCols);
 
-        return [max(20, min($inner - 4, 76)), max(8, $rows - 4)];
+        return [max(20, OverlayWidth::picker($inner)), max(8, $rows - 4)];
     }
 
     /**

@@ -10,6 +10,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\Components\PaneLabel;
+use SugarCraft\Code\Tui\OverlayWidth;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
 use SugarCraft\QuickPick\Item;
@@ -343,7 +344,7 @@ final class MessagePicker
     {
         $inner = max(20, $cols - $shellChromeCols);
 
-        return [max(16, min($inner - 4, 76)), max(8, $rows - 4)];
+        return [max(16, OverlayWidth::picker($inner)), max(8, $rows - 4)];
     }
 
     /** @return array{0: self, 1: ?MessagePickerAction} */

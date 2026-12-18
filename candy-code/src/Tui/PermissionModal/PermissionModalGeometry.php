@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui\PermissionModal;
 
+use SugarCraft\Code\Tui\OverlayWidth;
+
 /**
  * How big the permission modal may be on a pane of `$cols` x `$rows`, given
  * the width its content would like.
  *
- * The width is driven by content, with a floor and a ceiling. A fixed 60
+ * The width follows the ladder every overlay shares ({@see OverlayWidth}),
+ * with this modal's own floor, ceiling and chrome. A fixed 60
  * cells left a long diff, a long command or a list of long options folded
  * into a narrow column on a 160-column pane while most of the pane went
  * unused (owner report 2026-12-17); a box that always took a share of the
@@ -81,16 +84,8 @@ final readonly class PermissionModalGeometry
 
     public static function for(int $cols, int $rows, int $naturalInner): self
     {
-        $room = $cols - self::CHROME_COLS;
-        $floor = max(1, min(self::MIN_INNER, $room));
-        $cap = max($floor, min(
-            $room - self::MARGIN_COLS,
-            max(self::MIN_INNER, intdiv($cols * self::WIDTH_SHARE_PERCENT, 100)),
-            self::MAX_INNER,
-        ));
-
         return new self(
-            max($floor, min($naturalInner, $cap)),
+            OverlayWidth::inner($cols, $naturalInner, self::MIN_INNER, self::MAX_INNER, self::CHROME_COLS, self::MARGIN_COLS, self::WIDTH_SHARE_PERCENT),
             max(1, $rows - self::VIEWPORT_ROWS - self::CHROME_ROWS),
         );
     }

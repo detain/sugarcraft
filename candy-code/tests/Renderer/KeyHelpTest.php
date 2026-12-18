@@ -1356,7 +1356,10 @@ final class KeyHelpTest extends TestCase
      */
     public function testScrollingThroughItShowsEveryLiveBinding(): void
     {
-        [$chat] = $this->chat('', 120, 40)->update(new KeyMsg(KeyType::Char, '?'));
+        // 80 columns: the box at its old 64-cell width, the overlay ladder's
+        // floor. A wider pane widens it to its longest row and clips nothing
+        // (OverlayWidthTest); this one is where the ellipsis is still spent.
+        [$chat] = $this->chat('', 80, 40)->update(new KeyMsg(KeyType::Char, '?'));
 
         $seen = '';
         for ($i = 0; $i < 200; $i++) {
@@ -1450,7 +1453,10 @@ final class KeyHelpTest extends TestCase
 
     public function testDormantBindingsAreNotAdvertised(): void
     {
-        [$chat] = $this->chat('', 120, 40)->update(new KeyMsg(KeyType::Char, '?'));
+        // 80 columns: the box at its old 64-cell width, the overlay ladder's
+        // floor. A wider pane widens it to its longest row and clips nothing
+        // (OverlayWidthTest); this one is where the ellipsis is still spent.
+        [$chat] = $this->chat('', 80, 40)->update(new KeyMsg(KeyType::Char, '?'));
 
         $seen = '';
         for ($i = 0; $i < 200; $i++) {
@@ -4115,13 +4121,14 @@ final class KeyHelpTest extends TestCase
     public function testTheBoxGrowsPastItsContentWidthByExactlyTheDeclaredChrome(): void
     {
         $chrome = (new \ReflectionClass(Renderer::class))->getConstant('KEY_HELP_CHROME_COLS');
-        $max = (new \ReflectionClass(Renderer::class))->getConstant('KEY_HELP_COLS');
         $this->assertIsInt($chrome);
-        $this->assertIsInt($max);
 
         foreach ([20, 40, 68, 80, 120, 200] as $cols) {
-            $box = $this->overlay($this->chat('', $cols, 40)->withKeyHelp(0));
+            $chat = $this->chat('', $cols, 40)->withKeyHelp(0);
+            $box = $this->overlay($chat);
             $this->assertNotSame([], $box, "fixture: a box at {$cols} columns");
+            $geometry = (new \ReflectionMethod(Renderer::class, 'keyHelpGeometry'))->invoke(null, $chat);
+            $this->assertIsArray($geometry);
 
             $widest = 0;
             foreach ($box as $line) {
@@ -4129,7 +4136,7 @@ final class KeyHelpTest extends TestCase
             }
 
             $this->assertSame(
-                min($max, $cols - $chrome) + $chrome,
+                $geometry[0] + $chrome,
                 $widest,
                 "the box at {$cols} columns must be its content width plus exactly {$chrome}",
             );

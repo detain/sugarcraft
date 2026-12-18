@@ -1483,8 +1483,16 @@ final class Renderer
      * `KeyHelpTest::testScrollingThroughItShowsEveryLiveBinding()` is what
      * keeps that headroom honest — it asserts every description is painted in
      * FULL, so a row grown past this width fails rather than being clipped.
+     *
+     * It is the FLOOR of the overlay ladder ({@see \SugarCraft\Code\Tui\OverlayWidth}):
+     * a longer row (a translated description, a user's command binding)
+     * widens the box on a pane with room for it, up to
+     * {@see KEY_HELP_MAX_COLS}.
      */
     private const KEY_HELP_COLS = 64;
+
+    /** The key reference's ceiling: past it a row is harder to read than to clip. */
+    private const KEY_HELP_MAX_COLS = 100;
 
     /**
      * The keybinding reference box's own chrome, in columns: 2 border columns
@@ -1671,10 +1679,42 @@ final class Renderer
      */
     private static function keyHelpGeometry(Chat $chat): ?array
     {
-        $width = min(self::KEY_HELP_COLS, $chat->cols() - self::KEY_HELP_CHROME_COLS);
         $boxRows = $chat->rows() - 2;
+        if ($chat->cols() - self::KEY_HELP_CHROME_COLS < 1 || $boxRows < 3) {
+            return null;
+        }
 
-        return $width < 1 || $boxRows < 3 ? null : [$width, $boxRows];
+        return [
+            \SugarCraft\Code\Tui\OverlayWidth::inner($chat->cols(), self::keyHelpNatural(), self::KEY_HELP_COLS, self::KEY_HELP_MAX_COLS, self::KEY_HELP_CHROME_COLS),
+            $boxRows,
+        ];
+    }
+
+    /**
+     * The widest row the key reference would paint unclipped: the key column,
+     * a space and the longest description, a user's command-binding row, or a
+     * group heading.
+     */
+    private static function keyHelpNatural(): int
+    {
+        // The key column as renderKeyHelp() measures it: every live chord.
+        $keyCol = 0;
+        foreach (KeyBindingRegistry::live() as $binding) {
+            $keyCol = max($keyCol, Width::of(self::keyHelpChord($binding)));
+        }
+        $widest = Width::of(Lang::t('keys.command.heading'));
+        $description = 0;
+        foreach (KeyBindingRegistry::grouped() as $context => $bindings) {
+            $widest = max($widest, Width::of($context));
+            foreach ($bindings as $binding) {
+                $description = max($description, Width::of($binding->description));
+            }
+        }
+        foreach (array_keys(KeyBindingRegistry::commandBindings()) as $id) {
+            $description = max($description, Width::of(Lang::t('keys.command.runs', ['name' => '/' . substr($id, strlen(KeyBindingRegistry::COMMAND_BINDING_PREFIX))])));
+        }
+
+        return max($widest, $keyCol + 1 + $description);
     }
 
     /**
@@ -9175,8 +9215,8 @@ final class Renderer
     }
 
     /**
-     * The palette box's content width, following the same ladder as the
-     * question modal ({@see PermissionModalGeometry}): it grows with the
+     * The palette box's content width, on the ladder every overlay shares
+     * ({@see \SugarCraft\Code\Tui\OverlayWidth}): it grows with the
      * pane up to a share of it, never past its ceiling, and never below
      * the width the box had before. A fixed width clipped long command
      * rows on wide panes — and a row clipped out of the box is a row
@@ -9184,18 +9224,7 @@ final class Renderer
      */
     private static function paletteInner(int $cols, int $natural): int
     {
-        $room = $cols - self::PALETTE_CHROME_COLS;
-        $floor = max(1, min(self::PALETTE_MIN_INNER, $room));
-        $cap = max(
-            $floor,
-            min(
-                $room - self::PALETTE_MARGIN_COLS,
-                max(self::PALETTE_MIN_INNER, intdiv($cols * self::PALETTE_SHARE_PERCENT, 100)),
-                self::PALETTE_MAX_INNER,
-            ),
-        );
-
-        return max($floor, min($natural, $cap));
+        return \SugarCraft\Code\Tui\OverlayWidth::inner($cols, $natural, self::PALETTE_MIN_INNER, self::PALETTE_MAX_INNER, self::PALETTE_CHROME_COLS, self::PALETTE_MARGIN_COLS, self::PALETTE_SHARE_PERCENT);
     }
 
     /**
@@ -9748,10 +9777,11 @@ final class Renderer
      * chord the `keybindings` setting moves shows the EFFECTIVE chord with the
      * shipped one beside it ({@see keyHelpChord()}, ISS-047 display leg).
      *
-     * Sizing follows {@see renderPermissionPrompt()}'s rule — the box's OWN
-     * chrome comes off the width first — and lives in
-     * {@see keyHelpGeometry()}, which is also what says when the box does not
-     * fit at all and why neither of its two bounds has a floor.
+     * Sizing is the ladder every overlay shares
+     * ({@see \SugarCraft\Code\Tui\OverlayWidth}) — the box's OWN chrome
+     * comes off the width first — and lives in {@see keyHelpGeometry()},
+     * which is also what says when the box does not fit at all and why
+     * neither of its two bounds has a floor.
      */
     private static function renderKeyHelp(Chat $chat, Theme $theme, RenderFrame $frame): string
     {
@@ -9890,7 +9920,8 @@ final class Renderer
                 // Anyone who wants a clean dismissal has the Esc named first.
                 //
                 // Widths, measured with Width::of against KEY_HELP_COLS = 64,
-                // the box's widest content: 63 columns for the scrolling form
+                // the box's content width wherever the pane allows it (the
+                // ladder's floor): 63 columns for the scrolling form
                 // and 35 for the other, so one column of headroom. Thin, and
                 // asserted rather than trusted —
                 // KeyHelpTest::testTheFooterFitsTheBoxWithARealMarginAndLosesItsTailFirst().
