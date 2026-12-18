@@ -779,11 +779,6 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     }
 
     /**
-     * The "N lint warning(s): …" block that rides under a run's headline, or
-     * '' for a clean lint. Called only once errors have refused the run, so every
-     * finding left is a warning. Shared with `/workflow run`.
-     */
-    /**
      * The plan's stage names in order, for its progress journal.
      *
      * @return list<string>
@@ -800,6 +795,11 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         return $names;
     }
 
+    /**
+     * The "N lint warning(s): …" block that rides under a run's headline, or
+     * '' for a clean lint. Called only once errors have refused the run, so every
+     * finding left is a warning. Shared with `/workflow run`.
+     */
     public static function lintWarningHeader(WorkflowLinter $lint): string
     {
         $count = $lint->warningCount();

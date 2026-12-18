@@ -19,6 +19,7 @@ use SugarCraft\Code\Host\Commands\WorkflowCommand;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tests\Support\SleeperChild;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
@@ -57,9 +58,8 @@ final class WorkflowDaemonControlTest extends TestCase
         if (!\function_exists('posix_getuid')) {
             self::markTestSkipped('the session index needs ext-posix');
         }
-        $daemon = proc_open(['sleep', '30'], [], $pipes);
-        self::assertIsResource($daemon);
-        $pid = (int) proc_get_status($daemon)['pid'];
+        $daemon = SleeperChild::start();
+        $pid = $daemon->pid;
         try {
             $supervisor = new BackgroundSupervisor(tempRoot: $this->dir);
             $this->indexRecord('sess_20261218120000_cafe0001', 'plan-0000000a-1', $pid);
@@ -80,9 +80,9 @@ final class WorkflowDaemonControlTest extends TestCase
             });
             self::assertInstanceOf(BackgroundSessionStoppedMsg::class, $stopped);
             self::assertSame(BackgroundStopOutcome::StoppedViaSignal, $stopped->outcome);
+            self::assertSame(SIGTERM, $daemon->endedBySignal(), 'the daemon received the stop');
         } finally {
-            @posix_kill($pid, 9);
-            proc_close($daemon);
+            $daemon->stop();
         }
     }
 

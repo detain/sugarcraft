@@ -258,7 +258,7 @@ final class WorkflowRunProjection
         $this->runs[$id]['seq'] = $seq;
         $parent = $session?->parentSessionId();
         $progress = isset($this->tails[$id]) ? $this->tails[$id]->snapshot() : null;
-        $summary = $progress?->display() ?? '';
+        $summary = $progress === null ? '' : \SugarCraft\Code\Tui\WorkflowChip::progressText($progress);
 
         return new SubAgentActivity(
             $op,

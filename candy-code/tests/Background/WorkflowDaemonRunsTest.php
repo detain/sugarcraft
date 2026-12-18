@@ -10,7 +10,9 @@ use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundStopOutcome;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Background\WorkflowDaemonRun;
 use SugarCraft\Code\Background\WorkflowDaemonRuns;
+use SugarCraft\Code\Tests\Support\SleeperChild;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 
 /**
@@ -49,14 +51,14 @@ final class WorkflowDaemonRunsTest extends TestCase
         $journal = $this->root . '/plan-0000000a-1' . WorkflowProgressJournal::SUFFIX;
         $this->record('sess_20261218120000_aaaaaaa1', 'plan-0000000a-1', 'conv-1', posix_getppid(), journal: $journal);
 
-        $runs = (new WorkflowDaemonRuns($this->supervisor()))->forScope('conv-1');
+        $runs = (new WorkflowDaemonRuns($this->indexedSupervisor()))->forScope('conv-1');
 
         self::assertCount(1, $runs);
         self::assertTrue($runs[0]->live);
         self::assertSame('plan-0000000a-1', $runs[0]->runId);
         self::assertSame('running', $runs[0]->status);
         self::assertSame($journal, $runs[0]->journal);
-        self::assertSame([], (new WorkflowDaemonRuns($this->supervisor()))->forScope('conv-2'), 'another conversation\'s run is not listed');
+        self::assertSame([], (new WorkflowDaemonRuns($this->indexedSupervisor()))->forScope('conv-2'), 'another conversation\'s run is not listed');
     }
 
     public function testASettledOrDeadRunIsNotLive(): void
@@ -64,13 +66,13 @@ final class WorkflowDaemonRunsTest extends TestCase
         $this->record('sess_20261218120000_aaaaaaa2', 'plan-0000000b-1', 'conv-1', posix_getppid(), settled: ['status' => 'completed']);
         $this->record('sess_20261218120000_aaaaaaa3', 'plan-0000000c-1', 'conv-1', posix_getppid(), startTimeOffset: 1);
 
-        $runs = (new WorkflowDaemonRuns($this->supervisor()))->forScope('conv-1');
+        $runs = (new WorkflowDaemonRuns($this->indexedSupervisor()))->forScope('conv-1');
 
         self::assertCount(2, $runs);
         self::assertFalse($runs[0]->live);
         self::assertSame('completed', $runs[0]->status);
         self::assertFalse($runs[1]->live, 'a recycled pid is not the daemon');
-        self::assertNull((new WorkflowDaemonRuns($this->supervisor()))->liveFor('plan-0000000c-1'));
+        self::assertNull((new WorkflowDaemonRuns($this->indexedSupervisor()))->liveFor('plan-0000000c-1'));
     }
 
     public function testATimedOutRunHasEnded(): void
@@ -88,7 +90,7 @@ final class WorkflowDaemonRunsTest extends TestCase
     public function testAStaleCopyOfTheTableIsNotEvidenceWhenTheIndexExists(): void
     {
         $this->record('sess_20261218120000_aaaaaaa5', 'plan-0000000e-1', 'conv-1', posix_getppid());
-        $supervisor = $this->supervisor();
+        $supervisor = $this->indexedSupervisor();
         $supervisor->addSession(self::session('sess_20261218120000_aaaaaaa6', 'plan-0000000f-1', BackgroundSessionStatus::Running));
 
         $runs = (new WorkflowDaemonRuns($supervisor))->forScope('conv-1');
@@ -96,32 +98,34 @@ final class WorkflowDaemonRunsTest extends TestCase
         self::assertSame(['plan-0000000e-1'], array_map(static fn ($run): string => $run->runId, $runs), 'the session the index no longer holds was settled and announced');
     }
 
+    public function testASettledCopyKeepsTheRunAndNamesHowItEnded(): void
+    {
+        $run = new WorkflowDaemonRun('sess_1', 'plan-1', 'workflow: demo', 'conv-1', 5, true, 'running', '/j', 42, 7);
+
+        $ended = $run->settledAs('failed', 'boom');
+
+        self::assertFalse($ended->live);
+        self::assertSame(['failed', 'boom', 'plan-1', 42], [$ended->status, $ended->error, $ended->runId, $ended->pid]);
+        self::assertTrue($run->live, 'the original is unchanged');
+    }
+
     public function testStoppingARunThisProcessDoesNotHoldSignalsItsDaemon(): void
     {
-        $daemon = proc_open(['sleep', '30'], [], $pipes);
-        self::assertIsResource($daemon);
-        $pid = (int) proc_get_status($daemon)['pid'];
+        $daemon = SleeperChild::start();
         try {
-            $this->record('sess_20261218120000_aaaaaaa7', 'plan-00000010-1', 'conv-1', $pid);
-            $runs = new WorkflowDaemonRuns($this->supervisor());
+            $this->record('sess_20261218120000_aaaaaaa7', 'plan-00000010-1', 'conv-1', $daemon->pid);
+            $runs = new WorkflowDaemonRuns($this->indexedSupervisor());
             $run = $runs->liveFor('plan-00000010-1');
             self::assertNotNull($run);
 
             self::assertSame(BackgroundStopOutcome::StoppedViaSignal, $runs->stop($run));
-            $status = proc_get_status($daemon);
-            for ($i = 0; $i < 300 && $status['running']; $i++) {
-                usleep(10_000);
-                $status = proc_get_status($daemon);
-            }
-            self::assertFalse($status['running'], 'the daemon received the stop');
-            self::assertSame(SIGTERM, $status['termsig']);
+            self::assertSame(SIGTERM, $daemon->endedBySignal(), 'the daemon received the stop');
         } finally {
-            @posix_kill($pid, 9);
-            proc_close($daemon);
+            $daemon->stop();
         }
     }
 
-    private function supervisor(): BackgroundSupervisor
+    private function indexedSupervisor(): BackgroundSupervisor
     {
         return new BackgroundSupervisor(tempRoot: $this->root);
     }

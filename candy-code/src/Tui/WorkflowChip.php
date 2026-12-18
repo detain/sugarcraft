@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tui;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Workflows\WorkflowProgress;
 
 /**
  * The status-bar chip for workflow runs executing in the background:
@@ -30,6 +31,17 @@ final class WorkflowChip
     {
     }
 
+    /** $progress's one-line summary, its counts worded in the person's language. */
+    public static function progressText(WorkflowProgress $progress): string
+    {
+        return $progress->summary(static fn (string $part, string $count): string => match ($part) {
+            'running' => Lang::t('tui.workflow.progress.running', ['count' => $count]),
+            'ok' => Lang::t('tui.workflow.progress.ok', ['count' => $count]),
+            'failed' => Lang::t('tui.workflow.progress.failed', ['count' => $count]),
+            default => Lang::t('tui.workflow.progress.tokens', ['count' => $count]),
+        });
+    }
+
     public static function text(AgentLiveRegistry $registry): string
     {
         $runs = WorkflowRunProjection::of($registry)->progress();
@@ -44,7 +56,7 @@ final class WorkflowChip
         $progress = $run['progress'];
         $name = $progress->name !== '' ? $progress->name : preg_replace('/^workflow:\s*/', '', $run['name']);
         $name = mb_strimwidth((string) $name, 0, self::NAME_MAX, '…', 'UTF-8');
-        $summary = $progress->display();
+        $summary = self::progressText($progress);
 
         return $summary === ''
             ? Lang::t('tui.workflow.chip.one', ['name' => $name])

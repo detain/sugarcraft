@@ -247,7 +247,7 @@ final class BackgroundRunProjectionTest extends TestCase
         $journal->agentStarted('scan-1', 'coder');
         self::assertTrue($projection->sync($registry, $supervisor), 'a stage that moved is a new frame');
         self::assertSame('Port it (@coder) · scan 1/2 · 1 running', $registry->get($id)?->description);
-        self::assertSame('scan 1/2 · 1 running', $projection->progress()[$id]['progress']->display());
+        self::assertSame('scan 1/2 · 1 running', \SugarCraft\Code\Tui\WorkflowChip::progressText($projection->progress()[$id]['progress']));
 
         $journal->agentSettled('scan-1', 'coder', 'completed', 2500, 0.01);
         $journal->stage('scan', 'completed');

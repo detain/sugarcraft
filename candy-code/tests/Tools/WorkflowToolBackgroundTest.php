@@ -10,7 +10,9 @@ use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
+use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
@@ -211,6 +213,24 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertTrue($result->isError());
         self::assertStringContainsString('the background daemon could not be started (no fork today)', $result->content());
         self::assertFileDoesNotExist(WorkflowResumeRequest::pathFor($workflows . '/.running', $runId), 'a later resume does not pick up a stale edit');
+    }
+
+    public function testTheLaunchRefusesWhatIsNotAResumablePlanRun(): void
+    {
+        $records = $this->root();
+        $launch = new WorkflowBackgroundLaunch($this->supervisor());
+
+        self::assertStringContainsString('is not a Workflow-tool run ID', (string) $launch->resumeRefusal($records, 'deploy-1'));
+        self::assertStringContainsString('no Workflow-tool run found', (string) $launch->resumeRefusal($records, 'plan-00000001-1'));
+
+        file_put_contents($records . '/plan-00000001-1.plan', '{}');
+        self::assertNull($launch->resumeRefusal($records, 'plan-00000001-1'));
+        $holder = posix_getppid();
+        file_put_contents(WorkflowRunLease::pathFor($records, 'plan-00000001-1'), (string) json_encode([
+            'pid' => $holder,
+            'pidStartedAt' => BackgroundSupervisor::procStartTime($holder),
+        ]));
+        self::assertStringContainsString('is running in another process (pid ' . $holder . ')', (string) $launch->resumeRefusal($records, 'plan-00000001-1'));
     }
 
     /**

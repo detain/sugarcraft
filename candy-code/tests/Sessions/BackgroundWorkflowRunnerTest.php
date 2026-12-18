@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Background\BackgroundSessionRunner;
+use SugarCraft\Code\Background\DelegatedPermissionGate;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\CompleteResponse;
@@ -196,7 +197,7 @@ final class BackgroundWorkflowRunnerTest extends TestCase
         for ($i = 0; $i < 200 && $orphan === null; $i++) {
             $orphan = \SugarCraft\Code\Support\ProcessTree::descendants($workerPid)[0] ?? null;
             if ($orphan === null) {
-                usleep(10_000);
+                \SugarCraft\Code\Tests\Support\SupervisorPump::pace(0.01);
             }
         }
         if ($orphan === null) {
@@ -214,7 +215,7 @@ final class BackgroundWorkflowRunnerTest extends TestCase
                 $stat = \SugarCraft\Code\Support\ProcessTree::stat($orphan);
                 $gone = $stat === null || $stat['state'] === 'Z' || $stat['state'] === 'X';
                 if (!$gone) {
-                    usleep(10_000);
+                    \SugarCraft\Code\Tests\Support\SupervisorPump::pace(0.01);
                 }
             }
             self::assertTrue($gone, 'the worker\'s child did not outlive the stop');
@@ -223,6 +224,17 @@ final class BackgroundWorkflowRunnerTest extends TestCase
             @posix_kill($orphan, 9);
             proc_close($worker);
         }
+    }
+
+    public function testTheClampNeverWidensExceptToInheritBypass(): void
+    {
+        $at = static fn (PermissionMode $mode): EngineBackend => EngineBackend::new(new ScriptedProvider([]), 'm')->withPermissionGate(new PermissionGate($mode));
+
+        self::assertSame(PermissionMode::Plan, DelegatedPermissionGate::clamp($at(PermissionMode::BypassPermissions), 'plan', 'x')->permissionGate()?->mode(), 'a stricter session governs');
+        self::assertSame(PermissionMode::Plan, DelegatedPermissionGate::clamp($at(PermissionMode::Plan), 'default', 'x')->permissionGate()?->mode(), 'a looser session does not widen');
+        self::assertSame(PermissionMode::BypassPermissions, DelegatedPermissionGate::clamp($at(PermissionMode::Default), 'bypass-permissions', 'x')->permissionGate()?->mode(), 'bypass is inherited');
+        $unchanged = $at(PermissionMode::Default);
+        self::assertSame($unchanged, DelegatedPermissionGate::clamp($unchanged, '', 'x'), 'no session mode changes nothing');
     }
 
     private function claim(string $plan): string

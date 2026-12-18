@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
-use SugarCraft\Code\Lang;
-
 /**
  * Where a plan run stands, folded from its {@see WorkflowProgressJournal}:
  * the stage in flight and its place in the plan, how many of that stage's
@@ -42,27 +40,16 @@ final readonly class WorkflowProgress
     }
 
     /**
-     * One line for a row or a chip: `build 2/5 · 3 running · 4 ok · 1 failed · 12.4k tokens`.
-     * Each part appears only when it says something.
+     * One line for a row or a chip: `build 2/5 · 3 running · 4 ok · 1 failed · 12.4k tokens`,
+     * each part only when it says something. English
+     * by default — what the model reads; a screen passes $label to word the
+     * counts in the person's language ({@see \SugarCraft\Code\Tui\WorkflowChip::progressText()}).
+     *
+     * @param (\Closure(string, string): string)|null $label part name (running, ok, failed, tokens) and its count
      */
-    public function summary(): string
+    public function summary(?\Closure $label = null): string
     {
-        return $this->compose(static fn (string $part, string $count): string => $count . ' ' . $part);
-    }
-
-    /**
-     * {@see summary()} in the person's language, for the status chip, the
-     * task list and the live row. The summary itself stays English: it is
-     * what the model reads.
-     */
-    public function display(): string
-    {
-        return $this->compose(static fn (string $part, string $count): string => match ($part) {
-            'running' => Lang::t('tui.workflow.progress.running', ['count' => $count]),
-            'ok' => Lang::t('tui.workflow.progress.ok', ['count' => $count]),
-            'failed' => Lang::t('tui.workflow.progress.failed', ['count' => $count]),
-            default => Lang::t('tui.workflow.progress.tokens', ['count' => $count]),
-        });
+        return $this->compose($label ?? static fn (string $part, string $count): string => $count . ' ' . $part);
     }
 
     /** @param \Closure(string, string): string $label part name and its count */

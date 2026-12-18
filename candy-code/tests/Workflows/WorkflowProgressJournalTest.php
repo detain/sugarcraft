@@ -5,6 +5,12 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Workflows;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\AgentResult;
+use SugarCraft\Code\Agents\AgentStatus;
+use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Workflows\WorkflowAgentObserver;
+use SugarCraft\Code\Workflows\WorkflowProgress;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowProgressTail;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
@@ -94,6 +100,44 @@ final class WorkflowProgressJournalTest extends TestCase
         $tail->drain();
 
         self::assertSame('demo', $tail->snapshot()->name);
+    }
+
+    public function testAnEmptyProgressSaysNothingAndALabelWordsTheCounts(): void
+    {
+        self::assertTrue((new WorkflowProgress())->isEmpty());
+        self::assertSame('', (new WorkflowProgress())->summary());
+
+        $progress = new WorkflowProgress(name: 'demo', stages: ['a', 'b'], stage: 'b', stageIndex: 2, stageCount: 2, running: 2, failed: 1, tokens: 1_260_000);
+        self::assertFalse($progress->isEmpty());
+        self::assertSame('b 2/2 · 2 running · 1 failed · 1.3M tokens', $progress->summary());
+        self::assertSame('b 2/2 · running=2 · failed=1 · tokens=1.3M', $progress->summary(static fn (string $part, string $count): string => $part . '=' . $count));
+    }
+
+    public function testTheObserverJournalsEachAgentAndKeepsItsTranscript(): void
+    {
+        $journal = WorkflowProgressJournal::forRun($this->dir, 'plan-00000006-1');
+        $observer = new WorkflowAgentObserver($journal, 'plan-00000006-1', $this->dir . '/subagents');
+        $agent = new SubAgent(
+            id: 'scan-1',
+            agent: new Agent(name: 'coder', description: 'd', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true),
+            task: 'scan the tree',
+        );
+
+        $observer->started($agent);
+        $observer->settled($agent, new AgentResult(agentId: 'scan-1', status: AgentStatus::Completed, output: 'found 3', tokensUsed: 900, completedAt: new \DateTimeImmutable()));
+
+        $tail = WorkflowProgressTail::at($journal->path());
+        $tail->drain();
+        self::assertSame(1, $tail->snapshot()->ok);
+        self::assertSame(900, $tail->snapshot()->tokens);
+        $transcript = $this->dir . '/subagents/plan-00000006-1/scan-1.jsonl';
+        self::assertFileExists($transcript);
+        $log = (string) file_get_contents($transcript);
+        self::assertStringContainsString('scan the tree', $log);
+        self::assertStringContainsString('found 3', $log);
+        @unlink($transcript);
+        @rmdir(\dirname($transcript));
+        @rmdir($this->dir . '/subagents');
     }
 
     public function testAResumeRequestIsReadOnceAndIsPrivate(): void

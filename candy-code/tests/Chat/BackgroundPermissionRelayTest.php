@@ -244,7 +244,7 @@ final class BackgroundPermissionRelayTest extends TestCase
     public function testBackgroundSpawnsArmTheRelayWindowAndHeartbeatsDoNot(): void
     {
         $src = \dirname(__DIR__, 2) . '/src/';
-        foreach (['Tools/BuiltIn/WorkflowTool.php', 'Tools/BuiltIn/TaskTool.php', 'Host/Commands/BackgroundCommand.php'] as $file) {
+        foreach (['Workflows/WorkflowBackgroundLaunch.php', 'Tools/BuiltIn/TaskTool.php', 'Host/Commands/BackgroundCommand.php'] as $file) {
             $this->assertStringContainsString(
                 'permissionAskTimeout',
                 (string) file_get_contents($src . $file),

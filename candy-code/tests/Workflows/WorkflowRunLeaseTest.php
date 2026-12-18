@@ -25,7 +25,7 @@ use SugarCraft\Code\Workflows\WorkflowRunLease;
  */
 final class WorkflowRunLeaseTest extends TestCase
 {
-    private const PLAN = "name: lease\nstages:\n  - name: a\n    prompt: do a\n";
+    private const LEASE_PLAN = "name: lease\nstages:\n  - name: a\n    prompt: do a\n";
 
     private string $tempDir;
     private WorkflowRegistry $registry;
@@ -68,7 +68,7 @@ final class WorkflowRunLeaseTest extends TestCase
     public function testAResumeIsRefusedWhileAnotherLiveProcessDrivesTheRun(): void
     {
         $engine = $this->engine();
-        $runId = $engine->claimPlanRun(self::PLAN);
+        $runId = $engine->claimPlanRun(self::LEASE_PLAN);
         $this->foreignLease($runId, live: true);
 
         try {
@@ -83,7 +83,7 @@ final class WorkflowRunLeaseTest extends TestCase
     public function testALeaseWhoseHolderIsGoneDoesNotHoldTheRun(): void
     {
         $engine = $this->engine();
-        $runId = $engine->claimPlanRun(self::PLAN);
+        $runId = $engine->claimPlanRun(self::LEASE_PLAN);
         $this->foreignLease($runId, live: false);
 
         self::assertNull(WorkflowRunLease::liveHolder($this->runningDir(), $runId), 'a recycled pid is not the holder');
@@ -96,7 +96,7 @@ final class WorkflowRunLeaseTest extends TestCase
     public function testTheDriverHoldsTheLeaseWhileItRunsAndGivesItBackAfter(): void
     {
         $engine = $this->engine();
-        $result = $engine->runPlan($this->registry->fromYamlString(self::PLAN), self::PLAN);
+        $result = $engine->runPlan($this->registry->fromYamlString(self::LEASE_PLAN), self::LEASE_PLAN);
 
         self::assertTrue($result->isSuccess());
         self::assertSame((int) getmypid(), $this->leaseSeen[0]['pid'] ?? null, 'the running stage saw this process hold the lease');

@@ -135,7 +135,7 @@ final class TasksCommand implements HostCommand
                 $runId = WorkflowRunProjection::workflowRunId($session);
                 if ($runId !== null) {
                     $workflowSessions[(string) $id] = true;
-                    $summary = isset($progress[$id]) ? $progress[$id]['progress']->display() : '';
+                    $summary = isset($progress[$id]) ? \SugarCraft\Code\Tui\WorkflowChip::progressText($progress[$id]['progress']) : '';
                     $workflows[] = Lang::t('host.tasks.workflow_row', [
                         'id' => $runId,
                         'name' => Chat::reportField(preg_replace('/^workflow:\s*/', '', $session->name) ?? $session->name),
