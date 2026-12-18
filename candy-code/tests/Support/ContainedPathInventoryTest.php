@@ -196,10 +196,6 @@ final class ContainedPathInventoryTest extends TestCase
         // read leg is one routed compare, and it answers refusal with null.
         'Agents/CapabilityCardStore.php' => 1,
         'Agents/ForeignAgentPresetRegistry.php' => 2,
-        // PathJailConfig::hides(): a read root's answer is refused under a
-        // hidden root (other runs' worktrees and scratch) unless it lies in
-        // the agent's own scratch directory — two routed within() calls.
-        'Agents/PathJailConfig.php' => 2,
         'Agents/WorktreeConfig.php' => 2,
         'Agents/WorktreeManager.php' => 2,
         // C-WEB-7.c: the non-git walk's per-frame containment re-check moved
@@ -359,7 +355,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-SIX call sites in FORTY-ONE files", per file — the sum and the key
+     * "SEVENTY-FOUR call sites in FORTY files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",
@@ -553,7 +549,10 @@ final class ContainedPathInventoryTest extends TestCase
      * plan_comparison W2) test `'/' . ShareStore::URL_PREFIX . '/'` against a
      * request path — a URL predicate choosing a controller; no file sits on
      * either side of the compare, so nothing filesystem-shaped is admitted or
-     * refused on its answer.
+     * refused on its answer. `LockSet`'s two (`tokensOverlap()`, plan boards)
+     * compare two rows' lock tokens as text, `pkg-b` against `pkg-b/README.md`,
+     * to decide whether the rows may run at once; neither side is a path that
+     * is opened, so nothing is read or written on its answer.
      */
     public function testTheHandSpelledInventoryIncludingItsStatedExclusion(): void
     {
@@ -562,6 +561,13 @@ final class ContainedPathInventoryTest extends TestCase
         $this->assertSame(
             [
                 'Agents/AgentPresetRegistry.php' => 1,
+                // PathJailConfig::underneath(): hides() refuses a read under a
+                // hidden root (other runs' worktrees and scratch) unless it lies
+                // in the agent's own scratch directory. Lexical on purpose: the
+                // creation paths it guards do not exist yet, so the realpath-
+                // resolving within() would answer false for every one of them;
+                // both sides are canonical text by contract.
+                'Agents/PathJailConfig.php' => 1,
                 'Agents/WorktreeManager.php' => 2,
                 'Chat.php' => 2,
                 // C-CTX-3.b (# quick-add): appendQuickAddNote() compares the
@@ -645,14 +651,16 @@ final class ContainedPathInventoryTest extends TestCase
                 // fan-out re-contains every found name against the workflow
                 // root's realpath before reading it — a planted link out of
                 // the root is refused, not read. One boundary compare.
+                // Plan-board lock tokens compared as text; see the exclusion above.
+                'Workflows/Queue/LockSet.php' => 2,
                 'Workflows/WorkflowEngine.php' => 1,
             ],
             $counts,
         );
 
-        unset($counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Support/StartupSummary.php']);
-        $this->assertSame(19, array_sum($counts), 'containment spellings still by hand');
-        $this->assertCount(17, $counts, 'files still holding one');
+        unset($counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Support/StartupSummary.php']);
+        $this->assertSame(20, array_sum($counts), 'containment spellings still by hand');
+        $this->assertCount(18, $counts, 'files still holding one');
     }
 
     /**

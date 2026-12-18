@@ -903,6 +903,11 @@ final class TreeWideGuardRosterTest extends TestCase
         // sys_get_temp_dir() crush-grep-optinj-* fixture dir setUp() made.
         'Tools/BuiltIn/GrepOptionInjectionTest.php' => ['scandir($dir)'],
         'Tools/GenerateVideoTest.php' => ["glob(\$this->mediaRoot.'/main/'.\\chr(42).'.mp4')", "glob(\$this->mediaRoot.'/main/'.\\chr(42).'.json')", "glob(\$quietRoot.'/'.\\chr(42).'/'.\\chr(42).'.json')", "glob(\$this->mediaRoot.'/'.\\chr(42).'/'.\\chr(42))", "glob(\$root.'/main/'.\\chr(42).'.mp4')", "glob(\$root.'/main/'.\\chr(42).'.json')", 'scandir($dir)'],
+        // Jail allow-globs: the grant-rides-every-path pin reads three src files
+        // through __DIR__ . '/../../src/...', which names the package root; the
+        // only walk is tearDown()'s rrmdir() of the candy_code_wf_allow_globs_*
+        // tree setUp() made under sys_get_temp_dir().
+        'Tools/PathJailAllowGlobsTest.php' => ['scandir($dir)'],
         'Tools/PtyShimAutoloadResolutionTest.php' => ['RecursiveDirectoryIterator($path,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // C-TOOL-6.k, in-step: same shape as the BashInteractiveBackgroundTest
         // row directly below the BashSandbox entry — the send test's

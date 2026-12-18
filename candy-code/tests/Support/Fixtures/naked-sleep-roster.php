@@ -131,6 +131,6 @@ return [
     'Tui/StallDetectorTest.php' => 1,
     'Workflows/WorkflowIncrementalPauseTest.php' => 1,
     'Workflows/WorkflowOrphanedRunTest.php' => 2,
-    'Workflows/WorkflowStageResourceLockTest.php' => 1,
+    'Workflows/WorkflowStageResourceLockTest.php' => 2,
     'Workflows/WorkflowStageTimeoutTest.php' => 1,
 ];

@@ -140,15 +140,23 @@ final class PathJailConfig
     }
 
     /**
-     * Normalize a declared pattern to absolute form: `~/...` at the home
-     * directory, an absolute path as written, and anything else (bare or
-     * `./`-prefixed) at $anchor — falling back to the process working
-     * directory when no anchor was threaded.
+     * Normalize a declared pattern to absolute form: `~/...` at the owned
+     * home directory (refused when there is none), an absolute path as
+     * written, and anything else (bare or `./`-prefixed) at $anchor, falling
+     * back to the process working directory when no anchor was threaded.
      */
     public static function anchorPattern(string $path, string $anchor = ''): string
     {
         if (str_starts_with($path, '~/')) {
-            $home = \SugarCraft\Code\Support\HomeDirectory::path();
+            // owned(), not path(): a `~/` pattern widens what a confined agent
+            // may write, and path()'s temp-directory stand-in would let a
+            // missing HOME widen it into a directory other local users share.
+            $home = \SugarCraft\Code\Support\HomeDirectory::owned();
+            if ($home === null) {
+                throw new \InvalidArgumentException(
+                    "jailAllow pattern {$path} names the home directory, and this user has no home directory it owns.",
+                );
+            }
 
             return rtrim($home, '/') . '/' . substr($path, 2);
         }

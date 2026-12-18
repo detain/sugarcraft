@@ -140,6 +140,26 @@ final class PathJailAllowGlobsTest extends TestCase
         $this->assertContains($this->worktree . '/reviews', $jail->config()->readableRoots());
     }
 
+    public function testAHomePatternAnchorsAtTheOwnedHomeAndIsRefusedWithoutOne(): void
+    {
+        $saved = getenv('HOME');
+        $home = dirname($this->worktree) . '/home';
+        mkdir($home, 0755);
+        try {
+            putenv('HOME=' . $home);
+            self::assertSame($home . '/reviews/x.md', PathJailConfig::anchorPattern('~/reviews/x.md'));
+
+            // HOME=/ has no owner but root, and path()'s temp-directory
+            // stand-in would hand the grant to a directory every user shares.
+            putenv('HOME=/');
+            $this->expectException(\InvalidArgumentException::class);
+            $this->expectExceptionMessage('jailAllow pattern ~/reviews/x.md names the home directory, and this user has no home directory it owns.');
+            PathJailConfig::anchorPattern('~/reviews/x.md');
+        } finally {
+            putenv($saved === false ? 'HOME' : 'HOME=' . $saved);
+        }
+    }
+
     public function testWritableBasesCoverOnlyRwGrants(): void
     {
         $readOnly = $this->jail([['path' => $this->under($this->verdicts), 'mode' => 'r']]);
