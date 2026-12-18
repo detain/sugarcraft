@@ -3018,6 +3018,7 @@ final class Chat implements Model
             return [$this, null];
         }
 
+        $this->parkRelayedSeat();
         $next = $this->mutate([
             'pendingPermission' => $armed->ask,
             // Armed AFRESH, and stated here because this method is the resume
@@ -3509,16 +3510,13 @@ final class Chat implements Model
             return [$this->mutate(['permissionStage' => PermissionPromptStage::WritingNote]), null];
         }
 
-        // `x` refuses AND stops: on an engine turn the soft cancel is raised
-        // first, so the turn ends at the step boundary after this call instead
-        // of the model trying something else; a turn that cannot stop softly
-        // (Chat's own path, where a refusal already ends the turn) just refuses.
+        // `x` refuses AND stops what ASKED: the foreground turn (soft-cancelled
+        // at the next step boundary), or — for a relayed background question —
+        // that background run, never the unrelated turn ({@see rejectAndStop()}).
         // `x`, not `s`: a letter that answers on the first keystroke should be
         // one prose rarely opens with (see the residual below).
         if ($isChar && $rune === 'x') {
-            $this->inFlightCancellation?->cancelSoft();
-
-            return $this->answerPermission(PermissionReply::Reject, 'The user refused this call and stopped the turn.');
+            return $this->rejectAndStop();
         }
 
         // `v` expands or collapses what the pending call would actually do

@@ -61,21 +61,28 @@ final class ForegroundAskRelayBridge
         // question is put up. The same pass records what is CLOSED this tick,
         // so admission below never re-opens a question that arrived already
         // decided — the file is the record, the memo is only a display state.
-        $closed = [];
+        //
+        // An answer closes exactly the asking whose token it echoes — a
+        // tokenless answer closes only a tokenless (pre-token) asking. It
+        // never closes the id as such: a late answer written after the daemon
+        // settled must not silence that id's next, genuinely open asking.
+        // Only the daemon's own settle closes an id outright.
+        $answeredTokens = [];
+        $settledIds = [];
         foreach ($answeredPerSession as $bgId => $rows) {
             foreach ($rows as $row) {
                 $askId = isset($row['askId']) && is_string($row['askId']) ? $row['askId'] : '';
                 $token = isset($row['askToken']) && is_string($row['askToken']) ? $row['askToken'] : '';
                 if ($askId !== '') {
-                    $closed[$bgId . ':' . $askId] = $token;
-                    $this->retire($bgId . ':' . $askId, $token, 'answered');
+                    $answeredTokens[$bgId . ':' . $askId][$token] = true;
+                    $this->retire($bgId . ':' . $askId, $token, 'answered', true);
                 }
             }
         }
         foreach ($settledPerSession as $bgId => $askIds) {
             foreach ($askIds as $askId) {
                 if (is_string($askId) && $askId !== '') {
-                    $closed[$bgId . ':' . $askId] = '';
+                    $settledIds[$bgId . ':' . $askId] = true;
                     $this->retire($bgId . ':' . $askId, '', 'settled');
                 }
             }
@@ -93,7 +100,7 @@ final class ForegroundAskRelayBridge
                     continue;
                 }
                 $key = $bgId . ':' . $askId;
-                if (isset($closed[$key]) && ($closed[$key] === '' || $closed[$key] === $token)) {
+                if (isset($settledIds[$key]) || isset($answeredTokens[$key][$token])) {
                     continue;
                 }
                 if (isset($this->tokens[$key])) {
@@ -141,6 +148,25 @@ final class ForegroundAskRelayBridge
         }
         unset($this->tokens[$key], $this->rows[$key]);
         $this->queue = array_values(array_filter($this->queue, static fn (string $k): bool => $k !== $key));
+    }
+
+    /**
+     * Put the shown question back at the HEAD of the line, still open: the
+     * foreground took the seat for a question of its own (Chat's tool path
+     * asks without consulting the relay), so this one is neither answered
+     * nor withdrawn — it is shown again the next tick the seat is free.
+     */
+    public function requeueShown(string $bgId, string $askId): void
+    {
+        $key = $bgId . ':' . $askId;
+        if ($this->shown !== $key) {
+            return;
+        }
+
+        $this->shown = null;
+        if (isset($this->tokens[$key])) {
+            $this->queue = [$key, ...array_values(array_filter($this->queue, static fn (string $k): bool => $k !== $key))];
+        }
     }
 
     /** Keys waiting in line, arrival order. For pins, not for behavior. */
@@ -193,14 +219,16 @@ final class ForegroundAskRelayBridge
      * gone without knowing which asking it was. A tokened caller must name
      * the asking it means: an answer row for an OLD token proves that asking
      * answered, not this one, and retiring here would churn a re-issued
-     * question that is still genuinely open.
+     * question that is still genuinely open. An answer is always $exact: its
+     * token (empty included) must be the asking's own, so a tokenless late
+     * answer never retires a tokened asking.
      */
-    private function retire(string $key, string $token, string $reason): void
+    private function retire(string $key, string $token, string $reason, bool $exact = false): void
     {
         if (!isset($this->tokens[$key])) {
             return;
         }
-        if ($token !== '' && $this->tokens[$key] !== $token) {
+        if (($exact || $token !== '') && $this->tokens[$key] !== $token) {
             return;
         }
         unset($this->tokens[$key], $this->rows[$key]);

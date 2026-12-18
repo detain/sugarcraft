@@ -337,13 +337,19 @@ final class BgPermissionAskRelayTest extends TestCase
     {
         $reflected = new \ReflectionClass(BackgroundSessionRunner::class);
         $params = $reflected->getConstructor()?->getParameters() ?? [];
-        $last = $params[count($params) - 1] ?? null;
-        $window = $params[count($params) - 2] ?? null;
+        $byName = [];
+        foreach ($params as $param) {
+            $byName[$param->getName()] = $param;
+        }
+        $last = $byName['permissionAnswerPath'] ?? null;
+        $window = $byName['permissionAskTimeout'] ?? null;
         self::assertNotNull($last);
         self::assertNotNull($window);
-        // F1: the window used to be last; the minted answer path now rides
-        // after it, so a config naming neither is the pre-F1 shape verbatim.
-        self::assertSame('permissionAnswerPath', $last->getName());
+        // F1: the minted answer path rides right after the window, and both
+        // default to "absent", so a config naming neither is the pre-F1 shape
+        // verbatim. Matched by name: later trailing seams (the activity
+        // clock) may follow them without changing either default.
+        self::assertSame($window->getPosition() + 1, $last->getPosition());
         self::assertSame('', $last->getDefaultValue(), 'no mint key means the derived channel: the pre-F1 daemon stays');
         self::assertSame('permissionAskTimeout', $window->getName());
         self::assertSame(-1.0, $window->getDefaultValue(), 'no config key means no relay: the pre-ISS-004 approver stays');

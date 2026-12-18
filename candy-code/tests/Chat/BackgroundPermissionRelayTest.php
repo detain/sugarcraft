@@ -232,6 +232,135 @@ final class BackgroundPermissionRelayTest extends TestCase
         $this->assertTrue($after->pendingPermission() === null);
     }
 
+    public function testRejectAndStopOnARelayedQuestionStopsThatRunNotTheForegroundTurn(): void
+    {
+        $turn = \SugarCraft\Async\CancellationSource::new();
+        [$chat, $supervisor] = $this->relayChat('a1b2c3d4e5f60714', 'wipe the cache', $turn);
+        $this->assertTrue($chat->permissionRelayed(), 'fixture: the relayed question is up');
+
+        $rows = [];
+        foreach (\SugarCraft\Code\Tui\PermissionModal\PermissionAnswers::for(
+            \SugarCraft\Code\Permissions\PermissionPromptStage::Armed,
+            null,
+            [],
+            relayed: $chat->permissionRelayed(),
+        ) as $answer) {
+            $rows[$answer->keys] = $answer->label;
+        }
+        $this->assertSame('tui.permission.reject_and_stop_run', $rows['x'] ?? null, 'the row says WHICH thing `x` stops');
+
+        [$after, $cmd] = $chat->update(new KeyMsg(KeyType::Char, 'x'));
+
+        $this->assertFalse($turn->isSoftCancelled(), 'the foreground turn never asked this question and is not stopped');
+        $this->assertNull($after->pendingPermission());
+        $answers = $supervisor->permissionAnswers(self::RELAY_SESSION_ID);
+        $this->assertCount(1, $answers);
+        $this->assertSame('reject', $answers[0]['reply']);
+        $this->assertStringContainsString('background run', (string) ($answers[0]['note'] ?? ''));
+        // The stop itself is the returned command (driven by the loop, like
+        // `/bg stop`); it is not run here — the planted daemon pid is ours.
+        $this->assertInstanceOf(\Closure::class, $cmd, 'the background run is stopped');
+    }
+
+    public function testRejectAndStopOnAForegroundQuestionStillStopsTheTurn(): void
+    {
+        $turn = \SugarCraft\Async\CancellationSource::new();
+        $inbox = new \ArrayObject();
+        $chat = (new Chat(
+            history: [\SugarCraft\Code\Message::user('go')],
+            backend: new \SugarCraft\Code\Backend\EchoBackend(),
+            inFlight: true,
+            generation: 3,
+            liveToolEvents: $inbox,
+            inFlightCancellation: $turn,
+        ))->withSize(120, 40);
+        $ask = new PendingAsk(PendingAsk::askId('c9', 'Bash', ['command' => 'ls']), 'c9', 'Bash', ['command' => 'ls'], 'r', 'gate', 'default', ['once', 'reject'], [], static function (): void {
+        });
+        $inbox[] = [3, new \SugarCraft\Code\Events\PermissionAsked($ask)];
+        [$asking] = $chat->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
+        $this->assertFalse($asking->permissionRelayed());
+
+        $asking->update(new KeyMsg(KeyType::Char, 'x'));
+        $this->assertTrue($turn->isSoftCancelled());
+    }
+
+    public function testChatsOwnQuestionParksTheRelayedOneInsteadOfLosingIt(): void
+    {
+        [$chat] = $this->relayChat('a1b2c3d4e5f60715', 'rotate the logs');
+        $relayed = $chat->pendingPermission()?->pendingAsk;
+        $this->assertNotNull($relayed);
+
+        // Chat's own tool path puts its question up without consulting the
+        // relay; the relayed question must go back in line, not vanish.
+        $request = new \ReflectionMethod(Chat::class, 'requestPermission');
+        [$native] = $request->invoke($chat, new \SugarCraft\Code\App\PermissionRequestMsg(
+            \SugarCraft\Code\Message::assistant(''),
+            new \SugarCraft\Code\ToolCall('Bash', ['command' => 'ls'], 'n1'),
+            'native question',
+            (new ReflectionProperty(Chat::class, 'generation'))->getValue($chat),
+        ));
+        $this->assertNull($native->pendingPermission()?->pendingAsk, 'the native question has the seat');
+        $this->assertFalse($relayed->isSettled(), 'the relayed question was neither answered nor cancelled');
+
+        $bridge = (new ReflectionProperty(Chat::class, 'relayBridge'))->getValue();
+        $this->assertNull($bridge->shownKey(), 'the bridge no longer holds a seat nothing shows');
+        $this->assertSame([self::RELAY_SESSION_ID . ':a1b2c3d4e5f60715'], $bridge->queuedKeys());
+
+        // Once the native question is answered, the next tick puts the
+        // relayed question back up.
+        $cleared = (new \ReflectionMethod(Chat::class, 'mutate'))->invoke($native, ['pendingPermission' => null, 'pendingPermissionJobs' => []]);
+        [$back] = $cleared->update(new BackgroundTickMsg());
+        $this->assertSame('a1b2c3d4e5f60715', $back->pendingPermission()?->pendingAsk?->askId);
+    }
+
+    public function testATokenlessLateAnswerDoesNotSilenceTheNextAsking(): void
+    {
+        $bridge = new ForegroundAskRelayBridge();
+        $bridge->tick(['bg1' => [$this->row('g1g1g1g1g1g1g1g1', 'T1', 1)]], [], [], true);
+        $bridge->confirmTakenDown('bg1', 'g1g1g1g1g1g1g1g1');
+
+        // A late answer written after the daemon settled carries no token;
+        // it closes no asking but a tokenless one.
+        $bridge->tick([], [], ['bg1' => [['askId' => 'g1g1g1g1g1g1g1g1', 'reply' => 'once']]], true);
+        $plan = $bridge->tick(['bg1' => [$this->row('g1g1g1g1g1g1g1g1', 'T2', 1)]], [], ['bg1' => [['askId' => 'g1g1g1g1g1g1g1g1', 'reply' => 'once']]], true);
+        $this->assertSame('T2', $plan['arm']['token'] ?? null, 'the replayed asking is shown');
+
+        // A pre-token asking is still closed by its tokenless answer.
+        $legacy = new ForegroundAskRelayBridge();
+        $none = $legacy->tick(['bg1' => [$this->row('h1h1h1h1h1h1h1h1', '', 1)]], [], ['bg1' => [['askId' => 'h1h1h1h1h1h1h1h1', 'reply' => 'once']]], true);
+        $this->assertNull($none['arm']);
+    }
+
+    public function testARelayedAnswerIsBoundToTheAskingTheHumanSaw(): void
+    {
+        [$chat, $supervisor, $askFile] = $this->relayChat('a1b2c3d4e5f60716', 'ship it');
+
+        // The daemon re-issues the question (fresh token) after the modal
+        // went up and before the human answered.
+        $row = \json_decode((string) \strtok((string) \file_get_contents($askFile), "\n"), true);
+        $row['askToken'] = 'uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu';
+        \file_put_contents($askFile, \json_encode($row) . "\n", \FILE_APPEND);
+
+        $chat->update(new KeyMsg(KeyType::Char, 'y'));
+        $this->assertSame([], $supervisor->permissionAnswers(self::RELAY_SESSION_ID), 'the answer to the old asking is never stamped onto the new one');
+
+        $this->assertFalse($supervisor->answerPermissionAsk(self::RELAY_SESSION_ID, 'a1b2c3d4e5f60716', 'once', '', 'tttttttttttttttttttttttttttttttt'));
+        $this->assertTrue($supervisor->answerPermissionAsk(self::RELAY_SESSION_ID, 'a1b2c3d4e5f60716', 'once', '', 'uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu'));
+        $this->assertFalse($supervisor->answerPermissionAsk(self::RELAY_SESSION_ID, 'ffffffffffffffff', 'once', '', ''), 'no open asking, no row');
+    }
+
+    public function testOneSnapshotReadServesBothTheOpenRowsAndTheSettledIds(): void
+    {
+        [, $supervisor, $askFile] = $this->relayChat('a1b2c3d4e5f60717', 'one read');
+        \file_put_contents($askFile, \json_encode(['askId' => 'b1b2c3d4e5f60717', 'settled' => 'timeout']) . "\n", \FILE_APPEND);
+
+        [$asks, $settled] = $supervisor->permissionRelaySnapshot(self::RELAY_SESSION_ID);
+        $this->assertSame($supervisor->permissionAsksForRelay(self::RELAY_SESSION_ID), $asks);
+        $this->assertSame($supervisor->permissionSettledAskIds(self::RELAY_SESSION_ID), $settled);
+        $this->assertSame(['b1b2c3d4e5f60717'], $settled);
+        $this->assertSame('ask channel job', $asks[0]['run'] ?? null);
+    }
+
     public function testAForegroundQuestionKeepsTheSeatUntilItIsAnswered(): void
     {
         // A live foreground ask is on screen; the tick must only queue behind it.
@@ -273,7 +402,7 @@ final class BackgroundPermissionRelayTest extends TestCase
     /**
      * @return array{0: Chat, 1: BackgroundSupervisor, 2: string}
      */
-    private function relayChat(string $askId, string $reason): array
+    private function relayChat(string $askId, string $reason, ?\SugarCraft\Async\CancellationSource $turn = null): array
     {
         $root = (string) realpath(\sys_get_temp_dir());
         $runDir = $root . '/relay-fold-' . bin2hex(\random_bytes(6));
@@ -351,6 +480,7 @@ final class BackgroundPermissionRelayTest extends TestCase
             backgroundSupervisor: $supervisor,
             history: [\SugarCraft\Code\Message::user('go')],
             backend: new \SugarCraft\Code\Backend\EchoBackend(),
+            inFlightCancellation: $turn,
         );
         [$armed] = $chat->update(new BackgroundTickMsg());
 

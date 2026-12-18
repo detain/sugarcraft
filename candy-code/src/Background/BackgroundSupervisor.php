@@ -663,18 +663,30 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      */
     public function permissionAsksForRelay(string $sessionId): array
     {
-        [$asks, , $ordinal] = $this->askRows($sessionId);
-        if ($asks === []) {
-            return [];
-        }
-        $run = $this->session($sessionId)->name ?? $sessionId;
-        foreach ($asks as &$row) {
-            $row['run'] = $run;
-            $row['item'] = $ordinal[$row['askId']] ?? 1;
-        }
-        unset($row);
+        return $this->permissionRelaySnapshot($sessionId)[0];
+    }
 
-        return $asks;
+    /**
+     * {@see permissionAsksForRelay()} and {@see permissionSettledAskIds()}
+     * from ONE read of the ask file — the TUI relay asks for both every
+     * background tick, per run, and two reads of the same file per tick was
+     * pure waste (and could straddle a write).
+     *
+     * @return array{0: list<array<string, mixed>>, 1: list<string>}
+     */
+    public function permissionRelaySnapshot(string $sessionId): array
+    {
+        [$asks, $settled, $ordinal] = $this->askRows($sessionId);
+        if ($asks !== []) {
+            $run = $this->session($sessionId)->name ?? $sessionId;
+            foreach ($asks as &$row) {
+                $row['run'] = $run;
+                $row['item'] = $ordinal[$row['askId']] ?? 1;
+            }
+            unset($row);
+        }
+
+        return [$asks, $settled];
     }
 
     /**
@@ -802,21 +814,33 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      * ask id: this method answers, it does not adjudicate which questions
      * are still live (that law lives in {@see BackgroundPermissionRelay}).
      *
-     * Returns false when the session has no channel to answer into.
+     * $expectedToken binds the answer to ONE asking: the token of the row the
+     * human was shown ('' for a pre-token row). Given, the answer is written
+     * only while the open row for the id still carries exactly that token —
+     * a question re-issued since (fresh token) or no longer open at all is
+     * refused, never answered with a reply its human gave to another asking,
+     * and no tokenless row is left behind to close the id for good.
+     *
+     * Returns false when the session has no channel to answer into, or the
+     * expected asking is no longer the open one.
      */
-    public function answerPermissionAsk(string $sessionId, string $askId, string $reply, string $note = ''): bool
+    public function answerPermissionAsk(string $sessionId, string $askId, string $reply, string $note = '', ?string $expectedToken = null): bool
     {
         $channel = $this->permissionAskChannel($sessionId);
         if ($channel === null || !is_dir(dirname($channel['answerPath']))) {
             return false;
         }
-        $askToken = '';
+        $askToken = null;
         foreach ($this->permissionAsks($sessionId) as $row) {
-            if (($row['askId'] ?? null) === $askId && is_string($row['askToken'] ?? null)) {
-                $askToken = $row['askToken'];
+            if (($row['askId'] ?? null) === $askId) {
+                $askToken = is_string($row['askToken'] ?? null) ? $row['askToken'] : '';
                 break;
             }
         }
+        if ($expectedToken !== null && $askToken !== $expectedToken) {
+            return false;
+        }
+        $askToken ??= '';
         $line = json_encode([
             'askId' => $askId,
             'reply' => $reply,

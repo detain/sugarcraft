@@ -1019,7 +1019,9 @@ situations, not two:
     modal shows it) and `Enter` refuses with it; `Esc` goes back to the
     question. `x` refuses **and stops** the turn: the soft cancel is sent
     ahead of the refusal, so the turn ends at the step boundary after the
-    refused call instead of the model trying something else;
+    refused call instead of the model trying something else. On a question
+    relayed from a background run, `x` stops that background run instead and
+    never touches the foreground turn;
   - a question the turn ends underneath (the child or its stream gone) is
     `Permission required:`, because nobody answered it;
   - `y` allows **this call only**: the same command later asks again.
@@ -1152,8 +1154,17 @@ situations, not two:
     a settings file.
   - A `protect-files` policy question offers its own answers: `a` allows that
     one file again for the session, `d` — pressed twice — allows everything
-    under the matched protected directory. Both are session grants: neither is
-    ever saved, and a session switch starts from none. Only the gate's own
+    under the matched protected directory. Each row names every file or
+    directory its answer records, never just the first. A command that names
+    the policy path only through a wildcard (`rm .candy-code/agents/*.md`)
+    offers no `a` — only `d` answers a wildcard, and only a directory grant
+    covering the wildcard's whole directory lets it pass later; a wildcard the
+    shell could expand onto the policy surface from outside it
+    (`rm .candy-code/*`) makes the question unanswerable for the session. Both
+    are session grants: neither is ever saved (`permission.respond` refuses
+    `remember: "user"` for one), and a session switch starts from none. A
+    pattern grant (`a` on an ordinary question) never answers a policy
+    question, on any surface. Only the gate's own
     question offers the pattern-scoped "always". A question one of your
     hooks asks, or one `auto` asks because of a **security finding**, is put
     every time: the modal offers no `a` and says why (`This always asks

@@ -575,8 +575,9 @@ trait HandlesSessionSurface
         foreach ($supervisor->activeSessions() as $session) {
             $bgId = (string) $session->id;
             $live[$bgId] = true;
-            $asks[$bgId] = $supervisor->permissionAsksForRelay($bgId);
-            $settled[$bgId] = $supervisor->permissionSettledAskIds($bgId);
+            // One read of the ask file per run per tick: the open rows and the
+            // settled ids come from the same pass.
+            [$asks[$bgId], $settled[$bgId]] = $supervisor->permissionRelaySnapshot($bgId);
             $answered[$bgId] = $supervisor->permissionAnswers($bgId);
         }
         foreach ($bridge->knownSessions() as $bgId) {
@@ -653,7 +654,10 @@ trait HandlesSessionSurface
                 // its own patience bound and settles its side meanwhile.
                 return;
             }
-            $supervisor->answerPermissionAsk($arm['bgId'], $arm['askId'], $resolved->reply->value, $resolved->note);
+            // Bound to the asking the human SAW: a re-issue (fresh token)
+            // that landed after the modal went up is a new question, and the
+            // supervisor refuses to stamp this answer onto it.
+            $supervisor->answerPermissionAsk($arm['bgId'], $arm['askId'], $resolved->reply->value, $resolved->note, $arm['token']);
         };
 
         $ask = new \SugarCraft\Code\Backend\PendingAsk(
@@ -721,5 +725,73 @@ trait HandlesSessionSurface
         ));
 
         return [$chat, $cmd ?? $chat->terminalNotification($armed->notifyTitle)];
+    }
+
+    /**
+     * Whether the prompt up is a relayed background question — the modal
+     * then names `x` as stopping THAT run, not the foreground turn.
+     */
+    public function permissionRelayed(): bool
+    {
+        return $this->relayedSeatKey() !== null;
+    }
+
+    /**
+     * `x`: refuse AND stop whatever asked. A foreground question soft-cancels
+     * the turn in flight, so it ends at the next step boundary instead of
+     * the model trying something else (a turn that cannot stop softly just
+     * refuses). A relayed background question belongs to a run the
+     * foreground turn knows nothing about: the refusal goes back to that
+     * run's daemon and the stop goes to that run — the foreground turn is
+     * never touched.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function rejectAndStop(): array
+    {
+        $key = $this->relayedSeatKey();
+        if ($key === null) {
+            $this->inFlightCancellation?->cancelSoft();
+
+            return $this->answerPermission(\SugarCraft\Code\Permissions\PermissionReply::Reject, 'The user refused this call and stopped the turn.');
+        }
+
+        [$bgId] = \explode(':', $key, 2);
+        [$chat] = $this->answerPermission(\SugarCraft\Code\Permissions\PermissionReply::Reject, 'The user refused this call and stopped the background run.');
+
+        return [$chat, Cmd::promise(\SugarCraft\Code\Host\Commands\BackgroundCommand::stopThunk($this->backgroundSupervisor, $bgId))];
+    }
+
+    /**
+     * Chat's own tool path is about to put its question up. A relayed
+     * background question on the seat is not answered, cancelled or lost:
+     * it goes back to the head of the relay line, still open in its daemon's
+     * ask file, and the next free tick puts it up again. Without this the
+     * bridge would keep a seat nothing shows, and every later relayed
+     * question would wait out the daemon's own patience bound.
+     */
+    private function parkRelayedSeat(): void
+    {
+        $key = $this->relayedSeatKey();
+        if ($key === null || self::$relayBridge === null) {
+            return;
+        }
+
+        [$bgId, $askId] = \explode(':', $key, 2);
+        self::$relayBridge->requeueShown($bgId, $askId);
+        unset(self::$relayShown[$key], self::$relayLabels[$key]);
+    }
+
+    /** The "bgId:askId" of the relayed question on the seat, or null. */
+    private function relayedSeatKey(): ?string
+    {
+        $ask = $this->flow->pendingPermission?->pendingAsk;
+        if ($ask === null) {
+            return null;
+        }
+
+        $key = \array_search($ask, self::$relayShown, true);
+
+        return \is_string($key) ? $key : null;
     }
 }

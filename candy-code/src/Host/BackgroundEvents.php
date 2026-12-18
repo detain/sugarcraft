@@ -694,7 +694,9 @@ final class BackgroundEvents
             return ['status' => 'already', 'reply' => $filed];
         }
         $this->asks[$askId] = $bgId;
-        if (!$this->supervisor->answerPermissionAsk($bgId, $askId, $reply, $note)) {
+        // Bound to the asking this check just read: a re-issue landing in
+        // between is a new question this answer was never given for.
+        if (!$this->supervisor->answerPermissionAsk($bgId, $askId, $reply, $note, $openToken)) {
             return ['status' => 'unknown'];
         }
 
