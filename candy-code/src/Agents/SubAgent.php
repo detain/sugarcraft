@@ -217,7 +217,12 @@ final class SubAgent
         // answer channel) and {@see AgentManager::grantRefusalFor()} refuses
         // any other call. False keeps every existing construction unchanged.
         public readonly bool $toolless = false,
+        // The name the stage spoke when the parent's ladder answered with
+        // another model ($model, or the session's); seeds {@see $askedModel}
+        // so the row pairs the two from the start, and the fork carries it.
+        string $askedModel = '',
     ) {
+        $this->askedModel = $askedModel;
         $this->isolation = $isolation ?? $agent->isolation ?? Isolation::None;
         $this->jailAllow = $agent->jailAllow;
         $this->status = self::STATUS_PENDING;

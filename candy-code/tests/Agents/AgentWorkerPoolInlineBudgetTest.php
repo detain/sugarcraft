@@ -129,6 +129,7 @@ final class AgentWorkerPoolInlineBudgetTest extends TestCase
             stallRestarts: 2,
             effort: Effort::Medium,
             toolless: true,
+            askedModel: 'sonnet',
         );
 
         iterator_to_array((new AgentWorkerPool(executor: $executor))->withTimeBudget(30.0)->executeAll([$agent], $this->budgetRequest()), false);

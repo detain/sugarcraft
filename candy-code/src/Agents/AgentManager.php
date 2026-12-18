@@ -1984,6 +1984,11 @@ final class AgentManager
                     $subAgent->output = $result->output;
                 }
                 $subAgent->error ??= $result->error?->getMessage();
+                // The spoken name the run judged in its own process, for
+                // the row's model pair.
+                if ($result->askedModel !== null && $subAgent->askedModel === '') {
+                    $subAgent->askedModel = $result->askedModel;
+                }
             }
 
             yield $result;

@@ -4873,6 +4873,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 outputSchema: $task->outputSchema,
                 // The per-stage model, resolved here so a fallback is announced once per run.
                 model: $this->stageModel($task, $agent),
+                askedModel: $this->stageAskedModel($task, $agent),
                 permissionGate: $this->stageGate($task),
                 // P1-6: the task's reasoning effort (its own, or its preset's).
                 effort: $task->effort,
@@ -5027,6 +5028,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 outputSchema: $task->outputSchema,
                 // The per-stage model, resolved here so a fallback is announced once per run.
                 model: $this->stageModel($task, $agent),
+                askedModel: $this->stageAskedModel($task, $agent),
                 permissionGate: $this->stageGate($task),
                 // P1-6: the task's reasoning effort (its own, or its preset's).
                 effort: $task->effort,
@@ -5176,6 +5178,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             outputSchema: $task->outputSchema,
             // The per-stage model, resolved here so a fallback is announced once per run.
             model: $this->stageModel($task, $taskAgent),
+            askedModel: $this->stageAskedModel($task, $taskAgent),
             permissionGate: $this->stageGate($task),
             // P1-6: the task's reasoning effort (its own, or its preset's).
             effort: $task->effort,
@@ -5261,6 +5264,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 outputSchema: $verifier->outputSchema,
                 // The per-stage model, resolved here so a fallback is announced once per run.
                 model: $this->stageModel($verifier, $verifierAgent),
+                askedModel: $this->stageAskedModel($verifier, $verifierAgent),
                 permissionGate: $this->stageGate($verifier),
                 // P1-6: the task's reasoning effort (its own, or its preset's).
                 effort: $verifier->effort,
@@ -5449,6 +5453,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     isolation: $verifier->isolation ?? \SugarCraft\Code\Agents\Isolation::None,
                     outputSchema: $verifier->outputSchema,
                     model: $this->stageModel($verifier, $agent),
+                    askedModel: $this->stageAskedModel($verifier, $agent),
                     permissionGate: $this->stageGate($verifier),
                     // P1-6: the task's reasoning effort (its own, or its preset's).
                     effort: $verifier->effort,
@@ -5886,10 +5891,53 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($task->model === null) {
             return null;
         }
-        $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
-        $engine = $executor instanceof EngineExecutor ? $executor->engine() : null;
-        if (!$executor instanceof EngineExecutor || $engine === null) {
+        $decision = $this->stageDecision($task, $agent);
+        if ($decision === null) {
             return $task->model;
+        }
+
+        if ($decision->fellBack()) {
+            $engine = $this->stageEngine();
+            $this->announceOnce('model_fallback:' . strtolower($decision->asked), \SugarCraft\Code\Lang::t(
+                $decision->via === null ? 'workflows.model_fallback' : 'workflows.model_fallback_mapped',
+                [
+                    'asked' => $decision->asked,
+                    'origin' => $decision->origin,
+                    'reason' => (string) $decision->why(),
+                    'model' => $engine === null ? '' : ($engine->servedModel() ?? $engine->model()),
+                ],
+            ));
+        }
+
+        return $decision->pin;
+    }
+
+    /**
+     * The model name the stage spoke, when the ladder answers it with another
+     * model (a `modelAliases` target, or the session's own on a fallback);
+     * '' when the spoken name is what runs. The stage's row pairs the two,
+     * as a delegation's does.
+     */
+    private function stageAskedModel(WorkflowTask $task, Agent $agent): string
+    {
+        $decision = $task->model === null ? null : $this->stageDecision($task, $agent);
+        $engine = $this->stageEngine();
+        if ($decision === null || $engine === null || $decision->asked === '') {
+            return '';
+        }
+
+        return $decision->asked !== ($decision->pin ?? $engine->model()) ? $decision->asked : '';
+    }
+
+    /**
+     * The ladder's decision for a stage's `model:`, or null when there is no
+     * engine executor here to judge it against (the ask is then kept as is).
+     */
+    private function stageDecision(WorkflowTask $task, Agent $agent): ?\SugarCraft\Code\Agents\ModelDecision
+    {
+        $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
+        if ($task->model === null || !$executor instanceof EngineExecutor || $executor->engine() === null) {
+            return null;
         }
 
         $preset = $this->presetOf($task);
@@ -5897,20 +5945,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
             ? sprintf('preset "%s"', $task->preset)
             : sprintf('task "%s"', $task->name ?? $task->agentType);
         $this->modelAliases ??= ModelAliases::current();
-        $decision = $executor->modelDecision($agent, $task->model, $this->modelAliases, $origin);
-        if ($decision->fellBack()) {
-            $this->announceOnce('model_fallback:' . strtolower($decision->asked), \SugarCraft\Code\Lang::t(
-                $decision->via === null ? 'workflows.model_fallback' : 'workflows.model_fallback_mapped',
-                [
-                    'asked' => $decision->asked,
-                    'origin' => $decision->origin,
-                    'reason' => (string) $decision->why(),
-                    'model' => $engine->servedModel() ?? $engine->model(),
-                ],
-            ));
-        }
 
-        return $decision->pin;
+        return $executor->modelDecision($agent, $task->model, $this->modelAliases, $origin);
+    }
+
+    /** The engine the stage ladder judges against, or null when none is bound. */
+    private function stageEngine(): ?\SugarCraft\Code\Backend\EngineBackend
+    {
+        $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
+
+        return $executor instanceof EngineExecutor ? $executor->engine() : null;
     }
 
     /**
@@ -6152,6 +6196,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 outputSchema: $task->outputSchema,
                 // The per-stage model, resolved here so a fallback is announced once per run.
                 model: $this->stageModel($task, $agent),
+                askedModel: $this->stageAskedModel($task, $agent),
                 permissionGate: $this->stageGate($task),
                 // P1-6: the task's reasoning effort (its own, or its preset's).
                 effort: $task->effort,

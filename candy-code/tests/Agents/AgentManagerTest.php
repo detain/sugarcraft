@@ -474,6 +474,7 @@ final class AgentManagerTest extends TestCase
                     costUsd: 0.75,
                     startedAt: new \DateTimeImmutable('2024-01-15T10:00:00Z'),
                     completedAt: new \DateTimeImmutable('2024-01-15T10:00:40Z'),
+                    askedModel: 'sonnet',
                 );
             }
 
@@ -504,6 +505,7 @@ final class AgentManagerTest extends TestCase
         $this->assertSame(200, $manager->tokensUsed('pool-agent'));
         $this->assertEqualsWithDelta(0.75, $manager->costUsd('pool-agent'), 0.0001);
         $this->assertSame(40, $manager->elapsedSeconds('pool-agent'));
+        $this->assertSame('sonnet', $subAgent->askedModel, 'the name the run was asked by reaches its row');
     }
 
     /**

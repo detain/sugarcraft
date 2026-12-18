@@ -259,6 +259,20 @@ final class StageModelSelectionTest extends TestCase
         self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
         self::assertSame(['big/model', 'big/model'], array_map(static fn (CompleteRequest $r): string => $r->model, $provider->requests));
         self::assertSame([], array_values(array_filter($result->announcements, static fn (string $line): bool => str_contains($line, 'sonnet'))));
+        self::assertSame(['sonnet', 'sonnet'], self::askedModels($result), 'each run knows the name it was asked by, for its row pair');
+    }
+
+    /**
+     * The spoken name the parent judged rides into the run (which sees only
+     * the pin, or none on a fallback) and back out on its result, so the
+     * stage's row pairs `sonnet → <model>` the way a delegation's does.
+     */
+    public function testAFallenBackStageCarriesTheNameItWasAskedBy(): void
+    {
+        [$result] = $this->runReviewerMap(2);
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
+        self::assertSame(['sonnet', 'sonnet'], self::askedModels($result));
     }
 
     public function testAnInheritAliasRunsOnTheSessionModelSilently(): void
@@ -411,6 +425,23 @@ final class StageModelSelectionTest extends TestCase
             YAML);
 
         return [$engine->runFromPhp(static fn () => $workflow, ['items' => array_map(static fn (int $i): string => 'item' . $i, range(1, $items))]), $provider];
+    }
+
+    /**
+     * Every agent result's spoken model name, in run order.
+     *
+     * @return list<?string>
+     */
+    private static function askedModels(\SugarCraft\Code\Workflows\WorkflowResult $result): array
+    {
+        $asked = [];
+        foreach ($result->stageResults as $stage) {
+            foreach ($stage->agents as $agent) {
+                $asked[] = $agent->askedModel;
+            }
+        }
+
+        return $asked;
     }
 
     private function threadEngine(WorkflowRegistry $registry): WorkflowEngine

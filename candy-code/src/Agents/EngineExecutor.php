@@ -462,8 +462,12 @@ final class EngineExecutor implements ForksAskFreeAgents
         if ($agent->model !== null) {
             $agent->runModel = $engine->model();
             // The row keeps the name the stage spoke when the ladder answered
-            // with a different model; the pair is the full truth.
-            $agent->askedModel = $stageDial !== null && $stageDial->asked !== '' && $stageDial->asked !== $engine->model() ? $stageDial->asked : '';
+            // with a different model; the pair is the full truth. A workflow
+            // parent already judged the spoken name and seeded it (this run
+            // sees only the pin), so the seed wins over the pin's re-judging.
+            if ($agent->askedModel === '') {
+                $agent->askedModel = $stageDial !== null && $stageDial->asked !== '' && $stageDial->asked !== $engine->model() ? $stageDial->asked : '';
+            }
         }
 
         // P1-6: the stage's reasoning effort rides the request the way an
@@ -706,6 +710,9 @@ final class EngineExecutor implements ForksAskFreeAgents
             startedAt: $startedAt,
             completedAt: new \DateTimeImmutable(),
             requestedWrite: $sawTool,
+            // Across the fork boundary with the result, so the parent's
+            // copy of the run knows the name it was asked by.
+            askedModel: $agent->askedModel !== '' ? $agent->askedModel : null,
         );
     }
 

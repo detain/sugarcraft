@@ -1279,8 +1279,18 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             task: $subAgent->task,
             createdAt: $subAgent->createdAt,
             timeout: $timeout ?? 0,
+            maxRetries: $subAgent->maxRetries,
             isolation: $subAgent->isolation,
             permissionGate: $subAgent->permissionGate,
+            teamId: $subAgent->teamId,
+            teammateId: $subAgent->teammateId,
+            outputSchema: $subAgent->outputSchema,
+            model: $subAgent->model,
+            stallTimeout: $subAgent->stallTimeout,
+            stallRestarts: $subAgent->stallRestarts,
+            effort: $subAgent->effort,
+            toolless: $subAgent->toolless,
+            askedModel: $subAgent->askedModel,
         );
         $bounded->inheritedContext = $subAgent->inheritedContext;
 

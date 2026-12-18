@@ -1132,6 +1132,7 @@ final class AgentWorkerPool
             // branch runs when the budget's remainder is the tighter bound.
             effort: $agent->effort,
             toolless: $agent->toolless,
+            askedModel: $agent->askedModel,
         );
     }
 
