@@ -165,6 +165,15 @@ final class DescriptorSinkArgumentCensusTest extends TestCase
             . 'see PosixBackendRestoreLastDescriptorTest.',
         ],
 
+        'sugar-animation/src/Renderer.php::posix_isatty(1)' => [
+            DescriptorSinkScanner::LITERAL_INT,
+            'CORRECT. Renderer::adaptiveSize() gates on descriptor 1 itself before it asks '
+            . 'PosixBackend::queryWinsize(1): a non-tty STDOUT (a pipe, cron, CI) answers the '
+            . 'documented FALLBACK_ROWS x FALLBACK_COLS box instead of throwing. The literal 1 is '
+            . 'STDOUT\'s descriptor, never a cast of a stream; pinned by '
+            . 'RendererAdaptiveSizeDescriptorTest.',
+        ],
+
         // sugar-animation/src/Renderer.php and candy-image/src/Cli.php rows retired:
         // both called SizeIoctl::query(1), which PTY-40 deleted; they now call
         // PosixBackend::queryWinsize(1), whose single sink is the
@@ -571,6 +580,15 @@ final class DescriptorSinkArgumentCensusTest extends TestCase
             . '$imported->sessionId is ImportedTranscript\'s readonly string -- the same hub as '
             . 'the ->close($sessionId) rows above, reached with the field spelling instead of a '
             . 'local, so no ordinal applies.',
+        ],
+
+        'candy-code/src/Chat.php::->close($this->agentLive())' => [
+            DescriptorSinkScanner::VARIABLE,
+            'NOT A LIBC CALL, the orphaned-run settle at a turn boundary: '
+            . 'Agents\\Live\\OrphanedRuns::of(...)->close(AgentLiveRegistry $live, ?AgentManager, '
+            . '?string $sessionId, int $generation) marks the turn\'s still-open live runs ended. '
+            . '$this->agentLive() returns the session\'s AgentLiveRegistry object, never a '
+            . 'descriptor.',
         ],
 
         // ---- candy-code daemon/relaunch libc sites (genuine sinks) ------
