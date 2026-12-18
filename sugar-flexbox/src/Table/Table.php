@@ -509,18 +509,6 @@ final class Table
     }
 
     /**
-     * Paint only the view rows in [$from, $to) (open-ended when $to is
-     * null). This is the virtualization door for large tables: a 24-line
-     * viewport never renders the cells of 20k rows, only its window.
-     *
-     * Header and ruler always paint; the cursor is unaffected in the data
-     * sense — rawCurrentRow() and rowCount() still address the FULL view, so
-     * a windowed frame is byte-identical to the slice of a full frame at
-     * the same indices (pinned in TableTest). Out-of-range $to simply
-     * renders fewer rows; $from < 0 or a closed range that does not
-     * advance throws at this door (house fail-fast).
-     */
-    /**
      * Paint a spanning row when a filter ate every row (FBX-41).
      *
      * The row appears ONLY in the 'no match' state — data exists
@@ -539,6 +527,18 @@ final class Table
             : \SugarCraft\Core\Util\Sanitize::untrusted($text)]);
     }
 
+    /**
+     * Paint only the view rows in [$from, $to) (open-ended when $to is
+     * null). This is the virtualization door for large tables: a 24-line
+     * viewport never renders the cells of 20k rows, only its window.
+     *
+     * Header and ruler always paint; the cursor is unaffected in the data
+     * sense — rawCurrentRow() and rowCount() still address the FULL view, so
+     * a windowed frame is byte-identical to the slice of a full frame at
+     * the same indices (pinned in TableTest). Out-of-range $to simply
+     * renders fewer rows; $from < 0 or a closed range that does not
+     * advance throws at this door (house fail-fast).
+     */
     public function withVisibleRange(int $from, ?int $to = null): self
     {
         if ($from < 0) {
@@ -796,8 +796,7 @@ final class Table
      * The index reaches Column::padded() — a formatter may branch on it —
      * and the window never renumbers rows, so a windowed line is the very
      * bytes the full frame paints at the same index.
-     */
-    /**
+     *
      * @param array<int, Column> $visibleCols width-0 columns emit NOTHING —
      *                                       see buildLines() for the hidden-column law
      */
@@ -882,7 +881,7 @@ final class Table
     /**
      * Rebuild the visible $rows view from $allRows by applying the current
      * sort and filter state. Always derives from the canonical $allRows
-     (never from already-shrunk data), so filter('') restores the full set.
+     * (never from already-shrunk data), so filter('') restores the full set.
      *
      * The rebuild is LAZY (m5): writers mark $viewDirty and readers settle
      * it through ensureView(), so N addRow() calls cost one sort instead
@@ -1251,10 +1250,6 @@ final class Table
         }
     }
 
-    /**
-     * @param list<list<string>> $rows
-     * @return list<list<string>>
-     */
     /**
      * The Unicode fold shared by BOTH matching paths: the filter
      * substring test and the string-sort leg (FBX-27).

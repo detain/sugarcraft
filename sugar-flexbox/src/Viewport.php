@@ -35,7 +35,7 @@ final readonly class Viewport implements Model
     private ?Viewport $syncedViewport;
 
     /**
-     * @param FormsViewport        $inner        canonical forms viewport (via the widgets alias) holding content + dimensions
+     * @param FormsViewport        $inner        canonical forms viewport holding content + dimensions
      * @param int                 $stickyHeader rows pinned to the top
      * @param int                 $stickyFooter rows pinned to the bottom
      * @param Viewport|null       $syncedViewport scroll-sync partner
@@ -76,10 +76,6 @@ final readonly class Viewport implements Model
     // ---- sticky positioning --------------------------------------------
 
     /**
-     * Designate the first `$rows` lines as a sticky header — always
-     * visible at the top of the viewport regardless of scroll offset.
-     */
-    /**
      * Pin the FIRST $rows lines as a sticky header region. The count is an
      * ARGUMENT POLICY door (FBX-30): negative refuses loudly naming the
      * value — a silent clamp-to-0 here while Viewport::new() refuses a
@@ -98,10 +94,6 @@ final readonly class Viewport implements Model
         return $this->mutate(['stickyHeader' => $rows]);
     }
 
-    /**
-     * Designate the last `$rows` lines as a sticky footer — always
-     * visible at the bottom of the viewport regardless of scroll offset.
-     */
     /**
      * Pin the LAST $rows lines as a sticky footer region. The count is an
      * ARGUMENT POLICY door (FBX-30): negative refuses loudly naming the
