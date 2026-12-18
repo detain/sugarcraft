@@ -34,7 +34,10 @@ use SugarCraft\Code\Tools\PathJail;
  *
  * A glob word (`.../agents/*.md`) is the one subject a FILE answer cannot
  * make: there is no single file to name. It is marked and only a directory
- * grant answers it ({@see PolicyPathGrants::coveredByDirectory}).
+ * grant answers it ({@see PolicyPathGrants::coveredByDirectory}). A word
+ * naming a DIRECTORY is the same subject: `cp x .candy-code/agents`, `tar -C`,
+ * `unzip -d` and `mkdir` write whatever lands INSIDE it, so it is marked
+ * like a glob over that directory, never offered as a file.
  *
  * Expansion defeats mapping: any word holding `$`, a backtick or a brace
  * could name paths the user never saw, so the whole scope drops to null.
@@ -110,7 +113,8 @@ final readonly class PolicyAskScope
 
     /**
      * The subjects, each canonical absolute path with its matched protected
-     * root (null for single-file targets like `.mcp.json`) and the glob flag.
+     * root (null for single-file targets like `.mcp.json`) and the glob flag
+     * (set for a wildcard's directory and for a directory word alike).
      *
      * @return list<array{path: string, root: ?string, glob: bool}>
      */
@@ -138,8 +142,9 @@ final readonly class PolicyAskScope
 
     /**
      * Canonical directories of the glob subjects (`.../agents/*.md` maps to
-     * `.../agents`): the subjects only a DIRECTORY grant whose root contains
-     * the whole directory may answer. Carried on the frame beside
+     * `.../agents`) and of the directory words (`mkdir .../agents`): the
+     * subjects only a DIRECTORY grant whose root contains the whole
+     * directory may answer. Carried on the frame beside
      * {@see files()} so a pump judges a mixed glob-and-file question the way
      * {@see coveredBy()} does, never by its files alone.
      *
@@ -251,6 +256,18 @@ final readonly class PolicyAskScope
             }
         }
 
+        // `mkdir` names directories that do not exist yet; what is later
+        // written inside one is the question, so its words are judged as
+        // directories, never as files an `a` could name.
+        $created = [];
+        foreach ($parsed->commands as $argv) {
+            if (\basename($argv[0] ?? '') === 'mkdir') {
+                foreach (\array_slice($argv, 1) as $word) {
+                    $created[$word] = true;
+                }
+            }
+        }
+
         $matchedSomething = false;
         $subjects = [];
         foreach (self::mappedWords($parsed) as $word) {
@@ -264,7 +281,7 @@ final readonly class PolicyAskScope
                 continue;
             }
 
-            $subject = self::subject($probe, $askPatterns, $base, true);
+            $subject = self::subject($probe, $askPatterns, $base, true, isset($created[$word]));
             if ($subject === null) {
                 // Not a policy word as written (the usual case); but a word
                 // that ONLY the raw spelling vouches for has canonicalised
@@ -272,7 +289,7 @@ final readonly class PolicyAskScope
                 // the shell may expand ONTO the surface is the same escape:
                 // dropping it would let a grant over the other subjects
                 // answer for whatever it expands to.
-                if (self::matchPattern($probe, $askPatterns) !== null || self::globMayReachSurface($probe, $base, $command)) {
+                if (self::matchPattern($probe, $askPatterns) !== null || self::globMayReachSurface($probe, $base, $command, $parsed)) {
                     return null;
                 }
 
@@ -298,9 +315,10 @@ final readonly class PolicyAskScope
      * means the write does not actually land on the policy surface).
      *
      * @param list<string> $askPatterns
+     * @param bool $created whether `mkdir` creates the word as a directory
      * @return array{path: string, root: ?string, glob: bool}|null
      */
-    private static function subject(string $word, array $askPatterns, string $base, bool $shell = false): ?array
+    private static function subject(string $word, array $askPatterns, string $base, bool $shell = false, bool $created = false): ?array
     {
         $globs = self::globCharacters();
         $glob = $shell && \strpbrk($word, $globs) !== false;
@@ -322,6 +340,12 @@ final readonly class PolicyAskScope
         if ($canonical === null) {
             return null;
         }
+
+        // A directory — named with a slash, existing now, or one `mkdir`
+        // creates — is written INTO, so a file answer naming its path would
+        // answer for every file later dropped inside it. It is judged like a
+        // glob over itself: only a directory grant covers it.
+        $glob = $glob || $dirWord || $created || \is_dir($canonical);
 
         foreach ($askPatterns as $pattern) {
             $offsets = [];
@@ -362,17 +386,33 @@ final readonly class PolicyAskScope
      * symlink cannot hide it) is dot-named, where one more name lands on a
      * protected root. A wildcard in an earlier component, a directory that
      * cannot be resolved, or a line that may turn on `dotglob`/`globstar`
-     * reaches anywhere: all of them answer yes, fail closed.
+     * reaches anywhere: all of them answer yes, fail closed. The option
+     * check reads the parsed words — bash removes quotes before `shopt`
+     * sees its argument, so `dot''glob` is `dotglob` — and the raw line too,
+     * for an assignment such as `GLOBIGNORE=x` the parser does not keep.
      */
-    private static function globMayReachSurface(string $word, string $base, string $command): bool
+    private static function globMayReachSurface(string $word, string $base, string $command, ShellWords $parsed): bool
     {
         $globs = self::globCharacters();
         if (\strpbrk($word, $globs) === false) {
             return false;
         }
 
-        if (\preg_match('/dotglob|globstar|GLOBIGNORE|nocaseglob/', $command) === 1) {
+        $options = '/dotglob|globstar|globignore|nocaseglob|extglob/i';
+        if (\preg_match($options, $command) === 1) {
             return true;
+        }
+
+        foreach ($parsed->commands as $argv) {
+            if (\basename($argv[0] ?? '') === 'shopt') {
+                return true;
+            }
+
+            foreach ($argv as $parsedWord) {
+                if (\preg_match($options, $parsedWord) === 1) {
+                    return true;
+                }
+            }
         }
 
         $cut = \strrpos($word, '/');

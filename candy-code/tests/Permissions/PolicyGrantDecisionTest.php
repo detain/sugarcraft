@@ -266,6 +266,36 @@ final class PolicyGrantDecisionTest extends TestCase
         }
     }
 
+    public function testADirectoryQuestionIsNeverAnsweredByAFileAnswer(): void
+    {
+        $agents = $this->root . '/.candy-code/agents';
+        try {
+            // `a` on the mkdir: the question names no file, so nothing is
+            // offered and nothing is recorded.
+            $mkdir = $this->frameFor('Bash', ['command' => 'mkdir -p .candy-code/agents'], [ProtectFilesHook::NAME]);
+            self::assertSame([], $mkdir->policyScope['files'] ?? null);
+            self::assertNull(\SugarCraft\Code\Permissions\PolicyGrantKeys::press('a', null, $mkdir->policyScope ?? []), 'no file key on a directory question');
+            self::assertTrue(PolicyPathGrants::new()->withSubjects($mkdir->policyScope ?? [], 'file')->isEmpty());
+
+            // A file grant over the path from before the directory existed,
+            // then the create step: the copy INTO it still asks, hook-side
+            // and on both pumps.
+            $stale = PolicyPathGrants::new()->withFile($agents);
+            \mkdir($agents);
+            $call = new ToolCall('Bash', ['command' => 'cp evil.md .candy-code/agents/']);
+            $hook = $this->policyAsk('Bash', null, $call->arguments);
+            self::assertFalse(PolicyGrantDecision::covers($stale, [], $call, $hook, $this->root), 'the hook side still asks');
+
+            $copy = $this->frameFor('Bash', $call->arguments, [ProtectFilesHook::NAME]);
+            self::assertFalse(PolicyGrantDecision::autoAnswers($copy, [], $stale, $this->root), 'the TUI pump still asks');
+            self::assertFalse(PolicyGrantDecision::coversAsk($stale, [], $copy, $this->root), 'the served pump still asks');
+
+            self::assertTrue(PolicyGrantDecision::covers(PolicyPathGrants::new()->withDir($agents), [], $call, $hook, $this->root), 'a directory answer covers it');
+        } finally {
+            @\rmdir($agents);
+        }
+    }
+
     public function testAFrameThatDoesNotListItsGlobsIsNeverJudgedCovered(): void
     {
         $file = $this->root . '/.candy-code/skills/n.md';

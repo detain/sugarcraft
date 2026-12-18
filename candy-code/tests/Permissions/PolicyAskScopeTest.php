@@ -228,6 +228,11 @@ final class PolicyAskScopeTest extends TestCase
                 'rm .candy-code/agents/a.md .' . $star,
                 'rm .candy-code/agents/a.md src/.' . $star,
                 'shopt -s dotglob; rm .candy-code/agents/a.md src/' . $star,
+                // Bash removes the quotes before shopt reads the option, so
+                // these spellings turn dotglob on as surely as the bare one.
+                "shopt -s dot''glob; rm .candy-code/agents/a.md src/" . $star,
+                'shopt -s dot\\glob; rm .candy-code/agents/a.md src/' . $star,
+                'shopt -s "dotglob"; rm .candy-code/agents/a.md src/' . $star,
                 'rm .candy-code/agents/a.md nowhere/' . $star,
             ] as $command) {
                 $scope = PolicyAskScope::of('Bash', ['command' => $command], $this->patterns, $this->root);
@@ -236,6 +241,38 @@ final class PolicyAskScopeTest extends TestCase
         } finally {
             @\rmdir($this->root . '/src');
         }
+    }
+
+    public function testADirectoryWordIsJudgedLikeAWildcardNeverAsAFile(): void
+    {
+        // Each of these writes whatever lands INSIDE agents/: a file answer
+        // naming the directory's path would answer for every one of them.
+        $agents = $this->root . '/.candy-code/agents';
+        foreach ([
+            'cp evil.md .candy-code/agents/',
+            'cp evil.md .candy-code/agents',
+            'mv evil.md .candy-code/agents',
+            'tar -xf evil.tar -C .candy-code/agents',
+            'unzip -o evil.zip -d .candy-code/agents',
+            'mkdir -p .candy-code/agents',
+        ] as $command) {
+            $scope = PolicyAskScope::of('Bash', ['command' => $command], $this->patterns, $this->root);
+            self::assertNotNull($scope, $command);
+            self::assertSame([], $scope->files(), $command . ': no file answer is offered for a directory');
+            self::assertSame([$agents], $scope->globs(), $command . ': only a directory grant answers it');
+            self::assertSame([$agents], $scope->roots(), $command . ': the directory answer is on offer');
+        }
+
+        // A directory `mkdir` is about to create is judged the same before
+        // it exists.
+        $created = PolicyAskScope::of('Bash', ['command' => 'mkdir -p .candy-code/agents/fresh'], $this->patterns, $this->root);
+        self::assertNotNull($created);
+        self::assertSame([], $created->files());
+        self::assertSame([$agents . '/fresh'], $created->globs());
+
+        // A file in it stays a file.
+        $file = PolicyAskScope::of('Bash', ['command' => 'cp evil.md .candy-code/agents/evil.md'], $this->patterns, $this->root);
+        self::assertSame([$agents . '/evil.md'], $file?->files());
     }
 
     public function testAGlobThatCannotReachTheSurfaceStaysOutOfTheScope(): void

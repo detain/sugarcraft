@@ -1158,9 +1158,13 @@ situations, not two:
     directory its answer records, never just the first. A command that names
     the policy path only through a wildcard (`rm .candy-code/agents/*.md`)
     offers no `a` — only `d` answers a wildcard, and only a directory grant
-    covering the wildcard's whole directory lets it pass later; a wildcard the
-    shell could expand onto the policy surface from outside it
-    (`rm .candy-code/*`) makes the question unanswerable for the session. Both
+    covering the wildcard's whole directory lets it pass later. A command
+    that names the directory itself (`mkdir -p .candy-code/agents`,
+    `cp x .candy-code/agents/`, `tar -C`, `unzip -d`) is judged the same way,
+    and a file answer never covers a path that has since become a directory.
+    A wildcard the shell could expand onto the policy surface from outside it
+    (`rm .candy-code/*`, or any wildcard on a line that runs `shopt`, however
+    the option is quoted) makes the question unanswerable for the session. Both
     are session grants: neither is ever saved (`permission.respond` refuses
     `remember: "user"` for one), and a session switch starts from none. A
     pattern grant (`a` on an ordinary question) never answers a policy

@@ -138,7 +138,10 @@ final readonly class PolicyPathGrants
         }
 
         foreach ($files as $file) {
-            $policy = $policy->withFile($file);
+            // A path that is a directory by now is no file to answer for.
+            if (!\is_dir($file)) {
+                $policy = $policy->withFile($file);
+            }
         }
 
         return $policy;
@@ -184,11 +187,13 @@ final readonly class PolicyPathGrants
     }
 
     /**
-     * A FILE grant naming exactly this canonical path.
+     * A FILE grant naming exactly this canonical path — never a directory:
+     * a file answered before a `mkdir` made it one would otherwise answer
+     * for everything later written inside it.
      */
     private function coversAsFile(string $canonicalPath): bool
     {
-        if ($canonicalPath === '' || $canonicalPath[0] !== '/') {
+        if ($canonicalPath === '' || $canonicalPath[0] !== '/' || \is_dir($canonicalPath)) {
             return false;
         }
 

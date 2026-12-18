@@ -116,4 +116,27 @@ final class PolicyPathGrantsTest extends TestCase
         $file = PolicyPathGrants::new()->withSubjects($mixed, 'file');
         self::assertSame([['kind' => 'file', 'path' => '/p/.candy-code/skills/a.md']], $file->entries());
     }
+
+    public function testAFileGrantNeverCoversAPathThatHasBecomeADirectory(): void
+    {
+        $path = \sys_get_temp_dir() . '/ppg-dir-' . \getmypid() . '/.candy-code/agents';
+        @\mkdir(\dirname($path), 0777, true);
+        try {
+            // Answered as a file while nothing was there...
+            $grants = PolicyPathGrants::new()->withFile($path);
+            self::assertTrue($grants->covers($path));
+
+            // ...it covers nothing once a mkdir has made it a directory, and
+            // a file answer naming a directory records nothing at all.
+            \mkdir($path);
+            self::assertFalse($grants->covers($path), 'a file grant does not answer for a directory');
+            self::assertTrue(PolicyPathGrants::new()->withSubjects(['files' => [$path], 'dirs' => []], 'file')->isEmpty());
+            self::assertTrue(PolicyPathGrants::new()->withDir($path)->covers($path), 'a directory grant still does');
+        } finally {
+            @\rmdir($path);
+            @\rmdir(\dirname($path));
+            @\rmdir(\dirname($path, 2));
+        }
+    }
+
 }
