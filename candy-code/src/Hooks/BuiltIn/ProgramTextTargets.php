@@ -42,18 +42,15 @@ final class ProgramTextTargets
         $length = strlen($script);
         $pos = 0;
         while ($pos < $length) {
-            $pos = self::skip($script, $pos, " \t\n;");
+            // A block's closing brace only separates commands here: nothing
+            // this judge reads depends on nesting.
+            $pos = self::skip($script, $pos, " \t\n;}");
             if ($pos >= $length) {
                 break;
             }
             $char = $script[$pos];
             if ($char === '#') {
                 $pos = self::lineEnd($script, $pos);
-
-                continue;
-            }
-            if ($char === '}') {
-                $pos++;
 
                 continue;
             }
@@ -78,8 +75,7 @@ final class ProgramTextTargets
 
             $command = $script[$pos++];
             switch (true) {
-                case $command === '{':
-                case str_contains('=dDgGhHnNpPxzF', $command):
+                case str_contains('{=dDgGhHnNpPxzF', $command):
                     break;
                 case str_contains('lqQL', $command):
                     $pos = self::skip($script, self::skip($script, $pos, " \t"), '0123456789');
@@ -157,7 +153,7 @@ final class ProgramTextTargets
 
                 continue;
             }
-            if ($char === "\n" || $char === ';' || $char === '{' || $char === '}') {
+            if (str_contains("\n;{}", $char)) {
                 $printDepth = null;
                 $previous = 'start';
                 $pos++;
