@@ -102,6 +102,20 @@ final class EngineExecutor implements ForksAskFreeAgents
      */
     private array $dispatchLog = [];
 
+    /** Who hears each agent start, call tools and settle; null for nobody. */
+    private ?\SugarCraft\Code\Workflows\WorkflowAgentObserver $observer = null;
+
+    /**
+     * Report every agent this executor runs to $observer (the run's progress
+     * journal and per-agent transcripts); null detaches. Set before the run:
+     * a forked member of a parallel stage carries the observer it was forked
+     * with.
+     */
+    public function attachObserver(?\SugarCraft\Code\Workflows\WorkflowAgentObserver $observer): void
+    {
+        $this->observer = $observer;
+    }
+
     public function forkRefusal(SubAgent $agent, CompleteRequest $request): ?string
     {
         if (!$this->forkAskFree) {
@@ -281,6 +295,38 @@ final class EngineExecutor implements ForksAskFreeAgents
      */
     private function run(SubAgent $agent, CompleteRequest $request, ?\Closure $onToken, ?\Closure $onToolStarted = null): AgentResult
     {
+        $observer = $this->observer;
+        if ($observer === null) {
+            return $this->runAgent($agent, $request, $onToken, $onToolStarted);
+        }
+
+        $observer->started($agent);
+        $result = $this->runAgent(
+            $agent,
+            $request,
+            $onToken,
+            static function (ToolStarted $event) use ($observer, $agent, $onToolStarted): void {
+                $observer->toolStarted($agent, $event);
+                if ($onToolStarted !== null) {
+                    $onToolStarted($event);
+                }
+            },
+            static function (ToolFinished $event) use ($observer, $agent): void {
+                $observer->toolFinished($agent, $event);
+            },
+        );
+        $observer->settled($agent, $result);
+
+        return $result;
+    }
+
+    /**
+     * @param ?\Closure(string): void       $onToken        prose deltas, every step
+     * @param ?\Closure(ToolStarted): void  $onToolStarted  each tool call as it starts
+     * @param ?\Closure(ToolFinished): void $onToolFinished each tool call as it settles
+     */
+    private function runAgent(SubAgent $agent, CompleteRequest $request, ?\Closure $onToken, ?\Closure $onToolStarted = null, ?\Closure $onToolFinished = null): AgentResult
+    {
         $startedAt = new \DateTimeImmutable();
 
         if ($this->engine === null) {
@@ -397,7 +443,7 @@ final class EngineExecutor implements ForksAskFreeAgents
                 $heartbeat();
             }
         };
-        $onEvent = static function (object $event) use ($guard, $checkDeadline, $onToolStarted, $heartbeat, &$sawTool): void {
+        $onEvent = static function (object $event) use ($guard, $checkDeadline, $onToolStarted, $onToolFinished, $heartbeat, &$sawTool): void {
             $guard();
             $checkDeadline();
             if ($heartbeat !== null) {
@@ -410,6 +456,9 @@ final class EngineExecutor implements ForksAskFreeAgents
             }
             if ($onToolStarted !== null && $event instanceof ToolStarted) {
                 $onToolStarted($event);
+            }
+            if ($onToolFinished !== null && $event instanceof ToolFinished) {
+                $onToolFinished($event);
             }
         };
 

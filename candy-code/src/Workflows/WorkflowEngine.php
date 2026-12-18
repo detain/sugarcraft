@@ -110,7 +110,7 @@ use SugarCraft\Code\Util\PathGlob;
  */
 final class WorkflowEngine implements WorkflowEngineInterface
 {
-    private const PAUSE_DIR = '.running';
+    public const PAUSE_DIR = '.running';
 
     /**
      * O3: how long a stage waits for a contended host resource before it
@@ -1610,6 +1610,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         $runId = $this->claimPlanRunId($planYaml, $context);
+        WorkflowRunLease::acquire(\dirname($this->planFilePath($runId)), $runId);
         $this->prunePlanRuns($runId);
         $this->runStartedSink?->__invoke($runId);
 
@@ -1671,6 +1672,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 . "), so its record cannot be resumed here; nothing was dispatched"
             );
         }
+        // Before the stored plan is rewritten: a run that is executing has
+        // no record until its first stage settles, and the lease is what
+        // refuses a second driver in that window.
+        WorkflowRunLease::acquire(\dirname($planFile), $runId);
 
         if ($workflow === null) {
             $planYaml = $stored['plan'];
@@ -1708,10 +1713,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->planRuns[$runId] = true;
         $pauseRequested = false;
         // A full closure for the by-reference out parameter (see resume()).
-        $run = function () use ($runId, $workflow, $context, $carry, $prior, &$pauseRequested): WorkflowResult {
-            return $this->runFromWorkflow($workflow, $context, $carry, $runId, $runId, $runId, $prior, $pauseRequested, interruptible: false);
+        // Interruptible only for a caller that owns the process lifecycle and
+        // said so by installing a signal-pause observer (the daemon, the
+        // headless verb): a SIGTERM there writes a clean, resumable pause
+        // record instead of killing the run with nothing recorded.
+        $interruptible = $this->signalPauseHandler !== null;
+        $run = function () use ($runId, $workflow, $context, $carry, $prior, &$pauseRequested, $interruptible): WorkflowResult {
+            return $this->runFromWorkflow($workflow, $context, $carry, $runId, $runId, $runId, $prior, $pauseRequested, interruptible: $interruptible);
         };
-        $result = $this->underCancellation($cancellation, $run);
+        try {
+            $result = $this->underCancellation($cancellation, $run);
+        } finally {
+            WorkflowRunLease::release(\dirname($this->planFilePath($runId)), $runId);
+        }
         $this->rememberResult($runId, $result, $runId);
 
         return $result;
@@ -1943,8 +1957,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             if ($data !== null && self::recordNeedsLivenessJudgement($data) && !self::crashRecordIsOrphaned($data, $record)) {
                 continue;
             }
+            if (WorkflowRunLease::liveHolder($directory, $runId) !== null) {
+                continue;
+            }
             @unlink($record);
             @unlink($plan);
+            WorkflowRunSidecars::remove($directory, $runId);
             self::removeCaptureDir($directory . '/' . $runId . '.stages');
             self::removeCaptureDir($directory . '/' . $runId . '.items');
         }
@@ -9634,6 +9652,22 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->signalPauseHandler = $observer;
     }
 
+    /** @var (\Closure(string, string, int, ?string): void)|null */
+    private ?\Closure $progressSink = null;
+
+    /**
+     * Report every stage start and settle to $sink — `$sink($stage, $status,
+     * $round, $error)`, status `started` or the stage's settled status — the
+     * feed a {@see WorkflowProgressJournal} keeps for a host that cannot see
+     * this engine (a run in the daemon). Null reports nothing.
+     *
+     * @param (\Closure(string, string, int, ?string): void)|null $sink
+     */
+    public function setProgressSink(?\Closure $sink): void
+    {
+        $this->progressSink = $sink;
+    }
+
     /**
      * Put the SIGINT/SIGTERM dispositions, and the pcntl_async_signals()
      * setting, back to whatever was in effect before installInterruptHandlers()
@@ -9709,6 +9743,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function announceStageStarted(string $workflowId, string $stageName, int $round): void
     {
+        $this->progressSink?->__invoke($stageName, 'started', $round, null);
         if ($this->hookDispatcher === null) {
             return;
         }
@@ -9720,6 +9755,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     private function announceStageComplete(string $workflowId, string $stageName, string $status, int $round): void
     {
+        $this->progressSink?->__invoke($stageName, $status, $round, null);
         if ($this->hookDispatcher === null) {
             return;
         }
@@ -9735,6 +9771,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     private function announceStageFail(string $workflowId, string $stageName, string $status, int $round, string $error): void
     {
+        $this->progressSink?->__invoke($stageName, $status, $round, $error);
         if ($this->hookDispatcher === null) {
             return;
         }
