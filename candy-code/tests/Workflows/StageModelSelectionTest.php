@@ -250,7 +250,7 @@ final class StageModelSelectionTest extends TestCase
         self::assertStringContainsString('modelAliases', $notices[0]);
     }
 
-    public function testAMappedNameDialsItsTargetWithoutANotice(): void
+    public function testAMappedNameDialsItsTargetWithATrailLineAndNoNotice(): void
     {
         Bootstrap::writeUserConfig(['modelAliases' => ['sonnet' => 'big/model']]);
 
@@ -258,8 +258,46 @@ final class StageModelSelectionTest extends TestCase
 
         self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
         self::assertSame(['big/model', 'big/model'], array_map(static fn (CompleteRequest $r): string => $r->model, $provider->requests));
-        self::assertSame([], array_values(array_filter($result->announcements, static fn (string $line): bool => str_contains($line, 'sonnet'))));
+        self::assertSame(
+            ['model: big/model (sonnet via modelAliases)'],
+            array_values(array_filter($result->announcements, static fn (string $line): bool => str_contains($line, 'sonnet'))),
+            'one quiet trail line per spoken name, never a fallback notice',
+        );
         self::assertSame(['sonnet', 'sonnet'], self::askedModels($result), 'each run knows the name it was asked by, for its row pair');
+    }
+
+    /**
+     * A pool with no engine to judge against (a process pool) still dials a
+     * stage's name through modelAliases: a mapped name dispatches its target
+     * with the trail line, and an unmapped tier name dispatches none, so the
+     * worker runs its own default, with the tier notice.
+     */
+    public function testAProcessPoolStageIsDialedThroughTheAliasMapToo(): void
+    {
+        Bootstrap::writeUserConfig(['modelAliases' => ['x' => 'mapped/x']]);
+        $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+        $registry->register(
+            (new WorkflowBuilder())
+                ->name('models-dialed')
+                ->stage('work', [
+                    Tasks::agent('coder')->prompt('mapped')->model('x'),
+                    Tasks::agent('coder')->prompt('tier')->model('opus'),
+                    Tasks::agent('coder')->prompt('typed')->model('typed/id'),
+                ])
+                ->build(),
+        );
+
+        $result = $this->threadEngine($registry)->run('models-dialed');
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
+        self::assertSame(
+            ['mapped/x', null, 'typed/id'],
+            array_map(static fn (SubAgent $agent): ?string => $agent->model, $this->modelDispatched),
+        );
+        self::assertSame(['x', 'opus', ''], array_map(static fn (SubAgent $agent): string => $agent->askedModel, $this->modelDispatched));
+        $lines = implode("\n", $result->announcements);
+        self::assertStringContainsString('model: mapped/x (x via modelAliases)', $lines);
+        self::assertStringContainsString((string) \SugarCraft\Code\Agents\ModelAliases::none()->tierNotice('opus', 'task "coder"'), $lines);
     }
 
     /**

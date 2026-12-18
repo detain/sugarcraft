@@ -5893,7 +5893,23 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
         $decision = $this->stageDecision($task, $agent);
         if ($decision === null) {
-            return $task->model;
+            // No engine here to judge against (a process pool): the name is
+            // still dialed through modelAliases, and an unmapped tier name or
+            // `inherit` leaves the worker on its own default model.
+            $this->modelAliases ??= ModelAliases::current();
+            $dialed = $this->modelAliases->dialed($task->model);
+            $notice = $this->modelAliases->tierNotice($task->model, self::stageOrigin($task));
+            if ($notice !== null) {
+                $this->announceOnce('model_fallback:' . strtolower(trim($task->model)), $notice);
+            } elseif ($dialed !== null && $dialed !== trim($task->model)) {
+                $this->announceAlias($task->model, $dialed);
+            }
+
+            return $dialed;
+        }
+
+        if ($decision->aliased() && !$decision->fellBack()) {
+            $this->announceAlias($decision->asked, (string) ($decision->pin ?? $decision->via));
         }
 
         if ($decision->fellBack()) {
@@ -5922,6 +5938,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
     {
         $decision = $task->model === null ? null : $this->stageDecision($task, $agent);
         $engine = $this->stageEngine();
+        if ($decision === null && $task->model !== null) {
+            $this->modelAliases ??= ModelAliases::current();
+
+            return $this->modelAliases->dialed($task->model) !== trim($task->model) ? trim($task->model) : '';
+        }
         if ($decision === null || $engine === null || $decision->asked === '') {
             return '';
         }
@@ -5940,13 +5961,32 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return null;
         }
 
-        $preset = $this->presetOf($task);
-        $origin = $preset !== null && $preset->model !== null && trim($preset->model) === trim($task->model)
-            ? sprintf('preset "%s"', $task->preset)
-            : sprintf('task "%s"', $task->name ?? $task->agentType);
         $this->modelAliases ??= ModelAliases::current();
 
-        return $executor->modelDecision($agent, $task->model, $this->modelAliases, $origin);
+        return $executor->modelDecision($agent, $task->model, $this->modelAliases, $this->stageOrigin($task));
+    }
+
+    /** Where a stage's `model:` came from, as the notices name it. */
+    private function stageOrigin(WorkflowTask $task): string
+    {
+        $preset = $this->presetOf($task);
+
+        return $preset !== null && $preset->model !== null && trim($preset->model) === trim((string) $task->model)
+            ? sprintf('preset "%s"', $task->preset)
+            : sprintf('task "%s"', $task->name ?? $task->agentType);
+    }
+
+    /**
+     * The quiet line a modelAliases substitution leaves on the run, once per
+     * spoken name, the stage twin of a delegation's trail line: the stage
+     * runs on another model than the one it names, and that is never hidden.
+     */
+    private function announceAlias(string $asked, string $model): void
+    {
+        $this->announceOnce('model_alias:' . strtolower(trim($asked)), \SugarCraft\Code\Lang::t('agents.trail.model_alias', [
+            'model' => $model,
+            'asked' => trim($asked),
+        ]));
     }
 
     /** The engine the stage ladder judges against, or null when none is bound. */
