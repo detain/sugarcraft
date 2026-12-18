@@ -174,6 +174,40 @@ final class WorkflowIncludeComposeTest extends TestCase
         $this->assertSame('Write about terminals.', $captured);
     }
 
+    /**
+     * A `with:` binding may carry a list or a map as the seed value, and the
+     * container itself travels: the inner run receives a real typed structure
+     * with the strings inside it interpolated in the OUTER context. A bare
+     * `{{variable}}` whose context value is a container renders as compact
+     * JSON, so this captures all three worlds distinctly: an interpolated
+     * real container renders as JSON naming terminals inside it; a seed that
+     * was never walked still holds its braces; a container flattened to a
+     * string at the seed path renders as the word Array.
+     */
+    public function testContainerWithSeedsReachTheInnerRunAsRealTypedValues(): void
+    {
+        $this->workerWorkflow('seating', 'Seats: {{seats}} Note: {{card}}');
+        $this->includeWorkflow('gallery', 'seating', [
+            'seats' => ['{{seed}}', 'aisle'],
+            'card' => ['note' => '{{seed}}'],
+        ]);
+
+        $captured = '';
+        $this->mockExecutor
+            ->expects($this->once())
+            ->method('execute')
+            ->willReturnCallback(function (SubAgent $agent, CompleteRequest $request) use (&$captured) {
+                $captured = $request->messages[0]['content'];
+
+                return $this->successfulAgentResult('ok');
+            });
+
+        $result = $this->engine->run('gallery', ['seed' => 'terminals']);
+
+        $this->assertTrue($result->isSuccess());
+        $this->assertSame('Seats: ["terminals","aisle"] Note: {"note":"terminals"}', $captured);
+    }
+
     public function testWithValuesReadTheOuterSettledStageOutput(): void
     {
         $this->workerWorkflow('echo', 'say {{topic}}');

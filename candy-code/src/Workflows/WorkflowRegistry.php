@@ -2657,13 +2657,17 @@ final class WorkflowRegistry
     /**
      * The optional `with:` sub-map of an include-compose stage (C11).
      *
-     * Names to values; values are stringified scalars. The inner workflow
-     * receives them as plain run-context seeds, so a number or boolean rides
-     * as its string spelling and a container or null refuses instead of being
-     * silently JSON-encoded. Absent `with:` is an empty map.
+     * Names to values. The inner workflow receives them as plain run-context
+     * seeds, and run-context seeds are a closed JSON vocabulary — scalars and
+     * containers alike — so a list or object rides through unchanged and an
+     * inner prompt can interpolate `{{seats}}` into a real YAML list. Scalars
+     * stringify exactly as before (a number or boolean rides as its string
+     * spelling); null is still refused, because a seeded key whose value is
+     * absent is indistinguishable from an unseeded one. Interpolation applies
+     * to the strings inside containers, not to the shape.
      *
      * @param array<array-key, mixed> $stage
-     * @return array<string, string>
+     * @return array<string, string|array<array-key, mixed>>
      */
     private function parseUsesWithSubMap(array $stage, string $where): array
     {
@@ -2684,10 +2688,15 @@ final class WorkflowRegistry
                 );
             }
 
-            if (is_array($value) || $value === null) {
+            if ($value === null) {
                 throw new WorkflowLoadException(
-                    "{$where} \"with\" value for \"{$key}\" must be a string or scalar, got " . get_debug_type($value)
+                    "{$where} \"with\" value for \"{$key}\" must be a string, scalar, list or map, got null"
                 );
+            }
+
+            if (is_array($value)) {
+                $values[$key] = $value;
+                continue;
             }
 
             $values[$key] = is_string($value) ? $value : (string) $value;

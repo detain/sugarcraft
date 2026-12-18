@@ -510,6 +510,25 @@ final class WorkflowYamlStageTypesTest extends TestCase
         self::assertArrayNotHasKey('agent', $stage);
     }
 
+    public function testAUsesStageCarriesListAndMapWithValuesUnreshaped(): void
+    {
+        $workflow = $this->registry()->fromYamlString(
+            "name: u\ndescription: d\nstages:\n"
+            . "  - name: wrap\n"
+            . "    uses: inner\n"
+            . "    with: {seats: [alpha, beta], nested: {topic: deep, count: 3}}\n",
+            'uses-containers',
+        );
+
+        // The shape law: a list seed stays a list and a map seed stays a map —
+        // the inner start context is a plain map of anything JSON-shaped, so
+        // flattening a container to 'Array' here would be the old defect.
+        self::assertSame(
+            ['seats' => ['alpha', 'beta'], 'nested' => ['topic' => 'deep', 'count' => 3]],
+            $workflow->stages[0]['with'],
+        );
+    }
+
     /**
      * @return array<array{string, string}>
      */
@@ -528,8 +547,7 @@ final class WorkflowYamlStageTypesTest extends TestCase
             'with scalar' => ["    uses: inner\n    with: 5\n", '"with" must be a map, got int'],
             'with bare string' => ["    uses: inner\n    with: deep\n", '"with" must be a map, got string'],
             'with list key' => ["    uses: inner\n    with: [a]\n", '"with" key is not a name'],
-            'with nested map' => ["    uses: inner\n    with: {a: {b: c}}\n", 'must be a string or scalar, got array'],
-            'with null' => ["    uses: inner\n    with: {a: ~}\n", 'must be a string or scalar, got null'],
+            'with null' => ["    uses: inner\n    with: {a: ~}\n", 'must be a string, scalar, list or map, got null'],
         ];
     }
 

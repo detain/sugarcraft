@@ -682,13 +682,14 @@ final class WorkflowBuilder
      * `type: 'stage'` (the shared list in {@see Workflow} stays the engine's
      * dispatch truth) and carries the included workflow's name under `uses`,
      * optionally with `with` values interpolated in the OUTER context and
-     * injected as the inner start context. Exactly one body per stage — the
-     * loader refuses `uses:` alongside agent:/tasks:/task:/agents:/stages:/
-     * parallel:/a non-stage type:, and the engine refuses chains deeper than
-     * three nodes or that cycle, both raw English carrying the chain like
-     * `a -> b -> c -> d`.
+     * injected as the inner start context — a list or object seed keeps its
+     * shape and interpolates only the strings inside it. Exactly one body
+     * per stage — the loader refuses `uses:` alongside agent:/tasks:/task:/
+     * agents:/stages:/parallel:/a non-stage type:, and the engine refuses
+     * chains deeper than three nodes or that cycle, both raw English
+     * carrying the chain like `a -> b -> c -> d`.
      *
-     * @param array<string, string> $with
+     * @param array<string, string|int|float|bool|array<array-key, mixed>> $with
      */
     public function uses(string $name, string $included, array $with = [], bool|string $capture = false, bool $cache = false): self
     {

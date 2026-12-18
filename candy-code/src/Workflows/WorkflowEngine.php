@@ -3963,7 +3963,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $innerContext = [];
 
         foreach (($stage['with'] ?? []) as $key => $value) {
-            $innerContext[$key] = $this->interpolateContext((string) $value, $context);
+            $innerContext[$key] = $this->interpolateSeed($value, $context);
         }
 
         $previousChain = $this->usesChain;
@@ -7839,6 +7839,35 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $line = \SugarCraft\Core\Util\Width::clipCells($line, 160, '...');
 
         return $line === '' ? '(blank line)' : $line;
+    }
+
+    /**
+     * Interpolate the strings inside a `with:` seed without reshaping it.
+     *
+     * A container seed (a list or an object) carries its shape into the
+     * included run's start context — only the string leaves are token-
+     * expanded, recursively; keys ride untouched (an interpolated key would
+     * silently relocate the value). Scalars return as-is: the start context
+     * accepts typed values, and a `3` seed reaching the inner run as int 3
+     * is the truthful round-trip of what the author wrote.
+     *
+     * @param mixed $value   A declaration-list value from a `with:` sub-map.
+     * @param array $context The composing stage's run context.
+     * @return mixed The seed with every string leaf interpolated.
+     */
+    private function interpolateSeed(mixed $value, array $context): mixed
+    {
+        if (is_array($value)) {
+            $seed = [];
+
+            foreach ($value as $key => $entry) {
+                $seed[$key] = $this->interpolateSeed($entry, $context);
+            }
+
+            return $seed;
+        }
+
+        return is_string($value) ? $this->interpolateContext($value, $context) : $value;
     }
 
     /**
