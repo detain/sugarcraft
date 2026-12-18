@@ -76,7 +76,7 @@ $cell = (int) round($pos);   // the integer cell to draw this frame</code></pre>
 
 $spring = Spring::fromPreset(SpringPreset::Wobbly);                       // 60 fps by default
 $slow   = Spring::fromPreset(SpringPreset::Molasses, Spring::fps(30));    // explicit frame time</code></pre>
-    <p>The five presets and their measured settle times are in <a href="#configuration">Configuration</a>.</p>
+    <p>The six presets are listed in <a href="#configuration">Configuration</a>, with measured settle times for the five under-damped ones.</p>
 
     <h3 style="margin-top: 24px;">Stagger stages with a spring chain</h3>
     <p>A <code>SpringChain</code> runs one stage at a time. Each stage is a <code>[Spring, position, velocity, target]</code> tuple, and the next stage starts when the active one settles:</p>
@@ -152,7 +152,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
     <tr><td>Spring</td><td><code>resetReducedMotionProbe(): void</code></td><td>Static. Forgets the memoised environment read so the next <code>update()</code> re-probes it</td></tr>
     <tr><td>SpringConfig</td><td><code>__construct(tension, friction, mass)</code> and <code>new(...)</code></td><td>Physical units. Public readonly <code>$angularFrequency</code> and <code>$dampingRatio</code> are derived at construction</td></tr>
     <tr><td>SpringConfig</td><td><code>spring(deltaTime = 1/60, reducedMotionOverride = null): Spring</code></td><td>Builds the matching <code>Spring</code></td></tr>
-    <tr><td>SpringPreset</td><td><code>Gentle</code>, <code>Wobbly</code>, <code>Stiff</code>, <code>Slow</code>, <code>Molasses</code></td><td>Enum. <code>resolve(): SpringConfig</code> returns the preset's physical triple</td></tr>
+    <tr><td>SpringPreset</td><td><code>Gentle</code>, <code>Wobbly</code>, <code>Stiff</code>, <code>Slow</code>, <code>Molasses</code>, <code>Critical</code></td><td>Enum. <code>resolve(): SpringConfig</code> returns the preset's physical triple</td></tr>
     </table>
 
     <h3 style="margin-top: 24px;">SpringChain and SpringCollection</h3>
@@ -208,7 +208,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
     </table>
 
     <h3 style="margin-top: 24px;" id="configuration">Spring presets</h3>
-    <p><code>Spring::fromPreset()</code> builds a spring at 60 fps from one of five hand-tuned presets. The presets are not literal UIKit values. They were tuned against the react-spring-era tables, and every one is under-damped, so each overshoots a little. The settle times below were measured for a move from 0 to 100 at the default <code>1e-4</code> threshold:</p>
+    <p><code>Spring::fromPreset()</code> builds a spring at 60 fps from one of six presets. Five of them are hand-tuned against the react-spring-era tables, not literal UIKit values, and every one of those five is under-damped, so each overshoots a little. The sixth, <code>Critical</code>, is exactly damped: its friction is <code>2 * sqrt(tension * mass)</code>, so it settles without overshoot. The settle times below were measured for the five under-damped presets, for a move from 0 to 100 at the default <code>1e-4</code> threshold:</p>
     <table class="api-table">
     <tr><th>Preset</th><th>Tension</th><th>Friction</th><th>Mass</th><th>ζ</th><th>Overshoot</th><th>Settle at 60 fps</th></tr>
     <tr><td><code>Gentle</code></td><td>100</td><td>10</td><td>1</td><td>0.50</td><td>about 16%</td><td>174 frames (about 2.9 s)</td></tr>
@@ -217,7 +217,7 @@ $progress = Easing::CubicOut-&gt;ease($t);</code></pre>
     <tr><td><code>Slow</code></td><td>50</td><td>6</td><td>1</td><td>0.42</td><td>about 23%</td><td>292 frames (about 4.9 s)</td></tr>
     <tr><td><code>Molasses</code></td><td>30</td><td>4</td><td>1</td><td>0.37</td><td>about 29%</td><td>439 frames (about 7.3 s)</td></tr>
     </table>
-    <p>No critically damped preset ships. Build one with <code>dampingRatio: 1.0</code>, or with <code>new SpringConfig(...)</code> and a friction of <code>2 * sqrt(tension * mass)</code>.</p>
+    <p>A critically damped preset does ship: <code>SpringPreset::Critical</code>, with ζ exactly 1.0 by construction. For a different stiffness, build your own with <code>dampingRatio: 1.0</code>, or with <code>new SpringConfig(...)</code> and a friction of <code>2 * sqrt(tension * mass)</code>.</p>
 
     <h3 style="margin-top: 24px;">SpringConfig physical units</h3>
     <p><code>SpringConfig</code> takes tension, friction and mass, which must all be finite and greater than zero, and derives the two numbers <code>Spring</code> consumes:</p>
