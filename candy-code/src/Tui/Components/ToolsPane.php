@@ -77,6 +77,9 @@ final class ToolsPane
     /** @var \WeakMap<ToolResult, array{0: int, 1: list<string>}>|null */
     private static ?\WeakMap $detailMemo = null;
 
+    /** Set while {@see hasCalls()} asks: its one-cell labels are kept by no memo. */
+    private static bool $asking = false;
+
     /** Test seam — fired once per real output scan, never on a memo hit. */
     private static ?\Closure $scanObserver = null;
 
@@ -444,7 +447,14 @@ final class ToolsPane
      */
     public static function hasCalls(App $a): bool
     {
-        return self::recentCalls($a, 1, Theme::dark(), 1) !== [];
+        // The labels of a one-cell row are no row the pane paints: kept,
+        // they would push the painted width out of the memo.
+        self::$asking = true;
+        try {
+            return self::recentCalls($a, 1, Theme::dark(), 1) !== [];
+        } finally {
+            self::$asking = false;
+        }
     }
 
     /**
@@ -568,7 +578,9 @@ final class ToolsPane
         $label = $result->isError()
             ? '✖ ' . $name . ' — ' . PaneLabel::head((string) $result->error, $cells)
             : '✔ ' . $name;
-        self::$labelMemo[$result] = [$cells, $label];
+        if (!self::$asking) {
+            self::$labelMemo[$result] = [$cells, $label];
+        }
 
         return $label;
     }

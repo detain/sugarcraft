@@ -547,6 +547,8 @@ final class PaneDataWiringTest extends TestCase
         $this->assertSame(0, $frame(40), 'the next frame reuses every flattened value');
         $this->assertSame($first, $out, 'and paints the same pane');
         $this->assertGreaterThan(0, $frame(50), 'a new width flattens again');
+        $this->assertTrue(ToolsPane::hasCalls($app));
+        $this->assertSame(0, $frame(50), 'asking whether the pane has calls keeps the painted width');
     }
 
     // =====================================================================
