@@ -7,7 +7,7 @@ Output .vhs/flagging.gif
 
 Set FontSize 14
 Set Width 600
-Set Height 400
+Set Height 440
 Set TypingSpeed 0ms
 Set Theme "TokyoNight"
 
