@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui\Menu;
 
+use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Mouse\Scanner;
 
@@ -29,9 +30,12 @@ use SugarCraft\Mouse\Scanner;
  * `menupanel:<panel>.<line>` id, so a press on the box absorbs instead of
  * dismissing the menu — a desktop menu ignores a click on its own frame.
  *
- * A line a child splits into two runs (the child right-aligned over the
- * middle of its parent) keeps its real id on the WIDER run; the narrower one
- * gets an inert id. The scanner refuses a duplicate id outright, and the
+ * {@see MenuCascade} puts a child flush against its parent's right border,
+ * flips it to the left, or right-aligns it to the frame's edge, so today no
+ * child lies strictly inside a parent line and no panel line is ever split
+ * in two. The widest-run rule below is defensive, for a layout that would:
+ * such a line keeps its real id on its WIDER run and the narrower one gets
+ * an inert id, because the scanner refuses a duplicate id outright and the
  * caller answers that refusal by clearing the whole registry.
  *
  * A screen line a panel covers can also carry the frame's own zones under
@@ -43,6 +47,25 @@ final class PanelZoneComposer
 {
     /** Zone-id prefix of the inert cells of an open panel (box, rules, dead rows). */
     public const INERT_PREFIX = 'menupanel:';
+
+    /**
+     * Whether $zoneId is a cell of an open menu box or mode list: one of its
+     * rows or its inert chrome. A gesture there belongs to the box, never to
+     * the pane or transcript painted beneath it.
+     */
+    public static function ownsCell(?string $zoneId): bool
+    {
+        if ($zoneId === null) {
+            return false;
+        }
+        foreach ([self::INERT_PREFIX, MenuBar::MENU_ITEM_ZONE_PREFIX, MenuBar::PANE_TAB_ZONE_PREFIX, PermissionModeMenu::ROW_ZONE_PREFIX] as $prefix) {
+            if (str_starts_with($zoneId, $prefix)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /**
      * @param list<MenuPanel> $panels    paint order: later panels win a cell

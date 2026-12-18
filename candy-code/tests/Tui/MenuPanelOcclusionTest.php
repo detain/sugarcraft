@@ -22,6 +22,7 @@ use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseMotionMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
+use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Mouse\Zone;
@@ -276,6 +277,35 @@ final class MenuPanelOcclusionTest extends TestCase
         $box = TuiRenderer::chromeZoneAt(max(3, $first->col), $first->row + 1);
         self::assertNotNull($box, 'the box still owns its own cells');
         self::assertStringStartsWith(PanelZoneComposer::INERT_PREFIX, $box->id);
+    }
+
+    public function testAWheelNotchOverAnOpenBoxScrollsNothingUnderneath(): void
+    {
+        $app = $this->app();
+        $app = $this->clickZone($app, $this->zone('menu:' . self::menuIndex('menu:view')));
+        $panel = MenuBar::panels($app, self::FRAME_COLS, $this->panelTop($app))[0];
+        $row = $this->zone('menuitem:1');
+
+        // A docked pane's scroll region spanning the frame, under the box.
+        $regions = new \ReflectionProperty(TuiRenderer::class, 'scrollRegions');
+        $regions->setValue(null, [['id' => 'under', 'x0' => 1, 'x1' => self::FRAME_COLS, 'y0' => 1, 'y1' => self::FRAME_ROWS, 'max' => 5]]);
+        try {
+            foreach (['a row' => [$row->startCol, $row->startRow], 'the border' => [$panel->col, $panel->row + 1]] as $what => [$x, $y]) {
+                self::assertTrue(PanelZoneComposer::ownsCell(TuiRenderer::chromeZoneAt($x, $y)?->id), "fixture: {$what} is the box's");
+                [$next] = $app->update(new MouseWheelMsg($x, $y, MouseButton::WheelDown, MouseAction::Press));
+                self::assertSame(0, $next->paneScroll('under'), "a notch on {$what} of the open box scrolls nothing beneath it");
+                self::assertSame(self::menuIndex('menu:view'), MenuBar::activeMenu(), 'and the menu stays open');
+            }
+
+            // Beside the box the pane still takes the notch.
+            $x = self::FRAME_COLS;
+            $y = self::FRAME_ROWS - 2;
+            self::assertFalse(PanelZoneComposer::ownsCell(TuiRenderer::chromeZoneAt($x, $y)?->id), 'fixture: a cell the box leaves');
+            [$next] = $app->update(new MouseWheelMsg($x, $y, MouseButton::WheelDown, MouseAction::Press));
+            self::assertGreaterThan(0, $next->paneScroll('under'));
+        } finally {
+            $regions->setValue(null, []);
+        }
     }
 
     private function assertCellParity(App $app, int $cols, string $where): void

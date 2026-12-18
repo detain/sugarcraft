@@ -4386,6 +4386,12 @@ final class App implements Model, RevisionCapable
         // else it stays the transcript's, as it always was. Down shows more
         // (older calls, later agents), up goes back toward the top.
         if ($msg instanceof MouseWheelMsg) {
+            // An open menu or mode list is painted over the panes: a notch on
+            // one of its cells is the box's, and the box does not scroll.
+            if ((MenuBar::activeMenu() > 0 || $this->modeMenu !== null)
+                && PanelZoneComposer::ownsCell(TuiRenderer::chromeZoneAt($msg->x, $msg->y)?->id)) {
+                return [$this, null];
+            }
             $region = TuiRenderer::scrollRegionAt($msg->x, $msg->y);
             $notch = match ($msg->button) {
                 MouseButton::WheelDown => 1,
