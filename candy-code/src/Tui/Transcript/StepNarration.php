@@ -88,6 +88,14 @@ final class StepNarration
      * a live narration, a stopped turn's reply copy or a compacted reply.
      * Each carries a step id, which no app-written row does, so it wears the
      * assistant label rather than `local`.
+     *
+     * A reply copy saved before this stamp existed carries no step id, and the
+     * loaders deliberately do not re-derive one: an app-written echo shares
+     * this exact unstamped shape, so nothing at load can mint the mark for the
+     * copy without also relabelling the echo. Such a copy keeps painting under
+     * `local`, the same deliberate stored-row compat by which
+     * {@see TranscriptBlockRecord} lets a stop saved under the old law stay a
+     * plain row. It is pinned as an expectation of record, not a defect.
      */
     public static function isModelWords(Message $msg): bool
     {

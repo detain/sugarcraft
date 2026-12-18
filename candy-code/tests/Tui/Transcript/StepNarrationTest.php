@@ -243,4 +243,29 @@ final class StepNarrationTest extends TestCase
         self::assertTrue($settled->uiOnly);
         self::assertNull($settled->stepId);
     }
+
+    /**
+     * A transcript saved before {@see StepNarration::settle()} stamped a
+     * stopped turn's reply copy holds that copy with no step id. It reads as
+     * app-written - the shape an echo is written in by design - so it keeps
+     * painting under `local` when it replays. That is the accepted compat,
+     * stated where the law lives; this pins both sides so a future loader
+     * cannot silently reinterpret stored bytes.
+     */
+    public function testACopySavedBeforeTheStampKeepsTheAppLabelOnReplay(): void
+    {
+        $saved = Message::assistant('I checked the tests first.')->withUiOnly();
+
+        $revived = Message::fromArray(json_decode((string) json_encode($saved), true));
+        self::assertNull($revived->stepId, 'the loaders must not mint a step id the save never carried');
+        self::assertTrue($revived->uiOnly);
+        self::assertTrue($revived->userVisible);
+        self::assertFalse(StepNarration::isModelWords($revived));
+        self::assertTrue($revived->uiOnly && !StepNarration::isModelWords($revived),
+            'src/Renderer.php reads this expression as the `local` label - the stale copy wears it');
+
+        $stamped = $revived->withStepId('s_x_1');
+        self::assertTrue(StepNarration::isModelWords($stamped),
+            'the same row with the mark a post-collapse settle would leave wears the assistant label');
+    }
 }
