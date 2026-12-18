@@ -59,6 +59,12 @@ final class AccessorDeprecationTest extends TestCase
             // the same legs — the structural regex accepts the self::
             // delegate form.
             'Column::make' => [Column::class, 'make', 'new', ['Name', 10], 'equal'],
+            // The transitional clear verb (FBX-S22, S11 route b): the
+            // forwarder takes no arguments while the canonical door takes
+            // the '' clear, so the BC leg reshapes the canonical call —
+            // the name retires when withStyle(null) lands.
+            'Column::clearStyle' => [Column::class, 'clearStyle', 'withStyle', [], 'equal',
+                static fn (Column $c): array => ['']],
             // The sizing collapse (FBX-06): setWidth()/setHeight() were the
             // second vocabulary — they now forward to withSize(), which
             // needs the OTHER dimension from the receiver, so the BC leg
@@ -219,7 +225,7 @@ final class AccessorDeprecationTest extends TestCase
         sort($found);
         sort($expected);
         $this->assertSame($expected, $found, 'src/ census drifted from the tested pairs');
-        $this->assertCount(19, $found);
+        $this->assertCount(20, $found);
     }
 
     /**
@@ -242,7 +248,7 @@ final class AccessorDeprecationTest extends TestCase
             $rows,
             PREG_SET_ORDER
         );
-        $this->assertCount(19, $rows, 'README Accessor-deprecation table must list exactly the swept pairs');
+        $this->assertCount(20, $rows, 'README Accessor-deprecation table must list exactly the swept pairs');
         $tabled = [];
         foreach ($rows as $row) {
             $tabled[$row['class'] . '::' . $row['legacy']] = $row['bare'];

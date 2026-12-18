@@ -531,6 +531,7 @@ sugar-flexbox v2.0.0. Migrating is a name swap with no behavior change:
 | `Flexbox\Table` | `Table` | `currentCell()` | `rawCurrentCell()` |
 | `Flexbox\Flex` | `FlexItem` | `withWidth()` | `withBasis()` |
 | `Flexbox\Table` | `Column` | `make()` | `new()` |
+| `Flexbox\Table` | `Column` | `clearStyle()` | `withStyle()` |
 
 ## License
 

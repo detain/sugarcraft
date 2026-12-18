@@ -88,6 +88,17 @@ final class Column
      * cannot be written on a clone, so rebuild is the honest one-way
      * door, and the delta map states exactly what each mutator owns.
      *
+     * Dated exemption (S-X06 ruling 2026-11-13, stamped 2026-12-18):
+     * Column carries 7 positional fields — the AGENTS.md threshold at
+     * which a carrier rides the core Concerns\Mutable trait — but the
+     * trait spreads through the constructor and this door takes 5 of
+     * the 7: sortDir/sortPriority are authored post-construction by
+     * sorted()/unsorted() and carried by fromState, never passed by
+     * callers. Folding them into the public ctor would widen the entry
+     * point for no caller benefit, so the trait spread cannot apply
+     * yet; the hand-rolled rebuild is the law's sanctioned other
+     * option, in the shape of Table's FBX-23 note.
+     *
      * @param array<string, mixed> $changes
      */
     private function mutate(array $changes = []): self
@@ -173,6 +184,17 @@ final class Column
     {
         return $this->mutate(['ansiStyle' => Sgr::normalize($ansiStyle, 'Column style')]);
     }
+
+    /**
+     * Clear this column's cell style.
+     *
+     * @deprecated Transitional helper for the FBX-S11 route-b door
+     *             widening — `withStyle(null)` is the honest clear
+     *             verb once the doors accept null; until then
+     *             {@see self::withStyle()} with `''` is the same write.
+     *             REMOVED-IN: 2.0.0
+     */
+    public function clearStyle(): self { return $this->withStyle(''); }
 
 
     /**
