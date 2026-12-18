@@ -118,6 +118,52 @@ final class AskUserModalLayoutTest extends TestCase
         self::assertStringContainsString('shrinks the transcript?', self::unboxed($this->box($end)));
     }
 
+    /**
+     * On a pane too short to pin the options and the footer together, the
+     * whole form scrolls instead of dropping rows: every option must still
+     * surface in some frame, with its number, its words, and the question.
+     */
+    public function testEveryOptionIsReachableByScrollingOnTinyPanes(): void
+    {
+        foreach ([[80, 8], [30, 12]] as [$cols, $rows]) {
+            $chat = $this->asking(self::QUESTION, self::OPTIONS, $cols, $rows);
+            $view = PermissionModal::view($chat, $chat->theme());
+            self::assertNotNull($view, 'an AskUser question always owns the modal');
+            $seen = self::contentRows($view->rows);
+
+            foreach (range(1, $view->maxScroll) as $step) {
+                [$chat] = $chat->update(new KeyMsg(KeyType::Down));
+                $frame = PermissionModal::view($chat, $chat->theme());
+                self::assertNotNull($frame);
+                $content = self::contentRows($frame->rows);
+                // One Down scrolls exactly one row: the frame's last content
+                // row is the one that just slid into view. Frames landing on
+                // a blank spacer row bring no new words, and skip harmlessly.
+                if ($content !== []) {
+                    $seen[] = $content[\count($content) - 1];
+                }
+            }
+            $seen = (string) preg_replace('/\s+/u', ' ', implode(' ', $seen));
+
+            foreach (self::OPTIONS as $index => $option) {
+                self::assertStringContainsString(
+                    ($index + 1) . '. ' . $option,
+                    $seen,
+                    'option ' . ($index + 1) . " is unreachable at {$cols}x{$rows}"
+                );
+            }
+            self::assertStringContainsString('shrinks the transcript?', $seen, "the question's own words are reachable at {$cols}x{$rows}");
+            self::assertStringContainsString('pick', $seen, "the footer is reachable at {$cols}x{$rows}");
+        }
+    }
+
+    public function testTheFirstFrameOnANormalPaneAlreadyShowsTheFirstOption(): void
+    {
+        $text = self::unboxed($this->box($this->asking(self::QUESTION, self::OPTIONS, 80, 24)));
+
+        self::assertStringContainsString('1. ' . self::OPTIONS[0], $text, 'no scroll key is needed to reach the first option');
+    }
+
     public function testTheOptionsStayOnScreenWhileAnAnswerIsTyped(): void
     {
         [$writing] = $this->asking(self::QUESTION, self::OPTIONS, 100, 40)->update(new KeyMsg(KeyType::Char, 'r'));
@@ -223,5 +269,27 @@ final class AskUserModalLayoutTest extends TestCase
         }
 
         return (string) preg_replace('/\s+/u', ' ', implode(' ', $rows));
+    }
+
+    /**
+     * The view's rows with the scroll hint and blanks taken out: what a
+     * frame actually shows of the question itself.
+     *
+     * @param list<string> $rows
+     *
+     * @return list<string>
+     */
+    private static function contentRows(array $rows): array
+    {
+        $kept = [];
+        foreach ($rows as $row) {
+            $plain = trim((string) preg_replace('/\x{1b}\[[0-9;]*m/u', '', $row));
+            if ($plain === '' || preg_match('/lines \d+–\d+ of \d+/u', $plain) === 1) {
+                continue;
+            }
+            $kept[] = $plain;
+        }
+
+        return $kept;
     }
 }
