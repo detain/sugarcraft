@@ -42,6 +42,8 @@ final class LoopHealthProbeTest extends TestCase
     public function testAProgramWithBothReadersIsProbed(): void
     {
         $program = new class {
+            public float $lag = 0.4;
+
             public function lastFrameDuration(): float
             {
                 return 0.01;
@@ -49,7 +51,7 @@ final class LoopHealthProbeTest extends TestCase
 
             public function lastLoopLag(): float
             {
-                return 0.4;
+                return $this->lag;
             }
         };
 
@@ -57,10 +59,13 @@ final class LoopHealthProbeTest extends TestCase
 
         $this->assertSame(['frame' => 0.01, 'lag' => 0.4], LoopHealth::sample());
         $this->assertNull(LoopHealth::slowSeconds(), 'no frame sampled yet');
-        foreach (range(1, LoopHealth::SUSTAIN_COUNT) as $ignored) {
+        // Each a late timer of its own: with no frame count, a reading that
+        // did not move is the same frame, sampled once.
+        foreach (range(1, LoopHealth::SUSTAIN_COUNT) as $n) {
+            $program->lag = 0.25 + $n / 4;
             LoopHealth::observe();
         }
-        $this->assertSame(0.4, LoopHealth::slowSeconds());
+        $this->assertSame(0.25 + LoopHealth::SUSTAIN_COUNT / 4, LoopHealth::slowSeconds());
     }
 
     public function testAnOlderProgramWithoutTheLagReaderStartsUnmeasured(): void
@@ -189,6 +194,30 @@ final class LoopHealthProbeTest extends TestCase
             LoopHealth::paintedIsStale();
         }
         self::assertNull(LoopHealth::warning(), 'five reads of one slow frame are one sample, not a sustained stall');
+    }
+
+    /**
+     * An older sugar-core's probe has no frame count. Its figures still tell
+     * one frame from the next — a new frame or a new timer moves them — so a
+     * slow frame read again by every inert message stays one sample, while
+     * frames that really follow each other still add up.
+     */
+    public function testAProbeWithoutAFrameCountSamplesEachFrameOnce(): void
+    {
+        $this->reading = ['frame' => 0.3, 'lag' => 0.0];
+        $this->attachReading();
+        LoopHealth::markPainted();
+        LoopHealth::paintedIsStale();
+        LoopHealth::paintedIsStale();
+        self::assertNull(LoopHealth::warning(), 'one slow frame read three times is one sample');
+
+        foreach ([0.31, 0.32] as $seconds) {
+            $this->now += 1.0;
+            $this->reading = ['frame' => $seconds, 'lag' => 0.0];
+            LoopHealth::markPainted();
+            LoopHealth::paintedIsStale();
+        }
+        self::assertSame(['seconds' => 0.32, 'cause' => LoopHealth::CAUSE_RENDER], LoopHealth::warning(), 'three slow frames are still sustained');
     }
 
     public function testTheCauseNamesWhatHeldTheLoop(): void

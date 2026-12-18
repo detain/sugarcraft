@@ -106,8 +106,11 @@ final class LoopHealth
     /** @var array{seconds: float, cause: string, at: float}|null the newest slow sample */
     private static ?array $lastSlow = null;
 
-    /** The probe's frame count at the last sample, so one frame is never two samples. */
-    private static ?int $lastFrame = null;
+    /**
+     * Which frame the last sample read — the probe's frame count, or with
+     * none its figures — so one frame is never two samples.
+     */
+    private static ?string $lastFrame = null;
 
     /** @var array{on: bool, cause: ?string} the warning as of the frame the App last rendered */
     private static array $painted = ['on' => false, 'cause' => null];
@@ -204,10 +207,13 @@ final class LoopHealth
 
     /**
      * Take the probe's reading as one more sample: the figures of the last
-     * frame the loop finished. A probe that counts frames is never sampled
-     * twice for the same one; one that does not (an older sugar-core) is
-     * sampled at every call. {@see markPainted()} and
-     * {@see paintedIsStale()} call this; nothing else needs to.
+     * frame the loop finished. The same frame is never sampled twice: a
+     * probe that counts frames is told apart by its count, and one that does
+     * not (an older sugar-core) by its figures, which a new frame or a new
+     * timer moves — sampled at every call, an inert message after one slow
+     * frame counted that frame again, and one frame read as a sustained
+     * stall. {@see markPainted()} and {@see paintedIsStale()} call this;
+     * nothing else needs to.
      */
     public static function observe(?int $sessionRows = null): void
     {
@@ -215,14 +221,16 @@ final class LoopHealth
             return;
         }
         $reading = (self::$probe)();
-        $frames = isset($reading['frames']) ? (int) $reading['frames'] : null;
-        if ($frames !== null && $frames === self::$lastFrame) {
-            return;
-        }
-        self::$lastFrame = $frames;
-
         $frame = max(0.0, (float) ($reading['frame'] ?? 0.0));
         $lag = max(0.0, (float) ($reading['lag'] ?? 0.0));
+        $seen = isset($reading['frames'])
+            ? 'n' . (int) $reading['frames']
+            : sprintf('f%.17g|%.17g|%.17g', $frame, $lag, (float) ($reading['view'] ?? -1.0));
+        if ($seen === self::$lastFrame) {
+            return;
+        }
+        self::$lastFrame = $seen;
+
         $blamed = LoopBlame::take();
         $seconds = max($frame, $lag);
         $sample = [

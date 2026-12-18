@@ -81,15 +81,18 @@ final class StatusBarBgJobsTest extends TestCase
         });
         $chat = $this->chat(100);
 
+        // Each reading its own frame: a probe with no frame count tells one
+        // frame from the next by its figures.
         LoopHealth::observe();
         $this->assertStringNotContainsString('⚠', $this->bar($chat), 'one slow frame does not warn');
+        $figures = ['frame' => 0.31, 'lag' => 0.0];
         LoopHealth::observe();
         $figures = ['frame' => 0.02, 'lag' => 0.6];
         LoopHealth::observe();
         $this->assertStringContainsString(Lang::t('tui.status.slow_ui', ['ms' => 600, 'cause' => LoopHealth::describe(LoopHealth::CAUSE_BUSY)]), $this->bar($chat), 'a late loop warns like a slow frame, and names nothing it cannot');
 
-        $figures = ['frame' => 0.02, 'lag' => 0.01];
-        foreach (range(1, LoopHealth::WINDOW) as $ignored) {
+        foreach (range(1, LoopHealth::WINDOW) as $n) {
+            $figures = ['frame' => 0.02, 'lag' => $n / 1000];
             LoopHealth::observe();
         }
         $this->assertStringNotContainsString('⚠', $this->bar($chat), 'below the line the warning is gone');
@@ -97,8 +100,13 @@ final class StatusBarBgJobsTest extends TestCase
 
     public function testExactlyAtTheLineIsNotSlowAndNoProbeMeansNoWarning(): void
     {
-        LoopHealth::attach(static fn (): array => ['frame' => LoopHealth::WARN_SECONDS, 'lag' => LoopHealth::WARN_SECONDS]);
-        foreach (range(1, LoopHealth::WINDOW) as $ignored) {
+        $lag = 0.0;
+        LoopHealth::attach(static function () use (&$lag): array {
+            return ['frame' => LoopHealth::WARN_SECONDS, 'lag' => $lag];
+        });
+        foreach (range(1, LoopHealth::WINDOW) as $n) {
+            // A frame of its own each time, every one exactly at the line.
+            $lag = LoopHealth::WARN_SECONDS - $n / 1000;
             LoopHealth::observe();
         }
         $this->assertStringNotContainsString('⚠', $this->bar($this->chat(100)));
