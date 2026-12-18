@@ -94,14 +94,19 @@ final class WorkflowCommand implements HostCommand
 
     /**
      * Whether `/workflow <draft>` answers at once (help, the run list, a run's
-     * status, a pause request) rather than occupying or waiting on a turn.
-     * Unknown words print the help, so they answer at once too; anything that
-     * starts, resumes or lints on disk is the other kind, and mid-turn it
-     * queues behind the turn it would collide with.
+     * status) rather than waiting on a turn or being refused outright.
+     * `pause` is NOT on this list on purpose: only a workflow turn lets the
+     * pause through — that pass is Chat's mid-run control arm, consulted
+     * before any policy — and at a model turn a pause mid-flight is refused
+     * exactly as it was before the watching verbs existed. Unknown words
+     * refuse too, keeping the family narrow.
      */
     public static function answersAtOnce(string $inputText): bool
     {
-        return !self::occupiesTurn(self::subcommand($inputText)[0]);
+        return match (self::subcommand($inputText)[0]) {
+            '', 'list', 'status' => true,
+            default => false,
+        };
     }
 
     /**
@@ -115,6 +120,17 @@ final class WorkflowCommand implements HostCommand
             'run', 'resume', 'lint' => true,
             default => false,
         };
+    }
+
+    /**
+     * {@see occupiesTurn()} over a whole draft line: `run` and `resume` would
+     * interleave a second run and `lint` reads the disk the model may be
+     * mid-edit on, so mid-turn these queue behind the turn instead of being
+     * refused — the queue answers them the moment the turn settles.
+     */
+    public static function planCarrying(string $inputText): bool
+    {
+        return self::occupiesTurn(self::subcommand($inputText)[0]);
     }
 
     /**

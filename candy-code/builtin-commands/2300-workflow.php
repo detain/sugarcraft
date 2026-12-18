@@ -13,7 +13,14 @@ return BuiltInCommand::new(
     CommandSpec::new('workflow', Lang::t('cmd.workflow.description'), Lang::t('cmd.category.workflow'), paletteAction: PaletteAction::ShowWorkflows),
 )->withHandler('handleWorkflowCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\WorkflowCommand::class)
-    // `status|list|pause` answer at once and are the way you watch or halt a
-    // run that is already going, so mid-turn they Run; `run|resume|lint`
-    // occupy or wait on a turn and Queue behind it.
-    ->withMidTurnForms(static fn (string $text): MidTurnPolicy => WorkflowCommand::answersAtOnce($text) ? MidTurnPolicy::Run : MidTurnPolicy::Queue);
+    // `status|list` (and bare help) answer at once and are the way you watch a
+    // run, so mid-turn they Run; `run|resume|lint` Queue behind the turn they
+    // would collide with; the rest — `pause` above all — Refuse. A live run
+    // answers `pause` through Chat's mid-run control arm before this policy is
+    // consulted, and while that run holds the turn the whole family except the
+    // two control verbs is refused at that door.
+    ->withMidTurnForms(static fn (string $text): MidTurnPolicy => match (true) {
+        WorkflowCommand::answersAtOnce($text) => MidTurnPolicy::Run,
+        WorkflowCommand::planCarrying($text) => MidTurnPolicy::Queue,
+        default => MidTurnPolicy::Refuse,
+    });

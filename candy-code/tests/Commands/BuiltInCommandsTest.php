@@ -182,12 +182,19 @@ final class BuiltInCommandsTest extends TestCase
         $spec = BuiltInCommands::forSpelling('workflow');
         self::assertNotNull($spec);
 
-        foreach (['/workflow', '/workflow list', '/workflow status 7', '/workflow pause 7', '/workflow wat'] as $draft) {
+        foreach (['/workflow', '/workflow list', '/workflow status 7'] as $draft) {
             self::assertSame(MidTurnPolicy::Run, $spec->midTurnFor($draft), $draft . ' answers at once');
         }
 
         foreach (['/workflow run plan.yaml', '/workflow resume 7', '/workflow lint plan.yaml'] as $draft) {
             self::assertSame(MidTurnPolicy::Queue, $spec->midTurnFor($draft), $draft . ' waits behind the turn');
+        }
+
+        // `pause` belongs to a workflow turn only (that pass is Chat's mid-run
+        // control arm) and unknown words never run: outside those lanes the
+        // family refuses, exactly as before the watching verbs existed.
+        foreach (['/workflow pause 7', '/workflow wat'] as $draft) {
+            self::assertSame(MidTurnPolicy::Refuse, $spec->midTurnFor($draft), $draft . ' is refused mid-turn');
         }
     }
 

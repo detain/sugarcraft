@@ -78,7 +78,14 @@ trait HandlesPromptQueue
     {
         $exit = $text === '/exit' || $text === '/quit';
 
-        return match ($this->turnController()->midTurnRoute(
+        // While a workflow run holds the turn, its command family answers at
+        // the run's own door, not the generic policy: only `pause|status`
+        // pass, and every other `/workflow` form — including the view-only
+        // list and the plan-carrying verbs that would otherwise queue behind
+        // their own run — keeps the pre-control shape and is refused.
+        return match ($this->workflowRunRefusesForm($text)
+            ? \SugarCraft\Code\Host\TurnController::ROUTE_REFUSE_COMMAND
+            : $this->turnController()->midTurnRoute(
             $text,
             // Only consulted past the `/exit` arm, so it is read lazily.
             !$exit && $this->isWorkflowControlDuringWorkflowTurn($text),
@@ -97,6 +104,30 @@ trait HandlesPromptQueue
             \SugarCraft\Code\Host\TurnController::ROUTE_INTERRUPT => $this->steerPrompt($text, true, $fromPaste),
             default => $this->enqueuePrompt($text, $fromPaste),
         };
+    }
+
+    /**
+     * Whether $text is a `/workflow` form that the live run refuses to answer
+     * beside itself. The two control verbs are let through by
+     * {@see isWorkflowControlDuringWorkflowTurn()} before this is consulted;
+     * everything else in the family — reads included — is refused until the
+     * run reports, so no listing can interleave with the run's own rows and
+     * no queued `run`/`resume` can surprise its author the second the first
+     * run ends. A custom `workflow.md` is a prompt and the prompt path
+     * decides, same as the control arm's carve-out.
+     */
+    private function workflowRunRefusesForm(string $text): bool
+    {
+        if (!$this->workflowTurnInFlight) {
+            return false;
+        }
+
+        $tokens = self::commandTokens($text);
+        if ($tokens[0] !== '/workflow' || \in_array($tokens[1] ?? '', ['pause', 'status'], true)) {
+            return false;
+        }
+
+        return $this->resolveCustomCommand($text) === null;
     }
 
     /**
