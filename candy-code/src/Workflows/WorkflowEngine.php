@@ -3849,7 +3849,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
     ): ?WorkflowResult {
         $refusal = $this->firstDeclarationRefusal($workflow)
             ?? $this->firstRejectMisuse($workflow)
-            ?? $this->firstConfigRefusal($workflow);
+            ?? $this->firstConfigRefusal($workflow)
+            ?? $this->firstIncludedRefusal($workflow);
 
         if ($refusal === null) {
             return null;
@@ -7486,6 +7487,70 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             if ($task->model !== null) {
                 $this->stageModel($task, $this->stageAgent($task, ''));
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whole-workflow pre-flight for what a `uses:` stage's CHILD body holds.
+     *
+     * A bound typo, a refused tool, a mis-anchored reject or an unresolvable
+     * name inside an included workflow used to surface only when the parent
+     * reached that stage — after every earlier stage had already run. This
+     * walks each `uses:` stage now: loads the child (registry tiers: the same
+     * lookup the dispatch will perform, so a child that fails here fails
+     * there), runs the three body checks on it, then descends into the
+     * child's own `uses:` stages. The refusal is reported as the PARENT's
+     * stage failure with the child's name in the message. A cyclic or too-
+     * deep leg ends this walk instead of refusing here: those two doors are
+     * property of the dispatch chain itself, and the runtime already refuses
+     * them at the offending stage with the full path in the message. Here
+     * they only bound the descent so the walk itself terminates.
+     *
+     * @param array<int, string> $chain Chain walked so far, nearest-last, as
+     *                                  executeIncludedWorkflow() computes it.
+     * @return array{0: string, 1: string}|null
+     */
+    private function firstIncludedRefusal(Workflow $workflow, array $chain = []): ?array
+    {
+        $chain = [...$chain, $workflow->name];
+
+        foreach ($workflow->stages as $stage) {
+            if (!is_array($stage) || !array_key_exists('uses', $stage)) {
+                continue;
+            }
+
+            $stageName = (string) ($stage['name'] ?? 'unknown');
+            $includedName = (string) $stage['uses'];
+
+            if (in_array($includedName, $chain, true) || count($chain) + 1 > self::MAX_USES_DEPTH) {
+                continue;
+            }
+
+            try {
+                $inner = $this->registry->load($includedName);
+            } catch (\Throwable $e) {
+                return [$stageName, sprintf(
+                    "Stage '%s': included workflow '%s' cannot be loaded: %s Nothing was dispatched.",
+                    $stageName,
+                    $includedName,
+                    $e->getMessage(),
+                )];
+            }
+
+            $refusal = $this->firstDeclarationRefusal($inner)
+                ?? $this->firstRejectMisuse($inner)
+                ?? $this->firstConfigRefusal($inner)
+                ?? $this->firstIncludedRefusal($inner, $chain);
+
+            if ($refusal !== null) {
+                return [$stageName, sprintf(
+                    "Included workflow '%s': %s",
+                    $includedName,
+                    $refusal[1],
+                )];
             }
         }
 
