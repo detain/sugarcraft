@@ -186,13 +186,27 @@ final class TranscriptStore
         $store = $this->store;
 
         return LoopBlame::during(LoopBlame::SESSION_OPEN, static function () use ($store, $sessionId): array {
+            // Through the store, so it keeps the revived rows as its last
+            // save and the first save after the open works as a delta. Only
+            // the store's own failure reads as "nothing to resume": a row
+            // that cannot be revived still escapes, as it always did, never
+            // an empty history the next save would write over the transcript.
+            $reviveFailure = null;
             try {
-                $rows = $store->loadTranscript($sessionId) ?? [];
-            } catch (\Throwable) {
+                return $store->loadTranscriptMessages($sessionId, static function (array $row) use (&$reviveFailure): Message {
+                    try {
+                        return self::reviveRow($row);
+                    } catch (\Throwable $e) {
+                        throw $reviveFailure = $e;
+                    }
+                });
+            } catch (\Throwable $e) {
+                if ($e === $reviveFailure) {
+                    throw $e;
+                }
+
                 return [];
             }
-
-            return array_map(static fn (array $row): Message => self::reviveRow($row), $rows);
         });
     }
 

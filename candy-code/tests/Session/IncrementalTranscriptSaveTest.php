@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Session;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionSearchIndex;
@@ -458,6 +459,111 @@ final class IncrementalTranscriptSaveTest extends TestCase
 
         self::assertSame([10, true], $this->lastSave(), 'the re-created session is written in full');
         $this->assertLoadsAs($messages, $store);
+    }
+
+    /**
+     * A session opened from disk — a resume, a tab, a restart — is kept as
+     * the store's last save of it, so the first save after the open works
+     * on the new rows only, as every later one does, and the search index
+     * hashes only their bodies. It used to re-intern and re-index the whole
+     * history: a quarter second at 4,000 rows. The file it leaves loads as
+     * exactly the rows the history holds, identities included.
+     */
+    public function testTheFirstSaveAfterOpeningASessionWorksOnlyOnTheNewRows(): void
+    {
+        $writer = new EnhancedSessionStore($this->dbPath);
+        $writer->createSession('s1', 'p', 'm');
+        $original = $this->history(2000);
+        $original[7] = Message::user('an early pangolin question', 1);
+        $writer->saveTranscript('s1', $original);
+        $this->lastSave();
+
+        $store = new EnhancedSessionStore($this->dbPath);
+        $opened = $store->loadTranscriptMessages('s1', TranscriptStore::reviveRow(...));
+        self::assertCount(2000, $opened);
+
+        // A fleet commits between the open and the first save.
+        $this->commitElsewhere();
+        $store->saveTranscript('s1', $opened);
+        self::assertSame([0, false], $this->lastSave(), 'saving the history as opened writes nothing');
+
+        $hashes = 0;
+        SessionSearchIndex::observeHashesForTesting(static function () use (&$hashes): void {
+            $hashes++;
+        });
+        $messages = [...$opened, Message::user('a new tapir question', 1)];
+        $store->saveTranscript('s1', $messages);
+
+        self::assertSame([1, true], $this->lastSave(), 'only the new row is worked on');
+        self::assertSame(1, $hashes, 'and only its body is hashed for the index');
+
+        $reloaded = (new EnhancedSessionStore($this->dbPath))->loadTranscript('s1') ?? [];
+        self::assertCount(2001, $reloaded);
+        foreach ($opened as $i => $message) {
+            self::assertSame([$message->id, $message->ref, $message->content], [$reloaded[$i]['id'], $reloaded[$i]['ref'], $reloaded[$i]['content']], "row {$i} reloads as opened");
+        }
+        self::assertSame($store->identityOf($messages[2000]), [$reloaded[2000]['id'], $reloaded[2000]['ref']], 'the new row keeps the identity it was given');
+        self::assertSame(2001, $reloaded[2000]['ref'], 'from past the stored high-water mark');
+        self::assertCount(2001, $this->indexedRows($store));
+        $index = SessionSearchIndex::new($store->pdo());
+        foreach (['pangolin', 'tapir'] as $word) {
+            self::assertSame(['s1'], array_column($index->search($word) ?? [], 'session_id'), "{$word} is searchable");
+        }
+    }
+
+    /**
+     * What the open kept is only as good as the file it read. A write to the
+     * same session's transcript since, a row the stored transcript cannot
+     * describe as revived, or an index that lags the transcript each send
+     * the first save back to the full path — and the index catches up.
+     */
+    public function testTheFirstSaveAfterOpeningFallsBackToFullWhenTheOpenCannotVouch(): void
+    {
+        $seed = function (string $sessionId, array $messages): void {
+            $writer = new EnhancedSessionStore($this->dbPath);
+            $writer->createSession($sessionId, 'p', 'm');
+            $writer->saveTranscript($sessionId, $messages);
+            $this->saves->exchangeArray([]);
+        };
+        $open = function (string $sessionId): array {
+            $store = new EnhancedSessionStore($this->dbPath);
+
+            return [$store, $store->loadTranscriptMessages($sessionId, TranscriptStore::reviveRow(...))];
+        };
+
+        // Another connection writes this very session after the open.
+        $seed('moved', $this->history(40));
+        [$store, $opened] = $open('moved');
+        (new EnhancedSessionStore($this->dbPath))->saveTranscript('moved', [...$opened, Message::user('written elsewhere', 1)]);
+        $this->saves->exchangeArray([]);
+        $store->saveTranscript('moved', [...$opened, Message::user('written here', 1)]);
+        self::assertSame([41, true], $this->lastSave(), 'a transcript moved under the open is written in full');
+        $rows = (new EnhancedSessionStore($this->dbPath))->loadTranscript('moved') ?? [];
+        self::assertSame('written here', $rows[40]['content'] ?? null);
+
+        // A tool call still running when the session was saved: reviving
+        // heals the row, so the stored one no longer describes it.
+        $seed('healed', [...$this->history(10), Message::toolRunning(new \SugarCraft\Code\ToolCall('Bash', ['command' => 'ls'], 'p1'), 1)]);
+        [$store, $opened] = $open('healed');
+        $store->saveTranscript('healed', [...$opened, Message::user('after the heal', 1)]);
+        self::assertSame([12, true], $this->lastSave(), 'a healed row is written in full');
+
+        // The index lags the transcript: a row saved while it could not sync.
+        $seed('s1', $this->history(30));
+        $pdo = new \PDO('sqlite:' . $this->dbPath);
+        $missing = (int) $pdo->query("SELECT MAX(id) FROM session_message_rows WHERE session_id = 's1'")->fetchColumn();
+        $pdo->exec("DELETE FROM session_messages_fts WHERE rowid = {$missing}");
+        $pdo->exec("DELETE FROM session_message_rows WHERE id = {$missing}");
+        unset($pdo);
+        [$store, $opened] = $open('s1');
+        $hashes = 0;
+        SessionSearchIndex::observeHashesForTesting(static function () use (&$hashes): void {
+            $hashes++;
+        });
+        $store->saveTranscript('s1', [...$opened, Message::user('a late quokka', 1)]);
+        self::assertSame([1, true], $this->lastSave(), 'the transcript itself still saves as a delta');
+        self::assertGreaterThan(1, $hashes, 'but the index syncs the whole set');
+        self::assertCount(31, $this->indexedRows($store), 'and holds every row again');
     }
 
     private function interruptNextWrite(): void

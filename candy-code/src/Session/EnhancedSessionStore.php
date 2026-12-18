@@ -1860,10 +1860,17 @@ final class EnhancedSessionStore
      * checkpoint (which every caller already handles) is honest, where
      * silently returning a history with a hole punched in it would not be.
      *
+     * $ids is set to the envelope's blob ids, in row order, when $stateData
+     * is an envelope that decoded; it stays null otherwise.
+     *
+     * @param list<int>|null $ids
+     * @param-out list<int>|null $ids
+     *
      * @return array<string, mixed>|null
      */
-    private function decodeCheckpoint(string $stateData): ?array
+    private function decodeCheckpoint(string $stateData, ?array &$ids = null): ?array
     {
+        $ids = null;
         $decoded = json_decode($stateData, true);
         if (!is_array($decoded)) {
             return null;
@@ -1875,18 +1882,20 @@ final class EnhancedSessionStore
             return $decoded;
         }
 
-        $ids = $decoded[self::CHECKPOINT_ENVELOPE_MESSAGES] ?? null;
+        $envelopeIds = $decoded[self::CHECKPOINT_ENVELOPE_MESSAGES] ?? null;
         $state = $decoded[self::CHECKPOINT_ENVELOPE_STATE] ?? null;
-        if (!is_array($ids) || !is_array($state)) {
+        if (!is_array($envelopeIds) || !is_array($state)) {
             return null;
         }
 
-        $payloads = $this->loadBlobs(array_map('intval', $ids));
+        $envelopeIds = array_values(array_map('intval', $envelopeIds));
+        $payloads = $this->loadBlobs($envelopeIds);
         if ($payloads === null) {
             return null;
         }
 
         $state['messages'] = $payloads;
+        $ids = $envelopeIds;
 
         return $state;
     }
@@ -2913,20 +2922,128 @@ final class EnhancedSessionStore
      */
     public function loadTranscript(string $sessionId): ?array
     {
+        return $this->readTranscript($sessionId)[0];
+    }
+
+    /**
+     * {@see loadTranscript()}, each row revived through $revive, and the
+     * revived list kept as this process's last save of $sessionId — so the
+     * first save after a session opens works only on the rows that changed
+     * since, as every later save does, instead of re-hashing, re-interning
+     * and re-indexing the whole history (a quarter second at 4,000 rows,
+     * about a second at 16,000).
+     *
+     * Kept only when the stored transcript describes every revived row
+     * exactly: a current-schema envelope (not a legacy one, nor the
+     * checkpoint stand-in, whose migrated identities the next save must
+     * persist), every row's identity read from disk rather than allocated
+     * by this load, and no row a revive heals (a pending tool call). The
+     * kept record stays the stored envelope's blob ids and identity map, so
+     * reading the file back revives the very same rows. Anything else loads
+     * the same rows and leaves the first save to write them in full.
+     *
+     * @param \Closure(array<string, mixed>): Message $revive
+     *
+     * @return list<Message>
+     */
+    public function loadTranscriptMessages(string $sessionId, \Closure $revive): array
+    {
+        // Read before the transcript, so a commit that lands after them
+        // shows as a moved version and sends the next save through the
+        // checks of lastSaveHolds() against what was actually read.
+        $version = $this->dataVersion();
+        $this->forgetInternedBlobsIfStale($version);
+        $changes = $this->totalChanges();
+
+        [$rows, $stored] = $this->readTranscript($sessionId);
+        $messages = [];
+        foreach ($rows ?? [] as $row) {
+            $messages[] = $revive($row);
+        }
+        if ($stored !== null) {
+            $this->adoptLoadedTranscript($sessionId, $messages, $stored, $version, $changes);
+        }
+
+        return $messages;
+    }
+
+    /**
+     * Keep $messages, just revived from the stored transcript $stored
+     * describes, as the record of $sessionId's last save — see
+     * {@see loadTranscriptMessages()} for when that holds — and let the
+     * search index adopt the session's indexed rows the same way.
+     *
+     * @param list<Message> $messages
+     * @param array{ids: list<int>, identities: array<int, array{0: string, 1: int}>, nextRef: int, digest: string} $stored
+     */
+    private function adoptLoadedTranscript(string $sessionId, array $messages, array $stored, string $version, int $changes): void
+    {
+        $allocator = $this->transcriptAllocators[$sessionId] ?? null;
+        if ($allocator === null || \count($messages) !== \count($stored['ids'])) {
+            return;
+        }
+        /** @var array<array-key, int>|null $searchPositions */
+        $searchPositions = [];
+        foreach ($messages as $i => $message) {
+            if (!$message instanceof Message || $message->pendingToolCallId !== null || $message->id === null) {
+                return;
+            }
+            if ($searchPositions !== null) {
+                if (isset($searchPositions[$message->id])) {
+                    $searchPositions = null;
+                } else {
+                    $searchPositions[$message->id] = $i;
+                }
+            }
+        }
+
+        $this->rememberSave($sessionId, [
+            'messages' => $messages,
+            'ids' => $stored['ids'],
+            'identities' => $stored['identities'],
+            'seen' => [],
+            'searchPositions' => $searchPositions,
+            'plain' => true,
+            'allocator' => $allocator,
+            'nextRef' => $stored['nextRef'],
+            'version' => $version,
+            'digest' => $stored['digest'],
+            'changes' => $changes,
+            // Not this connection's commit: the search delta checks the
+            // index's own record rather than leaning on an untouched file.
+            'foreign' => true,
+            'untouched' => false,
+        ]);
+        if ($this->searchIndex->available()) {
+            $this->searchIndex->adoptSession($sessionId, self::searchBodies($messages, []));
+        }
+    }
+
+    /**
+     * {@see loadTranscript()}'s rows, and what the stored envelope says of
+     * them when it describes every row exactly ({@see loadTranscriptMessages()}),
+     * else null.
+     *
+     * @return array{0: list<array<string, mixed>>|null, 1: array{ids: list<int>, identities: array<int, array{0: string, 1: int}>, nextRef: int, digest: string}|null}
+     */
+    private function readTranscript(string $sessionId): array
+    {
         $stmt = $this->pdo->prepare('SELECT state_data FROM session_transcripts WHERE session_id = ?');
         $stmt->execute([$sessionId]);
         $stateData = $stmt->fetchColumn();
         $stmt->closeCursor();
 
-        $state = \is_string($stateData) ? $this->decodeCheckpoint($stateData) : null;
+        $ids = null;
+        $state = \is_string($stateData) ? $this->decodeCheckpoint($stateData, $ids) : null;
         if ($state === null) {
+            $ids = null;
             $newest = $this->listCheckpoints($sessionId, 1)[0]['state_data'] ?? null;
             $state = \is_array($newest) ? $newest : null;
         }
 
         $messages = $state['messages'] ?? null;
         if (!\is_array($messages)) {
-            return null;
+            return [null, null];
         }
 
         $versioned = self::transcriptVersion($state) >= 2;
@@ -2936,9 +3053,13 @@ final class EnhancedSessionStore
         );
         $identities = $versioned && \is_array($state['identities'] ?? null) ? $state['identities'] : [];
 
+        // The envelope describes the rows exactly only while nothing below
+        // drops a row or hands one an identity the file does not hold.
+        $exact = $ids !== null && $versioned && \is_int($state['nextRef'] ?? null) && \is_string($stateData);
         $rows = [];
         foreach (array_values($messages) as $i => $row) {
             if (!\is_array($row)) {
+                $exact = false;
                 continue;
             }
             $identity = $identities[$i] ?? null;
@@ -2952,7 +3073,9 @@ final class EnhancedSessionStore
             $allocator->observe(self::carriedIdentity($row)[1]);
         }
         foreach ($rows as $i => $row) {
-            [$rows[$i]['id'], $rows[$i]['ref']] = $allocator->identityFor(...self::carriedIdentity($row));
+            $carried = self::carriedIdentity($row);
+            $exact = $exact && $carried[0] !== null && $carried[1] !== null;
+            [$rows[$i]['id'], $rows[$i]['ref']] = $allocator->identityFor(...$carried);
         }
 
         // A save already pending from this process may have allocated past
@@ -2964,7 +3087,24 @@ final class EnhancedSessionStore
             $this->transcriptAllocators[$sessionId] = $allocator;
         }
 
-        return $rows;
+        $stored = null;
+        if ($exact && $ids !== null && \is_string($stateData) && \count($ids) === \count($rows)) {
+            /** @var array<int, array{0: string, 1: int}> $kept */
+            $kept = [];
+            foreach ($identities as $position => $identity) {
+                if (\is_int($position) && \is_array($identity) && \is_string($identity[0] ?? null) && \is_int($identity[1] ?? null)) {
+                    $kept[$position] = [$identity[0], $identity[1]];
+                }
+            }
+            $stored = [
+                'ids' => $ids,
+                'identities' => $kept,
+                'nextRef' => (int) $state['nextRef'],
+                'digest' => hash('xxh128', $stateData),
+            ];
+        }
+
+        return [$rows, $stored];
     }
 
     /**

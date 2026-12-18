@@ -647,6 +647,83 @@ final class SessionSearchIndex
     }
 
     /**
+     * Take the session's indexed rows as this process's record of its last
+     * sync, for a session it just opened from disk: $bodies is the opened
+     * transcript's message id => body. The next save then hands over only
+     * the rows it changed ({@see syncMessageDelta()}), where it would
+     * otherwise read and hash every body of the history to diff the whole
+     * set.
+     *
+     * Trusted only when the session's sync generation is on record — a sync
+     * of it committed with the transcript it indexed, and a sync that failed
+     * part-way struck it — and the table holds a row for exactly the message
+     * ids $bodies indexes, which catches a transcript saved while this index
+     * could not sync. A body that changed under an unchanged id would still
+     * pass, and that is the failure the durable dirty marker records for the
+     * next rebuild. Bodies are not hashed here: each row's body is unknown
+     * to the record until a save hands it over, exactly as after a fallback
+     * read in {@see syncedRows()}. A session this process already holds a
+     * record of keeps it. Never throws: without the record the next save
+     * syncs in full, as before.
+     *
+     * @param array<array-key, string> $bodies
+     */
+    public function adoptSession(string $sessionId, array $bodies): void
+    {
+        if ($this->latched || isset($this->synced[$sessionId])) {
+            return;
+        }
+
+        try {
+            // Version first: a commit after it shows as a moved version, and
+            // the generation then decides whether the rows read below hold.
+            $dataVersion = $this->dataVersion();
+            $generation = $this->generation($sessionId);
+            if ($generation === null) {
+                return;
+            }
+
+            $stmt = $this->statement('SELECT message_id, id, hash FROM session_message_rows WHERE session_id = ?');
+            $stmt->execute([$sessionId]);
+            $rows = [];
+            $maxId = 0;
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $id = (int) $row['id'];
+                $rows[(string) $row['message_id']] = ['id' => $id, 'hash' => (string) $row['hash'], 'body' => null];
+                $maxId = max($maxId, $id);
+            }
+            $stmt->closeCursor();
+
+            $indexed = 0;
+            foreach ($bodies as $messageId => $body) {
+                if (self::capBody($body) === '') {
+                    continue;
+                }
+                if (!isset($rows[(string) $messageId])) {
+                    return;
+                }
+                $indexed++;
+            }
+            if ($indexed !== count($rows)) {
+                return;
+            }
+
+            $this->synced[$sessionId] = [
+                'version' => $dataVersion,
+                'generation' => $generation,
+                'count' => count($rows),
+                'maxId' => $maxId,
+                'rows' => $rows,
+            ];
+            while (count($this->synced) > self::MAX_SYNCED_SESSIONS) {
+                array_shift($this->synced);
+            }
+        } catch (\Throwable) {
+            unset($this->synced[$sessionId]);
+        }
+    }
+
+    /**
      * Drop every remembered sync. The store calls this when a transaction
      * that carried a sync rolled back: the memo would otherwise describe
      * rows the database never kept, and a rolled-back in-place edit moves
