@@ -163,12 +163,6 @@ parameters:
 			path: src/App/App.php
 
 		-
-			message: '#^Using nullsafe property access "\?\-\>history" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
-			identifier: nullsafe.neverNull
-			count: 1
-			path: src/App/App.php
-
-		-
 			message: '#^Using nullsafe property access "\?\-\>inFlight" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
 			identifier: nullsafe.neverNull
 			count: 1
@@ -572,18 +566,6 @@ parameters:
 
 		-
 			message: '#^Constant SugarCraft\\Code\\Chat\:\:SUMMARY_LINE_MAX_CHARS is unused\.$#'
-			identifier: classConstant.unused
-			count: 1
-			path: src/Chat.php
-
-		-
-			message: '#^Constant SugarCraft\\Code\\Chat\:\:TOKEN_CALIBRATION_MAX is unused\.$#'
-			identifier: classConstant.unused
-			count: 1
-			path: src/Chat.php
-
-		-
-			message: '#^Constant SugarCraft\\Code\\Chat\:\:TOKEN_CALIBRATION_MIN is unused\.$#'
 			identifier: classConstant.unused
 			count: 1
 			path: src/Chat.php
