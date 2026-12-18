@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Tools;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use SugarCraft\Code\Workflows\WorkflowLinter;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
+use Symfony\Component\Yaml\Yaml;
 
 require_once __DIR__ . '/../../../prompt_kit/tools/review-board.php';
 
@@ -439,6 +443,81 @@ final class ReviewBoardTest extends TestCase
         $out = [];
         exec('bash -c ' . escapeshellarg($sweep . '; exit $?') . ' workflow run=' . $run . ' 2>&1', $out, $code);
         $this->assertSame(0, $code, implode("\n", $out));
+    }
+
+    /** @return array<string, array{0: string, 1: string, 2: list<string>}> */
+    public static function pipelineWorkflows(): array
+    {
+        return [
+            'drive-wave' => ['drive-wave', 'drive', ['impl', 'verify', 'r1s', 'r1e', 'adj1']],
+            'fix-round' => ['fix-round', 'round', ['fix', 'rs', 're', 'adj']],
+        ];
+    }
+
+    /**
+     * The stage budget is shared by every item chain and counts queue time, and the
+     * whole run must fit the background shell's 21,600 s ceiling. So: every item
+     * starts at once (width >= the board's largest wave), and the worst chain —
+     * each step's timeout times its attempts, steps in order — fits the budget.
+     * drive-wave carries round 1 only; every later round is a fix-round launch.
+     *
+     * @param list<string> $steps
+     */
+    #[DataProvider('pipelineWorkflows')]
+    public function testPipelineWorkflowLintsCleanAndEveryChainFitsItsStageBudget(string $name, string $stage, array $steps): void
+    {
+        $path = __DIR__ . '/../../../.candy-code/workflows/' . $name . '.yaml';
+        $yaml = (string) file_get_contents($path);
+        $plan = (new WorkflowRegistry($this->root . '/wf'))->fromYamlString($yaml, $path, $name);
+        $presets = array_map(static fn (string $f): string => basename($f, '.md'), glob(__DIR__ . '/../../../.candy-code/agents/rp-*.md') ?: []);
+        $lint = WorkflowLinter::lint($plan, [], null, null, $presets);
+        $this->assertFalse($lint->hasErrors(), $lint->renderFindings());
+
+        $doc = Yaml::parse($yaml);
+        $map = array_values(array_filter($doc['stages'], static fn (array $s): bool => $s['name'] === $stage))[0];
+        $this->assertSame($steps, array_column($map['steps'], 'name'));
+        $this->assertGreaterThanOrEqual(\ReviewBoard::MAX_WAVE, $doc['config']['maxConcurrent']);
+        $this->assertGreaterThanOrEqual(\ReviewBoard::MAX_WAVE, $map['from']['chunk']);
+        $chain = 0;
+        foreach ($map['steps'] as $step) {
+            // verify runs only on the phantom path, which skips the reviewers; the
+            // reviewer path is the longer of the two, so it alone is the worst case.
+            if ($step['name'] !== 'verify') {
+                $chain += $step['timeout'] * (1 + ($step['retries'] ?? 0));
+            }
+        }
+        $this->assertLessThanOrEqual($doc['config']['timeout'], $chain, "$name: the worst item chain outlasts the shared stage budget");
+        $tail = array_sum(array_map(static fn (array $s): int => $s['name'] === $stage ? 0 : (int) $s['timeout'], $doc['stages']));
+        $this->assertLessThanOrEqual(21600, $doc['config']['timeout'] + $tail, "$name: drive + book + sweep must fit the background shell");
+    }
+
+    public function testARoundOneRejectionIsHandedToTheNextFixRound(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'running', ['run_id' => 'abc123', 'owner' => 'orchestrator'])]);
+        $verdict = static fn (int $critical): array => ['approve' => $critical === 0, 'critical' => $critical, 'major' => 0, 'minor' => 0, 'nit' => 0, 'findings' => ''];
+        $capture = $this->root . '/drive.txt';
+        file_put_contents($capture, "[output captured to {$capture}]\n" . json_encode(['items' => [[
+            'key' => 'a-STEP-01',
+            'steps' => [
+                'impl' => ['status' => 'completed', 'data' => ['landed' => true, 'phantom' => false, 'sha' => 'abc1234', 'notes' => '']],
+                'verify' => ['status' => 'skipped'],
+                'r1s' => ['status' => 'completed', 'data' => $verdict(1)],
+                'r1e' => ['status' => 'completed', 'data' => $verdict(0)],
+                'adj1' => ['status' => 'completed', 'data' => ['approve' => false, 'cure_brief' => 'guard the empty input']],
+            ],
+        ]]]));
+        $board = $this->board();
+        $booked = $board->bookCapture($capture, 'abc123', null, null, 20);
+        $this->assertSame('a-STEP-01', $booked['fix'][0]['id']);
+        $row = $board->readBoard()[0];
+        $this->assertSame(['fix', '1', '-', '-'], [$row['status'], $row['round'], $row['run_id'], $row['owner']], 'unowned fix at round 1: exactly what next-round dispatches');
+        $this->assertSame([], $board->check()['errors']);
+        $next = $board->nextRound(15, 20, 'fx1');
+        $this->assertSame([], $next['exhausted']);
+        $this->assertSame('a-STEP-01', $next['items'][0]['id']);
+        $this->assertSame('guard the empty input', $next['items'][0]['cure_brief']);
+        $this->assertSame('abc1234', $next['items'][0]['landing']);
+        $this->assertSame(['a-STEP-01'], $board->claim(['a-STEP-01'], 'fx1', 'orchestrator'), 'the fix-round can claim it');
     }
 
     public function testRejectionWithAnEmptyCureBooksReviewNotAFixerDispatch(): void
