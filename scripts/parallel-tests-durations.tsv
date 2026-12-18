@@ -739,6 +739,7 @@ candy-code/tests/Commands/KeyBindingRegistryTest.php	0.659	33
 candy-code/tests/Cli/NonInteractiveStopTrailersTest.php	0.658	8
 candy-code/tests/VhsTapeContractTest.php	0.654	125
 candy-code/tests/Chat/AgentViewTest.php	0.653	18
+candy-code/tests/Permissions/PolicyGrantModalTest.php	0.652	8
 candy-code/tests/Host/Commands/AgentsTreeCommandTest.php	0.651	10
 candy-code/tests/Media/PngTest.php	0.650	27
 candy-code/tests/Providers/AttachmentWireTest.php	0.650	45
@@ -1180,7 +1181,6 @@ candy-code/tests/Tools/BuiltIn/PlanExitToolTest.php	0.087	17
 candy-code/tests/Tui/MediaForm/MediaFormFieldsTest.php	0.087	33
 candy-code/tests/Integration/SkillPathScopingWiringTest.php	0.087	6
 candy-code/tests/Chat/ChatConfigChangeDoorsDocumentationDriftTest.php	0.087	7
-candy-code/tests/Permissions/PolicyGrantModalTest.php	0.652	8
 candy-code/tests/Backend/InTurnCompressionTest.php	0.086	6
 candy-code/tests/Chat/CancelledToolPlaceholderTest.php	0.086	5
 candy-code/tests/Tui/MediaForm/VideoSectionTest.php	0.086	16
