@@ -53,6 +53,13 @@ use SugarCraft\Core\Util\Width;
  * every untouched field, with the constructor's rune-vs-width validation
  * re-firing exactly as a direct `new` would.
  *
+ * Hand-carried withers (dated exemption, S-X06 ruling 2026-11-13, stamped
+ * 2026-12-18): Cell is a four-input carrier, below the seven-field
+ * threshold at which the ruling routes `with*()` through one `mutate()`,
+ * so each wither hand-carries `new self(...)` with named arguments — the
+ * lawful <7 shape MutateDriftGuard records, with the constructor's
+ * rune-vs-width validation re-firing exactly once.
+ *
  * Mirrors charmbracelet/x/cellbuf.Cell — one grid position carrying
  * runes, style, link and display width.
  *
