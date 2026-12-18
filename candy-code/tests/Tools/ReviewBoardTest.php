@@ -346,6 +346,7 @@ final class ReviewBoardTest extends TestCase
     public function testCheckWarnsOnALockLessRowWhoseSeatNamesRepoFilesUntilALocksNoneRuling(): void
     {
         $this->seed([$this->row('a-STEP-01', 'pending'), $this->row('a-STEP-02', 'pending')]);
+        file_put_contents($this->root . '/candy-code/src/Thing.php', "x\n");
         file_put_contents($this->reviews . '/seats/a-STEP-01.md', "### a-STEP-01\n\n- What: edit `candy-code/src/Thing.php` and its pin\n");
         file_put_contents($this->reviews . '/seats/a-STEP-02.md', "### a-STEP-02\n\n- What: rule on a policy, no files\n");
         $board = $this->board();
@@ -413,8 +414,111 @@ final class ReviewBoardTest extends TestCase
         exec($cmd, $out, $code);
         $text = implode("\n", $out);
         $this->assertSame(0, $code, $text);
-        $this->assertStringContainsString('mirroring is off for this board', $text);
+        $this->assertStringContainsString('mirroring is off for it', $text);
         $this->assertStringNotContainsString('twin board', $text);
+    }
+
+    public function testTheForensicsTwinIsDisarmedForEveryBoardButTheLiveOne(): void
+    {
+        $board = new \ReviewBoard($this->root, $this->reviews, \ReviewBoard::FORENSICS_TWIN, false);
+        $this->assertNotSame('', $board->twinNote, 'even an explicit twin argument cannot point a scratch board at the forensics twin');
+        $other = $this->root . '/twin';
+        mkdir($other, 0o777, true);
+        $this->assertSame('', (new \ReviewBoard($this->root, $this->reviews, $other, false))->twinNote, 'any other twin stays armed');
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function scratchTwinShapes(): array
+    {
+        return ['a copied script, no flags' => [false], 'a copied board.json naming the forensics twin' => [true]];
+    }
+
+    #[DataProvider('scratchTwinShapes')]
+    public function testACopiedToolOrProfileNeverArmsTheForensicsTwin(bool $profileNamesTwin): void
+    {
+        // Read-only on purpose: `check` only compares md5s, so even a regression
+        // cannot write a probe row into the real forensics twin from this test.
+        mkdir($this->root . '/prompt_kit/tools', 0o777, true);
+        copy(__DIR__ . '/../../../prompt_kit/tools/review-board.php', $this->root . '/prompt_kit/tools/review-board.php');
+        $this->seed([$this->row('zzcopy-STEP-901', 'pending')]);
+        if ($profileNamesTwin) {
+            file_put_contents($this->reviews . '/board.json', (string) json_encode(['twin' => \ReviewBoard::FORENSICS_TWIN]));
+        }
+        $out = [];
+        $code = 0;
+        exec(sprintf('php %s check --no-git 2>&1', escapeshellarg($this->root . '/prompt_kit/tools/review-board.php')), $out, $code);
+        $text = implode("\n", $out);
+        $this->assertSame(0, $code, $text);
+        $this->assertStringContainsString('mirroring is off for it', $text);
+        $this->assertStringNotContainsString('twin board', $text);
+    }
+
+    public function testReleaseHoldsARowWhoseLandingIsOnMasterEvenIfItFailedDiskVerify(): void
+    {
+        $repo = $this->gitRepo();
+        $foreign = $this->gitCommit($repo, ['probe: landing with a body', 'free-form body text']);
+        $this->seed([
+            $this->row('a-STEP-01', 'running', ['run_id' => 'abc123', 'owner' => 'lane']),
+            $this->row('b-STEP-01', 'running', ['run_id' => 'abc123', 'owner' => 'lane', 'target' => 'candy-vcr']),
+            $this->row('c-STEP-01', 'running', ['run_id' => 'abc123', 'owner' => 'lane', 'target' => 'candy-kv']),
+        ]);
+        // b-STEP-01's chain died after its push: only master knows. c-STEP-011's commit
+        // must not count for c-STEP-01.
+        $this->gitCommit($repo, ['b-STEP-01: guard the input']);
+        $this->gitCommit($repo, ['c-STEP-011: unrelated step']);
+        $board = new \ReviewBoard($repo, $this->reviews, null, true);
+        $capture = $this->root . '/drive.txt';
+        file_put_contents($capture, (string) json_encode(['items' => [[
+            'key' => 'a-STEP-01',
+            'steps' => ['impl' => ['status' => 'completed', 'data' => ['landed' => true, 'phantom' => false, 'sha' => $foreign, 'notes' => '']]],
+        ]]]));
+        $booked = $board->bookCapture($capture, 'abc123', null, null, 20);
+        $this->assertStringContainsString('disk-verify failed', $booked['review'][0]['why']);
+        $out = $board->release('abc123', 'run died');
+        $this->assertSame(['a-STEP-01', 'b-STEP-01'], $out['held'], 'a landing on master is never re-implemented, verified or not');
+        $this->assertSame(['c-STEP-01'], $out['released']);
+        $this->assertSame('pending', $board->readBoard()[2]['status']);
+    }
+
+    public function testRelockKeepsTheGenDocsTagALocksLineDeclares(): void
+    {
+        file_put_contents($this->root . '/candy-code/src/Other.php', "x\n");
+        $this->seed([$this->row('a-STEP-01', 'pending'), $this->row('a-STEP-02', 'pending')]);
+        $annotation = static fn (string $id): string => "### $id\n- annotation id X | covers y | bucket MM | est 10 min | prereqs — | locks —\n\n";
+        file_put_contents($this->reviews . '/seats/a-STEP-01.md', $annotation('a-STEP-01') . "- Locks: Terminal.php (moved) · shared: GENAPI\n- File(s): src/Other.php:10\n");
+        file_put_contents($this->reviews . '/seats/a-STEP-02.md', $annotation('a-STEP-02') . "- Locks: `gen:candy-code-api`\n");
+        $board = $this->board();
+        $board->relock(false);
+        $rows = $board->readBoard();
+        $this->assertSame('@gen-docs:candy-code;candy-code/src/Other.php', $rows[0]['locks'], 'a Locks: tag rides along with File(s) paths');
+        $this->assertSame('@gen-docs:candy-code', $rows[1]['locks'], 'a lone tag is still a lock');
+    }
+
+    public function testCheckResolvesPackageRelativeSeatPathsAndIgnoresNamesThatAreNotFiles(): void
+    {
+        file_put_contents($this->root . '/candy-code/src/Thing.php', "x\n");
+        $this->seed([$this->row('a-STEP-01', 'pending'), $this->row('a-STEP-02', 'pending')]);
+        file_put_contents($this->reviews . '/seats/a-STEP-01.md', "### a-STEP-01\n\n- Affected: src/Thing.php :40-52\n");
+        file_put_contents($this->reviews . '/seats/a-STEP-02.md', "### a-STEP-02\n\n- Release: download candy-code/latest and the v1.2.3/asset\n");
+        $warnings = implode("\n", $this->board()->check()['warnings']);
+        $this->assertStringContainsString('a-STEP-01 has no locks but its seat names candy-code/src/Thing.php', $warnings);
+        $this->assertStringNotContainsString('a-STEP-02', $warnings, 'a release asset name is not a repo file');
+    }
+
+    public function testSweepRefusesWhileARowOfTheRunIsStillRunning(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'running', ['run_id' => 'abc123', 'owner' => 'lane'])]);
+        $board = $this->board();
+        $caught = null;
+        try {
+            $board->sweep('abc123', false, false);
+        } catch (RuntimeException $e) {
+            $caught = $e;
+        }
+        $this->assertNotNull($caught, 'a lane whose row is still running may be mid-flight');
+        $this->assertStringContainsString('a-STEP-01', $caught->getMessage());
+        $board->set('a-STEP-01', 'fix', 'booked', null, 'cure it');
+        $this->assertSame('abc123', $board->sweep('abc123', false, false)['run'], 'once booked, the run sweeps');
     }
 
     public function testInWorkflowSweepIgnoresItsOwnWorkflowButNotAStrangersRun(): void

@@ -66,6 +66,20 @@ final class ReviewBoard
 
     private const STEP_ID = '[a-z][a-z0-9-]*-STEP-\d+';
 
+    /**
+     * The forensics twin of the live sugarcraft board, and that board's directory. The
+     * twin may only ever mirror THAT directory: a scratch copy of the workset (a copied
+     * script, a --reviews/--root probe, a copied board.json that names this twin) would
+     * otherwise overwrite the real forensics board with probe rows, which is how a
+     * reviewer's test row once reached it.
+     */
+    public const FORENSICS_TWIN = '/home/sites/sugarcraft-forensics/review-pipeline-1213/reviews';
+
+    public const LIVE_REVIEWS = '/home/sites/sugarcraft/reviews';
+
+    /** Why the twin was disarmed for this board ('' when it was not). */
+    public string $twinNote = '';
+
     /** The ledger event that records a deliberate "this step needs no locks" ruling. */
     public const LOCKS_NONE_EVENT = 'locks-none';
 
@@ -115,6 +129,20 @@ final class ReviewBoard
         if ($this->defaultWave > $this->maxWave) {
             $this->defaultWave = $this->maxWave;
         }
+        // Keyed on the real directories, whatever named the twin (default, profile,
+        // env or flag) and wherever this script was copied to.
+        if ($this->twin !== null && self::samePath($this->twin, self::FORENSICS_TWIN) && !self::samePath($this->reviews, self::LIVE_REVIEWS)) {
+            $this->twinNote = 'the forensics twin mirrors ' . self::LIVE_REVIEWS . ' only, and ' . $this->reviews . ' is not that board; mirroring is off for it';
+            $this->twin = null;
+        }
+    }
+
+    private static function samePath(string $a, string $b): bool
+    {
+        $ra = realpath($a);
+        $rb = realpath($b);
+
+        return $ra !== false && $rb !== false ? $ra === $rb : rtrim($a, '/') === rtrim($b, '/');
     }
 
     public function __destruct()
@@ -438,7 +466,7 @@ final class ReviewBoard
                 if (!in_array(self::LOCKS_NONE_EVENT, $events, true)) {
                     if (in_array('migrate-dropped-lock-tokens', $events, true)) {
                         $warnings[] = "line $line: $id lost every lock token to migration (the tokens live in its ledger); run relock or record a locks:none ruling (`note $id --event " . self::LOCKS_NONE_EVENT . ' --text <why>`)';
-                    } elseif (($named = $this->seatRepoPaths($row['seat_file'])) !== []) {
+                    } elseif (($named = $this->seatRepoPaths($row['seat_file'], $row['target'])) !== []) {
                         $warnings[] = "line $line: $id has no locks but its seat names " . implode(', ', array_slice($named, 0, 3)) . (count($named) > 3 ? ' …' : '') . '; add locks to its annotation and relock, or record a locks:none ruling (`note ' . $id . ' --event ' . self::LOCKS_NONE_EVENT . ' --text <why>`)';
                     }
                 }
@@ -517,27 +545,19 @@ final class ReviewBoard
     }
 
     /**
-     * Repo-relative paths a seat names: tokens whose first segment is a real top-level
-     * directory of the repo. The workset's own reviews/ tree is not a repo resource.
+     * Repo paths a seat names that exist on disk, package-relative ones (`src/…`)
+     * resolved against the row's target, exactly as a lock would resolve them.
      *
      * @return list<string>
      */
-    private function seatRepoPaths(string $seatFile): array
+    private function seatRepoPaths(string $seatFile, string $target): array
     {
-        $text = (string) @file_get_contents($this->reviews . '/' . $seatFile);
-        if (!preg_match_all('#(?<![A-Za-z0-9_./~-])([A-Za-z0-9_.-]+/[A-Za-z0-9_./*{},-]*[A-Za-z0-9_*}])#', $text, $m)) {
-            return [];
-        }
-        $paths = [];
-        foreach ($m[1] as $path) {
-            $first = explode('/', $path)[0];
-            if ($first !== 'reviews' && $first !== '.' && $first !== '..' && is_dir($this->root . '/' . $first)) {
-                $paths[$path] = true;
-            }
-        }
+        $this->pathParser ??= new PlanParser($this->root, $this->globalTags);
 
-        return array_keys($paths);
+        return $this->pathParser->existingPaths((string) @file_get_contents($this->reviews . '/' . $seatFile), $target);
     }
+
+    private ?PlanParser $pathParser = null;
 
     /**
      * @param array<string, list<string>> $graph
@@ -715,7 +735,7 @@ final class ReviewBoard
 
     /**
      * Does free text name a step id as a whole token? A substring test would let a
-     * ruling about `x-STEP-115` release the unrelated edge on `x-STEP-11`.
+     * ruling about step 115 of a target release the unrelated edge on its step 11.
      */
     public static function namesStep(string $text, string $id): bool
     {
@@ -972,6 +992,10 @@ final class ReviewBoard
     public function release(string $run, string $reason): array
     {
         $this->lockExclusive();
+        if ($this->verifyGit) {
+            // Best effort: the landing probe reads origin/master, so read a fresh one.
+            $this->git(['fetch', '--quiet', 'origin', 'master']);
+        }
         $rows = $this->readBoard();
         $released = [];
         $held = [];
@@ -983,7 +1007,7 @@ final class ReviewBoard
             $from = $row['status'];
             if ($from !== 'fix') {
                 $to = (int) $row['round'] > 0 ? 'fix' : 'pending';
-                if ($this->latestLanding($row['step_id']) !== '') {
+                if ($this->hasLanded($row['step_id'])) {
                     $to = $this->latestCure($row['step_id']) !== '' ? 'fix' : null;
                 }
                 if ($to === null) {
@@ -1186,7 +1210,9 @@ final class ReviewBoard
             $landingNote = '';
             $problem = $this->verifyLanding((string) ($landing['sha'] ?? ''), $landing['patch_id'] ?? null, $landingNote);
             if ($problem !== null) {
-                return $out('review', "disk-verify failed for {$landing['step']}: $problem");
+                // The claimed sha is kept even though it failed: a commit that broke the
+                // identity or body law may still be ON master, and release must see it.
+                return $out('review', "disk-verify failed for {$landing['step']}: $problem", ['claimed_sha' => (string) ($landing['sha'] ?? '')]);
             }
             if ($landingNote !== '') {
                 $landings[$k]['landing_note'] = $landingNote;
@@ -1736,8 +1762,9 @@ final class ReviewBoard
                 $this->persistMigrationLosses($row['step_id'], $seat, $parser);
             }
             if (in_array($row['status'], self::TERMINAL, true)) {
-                // A finished row's locks guard nothing (only ACTIVE rows hold them), so a
-                // re-derivation must not churn its column or its ledger.
+                // A finished row's locks guard nothing (only ACTIVE rows hold them), so its
+                // lock column is never re-derived. (Its migration-loss events above are still
+                // archived, once each.)
                 continue;
             }
             $derived = $parser->seatLocks($seat, $row['target']);
@@ -1809,11 +1836,19 @@ final class ReviewBoard
     public function sweep(string $run, bool $dryRun, bool $force = false): array
     {
         self::assertRunLabel($run);
-        if (!$dryRun && !$force && self::runIsLive($run, true)) {
-            // Sweeping a live run deletes its lanes' worktrees under it mid-flight. The
-            // run's own workflow process (an ancestor of an in-workflow sweep stage) is
-            // excluded: by the sweep stage every lane of that run has settled.
-            throw new RuntimeException("sweep: run $run still has a live workflow process; let it finish, or pass --force with a recorded reason");
+        if (!$dryRun && !$force) {
+            if (self::runIsLive($run, true)) {
+                // Sweeping a live run deletes its lanes' worktrees under it mid-flight.
+                throw new RuntimeException("sweep: run $run still has a live workflow process; let it finish, or pass --force with a recorded reason");
+            }
+            // The run's own workflow process is excluded above so the sweep STAGE can run,
+            // which also exempts a sweep an agent inside that run might start. The board
+            // tells the two apart: the sweep stage runs after book, when no row of the run
+            // is still `running`; a lane mid-flight still has its row `running`.
+            $inFlight = array_column(array_filter($this->readBoard(), static fn (array $r): bool => $r['run_id'] === $run && $r['status'] === 'running'), 'step_id');
+            if ($inFlight !== []) {
+                throw new RuntimeException("sweep: run $run still has running rows (" . implode(', ', array_slice($inFlight, 0, 5)) . (count($inFlight) > 5 ? ' …' : '') . '); their lanes may be mid-flight. Book or release the run first, or pass --force with a recorded reason');
+            }
         }
         $prefix = "/tmp/rp-$run-";
         $out = ['run' => $run, 'dry_run' => $dryRun, 'worktrees' => [], 'branches' => [], 'dirs' => []];
@@ -1893,6 +1928,38 @@ final class ReviewBoard
         $code = proc_close($proc);
 
         return $code === 0 ? $out : null;
+    }
+
+    /**
+     * Has any commit for this step landed? A verified landing in the ledger answers
+     * yes; otherwise the commit's presence on master decides: a sha the ledger only
+     * claimed (it failed disk-verify) that master contains, or a master commit that
+     * names the step. Without the presence check a landing that failed the identity
+     * or body law, or one pushed before its chain died, would be re-implemented.
+     */
+    private function hasLanded(string $stepId): bool
+    {
+        if ($this->latestLanding($stepId) !== '') {
+            return true;
+        }
+        if (!$this->verifyGit) {
+            return false;
+        }
+        foreach ($this->ledgerEvents($stepId) as $event) {
+            $claimed = $event['claimed_sha'] ?? null;
+            if (is_string($claimed) && preg_match('/^[0-9a-f]{7,40}$/', $claimed)
+                && $this->git(['merge-base', '--is-ancestor', $claimed, 'origin/master'], $code) !== null && $code === 0) {
+                return true;
+            }
+        }
+        if (!preg_match('/^[A-Za-z0-9:-]+$/', $stepId)) {
+            // Ids carry no ERE metacharacters; anything else is not probed by pattern.
+            return false;
+        }
+        // Whole-id match: a commit naming step 011 says nothing about step 01.
+        $named = $this->git(['log', '--format=%H', '-E', '--grep=(^|[^A-Za-z0-9-])' . $stepId . '([^A-Za-z0-9]|$)', 'origin/master']);
+
+        return $named !== null && trim($named) !== '';
     }
 
     /** The newest landed sha a step's ledger records ('' when none ever landed). */
@@ -2278,35 +2345,59 @@ final class PlanParser
                 $lines['files'][] = $m[1];
             }
         }
-        $targetDir = is_dir($this->root . '/' . $target) ? $target : null;
+        // Tags a Locks: line declares (`gen:<pkg>-api`, GENAPI) always ride along, whether
+        // the paths come from that line, from File(s), or nowhere: a step that only
+        // regenerates its package's API page still serializes on that page.
+        $tags = [];
+        $paths = ['locks' => [], 'files' => []];
         foreach ($lines as $kind => $texts) {
-            $locks = [];
             foreach ($texts as $text) {
                 if ($kind === 'locks' && preg_match('/\bgen[:-]|\bGENAPI\b/i', $text)) {
-                    $locks[] = (string) $this->lockTag('gen-docs', $target);
+                    $tags[] = (string) $this->lockTag('gen-docs', $target);
                 }
-                preg_match_all('#(?<![A-Za-z0-9_./~:-])([A-Za-z0-9_.-]*[A-Za-z0-9_-]/[A-Za-z0-9_./*{},-]*[A-Za-z0-9_*}/]|[A-Za-z0-9_-][A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]{0,5})(?![A-Za-z0-9_/])#', $text, $m);
-                foreach ($m[1] as $token) {
-                    foreach (self::braceExpand(rtrim($token, '.,')) as $path) {
-                        $path = $this->rootRelative($path, $targetDir);
-                        if ($kind === 'files' && str_ends_with($path, '/')) {
-                            // A directory in a File(s) line is where new files go, not a
-                            // declared lock; only an explicit Locks: line may claim a tree.
-                            continue;
-                        }
-                        if (!str_contains($path, '..') && (file_exists($this->root . '/' . rtrim($path, '/')) || (strpbrk($path, '*?[') !== false && (glob($this->root . '/' . $path) ?: []) !== []))) {
-                            $locks[] = $path;
-                        }
-                    }
-                }
+                // A directory in a File(s) line is where new files go, not a declared
+                // lock; only an explicit Locks: line may claim a tree.
+                array_push($paths[$kind], ...$this->existingPaths($text, $target, $kind === 'locks'));
             }
-            $locks = array_values(array_unique($locks));
-            if (array_filter($locks, static fn (string $l): bool => !str_starts_with($l, '@')) !== []) {
-                return ['locks' => $locks, 'dropped' => $fromAnnotation['dropped'], 'source' => 'seat-body-' . $kind];
+        }
+        $tags = array_values(array_unique($tags));
+        foreach (['locks', 'files'] as $kind) {
+            if ($paths[$kind] !== []) {
+                return ['locks' => array_values(array_unique([...$tags, ...$paths[$kind]])), 'dropped' => $fromAnnotation['dropped'], 'source' => 'seat-body-' . $kind];
             }
+        }
+        if ($tags !== []) {
+            return ['locks' => $tags, 'dropped' => $fromAnnotation['dropped'], 'source' => 'seat-body-locks'];
         }
 
         return $fromAnnotation + ['source' => 'annotation'];
+    }
+
+    /**
+     * Repo paths named in free text that exist on disk, resolved like a lock (package-
+     * relative when the target has a directory). Existence is the filter: prose also
+     * holds release asset names, version strings and ratios that look like paths.
+     *
+     * @return list<string>
+     */
+    public function existingPaths(string $text, string $target, bool $allowDirs = true): array
+    {
+        $targetDir = is_dir($this->root . '/' . $target) ? $target : null;
+        preg_match_all('#(?<![A-Za-z0-9_./~:-])([A-Za-z0-9_.-]*[A-Za-z0-9_-]/[A-Za-z0-9_./*{},-]*[A-Za-z0-9_*}/]|[A-Za-z0-9_-][A-Za-z0-9_.-]*\.[A-Za-z][A-Za-z0-9]{0,5})(?![A-Za-z0-9_/])#', $text, $m);
+        $found = [];
+        foreach ($m[1] as $token) {
+            foreach (self::braceExpand(rtrim($token, '.,')) as $path) {
+                $path = $this->rootRelative($path, $targetDir);
+                if ((!$allowDirs && str_ends_with($path, '/')) || str_contains($path, '..') || str_starts_with($path, 'reviews/')) {
+                    continue;
+                }
+                if (file_exists($this->root . '/' . rtrim($path, '/')) || (strpbrk($path, '*?[') !== false && (glob($this->root . '/' . $path) ?: []) !== [])) {
+                    $found[] = $path;
+                }
+            }
+        }
+
+        return array_values(array_unique($found));
     }
 
     private function lockTag(string $tok, string $target): ?string
@@ -2849,7 +2940,8 @@ review-board.php — the review pipeline's board CLI (JSON on stdout; exit 1 on 
   sweep --run R [--dry-run] [--force] remove run R's lane residue: /tmp/rp-<R>-* worktrees and dirs, lane/<R>-*
                                      branches; refuses while a live workflow process (other than the sweep's own
                                      ancestors, so the in-workflow sweep stage runs) still carries the run
-                                     label, unless --force or --dry-run
+                                     label, or while any board row of run R is still running, unless --force
+                                     or --dry-run
   rulings <id>                       the resolved owner/doctrine choice for a step
   promote <follow-on-id>...          put follow-on steps on the board as pending rows
   set <id> --status S --reason T [--round N] [--cure TEXT] [--sha SHA] [--run R]
@@ -2882,7 +2974,7 @@ TXT;
     public static function main(array $argv): int
     {
         array_shift($argv);
-        $opts = ['root' => dirname(__DIR__, 2), 'reviews' => null, 'twin' => '/home/sites/sugarcraft-forensics/review-pipeline-1213/reviews', 'git' => true];
+        $opts = ['root' => dirname(__DIR__, 2), 'reviews' => null, 'twin' => ReviewBoard::FORENSICS_TWIN, 'git' => true];
         // One shared tool, per-project profiles: reviews/board.json (or --profile FILE)
         // tunes the board name, twin, caps and fleet tags; absent, every default is sugarcraft's.
         $boolFlags = ['--no-twin', '--no-git', '--offline', '--promote-referenced', '--many-per-target', '--force', '--dry-run'];
@@ -2947,19 +3039,14 @@ TXT;
         $envTwin = getenv('REVIEW_BOARD_TWIN');
         $twin = isset($flags['--no-twin']) ? null : (string) ($flags['--twin'] ?? ($envTwin !== false && $envTwin !== '' ? $envTwin : (($profile['twin'] ?? null) ?: $defaultTwin)));
         $twinIsDefault = $twin !== null && !isset($flags['--twin']) && ($envTwin === false || $envTwin === '') && ($profile['twin'] ?? null) === null;
-        $resolvedReviews = realpath($reviewsDir ?? $root . '/reviews');
-        $boardIsDefault = $resolvedReviews !== false && $resolvedReviews === realpath($opts['root'] . '/reviews');
-        if ($twinIsDefault && !$boardIsDefault) {
-            // The built-in twin mirrors THIS repo's reviews/ only. A scratch copy named by
-            // --reviews or --root would otherwise overwrite the real forensics board with
-            // probe rows; that is how a reviewer's test row reached the live twin.
-            fwrite(STDERR, "review-board: the default forensics twin belongs to {$opts['root']}/reviews; mirroring is off for this board (pass --twin DIR to name one, --no-twin to silence)\n");
-            $twin = null;
-        } elseif ($twinIsDefault && !is_dir($defaultTwin)) {
+        if ($twinIsDefault && !is_dir($defaultTwin)) {
             fwrite(STDERR, "review-board: forensics twin dir $defaultTwin does not exist; mirroring is off for this run (pass --twin DIR to name one, --no-twin to silence)\n");
             $twin = null;
         }
         $board = new ReviewBoard($root, $reviewsDir, $twin, !isset($flags['--no-git']), $profile);
+        if ($board->twinNote !== '') {
+            fwrite(STDERR, 'review-board: ' . $board->twinNote . "\n");
+        }
         $cmd = array_shift($args) ?? '';
         try {
             $result = self::dispatch($board, $cmd, $args, $flags, $root);
