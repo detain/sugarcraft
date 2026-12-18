@@ -13,7 +13,7 @@ use SugarCraft\Animation\Decoder;
 use SugarCraft\Animation\Player;
 
 $frames = Decoder::decode('cat.gif', cellsW: 80, cellsH: 30);
-(new Program(new Player($frames),
+(new Program(Player::new($frames),
              new ProgramOptions(useAltScreen: true)))-&gt;run();</code></pre>
     <pre class="code"><code class="language-php">// .ansi art: parse once, then print one frame as SGR text.
 use SugarCraft\Animation\AnsiArt;
@@ -33,10 +33,10 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 
     <h3 style="margin-top: 32px;">Tasks</h3>
     <p><strong>Decode a GIF to a fixed grid.</strong> Call <code>Decoder::decode($path, $cellsW, $cellsH)</code> for a plain <code>list&lt;Frame&gt;</code>. Use <code>Decoder::decodeFile()</code> when you also need the loop count and the stop reason in one value.</p>
-    <p><strong>Start paused and step by hand.</strong> Pass <code>paused: true</code> to the <code>Player</code> constructor. Then use the arrow keys to move one frame at a time.</p>
+    <p><strong>Start paused and step by hand.</strong> Pass <code>paused: true</code> to <code>Player::new()</code>. Then use the arrow keys to move one frame at a time.</p>
     <p><strong>Bound a run.</strong> Chain <code>playOnce()</code>, <code>withLoops(3)</code> or <code>withMaxSeconds(10.0)</code> on the <code>Player</code>. Each returns a new instance.</p>
     <p><strong>Pin the frame rate.</strong> Call <code>withFixedFps(12.0)</code> to advance on a uniform wall-clock cadence instead of the per-frame GIF delays.</p>
-    <p><strong>Choose the viewport-fit renderer.</strong> Pass <code>Renderer::adaptiveSize()</code> to the <code>Player</code> constructor. It reads the terminal size from STDOUT with <code>PosixBackend::queryWinsize(1)</code> and clips the art to the viewport. When STDOUT is not a terminal — a pipe, cron, CI — it answers the documented <code>Renderer::FALLBACK_ROWS</code> x <code>Renderer::FALLBACK_COLS</code> box (23x80) instead of throwing, so <code>app | less</code> degrades instead of dying; a real terminal whose ioctl nevertheless fails stays loud. Pass <code>Renderer::adaptiveSize(reservedRows: 2)</code> to leave rows free for your own chrome, or fix the budget yourself with <code>Renderer::new()->withSize($rows, $cols)</code>.</p>
+    <p><strong>Choose the viewport-fit renderer.</strong> Pass <code>Renderer::adaptiveSize()</code> to <code>Player::new()</code>. It reads the terminal size from STDOUT with <code>PosixBackend::queryWinsize(1)</code> and clips the art to the viewport. When STDOUT is not a terminal — a pipe, cron, CI — it answers the documented <code>Renderer::FALLBACK_ROWS</code> x <code>Renderer::FALLBACK_COLS</code> box (23x80) instead of throwing, so <code>app | less</code> degrades instead of dying; a real terminal whose ioctl nevertheless fails stays loud. Pass <code>Renderer::adaptiveSize(reservedRows: 2)</code> to leave rows free for your own chrome, or fix the budget yourself with <code>Renderer::new()->withSize($rows, $cols)</code>.</p>
     <p><strong>Pick a logo variant by terminal depth.</strong> Build an <code>ArtLibrary</code> with <code>ArtLibrary::fromDir($dir)</code>, then call <code>pick($slug, $depthTag)</code>. The requested depth is tried first. If the slug has no variant at that depth, the adjacent depths are tried in a fixed order: a <code>tc</code> request falls back to <code>256</code> then <code>16</code>, a <code>256</code> request to <code>tc</code> then <code>16</code>, and a <code>16</code> request to <code>256</code> then <code>tc</code>.</p>
 
     <h3 style="margin-top: 32px;">What's in the box</h3>
@@ -63,7 +63,7 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 <tr><td>Decoder::loopCount()</td><td>loopCount(string $bytes): ?int</td><td>Read the NETSCAPE loop count. <code>null</code> or <code>0</code> means loop forever.</td></tr>
 <tr><td>Frame::new()</td><td>new(array $cells, int $delay = 10, int $disposal = Frame::DISPOSAL_NONE, bool $transparent = false, ?string $rgba = null, int $rgbaWidth = 0, int $rgbaHeight = 0)</td><td>Value object for one frame: its cells, centisecond delay, disposal method, transparency and optional RGBA.</td></tr>
 <tr><td>DecodedAnimation::frames()</td><td>frames(): array</td><td>The decoded frames. <code>loopPlays()</code>, <code>truncated()</code> and <code>stopReason()</code> report the loop policy and whether the walk stopped early.</td></tr>
-<tr><td>Player::__construct()</td><td>__construct(array $frames, int $index = 0, bool $paused = false, string $preset = Renderer::PRESET_SOLID, ?Renderer $renderer = null, ?float $fixedFps = null, ?float $maxSeconds = null, ?int $loops = null)</td><td>Create the playback TEA model. Named arguments are the usual way to set the options.</td></tr>
+<tr><td>Player::new()</td><td>new(array $frames, int $index = 0, bool $paused = false, Preset|string $preset = Preset::SOLID, ?Renderer $renderer = null, ?float $fixedFps = null, ?float $maxSeconds = null, ?int $loops = null, float|\Closure|null $watchInterval = null): self</td><td>Create the playback TEA model. Named arguments are the usual way to set the options.</td></tr>
 <tr><td>Player::withFixedFps()</td><td>withFixedFps(float $fps): self</td><td>Advance on a uniform cadence. The value must be positive and finite. Rates above <code>Player::MAX_FPS</code> (100,000) clamp to that ceiling.</td></tr>
 <tr><td>Player::withMaxSeconds()</td><td>withMaxSeconds(float $seconds): self</td><td>Stop after the given number of seconds.</td></tr>
 <tr><td>Player::withLoops()</td><td>withLoops(?int $plays): self</td><td>Stop after the given number of playthroughs. <code>null</code>, the default, loops forever. Stops on the tick that crosses the last lap, with no wall-clock timer armed.</td></tr>
