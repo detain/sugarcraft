@@ -22,6 +22,7 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Support\DrivesWorkflowRunsTrait;
 use SugarCraft\Code\Tests\Support\ProgressReadProbe;
+use SugarCraft\Code\Tui\Components\AgentDashboardPane;
 use SugarCraft\Code\Tui\Components\AgentSplitColumn;
 use SugarCraft\Code\Tui\Renderer;
 use SugarCraft\Code\Workflows\Tasks;
@@ -289,12 +290,14 @@ final class WorkflowLivePaneTest extends TestCase
         $settled = false;
         $ticks = 0;
 
-        /** @var list<array{text: string, frame: string}> */
+        /** @var list<array{text: string, frame: string, listed: list<string>}> */
         $liveFrames = [];
+
+        $live = $next->agentLive();
 
         $painter = Loop::get()->addPeriodicTimer(
             0.02,
-            function () use ($app, $manager, &$settled, &$ticks, &$liveFrames): void {
+            function () use ($app, $manager, $live, &$settled, &$ticks, &$liveFrames): void {
                 $ticks++;
                 if ($settled) {
                     return;
@@ -304,10 +307,14 @@ final class WorkflowLivePaneTest extends TestCase
                 // derives from this same accessor, so a frame rendered after
                 // the read can only carry MORE than the read saw, never less.
                 $text = $manager->liveOutputs()[self::AGENT_NAME] ?? '';
+                $listed = array_map(
+                    static fn($e): string => $e->name,
+                    AgentDashboardPane::managerEntries($manager, $live),
+                );
                 $frame = Ansi::strip(Renderer::renderView($app, 120, 40)->body);
 
                 if ($text !== '') {
-                    $liveFrames[] = ['text' => $text, 'frame' => $frame];
+                    $liveFrames[] = ['text' => $text, 'frame' => $frame, 'listed' => $listed];
                 }
             },
         );
@@ -381,6 +388,23 @@ final class WorkflowLivePaneTest extends TestCase
             'The probe ends at cell ' . $probeEnd . ' of the worker\'s line and the '
             . 'tile clips at ' . $tileInner . ', so no correct compositor could show '
             . 'it. Lower LIVE_TEXT_PROBE_CELLS.',
+        );
+
+        // And the LIST, not merely the tile: the stage's row sits in the
+        // manager's run store the whole time, registration or not. The list
+        // builder used to walk only the registered roster, so it hid this
+        // very row while the tile path — already fixed once for the same
+        // defect — showed it. That half-fix is how the bug survived this
+        // file: the tiles were the mask.
+        $this->assertNotContains(
+            self::AGENT_NAME,
+            array_map(static fn($a): string => $a->name, $manager->all()),
+            'precondition broken: this manager registered the stage, so the list check below would test the wrong path.',
+        );
+        $this->assertContains(
+            self::AGENT_NAME,
+            $liveFrames[0]['listed'],
+            'The split column painted the stage while the agents list dropped its row.',
         );
 
         // And the run really did finish afterwards, so the frames above were

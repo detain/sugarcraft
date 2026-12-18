@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Host\WorkspaceContext;
@@ -73,6 +74,24 @@ final class AgentDashboardPaneTest extends TestCase
         }
 
         return $manager;
+    }
+
+    /**
+     * Files a run for an agent the roster NEVER registered — exactly what
+     * `AgentManager::executeAll()` does for workflow stages: the row goes
+     * straight into the manager's id-keyed run store, and no `register()`
+     * call ever names the per-stage Agent.
+     */
+    private function fileUnregisteredRun(AgentManager $manager, string $name): SubAgent
+    {
+        $run = new SubAgent(id: 'stage_' . $name, agent: $this->agent($name), task: 'explore the docs');
+        $run->status = SubAgent::STATUS_RUNNING;
+        $store = new \ReflectionProperty(AgentManager::class, 'subAgents');
+        $current = $store->getValue($manager);
+        $current[$run->id] = $run;
+        $store->setValue($manager, $current);
+
+        return $run;
     }
 
     private function session(
@@ -148,6 +167,72 @@ final class AgentDashboardPaneTest extends TestCase
         $this->assertSame(90, $entry->elapsedSeconds);
         $this->assertSame(1234, $entry->tokensUsed);
         $this->assertSame(0.42, $entry->costUsd);
+    }
+
+    /**
+     * THE owner-visible bug, pinned: a workflow stage runs as an agent the
+     * roster never registered — executeAll() files its row straight into the
+     * run store — while the list builder walked only registered agents, so
+     * the row lived in the very store the pane reads and the list hid it. The
+     * tile path had been fixed for this exact defect once already; the list
+     * builders were left behind, and the tile showing the stage is what made
+     * the bug survive its own test file.
+     */
+    public function testAnUnregisteredLiveStageRowIsListed(): void
+    {
+        $manager = $this->manager([]);
+        $this->fileUnregisteredRun($manager, 'docs-explorer');
+
+        $entries = AgentDashboardPane::entries($this->app(new Chat(agentManager: $manager)));
+        $names = array_map(static fn($e) => $e->name, $entries);
+
+        $this->assertContains('docs-explorer', $names, 'a running stage row is missing from the list');
+        $this->assertSame('working', $entries[0]->status);
+    }
+
+    /**
+     * The append is a second pass, not a re-shuffle: roster rows keep their
+     * slots in registration order, leftover rows follow in run-creation
+     * order (the stage is filed BEFORE the registered run here, and must
+     * still land AFTER it), and dedupe by run id means every run appears
+     * exactly once.
+     */
+    public function testUnregisteredRowsAppendAfterRosterRowsAndNeverDuplicate(): void
+    {
+        $manager = $this->manager([$this->agent('alpha')]);
+        $this->fileUnregisteredRun($manager, 'stage-one');
+        $manager->createSubAgent('alpha', 'do the thing');
+
+        $names = array_map(
+            static fn($e) => $e->name,
+            AgentDashboardPane::entries($this->app(new Chat(agentManager: $manager)))
+        );
+
+        $this->assertSame(
+            ['alpha', 'stage-one'],
+            $names,
+            'roster rows must keep the leading slots, leftover stage rows append after them, deduped by run id',
+        );
+    }
+
+    /**
+     * The append widens WHO is walked, not HOW LONG rows stay listed: an
+     * ended leftover row with no linger stamp leaves the list at once, just
+     * like an ended roster row outside its linger. Without this, a stage
+     * could squat in the pane (and its slot) for the life of the process.
+     */
+    public function testAnEndedUnregisteredRowLeavesTheListWithoutALingerStamp(): void
+    {
+        $manager = $this->manager([]);
+        $run = $this->fileUnregisteredRun($manager, 'docs-explorer');
+        $run->status = SubAgent::STATUS_COMPLETE;
+
+        $names = array_map(
+            static fn($e) => $e->name,
+            AgentDashboardPane::entries($this->app(new Chat(agentManager: $manager)))
+        );
+
+        $this->assertSame([], $names, 'an ended leftover row lingered without a registry stamp');
     }
 
     public function testEntriesCarryABoundedOutputTailForSessions(): void

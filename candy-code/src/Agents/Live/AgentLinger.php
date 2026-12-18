@@ -314,7 +314,7 @@ final class AgentLinger
     }
 
     /** Whether a manager row is listed: still going, or ended inside its registry run's linger. */
-    private static function subAgentListed(SubAgent $run, ?AgentLiveRegistry $live, ?int $seconds): bool
+    public static function subAgentListed(SubAgent $run, ?AgentLiveRegistry $live, ?int $seconds): bool
     {
         if (!$run->isComplete() && !$run->isStopped()) {
             return true;

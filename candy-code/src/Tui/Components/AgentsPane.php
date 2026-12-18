@@ -17,10 +17,11 @@ use SugarCraft\Code\Tui\AgentStatusBar;
  * The shell's agents sidebar — the docked Agents slot's widget.
  *
  * Rows come from {@see AgentDashboardPane::entries()}, the single ordering
- * authority every agents surface shares: registered and projected agents
- * first, then background sessions, so a Task-tool delegation (mirrored into
- * the parent's AgentManager by the SubAgentActivity frame channel) and a
- * `/bg` session both appear here without this class knowing which is which.
+ * authority every agents surface shares: the manager's runs first —
+ * registered agents, rows projected from the SubAgentActivity frame channel,
+ * and unregistered workflow-stage rows — then background sessions, so a
+ * Task-tool delegation, a parallel workflow stage and a `/bg` session all
+ * appear here without this class knowing which is which.
  * Each row is the dashboard's own {@see AgentStatusBar::renderAgentLine()},
  * truncated to the sidebar's content width — the two widgets disagree only
  * in budget, never in data or vocabulary.

@@ -36,8 +36,10 @@ use SugarCraft\Overlay\Veil;
  * The full-pane agent dashboard — candy-code's answer to `claude agents`
  * (§5 E5).
  *
- * Renders every live worker in ONE ordered list: each run of the {@see Agent}s
- * registered on {@see \SugarCraft\Code\Agents\AgentManager} followed by the
+ * Renders every live worker in ONE ordered list: each run held by
+ * {@see \SugarCraft\Code\Agents\AgentManager} — runs of the registered
+ * {@see Agent}s, rows mirrored from the frame channel, and the stage rows a
+ * workflow run files without registering an agent — followed by the
  * {@see BackgroundSession}s owned by
  * {@see \SugarCraft\Code\Background\BackgroundSupervisor}, grouped for display
  * into Working / Needs input / Ready / Completed.
@@ -211,8 +213,10 @@ final class AgentDashboardPane
     }
 
     /**
-     * The manager's half of {@see entries()}: one row per RUN, in agent
-     * registration order then run creation order.
+     * The manager's half of {@see entries()}: one row per RUN — roster agents
+     * in registration order with their runs in creation order, then the runs
+     * no roster entry covers (workflow stages file rows without registering
+     * an agent) in creation order.
      *
      * Per run, not per agent, because a batch of Task calls is typically
      * several runs of one roster agent, and a per-agent row folded them all
@@ -233,12 +237,14 @@ final class AgentDashboardPane
     public static function managerEntries(\SugarCraft\Code\Agents\AgentManager $manager, ?AgentLiveRegistry $live = null, ?int $seconds = null): array
     {
         $entries = [];
+        $listedIds = [];
         $seconds ??= AgentLinger::seconds();
         foreach ($manager->all() as $agent) {
             $runs = AgentLinger::runsOf($manager, $agent->name, $live, $seconds);
             if ($runs !== []) {
                 foreach ($runs as $run) {
                     $entries[] = self::runEntry($run);
+                    $listedIds[$run->id] = true;
                 }
 
                 continue;
@@ -246,6 +252,24 @@ final class AgentDashboardPane
             if ($agent->isActive) {
                 $entries[] = self::agentEntry($agent, $manager);
             }
+        }
+
+        // Workflow stages run as unregistered agents: executeAll() files
+        // their rows straight into the manager's run store, and nothing
+        // calls register() with the per-stage Agent. The roster walk above
+        // cannot see them — the same defect the tile path once had, and
+        // liveOutputs()'s docblock records the rule they break: registration
+        // is irrelevant to what is running. Walk every run the manager holds
+        // and list the rows the roster pass did not already emit, under the
+        // same linger gate, after the roster rows (stable-slot ordering keeps
+        // registration order first; a stage leaves on the same frame as its
+        // tile because both read the same subAgentListed gate).
+        foreach ($manager->runs() as $run) {
+            if (isset($listedIds[$run->id]) || !AgentLinger::subAgentListed($run, $live, $seconds)) {
+                continue;
+            }
+
+            $entries[] = self::runEntry($run);
         }
 
         // CL-2 FIX 4: colliding prompt prefixes fold to show their
