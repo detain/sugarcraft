@@ -317,6 +317,24 @@ final class BashEscapeDenyHookTest extends TestCase
             'a wrapped path without a recognized applet is still judged' => ['busybox /etc/shadow', true],
             'an unknown applet then an outside path is judged' => ['toybox foobar /etc/shadow', true],
 
+            // A double-quoted script was expanded by bash before the program
+            // ever opens the name; a single-quoted one keeps the literal name.
+            'sed w quoted-home outside' => ['sed "w $HOME/.ssh/authorized_keys" key.pub', true],
+            'sed braced-home r outside' => ['sed -n "r ${HOME}/.ssh/id_rsa" notes.txt', true],
+            'busybox sed quoted-home outside' => ['busybox sed "w $HOME/.ssh/id_rsa" key.pub', true],
+            'awk print quoted-home outside' => ['awk "{print > \"$HOME/outside\"}" notes.txt', true],
+            'awk getline quoted-home outside' => ['awk "BEGIN{while((getline l < \"$HOME/x\") > 0) print l}"', true],
+            'awk getline single-quoted dollar is literal' => ['awk \'BEGIN{while((getline l < "$HOME/out.txt") > 0) print l}\' notes.txt', false],
+            'sed w single-quoted dollar is literal' => ['sed \'w $HOME/out.txt\' in.txt', false],
+            'sed w quoted in-root target' => ['sed "w {root}/out.txt" notes.txt', false],
+
+            // The wrapper walk reads through a path spelling of the wrapper.
+            '/bin/busybox sed w outside' => ['/bin/busybox sed \'w /etc/shadow\' f', true],
+            './busybox toybox sed w outside' => ['./busybox toybox sed \'w /etc/shadow\' f', true],
+            '/usr/bin/env sed w outside' => ['/usr/bin/env sed \'w /etc/shadow\' f', true],
+            'a file named busybox is still just a file' => ['cat busybox', false],
+            'an in-root executable named env still runs' => ['{root}/env cat notes.txt', false],
+
             // In-root work that must stay allowed.
             'relative path' => ['cat src/App.php', false],
             'absolute path inside the root' => ['cat {root}/notes.txt', false],

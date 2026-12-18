@@ -90,6 +90,10 @@ final readonly class BashEscapeDenyHook implements HookInterface
      * binaries belong here for the same reason: their next word names an
      * applet, so `toybox sed 'w /etc/shadow' f` runs the applet's program
      * text, which must be judged exactly as a bare `sed` call's would be.
+     * The walk matches the BASE NAME (2026-12-17), so the absolute spellings
+     * (`/usr/bin/env`, `/bin/busybox`) unwrap the same way; the wrapper word
+     * itself then stays a judged argument, which demands it come from PATH or
+     * sit inside the root.
      */
     private const WRAPPERS = ['env', 'command', 'exec', 'nohup', 'time', 'sudo', 'builtin', 'busybox', 'toybox'];
 
@@ -376,8 +380,11 @@ final readonly class BashEscapeDenyHook implements HookInterface
         $program = basename($words[$commandAt]);
         $innerScript = null;
         $programText = $this->programTexts($program, $words, $commandAt);
-        foreach ($programText as $text) {
-            $offender = $this->judgeProgramText($program, $text);
+        foreach ($programText as $textAt => $text) {
+            // The quoting of the word carrying the script decides whether bash
+            // expanded it before the program ever saw it, so that flag belongs
+            // to the paths the script names.
+            $offender = $this->judgeProgramText($program, $text, $expandable[$textAt] ?? false);
             if ($offender !== null) {
                 return $offender;
             }
@@ -610,7 +617,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
         while ($i < $count && $this->isAssignment($words[$i])) {
             $i++;
         }
-        while ($i < $count && in_array($words[$i], self::WRAPPERS, true)) {
+        while ($i < $count && in_array(basename($words[$i]), self::WRAPPERS, true)) {
             $i++;
             while ($i < $count && (str_starts_with($words[$i], '-') || $this->isAssignment($words[$i]))) {
                 $i++;
@@ -762,9 +769,12 @@ final readonly class BashEscapeDenyHook implements HookInterface
     /**
      * Judge the files $text opens on its own when $program reads its program
      * text for them (sed, awk): the first one outside the root, or the reason
-     * the text is refused outright.
+     * the text is refused outright. $expandable says how the word carrying the
+     * text was quoted: bash expanded `$HOME` inside double quotes before the
+     * program saw it, while a single-quoted script really does open the
+     * verbatim name (a literal `$HOME/x` is a relative file beside the root).
      */
-    private function judgeProgramText(string $program, string $text): ?string
+    private function judgeProgramText(string $program, string $text, bool $expandable): ?string
     {
         $kind = $this->programSpec($program)['judge'] ?? null;
         if ($kind === null) {
@@ -775,8 +785,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
             return $verdict['escape'];
         }
         foreach ($verdict['paths'] as $path) {
-            // The tool opens the name verbatim: no shell expansion applies.
-            $offender = $this->judgeArgument($path, false);
+            $offender = $this->judgeArgument($path, $expandable);
             if ($offender !== null) {
                 return $offender;
             }
