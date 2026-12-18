@@ -91,9 +91,13 @@ final class FixtureLifetimeCensusTest extends TestCase
             'reason' =>
                 'Not a fixture lifetime at all: the per-second day length used '
                 . 'for calendar arithmetic in the CHANGELOG coverage window (an '
-                . 'integer division of a strtotime gap). The class launches no '
-                . 'children and never sleeps, so no child lifetime is bounded '
-                . 'here and none can overrun.',
+                . 'integer division of a strtotime gap). The day length bounds '
+                . 'nothing: the single proc_open child the file launches (a '
+                . 'synchronous git cat-file drained inline at '
+                . 'ChangelogCoverageDriftTest.php:71) is bounded by its own '
+                . 'blocking read-and-reap, not by this constant; DAY_SECONDS '
+                . 'is calendar arithmetic only and can neither bound nor '
+                . 'overrun a wait.',
         ],
         'Cli/WorkflowSubcommandTest.php::MAX_DRAIN_SECONDS' => [
             'value' => 120.0,
