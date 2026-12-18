@@ -116,4 +116,46 @@ final class RendererTest extends TestCase
             'the shared instance must be built once, not swapped per call',
         );
     }
+
+    /**
+     * sugar-animation-041: the density ramp is a ten-stop table, but the pins
+     * only covered black, white and one mid-gray — an off-by-one in an
+     * interior entry that left those three points alone stayed green. Sweep
+     * every stop against the luminance at the center of its band.
+     *
+     * The band center is round(stop * 255 / RAMP_MAX_INDEX), the point
+     * furthest from either neighbour, so a cell can only render the wrong
+     * glyph through a real shift in the table or in the index math — never
+     * through float truncation at a boundary.
+     */
+    public function testDensityRampPinsEveryStopAgainstItsBandCenter(): void
+    {
+        // Spelled out here rather than read back out of Renderer's private
+        // table: deriving the expectation from the code under test would turn
+        // a table shift into a tautology instead of a failure. The 9 below is
+        // Renderer::RAMP_MAX_INDEX — a ramp that grows re-pins here.
+        $expected = [' ', '.', ':', '-', '=', '+', '*', '#', '%', '@'];
+
+        $row = [];
+        foreach (array_keys($expected) as $stop) {
+            $gray  = (int) round($stop * 255 / 9);
+            $row[] = [$gray, $gray, $gray];
+        }
+
+        // Ten distinct grays, so no two adjacent cells coalesce and every stop
+        // contributes exactly one glyph.
+        $out = Renderer::new()->renderFrame(Frame::new([$row]), Renderer::PRESET_DENSITY);
+
+        $glyphs = (string) preg_replace('/\033\[[0-9;]+m/', '', $out);
+        $this->assertSame(10, strlen($glyphs), 'one glyph per ramp stop');
+
+        foreach ($expected as $stop => $glyph) {
+            $gray = (int) round($stop * 255 / 9);
+            $this->assertSame(
+                $glyph,
+                substr($glyphs, $stop, 1),
+                sprintf('ramp stop %d (band center luminance %d)', $stop, $gray),
+            );
+        }
+    }
 }
