@@ -102,7 +102,7 @@ candy-code/tests/Session/SessionSchemaMigrationTest.php	7.634	12
 candy-code/tests/Session/CheckpointTest.php	7.629	14
 candy-code/tests/Chat/MemoryCommandTest.php	7.621	36
 candy-code/tests/Host/SessionHostIdleAutoTest.php	7.578	17
-candy-code/tests/Sessions/BackgroundSessionRunnerTest.php	7.562	37
+candy-code/tests/Sessions/BackgroundSessionRunnerTest.php	7.562	41
 candy-code/tests/MCP/GitCommandHandlersProcessTest.php	7.509	15
 candy-code/tests/Renderer/SessionTabStripClipTest.php	7.257	29
 candy-code/tests/Tools/WorkflowToolForkTest.php	7.256	8
@@ -763,7 +763,7 @@ candy-code/tests/Cli/SessionTitleInjectionTest.php	0.628	7
 candy-code/tests/Session/SqliteConnectCensusTest.php	0.618	2
 candy-code/tests/Chat/MemoryRepoRootReplyTest.php	0.613	5
 candy-code/tests/Workflows/WorkflowRetriesTest.php	0.613	11
-candy-code/tests/Agents/SessionArtifactRetentionTest.php	0.612	7
+candy-code/tests/Agents/SessionArtifactRetentionTest.php	0.612	11
 candy-code/tests/ClaudeCodeMcpClientArgumentsShapeTest.php	0.604	3
 candy-code/tests/Tools/BuiltIn/GenerateImageTest.php	0.601	21
 candy-code/tests/Tools/BuiltIn/WriteTest.php	0.600	24
