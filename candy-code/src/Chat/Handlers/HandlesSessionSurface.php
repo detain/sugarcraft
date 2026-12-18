@@ -271,7 +271,7 @@ trait HandlesSessionSurface
             return [$notices === [] ? $this : $this->mutate(['history' => [...$this->history, ...$notices]]), null];
         }
         if ($msg instanceof BackgroundTickMsg) {
-            [$next, $cmd] = $this->pumpBackgroundSessions();
+            [$next, $cmd] = $this->pumpBackgroundWithShellEnds();
             [$next, $cmd] = $this->pumpRelayedPermissionAsks($next, $cmd);
 
             return [$next, $this->rewakeWhileStopWaits($msg, $cmd)];

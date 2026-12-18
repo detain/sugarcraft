@@ -164,6 +164,7 @@ use SugarCraft\Code\Chat\Handlers\HandlesSessionSurface;
 use SugarCraft\Code\Chat\Handlers\HandlesKeys;
 use SugarCraft\Code\Chat\Handlers\HandlesScheduledPumps;
 use SugarCraft\Code\Chat\Handlers\HandlesPromptQueue;
+use SugarCraft\Code\Chat\Handlers\HandlesShellEnds;
 
 /**
  * The chat shell, as a SugarCraft {@see Model}.
@@ -195,9 +196,8 @@ final class Chat implements Model
 
     use HandlesKeys;
 
-
+    use HandlesShellEnds;
     use HandlesSessionSurface;
-
 
     use HandlesTurnCompletion;
 
@@ -19361,7 +19361,7 @@ final class Chat implements Model
     {
         $subscriptions = null;
 
-        if (!$parked && (($this->backgroundSupervisor !== null && $this->backgroundSupervisor->hasActiveSessions())
+        if (!$parked && ($this->hasUnannouncedShells() || ($this->backgroundSupervisor !== null && $this->backgroundSupervisor->hasActiveSessions())
             || ($this->scheduleRegistry !== null && $this->scheduleRegistry->hasEnabled()))
         ) {
             // AUT-1: a live schedule keeps the SAME tick running even with no

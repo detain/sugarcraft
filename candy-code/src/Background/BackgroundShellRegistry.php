@@ -312,6 +312,39 @@ final class BackgroundShellRegistry
      */
     private array $handles = [];
 
+    /** Bytes of each stream's tail {@see takeEnded()} carries with an ended shell. */
+    public const END_TAIL_BYTES = 1500;
+
+    /**
+     * When this table was built, in this process. A row spawned before it
+     * came from an earlier launch's export (a restored session): that launch
+     * owned it and its teardown killed it, so {@see takeEnded()} never
+     * reports it as news.
+     */
+    private float $bornAt;
+
+    /**
+     * Shells whose end {@see takeEnded()} has handed over. Process-local and
+     * never exported: the announcing process is the only reader, and a
+     * forked child's copy of the mark would mean nothing to anyone.
+     *
+     * @var array<string, true>
+     */
+    private array $announced = [];
+
+    /**
+     * The owners whose shell ends something in this process reads — recorded by
+     * {@see hasUnannouncedFor()} and {@see takeEnded()}, which only the TUI's
+     * background poll calls, for the session on screen. Bash promises the
+     * model it is told when a shell ends only to an owner listed here
+     * ({@see endsAreAnnouncedFor()}): a headless or served launch has no
+     * poll, and an in-process sub-agent's shells are tagged with its own
+     * session, which the poll does not read.
+     *
+     * @var array<string, true>
+     */
+    private array $endsListenedFor = [];
+
     /**
      * @param (callable(float): void)|null $sleeper poll-sleep seam for the stop ladder (tests inject a no-op)
      * @param int $ownerPid the pid whose process performed the spawns the
@@ -325,7 +358,9 @@ final class BackgroundShellRegistry
         private readonly string $directory,
         private readonly ?\Closure $sleeper = null,
         private int $ownerPid = 0,
-    ) {}
+    ) {
+        $this->bornAt = \microtime(true);
+    }
 
     /**
      * Open the shell table for one session. `$root` relocates the tree
@@ -874,7 +909,7 @@ final class BackgroundShellRegistry
         }
         $ceiling = \microtime(true) - self::CORPSE_RETENTION_SECONDS;
         foreach ($entries as $entry) {
-            if (!\is_string($entry) || preg_match('/^(sh-[0-9a-f]{8})\.(?:out|err|exit|outd|errd|in|cmd|pid)$/', $entry, $matches) !== 1) {
+            if (!\is_string($entry) || preg_match('/^(sh-[0-9a-f]{8})\.(?:out|err|exit|outd|errd|in|cmd|pid|stopped)$/', $entry, $matches) !== 1) {
                 continue; // not shell files this tree owns the names of
             }
             if (isset($this->rows[$matches[1]])) {
@@ -1128,6 +1163,12 @@ final class BackgroundShellRegistry
         $wasRunning = $this->observe($shellId, $row)['state'] === 'running';
         $confirmed = true;
         if ($wasRunning) {
+            // On disk too, and before the ladder (it can take seconds): a turn
+            // child that stops a shell and then dies without writing its result
+            // frame (Esc Esc, a crash) never brings the `stopped` mark home,
+            // and the parent would announce the shell it stopped as an exit.
+            // {@see takeEnded()} reads this.
+            @touch(self::pathFor($this->directory, $shellId)['stopped']);
             $confirmed = $this->runKillLadder($shellId, (int) $row['pid']);
             $row['stopped'] = true;
             $this->rows[$shellId] = $row;
@@ -1218,6 +1259,138 @@ final class BackgroundShellRegistry
     }
 
     /**
+     * Whether session $owner has a shell whose end {@see takeEnded()} has not
+     * yet handed over. Reads only the in-memory table (no exit file, no
+     * kernel probe), so a caller may ask it on every message: the TUI keeps
+     * its background poll armed on this answer, and the poll is what calls
+     * {@see takeEnded()}.
+     */
+    public function hasUnannouncedFor(string $owner): bool
+    {
+        $this->endsListenedFor[$owner] = true;
+        foreach ($this->rows as $id => $row) {
+            if ($this->announceable((string) $id, $row, $owner)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The shells of session $owner that have ended since the last call, each
+     * handed over exactly once, so the session that started them can be told
+     * without polling (Bash's `run_in_background` promises that). Only rows
+     * tagged with $owner itself are handed over: the table is shared by
+     * every tab of the launch, and an untagged row belongs to no session in
+     * particular. A shell `ShellStop` (or `/shells stop`) ended is never
+     * handed over, since whoever stopped it already knows; a row from before
+     * this table was built is never handed over.
+     *
+     * The caller asks only while no turn is running: a turn that runs in a
+     * forked child brings its rows — the shells it started and the `stopped`
+     * marks of the ones it stopped — home only when it settles, so a stop
+     * made mid-turn is not yet visible here.
+     *
+     * Each answer is the {@see status()} row plus its `id`, the last
+     * {@see END_TAIL_BYTES} of each stream (`stdoutTail`, `stderrTail`,
+     * invalid UTF-8 replaced) and the full sizes (`stdoutBytes`,
+     * `stderrBytes`). `status()` also enforces the lifetime wall here, so a
+     * shell past it is killed and handed over as `expired`.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function takeEnded(string $owner): array
+    {
+        $this->dropForkInheritedHandles();
+        $this->endsListenedFor[$owner] = true;
+        $ended = [];
+        foreach (array_keys($this->rows) as $key) {
+            $id = (string) $key;
+            if (!$this->announceable($id, $this->rows[$id], $owner)) {
+                continue;
+            }
+            if (is_file(self::pathFor($this->directory, $id)['stopped'])) {
+                $this->rows[$id]['stopped'] = true; // stopped by a copy whose mark never came home
+                continue;
+            }
+            $row = $this->status($id, $owner);
+            if ($row === null || !self::hasEnded($row)) {
+                continue;
+            }
+            $this->announced[$id] = true;
+            $stdoutBytes = (int) (@filesize((string) $row['stdoutPath']) ?: 0);
+            $stderrBytes = (int) (@filesize((string) $row['stderrPath']) ?: 0);
+            $ended[] = ['id' => $id] + $row + [
+                'stdoutTail' => self::tailOf((string) $row['stdoutPath'], $stdoutBytes),
+                'stderrTail' => self::tailOf((string) $row['stderrPath'], $stderrBytes),
+                'stdoutBytes' => $stdoutBytes,
+                'stderrBytes' => $stderrBytes,
+            ];
+        }
+
+        return $ended;
+    }
+
+    /**
+     * Whether this launch tells session $owner when its background shells
+     * end: true once the TUI's background poll has asked for that owner
+     * ({@see hasUnannouncedFor()}, {@see takeEnded()}), which it does on
+     * every message, so before any of the session's turns is described.
+     */
+    public function endsAreAnnouncedFor(?string $owner): bool
+    {
+        return $owner !== null && isset($this->endsListenedFor[$owner]);
+    }
+
+    /**
+     * A row {@see takeEnded()} may still hand over: tagged with $owner, not
+     * handed over yet, not stopped by a caller, and spawned by this table's
+     * lifetime rather than restored from an earlier launch.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function announceable(string $id, array $row, string $owner): bool
+    {
+        return !isset($this->announced[$id])
+            && ($row['stopped'] ?? false) !== true
+            && (float) ($row['spawnedAt'] ?? 0.0) >= $this->bornAt
+            && ($row['owner'] ?? null) === $owner;
+    }
+
+    /**
+     * Whether an observed row has ended. `unknown` counts as ended only where
+     * the host can probe processes at all: with ext-posix, `observe()` says
+     * `unknown` when no exit file landed and no member of the group is
+     * alive, i.e. the wrapper itself was killed; without it, `unknown` is all
+     * it can ever say about a live shell.
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function hasEnded(array $row): bool
+    {
+        return match ($row['state'] ?? null) {
+            'finished' => true,
+            'unknown' => \function_exists('posix_kill') || ($row['expired'] ?? false) === true,
+            default => false,
+        };
+    }
+
+    /** The last {@see END_TAIL_BYTES} of the sink at $path ($size bytes long), invalid UTF-8 replaced. */
+    private static function tailOf(string $path, int $size): string
+    {
+        if ($size <= 0) {
+            return '';
+        }
+        $bytes = @file_get_contents($path, false, null, \max(0, $size - self::END_TAIL_BYTES));
+        if (!\is_string($bytes) || $bytes === '') {
+            return '';
+        }
+
+        return \mb_scrub($bytes, 'UTF-8');
+    }
+
+    /**
      * The visibility law in one place: a row is visible to a caller when
      * the row carries no owner, the caller carries none, or the two are the
      * same session. Ownership is a CLAIM, never a lock — it scopes answers,
@@ -1261,7 +1434,21 @@ final class BackgroundShellRegistry
                 continue;
             }
             $current = $this->rows[$id] ?? null;
-            if ($current !== null && !$this->rowWins($clean, $current)) {
+            if ($current !== null) {
+                // A stop or an expiry either copy saw is never undone by the
+                // other: the end announcement reads `stopped` to stay quiet
+                // about a shell its caller ended, whichever copy won.
+                $winner = $this->rowWins($clean, $current) ? $clean : $current;
+                $winner['stopped'] = $clean['stopped'] === true || ($current['stopped'] ?? false) === true;
+                $winner['expired'] = $clean['expired'] === true || ($current['expired'] ?? false) === true;
+                // A forked turn sends its whole table home, so a copy that
+                // missed a human `ShellSend` made during the turn must not
+                // roll back the input count or stamp.
+                $winner['humanInputs'] = max((int) ($clean['humanInputs'] ?? 0), (int) ($current['humanInputs'] ?? 0));
+                $stamps = array_filter([$clean['lastInputAt'] ?? null, $current['lastInputAt'] ?? null], static fn ($at): bool => $at !== null);
+                $winner['lastInputAt'] = $stamps === [] ? null : (float) max($stamps);
+                $this->rows[$id] = $winner;
+
                 continue;
             }
             $this->rows[$id] = $clean;
@@ -1666,7 +1853,7 @@ final class BackgroundShellRegistry
      * (the staged command file, read and unlinked by the relay before the
      * shell ever starts — no command text on argv or environ).
      *
-     * @return array{stdout: string, stderr: string, exit: string, ptyPid: string, in: string, cmd: string}
+     * @return array{stdout: string, stderr: string, exit: string, ptyPid: string, in: string, cmd: string, stopped: string}
      */
     public static function pathFor(string $directory, string $id): array
     {
@@ -1677,6 +1864,7 @@ final class BackgroundShellRegistry
             'ptyPid' => $directory . '/' . $id . '.pid',
             'in' => $directory . '/' . $id . '.in',
             'cmd' => $directory . '/' . $id . '.cmd',
+            'stopped' => $directory . '/' . $id . '.stopped',
         ];
     }
 
@@ -1801,11 +1989,19 @@ final class BackgroundShellRegistry
     /** Evict the oldest settled row; false when every row is live (the cap goes advisory, never lethal). */
     private function evictOldestSettled(): bool
     {
-        foreach ($this->rows as $id => $row) {
-            if ($row['exitCode'] !== null || $row['stopped'] === true || $row['expired'] === true) {
-                unset($this->rows[$id]);
+        // A settled row whose end was already announced (or never will be:
+        // stopped) goes first, so an end still waiting for its session to be
+        // idle is not evicted before it is told.
+        foreach ([true, false] as $toldOnly) {
+            foreach ($this->rows as $id => $row) {
+                if ($toldOnly && !isset($this->announced[(string) $id]) && $row['stopped'] !== true) {
+                    continue;
+                }
+                if ($row['exitCode'] !== null || $row['stopped'] === true || $row['expired'] === true) {
+                    unset($this->rows[$id]);
 
-                return true;
+                    return true;
+                }
             }
         }
 

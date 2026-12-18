@@ -677,6 +677,7 @@ candy-code/tests/Backend/SteerAtStepBoundaryTest.php	0.884	5
 candy-code/tests/Cli/ArgvParserDuplicatePromptTest.php	0.880	5
 candy-code/tests/Backend/EngineBackendSpendCapTest.php	0.876	11
 candy-code/tests/Memory/ForeignMemoryImporterContainmentTest.php	0.874	10
+candy-code/tests/Sessions/BackgroundShellEndTest.php	0.874	14
 candy-code/tests/Memory/MemoryStoreProjectKeyTest.php	0.872	5
 candy-code/tests/Support/MediaStoreTest.php	0.865	29
 candy-code/tests/Tools/Sandbox/EgressProxyTest.php	0.865	9
@@ -687,6 +688,7 @@ candy-code/tests/Host/Commands/LoopSchedulesCommandTest.php	0.857	20
 candy-code/tests/Hooks/BuiltIn/PostEditLintHookTest.php	0.850	17
 candy-code/tests/Media/MaskIngestTest.php	0.850	31
 candy-code/tests/Chat/BackgroundStopCommandTest.php	0.849	5
+candy-code/tests/Chat/BackgroundShellEndWakeTest.php	0.848	6
 candy-code/tests/Workflows/FixWaveRunContextTest.php	0.847	3
 candy-code/tests/Cli/BootstrapMcpTrustPinsTest.php	0.847	5
 candy-code/tests/Channels/ChannelsStoreTest.php	0.835	15
@@ -965,6 +967,7 @@ candy-code/tests/Cli/BootstrapProjectTrustGrantTest.php	0.258	10
 candy-code/tests/LangLaunchLocaleTest.php	0.256	16
 candy-code/tests/Runtime/SpillToFileTest.php	0.256	4
 candy-code/tests/Context/RuleLoaderTest.php	0.254	48
+candy-code/tests/Backend/SessionStateForkCarryTest.php	0.254	7
 candy-code/tests/Hooks/HookEnvironmentDocumentationDriftTest.php	0.253	1
 candy-code/tests/Workspace/CheckpointDiffTest.php	0.252	3
 candy-code/tests/Chat/PolicyGrantEnginePumpTest.php	0.252	2
@@ -1274,7 +1277,6 @@ candy-code/tests/Chat/BackgroundResultAnnouncedTest.php	0.059	15
 candy-code/tests/App/DockGeometryPlumbingTest.php	0.059	7
 candy-code/tests/Server/Http/ErrorMessageLanguageLawTest.php	0.059	5
 candy-code/tests/Media/Voice/TranscribeCmdTest.php	0.059	8
-candy-code/tests/Backend/SessionStateForkCarryTest.php	0.059	4
 candy-code/tests/Workflows/ReviewFix/ReviewFixLoopTest.php	0.059	4
 candy-code/tests/Host/UltrathinkTurnTest.php	0.058	18
 candy-code/tests/Tui/Window/WindowStripTest.php	0.058	14

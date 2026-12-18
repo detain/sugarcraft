@@ -6060,6 +6060,13 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // what an earlier one had already shown. A plain array on the frame
         // rule; the read ledger keeps its own key above.
         $payload['sessionState'] = self::sessionStateFromTools($this->tools);
+        // The background shells this turn started or stopped: rows of the
+        // tools' shared registry, which in here is this child's copy. They
+        // are lists of fields, not the string marks sessionState carries, so
+        // they ride their own key; without it the launch's table never saw a
+        // shell a forked turn started — `/shells`, `/tasks`, a later turn's
+        // `ShellOutput`, and the end announcement all missed it.
+        $payload['backgroundShells'] = self::backgroundShellsFromTools($this->tools);
 
         self::writeFrame($childSocket, $payload);
         fclose($childSocket);
@@ -6279,6 +6286,23 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             }
         }
 
+        // The child's background-shell rows, on the same terms as the marks
+        // above: a failed turn's shells were still started. Every carrier
+        // shares the launch's one registry, and its merge is idempotent.
+        $shells = $data['backgroundShells'] ?? null;
+        if (is_array($shells) && $shells !== []) {
+            foreach ($this->tools as $tool) {
+                if (!$tool instanceof \SugarCraft\Code\Tools\CarriesSessionState) {
+                    continue;
+                }
+                try {
+                    $tool->mergeSessionState([\SugarCraft\Code\Background\BackgroundShellRegistry::SESSION_STATE_KEY => $shells]);
+                } catch (\Throwable) {
+                    // One tool's bad merge costs its rows, not the settle.
+                }
+            }
+        }
+
         if (($data['ok'] ?? false) !== true) {
             $deferred->reject(new \RuntimeException((string) ($data['error'] ?? 'Provider worker process failed')));
 
@@ -6366,7 +6390,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             }
             foreach ($export as $key => $values) {
                 if (!is_string($key) || !is_array($values)
-                    || $key === \SugarCraft\Code\Tools\ReadLedger::SESSION_STATE_KEY) {
+                    || $key === \SugarCraft\Code\Tools\ReadLedger::SESSION_STATE_KEY
+                    || $key === \SugarCraft\Code\Background\BackgroundShellRegistry::SESSION_STATE_KEY) {
                     continue;
                 }
                 $merged = $union[$key] ?? [];
@@ -6380,6 +6405,36 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         }
 
         return $union;
+    }
+
+    /**
+     * The background-shell rows the tools' registry holds, for the result
+     * frame's `backgroundShells` key: the first carrier's export under
+     * {@see \SugarCraft\Code\Background\BackgroundShellRegistry::SESSION_STATE_KEY}
+     * (every carrier exports the same shared registry). Plain arrays on the
+     * frame rule; empty when no carrier holds a registry.
+     *
+     * @param iterable<\SugarCraft\Code\Tools\Tool> $tools
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function backgroundShellsFromTools(iterable $tools): array
+    {
+        foreach ($tools as $tool) {
+            if (!$tool instanceof \SugarCraft\Code\Tools\CarriesSessionState) {
+                continue;
+            }
+            try {
+                $rows = $tool->exportSessionState()[\SugarCraft\Code\Background\BackgroundShellRegistry::SESSION_STATE_KEY] ?? null;
+            } catch (\Throwable) {
+                continue;
+            }
+            if (is_array($rows) && $rows !== []) {
+                return $rows;
+            }
+        }
+
+        return [];
     }
 
     /**

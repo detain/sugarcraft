@@ -779,6 +779,7 @@
 <tr><td><code>static workflowRegistry(?string $root, ?string $userWorkflowsPath = null): WorkflowRegistry</code></td><td>The workflow registry <code>/workflow</code> and the Workflow tool both load from: the project tier (<code>&lt;repo&gt;/.candy-code/workflows</code>) first, then the user&#039;s own (<code>~/.candy-code/workflows</code>), each held inside its trusted anchor. One construction, so a <code>uses:</code> a plan names resolves the same way from the tool as from the command. $userWorkflowsPath replaces the user tier (a caller that keeps its records elsewhere); the anchor is then the directory&#039;s own parent, as a bare registry&#039;s is.</td></tr>
 <tr><td><code>static workflowEngine(?string $root, PermissionGate $gate, ?SkillRegistry $skills = null): WorkflowEngine</code></td><td>The WorkflowEngine <code>/workflow</code> dispatches onto, reading workflows from this user&#039;s <code>~/.candy-code/workflows</code> and, when the launch has a root, that project&#039;s <code>.candy-code/workflows</code>.</td></tr>
 <tr><td><code>static projectTierRefusals(): array</code></td><td>Every project-tier directory this launch declined to read, keyed by the configured path, mapped to why.</td></tr>
+<tr><td><code>static workflowTierSkips(): array</code></td><td>The tiers this launch never constructed, keyed by tier name; the companion of projectTierRefusals(), read by the <code>workflow</code> verbs so a not-found answer names every tier the user expected.</td></tr>
 <tr><td><code>static reportProjectTierRefusals(): void</code></td><td>Tell the user, once per refused directory, that a project directory their repository ships was not read.</td></tr>
 <tr><td><code>static bundles(?string $root): array</code></td><td>The installed plugin bundles this launch reads, keyed by the exact (root, pluginPaths) pair it was last asked about.</td></tr>
 <tr><td><code>static agentManager(?string $root = null, ?SkillRegistry $skills = null): AgentManager</code></td><td>The AgentManager a launch delegates through, with the run&#039;s roster already registered.</td></tr>
@@ -1100,11 +1101,11 @@
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Backend</code>: 32 public types, 1 of them with a row above</li>
-<li><code>SugarCraft\Code\Background</code>: 23 public types</li>
+<li><code>SugarCraft\Code\Background</code>: 24 public types</li>
 <li><code>SugarCraft\Code\Bundles</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Channels</code>: 6 public types</li>
-<li><code>SugarCraft\Code\Chat</code>: 5 public types</li>
-<li><code>SugarCraft\Code\Chat\Handlers</code>: 7 public types</li>
+<li><code>SugarCraft\Code\Chat</code>: 6 public types</li>
+<li><code>SugarCraft\Code\Chat\Handlers</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Cli</code>: 33 public types, 2 of them with a row above</li>
 <li><code>SugarCraft\Code\Cli\Serve</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Commands</code>: 38 public types</li>

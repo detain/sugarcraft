@@ -1214,6 +1214,9 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — ptyChildPid() reads back the pty-child pid file the relay wrote into '
                 . 'this launch\'s own 0700 directory before serving input; the kill-ladder '
                 . 'backstop only ever signals the number this tree\'s relay recorded',
+            'SELF_LOCATED — tailOf() reads the last bytes of an ended shell\'s stdout/stderr sink, '
+                . 'a path pathFor() derived inside this registry\'s own 0700 directory, to hand the '
+                . 'tail over with the shell\'s end (takeEnded())',
         ],
         'Background/BackgroundShellRegistry.php|fopen' => [
             'SELF_LOCATED — sinkFiles() creates the stdout/stderr/exit sinks with `xb` in the '
@@ -1228,7 +1231,7 @@ final class ReadPathCensusTest extends TestCase
             'NAMES_ONLY — groupMemberAlive() enumerates /proc; the numeric names feed only the '
                 . 'stat reads above and nothing is admitted or refused on the listing itself',
             'NAMES_ONLY — sweepCorpseFiles() (SHL-1) lists this registry\'s own 0700 directory '
-                . 'for `sh-<hex>.(out|err|exit|outd|errd|in|cmd|pid)` names no row still owns; '
+                . 'for `sh-<hex>.(out|err|exit|outd|errd|in|cmd|pid|stopped)` names no row still owns; '
                 . 'the names feed only an '
                 . 'mtime check and an unlink, and no content read follows the listing',
             // cure 2026-10-27 (C-TOOL-7.a finding): the launch sweep joined the key. The
@@ -1241,7 +1244,7 @@ final class ReadPathCensusTest extends TestCase
                 . 'admitted as content from the listing',
             'NAMES_ONLY — sweepDeadLaunchDirs()\'s descend into one already-matched '
                 . '`launch-<digits>` directory under its own 0700 root lists the `sh-*` '
-                . 'capture names (out|err|exit|outd|errd|in|cmd|pid) for an mtime check and an '
+                . 'capture names (out|err|exit|outd|errd|in|cmd|pid|stopped) for an mtime check and an '
                 . 'unlink (an aged input FIFO is unlinked like a regular file); no content '
                 . 'read follows the listing',
         ],

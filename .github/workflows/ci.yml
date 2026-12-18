@@ -649,7 +649,7 @@ jobs:
       # slowest single file, and the LPT K=4 MAX BUCKET (the busiest worker
       # when files go longest-first to whichever worker is free) is what
       # --timeout must clear.
-      # TSV-PIN tests=35970 files=2243 serial_sum=3367.3 floor=51.3 floor_file=candy-code/tests/Agents/ProcessExecutorTest.php lpt_k4_max=841.8 timeout_test=2400
+      # TSV-PIN tests=35997 files=2245 serial_sum=3369.2 floor=51.3 floor_file=candy-code/tests/Agents/ProcessExecutorTest.php lpt_k4_max=842.3 timeout_test=2400
       # Every value on that line is re-derived from the committed durations
       # table and suite-figure.json by tools/tests/ParallelShardTuningTest.php
       # — prose and probe drift only as far as the next red suite. 2400s is

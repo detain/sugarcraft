@@ -57,6 +57,38 @@ per stream. When a stream reaches the cap, its recorder is stopped. The shell's 
 code then reads 153 when the writer itself carried the signal, and `ShellOutput`
 reports `output limit exceeded` from the size of the file either way.
 
+### When a shell ends
+
+In the terminal UI, the session that started a shell is told when the shell ends,
+so the model does not have to sleep or poll for it. On the first background poll
+(every 2 seconds) after the shell exits with no turn running, two things happen:
+
+- A notice row appears in the transcript, such as
+  `Background shell sh-1a2b3c4d ('Run the test suite') exited with code 0.`
+  A shell killed at its lifetime wall, or one whose exit code could not be read,
+  says so instead.
+- The model gets a message with the exit code, the last 1500 bytes of stdout and
+  stderr, each stream's full size, and the `ShellOutput` call that reads the rest.
+  The message starts a turn. Shells that end on the same poll share one message,
+  and so does a background session that settles on that poll.
+
+A shell that ends while a turn is running is announced after that turn ends. A
+turn usually runs in a forked process, and the shells it started or stopped reach the
+launch's shell table only when it settles, so announcing earlier could report a
+shell the model stopped itself as an exit.
+
+A shell stopped with `ShellStop`, `/shells stop` or `/tasks stop` is not announced,
+because whoever stopped it already knows. That holds even when the
+turn that stopped it was cancelled or crashed before it finished, because a stop also
+leaves a `<id>.stopped` marker beside the shell's output files. Only the session that started a shell is
+told about it; a shell started before any session was bound is never announced.
+
+The announcement needs the terminal UI's background poll. A headless run (`-p`),
+`serve`, and sub-agent sessions have no poll, so nothing is announced there, and
+`Bash` does not promise it. A shell started in a parked tab is announced when that
+tab is in the foreground again. Under the spend cap the message waits in the queue
+like any other queued prompt.
+
 ### Who can see a shell
 
 A shell is tagged with the session that started it. Reads and stops from another
