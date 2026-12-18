@@ -10,7 +10,7 @@ stops working, the symptom-first fixes are in
 ### Do I need an API key to try it?
 
 No. With no provider configured, the TUI and `-p` both answer from the offline
-`EchoProvider`, which quotes your prompt back (`src/Cli/LaunchContext.php:2014-2019`).
+`EchoProvider`, which quotes your prompt back (`src/Cli/LaunchContext.php:2015-2020`).
 [TUTORIAL.md](TUTORIAL.md) walks that first run.
 
 ### Which providers can I use?
@@ -29,7 +29,7 @@ No provider is selected for that run. `candy-code doctor` reports
 first, then the provider saved by a previous model switch
 (`src/Cli/LaunchContext.php:2088-2100`). If `CANDY_CODE_PROVIDER` is set but the
 provider cannot be constructed, the run also falls back to echo
-(`src/Cli/LaunchContext.php:2014-2019`). `candy-code models` shows which provider
+(`src/Cli/LaunchContext.php:2015-2020`). `candy-code models` shows which provider
 the run selected.
 
 ### Where does my code go?
@@ -57,7 +57,7 @@ say who operates its endpoint, so do not use it for private code. The details ar
 
 Under `~/.candy-code/`. `config.json` holds settings and any saved key,
 `session.db` holds sessions, transcripts and checkpoints
-(`src/Cli/Bootstrap.php:10385`), and `logs/candy-code.log` holds the TUI's
+(`src/Cli/Bootstrap.php:10381`), and `logs/candy-code.log` holds the TUI's
 error log (`src/Diagnostics/TuiErrorLog.php:73`). Project settings live in
 `<project>/.candy-code/`.
 
@@ -137,7 +137,7 @@ what your own files leave unset, so a trusted clone cannot override a value you 
 In `~/.candy-code/config.json`, as plain text, unless you saved it with
 `candy-code login --keychain`, which keeps it in the OS keychain and writes only a
 reference. The file is written at mode `0600`, so only your user can read it
-(`src/Cli/Bootstrap.php:5191-5194`).
+(`src/Cli/Bootstrap.php:5207-5210`).
 Anything that can read files as you can read the key too, including backups and
 dotfile sync. The full list of stored secrets is in
 [SECURITY.md](SECURITY.md#credentials-on-disk).
