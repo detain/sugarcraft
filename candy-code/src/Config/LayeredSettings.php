@@ -658,6 +658,7 @@ final class LayeredSettings
         'subagentMaxDepth',
         'subagentMaxActive',
         'task.backgroundDefault',
+        'workflow.background',
         'includeGitInstructions',
         'attribution',
         'lsp',

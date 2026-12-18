@@ -106,6 +106,7 @@ final class ToolCapSettingsTest extends TestCase
             ToolLimits::PARALLEL_TIMEOUT_KEY => Chat::PARALLEL_TOOL_TIMEOUT_SECONDS,
             ToolLimits::GREP_TIMEOUT_KEY => Grep::DEFAULT_TIMEOUT_SECONDS,
             ToolLimits::REQUIRE_READ_BEFORE_WRITE_KEY => false,
+            ToolLimits::WORKFLOW_BACKGROUND_DEFAULT_KEY => true,
         ];
         self::assertSame(ToolLimits::KEYS, array_keys($expected));
         foreach ($expected as $key => $default) {
@@ -137,6 +138,10 @@ final class ToolCapSettingsTest extends TestCase
         // user-tier only: which way a clone polices the machine's files is
         // the person's call, not the repository's, in either direction.
         $gates = [ToolLimits::REQUIRE_READ_BEFORE_WRITE_KEY];
+        // The workflow background default is Tuning like its task twin, but
+        // stays out of a repository's reach: where the person's own runs
+        // execute is their call, not the clone's.
+        $backgrounds = [ToolLimits::WORKFLOW_BACKGROUND_DEFAULT_KEY];
         foreach (array_diff(ToolLimits::KEYS, [
             ToolLimits::WEB_SEARCH_ENDPOINT_KEY,
             ToolLimits::WEB_SEARCH_BACKEND_KEY,
@@ -149,6 +154,9 @@ final class ToolCapSettingsTest extends TestCase
                 self::assertFalse($definition->projectSettable, "{$key} must stay out of a repository's reach");
             } elseif (\in_array($key, $gates, true)) {
                 self::assertSame(RiskClass::Narrowing, $definition->riskClass, $key);
+                self::assertFalse($definition->projectSettable, "{$key} must stay out of a repository's reach");
+            } elseif (\in_array($key, $backgrounds, true)) {
+                self::assertSame(RiskClass::Tuning, $definition->riskClass, $key);
                 self::assertFalse($definition->projectSettable, "{$key} must stay out of a repository's reach");
             } else {
                 self::assertSame(RiskClass::Tuning, $definition->riskClass, $key);

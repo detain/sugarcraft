@@ -155,6 +155,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         private ?\Closure $agentRoster = null,
         private ?\SugarCraft\Code\Background\BackgroundSupervisor $backgroundSupervisor = null,
         private string $backgroundDirectory = '',
+        private bool $backgroundDefault = true,
     ) {
     }
 
@@ -203,6 +204,17 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     public function withBackgroundSupervisor(\SugarCraft\Code\Background\BackgroundSupervisor $supervisor, string $workingDirectory = ''): self
     {
         return $this->mutate(['backgroundSupervisor' => $supervisor, 'backgroundDirectory' => $workingDirectory]);
+    }
+
+    /**
+     * Whether a `Workflow` call that names no `background` runs in the daemon.
+     * The shipped default is on (the behavior every plan has so far seen);
+     * `workflow.background` opts a session out, rebound each turn by
+     * {@see \SugarCraft\Code\Tools\ToolLimits::applyTo()}.
+     */
+    public function withBackgroundDefault(bool $default): self
+    {
+        return $this->mutate(['backgroundDefault' => $default]);
     }
 
     public function name(): string
@@ -522,7 +534,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         if ($background !== null && !is_bool($background)) {
             return new ToolResult($toolCallId, 'Error: "background" must be true or false.', true);
         }
-        $wantBackground = ($background ?? true) && !$dryRun && $this->backgroundSupervisor !== null;
+        $wantBackground = ($background ?? $this->backgroundDefault) && !$dryRun && $this->backgroundSupervisor !== null;
         if ($idOnlyResume && !$wantBackground) {
             return new ToolResult($toolCallId, 'Error: a resume without its plan text runs in the background only; pass the plan to resume in the foreground.', true);
         }

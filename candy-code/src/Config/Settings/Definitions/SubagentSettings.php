@@ -117,6 +117,19 @@ final class SubagentSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.task.backgroundDefault.help'))
                 ->withReaderSymbol(ToolLimits::class . '::applyTo')
                 ->withReadBy('`EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `TaskTool::withBackgroundDefault()`'),
+            // Tuning, not Spend, like the task key above it: where a run
+            // executes changes when its result arrives, not what it bills.
+            // The shipped default is ON — the behavior every plan has seen —
+            // so this key only ever opts a session out.
+            SettingDefinition::new(ToolLimits::WORKFLOW_BACKGROUND_DEFAULT_KEY, SettingType::Bool, true)
+                ->withCategory(SettingCategory::Subagents)
+                ->withRiskClass(RiskClass::Tuning)
+                ->withLayered()
+                ->withApplyMode(ApplyMode::NextTurn)
+                ->withLabel(Lang::t('settings.workflow.background.label'))
+                ->withHelp(Lang::t('settings.workflow.background.help'))
+                ->withReaderSymbol(ToolLimits::class . '::applyTo')
+                ->withReadBy('`EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `WorkflowTool::withBackgroundDefault()`'),
         ];
     }
 }

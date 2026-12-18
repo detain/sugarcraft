@@ -15,6 +15,7 @@ use SugarCraft\Code\Tools\BuiltIn\NotebookEdit;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\Tools\BuiltIn\WebFetch;
+use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tools\BuiltIn\Write;
 use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 
@@ -154,6 +155,14 @@ final readonly class ToolLimits
     public const TASK_BACKGROUND_DEFAULT_KEY = 'task.backgroundDefault';
 
     /**
+     * Whether a `Workflow` call that names no `background` runs in the daemon.
+     * On by default — the behavior every plan has seen since the daemon feed
+     * landed; setting it false makes un-annotated runs foreground, and an
+     * explicit `background` on the call still decides for that call.
+     */
+    public const WORKFLOW_BACKGROUND_DEFAULT_KEY = 'workflow.background';
+
+    /**
      * Refuse Edit, Write and ApplyPatch touches of an EXISTING file the
      * session has never read. Off by default: the shared
      * ledger already refuses out-of-date edits, and a scripted flow that
@@ -187,6 +196,7 @@ final readonly class ToolLimits
         self::PARALLEL_TIMEOUT_KEY,
         self::GREP_TIMEOUT_KEY,
         self::REQUIRE_READ_BEFORE_WRITE_KEY,
+        self::WORKFLOW_BACKGROUND_DEFAULT_KEY,
     ];
 
     /**
@@ -196,6 +206,7 @@ final readonly class ToolLimits
     public const BOOL_KEYS = [
         self::REQUIRE_READ_BEFORE_WRITE_KEY,
         self::TASK_BACKGROUND_DEFAULT_KEY,
+        self::WORKFLOW_BACKGROUND_DEFAULT_KEY,
     ];
 
     /**
@@ -348,6 +359,15 @@ final readonly class ToolLimits
                     $active === null ? TaskTool::MAX_CONCURRENT_AGENTS : ($active < 1 ? null : $active),
                 );
             }
+
+            return $background === null ? $tool : $tool->withBackgroundDefault($background);
+        }
+
+        // The same session-wide background default, for the Workflow tool:
+        // unset keeps the shipped on, so a plan's dispatch is unchanged for
+        // every session that does not name the key.
+        if ($tool instanceof WorkflowTool) {
+            $background = $this->bool(self::WORKFLOW_BACKGROUND_DEFAULT_KEY);
 
             return $background === null ? $tool : $tool->withBackgroundDefault($background);
         }

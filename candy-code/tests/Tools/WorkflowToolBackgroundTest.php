@@ -91,6 +91,38 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertSame([], $provider->requests, 'no stage was dispatched');
     }
 
+    public function testTheSettingCanOptEveryUnstatedCallOutOfTheDaemon(): void
+    {
+        // The same call the shipped default sends to the daemon (test above):
+        // with `workflow.background` off it is no longer a background call,
+        // and the resume-only refusal names the real reason.
+        $provider = new ScriptedProvider([]);
+        $result = $this->tool($provider)->withBackgroundSupervisor($this->supervisor())
+            ->withBackgroundDefault(false)
+            ->execute(['resumeFrom' => 'plan-fake']);
+
+        self::assertTrue($result->isError());
+        self::assertStringContainsString('runs in the background only', $result->content(), 'the opt-out took the daemon path away');
+        self::assertStringNotContainsString('does not bypass permission prompts', $result->content(), 'the default-on reason never formed');
+        self::assertSame([], $provider->requests, 'no stage was dispatched');
+    }
+
+    public function testTheOptOutNeverFormsAForegroundReason(): void
+    {
+        // A plan that could ask names its reason when the daemon was asked at
+        // all (the test above). With `workflow.background` off the daemon is
+        // never asked, so no reason forms and the run simply happens here.
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
+        $result = $this->tool($provider, [$this->probe('Bash')])->withBackgroundSupervisor($this->supervisor())
+            ->withBackgroundDefault(false)
+            ->execute(['plan' => "stages:\n  - name: build\n    prompt: go\n"]);
+
+        self::assertFalse($result->isError());
+        self::assertStringNotContainsString('Foreground note:', $result->content(), 'the daemon was never asked, so no reason was formed');
+        self::assertStringContainsString("Workflow 'plan' completed", $result->content());
+        self::assertCount(1, $provider->requests, 'the opt-out ran it here, not in the daemon');
+    }
+
     private function supervisor(): BackgroundSupervisor
     {
         return new BackgroundSupervisor(tempRoot: $this->root());

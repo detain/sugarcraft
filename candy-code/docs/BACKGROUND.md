@@ -99,6 +99,11 @@ separate line when the process is up.
 - `/bg stop` takes exactly one token that the supervisor knows, or one shaped like its
   ids. Anything else after `/bg` is read as a task. A bare `/bg stop` prints usage and
   the ids that are active.
+- Workflow runs dispatched by the `Workflow` tool share this daemon. The
+  `workflow.background` setting decides whether a call that names no `background`
+  runs here; the call's own argument outranks the setting. A dispatched run keeps
+  its resume id, and the `Subagents` tool lists it so it can be cancelled back to
+  a resumable stop.
 - A background session has no one at its terminal to answer a permission prompt. A
   call that needs approval is refused at the daemon's console approver, unless your
   permission rules already allow it. Set those rules before you start the session.
