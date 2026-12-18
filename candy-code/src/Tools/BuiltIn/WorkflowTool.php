@@ -115,9 +115,10 @@ use Symfony\Component\Yaml\Yaml;
  * declared for the reason Task declares it — the tool bounds itself, by each
  * stage's `config.timeout` and each agent's step cap.
  *
- * S-X06 (2026-11-13): this class's with*() methods hand-carry their constructor
- * inputs (fewer than seven, so exempt from the mutate() sweep); the ruling and
- * its guard live in tests/Support/MutateDriftGuardTest.php.
+ * S-X06 (2026-11-13): this class's with*() methods hand-carried their
+ * constructor inputs while there were fewer than seven; the daemon feed pushed
+ * the count over the line, so they route through the shared mutator now, as
+ * the ruling in tests/Support/MutateDriftGuardTest.php asks.
  */
 #[BuiltInTool(name: self::NAME, permission: ToolPermissionClass::Write, position: 17, gloss: 'runs a model-authored YAML plan of staged sub-agents')]
 final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesToEngine, ExemptFromParallelDeadline, TakesToolCallId
@@ -157,6 +158,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     ) {
     }
 
+    use \SugarCraft\Core\Concerns\Mutable;
+
     public static function fromCatalog(ToolBuildContext $context): self
     {
         // The same user tier Bootstrap::workflowEngine() hands /workflow, so
@@ -173,13 +176,13 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
     public function withEngine(EngineBackend $engine, ?\Closure $heartbeat = null, ?\Closure $subAgentEmitter = null): self
     {
-        return new self($this->root, $engine, $heartbeat, $subAgentEmitter, $this->workflowsPath, $this->agentRoster, $this->backgroundSupervisor, $this->backgroundDirectory);
+        return $this->mutate(['engine' => $engine, 'heartbeat' => $heartbeat, 'subAgentEmitter' => $subAgentEmitter]);
     }
 
     /** This tool keeping its run records (and loading `uses:`) under $workflowsPath. */
     public function withWorkflowsPath(string $workflowsPath): self
     {
-        return new self($this->root, $this->engine, $this->heartbeat, $this->subAgentEmitter, $workflowsPath, $this->agentRoster, $this->backgroundSupervisor, $this->backgroundDirectory);
+        return $this->mutate(['workflowsPath' => $workflowsPath]);
     }
 
     /**
@@ -189,7 +192,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      */
     public function withAgentRoster(\Closure $roster): self
     {
-        return new self($this->root, $this->engine, $this->heartbeat, $this->subAgentEmitter, $this->workflowsPath, $roster, $this->backgroundSupervisor, $this->backgroundDirectory);
+        return $this->mutate(['agentRoster' => $roster]);
     }
 
     /**
@@ -199,7 +202,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      */
     public function withBackgroundSupervisor(\SugarCraft\Code\Background\BackgroundSupervisor $supervisor, string $workingDirectory = ''): self
     {
-        return new self($this->root, $this->engine, $this->heartbeat, $this->subAgentEmitter, $this->workflowsPath, $this->agentRoster, $supervisor, $workingDirectory);
+        return $this->mutate(['backgroundSupervisor' => $supervisor, 'backgroundDirectory' => $workingDirectory]);
     }
 
     public function name(): string
@@ -761,14 +764,6 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     }
 
     /**
-     * The registry a plan's `uses:` loads from: the project tier
-     * (`<repo>/.candy-code/workflows`) then the user's — the same two tiers
-     * `/workflow run` reads ({@see Bootstrap::workflowRegistry()}). A tool
-     * pointed at its own records directory ({@see withWorkflowsPath()})
-     * keeps that as its user tier; with no home to anchor to, the bare
-     * registry default stands in.
-     */
-    /**
      * The daemon's engine for a claimed background run: the same construction
      * the tool's own execute() uses — inline executor, probe loop off, the
      * session's tools and hook dispatcher — rebuilt here because the daemon
@@ -853,6 +848,14 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         return null;
     }
 
+    /**
+     * The registry a plan's `uses:` loads from: the project tier
+     * (`<repo>/.candy-code/workflows`) then the user's — the same two tiers
+     * `/workflow run` reads ({@see Bootstrap::workflowRegistry()}). A tool
+     * pointed at its own records directory ({@see withWorkflowsPath()})
+     * keeps that as its user tier; with no home to anchor to, the bare
+     * registry default stands in.
+     */
     private function registry(): WorkflowRegistry
     {
         try {

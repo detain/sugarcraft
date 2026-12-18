@@ -30,10 +30,10 @@ candy-code
 
 With no provider configured, the TUI answers from the offline `EchoProvider`.
 `LaunchContext::provider()` falls back to it whenever a run has no provider, or
-the provider cannot be built (`src/Cli/LaunchContext.php:2015-2020`). Type
+the provider cannot be built (`src/Cli/LaunchContext.php:2021-2033`). Type
 `say hello` and press Enter. The reply is your own words quoted back, and
 nothing leaves the machine. `/exit` quits, and it still quits while a reply is
-streaming (`src/Host/TurnController.php:336-337`, `src/Chat/Handlers/HandlesPromptQueue.php:88`).
+streaming (`src/Host/TurnController.php:336-337`, `src/Chat/Handlers/HandlesPromptQueue.php:95`).
 
 On a machine where nothing is chosen or configured, a first-run wizard can open
 (its code is in `src/Tui/FirstRunWizard/`). If you skip it, the status line names
@@ -193,7 +193,7 @@ env -i HOME="$(mktemp -d)" PATH="$PATH" candy-code -p "say hello" --output-forma
 
 The JSON envelope goes to stdout. Two lines go to stderr: a note that `-p` starts
 in `default` mode, and a notice that no provider is configured, so the answer is
-an echo (`src/Cli/LaunchContext.php:2015-2020`). The `session_id` differs on each run:
+an echo (`src/Cli/LaunchContext.php:2021-2033`). The `session_id` differs on each run:
 
 ```text
 {"schema":1,"result":"You said:\n\n> say hello","refusals":[],"session_id":"dd45608ae21ddba9"}
