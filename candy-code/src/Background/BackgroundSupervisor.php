@@ -1949,7 +1949,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
     }
 
     /**
-     * Generate a unique session ID.
+     * Generate a unique session ID, in the shape {@see isSessionId()} knows.
      */
     private function generateSessionId(): string
     {
@@ -1958,6 +1958,17 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             date('YmdHis'),
             bin2hex(random_bytes(4))
         );
+    }
+
+    /**
+     * Is $id the shape {@see generateSessionId()} makes? A background
+     * session's sub-agents keep their transcripts under this id, which no
+     * conversation session ever has, so the launch sweep can tell a lane's
+     * record from a deleted conversation's.
+     */
+    public static function isSessionId(string $id): bool
+    {
+        return preg_match('/^sess_\d{14}_[0-9a-f]{8}$/', $id) === 1;
     }
 
     // =========================================================================

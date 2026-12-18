@@ -87,6 +87,14 @@ final class AgentManager
      */
     public const int RETAINED_TERMINAL_SUB_AGENTS = 64;
 
+    /**
+     * How long a background lane's transcripts outlive their last write: a
+     * week, so a working day's lanes are there for the post-mortem after it
+     * (about 300 KB a lane measured, so a busy day's 260 lanes cost about
+     * 80 MB a day kept).
+     */
+    public const int LANE_RECORD_RETENTION_SECONDS = 7 * 86400;
+
     /** @var array<string, Agent> */
     private array $agents = [];
 
@@ -2502,6 +2510,14 @@ final class AgentManager
      * session out here, and anything younger than the grace is spared like
      * any other file, because a reconnecting session may still drain it.
      *
+     * A background lane's transcripts are filed under its background session
+     * id ({@see \SugarCraft\Code\Background\BackgroundSupervisor::isSessionId()}), which the conversation
+     * store never holds, so the store cannot say when they are done with.
+     * They are kept for {@see self::LANE_RECORD_RETENTION_SECONDS} after their
+     * last write instead, so a day's lanes can still be examined the next day,
+     * not only within the hour; the opted-in retention below shortens that
+     * when it is shorter.
+     *
      * A directory is spared while anything in it is younger than
      * $graceSeconds: a session's row can trail its first sub-agent's files
      * (and another window may be writing them), and an hour is far past any
@@ -2545,9 +2561,10 @@ final class AgentManager
                 rtrim($home, '/') . '/' . Live\AgentInbox::DIR_NAME,
                 rtrim($home, '/') . '/' . BackgroundResultInbox::DIR_NAME,
             ];
+        $laneWindow = $days > 0 ? min(self::LANE_RECORD_RETENTION_SECONDS, $days * 86400) : self::LANE_RECORD_RETENTION_SECONDS;
 
         $removed = 0;
-        foreach ($roots as $root) {
+        foreach ($roots as $index => $root) {
             // ROOTFIX: baseIsSane refuses '' and '/' — under root the is_dir
             // and uid checks wave '/' through (root owns it), and a mis-derived
             // home (HOME=/ plus any future owned() regression) must never aim
@@ -2562,6 +2579,12 @@ final class AgentManager
                 }
                 $newest = self::newestMtime($dir, 2);
                 if ($newest > $now - $graceSeconds) {
+                    continue;
+                }
+                if ($index === 0 && \SugarCraft\Code\Background\BackgroundSupervisor::isSessionId($session)) {
+                    if ($newest <= $now - $laneWindow && self::removeTree($dir, 2, $root)) {
+                        $removed++;
+                    }
                     continue;
                 }
                 if (!$sessionExists($session) || ($days > 0 && $newest <= $now - $days * 86400)) {

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\BatchMsg;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\App\App;
@@ -60,6 +61,59 @@ final class SessionArtifactRetentionTest extends TestCase
         $this->assertFileExists($this->home . '/subagents/fresh/run-3.jsonl');
         $this->assertTrue(is_link($this->home . '/subagents/linked'));
         $this->assertFileExists($this->home . '/elsewhere/keep.txt');
+    }
+
+    /**
+     * A background lane's transcripts sit under its background session id,
+     * which the conversation store never holds: they are kept a week past
+     * their last write, not swept an hour after it, so a day's lanes are
+     * still there to examine the next day. Its mailbox, and a deleted
+     * conversation's records, still go at the hour.
+     */
+    public function testALanesTranscriptsAreKeptAWeekAndThenSwept(): void
+    {
+        $lane = 'sess_20261217082004_7f365b47';
+        $stale = 'sess_20261209082004_0badc0de';
+        $dayOld = time() - 86400;
+        $this->file('subagents/' . $lane . '/run-1.jsonl', $dayOld);
+        $this->file('mailboxes/' . $lane . '/run-1/inbox.jsonl', $dayOld);
+        $this->file('subagents/' . $stale . '/run-1.jsonl', time() - AgentManager::LANE_RECORD_RETENTION_SECONDS - 60);
+        $this->file('subagents/deleted-conversation/run-2.jsonl', $dayOld);
+
+        putenv('CANDY_CODE_SESSION_RETENTION_DAYS=0');
+
+        try {
+            $removed = AgentManager::pruneSessionArtifacts(static fn (string $id): bool => false, $this->home);
+        } finally {
+            putenv('CANDY_CODE_SESSION_RETENTION_DAYS');
+        }
+
+        $this->assertFileExists($this->home . '/subagents/' . $lane . '/run-1.jsonl', 'a day-old lane record survives');
+        $this->assertDirectoryDoesNotExist($this->home . '/subagents/' . $stale, 'a lane past the week goes');
+        $this->assertDirectoryDoesNotExist($this->home . '/mailboxes/' . $lane);
+        $this->assertDirectoryDoesNotExist($this->home . '/subagents/deleted-conversation');
+        $this->assertSame(3, $removed);
+        $this->assertTrue(BackgroundSupervisor::isSessionId($lane));
+        $this->assertFalse(BackgroundSupervisor::isSessionId('4a61571f3f1a9d6d'), 'a conversation id is no lane id');
+
+        $make = new \ReflectionMethod(BackgroundSupervisor::class, 'generateSessionId');
+        $this->assertTrue(BackgroundSupervisor::isSessionId($make->invoke(new BackgroundSupervisor())), 'the shape the supervisor makes');
+    }
+
+    /** An opted-in retention shorter than the week ages a lane out on its own clock. */
+    public function testAShorterRetentionWindowAlsoBoundsALanesRecords(): void
+    {
+        $this->file('subagents/sess_20261217082004_7f365b47/run-1.jsonl', time() - 2 * 86400 - 60);
+
+        putenv('CANDY_CODE_SESSION_RETENTION_DAYS=2');
+
+        try {
+            $removed = AgentManager::pruneSessionArtifacts(static fn (string $id): bool => false, $this->home);
+        } finally {
+            putenv('CANDY_CODE_SESSION_RETENTION_DAYS');
+        }
+
+        $this->assertSame(1, $removed);
     }
 
     public function testNoDirectoriesNoWork(): void

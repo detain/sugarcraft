@@ -371,7 +371,10 @@ waits for the conversation's next run, and a `control` verb never reaches the
 model at all. A session's mailboxes, like its sub-agents' transcript logs
 (`~/.candy-code/subagents/<session>/`), go when the session does: each launch
 sweeps the ones whose session is gone — pruned by retention or deleted from the
-session picker — once nothing in them has been written for an hour.
+session picker — once nothing in them has been written for an hour. A
+background lane's transcripts, filed under its background session id, are kept
+for a week after their last write instead, so a day's lanes can still be
+examined the next day.
 
 How much authority a message has depends on who sent it:
 
