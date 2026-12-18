@@ -968,6 +968,7 @@ candy-code/tests/Tools/BuiltIn/ReadOutlineTest.php	0.237	5
 candy-code/tests/Chat/ChatHostLangCatalogueTest.php	0.236	3
 candy-code/tests/Tui/MenuOverlayFrameTest.php	0.235	8
 candy-code/tests/Permissions/McpReadOnlyHintTest.php	0.235	21
+candy-code/tests/Permissions/PolicyGrantDecisionTest.php	0.233	9
 candy-code/tests/Tools/ToolDescriptionGuidanceTest.php	0.232	24
 candy-code/tests/Chat/CompactionLiveSettingsTest.php	0.231	12
 candy-code/tests/App/MenuCommandDraftPreservationTest.php	0.231	12

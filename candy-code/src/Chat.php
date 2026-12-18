@@ -1003,6 +1003,13 @@ final class Chat implements Model
          * @var array<string, bool>
          */
         private readonly array $permissionGrants = [],
+        /**
+         * The session's protect-files policy answers over named files —
+         * canonical absolute paths, never written to disk. Separate from the
+         * map above precisely because that one persists with the session and
+         * this one must not.
+         */
+        private readonly ?\SugarCraft\Code\Permissions\PolicyPathGrants $policySessionGrants = null,
     /**
          * Tool-call ids whose output the user has toggled AWAY from the
          * default, keyed by id ({@see ToolResult::$id}): `true` for a call
@@ -3214,6 +3221,19 @@ final class Chat implements Model
             if ($answeredAsk !== null) {
                 $grants = self::rememberNative($grants, $request->toolCall, $answeredAsk, $this->projectRoot(), $scope);
                 $cleared['permissionGrants'] = $grants;
+
+                if ($answeredAsk->isPolicyRememberable()) {
+                    // The policy half of the answer: `always` on a
+                    // protect-files question records session grants over
+                    // the question's own files — never the rule store,
+                    // never written to disk.
+                    $policy = $this->policySessionGrants ?? \SugarCraft\Code\Permissions\PolicyPathGrants::new();
+                    foreach ($answeredAsk->policyScope?->files() ?? [] as $file) {
+                        $policy = $policy->withFile($file);
+                    }
+
+                    $cleared['policySessionGrants'] = $policy;
+                }
                 $nativeNotice = $persist && $persistPatterns !== []
                     ? [Message::notice($this->persistPermissionRules($persistPatterns))]
                     : $rememberedNotice;
@@ -3228,7 +3248,7 @@ final class Chat implements Model
         // keeps its ASK, because consent for one call is not consent for
         // another.
         $root = $this->projectRoot();
-            $jobs = PermissionPrompt::releasedJobs($jobs, $request->toolCall, $grants, $root);
+            $jobs = PermissionPrompt::releasedJobs($jobs, $request->toolCall, $grants, $root, $this->policySessionGrants);
 
         foreach ($jobs as [$call, , , $ask]) {
             if ($ask !== null) {
@@ -4403,9 +4423,15 @@ final class Chat implements Model
             // prompt — but only a question the permission gate put alone
             // ({@see Backend\PendingAsk::offers()}): a user hook's question is
             // put every time, exactly as on the Chat-native path.
-            if ($ask->offers(PermissionReply::Always)
+            if (($ask->offers(PermissionReply::Always)
                 && \SugarCraft\Code\Permissions\SessionPermissionMemo::fromGrants($this->permissionGrants)
-                    ->allows($ask->tool, $ask->arguments, $this->projectRoot())) {
+                    ->allows($ask->tool, $ask->arguments, $this->projectRoot()))
+                || \SugarCraft\Code\Permissions\PolicyGrantDecision::coversAsk(
+                    $this->policySessionGrants ?? \SugarCraft\Code\Permissions\PolicyPathGrants::new(),
+                    $this->permissionGrants,
+                    $ask,
+                    $this->projectRoot(),
+                )) {
                 $this->turnRunner()->recordEvent($this->liveTurn($generation), $event);
                 $ask->reply(PermissionReply::Once);
 
@@ -5050,7 +5076,7 @@ final class Chat implements Model
             // F-P9): the gate's own ask, for a call the grant covers. A user
             // hook's ask, a security finding, or a call no grant covers is
             // put to the user.
-            return self::grantCovers($this->permissionGrants, $toolCall, $hookResult, $this->projectRoot())
+            return self::grantCovers($this->permissionGrants, $toolCall, $hookResult, $this->projectRoot(), $this->policySessionGrants)
                 ? [$toolCall, null, $context, null, $hookResult->additionalContext]
                 : [$toolCall, null, $context, $hookResult, $hookResult->additionalContext];
         }
@@ -5076,8 +5102,9 @@ final class Chat implements Model
         ToolCall $toolCall,
         \SugarCraft\Code\Hooks\HookResult $ask,
         ?string $projectRoot = null,
+        ?\SugarCraft\Code\Permissions\PolicyPathGrants $policyGrants = null,
     ): bool {
-        return PermissionPrompt::grantCovers($grants, $toolCall, $ask, $projectRoot);
+        return PermissionPrompt::grantCovers($grants, $toolCall, $ask, $projectRoot, $policyGrants);
     }
 
     /** Delegates to {@see PermissionPrompt::rememberNative()} (W5-A); forensic prose lives there. */
@@ -8696,6 +8723,17 @@ final class Chat implements Model
                 \is_string($changes['currentSessionId'])
                     ? $this->transcripts()->loadPermissionGrants($changes['currentSessionId'])
                     : []
+            );
+            // Policy answers belong to the session that gave them, and a
+            // resumed session starts with none: unlike the grants above,
+            // nothing here is ever loaded or saved — only a mutate naming
+            // them directly (the same turn answering its own question)
+            // carries them; any route that changes the session id clears
+            // them first.
+            $constructorProps['policySessionGrants'] = $changes['policySessionGrants'] ?? (
+                \is_string($changes['currentSessionId']) && $changes['currentSessionId'] !== $this->currentSessionId
+                    ? null
+                    : $this->policySessionGrants
             );
             // C-AGT-4.b: a picked primary agent belongs to the session that
             // picked it — carrying the record into the next tab would leave
@@ -12895,6 +12933,7 @@ final class Chat implements Model
                 $this->compactorConfig,
                 $next->currentSessionId,
                 \SugarCraft\Code\Permissions\SessionPermissionMemo::fromGrants($next->permissionGrants),
+                policyGrants: $next->policySessionGrants,
             ),
             history: $next->history,
             inbox: $next->liveToolEvents,

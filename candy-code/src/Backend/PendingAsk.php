@@ -116,6 +116,18 @@ final class PendingAsk
          * refusal, the PairingCodes `expiresAt ?? 0` law), never as fresh.
          */
         public readonly ?int $askedAt = null,
+        /**
+         * The subjects a protect-files policy question is ABOUT, as canonical
+         * absolute paths: `['files' => list<string>, 'dirs' => list<string>]`.
+         * Present only for the policy class ({@see HookResult::isPolicyRememberable()}),
+         * and only after {@see fromFrame()} has validated every entry as an
+         * absolute path; `files` is empty when the question maps only to
+         * globs, which no frame-side answer may auto-allow. The answers are
+         * session-scoped grants over these paths — never written to disk.
+         *
+         * @var ?array{files: list<string>, dirs: list<string>}
+         */
+        public readonly ?array $policyScope = null,
     ) {
     }
 
@@ -141,16 +153,21 @@ final class PendingAsk
      * arguments here are what will execute, never the model's proposal.
      *
      * `always` is offered only for a question the permission gate asked
-     * alone: that is the one question that is the same question for the same
-     * call ({@see HookResult::askedOnlyBy()} on why a user hook's "confirm
+     * alone, or for a protect-files policy question the session grants can
+     * answer: the gate-alone case is the same question for the same call
+     * ({@see HookResult::askedOnlyBy()} on why a user hook's "confirm
      * before touching prod" must be put every time), and exactly the rule
-     * {@see PermissionReply::Always} already documents.
+     * {@see PermissionReply::Always} already documents; the policy case
+     * means `always` for THIS FILE only — a session-scoped grant over the
+     * canonical subjects carried in the frame's `policyScope`, never
+     * written to disk ({@see HookResult::isPolicyRememberable()}).
      *
      * @return array<string, mixed>
      */
     public static function describe(ToolCall $call, HookResult $ask, string $mode, ?string $projectRoot = null): array
     {
         $gateOnly = $ask->isRememberable();
+        $policyScope = $ask->isPolicyRememberable() ? $ask->policyScope : null;
         $scope = [];
         if ($gateOnly) {
             $scope = ['tool' => $call->name()];
@@ -162,7 +179,7 @@ final class PendingAsk
                 $scope['pattern'] = \SugarCraft\Code\Permissions\SessionPermissionMemo::scopeOf($call->name(), $call->arguments(), $projectRoot);
             }
         }
-        $alwaysAsks = $gateOnly ? '' : self::alwaysAsksReason($call->name(), $ask);
+        $alwaysAsks = $gateOnly || $policyScope !== null ? '' : self::alwaysAsksReason($call->name(), $ask);
 
         return [
             'kind' => ChildChannel::ASK,
@@ -173,7 +190,7 @@ final class PendingAsk
             'reason' => $ask->message,
             'source' => self::source($call, $ask),
             'mode' => $mode,
-            'suggestions' => $gateOnly
+            'suggestions' => $gateOnly || $policyScope !== null
                 ? [PermissionReply::Once->value, PermissionReply::Always->value, PermissionReply::Reject->value]
                 : [PermissionReply::Once->value, PermissionReply::Reject->value],
             'alwaysScope' => $scope,
@@ -188,7 +205,14 @@ final class PendingAsk
             // The diff of what will run, computed here against the
             // real files — absent (the key, not a null value) when there is no
             // previewable outcome.
-            + (($diff = \SugarCraft\Code\Permissions\AskDiffPreview::for($call->name(), $call->arguments(), $projectRoot)) === null ? [] : ['diff' => $diff]);
+            + (($diff = \SugarCraft\Code\Permissions\AskDiffPreview::for($call->name(), $call->arguments(), $projectRoot)) === null ? [] : ['diff' => $diff])
+            // The canonical subjects this policy question is ABOUT, so every
+            // client (and the parent relaying a child's question) can answer
+            // it with a session grant over exactly those paths. Absent for
+            // every other question.
+            + ($policyScope === null ? [] : [
+                'policyScope' => ['files' => $policyScope->files(), 'dirs' => $policyScope->roots()],
+            ]);
     }
 
     /**
@@ -322,6 +346,32 @@ final class PendingAsk
             $askedAt = null;
         }
 
+        // A peer's policy subjects are trusted only as lists of clean
+        // absolute paths; anything else is dropped, and a frame with no
+        // surviving subject at all is treated as NOT a policy question
+        // (fail-closed: a forged relative or traversal spelling must never
+        // widen what an `always` answer covers).
+        $policyScope = null;
+        $rawScope = $frame['policyScope'] ?? null;
+        if (is_array($rawScope)) {
+            $lists = [];
+            foreach (['files', 'dirs'] as $list) {
+                $kept = [];
+                foreach ((array) ($rawScope[$list] ?? []) as $entry) {
+                    if (is_string($entry) && $entry !== '' && $entry[0] === '/' && !str_contains($entry, "\0")) {
+                        $kept[] = $entry;
+                    }
+                    if (count($kept) >= 64) {
+                        break;
+                    }
+                }
+                $lists[$list] = $kept;
+            }
+            if ($lists['files'] !== [] || $lists['dirs'] !== []) {
+                $policyScope = $lists;
+            }
+        }
+
         return new self(
             $askId,
             $toolCallId,
@@ -337,6 +387,7 @@ final class PendingAsk
             mb_strcut($string($frame['alwaysAsks'] ?? null), 0, 512, 'UTF-8'),
             $diff,
             $askedAt,
+            $policyScope,
         );
     }
 
@@ -346,6 +397,18 @@ final class PendingAsk
     public function offers(PermissionReply $reply): bool
     {
         return in_array($reply->value, $this->suggestions, true);
+    }
+
+    /**
+     * Whether this is a protect-files policy question — `always` answers it
+     * with a session-scoped file grant over {@see $policyScope}'s subjects,
+     * never a saved rule. A frame's forged or malformed subject lists were
+     * dropped by {@see fromFrame()}, so a true here means the paths are
+     * clean absolute spellings.
+     */
+    public function isPolicyAsk(): bool
+    {
+        return $this->policyScope !== null;
     }
 
     /**

@@ -278,7 +278,12 @@ final class PermissionPrompt
         ToolCall $toolCall,
         HookResult $ask,
         ?string $projectRoot = null,
+        ?PolicyPathGrants $policyGrants = null,
     ): bool {
+        if ($policyGrants !== null && PolicyGrantDecision::covers($policyGrants, $grants, $toolCall, $ask, $projectRoot)) {
+            return true;
+        }
+
         return $ask->isRememberable()
             && SessionPermissionMemo::fromGrants($grants)
                 ->allows($toolCall->name, $toolCall->arguments, $projectRoot);
@@ -765,15 +770,15 @@ final class PermissionPrompt
      * settled question's model-visible context reaches the result the same
      * way an immediate permission's does.
      */
-    public static function releasedJobs(array $jobs, ToolCall $answeredCall, array $grants, ?string $root): array
+    public static function releasedJobs(array $jobs, ToolCall $answeredCall, array $grants, ?string $root, ?PolicyPathGrants $policyGrants = null): array
     {
         return array_map(
-            static function (array $job) use ($answeredCall, $grants, $root): array {
+            static function (array $job) use ($answeredCall, $grants, $root, $policyGrants): array {
                 if ($job[3] === null) {
                     return $job;
                 }
 
-                $answered = $job[0] === $answeredCall || self::grantCovers($grants, $job[0], $job[3], $root);
+                $answered = $job[0] === $answeredCall || self::grantCovers($grants, $job[0], $job[3], $root, $policyGrants);
 
                 return $answered ? [$job[0], $job[1], $job[2], null, $job[4]] : $job;
             },

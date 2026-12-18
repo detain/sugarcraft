@@ -346,6 +346,8 @@ final class SessionHost
 
     /** The session's "always" answers, handed to every later turn's gate. */
     private SessionPermissionMemo $grants;
+    /** Session answers to protect-files policy questions — never persisted. */
+    private \SugarCraft\Code\Permissions\PolicyPathGrants $policyGrants;
 
     /**
      * C-CTX-2.a: the session's own runtime-notice inbox.
@@ -413,6 +415,7 @@ final class SessionHost
         $this->clientTools = new ClientToolRegistry();
         // The session's own "always" answers, saved with it (Chat does the same).
         $this->grants = SessionPermissionMemo::fromGrants($transcripts->loadPermissionGrants($sessionId));
+        $this->policyGrants = \SugarCraft\Code\Permissions\PolicyPathGrants::new();
         // SES-1b: serve adopts the durable ledger the way the interactive
         // launch adopts it (the `tokenTracker:` seam in Bootstrap::chat()) —
         // a host over a session whose usage_records hold rows must not show
@@ -771,9 +774,17 @@ final class SessionHost
         }
         unset($this->pendingAsks[$askId]);
 
-        $remember = $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled();
+        $remember = $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled() && !$ask->isPolicyAsk();
         if (!$ask->reply($reply, $note)) {
             return null;
+        }
+        if ($ask->isPolicyAsk() && $reply === PermissionReply::Always) {
+            // The policy answer: session grants over the question's own
+            // files. Never the memo, never the store — a served session's
+            // `always` on a policy question saves nothing.
+            foreach ($ask->policyScope['files'] ?? [] as $file) {
+                $this->policyGrants = $this->policyGrants->withFile($file);
+            }
         }
         if ($remember) {
             $this->grants = $this->grants->withGrant($ask->tool, $ask->arguments, $this->root());
@@ -1480,6 +1491,7 @@ final class SessionHost
                 $this->grants,
                 $this->clientTools,
                 $this->clientCallSink(),
+                $this->policyGrants,
             ),
             history: $this->history,
             inbox: $this->inbox,
@@ -1766,8 +1778,14 @@ final class SessionHost
             // here. Only a question the gate put alone; a hook's is put every
             // time.
             $ask = $event->ask;
-            if (!$ask->isSettled() && $ask->offers(PermissionReply::Always)
-                && $this->grants->allows($ask->tool, $ask->arguments, $this->root())) {
+            if (!$ask->isSettled() && (($ask->offers(PermissionReply::Always)
+                && $this->grants->allows($ask->tool, $ask->arguments, $this->root()))
+                || \SugarCraft\Code\Permissions\PolicyGrantDecision::coversAsk(
+                    $this->policyGrants,
+                    $this->grants->grants(),
+                    $ask,
+                    $this->root(),
+                ))) {
                 $runner->recordEvent($turn, $event);
                 $ask->reply(PermissionReply::Once);
 
