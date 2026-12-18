@@ -324,12 +324,14 @@ final class ReviewBoardTest extends TestCase
         $this->seed([$this->row('a-STEP-01', 'pending')]);
         $board = $this->board();
         foreach (['running', 'review'] as $status) {
+            $caught = null;
             try {
                 $board->set('a-STEP-01', $status, 'manual');
-                $this->fail("set to $status without a run must be refused");
             } catch (RuntimeException $e) {
-                $this->assertStringContainsString('--run', $e->getMessage());
+                $caught = $e;
             }
+            $this->assertNotNull($caught, "set to $status without a run must be refused");
+            $this->assertStringContainsString('--run', $caught->getMessage());
         }
         $this->assertSame('pending', $board->readBoard()[0]['status'], 'a refused set writes nothing');
         $board->set('a-STEP-01', 'review', 'manual', null, '', '', 'abc123');
@@ -417,19 +419,19 @@ final class ReviewBoardTest extends TestCase
         $script = __DIR__ . '/../../../prompt_kit/tools/review-board.php';
         $sweep = sprintf('php %s sweep --run %s --root %s --reviews %s --no-twin --no-git', escapeshellarg($script), $run, escapeshellarg($this->root), escapeshellarg($this->reviews));
         $this->seed([$this->row('a-STEP-01', 'pending')]);
-        // A stranger carrying the label: a live run this sweep must not touch.
-        $stranger = proc_open(['php', '-r', 'sleep(60);', 'workflow', 'run=' . $run], [], $pipes);
+        // A stranger carrying the label: a live run this sweep must not touch. It lives
+        // exactly as long as this test holds its stdin open, and its "ready" line proves
+        // the exec (and so its final argv) happened before the probe looks.
+        $stranger = proc_open(['php', '-r', 'echo "ready\n"; fgets(STDIN);', 'workflow', 'run=' . $run], [0 => ['pipe', 'r'], 1 => ['pipe', 'w']], $pipes);
         $this->assertIsResource($stranger);
         try {
-            $deadline = 200;
-            while (!\ReviewBoard::runIsLive($run) && $deadline-- > 0) {
-                usleep(10000);
-            }
+            $this->assertSame("ready\n", fgets($pipes[1]));
             $this->assertTrue(\ReviewBoard::runIsLive($run, true), 'a non-ancestor carrying the label is live');
             exec($sweep . ' 2>&1', $out, $code);
             $this->assertSame(1, $code, 'the sweep refuses while a stranger carries the run');
         } finally {
-            proc_terminate($stranger, 9);
+            fclose($pipes[0]);
+            fclose($pipes[1]);
             proc_close($stranger);
         }
         // The in-workflow shape: the sweep is a descendant of the process carrying the
