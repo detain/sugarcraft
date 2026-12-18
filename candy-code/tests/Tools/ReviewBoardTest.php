@@ -335,4 +335,173 @@ final class ReviewBoardTest extends TestCase
         $out = $this->board()->sweep('abc123', true, false);
         $this->assertArrayHasKey('run', $out);
     }
+
+    public function testClassifyBodyAcceptsOnlyEmptyOrTheSanctionedTrailer(): void
+    {
+        $clean = \ReviewBoard::classifyBody('');
+        $this->assertTrue($clean['ok']);
+        $this->assertSame('', $clean['note']);
+        $noted = \ReviewBoard::classifyBody("\n\n " . $this->sanctionedTrailer() . " \n");
+        $this->assertTrue($noted['ok'], 'blank lines and edge whitespace around the single sanctioned trailer are tolerated, visibly');
+        $this->assertStringContainsString('landing-verified-with-note', $noted['note']);
+        $this->assertFalse(\ReviewBoard::classifyBody('Signed-off-by: X <x@example.invalid>')['ok']);
+        $this->assertFalse(
+            \ReviewBoard::classifyBody('prose first' . "\n\n" . $this->sanctionedTrailer())['ok'],
+            'a trailer buried in a longer body is still a body',
+        );
+    }
+
+    public function testVerifyLandingKeepsTheFullCanonicalCommitterLeg(): void
+    {
+        // The repo's own git config may name the committer by the account handle;
+        // the booking law was owner-ratified to keep BOTH halves - the name and
+        // the email - and to apply going forward rather than to old commits.
+        $repo = $this->gitRepo();
+        $good = $this->gitCommit($repo, ['probe: a landing subject']);
+        $nameOff = $this->gitCommit($repo, ['probe: another landing'], ['committerName' => 'detain']);
+        $emailOff = $this->gitCommit($repo, ['probe: third landing'], ['committerEmail' => 'nobody' . '@' . 'example.invalid']);
+        $board = new \ReviewBoard($repo, $this->reviews, null, true);
+        $note = null;
+        $this->assertNull($board->verifyLanding($good, null, $note));
+        $this->assertSame('', $note, 'a subject-only canonical landing needs no note');
+        $this->assertStringContainsString('committer name', (string) $board->verifyLanding($nameOff, null));
+        $this->assertStringContainsString('committer email', (string) $board->verifyLanding($emailOff, null));
+    }
+
+    public function testVerifyLandingNotesTheSanctionedTrailerAndRefusesEveryOtherBody(): void
+    {
+        $repo = $this->gitRepo();
+        $noted = $this->gitCommit($repo, ['probe: landing carrying the sanctioned note', $this->sanctionedTrailer()]);
+        $foreign = $this->gitCommit($repo, ['probe: landing with a foreign trailer', 'Signed-off-by: X <x@example.invalid>']);
+        $prose = $this->gitCommit($repo, ['probe: landing with prose', 'free-form body text that is not the sanctioned trailer']);
+        $board = new \ReviewBoard($repo, $this->reviews, null, true);
+        $note = null;
+        $this->assertNull($board->verifyLanding($noted, null, $note));
+        $this->assertStringContainsString('landing-verified-with-note', (string) $note);
+        $this->assertStringContainsString('carries a commit body', (string) $board->verifyLanding($foreign, null));
+        $this->assertStringContainsString('carries a commit body', (string) $board->verifyLanding($prose, null));
+    }
+
+    public function testBoardLockIsReentrantWithinOneProcess(): void
+    {
+        // flock ownership is per open file description: before the wrapper
+        // deduplicated, the second lock-taking call on the same object reopened
+        // .board.lock and blocked the process against its own lock forever - this
+        // lane's first targeted run hung exactly that way. The 60-second suite
+        // time limit reddens any revert of the early return, so this pin is a real
+        // regression net.
+        $this->seed([$this->row('a-STEP-01', 'pending')]);
+        $board = $this->board();
+        $first = $board->set('a-STEP-01', 'running', 'first lock-taking call');
+        $second = $board->set('a-STEP-01', 'blocked', 'second call on the same instance');
+        $this->assertSame('running', $first['to']);
+        $this->assertSame('blocked', $second['to']);
+        $rows = $board->readBoard();
+        $this->assertSame('blocked', $rows[0]['status']);
+    }
+
+    public function testCheckResolvesEveryRelocatedLegUnderReviewsNotRoot(): void
+    {
+        // Seat existence, RULINGS.tsv and its DECISIONS.md anchors all follow the
+        // board: a decoy root carrying no workset at all must validate cleanly
+        // when the reviews directory holds everything, and a missing anchor must
+        // be reported against the relocated file, never against the root.
+        $decoy = $this->root . '/decoy';
+        mkdir($decoy, 0o777, true);
+        $this->seed([$this->row('zzrev-STEP-901', 'pending')]);
+        file_put_contents($this->reviews . '/DECISIONS.md', "### D:zzrev:probe (step zzrev-STEP-901)\n\nbody\n");
+        file_put_contents(
+            $this->reviews . '/RULINGS.tsv',
+            implode("\t", ['step_id', 'decision_anchor', 'resolved', 'source', 'text']) . "\n"
+                . implode("\t", ['zzrev-STEP-901', 'D:zzrev:probe', 'doctrine-flip', 'owner-letter', 'relocated legs']) . "\n",
+        );
+        $board = new \ReviewBoard($decoy, $this->reviews, null, false);
+        $this->assertSame([], $board->check()['errors'], 'seat, rulings and anchor legs must all read the relocated directory');
+        file_put_contents($this->reviews . '/DECISIONS.md', "unrelated\n");
+        $this->assertStringContainsString('DECISIONS.md', implode("\n", $board->check()['errors']));
+    }
+
+    public function testNoTwinOutranksAProfileTwinInCli(): void
+    {
+        // An explicit --no-twin is the caller speaking louder than any profile:
+        // before the precedence fix the constructor re-applied the profile twin
+        // whenever the resolved twin was null, silently arming the md5 leg.
+        $this->seed([$this->row('zzflag-STEP-901', 'pending')]);
+        file_put_contents($this->reviews . '/board.json', (string) json_encode(['project' => 'zzflag', 'twin' => $this->root . '/not-a-real-twin']) . "\n");
+        $cmd = sprintf(
+            'php %s check --root %s --reviews %s --no-twin --no-git 2>&1',
+            escapeshellarg(__DIR__ . '/../../../prompt_kit/tools/review-board.php'),
+            escapeshellarg($this->root),
+            escapeshellarg($this->reviews),
+        );
+        $out = [];
+        $code = 0;
+        exec($cmd, $out, $code);
+        $json = implode("\n", $out);
+        $this->assertSame(0, $code, $json);
+        $this->assertStringNotContainsString('twin', $json, 'with --no-twin the profile twin must not arm any mirroring leg');
+    }
+
+    private function sanctionedTrailer(): string
+    {
+        // Built from parts, as the tool itself spells it, so no address literal
+        // travels through this tracked file.
+        return 'Co-Authored-By: Claude Opus 5.5 <' . 'noreply' . '@' . 'anthropic' . '.' . 'com' . '>';
+    }
+
+    private function houseEmail(): string
+    {
+        return 'detain' . '@' . 'interserver.net';
+    }
+
+    private function gitRepo(): string
+    {
+        $repo = (string) realpath(sys_get_temp_dir()) . '/r1git-' . uniqid('', true);
+        mkdir($repo . '/candy-code/src', 0o777, true);
+        file_put_contents($repo . '/candy-code/src/Probe.php', "<?php\n\ndeclare(strict_types=1);\n");
+        $this->git(['init', '-q'], $repo);
+        $this->git(['add', '-A'], $repo);
+
+        return $repo;
+    }
+
+    /**
+     * @param list<string> $messages  one -m per entry; the first is the subject
+     * @param array<string, string> $identity  committer overrides for mismatch legs
+     */
+    private function gitCommit(string $repo, array $messages, array $identity = []): string
+    {
+        // Same-law care as the lane's commits: git refuses -c after commit -m,
+        // so the identity rides the env, supplying author and committer explicitly.
+        $env = 'GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null '
+            . 'GIT_AUTHOR_NAME=' . escapeshellarg('Joe Huss')
+            . ' GIT_AUTHOR_EMAIL=' . escapeshellarg($this->houseEmail()) . ' '
+            . 'GIT_COMMITTER_NAME=' . escapeshellarg($identity['committerName'] ?? 'Joe Huss') . ' '
+            . 'GIT_COMMITTER_EMAIL=' . escapeshellarg($identity['committerEmail'] ?? $this->houseEmail()) . ' ';
+        $args = [];
+        foreach ($messages as $message) {
+            $args[] = '-m';
+            $args[] = $message;
+        }
+        // Every call must have something to commit: append a unique line and stage
+        // it, or a second gitCommit in one repo would fail with 'nothing to commit'.
+        file_put_contents($repo . '/candy-code/src/Probe.php', "// " . uniqid('', true) . "\n", FILE_APPEND);
+        $this->git(['add', '-A'], $repo);
+        $this->git(array_merge(['commit', '-q'], $args), $repo, $env);
+        $this->git(['update-ref', 'refs/remotes/origin/master', 'HEAD'], $repo);
+
+        return trim($this->git(['rev-parse', 'HEAD'], $repo));
+    }
+
+    /** @param list<string> $args */
+    private function git(array $args, string $repo, string $env = 'GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null '): string
+    {
+        $out = [];
+        $code = 0;
+        $cmd = $env . 'git -C ' . escapeshellarg($repo) . ' ' . implode(' ', array_map('escapeshellarg', $args)) . ' 2>&1';
+        exec($cmd, $out, $code);
+        $this->assertSame(0, $code, 'git fixture failed: ' . $cmd . ' -> ' . implode("\n", $out));
+
+        return implode("\n", $out);
+    }
 }

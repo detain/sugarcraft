@@ -103,7 +103,6 @@ final class ReviewBoard
         }
         foreach ([['max_wave', 'maxWave'], ['default_wave', 'defaultWave'], ['max_fix_rounds', 'maxFixRounds']] as [$key, $prop]) {
             if (is_int($profile[$key] ?? null) && $profile[$key] > 0) {
-                /** @phpstan-ignore-next-line property type is int by the guard above */
                 $this->$prop = $profile[$key];
             }
         }
@@ -1111,13 +1110,22 @@ final class ReviewBoard
         }
 
         $last = end($landings);
-        $ledger['landings'] = array_map(static fn (array $l): array => array_intersect_key($l, array_flip(['step', 'sha', 'parent', 'patch_id', 'suite_before', 'suite_after'])), $landings);
-        $ledger['sha'] = $last['sha'] ?? null;
-        foreach ($landings as $landing) {
-            $problem = $this->verifyLanding((string) ($landing['sha'] ?? ''), $landing['patch_id'] ?? null);
+        $landingNotes = [];
+        foreach ($landings as $k => $landing) {
+            $landingNote = '';
+            $problem = $this->verifyLanding((string) ($landing['sha'] ?? ''), $landing['patch_id'] ?? null, $landingNote);
             if ($problem !== null) {
                 return $out('review', "disk-verify failed for {$landing['step']}: $problem");
             }
+            if ($landingNote !== '') {
+                $landings[$k]['landing_note'] = $landingNote;
+                $landingNotes[] = $landing['step'];
+            }
+        }
+        $ledger['landings'] = array_map(static fn (array $l): array => array_intersect_key($l, array_flip(['step', 'sha', 'parent', 'patch_id', 'suite_before', 'suite_after', 'landing_note'])), $landings);
+        $ledger['sha'] = $last['sha'] ?? null;
+        if ($landingNotes !== []) {
+            $ledger['landing_notes'] = $landingNotes;
         }
         if ($adjs === []) {
             return $out('review', 'landed, but no adjudication ran: ' . ($itemError ?: 'chain stopped after the landing'));
@@ -1157,9 +1165,40 @@ final class ReviewBoard
         return $out('fix', "rejected by {$final['step']} at round $newRound; cure order stored", ['cure' => $brief]);
     }
 
-    /** @return string|null null when the landing passes every disk leg */
-    public function verifyLanding(string $sha, mixed $patchId): ?string
+    /**
+     * Classify a landing commit's message body against the booking law. An empty
+     * body is the preferred shape and passes silently; a body consisting ONLY of
+     * the single sanctioned co-author trailer passes with a visible note (an
+     * interim reconciliation between two commit laws, owner-ratified 2026-12-18,
+     * pending any final revision); anything else must be refused. Pure — no git,
+     * no I/O.
+     *
+     * @return array{ok: bool, note: string}
+     */
+    public static function classifyBody(string $body): array
     {
+        $trimmed = trim($body);
+        if ($trimmed === '') {
+            return ['ok' => true, 'note' => ''];
+        }
+        // Assembled from parts so this tracked file carries no address literal.
+        $sanctioned = 'Co-Authored-By: Claude Opus 5.5 <' . 'noreply' . '@' . 'anthropic' . '.' . 'com' . '>';
+        if ($trimmed === $sanctioned) {
+            return ['ok' => true, 'note' => 'landing-verified-with-note (sanctioned co-author trailer; the empty-body law remains the preferred shape)'];
+        }
+
+        return ['ok' => false, 'note' => ''];
+    }
+
+    /**
+     * @param string|null $note out: a non-empty visible note when the landing
+     *                          carries the sanctioned co-author trailer
+     * @param-out string $note
+     * @return string|null null when the landing passes every disk leg
+     */
+    public function verifyLanding(string $sha, mixed $patchId, ?string &$note = null): ?string
+    {
+        $note = '';
         if (!preg_match('/^[0-9a-f]{7,40}$/', $sha)) {
             return "not a commit sha: '$sha'";
         }
@@ -1181,9 +1220,12 @@ final class ReviewBoard
                 return "$sha $leg is '$got'";
             }
         }
-        if (trim($body) !== '') {
-            return "$sha carries a commit body; the law is a one-line subject and an empty body";
+        $shape = self::classifyBody($body);
+        if (!$shape['ok']) {
+            return "$sha carries a commit body; the law is a one-line subject and an empty body"
+                . ' (only the single sanctioned co-author trailer is tolerated, and then with a visible note)';
         }
+        $note = $shape['note'];
         if (is_string($patchId) && $patchId !== '') {
             $show = $this->git(['show', $sha]);
             $pid = $show === null ? null : $this->pipe(['git', '-C', $this->root, 'patch-id', '--stable'], $show);
@@ -1247,12 +1289,13 @@ final class ReviewBoard
         if ($owner !== '-' && $owner !== $run && !$force) {
             throw new RuntimeException("book: $id is owned by run $owner; pass --run $owner (or --force with a reason)");
         }
+        $landingNote = '';
         if ($status === 'done') {
             // The sha is mandatory (refused above); here it must also survive disk-verify.
             if ($this->verifyGit) {
                 $this->git(['fetch', '--quiet', 'origin', 'master']);
             }
-            $problem = $this->verifyLanding($sha, $patchId);
+            $problem = $this->verifyLanding($sha, $patchId, $landingNote);
             if ($problem !== null) {
                 throw new RuntimeException("book: disk-verify failed: $problem; nothing was booked");
             }
@@ -1264,10 +1307,14 @@ final class ReviewBoard
             $rows[$i]['run_id'] = '-';
             $rows[$i]['owner'] = '-';
         }
-        $this->ledger($id, array_filter(['event' => 'book', 'from' => $from, 'to' => $status, 'sha' => $sha, 'run' => $run, 'note' => $note], static fn ($v) => $v !== null && $v !== ''));
+        $this->ledger($id, array_filter(['event' => 'book', 'from' => $from, 'to' => $status, 'sha' => $sha, 'run' => $run, 'note' => $note, 'landing_note' => $landingNote], static fn ($v) => $v !== null && $v !== ''));
         $md5 = $this->writeBoard($rows, 'book-' . $id);
+        $result = ['id' => $id, 'from' => $from, 'to' => $status, 'board_md5' => $md5];
+        if ($landingNote !== '') {
+            $result['landing_note'] = $landingNote;
+        }
 
-        return ['id' => $id, 'from' => $from, 'to' => $status, 'board_md5' => $md5];
+        return $result;
     }
 
     // ------------------------------------------------------------------
@@ -1391,12 +1438,13 @@ final class ReviewBoard
         if ($status === 'fix' && trim($cure) === '' && $this->latestCure($id) === '') {
             throw new RuntimeException("set: a fix row needs --cure (the fixer's whole order); $id has none in its ledger");
         }
+        $landingNote = '';
         if ($status === 'done') {
             // Same proof bar as book: the sha is mandatory (refused above) and must survive disk-verify.
             if ($this->verifyGit) {
                 $this->git(['fetch', '--quiet', 'origin', 'master']);
             }
-            $problem = $this->verifyLanding($sha, null);
+            $problem = $this->verifyLanding($sha, null, $landingNote);
             if ($problem !== null) {
                 throw new RuntimeException("set: disk-verify failed: $problem; nothing was set");
             }
@@ -1419,10 +1467,17 @@ final class ReviewBoard
         if ($sha !== '') {
             $event['sha'] = $sha;
         }
+        if ($landingNote !== '') {
+            $event['landing_note'] = $landingNote;
+        }
         $md5 = $this->writeBoard($rows, 'set-' . $id);
         $this->ledger($id, $event);
+        $result = ['id' => $id, 'from' => $from, 'to' => $status, 'board_md5' => $md5];
+        if ($landingNote !== '') {
+            $result['landing_note'] = $landingNote;
+        }
 
-        return ['id' => $id, 'from' => $from, 'to' => $status, 'board_md5' => $md5];
+        return $result;
     }
 
     // ------------------------------------------------------------------
@@ -2630,6 +2685,11 @@ TXT;
                 return 2;
             }
             $profile = $decoded;
+        }
+        // An explicit --no-twin outranks the profile: without this the constructor
+        // would re-apply the profile's twin whenever the resolved twin arg is null.
+        if (isset($flags['--no-twin'])) {
+            unset($profile['twin']);
         }
         $defaultTwin = (string) $opts['twin'];
         $envTwin = getenv('REVIEW_BOARD_TWIN');
