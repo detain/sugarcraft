@@ -107,6 +107,16 @@ final class KeyModifier
     }
 
     /**
+     * @deprecated Renamed to {@see shiftAltCtrl()} — the old name promised
+     * every modifier while only the legacy 0x1f trio was ever covered.
+     * Alias retained for one release.
+     */
+    public static function all(): self
+    {
+        return self::shiftAltCtrl();
+    }
+
+    /**
      * Rebuild an instance from a stored mask value (the IPC/bridge seam for
      * hosts that persisted `value()`). Refuses anything outside the defined
      * bit union — a phantom bit fails fast at the boundary instead of
