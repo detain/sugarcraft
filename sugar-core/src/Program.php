@@ -88,7 +88,9 @@ final class Program
      * a fair share: it only doubles a lone spike. A 1.7 s frame (a terminal
      * resize refitting a long transcript) left the screen frozen for another
      * 1.7 s before the frame that showed the result of the input queued
-     * behind it.
+     * behind it. Two slow frames in a row is not a spike: while frames keep
+     * outlasting the interval the backoff stays proportional — see
+     * {@see sustainedSlowFrame()}.
      */
     public const FRAME_BACKOFF_CAP_SECONDS = 0.25;
 
@@ -314,6 +316,8 @@ final class Program
     private \Closure $exceptionHandler;
     /** Seconds the last renderFrame() took, view() plus paint; see {@see lastFrameDuration()}. */
     private float $lastFrameDuration = 0.0;
+    /** Seconds the frame before the last one took; pairs with {@see $lastFrameDuration}. */
+    private float $previousFrameDuration = 0.0;
     private ?object $logger = null;
 
     /**
@@ -499,8 +503,8 @@ final class Program
      * call plus the paint. It is 0.0 before the first frame. A frame that
      * outlasts the frame interval pushes the next one back by
      * {@see FRAME_BACKOFF_FACTOR} times this duration, up to
-     * {@see FRAME_BACKOFF_CAP_SECONDS}, so a slow view leaves the loop time
-     * for input and queued messages between paints.
+     * {@see FRAME_BACKOFF_CAP_SECONDS} for a lone slow frame, so a slow view
+     * leaves the loop time for input and queued messages between paints.
      */
     public function lastFrameDuration(): float
     {
@@ -951,18 +955,37 @@ final class Program
      *   next frame one interval after the last one STARTED, so a view faster
      *   than the interval keeps exactly the cadence it always had;
      * - the backoff, `FRAME_BACKOFF_FACTOR * lastFrameDuration` up to
-     *   {@see FRAME_BACKOFF_CAP_SECONDS}, so a frame slower than the
-     *   interval is followed by loop time of its own. Without it a 3 s view
-     *   painted back to back: each loop iteration handled one queued Msg and
-     *   then repainted, and input and event backlogs grew faster than they
-     *   drained.
+     *   {@see FRAME_BACKOFF_CAP_SECONDS} for a lone slow frame, so a frame
+     *   slower than the interval is followed by loop time of its own. Without
+     *   it a 3 s view painted back to back: each loop iteration handled one
+     *   queued Msg and then repainted, and input and event backlogs grew
+     *   faster than they drained. While frames keep outlasting the interval
+     *   ({@see sustainedSlowFrame()}) the cap releases and the backoff stays
+     *   proportional — capping a slow run would only thin it to a trickle.
      */
     private function nextFrameDelay(): float
     {
         $interval = 1.0 / max(1.0, $this->options->framerate);
-        $wait = max($interval - $this->lastFrameDuration, min(self::FRAME_BACKOFF_FACTOR * $this->lastFrameDuration, self::FRAME_BACKOFF_CAP_SECONDS));
+        $backoff = self::FRAME_BACKOFF_FACTOR * $this->lastFrameDuration;
+        if (!$this->sustainedSlowFrame($interval)) {
+            $backoff = min($backoff, self::FRAME_BACKOFF_CAP_SECONDS);
+        }
+        $wait = max($interval - $this->lastFrameDuration, $backoff);
         $sinceLastFrame = (hrtime(true) - $this->lastRenderAt) / 1e9;
         return max(0.0, $wait - $sinceLastFrame);
+    }
+
+    /**
+     * True while two finished frames in a row each outlasted the frame
+     * interval — the view itself is slow, not just the one spike. A lone
+     * slow frame is what the cap ({@see FRAME_BACKOFF_CAP_SECONDS}) answers:
+     * waiting as long again only doubles that one freeze. When slowness
+     * sustains, the cap must let the backoff stay proportional or the loop
+     * never gets a fair share between paints.
+     */
+    private function sustainedSlowFrame(float $interval): bool
+    {
+        return $this->lastFrameDuration > $interval && $this->previousFrameDuration > $interval;
     }
 
     /**
@@ -3001,6 +3024,8 @@ final class Program
         } finally {
             // Stamped on every exit, a throwing view() included, so the
             // pacing in nextFrameDelay() always sees the frame that just ran.
+            // Oldest first: the frame giving way steps down one place.
+            $this->previousFrameDuration = $this->lastFrameDuration;
             $this->lastRenderAt = hrtime(true);
             $this->lastFrameDuration = ($this->lastRenderAt - $frameStart) / 1e9;
             // Published with the frame's duration, so a reader inside the

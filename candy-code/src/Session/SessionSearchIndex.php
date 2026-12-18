@@ -109,6 +109,15 @@ final class SessionSearchIndex
     private static $hashObserver = null;
 
     /**
+     * Test seam — when set to a message id, the next FTS row write for that
+     * id throws once, after the anchor writes for the row have landed. The
+     * shape of a sync that stopped part-way through a row; tests only.
+     *
+     * @var string|null
+     */
+    private static $failFtsInsertFor = null;
+
+    /**
      * Sessions {@see $synced} keeps. The live conversation plus room for the
      * `/branch` and background sessions one process moves between; the same
      * bound the store's blob-id cache uses.
@@ -198,6 +207,15 @@ final class SessionSearchIndex
     public static function observeHashesForTesting(?callable $observer): void
     {
         self::$hashObserver = $observer;
+    }
+
+    /**
+     * Test seam: arm (or disarm with null) a one-shot failure of the FTS
+     * row write for a message, landing after that row's anchor writes.
+     */
+    public static function failFtsInsertForTesting(?string $messageId): void
+    {
+        self::$failFtsInsertFor = $messageId;
     }
 
     /**

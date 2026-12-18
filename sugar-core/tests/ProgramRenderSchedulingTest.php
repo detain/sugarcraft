@@ -468,6 +468,41 @@ final class ProgramRenderSchedulingTest extends TestCase
         self::assertGreaterThan(0.05, $delay(0.1));
     }
 
+    /**
+     * The cap answers a lone spike. While frames keep outlasting the
+     * interval the backoff stays proportional: input gets its share of
+     * the loop between paints, the shape the backoff exists to protect.
+     */
+    public function testTheCapReleasesWhileFramesKeepRunningSlow(): void
+    {
+        [$input] = $this->pair();
+        $output = fopen('php://memory', 'w+');
+        $this->held[] = $output;
+        $program = $this->program(new CountingModel(), $output, $input, new StreamSelectLoop(), 60.0);
+        $delay = static function (float $frame, float $previous) use ($program): float {
+            (new \ReflectionProperty($program, 'lastFrameDuration'))->setValue($program, $frame);
+            (new \ReflectionProperty($program, 'previousFrameDuration'))->setValue($program, $previous);
+            (new \ReflectionProperty($program, 'lastRenderAt'))->setValue($program, hrtime(true));
+
+            return (new \ReflectionMethod($program, 'nextFrameDelay'))->invoke($program);
+        };
+
+        self::assertLessThanOrEqual(
+            Program::FRAME_BACKOFF_CAP_SECONDS,
+            $delay(2.0, 1.0 / 60.0),
+            'a lone slow frame is still capped',
+        );
+
+        $sustained = $delay(2.0, 2.0);
+        self::assertGreaterThan(4 * Program::FRAME_BACKOFF_CAP_SECONDS, $sustained, 'sustained slowness keeps the proportional backoff');
+        self::assertGreaterThanOrEqual(0.9 * Program::FRAME_BACKOFF_FACTOR * 2.0, $sustained, 'the full factor rules');
+        self::assertLessThanOrEqual(
+            Program::FRAME_BACKOFF_CAP_SECONDS,
+            $delay(2.0, 0.001),
+            'a fast frame in between ends the sustained regime',
+        );
+    }
+
     public function testFrameTimingAccessorsStartAtZeroAndLoopLagCountsALateFrameTimer(): void
     {
         [$input] = $this->pair();
