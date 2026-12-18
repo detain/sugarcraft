@@ -124,31 +124,29 @@ final class RenderMemoTest extends TestCase
 
     public function testAWarmFrameIsMuchCheaperThanAColdOne(): void
     {
-        // The window guard paints each frame whole as well: not what is timed.
+        // The window guard paints each frame whole as well: not what is counted.
         Renderer::setTranscriptWindowCheck(false);
         $chat = self::markdownChat(300);
 
-        $start = hrtime(true);
-        $cold = Renderer::render($chat);
-        $coldNs = hrtime(true) - $start;
+        $coldFrame = Renderer::render($chat);
+        $cold = Renderer::transcriptWindowStats();
 
-        $warmNs = PHP_INT_MAX;
-        for ($i = 0; $i < 3; $i++) {
-            $start = hrtime(true);
-            $warm = Renderer::render($chat);
-            $warmNs = min($warmNs, hrtime(true) - $start);
-            self::assertSame($cold, $warm);
-        }
+        $warmFrame = Renderer::render($chat);
+        $warm = Renderer::transcriptWindowStats();
 
-        // MEASURED on the 8.3 dev host: cold 630 ms, warm 38 ms, a ratio of 16.
-        // Before the fix the ratio was 1.1 (1068 ms cold, 965 ms warm). A
-        // ratio leaves room for a slow or loaded runner where a fixed
-        // millisecond budget would not.
-        self::assertLessThan(
-            $coldNs / 4,
-            $warmNs,
-            sprintf('warm frame %.1f ms vs cold %.1f ms', $warmNs / 1e6, $coldNs / 1e6),
-        );
+        self::assertSame($coldFrame, $warmFrame, 'the warm frame did not answer byte-identically');
+
+        // MEASURED on the 8.3 dev host: cold 630 ms, warm 38 ms, a ratio of
+        // 16; before the memo the ratio was 1.1 (1068 ms cold, 965 ms warm).
+        // The same claim, counted: a cold pass renders every settled block; a
+        // warm pass renders none and takes the whole layout from the memo.
+        // Counters hold on a loaded runner where a millisecond ratio flaked —
+        // this file asserts work done, not time taken.
+        self::assertGreaterThan(0, $cold['rendered'], 'the cold frame rendered no block');
+        self::assertSame(0, $warm['rendered'], 'the warm frame re-rendered blocks the memo serves');
+        self::assertSame(0, $warm['refitted'], 'the warm frame refitted blocks the memo kept');
+        self::assertSame(0, $warm['visited'], 'the warm window pass re-visited blocks it should reuse');
+        self::assertSame($cold['blocks'], $warm['reused'], 'the warm frame did not reuse every settled block');
     }
 
     /**
@@ -447,20 +445,23 @@ final class RenderMemoTest extends TestCase
 
     /**
      * The same scaling law the brief asked for (8x content, <=3x time),
-     * applied where the memo puts it in force: idle repaint frames of an
-     * open-tail reply. Growth frames of a single unclosed fence stay
-     * whole-tail renders until SugarMarkdown stops padding every fenced line
-     * to the block's widest row - a splice there would not be byte-identical
-     * (cl-4 FIX-B probe: appending a longer line REWRITES the earlier rows'
-     * padding bytes). min-of-N ratios, the house shape of
+     * counted rather than timed: idle repaint frames of an open-tail reply
+     * do no counted work at all, and the same at either fence size. Growth
+     * frames of a single unclosed fence stay whole-tail renders until
+     * SugarMarkdown stops padding every fenced line to the block's widest
+     * row - a splice there would not be byte-identical (cl-4 FIX-B probe:
+     * appending a longer line REWRITES the earlier rows' padding bytes).
+     * Counted work, the house shape of
      * {@see self::testAWarmFrameIsMuchCheaperThanAColdOne()}.
      */
     public function testIdleRepaintCostStaysBoundedAsTheOpenFenceGrows(): void
     {
+        // The window guard paints each frame whole as well: not what is counted.
+        Renderer::setTranscriptWindowCheck(false);
         $mutate = new ReflectionMethod(Chat::class, 'mutate');
         $line = "echo \$value; // padded line of code here\n";
 
-        $cost = static function (int $bytes) use ($mutate, $line): float {
+        $cost = static function (int $bytes) use ($mutate, $line): int {
             self::clearMemos();
             $doc = substr("```php\n" . str_repeat($line, intdiv($bytes, strlen($line)) + 1), 0, $bytes);
             $chat = $mutate->invoke(
@@ -468,24 +469,20 @@ final class RenderMemoTest extends TestCase
                 ['inFlight' => true, 'streamingText' => $doc],
             );
             Renderer::render($chat); // fills the preview cache at this exact partial
-            $min = PHP_FLOAT_MAX;
-            for ($i = 0; $i < 12; $i++) {
-                $start = hrtime(true);
-                Renderer::render($chat);
-                $min = min($min, (float) (hrtime(true) - $start));
-            }
+            Renderer::render($chat);
+            $stats = Renderer::transcriptWindowStats();
 
-            return $min;
+            return $stats['visited'] + $stats['refitted'] + $stats['rendered'];
         };
 
         $small = $cost(2000);
         $large = $cost(16000);
 
-        self::assertLessThan(
-            $small * 3.0,
-            $large,
-            sprintf('idle frame 16 KB %.2f ms vs 2 KB %.2f ms', $large / 1e6, $small / 1e6),
-        );
+        // The 8x-content bound, counted: an idle repaint of an unchanged open
+        // fence visits, refits and renders NOTHING (the stream memo serves the
+        // frame), and a 16 KB fence costs exactly what a 2 KB one costs.
+        self::assertSame(0, $small, 'an idle repaint re-counted work the stream memo serves (2 KB fence)');
+        self::assertSame($small, $large, 'idle repaint counted work differs by fence size (16 KB vs 2 KB)');
     }
 
     /**
@@ -1144,12 +1141,14 @@ final class RenderMemoTest extends TestCase
      * frame with a running call at the end visits only that row; a frame
      * that appends a row visits the new row and the run it joins. Work
      * counters, not milliseconds (blocks visited, blocks fitted again, rows
-     * the click-zone search read), plus one generous time comparison
-     * against the whole render of the same session.
+     * the click-zone search read), plus a whole-frame comparison of the rows
+     * the window skips: a bound the counters can prove where milliseconds
+     * flaked under co-shard load.
      */
     public function testAWarmWindowedFrameDoesTheSameWorkAtAnySessionLength(): void
     {
-        // The guard paints each frame whole as well, which this test times.
+        // The guard paints each frame whole as well, which would swamp the
+        // counters this test reads.
         Renderer::setTranscriptWindowCheck(false);
         $work = static function (Chat $chat, ?Chat $next = null): array {
             Renderer::render($chat);
@@ -1179,24 +1178,29 @@ final class RenderMemoTest extends TestCase
         }
         self::assertSame(0, $stats['long warm'][4000]['visited'], 'a warm frame visits no block');
 
-        // MEASURED on the 8.3 dev host at 240x60: 4,000 rows warm 1.4 ms
-        // windowed against 134 ms whole (200 rows: 1.2 ms).
+        // MEASURED on the 8.3 dev host at 240x60: the whole-frame pass lays
+        // 9,066 body rows and skips none; the warm windowed frame reads 122
+        // and skips 8,944. A screen of rows read against the whole session,
+        // counted - bounded by construction at any runner load, where the
+        // millisecond version of this comparison raced and flaked.
         $chat = self::longChat(4000);
-        $time = static function (bool $window) use ($chat): int {
+        $rows = static function (bool $window) use ($chat): array {
             Renderer::setTranscriptWindow($window);
             Renderer::render($chat);
-            $best = PHP_INT_MAX;
-            for ($i = 0; $i < 3; $i++) {
-                $start = hrtime(true);
-                Renderer::render($chat);
-                $best = min($best, hrtime(true) - $start);
-            }
 
-            return $best;
+            return Renderer::transcriptWindowStats();
         };
-        $whole = $time(false);
-        $windowed = $time(true);
-        self::assertLessThan($whole / 2, $windowed, sprintf('windowed %.1f ms vs whole %.1f ms', $windowed / 1e6, $whole / 1e6));
+        $whole = $rows(false);
+        $windowed = $rows(true);
+        self::assertSame(0, $whole['skippedLines'], 'the whole-frame pass skipped rows it must paint itself');
+        self::assertGreaterThan(0, $windowed['windowLines'], 'the windowed frame read no rows at all');
+        self::assertGreaterThan(0, $windowed['skippedLines'], 'the windowed frame skipped none of the transcript');
+        self::assertGreaterThan(
+            10 * $windowed['windowLines'],
+            $whole['windowLines'],
+            'windowing does not bound the frame to a screen of rows',
+        );
+        Renderer::setTranscriptWindow(true);
     }
 
     /**
