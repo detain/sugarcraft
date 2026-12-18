@@ -22,6 +22,7 @@ candy-code/tests/SymbolCitationDriftTest.php	18.873	9
 candy-code/tests/LSP/LspConnectionStdinWedgeTest.php	17.911	14
 candy-code/tests/Host/InProcessHostServicesTest.php	17.749	38
 candy-code/tests/Host/SessionHostLoopFireTest.php	17.418	5
+candy-code/tests/Tools/ReviewBoardTest.php	17.239	19
 candy-code/tests/Host/SessionHostCommandsTest.php	17.146	31
 candy-code/tests/Commands/CustomCommandShellAndFileFormsTest.php	17.094	43
 candy-code/tests/Server/ServeStatusStopTest.php	16.438	7
