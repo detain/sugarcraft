@@ -286,6 +286,21 @@ final class ForeignAgentPresetRegistryTest extends TestCase
         $this->assertStringContainsString('background was string', $registry->warnings()[0]);
     }
 
+    /** A bound that is not a positive whole number is recorded and read as none, never cast to 0 silently. */
+    public function testDiscoverClaudeReadsAJunkTimeoutAsNoBoundAndWarns(): void
+    {
+        $registry = new ForeignAgentPresetRegistry();
+        $projectRoot = $this->tempDir . '/bound-junk';
+        $this->writeAgent($projectRoot . '/.claude/agents', 'odd', "description: o\ntimeout: soon\nmaxTurns: '40'");
+
+        $preset = $registry->discoverClaude($projectRoot)['odd'];
+
+        $this->assertNull($preset->timeout);
+        $this->assertSame(40, $preset->maxTurns, 'a digit string is a whole number');
+        $this->assertCount(1, $registry->warnings());
+        $this->assertStringContainsString("timeout is 'soon', not a positive whole number", $registry->warnings()[0]);
+    }
+
     public function testDiscoverClaudeDropsJunkNameEntriesWithWarnings(): void
     {
         $registry = new ForeignAgentPresetRegistry();

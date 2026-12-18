@@ -63,6 +63,33 @@ final class AgentLimits
         return self::positive($config, self::TIMEOUT_SETTINGS_KEY);
     }
 
+    /**
+     * A preset's `maxTurns:` or `timeout:` value read strictly: a positive
+     * whole number (or its digit string) is the bound, absence is none, and
+     * anything else is a problem the reader reports. A cast would turn
+     * `timeout: soon` into 0, which means "no bound" — the opposite of what
+     * the author wrote, and invisible.
+     *
+     * @return array{0: ?int, 1: ?string} the bound, and why the value is not one
+     */
+    public static function presetBound(mixed $value): array
+    {
+        if ($value === null) {
+            return [null, null];
+        }
+        if (\is_string($value) && \preg_match('/^\s*[0-9]+\s*$/', $value) === 1) {
+            $value = (int) \trim($value);
+        }
+        if (\is_int($value) && $value > 0) {
+            return [$value, null];
+        }
+
+        return [null, \sprintf(
+            'is %s, not a positive whole number; omit the key for no bound',
+            \is_scalar($value) ? \var_export($value, true) : \get_debug_type($value),
+        )];
+    }
+
     /** @param ?array<string, mixed> $config */
     private static function positive(?array $config, string $key): ?int
     {

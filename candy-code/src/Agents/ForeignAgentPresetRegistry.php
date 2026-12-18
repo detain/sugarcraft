@@ -598,8 +598,8 @@ final class ForeignAgentPresetRegistry
             disallowedTools: $this->toolList($data['disallowedTools'] ?? $data['disallowed-tools'] ?? []),
             model: isset($data['model']) ? (string) $data['model'] : 'inherit',
             permissionMode: $this->enum(PermissionMode::class, $data['permissionMode'] ?? null) ?? PermissionMode::Default,
-            maxTurns: isset($data['maxTurns']) ? (int) $data['maxTurns'] : null,
-            timeout: isset($data['timeout']) ? (int) $data['timeout'] : null,
+            maxTurns: $this->foreignBound($data['maxTurns'] ?? null, 'claude', $agentName, 'maxTurns'),
+            timeout: $this->foreignBound($data['timeout'] ?? null, 'claude', $agentName, 'timeout'),
             skills: $this->importNameList($data['skills'] ?? null, 'claude', $agentName, 'skills'),
             mcpServers: $this->importNameList($data['mcpServers'] ?? null, 'claude', $agentName, 'mcpServers'),
             // Lenient like every other foreign field: an absent or unknown
@@ -961,6 +961,21 @@ final class ForeignAgentPresetRegistry
         }
 
         return $names;
+    }
+
+    /**
+     * A foreign `maxTurns:`/`timeout:` read strictly but leniently placed: a
+     * value that is not a positive whole number is recorded and read as no
+     * bound, since a foreign file is not this project's to reject.
+     */
+    private function foreignBound(mixed $value, string $dialect, string $agentName, string $key): ?int
+    {
+        [$bound, $problem] = AgentLimits::presetBound($value);
+        if ($problem !== null) {
+            $this->warn(sprintf('%s agent "%s": %s %s — read as no bound.', $dialect, $agentName, $key, $problem));
+        }
+
+        return $bound;
     }
 
     /**

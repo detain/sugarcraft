@@ -859,6 +859,27 @@ PHP;
     /**
      * Absolute path to the repo's shipped .candy-code/agents/ preset directory.
      */
+    /** A preset whose bound is not a positive whole number is refused and named, never run with a cast 0 (no bound). */
+    public function testABoundThatIsNotAPositiveWholeNumberRefusesThePreset(): void
+    {
+        $dir = $this->tempDir . '/bounds';
+        mkdir($dir, 0777, true);
+        foreach (['soon' => 'timeout: soon', 'zero' => 'timeout: 0', 'half' => 'maxTurns: 1.5', 'fine' => "timeout: '600'\nmaxTurns: 30"] as $name => $line) {
+            file_put_contents("{$dir}/{$name}.md", "---\nname: {$name}\ndescription: d\n{$line}\n---\nBody.\n");
+        }
+
+        $registry = new AgentPresetRegistry([$dir]);
+        $presets = $registry->list();
+
+        $this->assertSame(['fine'], array_keys($presets));
+        $this->assertSame(600, $presets['fine']->timeout);
+        $this->assertSame(30, $presets['fine']->maxTurns);
+        $skipped = $registry->skippedFiles();
+        $this->assertCount(3, $skipped);
+        $this->assertStringContainsString("`timeout` is 'soon', not a positive whole number", (string) $skipped["{$dir}/soon.md"]);
+        $this->assertStringContainsString('`maxTurns` is 1.5', (string) $skipped["{$dir}/half.md"]);
+    }
+
     private function shippedAgentsDir(): string
     {
         return dirname(__DIR__, 2) . '/.candy-code/agents';

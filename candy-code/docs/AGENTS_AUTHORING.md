@@ -249,8 +249,8 @@ reaches a live path:
 |---|---|
 | `name`, `description`, `initialPrompt` | Live: the roster entry and the sub-agent's prompt. |
 | `tools`, `disallowedTools` | Live: see [How a grant is enforced](#how-a-grant-is-enforced). |
-| `skills`, `mcpServers`, `maxTurns` | Live on the delegated run. With no `maxTurns` (and no `max_turns` on the `Task` call) a run has no step cap unless the `subagentMaxTurns` setting sets one, for `Task` delegations and workflow-stage agents alike. Three steps before a cap and again before the last step, the run is told how many steps remain. |
-| `timeout` | Live on the delegated run: its wall-clock bound in seconds (a `Task` call's `timeout` overrides it; a workflow task's own `timeout` wins over it). Without it a run has no time limit unless `subagentTimeoutSeconds` sets one; a run past it stops at its next step, timed out and resumable. |
+| `skills`, `mcpServers`, `maxTurns` | Live on the delegated run. With no `maxTurns` (and no `max_turns` on the `Task` call) a run has no step cap unless the `subagentMaxTurns` setting sets one, for `Task` delegations and workflow-stage agents alike. Three steps before a cap and again before the last step, the run is told how many steps remain. A `maxTurns` that is not a positive whole number refuses the file, as `timeout` does. |
+| `timeout` | Live on the delegated run: its wall-clock bound in seconds (a `Task` call's `timeout` overrides it; a workflow task's own `timeout` wins over it). Without it a run has no time limit unless `subagentTimeoutSeconds` sets one; a run past it stops at its next step, timed out and resumable. A value that is not a positive whole number (`soon`, `0`) refuses the file, like an unknown `effort`; a `.claude/agents` file's is read as no bound, with a notice. |
 | `model` | Live: see [Which model a delegation runs on](#which-model-a-delegation-runs-on). |
 | `effort` | Live: sent with every request of the run as its reasoning effort (`sglang` only; ignored with a note elsewhere). |
 | `permissionMode` | Live, narrow-only: when stricter than the session's mode, a second gate judges every call ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)). |

@@ -621,7 +621,7 @@ final class AgentPresetRegistry
             disallowedTools: self::nameList($data, 'disallowedTools', $filePath),
             model: self::stringField($data, 'model', $filePath) ?? 'inherit',
             permissionMode: self::parsePermissionMode(self::stringField($data, 'permissionMode', $filePath), $filePath),
-            maxTurns: isset($data['maxTurns']) ? (int) $data['maxTurns'] : null,
+            maxTurns: self::boundField($data, 'maxTurns', $filePath),
             skills: self::nameList($data, 'skills', $filePath),
             mcpServers: self::nameList($data, 'mcpServers', $filePath),
             memory: self::parseMemoryScope(self::stringField($data, 'memory', $filePath), $filePath),
@@ -632,7 +632,7 @@ final class AgentPresetRegistry
             mode: self::parseAgentMode(self::stringField($data, 'mode', $filePath), $filePath),
             initialPrompt: self::resolveInitialPrompt($data['initialPrompt'] ?? null, $body),
             sourcePath: $filePath,
-            timeout: isset($data['timeout']) ? (int) $data['timeout'] : null,
+            timeout: self::boundField($data, 'timeout', $filePath),
         );
     }
 
@@ -805,6 +805,25 @@ final class AgentPresetRegistry
     private static function parseEffort(?string $value, string $filePath): ?Effort
     {
         return $value === null ? null : self::declaredCase(Effort::class, 'effort', $value, $filePath);
+    }
+
+    /**
+     * A `maxTurns:` or `timeout:` bound: a positive whole number, or absent.
+     * Refused otherwise, like an unknown enum value, so the file is skipped
+     * and named rather than run with a bound the author did not write.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @throws \InvalidArgumentException for a value that is not a positive whole number
+     */
+    private static function boundField(array $data, string $field, string $filePath): ?int
+    {
+        [$bound, $problem] = AgentLimits::presetBound($data[$field] ?? null);
+        if ($problem !== null) {
+            throw new \InvalidArgumentException(sprintf('%s: `%s` %s', $filePath, $field, $problem));
+        }
+
+        return $bound;
     }
 
     /**
