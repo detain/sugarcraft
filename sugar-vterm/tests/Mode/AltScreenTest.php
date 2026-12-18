@@ -29,7 +29,7 @@ final class AltScreenTest extends TestCase
         self::assertSame("\x1b[?1049u", self::constValue(AltScreen::class, 'RESTORE'));
     }
 
-    public function testCursorShowIsDecnopTwentyFive(): void
+    public function testCursorShowIsDectcemTwentyFive(): void
     {
         self::assertSame("\x1b[?25h", self::constValue(AltScreen::class, 'CURSOR_SHOW'));
     }
