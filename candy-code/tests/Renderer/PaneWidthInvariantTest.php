@@ -832,7 +832,10 @@ final class PaneWidthInvariantTest extends TestCase
             // the runtime paints the picture over.
             $box = max(1, min(40, max(1, $cols - Renderer::SHELL_CHROME_COLS)));
             self::assertStringContainsString(
-                ImageOverlay::markerBlock(0, $box, 1),
+                // id 1: the layer's pool starts at 1 (id 0 is the renderers'
+                // reserved no-image handle), so the first placement's marker
+                // block is what the fitter must leave untouched.
+                ImageOverlay::markerBlock(1, $box, 1),
                 $marker,
                 "the fitter rewrote the reserved image cells at cols={$cols}",
             );

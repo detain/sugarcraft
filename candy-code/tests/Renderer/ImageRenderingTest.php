@@ -49,8 +49,8 @@ use SugarCraft\Image\TmuxPassthroughDecorator;
  */
 final class ImageRenderingTest extends TestCase
 {
-    /** First Private-Use-Area codepoint sugar-core's ImageOverlay uses as a marker (U+E000/U+E001 belong to the zone sentinels). */
-    private const MARKER = "\u{E002}";
+    /** First Private-Use-Area codepoint an actual placement marks with (id 0 is the renderers' reserved no-image handle; U+E000/U+E001 belong to the zone sentinels). */
+    private const MARKER = "\u{E003}";
 
     /** The tmux passthrough envelope's opening bytes: `ESC P tmux ;`. */
     private const TMUX_ENVELOPE = "\x1bPtmux;";
@@ -426,7 +426,7 @@ final class ImageRenderingTest extends TestCase
                 'placements' => count(\$view->images),
                 'wrapped' => \$placement !== null && str_starts_with(\$placement->bytes, "\\x1bPtmux;"),
                 'doubled' => \$placement !== null && str_contains(\$placement->bytes, "\\x1b\\x1bP"),
-                'marker' => str_contains(\$view->body, "\\u{E002}"),
+                'marker' => str_contains(\$view->body, "\\u{E003}"),
                 'bodyDcs' => str_contains(\$view->body, "\\x1bP"),
             ]));
             PHP;

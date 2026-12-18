@@ -31,11 +31,13 @@ final class RendererImageTest extends TestCase
     private string $homeSandbox = '';
 
     /**
-     * The Private-Use cell image id 0's marker ends in (U+E000/U+E001 belong to
-     * the zone sentinels). Only half a marker: the zero-width authenticating
-     * escape before it is what makes sugar-core paint (audit 15b-17).
+     * The Private-Use cell image id 1's marker ends in — the layer's pool starts
+     * at 1 because id 0 is the renderers' reserved no-image handle, whose escape
+     * would wipe every picture (U+E000/U+E001 belong to the zone sentinels).
+     * Only half a marker: the zero-width authenticating escape before it is what
+     * makes sugar-core paint (audit 15b-17).
      */
-    private const MARKER = "\u{E002}";
+    private const MARKER = "\u{E003}";
 
     protected function setUp(): void
     {
