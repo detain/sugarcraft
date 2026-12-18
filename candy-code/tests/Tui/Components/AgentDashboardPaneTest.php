@@ -306,6 +306,53 @@ final class AgentDashboardPaneTest extends TestCase
         $this->assertSame(['first:working', 'last:working'], $rows(), 'past the linger, the timed-out one leaves like the completed one');
     }
 
+    public function testAnOpenViewKeepsAnEndedSessionsOutputAfterItLeavesTheList(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        $supervisor->addSession($this->session('s1', 'Port it', BackgroundSessionStatus::TimedOut, 'what it printed'));
+        $manager = $this->manager([$this->agent('coder')]);
+        $finished = $manager->createSubAgent('coder', 'done here');
+        $finished->status = \SugarCraft\Code\Agents\SubAgent::STATUS_COMPLETE;
+        $app = $this->app(new Chat(agentManager: $manager, backgroundSupervisor: $supervisor));
+        $this->assertSame([], array_filter(AgentDashboardPane::entries($app), static fn ($e): bool => $e->name === 'Port it'), 'precondition: the ended session is not listed');
+
+        $attach = $app->openAgentView(AgentDashboardPane::SESSION_KEY_PREFIX . 's1')->agentViewFrame()['attach'] ?? null;
+        $this->assertSame('Port it', $attach?->name, 'its view still attaches the session');
+        $this->assertSame(['what it printed'], $attach->outputBuffer);
+
+        $this->assertNull(AgentDashboardPane::attachEntry($app, $finished->id), 'a finished run of this process shows its transcript instead');
+    }
+
+    public function testASessionThatEndsWhileAnotherTabIsInFrontLingersInBoth(): void
+    {
+        $now = 100.0;
+        $clock = static function () use (&$now): float {
+            return $now;
+        };
+        $supervisor = new BackgroundSupervisor();
+        $supervisor->addSession($this->session('s1', 'Port it'));
+        [$first, $second] = [AgentLiveRegistry::new($clock), AgentLiveRegistry::new($clock)];
+        $tab = static fn (AgentLiveRegistry $live): Chat => new Chat(backgroundSupervisor: $supervisor, workspace: WorkspaceContext::new()->withService(AgentLiveRegistry::class, $live));
+        [$app] = App::new($this->provider, 'test-model')
+            ->withChat($tab($first))
+            ->withTabFactory(static fn (?string $sessionId): Chat => $tab($second))
+            ->update(new \SugarCraft\Core\Msg\WindowSizeMsg(100, 30));
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'n', ctrl: true));
+        $this->assertSame($second, $app->chat?->agentLive(), 'precondition: the second tab is in front');
+        [$app] = $app->update(new \SugarCraft\Code\App\BackgroundTickMsg());
+
+        $supervisor->addSession($supervisor->session('s1')->withStatus(BackgroundSessionStatus::Completed));
+        [$app] = $app->update(new \SugarCraft\Code\App\BackgroundTickMsg());
+
+        $ended = $supervisor->session('s1');
+        $this->assertTrue(AgentLinger::of($second)->sessionListed($second, $ended), 'the tab in front lists it for the linger');
+        $this->assertTrue(AgentLinger::of($first)->sessionListed($first, $ended), 'and so does the parked tab it ended behind');
+
+        $now += AgentLinger::DEFAULT_SECONDS + 1;
+        $first->advance();
+        $this->assertFalse(AgentLinger::of($first)->sessionListed($first, $ended), 'until the same linger is over');
+    }
+
     // ── indexForSlot() ───────────────────────────────────────────────────
 
     public function testIndexForSlotResolvesOneBasedSlotsToZeroBasedIndices(): void

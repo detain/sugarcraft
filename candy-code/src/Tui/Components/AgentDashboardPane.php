@@ -256,6 +256,46 @@ final class AgentDashboardPane
     }
 
     /**
+     * The entry an open Agent View attaches as its output pane for $id,
+     * whether or not the agents lists still show it: a background session
+     * (by its run id when a registry run follows it, else by its `bg:` key),
+     * a run still working or mirrored from a remote run, or an agent-wide
+     * row. A finished run of this process is null: its view is its
+     * transcript. Resolved apart from the lists so an open view keeps its
+     * output when the linger takes the row away.
+     */
+    public static function attachEntry(App $a, string $id): ?AgentOutputState
+    {
+        $chat = $a->chat;
+        if ($chat === null) {
+            return null;
+        }
+
+        $manager = $chat->agentManager();
+        $run = $manager?->subAgent($id);
+        if ($run !== null && $manager !== null) {
+            return (!$run->isComplete() && !$run->isStopped()) || $manager->isProjected($id) ? self::runEntry($run) : null;
+        }
+
+        $supervisor = $chat->backgroundSupervisor();
+        $session = $supervisor?->session(str_starts_with($id, self::SESSION_KEY_PREFIX) ? substr($id, \strlen(self::SESSION_KEY_PREFIX)) : $id);
+        if ($supervisor !== null && $session !== null) {
+            $entry = self::sessionEntry($session, $supervisor->stallWarnings()[$session->id] ?? null, projected: self::projected($chat, $session));
+            if ($entry->key === $id) {
+                return $entry;
+            }
+        }
+
+        foreach ($manager !== null ? self::managerEntries($manager, $chat->agentLive()) : [] as $entry) {
+            if ($entry->key === null && $entry->name === $id) {
+                return $entry;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The entries index a `Alt+<slot>` chord addresses, or -1 when the slot
      * is out of range (no such agent, or beyond {@see MAX_JUMP_SLOTS}).
      *

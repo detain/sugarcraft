@@ -964,14 +964,28 @@ final class App implements Model, RevisionCapable
      */
     private function keptAgentDismissals(): array
     {
-        $registries = [];
+        return \SugarCraft\Code\Agents\Live\AgentLinger::keepDismissed(
+            $this->agentStripDismissed,
+            ...array_map(static fn (Chat $tab): \SugarCraft\Code\Agents\Live\AgentLiveRegistry => $tab->agentLive(), $this->tabsByRegistry()),
+        );
+    }
+
+    /**
+     * One chat per live registry across the foreground and every parked tab
+     * (tabs can share one), so a walk over them visits each registry once.
+     *
+     * @return list<Chat>
+     */
+    private function tabsByRegistry(): array
+    {
+        $tabs = [];
         foreach ([$this->chat, ...array_map(fn (string $key): mixed => $this->deck?->model($key), $this->deck?->keys() ?? [])] as $model) {
             if ($model instanceof Chat) {
-                $registries[spl_object_id($model->agentLive())] = $model->agentLive();
+                $tabs[spl_object_id($model->agentLive())] ??= $model;
             }
         }
 
-        return \SugarCraft\Code\Agents\Live\AgentLinger::keepDismissed($this->agentStripDismissed, ...array_values($registries));
+        return array_values($tabs);
     }
 
     /** Give the strip the keyboard on run $id, or with null hand it back to the input. */
@@ -1702,18 +1716,8 @@ final class App implements Model, RevisionCapable
         }
 
         $state = $this->chat->agentLive()->get($id);
-        $attach = null;
         $transcript = $this->agentViewTail !== null || $this->agentViewRows !== [];
-        // A finished run is not attached even while it lingers in the lists:
-        // what its view shows must not change when the linger runs out.
-        if (!$transcript && $state?->isFinished() !== true) {
-            foreach (\SugarCraft\Code\Tui\Components\AgentDashboardPane::entries($this) as $entry) {
-                if (($entry->key ?? $entry->name) === $id) {
-                    $attach = $entry;
-                    break;
-                }
-            }
-        }
+        $attach = $transcript ? null : \SugarCraft\Code\Tui\Components\AgentDashboardPane::attachEntry($this, $id);
 
         return [
             'id' => $id,
@@ -3749,8 +3753,10 @@ final class App implements Model, RevisionCapable
      * so the strip, the chips, the session pane and the Agent View show it.
      * A run's card names the tab session it belongs to; each tab's session
      * is a place to look, and the foreground one takes a run with no card yet.
-     * Then stamp the end of every background session that settled, so the
-     * agents views keep it for the linger and then drop it
+     * Then stamp the end of every background session that settled, in every
+     * tab's registry at once, so each tab's agents views keep it for the same
+     * linger and then drop it — a session that ends while another tab is in
+     * front still lingers there
      * ({@see \SugarCraft\Code\Agents\Live\AgentLinger::stampSettled()}).
      */
     private function projectBackgroundRuns(): void
@@ -3771,7 +3777,9 @@ final class App implements Model, RevisionCapable
         $registry = $chat->agentLive();
         \SugarCraft\Code\Agents\Live\BackgroundRunProjection::of($registry)
             ->sync($registry, $chat->backgroundSupervisor(), $scopes, $fallback);
-        \SugarCraft\Code\Agents\Live\AgentLinger::of($registry)->stampSettled($registry, $chat->backgroundSupervisor());
+        foreach ($this->tabsByRegistry() as $tab) {
+            \SugarCraft\Code\Agents\Live\AgentLinger::of($tab->agentLive())->stampSettled($tab->agentLive(), $tab->backgroundSupervisor());
+        }
     }
 
     /**
