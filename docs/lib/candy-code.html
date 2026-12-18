@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CandyCode — SugarCraft</title>
-<meta name="description" content="CandyCode: Terminal AI coding agent — eleven provider type keys over nine engines, 38 built-in tools per launch, skills, hooks, sub-agents, MCP, SQLite sessions.">
+<meta name="description" content="CandyCode: Terminal AI coding agent — eleven provider type keys over nine engines, 39 built-in tools per launch, skills, hooks, sub-agents, MCP, SQLite sessions.">
 <meta property="og:title" content="CandyCode — SugarCraft">
-<meta property="og:description" content="Terminal AI coding agent — eleven provider type keys over nine engines, 38 built-in tools per launch, skills, hooks, sub-agents, MCP, SQLite sessions.">
+<meta property="og:description" content="Terminal AI coding agent — eleven provider type keys over nine engines, 39 built-in tools per launch, skills, hooks, sub-agents, MCP, SQLite sessions.">
 <meta property="og:image" content="https://sugarcraft.github.io/img/icons/candy-code.png">
 <link rel="canonical" href="https://sugarcraft.github.io/lib/candy-code.html">
 <meta property="og:type" content="website">
@@ -195,7 +195,7 @@
     </nav>
 
     <div class="docs-body">
-<p class="lede" style="margin-top: 28px;">Terminal AI coding agent, inspired by <a href="https://github.com/charmbracelet/crush">charmbracelet/crush</a>. It talks to eleven provider type keys over nine engines, runs thirty-eight built-in tools on every launch behind hooks and a six-mode permission gate, keeps per-turn workspace checkpoints with undo and rewind, prunes and compacts its own context, runs sub-agents you can watch and message, and reads skills, memory, MCP servers, workflows and SQLite-backed sessions. It also serves a WebSocket API with a browser UI and an Agent Client Protocol agent for editors, all on the sugar-core render loop with Markdown replies. With no configuration it runs offline on the built-in echo provider.</p>
+<p class="lede" style="margin-top: 28px;">Terminal AI coding agent, inspired by <a href="https://github.com/charmbracelet/crush">charmbracelet/crush</a>. It talks to eleven provider type keys over nine engines, runs thirty-nine built-in tools on every launch behind hooks and a six-mode permission gate, keeps per-turn workspace checkpoints with undo and rewind, prunes and compacts its own context, runs sub-agents you can watch and message, and reads skills, memory, MCP servers, workflows and SQLite-backed sessions. It also serves a WebSocket API with a browser UI and an Agent Client Protocol agent for editors, all on the sugar-core render loop with Markdown replies. With no configuration it runs offline on the built-in echo provider.</p>
 
     <h3 id="install" style="margin-top: 32px;">Install</h3>
     <pre class="code"><code class="language-shell">composer require sugarcraft/candy-code</code></pre>
@@ -231,7 +231,7 @@ You said:
     <div class="feature-grid">
       <div class="feature"><strong>Eleven type keys, nine engines</strong><span>One <code>ProviderInterface</code> with capability introspection (<code>supportsStreaming()</code>, <code>supportsVision()</code>, <code>contextWindow()</code>, <code>costPer1kTokens()</code>), streaming, function calling and embeddings. OpenAI and Azure share one engine; Anthropic, Claude Code CLI, Codex, SGLang, Bedrock, Vertex, Gemini, and custom (with OpenRouter as a preset) make up the rest. The Claude Code and Codex routes run each turn inside the vendor's own signed-in CLI.</span></div>
       <div class="feature"><strong>Bounded agent loop</strong><span><code>EngineBackend::complete()</code> calls the provider, runs the returned tool calls through the hook gate, feeds results back, and repeats until the model answers without calling a tool or <code>maxSteps</code> is reached.</span></div>
-      <div class="feature"><strong>Thirty-eight built-in tools on every launch</strong><span>Shell, file read, edit and write, <code>ApplyPatch</code> (multi-file patches, all or nothing), search, web fetch and search, skills, language server queries (<code>Lsp</code>), memory, repo map, todo, context pruning and compression, workflows, team board, user questions, plan exit, schedules, sub-agent messaging, media generation, canvas pages, scripts, and background and interactive shells. Path tools are jailed to the project root, plus any read-only roots in the user-tier <code>references</code> setting, and an edit is refused on a file that changed since it was read. Six more tools join only when their condition holds; the full list is in the <a href="#tools">tools</a> section. Implement <code>Tools\Tool</code> for your own.</span></div>
+      <div class="feature"><strong>Thirty-nine built-in tools on every launch</strong><span>Shell, file read, edit and write, <code>ApplyPatch</code> (multi-file patches, all or nothing), search, web fetch and search, skills, language server queries (<code>Lsp</code>), memory, repo map, todo, context pruning and compression, workflows, team board, user questions, plan exit, schedules, sub-agent messaging, media generation, canvas pages, scripts, and background and interactive shells. Path tools are jailed to the project root, plus any read-only roots in the user-tier <code>references</code> setting, and an edit is refused on a file that changed since it was read. Six more tools join only when their condition holds; the full list is in the <a href="#tools">tools</a> section. Implement <code>Tools\Tool</code> for your own.</span></div>
       <div class="feature"><strong>Hooks that can say no</strong><span>Pre- and post-tool-use guards return allow, deny, modify or ask. Built-ins are <code>ProtectFilesHook</code>, <code>ConfirmRemoveHook</code> and <code>AuditHook</code> (registered by <code>HookManager::registerBuiltIns()</code>), plus <code>BashEscapeDenyHook</code> when a worktree root is set, and <code>PermissionGateHook</code> last, which adapts the six-mode <code>PermissionGate</code> onto the same chain. Hooks load from YAML, and an external <code>ScriptHook</code> chooses its outcome by exit code.</span></div>
       <div class="feature"><strong>Progressive skills</strong><span>Frontmatter <code>SKILL.md</code> files inject prompt context. The system prompt carries only each skill's name and description; the model loads a full body through the <code>Skill</code> tool. Ten built-ins ship with the app, and you can add more under <code>~/.candy-code/skills</code> and <code>&lt;project&gt;/.candy-code/skills</code>, or import them from Claude Code and opencode.</span></div>
       <div class="feature"><strong>Sub-agents, teams &amp; worktrees</strong><span>The <code>Task</code> tool delegates to agent presets, each with its own model, tools, skills and permission mode. Runs can go in parallel, nest, run in the background, or run in a git worktree of their own, and each one can be resumed. Each run gets a live line, an agents strip and an Agent View with its own transcript, where you can message, pause, cancel, or send it to the background with <code>Ctrl+X b</code>. <code>SendMessage</code>, <code>Subagents</code> and <code>InterruptAgent</code> steer sub-agents, a parallel batch shares a board, and teammates claim tasks from a shared SQLite board through the <code>Team</code> tool.</span></div>
@@ -466,6 +466,7 @@ You said:
 <tr><td><code>static isUsableSpendCap(float $cap): bool</code></td><td>Whether $cap is a spend ceiling this app will act on: a positive, finite number of dollars.</td></tr>
 <tr><td><code>static isCompactionBoundary(Message $message): bool</code></td><td>Whether $message is the boundary row a compaction wrote — \SugarCraft\Code\Host\CompactionService::isCompactionBoundary().</td></tr>
 <tr><td><code>abandonActiveBackendChildren(bool $async = false): int</code></td><td>CC-QA-2: kill any command children the backend spawned but has not reaped, announced once on stderr when anything dies. The two command backends own a live-children registry; the API-path backends (EngineBackend and the summariser) never spawn a process tree and answer 0 here, so this is safe to call from every quit path. Async true while the loop still ticks (the Ctrl+C / double-Escape arms), false from the bin funnel where the loop is already stopped.</td></tr>
+<tr><td><code>permissionRelayed(): bool</code></td><td>Whether the prompt up is a relayed background question — the modal then names <code>x</code> as stopping THAT run, not the foreground turn.</td></tr>
 <tr><td><code>queuedPrompts(): array</code></td><td>Prompts typed and sent while a turn was in flight, oldest first — see the constructor param&#039;s docblock.</td></tr>
 <tr><td><code>queuedEntries(): array</code></td><td>The entries still waiting to go out, oldest first — what the outbox above the input draws (\SugarCraft\Code\Tui\Outbox).</td></tr>
 <tr><td><code>queueOwnsTab(): bool</code></td><td>Whether a bare Tab QUEUES the draft for after the running turn (roadmap 1.C-3, <code>chat.queue</code>) — the follow-up half of &quot;Enter steers, Tab queues&quot; (Codex, nanobot). Only mid-turn, with a draft that would be sent or queued (not a slash command whose policy runs or refuses it mid-turn), and only when neither completion owns Tab and no modal is up — the same reachability contract as slashMenuOwnsTab(): the shell yields Tab on exactly this predicate, so a yielded Tab always lands on a live arm.</td></tr>
@@ -1013,7 +1014,7 @@ You said:
 <tr><td><code>withAffinityKey(?string $key): self</code></td><td>The same engine, hashing $key rather than its session id into the session-affinity header of every request it sends — see $affinityKey. Null or blank goes back to the session id.</td></tr>
 <tr><td><code>withContextLedger(?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger): self</code></td><td>The same engine, running its next turn over the session ledger $ledger (roadmap 2.2-2) — see $contextLedger. Null runs without one.</td></tr>
 <tr><td><code>contextLedger(): ?\SugarCraft\Code\Context\Pruning\ContextLedger</code></td><td>The session ledger the next turn starts from, or null — see $contextLedger.</td></tr>
-<tr><td><code>withWorktreeRoot(string $worktreeRoot, ?string $scratchDir = null): self</code></td><td>Confine this backend to a sub-agent&#039;s git worktree: every path-resolving tool is re-jailed to <code>$worktreeRoot</code>, and BashEscapeDenyHook is registered so Bash commands that name paths outside it are refused.</td></tr>
+<tr><td><code>withWorktreeRoot(string $worktreeRoot, ?string $scratchDir = null, array $jailAllow = []): self</code></td><td>Confine this backend to a sub-agent&#039;s git worktree: every path-resolving tool is re-jailed to <code>$worktreeRoot</code>, and BashEscapeDenyHook is registered so Bash commands that name paths outside it are refused.</td></tr>
 <tr><td><code>complete(array $history, ?callable $onToken = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onHeartbeat = null): Message</code></td><td></td></tr>
 <tr><td><code>completeTranscript(array $messages, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onHeartbeat = null, ?callable $onToken = null, ?callable $onStep = null, ?\Closure $stopRequested = null): TranscriptTurn</code></td><td>complete() over TYPED history, answering with the turn&#039;s whole transcript as well as its reply — every assistant step with its tool calls and every tool result, which the root-Message history complete() takes cannot carry. It exists so a delegated run can be RESUMED: \SugarCraft\Code\Tools\BuiltIn\TaskTool persists the transcript of a run that ended without a report and feeds it back here to continue exactly where it stopped.</td></tr>
 <tr><td><code>promptSectionSizes(): array</code></td><td>The next request&#039;s system prompt per layer (roadmap 5.6, <code>/context</code>), built the way a turn builds its request: the session App WITH the turn&#039;s tools (ISS-063 — without them the tool-guidance layer measured empty while it shipped full) and the resolved hook manager (the permission-gate hook the plan-mode layer&#039;s lookup needs, which the bare manager never carried). Like summaryReply()&#039;s App, this reuses the session&#039;s memo after the first prime rather than re-walking the repository map and instruction files.</td></tr>
@@ -1287,6 +1288,7 @@ You said:
 <tr><td><code>static observeTranscriptSavesForTesting(?callable $observer): void</code></td><td>Test seam: arm (or disarm with null) an observer fired once per saveTranscript() with the number of rows the save worked on and whether it wrote the transcript. A save that finds nothing to write reports <code>(0, false)</code>. A writing save reports right after the envelope row is replaced and before the commit, so an observer that throws stands in for a save interrupted mid-write. Tests only.</td></tr>
 <tr><td><code>attachJsonlMirror(JsonlTranscriptWriter $mirror): self</code></td><td>C-SES-8.g: accept the JSONL mirror this store feeds after each committed transcript save. A service-side mutator, deliberately NOT a <code>with*</code> (S-X06 server-009: that name promises a new instance): EnhancedSessionStore owns a live PDO connection and the identity \WeakMaps, and the object Chat, the hooks and the picker all hold is exactly one per launch — a <code>clone</code> here would fork a second live store whose saves the launch never sees. So it sets and returns $this.</td></tr>
 <tr><td><code>loadTranscript(string $sessionId): ?array</code></td><td>The session&#039;s transcript as raw message rows, oldest first, or null when there is nothing to resume.</td></tr>
+<tr><td><code>loadTranscriptMessages(string $sessionId, \Closure $revive): array</code></td><td>loadTranscript(), each row revived through $revive, and the revived list kept as this process&#039;s last save of $sessionId — so the first save after a session opens works only on the rows that changed since, as every later save does, instead of re-hashing, re-interning and re-indexing the whole history (a quarter second at 4,000 rows, about a second at 16,000).</td></tr>
 <tr><td><code>identityOf(Message $message): ?array</code></td><td>The <code>[id, ref]</code> $message has, or null when it has none yet: the identity it carries (a reloaded row), else the one a save or assignIdentity() gave its row (roadmap O-2b).</td></tr>
 <tr><td><code>assignIdentity(string $sessionId, Message $message): array</code></td><td>$message&#039;s identity, allocated now from $sessionId&#039;s allocator when its row has none yet - so a host can name a row in an event BEFORE the debounced save reaches it, and that save then writes the same identity (it observes every given ref before allocating any).</td></tr>
 <tr><td><code>appendSessionEvent(string $sessionId, string $type, array $payload = [], ?int $tsMs = null, int $retain = 0): int</code></td><td>Append one durable event to $sessionId&#039;s log and return its <code>seq</code> (roadmap O-2b; the <code>session_events</code> table, Appendix O §6.4).</td></tr>
@@ -1352,6 +1354,7 @@ You said:
 <tr><td><code>captureStageOutput(string $interruptId, int $stageIndex, StageResult $stageResult, bool|string $captureMode = true): string</code></td><td>S3: write a captured stage&#039;s FULL output to the run-scoped capture file, and return the text downstream stages see in its place: the file&#039;s path, up to CAPTURE_PREVIEW_BYTES bytes of the output, and — when the output was longer — a marked truncation naming the file&#039;s size. The write publishes by rename, the same discipline as the pause file: a reader never sees half a capture.</td></tr>
 <tr><td><code>static stageCapturePath(string $pauseDir, string $interruptId, int $stageIndex, string $stageName): string</code></td><td>Where a captured stage&#039;s output lands: a run-scoped directory beside the pause record — <code>&lt;pause-dir&gt;/&lt;id&gt;.stages/&lt;index&gt;-&lt;stage-slug&gt;.txt</code>. Public so a reader (a test, a follow-up agent told the path) can resolve the layout from the run&#039;s own facts, not from a second copy of the naming rule. Capture files OUTLIVE the run&#039;s clean terminal: withdrawal removes the pause record, not the work products — see WORKFLOWS.md.</td></tr>
 <tr><td><code>setSignalPauseHandler(?\Closure $observer): void</code></td><td>Install (or clear with null) the observer the SIGINT/SIGTERM handler consults on a cooperative pause — see self::$signalPauseHandler. Call BEFORE the run that may be signalled; the handler reads the property at signal time.</td></tr>
+<tr><td><code>setProgressSink(?\Closure $sink): void</code></td><td>Report every stage start and settle to $sink — <code>$sink($stage, $status, $round, $error)</code>, status <code>started</code> or the stage&#039;s settled status — the feed a WorkflowProgressJournal keeps for a host that cannot see this engine (a run in the daemon). Null reports nothing.</td></tr>
 </tbody>
 </table>
 <h3 id="sub-namespaces-not-listed-row-by-row">Sub-namespaces not listed row by row</h3>
@@ -1366,7 +1369,7 @@ You said:
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Backend</code>: 32 public types, 1 of them with a row above</li>
-<li><code>SugarCraft\Code\Background</code>: 20 public types</li>
+<li><code>SugarCraft\Code\Background</code>: 23 public types</li>
 <li><code>SugarCraft\Code\Bundles</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Channels</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Chat</code>: 5 public types</li>
@@ -1391,10 +1394,10 @@ You said:
 <li><code>SugarCraft\Code\Format</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Goal</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Hooks</code>: 19 public types</li>
-<li><code>SugarCraft\Code\Hooks\BuiltIn</code>: 18 public types</li>
+<li><code>SugarCraft\Code\Hooks\BuiltIn</code>: 19 public types</li>
 <li><code>SugarCraft\Code\Host</code>: 31 public types</li>
 <li><code>SugarCraft\Code\Host\ClientTools</code>: 3 public types</li>
-<li><code>SugarCraft\Code\Host\Commands</code>: 66 public types</li>
+<li><code>SugarCraft\Code\Host\Commands</code>: 67 public types</li>
 <li><code>SugarCraft\Code\Host\SessionHost</code>: 5 public types</li>
 <li><code>SugarCraft\Code\LSP</code>: 13 public types</li>
 <li><code>SugarCraft\Code\Lint</code>: 4 public types</li>
@@ -1434,7 +1437,7 @@ You said:
 <li><code>SugarCraft\Code\Support\Directories</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Todo</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Tools</code>: 35 public types</li>
-<li><code>SugarCraft\Code\Tools\BuiltIn</code>: 44 public types</li>
+<li><code>SugarCraft\Code\Tools\BuiltIn</code>: 45 public types</li>
 <li><code>SugarCraft\Code\Tools\Catalog</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Tools\Concerns</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Tools\Edit</code>: 5 public types</li>
@@ -1442,7 +1445,7 @@ You said:
 <li><code>SugarCraft\Code\Tools\Script</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Tools\UserTools</code>: 3 public types</li>
 <li><code>SugarCraft\Code\Tools\Web\Search</code>: 8 public types</li>
-<li><code>SugarCraft\Code\Tui</code>: 41 public types</li>
+<li><code>SugarCraft\Code\Tui</code>: 44 public types</li>
 <li><code>SugarCraft\Code\Tui\Commands</code>: 11 public types</li>
 <li><code>SugarCraft\Code\Tui\Components</code>: 19 public types</li>
 <li><code>SugarCraft\Code\Tui\DiffReview</code>: 5 public types</li>
@@ -1461,7 +1464,9 @@ You said:
 <li><code>SugarCraft\Code\Tui\VideoPlayer</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Tui\Window</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Util</code>: 5 public types</li>
-<li><code>SugarCraft\Code\Workflows</code>: 26 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Workflows</code>: 37 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Workflows\Queue</code>: 4 public types</li>
+<li><code>SugarCraft\Code\Workflows\ReviewFix</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Workspace</code>: 10 public types</li>
 </ul>
 
@@ -1577,7 +1582,7 @@ You said:
 </table></div>
 <p style="margin-top: 12px;">Commands with their own guides: <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/GOAL-GRIND.md">/goal and /grind</a> (writing a condition the judge can check), <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/SHARE.md">/share and /export</a> (what each file holds and what is sent), <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/SCHEDULES.md">/schedules</a>, <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/WORKFLOWS.md">/workflow</a>, and <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/MEMORY.md">/memory and /instructions</a>.</p>
     <h3 id="tools" style="margin-top: 40px;">Tools</h3>
-<p style="margin-top: 12px;">Every plain launch builds <strong>38 built-in tools</strong>. The runtime name is the one a permission rule or <code>allowedTools</code> entry uses; the class is the file under <code>src/Tools/BuiltIn/</code>. The permission class is the one each tool declares with its <code>#[BuiltInTool]</code> attribute, or, for <code>Task</code>, <code>BoardRead</code> and <code>BoardPost</code>, which carry no attribute, the one <code>ToolCatalog</code> declares for them. <strong>read-only</strong> and <strong>no-ask</strong> tools never prompt; <strong>write-capable</strong> tools go through the mode's rules; <strong>mode default</strong> tools fall through to the mode's own answer. See <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/PERMISSIONS.md">PERMISSIONS.md</a>.</p>
+<p style="margin-top: 12px;">Every plain launch builds <strong>39 built-in tools</strong>. The runtime name is the one a permission rule or <code>allowedTools</code> entry uses; the class is the file under <code>src/Tools/BuiltIn/</code>. The permission class is the one each tool declares with its <code>#[BuiltInTool]</code> attribute, or, for <code>Task</code>, <code>BoardRead</code> and <code>BoardPost</code>, which carry no attribute, the one <code>ToolCatalog</code> declares for them. <strong>read-only</strong> and <strong>no-ask</strong> tools never prompt; <strong>write-capable</strong> tools go through the mode's rules; <strong>mode default</strong> tools fall through to the mode's own answer. See <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/PERMISSIONS.md">PERMISSIONS.md</a>.</p>
 <div class="table-wrap"><table class="api-table">
 <tr><th>Tool</th><th>Class</th><th>Permission class</th><th>What it does</th></tr>
 <tr><td><code>Bash</code></td><td><code>Bash.php</code></td><td>write-capable</td><td>run a shell command with an optional timeout; <code>run_in_background</code> starts a background shell</td></tr>
@@ -1618,6 +1623,7 @@ You said:
 <tr><td><code>Script</code></td><td><code>ScriptTool.php</code></td><td>write-capable</td><td>run a short PHP script whose only effects are tool calls</td></tr>
 <tr><td><code>ShellSend</code></td><td><code>ShellSend.php</code></td><td>write-capable</td><td>type keystrokes into an interactive background shell</td></tr>
 <tr><td><code>NotebookEdit</code></td><td><code>NotebookEdit.php</code></td><td>write-capable</td><td>replace, insert or delete one cell of a Jupyter notebook</td></tr>
+<tr><td><code>PlanQueue</code></td><td><code>PlanQueueTool.php</code></td><td>write-capable</td><td>ready rows of a TSV/JSONL plan board by prereqs and locks, claimed and settled by compare-and-swap</td></tr>
 </table></div>
 <h4 style="margin-top: 24px;">Conditional and wired tools</h4>
 <p style="margin-top: 8px;">These are in the catalog but not in every launch's set. <code>Task</code> is present whenever the launch carries an agent manager (every live chat does).</p>
