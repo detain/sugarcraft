@@ -144,9 +144,11 @@ final class BackgroundSessionRunner
     public const REFUSAL_RECORD = '[session:tool:refused]';
 
     /**
-     * Record prefix for what a completed turn cost:
-     * `[session:usage] tokens=<int> cost=<usd>[ unpriced=1]`, written once,
-     * just before the completion record. The trailing flag rides the SES-1
+     * Record prefix for what a turn has cost so far:
+     * `[session:usage] tokens=<int> cost=<usd>[ unpriced=1]`, written after
+     * each billed step as a provisional figure (so a run that is killed or
+     * times out still reports what it spent) and once more, as the closing
+     * figure, before the completion record. The trailing flag rides the SES-1
      * ≥ law across the handoff — present only when the turn's {@see Usage}
      * named a model with no price on file, so a priced run's line stays
      * byte-for-byte what it was and readers predate the flag.

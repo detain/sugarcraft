@@ -106,6 +106,16 @@ final class BackgroundAgentRunnerTest extends TestCase
         $this->assertStringNotContainsString('[session:task:complete]', $seen[1]);
     }
 
+    /** The record's contract says what the test above pins: a figure per billed step, not one write at the end. */
+    public function testTheUsageRecordsContractNamesTheProvisionalFigures(): void
+    {
+        $doc = (string) (new \ReflectionClassConstant(BackgroundSessionRunner::class, 'USAGE_RECORD'))->getDocComment();
+
+        $this->assertStringNotContainsString('written once', $doc);
+        $this->assertStringContainsString('after' . "\n     * " . 'each billed step as a provisional figure', $doc);
+        $this->assertStringContainsString('the closing' . "\n     * " . 'figure, before the completion record', $doc);
+    }
+
     public function testARefusedDelegationSettlesFailedWithItsReason(): void
     {
         $exit = $this->runner(['agent' => 'ghost'])
