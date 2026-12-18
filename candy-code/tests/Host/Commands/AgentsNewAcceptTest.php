@@ -390,7 +390,7 @@ final class AgentsNewAcceptTest extends TestCase
     public function testTheLiveDirectoryStaysDeniedToAgentWritesAndTheDraftTierDoesNot(): void
     {
         self::assertContains(
-            '#(^|/)\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
+            '#(?<![\w.-])\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
             ProtectFilesHook::POLICY_ASK_PATTERNS,
             'the ask-class row this design stands on must not be loosened',
         );

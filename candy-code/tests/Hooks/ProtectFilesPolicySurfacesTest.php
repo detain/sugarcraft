@@ -181,12 +181,12 @@ final class ProtectFilesPolicySurfacesTest extends TestCase
     public function testThePolicyPatternsAreTheAskClassAndNotDenied(): void
     {
         foreach ([
-            '#(^|/)\.candy-code/settings(?:\.local)?\.json(?![\w.-])#',
-            '#(^|/)\.claude/settings(?:\.local)?\.json(?![\w.-])#',
+            '#(?<![\w.-])\.candy-code/settings(?:\.local)?\.json(?![\w.-])#',
+            '#(?<![\w.-])\.claude/settings(?:\.local)?\.json(?![\w.-])#',
             '#(?<![\w.-])\.mcp\.json(?![\w.-])#',
-            '#(^|/)\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
-            '#(^|/)\.candy-code/workflows(?![\w.-])#',
-            '#(^|/)\.(?:claude|opencode)/(?:skills|agents?|commands?)(?![\w.-])#',
+            '#(?<![\w.-])\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
+            '#(?<![\w.-])\.candy-code/workflows(?![\w.-])#',
+            '#(?<![\w.-])\.(?:claude|opencode)/(?:skills|agents?|commands?)(?![\w.-])#',
         ] as $pattern) {
             self::assertContains($pattern, ProtectFilesHook::POLICY_ASK_PATTERNS);
             self::assertContains($pattern, (new ProtectFilesHook())->askPatterns());

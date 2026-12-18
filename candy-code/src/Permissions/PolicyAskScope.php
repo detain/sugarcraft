@@ -305,7 +305,14 @@ final readonly class PolicyAskScope
                 continue;
             }
 
-            $end = $offsets[0][1] + \strlen($offsets[0][0]);
+            $start = $offsets[0][1];
+            if ($start > 0 && $canonical[$start - 1] !== '/' && !\str_starts_with($offsets[0][0], '/')) {
+                // The pattern matched inside a path segment (`…/of=.mcp.json`,
+                // a quote glued to the name): the word is not that path, so it
+                // names nothing an answer could cover.
+                continue;
+            }
+            $end = $start + \strlen($offsets[0][0]);
             if ($end >= \strlen($canonical)) {
                 // The match runs to the end of the path: a single-file
                 // target has no directory answer; a glob IS its directory.
@@ -470,11 +477,13 @@ final readonly class PolicyAskScope
     }
 
     /**
-     * `--flag=<path>` style words carry their path after the first `=`.
+     * `--flag=<path>` and `key=<path>` words (`dd of=…`) carry their path
+     * after the first `=`.
      */
     private static function stripOptionPrefix(string $word): string
     {
-        if ($word !== '' && $word[0] === '-' && \str_contains($word, '=')) {
+        if (($word !== '' && $word[0] === '-' && \str_contains($word, '='))
+            || \preg_match('/^[A-Za-z_][A-Za-z0-9_.-]*=/', $word) === 1) {
             $cut = \strpos($word, '=');
             if ($cut !== false) {
                 return \substr($word, $cut + 1);
@@ -486,7 +495,8 @@ final readonly class PolicyAskScope
 
     /**
      * Does this spelling match any ask pattern as written? Patterns anchor
-     * on `(^|/)`, so a relative spelling is exactly what they match.
+     * on a byte that cannot continue a name, so a relative spelling is
+     * exactly what they match.
      *
      * @param list<string> $askPatterns
      */

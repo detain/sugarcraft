@@ -120,6 +120,61 @@ final class ProtectFilesAgentsAskClassTest extends TestCase
         }
     }
 
+    /** @return array<string, array{string}> */
+    public static function gluedPolicyWrites(): array
+    {
+        return [
+            'git diff --output=' => ['git diff --output=%s'],
+            'git archive --output=' => ['git archive --output=%s HEAD'],
+            'dd of=' => ['dd if=/dev/zero of=%s count=1'],
+            'composer config --file=' => ['composer config --file=%s x y'],
+            'awk print >' => ['awk \'BEGIN{print 1 > "%s"}\''],
+            'sed w' => ['sed -n \'w %s\' notes.txt'],
+        ];
+    }
+
+    /**
+     * A write naming the path after `=` or a quote, in bypass mode: a preset
+     * is asked about and the hooks file meets the deny floor, as the
+     * separate-word spellings always did.
+     */
+    #[DataProvider('gluedPolicyWrites')]
+    public function testAPolicyPathGluedToAnEqualsOrAQuoteStillAsksAndMeetsTheFloor(string $shape): void
+    {
+        $preset = self::chainVerdict('Bash', ['command' => sprintf($shape, '.candy-code/agents/y.md')], PermissionMode::BypassPermissions);
+        self::assertTrue($preset->isAsk(), sprintf($shape, '.candy-code/agents/y.md'));
+        self::assertTrue($preset->askedOnlyBy(ProtectFilesHook::NAME));
+
+        $floor = self::chainVerdict('Bash', ['command' => sprintf($shape, '.candy-code/hooks.yaml')], PermissionMode::BypassPermissions);
+        self::assertTrue($floor->isDenied(), sprintf($shape, '.candy-code/hooks.yaml'));
+        self::assertStringStartsWith('This hook prevents modification of files matching', (string) $floor->message);
+
+        $other = self::chainVerdict('Bash', ['command' => sprintf($shape, 'foo.candy-code/hooks.yaml')], PermissionMode::BypassPermissions);
+        self::assertTrue($other->permitsExecution(), 'a name glued to a word before it is another directory');
+    }
+
+    public function testAKeyValueWordIsScopedToItsValue(): void
+    {
+        // `of=.candy-code/agents/y.md` names the preset, not a file called
+        // `of=…`, so an answer for the session covers the preset itself.
+        $scope = \SugarCraft\Code\Permissions\PolicyAskScope::of(
+            'Bash',
+            ['command' => 'dd if=/dev/zero of=.candy-code/agents/y.md count=1'],
+            ProtectFilesHook::POLICY_ASK_PATTERNS,
+            '/tmp/test-project',
+        );
+        self::assertNotNull($scope);
+        self::assertSame(['/tmp/test-project/.candy-code/agents/y.md'], $scope->files());
+
+        $program = \SugarCraft\Code\Permissions\PolicyAskScope::of(
+            'Bash',
+            ['command' => 'awk \'BEGIN{print 1 > ".candy-code/agents/y.md"}\''],
+            ProtectFilesHook::POLICY_ASK_PATTERNS,
+            '/tmp/test-project',
+        );
+        self::assertNull($program, 'a path inside a program text is asked about, never answered for the session');
+    }
+
     public function testTheNameConstantIsTheRegistryName(): void
     {
         self::assertSame('protect-files', ProtectFilesHook::NAME);

@@ -25,7 +25,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class ProtectFilesWorkflowsBypassWaiverTest extends TestCase
 {
-    private const WORKFLOWS_PATTERN = '#(^|/)\.candy-code/workflows(?![\w.-])#';
+    private const WORKFLOWS_PATTERN = '#(?<![\w.-])\.candy-code/workflows(?![\w.-])#';
 
     /** @return array<string, array{string, array<string, string>}> */
     public static function workflowWrites(): array

@@ -206,6 +206,15 @@ final readonly class ProtectFilesHook implements HookInterface
      * editor's backup suffix here would be the whack-a-mole version of the same
      * guess.
      *
+     * THE LOOKBEHIND `(?<![\w.-])` is the same class from the other side.
+     * These entries used to start `(^|/)`, which wanted the name at the start
+     * of a word or after a `/`, so a write naming it after `=` or a quote
+     * matched nothing: `git diff --output=.candy-code/hooks.yaml`,
+     * `dd of=.candy-code/hooks.yaml` and awk's `print > ".candy-code/…"` went
+     * through in bypass mode, under the deny floor and the ask. Any byte that
+     * cannot continue a name now counts as a boundary, so `foo.candy-code/`
+     * is still another directory while `=`, `"`, `(` and blank all match.
+     *
      * `.git/hooks/` AND `.git/info/` (audit F-J4) ARE POLICY OF A DIFFERENT
      * KIND: code and rules that run OUTSIDE this session. A file written to
      * `.git/hooks/pre-commit` executes on the user's next `git commit` — in
@@ -253,7 +262,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * its own `permissionMode:` only becomes live when a human answers for it.
      */
     public const WRITE_ONLY_PATTERNS = [
-        '#(^|/)\.candy-code/(hooks\.yaml|config\.json)(?![\w.-])#',
+        '#(?<![\w.-])\.candy-code/(hooks\.yaml|config\.json)(?![\w.-])#',
         '#(?<![\w-])\.git/+(?:\./+)*(?:hooks|info)(?![\w.-])#i',
     ];
 
@@ -330,13 +339,13 @@ final readonly class ProtectFilesHook implements HookInterface
      * a shell string does not say which way it touches the file.
      */
     public const POLICY_ASK_PATTERNS = [
-        '#(^|/)\.candy-code/settings(?:\.local)?\.json(?![\w.-])#',
-        '#(^|/)\.claude/settings(?:\.local)?\.json(?![\w.-])#',
+        '#(?<![\w.-])\.candy-code/settings(?:\.local)?\.json(?![\w.-])#',
+        '#(?<![\w.-])\.claude/settings(?:\.local)?\.json(?![\w.-])#',
         '#(?<![\w.-])\.mcp\.json(?![\w.-])#',
-        '#(^|/)\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
-        '#(^|/)\.candy-code/workflows(?![\w.-])#',
-        '#(^|/)\.candy-code/skills-proposed(?![\w.-])#',
-        '#(^|/)\.(?:claude|opencode)/(?:skills|agents?|commands?)(?![\w.-])#',
+        '#(?<![\w.-])\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
+        '#(?<![\w.-])\.candy-code/workflows(?![\w.-])#',
+        '#(?<![\w.-])\.candy-code/skills-proposed(?![\w.-])#',
+        '#(?<![\w.-])\.(?:claude|opencode)/(?:skills|agents?|commands?)(?![\w.-])#',
     ];
 
     /**
@@ -348,7 +357,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * every mode, and every non-bypass mode asks for workflows too.
      */
     public const BYPASS_WAIVED_ASK_PATTERNS = [
-        '#(^|/)\.candy-code/workflows(?![\w.-])#',
+        '#(?<![\w.-])\.candy-code/workflows(?![\w.-])#',
     ];
 
 
