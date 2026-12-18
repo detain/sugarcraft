@@ -173,6 +173,25 @@ final class BuiltInCommandsTest extends TestCase
     }
 
     /**
+     * The shipped `/workflow` spec watches its own forms: status, list and
+     * pause are how you follow or halt a run that is already going, so they
+     * Run mid-turn; the verbs that take a turn Queue behind the one running.
+     */
+    public function testTheShippedWorkflowSpecRunsItsWatchingVerbsMidTurn(): void
+    {
+        $spec = BuiltInCommands::forSpelling('workflow');
+        self::assertNotNull($spec);
+
+        foreach (['/workflow', '/workflow list', '/workflow status 7', '/workflow pause 7', '/workflow wat'] as $draft) {
+            self::assertSame(MidTurnPolicy::Run, $spec->midTurnFor($draft), $draft . ' answers at once');
+        }
+
+        foreach (['/workflow run plan.yaml', '/workflow resume 7', '/workflow lint plan.yaml'] as $draft) {
+            self::assertSame(MidTurnPolicy::Queue, $spec->midTurnFor($draft), $draft . ' waits behind the turn');
+        }
+    }
+
+    /**
      * Roadmap O-2h: a command's `hostCommand` is what a headless session runs,
      * built by class name — so every one must be a {@see HostCommand} with a
      * no-argument constructor, and only a dispatching row can carry one.

@@ -93,6 +93,31 @@ final class WorkflowCommand implements HostCommand
     }
 
     /**
+     * Whether `/workflow <draft>` answers at once (help, the run list, a run's
+     * status, a pause request) rather than occupying or waiting on a turn.
+     * Unknown words print the help, so they answer at once too; anything that
+     * starts, resumes or lints on disk is the other kind, and mid-turn it
+     * queues behind the turn it would collide with.
+     */
+    public static function answersAtOnce(string $inputText): bool
+    {
+        return !self::occupiesTurn(self::subcommand($inputText)[0]);
+    }
+
+    /**
+     * The verbs that take the turn: `run` and `resume` drive a workflow fiber
+     * and `respond()` holds the turn for them; `lint` is only held out of
+     * tidiness, since it reads the disk the model may be mid-edit on.
+     */
+    public static function occupiesTurn(string $command): bool
+    {
+        return match ($command) {
+            'run', 'resume', 'lint' => true,
+            default => false,
+        };
+    }
+
+    /**
      * A workflow command's answer: the echo and the reply, UI-only.
      *
      * The turn is HELD, not released: every caller runs idle except
