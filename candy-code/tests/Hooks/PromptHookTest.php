@@ -428,6 +428,31 @@ final class PromptHookTest extends TestCase
             'a non-EngineBackend was rebound anyway — the honest fallback is the title backend');
     }
 
+    /**
+     * A hook's `model:` is dialed through modelAliases like every other door:
+     * a mapped name rebinds to its target, and an unmapped tier name or
+     * `inherit` stays on the title backend.
+     */
+    public function testAHooksModelIsDialedThroughTheAliasMap(): void
+    {
+        $title = \SugarCraft\Code\Backend\EngineBackend::new(new \SugarCraft\Code\Tests\Support\ScriptedProvider([]), 'title-model');
+        $select = static function (string $model) use ($title): ?Backend {
+            $hook = new PromptHook(name: 'h', event: HookEvent::PreToolUse, matcher: '.*', prompt: 'judge', model: $model, backend: $title);
+
+            return (new \ReflectionMethod($hook, 'selectBackend'))->invoke($hook);
+        };
+
+        \SugarCraft\Code\Config\Settings\SessionSettings::apply(['modelAliases' => ['sonnet' => 'served/sonnet', 'quiet' => 'inherit']]);
+        try {
+            $this->assertSame('served/sonnet', $select('sonnet')?->model());
+            $this->assertSame($title, $select('opus'), 'an unmapped tier name stays on the title model');
+            $this->assertSame($title, $select('quiet'));
+            $this->assertSame('typed/id', $select('typed/id')?->model());
+        } finally {
+            \SugarCraft\Code\Config\Settings\SessionSettings::reset();
+        }
+    }
+
     // =========================================================================
     // the row, and the manager that hands it a backend
     // =========================================================================

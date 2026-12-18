@@ -263,9 +263,11 @@ final class PromptHook implements HookInterface
     }
 
     /**
-     * The model the entry asked for, if the backend can serve it — silently
-     * staying on the title model otherwise (see the class docblock; a typo'd
-     * `model:` is not a verdict, and the ask is the same either way).
+     * The model the entry asked for, dialed through modelAliases like every
+     * other door, if the backend can serve it — silently staying on the title
+     * model otherwise (see the class docblock; a typo'd `model:` is not a
+     * verdict, and the ask is the same either way). An unmapped tier name or
+     * `inherit` dials nothing, so it stays on the title model too.
      */
     private function selectBackend(): ?Backend
     {
@@ -273,15 +275,19 @@ final class PromptHook implements HookInterface
         if ($backend === null || $this->model === '' || !$backend instanceof EngineBackend) {
             return $backend;
         }
+        $model = \SugarCraft\Code\Agents\ModelAliases::current()->dialed($this->model);
+        if ($model === null) {
+            return $backend;
+        }
 
         try {
-            $rebound = $backend->withModel($this->model);
+            $rebound = $backend->withModel($model);
         } catch (\Throwable) {
             return $backend;
         }
 
         $served = $rebound->servedModel();
-        if ($served !== null && $served !== $this->model) {
+        if ($served !== null && $served !== $model) {
             // A provider that REPORTS what it actually served, and reports a
             // different name, would answer the verdict call under a model the
             // hook author did not ask for; better the honest title default.
