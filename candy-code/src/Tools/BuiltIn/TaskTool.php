@@ -1050,7 +1050,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
 
         // The roster is the authority on names; answering with the live list on
         // a miss is what keeps a hallucinated agent cheap to recover from.
-        if ($this->agentManager->get($agentName) === null) {
+        $registered = $this->agentManager->get($agentName);
+        if ($registered === null) {
             return $this->refusal($toolCallId, sprintf(
                 'agent "%s" is not in the session roster (registered: %s)',
                 $agentName,
@@ -1135,7 +1136,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $subAgent = $this->agentManager->createSubAgent(
                 $agentName,
                 $prompt,
-                $this->agentManager->get($agentName)?->permissionMode,
+                $registered->permissionMode,
                 $this->engine?->permissionGate()?->mode(),
                 $this->engine?->permissionGate()?->channelScope(),
             );
