@@ -60,6 +60,40 @@ final class HoverOverlayTest extends TestCase
         self::assertSame($open, substr($out, $afterReset + 4, strlen($open)), 'the fill is re-asserted after a reset inside the run');
     }
 
+    public function testARowThatTintsItsOwnBackgroundStillLightsEndToEnd(): void
+    {
+        $theme = Theme::dark();
+        $open = HoverOverlay::openSequence($theme);
+
+        // The reviewer's probe: an extended-48 span inside the target used
+        // to keep its own colour with no fill, leaving a visible gap.
+        $line = "ab\e[48;5;22mCDEF\e[0mgh";
+        $out = HoverOverlay::apply($line, HoverTarget::new('x', 1, 8, 1, 1), $theme);
+        self::assertSame('abCDEFgh', Ansi::strip($out), 'the text is untouched');
+        self::assertSame(Width::string($line), Width::string($out), 'and the width still agrees');
+
+        foreach (["\e[48;5;22m", "\e[0m"] as $sgr) {
+            $at = strpos($out, $sgr);
+            self::assertNotFalse($at, "the fixture carries {$sgr}");
+            self::assertSame($open, substr($out, $at + strlen($sgr), strlen($open)), 'the fill is re-asserted after ' . $sgr);
+        }
+
+        // The simple and bright families too, and a compound SGR that mixes
+        // an attribute with its background.
+        foreach (["\e[41m", "\e[107m", "\e[1;44m"] as $sgr) {
+            $out = HoverOverlay::apply("x{$sgr}YZ\e[0m", HoverTarget::new('x', 1, 4, 1, 1), $theme);
+            $at = strpos($out, $sgr);
+            self::assertSame($open, substr($out, $at + strlen($sgr), strlen($open)), 'the fill wins over ' . $sgr);
+        }
+
+        // A 38-extended foreground whose arguments spell a background
+        // number (44 sits in the 40-47 range) must not re-assert the fill:
+        // the escape sets no background at all.
+        $out = HoverOverlay::apply("x\e[38;5;44mY", HoverTarget::new('x', 1, 2, 1, 1), $theme);
+        self::assertSame('xY', Ansi::strip($out));
+        self::assertSame(1, substr_count($out, $open), 'the fill is asserted once, not again after the 38 escape');
+    }
+
     public function testCellsOutsideTheTargetAndOtherRowsAreByteIdentical(): void
     {
         $theme = Theme::dark();

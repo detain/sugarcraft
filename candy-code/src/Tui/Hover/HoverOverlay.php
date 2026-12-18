@@ -21,11 +21,14 @@ use SugarCraft\Style\Style;
  *
  * The run keeps its own colors. The fill is asserted at the start of the
  * run and re-asserted after every SGR inside it that would drop the
- * background (a reset, or a default-background 49), so a styled tool row
- * keeps its tokens and still lights end to end. Where the profile paints no
- * color at all, the run is underlined instead; in screen-reader mode nothing
- * is painted, since a speech reader announces no highlight and the extra
- * escapes are noise to it.
+ * background (a reset, or a default-background 49) or set one of its own
+ * (40-47, an extended 48, the bright 100-107), so a styled tool row keeps
+ * its tokens and still lights end to end — and a row that tints its own
+ * background, a diff line or a selected picker row, loses that tint for
+ * the duration of the hover rather than leaving an unlit gap. Where the
+ * profile paints no color at all, the run is underlined instead; in
+ * screen-reader mode nothing is painted, since a speech reader announces
+ * no highlight and the extra escapes are noise to it.
  *
  * A one-line zone that is a bordered box line (a tool card row carries its
  * `│` frame cells inside its zone) is inset by one cell on each side, so
@@ -142,13 +145,35 @@ final class HoverOverlay
 
         $run = preg_replace_callback(
             '/\e\[([0-9;]*)m/',
-            static fn (array $m): string => $m[0] . (self::dropsBackground($m[1]) ? $open : ''),
+            static fn (array $m): string => $m[0]
+                . (self::dropsBackground($m[1]) || self::setsBackground($m[1]) ? $open : ''),
             $run,
         ) ?? $run;
 
         $tail = Width::dropAnsi($line, $before + $cells);
 
         return $head . "\e[0m" . $pad . $open . $run . "\e[0m" . $tail;
+    }
+
+    /** Whether an SGR parameter list paints its own background (40-47, 48 extended, 100-107). */
+    private static function setsBackground(string $params): bool
+    {
+        $parts = explode(';', $params);
+        $count = count($parts);
+        for ($i = 0; $i < $count; ++$i) {
+            $p = $parts[$i] === '' ? 0 : (int) $parts[$i];
+            if ($p === 48 || ($p >= 40 && $p <= 47) || ($p >= 100 && $p <= 107)) {
+                return true;
+            }
+
+            // Skip the color arguments of 38 so a "5;0" or "2;0;0;0" can
+            // never be read as a background of its own.
+            if ($p === 38 && isset($parts[$i + 1])) {
+                $i += $parts[$i + 1] === '5' ? 2 : 4;
+            }
+        }
+
+        return false;
     }
 
     /** Whether an SGR parameter list resets the background (0, empty, or 49). */
