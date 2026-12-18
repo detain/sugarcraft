@@ -55,6 +55,41 @@ final class SubAgentActivityV2CodecTest extends TestCase
         $this->assertSame(2, $wire['v']);
     }
 
+    public function testTheSpokenModelNameRoundTripsAndAbsentFramesDecodeEmpty(): void
+    {
+        $beat = new SubAgentActivity(
+            SubAgentActivity::OP_STARTED,
+            'subagent_7_y',
+            'explore',
+            'the task',
+            1,
+            '',
+            askedModel: 'turbo',
+        );
+
+        $wire = unserialize(serialize($beat->toArray()), ['allowed_classes' => false]);
+        $this->assertSame('turbo', $wire['askedModel'], 'the spoken name rides the frame');
+
+        $back = SubAgentActivity::fromArray($wire);
+        $this->assertNotNull($back);
+        $this->assertSame('turbo', $back->askedModel, 'and reads back intact');
+
+        $legacy = SubAgentActivity::fromArray([
+            'op' => 'started', 'id' => 'subagent_1_x', 'name' => 'coder', 'task' => 't',
+            'seq' => 1, 'tail' => '', 'model' => 'qwen',
+        ]);
+        $this->assertNotNull($legacy);
+        $this->assertSame('', $legacy->askedModel, 'a frame without the key says nothing was spoken');
+        $this->assertSame('qwen', $legacy->model, 'while the effective model still reads through');
+
+        $corrupt = SubAgentActivity::fromArray([
+            'op' => 'started', 'id' => 'subagent_1_x', 'name' => 'coder', 'task' => 't',
+            'seq' => 1, 'tail' => '', 'askedModel' => 7,
+        ]);
+        $this->assertNotNull($corrupt);
+        $this->assertSame('', $corrupt->askedModel, 'an out-of-shape spelling costs the pair, never the beat');
+    }
+
     public function testAVersionOneFrameDecodesWithTheVersionTwoDefaults(): void
     {
         $v1 = ['op' => 'finished', 'id' => 'subagent_1_x', 'name' => 'coder', 'task' => '', 'seq' => 3, 'tail' => 'done', 'tokens' => 10];

@@ -2673,6 +2673,10 @@ final class AgentTest extends TestCase
                 // frame - by cc-fix-1111 M-11 (2026-11-11). The consumer is
                 // {@see \SugarCraft\Code\Workflows\WorkflowEngine::renderStagePrompt()}.
                 'requestedWrite',
+                // The model name spoken to the ladder when it answered with
+                // another. A display pair, not a write signal: the P3.S6
+                // disposition above keeps its reading untouched.
+                'askedModel',
             ],
             array_map(
                 static fn (\ReflectionParameter $parameter): string => $parameter->getName(),

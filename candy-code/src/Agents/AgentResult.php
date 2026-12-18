@@ -43,6 +43,11 @@ final class AgentResult
      *        that loop's execute site is where this becomes true, and
      *        AgentTest's parameter-list pin forces the caller threading to be
      *        re-read in the same commit.
+     * @param ?string $askedModel the model name the caller SPOKE when the
+     *        ladder answered with a different one (an alias, a tier name, a
+     *        preset ask that redirected); null when no separate name was
+     *        spoken. Display pairs it with the effective model; the frame
+     *        carry keeps it across the fork boundary.
      */
     public function __construct(
         public readonly string $agentId,
@@ -56,6 +61,7 @@ final class AgentResult
         public readonly int $attempts = 1,
         public readonly bool $stalled = false,
         public readonly ?bool $requestedWrite = null,
+        public readonly ?string $askedModel = null,
     ) {}
 
     /**

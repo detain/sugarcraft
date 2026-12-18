@@ -328,8 +328,10 @@ final class EngineExecutor implements ForksAskFreeAgents
         // the run goes ahead on the session's model, and the row's run model
         // (set below) says which model really answered.
         $runModel = null;
+        $stageDial = null;
         if ($agent->model !== null) {
-            $runModel = $this->modelDecision($agent->agent, $agent->model)->pin;
+            $stageDial = $this->modelDecision($agent->agent, $agent->model);
+            $runModel = $stageDial->pin;
         }
 
         // R4-m1 disclosure: delegation tools (DelegatesToEngine — Task, and
@@ -459,6 +461,9 @@ final class EngineExecutor implements ForksAskFreeAgents
         // first request) so the row and the resume read the same model.
         if ($agent->model !== null) {
             $agent->runModel = $engine->model();
+            // The row keeps the name the stage spoke when the ladder answered
+            // with a different model; the pair is the full truth.
+            $agent->askedModel = $stageDial !== null && $stageDial->asked !== '' && $stageDial->asked !== $engine->model() ? $stageDial->asked : '';
         }
 
         // P1-6: the stage's reasoning effort rides the request the way an

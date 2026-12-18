@@ -158,6 +158,9 @@ final readonly class SubAgentActivity
      * @param string $model      the model the run really executes on (the
      *                     one TaskTool chose for it, roadmap 4.1-1); '' when
      *                     unknown.
+     * @param string $askedModel the name spoken to the model ladder when it
+     *                     answered with another; '' when the spoken name IS
+     *                     what runs.
      * @param int    $contextTokens the run's CURRENT context: what its latest
      *                     request carried, not a running total; 0 when unknown.
      * @param list<array{id: string, label: string, state: string, at: int}> $calls
@@ -201,6 +204,7 @@ final readonly class SubAgentActivity
         public ?string $transcriptLog = null,
         public ?string $parentSessionId = null,
         public ?string $childSessionId = null,
+        public string $askedModel = '',
     ) {}
 
     /**
@@ -256,6 +260,7 @@ final readonly class SubAgentActivity
             'transcriptLog' => $this->transcriptLog,
             'parentSessionId' => $this->parentSessionId,
             'childSessionId' => $this->childSessionId,
+            'askedModel' => $this->askedModel,
         ];
     }
 
@@ -322,7 +327,7 @@ final readonly class SubAgentActivity
      * beat.
      *
      * @param array<string, mixed> $frame
-     * @return array{tokensUsed: int, costUsd: float, lines: int, model: string, contextTokens: int, calls: list<array{id: string, label: string, state: string, at: int}>}
+     * @return array{tokensUsed: int, costUsd: float, lines: int, model: string, askedModel: string, contextTokens: int, calls: list<array{id: string, label: string, state: string, at: int}>}
      */
     public static function totals(array $frame): array
     {
@@ -330,6 +335,7 @@ final readonly class SubAgentActivity
         $cost = $frame['cost'] ?? 0.0;
         $lines = $frame['lines'] ?? 0;
         $model = $frame['model'] ?? '';
+        $asked = $frame['askedModel'] ?? '';
         $context = $frame['context'] ?? 0;
 
         return [
@@ -337,6 +343,7 @@ final readonly class SubAgentActivity
             'costUsd' => (is_float($cost) || is_int($cost)) && $cost >= 0 ? (float) $cost : 0.0,
             'lines' => is_int($lines) && $lines >= 0 ? $lines : 0,
             'model' => is_string($model) ? $model : '',
+            'askedModel' => is_string($asked) ? $asked : '',
             'contextTokens' => is_int($context) && $context >= 0 ? $context : 0,
             'calls' => self::calls($frame['calls'] ?? []),
         ];

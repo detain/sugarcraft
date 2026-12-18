@@ -2053,6 +2053,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // The engine above is already on the run's model (4.1-1), so the row
         // names the model the requests actually go to.
         $subAgent->runModel = $engine->model();
+        // When the ladder answered a spoken name with a different model, the
+        // row keeps the name that was spoken too: the pair is the full truth.
+        $subAgent->askedModel = $modelDecision->asked !== '' && $modelDecision->asked !== $engine->model() ? $modelDecision->asked : '';
         $subAgent->status = SubAgent::STATUS_RUNNING;
         $subAgent->startedAt = new \DateTimeImmutable();
         // The row reads STREAMING once the provider's output starts arriving, so the
@@ -2138,6 +2141,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 resumeId: $extra['resumeId'] ?? null,
                 transcriptLog: $bracket ? $logPath : null,
                 parentSessionId: $bracket ? $parentSessionId : null,
+                askedModel: (string) ($extra['askedModel'] ?? ''),
             );
             $budget = SubAgentActivityBuffer::MAX_BYTES - strlen(serialize($build([])->toArray()));
             $seq++;
@@ -2261,6 +2265,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $emit($frame(SubAgentActivity::OP_STARTED, [
                 'task' => self::snippet($subAgent->task, self::TASK_SNIPPET_BYTES),
                 'model' => $subAgent->runModel,
+                'askedModel' => $subAgent->askedModel,
             ]));
         }
         // The model/effort fallback taken above, once, at the head of the trail.

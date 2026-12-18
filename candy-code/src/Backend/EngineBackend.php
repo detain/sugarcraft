@@ -6449,7 +6449,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * {@see SubAgentActivity::totals()} with the rest of the v2 validator.
      *
      * @param array<string, mixed> $encoded
-     * @return array{tokensUsed: int, costUsd: float, lines: int, model: string, contextTokens: int, calls: list<array{id: string, label: string, state: string, at: int}>}
+     * @return array{tokensUsed: int, costUsd: float, lines: int, model: string, askedModel: string, contextTokens: int, calls: list<array{id: string, label: string, state: string, at: int}>}
      */
     public static function subAgentTotals(array $encoded): array
     {

@@ -1148,6 +1148,46 @@ final class AgentWorkerPoolTest extends TestCase
     }
 
     /**
+     * The model name spoken to the ladder rides the same frame: it must come
+     * back intact when present, and decode to nothing when absent or out of
+     * shape — never to a fabrication.
+     */
+    public function testStoreResultRoundTripsTheSpokenModelName(): void
+    {
+        $pool = new AgentWorkerPool();
+
+        $storeResult = new \ReflectionMethod(AgentWorkerPool::class, 'storeResult');
+        $storeResult->setAccessible(true);
+        $extractResult = new \ReflectionMethod(AgentWorkerPool::class, 'extractResult');
+        $extractResult->setAccessible(true);
+
+        foreach (['spoken' => 'turbo', 'silent' => null] as $agentId => $asked) {
+            $result = new AgentResult(
+                agentId: $agentId,
+                status: AgentStatus::Completed,
+                output: 'ok',
+                askedModel: $asked,
+            );
+
+            $storeResult->invoke($pool, $agentId, $result);
+            $decoded = $extractResult->invoke($pool, $agentId);
+
+            $this->assertNotNull($decoded, "the {$agentId} frame must decode");
+            $this->assertSame($asked, $decoded->askedModel, "a forking-path result must carry the name it was asked with ({$agentId})");
+        }
+
+        $arrayToResult = new \ReflectionMethod(AgentWorkerPool::class, 'arrayToResult');
+        $arrayToResult->setAccessible(true);
+        $legacy = $arrayToResult->invoke($pool, ['agentId' => 'old', 'status' => 'completed']);
+        $this->assertNotNull($legacy);
+        $this->assertNull($legacy->askedModel, 'a frame predating the key must not fabricate a spoken name');
+
+        $corrupt = $arrayToResult->invoke($pool, ['agentId' => 'old', 'status' => 'completed', 'askedModel' => 7]);
+        $this->assertNotNull($corrupt);
+        $this->assertNull($corrupt->askedModel, 'an out-of-shape spelling decodes as no name, not as garbage');
+    }
+
+    /**
      * (M-1) The first result write stamps the IPC directory with the creator
      * marker the startup reaper acts on:
      * {@see \SugarCraft\Code\Support\ToolIpcFiles::sweepStalePoolDirs()}

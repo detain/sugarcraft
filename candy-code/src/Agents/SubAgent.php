@@ -76,6 +76,12 @@ final class SubAgent
      * "the preset's model is the truth". Read through {@see model()}.
      */
     public string $runModel = '';
+
+    /**
+     * The name spoken to the model ladder when it answered with another;
+     * '' means the spoken name IS what runs (nothing to pair).
+     */
+    public string $askedModel = '';
     /**
      * The run's CURRENT context in tokens — its latest request's size — as
      * opposed to the running {@see $tokensUsed}. 0 when unknown.
@@ -224,6 +230,16 @@ final class SubAgent
     public function model(): string
     {
         return $this->runModel !== '' ? $this->runModel : $this->agent->model;
+    }
+
+    /**
+     * The model pair for display: the spoken name and the model the run
+     * actually dials, when the ladder answered with something else. The
+     * single name otherwise.
+     */
+    public function modelPair(): string
+    {
+        return $this->askedModel !== '' ? $this->askedModel . ' → ' . $this->model() : $this->model();
     }
 
     public function isRunning(): bool

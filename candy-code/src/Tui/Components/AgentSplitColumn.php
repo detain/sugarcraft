@@ -258,7 +258,7 @@ final class AgentSplitColumn
                 costUsd: $run->costUsd,
                 contextTokens: $run->contextTokens,
             ),
-            model: self::safe($run->model()),
+            model: self::safe($run->modelPair()),
             outputBuffer: self::tail($run->output),
             totalLines: $run->outputLineCount(),
             key: $run->id,

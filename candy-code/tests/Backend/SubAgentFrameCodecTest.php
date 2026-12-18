@@ -108,6 +108,9 @@ final class SubAgentFrameCodecTest extends TestCase
             'transcriptLog' => null,
             'parentSessionId' => null,
             'childSessionId' => null,
+            // The name spoken to the model ladder when it answered with
+            // another: '' on a beat that carries no separate ask.
+            'askedModel' => '',
         ], $frame, 'the literal wire keys are the protocol — renaming one silently orphans the other side');
     }
 

@@ -701,6 +701,10 @@ final class AgentManager
         if ($activity->model !== '') {
             $row->runModel = $activity->model;
         }
+        // The spoken name is not a total; it rides whenever the beat carries one.
+        if ($activity->askedModel !== '') {
+            $row->askedModel = $activity->askedModel;
+        }
         // Not a total, so not max()'d: a context legitimately shrinks
         // (compaction), and the latest figure is the true one.
         if ($activity->contextTokens > 0) {

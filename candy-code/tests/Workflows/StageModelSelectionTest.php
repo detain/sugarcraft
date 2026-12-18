@@ -165,6 +165,8 @@ final class StageModelSelectionTest extends TestCase
         self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
         self::assertSame('other-model', $provider->requests[0]->model, 'the ask pinned the dial');
         self::assertSame('other-model', $agent->runModel, 'and the run reports the model it dialed');
+        self::assertSame('', $agent->askedModel, 'the ladder answered with the name it was given');
+        self::assertSame('other-model', $agent->modelPair(), 'so the pair is just that name');
     }
 
     public function testAClaudeTierNameTheSessionCannotAnswerForRunsOnTheSessionModel(): void
@@ -177,6 +179,8 @@ final class StageModelSelectionTest extends TestCase
         self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
         self::assertSame('m', $provider->requests[0]->model, 'an unservable name never stops the stage');
         self::assertSame('m', $agent->runModel, 'and the row reports the model that really answered');
+        self::assertSame('sonnet', $agent->askedModel, 'the tier name the stage spoke is kept beside it');
+        self::assertSame('sonnet → m', $agent->modelPair(), 'and the row shows both names when they differ');
     }
 
     public function testAnIdThatIsNotAModelRunsOnTheSessionModel(): void
@@ -202,6 +206,7 @@ final class StageModelSelectionTest extends TestCase
         self::assertSame(AgentStatus::Completed, $result->status);
         self::assertSame('m', $provider->requests[0]->model, 'the legacy dial is byte-identical');
         self::assertSame('', $agent->runModel, 'nothing wrote the run model — the field keeps its pre-S2 shape');
+        self::assertSame('', $agent->askedModel, 'no ask, no spoken name to keep');
         self::assertSame('stage report', $result->output);
     }
 
@@ -215,6 +220,7 @@ final class StageModelSelectionTest extends TestCase
         self::assertSame(AgentStatus::Completed, $result->status, 'asking the session model is never a refusal');
         self::assertSame('m', $provider->requests[0]->model);
         self::assertSame('m', $agent->runModel, 'the run model is reported whenever the stage named one');
+        self::assertSame('', $agent->askedModel, 'the name it dialed was the name it spoke');
     }
 
     public function testInheritDefersToThePresetAndNeverRefuses(): void

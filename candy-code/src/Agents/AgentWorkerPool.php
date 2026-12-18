@@ -3020,6 +3020,10 @@ final class AgentWorkerPool
             // read back "unknown" and the grant gate lost its view of what
             // the child actually did. Null means the executor never spoke.
             'requestedWrite' => $result->requestedWrite,
+            // The asked-for model spelling rides the same channel: dropped
+            // here, a forking-path result could not say what was requested
+            // versus what the ladder answered.
+            'askedModel' => $result->askedModel,
         ];
     }
 
@@ -3056,6 +3060,9 @@ final class AgentWorkerPool
             // "the executor never spoke", exactly as null does in-process.
             requestedWrite: array_key_exists('requestedWrite', $decoded) && is_bool($decoded['requestedWrite'])
                 ? $decoded['requestedWrite']
+                : null,
+            askedModel: array_key_exists('askedModel', $decoded) && is_string($decoded['askedModel'])
+                ? $decoded['askedModel']
                 : null,
         );
     }
