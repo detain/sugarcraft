@@ -44,7 +44,7 @@ final class WorkflowRegistry
      * {@see self::YAML_TASK_KEYS}, because a single-task stage legitimately
      * carries its task keys at stage level.
      */
-    private const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce'];
+    private const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'command'];
 
     /**
      * The keys a parallel stage's `from:` sub-map may carry (C8 + P0-3
@@ -1530,6 +1530,13 @@ final class WorkflowRegistry
                         "{$where} carries \"steps\", which only a \"type: map\" stage runs"
                     );
                 }
+                // The `command:` argv list is the command stage's body; anywhere
+                // else it names nothing the stage would run.
+                if ($stageType !== 'command' && array_key_exists('command', $stage)) {
+                    throw new WorkflowLoadException(
+                        "{$where} carries \"command\", which only a \"type: command\" stage runs"
+                    );
+                }
                 // P1-3: partial-failure tolerance is a fan-out affordance —
                 // v1 reads it on parallel stages only (and never beside
                 // `uses:`, whose body is another workflow's stages).
@@ -1605,6 +1612,28 @@ final class WorkflowRegistry
                     );
                 } elseif ($stageType === 'pipeline') {
                     $builder = $builder->pipeline($stageName, $this->parsePipelineSteps($stage, $where), capture: $capture, cache: $cache);
+                } elseif ($stageType === 'command') {
+                    // A command stage's body is its argv list and nothing else;
+                    // the loop/uses/minSuccess steps are refused by the shared
+                    // doors above, which never ask whether the shape can loop.
+                    foreach (['tasks', 'agents', 'task', 'verifier', 'stages'] as $body) {
+                        if (array_key_exists($body, $stage)) {
+                            throw new WorkflowLoadException(
+                                "{$where} carries \"{$body}\", which a type: command stage cannot (its body is the \"command\" list)"
+                            );
+                        }
+                    }
+                    if ($capture) {
+                        throw new WorkflowLoadException(
+                            "{$where} carries \"capture\", which a type: command stage cannot (its stdout is the row itself)"
+                        );
+                    }
+                    if ($cache) {
+                        throw new WorkflowLoadException(
+                            "{$where} carries \"cache\", which a type: command stage cannot (a command re-runs every time it is reached)"
+                        );
+                    }
+                    $builder = $builder->commandStage($stageName, $this->requireCommandArgv($stage['command'] ?? null, $where));
                 } elseif ($stageType === 'map') {
                     $builder = $this->parseMapStage($builder, $stage, $stageName, $where, array_keys(array_filter(
                         $seenStageNames,
@@ -2841,16 +2870,16 @@ final class WorkflowRegistry
                 throw new WorkflowLoadException("{$at} must be a map, got " . get_debug_type($step));
             }
             $type = $this->requireString($step, 'type', 'stage', $at);
-            if ($type !== 'stage' && $type !== 'verification') {
+            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command') {
                 throw new WorkflowLoadException(
-                    "{$at} declares type: {$type}; a map step is a task map or \"type: verification\" "
-                    . '(parallel, map, pipeline and uses steps are refused in v1)'
+                    "{$at} declares type: {$type}; a map step is a task map, \"type: verification\" or "
+                    . "\"type: command\" (parallel, map, pipeline and uses steps are refused in v1)"
                 );
             }
             foreach (['uses', 'parallel', 'agents', 'tasks', 'stages', 'from', 'steps', 'loop', 'minSuccess', 'capture', 'cache', 'with'] as $stageOnly) {
                 if (array_key_exists($stageOnly, $step)) {
                     throw new WorkflowLoadException(
-                        "{$at} carries \"{$stageOnly}\", which a map step cannot (a step is one task or one verification sub-stage)"
+                        "{$at} carries \"{$stageOnly}\", which a map step cannot (a step is one task, one verification sub-stage or one command list)"
                     );
                 }
             }
@@ -2865,6 +2894,18 @@ final class WorkflowRegistry
                     throw new WorkflowLoadException("{$at} \"when\" must be a condition map, got " . get_debug_type($step['when']));
                 }
                 $when = $step['when'];
+            }
+
+            if ($type === 'command') {
+                $this->requireNoUnknownTaskKeys($step, $at, ['name', 'type', 'command', 'when']);
+                $name = $this->requireString($step, 'name', '', $at);
+                $built[] = WorkflowBuilder::mapCommand(
+                    $name,
+                    $this->requireCommandArgv($step['command'] ?? null, $at),
+                    $when,
+                );
+
+                continue;
             }
 
             if ($type === 'verification') {
@@ -3328,6 +3369,52 @@ final class WorkflowRegistry
         }
 
         return $names;
+    }
+
+    /**
+     * The `command:` argv list of a type: command stage or map step: a non-empty
+     * list of non-empty strings, the first of which is the binary. Nothing here
+     * passes through a shell, so quoting is never the author's problem and no
+     * element can smuggle a second command.
+     *
+     * @return list<string>
+     *
+     * @throws WorkflowLoadException When it is not a non-empty string list.
+     */
+    private function requireCommandArgv(mixed $value, string $where): array
+    {
+        if (!is_array($value)) {
+            throw new WorkflowLoadException(
+                "{$where} \"command\" must be a non-empty list of non-empty strings, got "
+                . ($value === null ? 'nothing' : get_debug_type($value))
+            );
+        }
+
+        if (!array_is_list($value)) {
+            throw new WorkflowLoadException(
+                "{$where} \"command\" must be a non-empty list of non-empty strings, got a map"
+            );
+        }
+
+        if ($value === []) {
+            throw new WorkflowLoadException(
+                "{$where} \"command\" must be a non-empty list of non-empty strings, got an empty list"
+            );
+        }
+
+        $argv = [];
+        foreach ($value as $part) {
+            if (!is_string($part) || trim($part) === '') {
+                throw new WorkflowLoadException(
+                    "{$where} \"command\" must be a non-empty list of non-empty strings, got "
+                    . (is_string($part) ? 'an empty string' : get_debug_type($part)) . ' in it'
+                );
+            }
+
+            $argv[] = $part;
+        }
+
+        return $argv;
     }
 
     /**

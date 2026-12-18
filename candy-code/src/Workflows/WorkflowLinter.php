@@ -803,6 +803,14 @@ final class WorkflowLinter
             return;
         }
 
+        // A command stage records ONE result too — the stdout document it
+        // publishes — under the stage name; it has no tasks to note.
+        if ($type === 'command') {
+            self::noteProducer($producers, $stageName, $ordinal, $stageName, $findings);
+
+            return;
+        }
+
         if ($type === 'verification') {
             $task = $stage['task'] ?? null;
             $verifier = $stage['verifier'] ?? null;
@@ -957,8 +965,8 @@ final class WorkflowLinter
                 self::add($findings, 'error', "{$stageName}/{$stepName}", "Duplicate map step name \"{$stepName}\"; the item row and {{{$stepName}.results}} can name only one of them.");
             }
             $type = $raw['type'] ?? '';
-            if ($type !== 'stage' && $type !== 'verification') {
-                self::add($findings, 'error', "{$stageName}/{$stepName}", "A '" . (is_string($type) ? $type : get_debug_type($type)) . "' map step is refused; a step is a task or a verification sub-stage.");
+            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command') {
+                self::add($findings, 'error', "{$stageName}/{$stepName}", "A '" . (is_string($type) ? $type : get_debug_type($type)) . "' map step is refused; a step is a task, a verification sub-stage or a command step.");
             }
             if (is_array($raw['when'] ?? null)) {
                 foreach (WorkflowBuilder::clauseStages($raw['when']) as $read) {

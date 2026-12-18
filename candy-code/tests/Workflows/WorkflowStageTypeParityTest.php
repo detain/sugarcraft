@@ -40,10 +40,10 @@ final class WorkflowStageTypeParityTest extends TestCase
         $this->removeParityDirectory($this->tempDir);
     }
 
-    public function testTheSharedListCarriesExactlyTheFiveStageShapes(): void
+    public function testTheSharedListCarriesExactlyTheSixStageShapes(): void
     {
         self::assertSame(
-            ['stage', 'parallel', 'pipeline', 'verification', 'map'],
+            ['stage', 'parallel', 'pipeline', 'verification', 'map', 'command'],
             Workflow::STAGE_TYPES,
             'the order spells the engine refusal sentence; adding a shape means adding it here, nowhere else'
         );
@@ -83,7 +83,7 @@ final class WorkflowStageTypeParityTest extends TestCase
             self::fail('the walker must refuse an unsupported stage type');
         } catch (UnsupportedStageTypeException $error) {
             self::assertSame(
-                "Stage type 'wat' is not supported. Only 'stage', 'parallel', 'pipeline', 'verification', and 'map' are implemented.",
+                "Stage type 'wat' is not supported. Only 'stage', 'parallel', 'pipeline', 'verification', 'map', and 'command' are implemented.",
                 $error->getMessage()
             );
         }

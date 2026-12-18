@@ -25,9 +25,11 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookDispatcher;
 use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Permissions\ToolDeclaration;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Tools\Tool;
@@ -3235,7 +3237,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $stageType = $stage['type'] ?? '';
                 if (!in_array($stageType, Workflow::STAGE_TYPES, true)) {
                     throw new UnsupportedStageTypeException(
-                        "Stage type '{$stageType}' is not supported. Only 'stage', 'parallel', 'pipeline', 'verification', and 'map' are implemented."
+                        "Stage type '{$stageType}' is not supported. Only 'stage', 'parallel', 'pipeline', 'verification', 'map', and 'command' are implemented."
                     );
                 }
 
@@ -3396,6 +3398,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                             $stageResult = $this->executeMapStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames);
                         } elseif ($stageType === 'pipeline') {
                             $stageResult = $this->executePipelineStage($stage, $context, $dispatched, $workflow->maxConcurrent, $workflow->timeout);
+                        } elseif ($stageType === 'command') {
+                            $stageResult = $this->executeCommandStage($stage, $context, $dispatched, $workflow->timeout, $stageStartedAt);
                         } else {
                             $stageResult = $this->executeVerificationStage($stage, $context, $dispatched, $workflow->timeout, null, $votes);
                         }
@@ -4538,6 +4542,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if (array_key_exists('uses', $stage)) {
             $material['uses'] = $stage['uses'];
             $material['with'] = $stage['with'] ?? [];
+        }
+
+        if ($stageType === 'command') {
+            $material['command'] = array_values(array_map('strval', $stage['command'] ?? []));
         }
 
         $push = static function (mixed $task) use (&$material): void {
@@ -6297,6 +6305,204 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * Cap on a command stage's captured stdout; beyond it the rest is dropped
+     * and the row carries `"truncated": true`.
+     */
+    private const COMMAND_OUTPUT_MAX_BYTES = 1_000_000;
+
+    /**
+     * Rolling tail kept from a command's stderr for the failure sentence.
+     */
+    private const COMMAND_STDERR_MAX_BYTES = 4096;
+
+    /**
+     * A `type: command` stage or map step: one argv list run directly — no
+     * shell, no model. WHY: the deterministic legs of a plan (queue sweeps,
+     * census writers) were each costing a model booking just to press Enter
+     * on a fixed command.
+     *
+     * The launch's permission gate is consulted exactly as a Bash call's
+     * would be: the interpolated argv joined by single spaces is the
+     * `command` argument, so a `Bash(git *)` scoped rule binds the real
+     * command. Anything but Allow — deny or ask alike — fails the stage,
+     * because a workflow run has no human at the prompter mid-flight.
+     * Stdout becomes the stage's row: JSON output is kept as-is (so
+     * `{{<stage>.<pointer>}}` reads its fields), plain text rides under
+     * `output`. A non-zero exit fails the stage with the exit code and the
+     * stderr tail. E646 note: this child is deterministic host work, not a
+     * model path — the workflow `timeout` bounds it on purpose so a hung
+     * command cannot hold the stage open.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param array<array-key, mixed> $context
+     * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
+     */
+    private function executeCommandStage(array $stage, array $context, array &$dispatched, ?int $timeout, ?\DateTimeImmutable $stageStartedAt = null): StageResult
+    {
+        $name = (string) ($stage['name'] ?? 'command');
+        $startedAt = $stageStartedAt ?? new \DateTimeImmutable();
+        $argv = array_map(
+            fn (string $part): string => $this->interpolateContext($part, $context),
+            array_map('strval', is_array($stage['command'] ?? null) ? $stage['command'] : []),
+        );
+        $joined = implode(' ', $argv);
+
+        if ($this->permissionGate !== null) {
+            $decision = $this->permissionGate->evaluate(new ToolCall('Bash', ['command' => $joined]));
+            if ($decision !== PermissionDecision::Allow) {
+                // Deny refuses outright; Ask has nobody to answer here.
+                return new StageResult(
+                    stageName: $name,
+                    status: WorkflowStatus::Failed,
+                    error: sprintf('command refused by the permission gate (%s): %s', $decision->value, $joined),
+                    agents: [],
+                    startedAt: $startedAt,
+                    completedAt: new \DateTimeImmutable(),
+                );
+            }
+        }
+
+        $pipes = [];
+        $process = @proc_open($argv, [1 => ['pipe', 'w'], 2 => ['pipe', 'r']], $pipes, getcwd());
+        if (!\is_resource($process)) {
+            return new StageResult(
+                stageName: $name,
+                status: WorkflowStatus::Failed,
+                error: "command could not start: {$joined}",
+                agents: [],
+                startedAt: $startedAt,
+                completedAt: new \DateTimeImmutable(),
+            );
+        }
+
+        foreach ([$pipes[1], $pipes[2]] as $pipe) {
+            stream_set_blocking($pipe, false);
+        }
+
+        $stdout = '';
+        $stderr = '';
+        $stdoutTruncated = false;
+        $deadlineNs = $timeout === null ? null : hrtime(true) + $timeout * 1_000_000_000;
+        $open = [1 => $pipes[1], 2 => $pipes[2]];
+        $timedOut = false;
+
+        while ($open !== []) {
+            if ($deadlineNs !== null && hrtime(true) >= $deadlineNs) {
+                $timedOut = true;
+                break;
+            }
+
+            $sliceUs = 200_000;
+            if ($deadlineNs !== null) {
+                $sliceUs = (int) min(200_000, intdiv($deadlineNs - hrtime(true), 1000));
+            }
+
+            $read = array_values($open);
+            $writing = null;
+            $except = null;
+            if (@stream_select($read, $writing, $except, 0, max(0, $sliceUs)) === false) {
+                break;
+            }
+
+            foreach ($read as $pipe) {
+                $chunk = fread($pipe, 8192);
+                if ($chunk === false || $chunk === '') {
+                    if (feof($pipe)) {
+                        foreach ($open as $slot => $candidate) {
+                            if ($candidate === $pipe) {
+                                fclose($candidate);
+                                unset($open[$slot]);
+                            }
+                        }
+                    }
+
+                    continue;
+                }
+
+                if ($pipe === $pipes[1]) {
+                    $room = self::COMMAND_OUTPUT_MAX_BYTES - \strlen($stdout);
+                    if ($room > 0) {
+                        $stdout .= substr($chunk, 0, $room);
+                    }
+
+                    if (\strlen($chunk) > max(0, $room)) {
+                        $stdoutTruncated = true;
+                    }
+                } else {
+                    $stderr .= $chunk;
+                    if (\strlen($stderr) > self::COMMAND_STDERR_MAX_BYTES * 2) {
+                        $stderr = substr($stderr, -self::COMMAND_STDERR_MAX_BYTES);
+                    }
+                }
+            }
+        }
+
+        if ($timedOut) {
+            proc_terminate($process);
+        }
+
+        foreach ($open as $pipe) {
+            fclose($pipe);
+        }
+
+        $exit = proc_close($process);
+
+        $out = trim($stdout);
+        $decoded = json_decode($out, true);
+        $document = \is_array($decoded)
+            ? $out
+            : self::compactJson(['output' => $out] + ($stdoutTruncated ? ['truncated' => true] : []));
+
+        $completedAt = new \DateTimeImmutable();
+        $agent = new AgentResult(
+            agentId: $name,
+            status: $exit === 0 && !$timedOut ? AgentStatus::Completed : AgentStatus::Failed,
+            output: $document,
+            tokensUsed: 0,
+            startedAt: $startedAt,
+            completedAt: $completedAt,
+        );
+        $dispatched[] = [
+            'key' => self::resultKey(null, $name),
+            'result' => $agent,
+            'schema' => true,
+        ];
+
+        if ($timedOut) {
+            return new StageResult(
+                stageName: $name,
+                status: WorkflowStatus::Failed,
+                error: "command exceeded {$timeout}s wall-clock",
+                agents: [$agent],
+                startedAt: $startedAt,
+                completedAt: $completedAt,
+            );
+        }
+
+        if ($exit !== 0) {
+            $tail = substr($stderr, -self::COMMAND_STDERR_MAX_BYTES);
+
+            return new StageResult(
+                stageName: $name,
+                status: WorkflowStatus::Failed,
+                error: 'command exited with code ' . $exit . ($tail !== '' ? ': ' . self::flatLine($tail) : ''),
+                agents: [$agent],
+                startedAt: $startedAt,
+                completedAt: $completedAt,
+            );
+        }
+
+        return new StageResult(
+            stageName: $name,
+            status: WorkflowStatus::Completed,
+            output: $document,
+            agents: [$agent],
+            startedAt: $startedAt,
+            completedAt: $completedAt,
+        );
+    }
+
+    /**
      * P1-2: run a `type: map` stage — every `from:` item flows through the
      * stage's `steps` INDEPENDENTLY, with no barrier between steps: item A
      * can be in its third step while item B is still in its first.
@@ -6391,8 +6597,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
                 $this->refuseDeniedTools($step['task'], "{$label} task");
                 $this->refuseDeniedTools($step['verifier'], "{$label} verifier");
+            } elseif ($type === 'command') {
+                $cmd = is_array($step['command'] ?? null) ? $step['command'] : null;
+                if ($cmd === null || $cmd === [] || !array_is_list($cmd)) {
+                    return $fail("{$label} needs a non-empty command list");
+                }
             } else {
-                return $fail("{$label} is a '" . (is_string($type) ? $type : StageCondition::plainKind($type)) . "' step; a map step is a task or a type: verification sub-stage");
+                return $fail("{$label} is a '" . (is_string($type) ? $type : StageCondition::plainKind($type)) . "' step; a map step is a task, a type: verification sub-stage, or a type: command step");
             }
         }
 
@@ -6733,9 +6944,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $records = [];
             $votes = null;
             try {
-                $result = ($step['type'] ?? '') === 'verification'
+                $stepType = (string) ($step['type'] ?? '');
+                $result = $stepType === 'verification'
                     ? $this->executeVerificationStage($step, $itemContext, $records, $stageTimeout, $stageClock, $votes)
-                    : $this->executeStage($step, $itemContext, $records, $stageTimeout, $stageClock);
+                    : ($stepType === 'command'
+                        ? $this->executeCommandStage($step, $itemContext, $records, $stageTimeout)
+                        : $this->executeStage($step, $itemContext, $records, $stageTimeout, $stageClock));
             } catch (\Throwable $e) {
                 $result = new StageResult(
                     stageName: $name,

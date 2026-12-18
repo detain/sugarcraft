@@ -127,6 +127,39 @@ final class WorkflowBuilder
     }
 
     /**
+     * Add a command stage: one argv list run directly, no shell and no model.
+     *
+     * WHY this shape exists: the deterministic legs of a plan — move a file,
+     * stamp a ledger row, ask git for its status — were each costing a model
+     * booking purely to press Enter on a fixed command. The engine checks the
+     * stage through the session's permission gate as a `Bash` call whose
+     * argument is the argv joined by single spaces, so a `Bash(git *)`-shaped
+     * rule binds it exactly. Stdout is the stage's row (JSON parses to a
+     * typed row, plain text lands under `output`); a non-zero exit fails it.
+     *
+     * @param string        $name    Stage name, also the row key.
+     * @param list<string>  $command The argv list; the first element is the binary.
+     */
+    public function commandStage(string $name, array $command): self
+    {
+        if (trim($name) === '') {
+            throw new \InvalidArgumentException('commandStage() needs a non-empty stage name');
+        }
+
+        if ($command === [] || !array_is_list($command)) {
+            throw new \InvalidArgumentException('commandStage() needs a non-empty list of non-empty strings');
+        }
+
+        $this->stages[] = [
+            'name' => $name,
+            'type' => 'command',
+            'command' => array_values(array_map('strval', $command)),
+        ];
+
+        return $this;
+    }
+
+    /**
      * Add a parallel stage containing multiple tasks that run concurrently.
      *
      * Part of the parallel() primitive implementation (P4.S11) which spans:
@@ -421,9 +454,12 @@ final class WorkflowBuilder
             } elseif ($step['type'] === 'verification') {
                 $stepName = (string) ($step['name'] ?? '');
                 $node = ['name' => $stepName, 'type' => 'verification', 'task' => $step['task']->build(), 'verifier' => $step['verifier']->build()];
+            } elseif ($step['type'] === 'command') {
+                $stepName = (string) ($step['name'] ?? '');
+                $node = ['name' => $stepName, 'type' => 'command', 'command' => $step['command']];
             } else {
                 throw new \InvalidArgumentException(
-                    "{$at} is a '{$step['type']}' step; a map step is a task or a verification sub-stage (parallel, map, pipeline and uses steps are refused in v1)"
+                    "{$at} is a '{$step['type']}' step; a map step is a task, a verification sub-stage, or a command step (parallel, map, pipeline and uses steps are refused in v1)"
                 );
             }
             if (trim($stepName) === '') {
@@ -484,6 +520,20 @@ final class WorkflowBuilder
     public static function mapVerification(string $name, TaskBuilder $task, TaskBuilder $verifier, ?array $when = null): array
     {
         return ['type' => 'verification', 'name' => $name, 'task' => $task, 'verifier' => $verifier]
+            + ($when !== null ? ['when' => $when] : []);
+    }
+
+    /**
+     * A command step for {@see map()}: one argv list run per item, no shell
+     * and no model. WHY: per-row plan legs (stamp a ledger, hash a file) are
+     * deterministic work; booking a model to press Enter on them was the
+     * defect. Elements interpolate like prompts, so `{{item.path}}` binds.
+     *
+     * @param list<string> $command
+     */
+    public static function mapCommand(string $name, array $command, ?array $when = null): array
+    {
+        return ['type' => 'command', 'name' => $name, 'command' => array_values(array_map('strval', $command))]
             + ($when !== null ? ['when' => $when] : []);
     }
 
@@ -552,6 +602,7 @@ final class WorkflowBuilder
             $name = match (true) {
                 $step instanceof TaskBuilder => $step->build()->name,
                 is_array($step) && ($step['type'] ?? '') === 'verification' => $step['name'] ?? null,
+                is_array($step) && ($step['type'] ?? '') === 'command' => $step['name'] ?? null,
                 is_array($step) && ($step['task'] ?? null) instanceof TaskBuilder => $step['task']->build()->name,
                 default => null,
             };
@@ -731,7 +782,7 @@ final class WorkflowBuilder
     public function when(array $clause): self
     {
         if ($this->stages === []) {
-            throw new \InvalidArgumentException('when() needs a stage to attach to; call it after stage(), parallel(), pipeline() or withVerification()');
+            throw new \InvalidArgumentException('when() needs a stage to attach to; call it after stage(), parallel(), pipeline(), commandStage() or withVerification()');
         }
 
         $normalized = StageCondition::parse($clause);

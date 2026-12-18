@@ -153,6 +153,7 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
 | **map** | `type: map` + `from:` + `steps: [...]` | each item flows through `steps` **independently, with no barrier** |
 | pipeline | `type: pipeline` + `stages: [...]` | sequential steps for **one** item (not the per-item kind; that is `map`) |
 | verification | `type: verification` + `task:` + `verifier:` | the task, then a verifier (or a vote panel) judges it |
+| command | `type: command` + `command: [bin, arg…]` | one argv list run directly — no shell, no model, no booking |
 | include | `uses: <workflow>` + `with: {k: "{{x.output}}"}` | another saved workflow as this stage's body (depth ≤ 3, no cycles) |
 
 - `uses:` loads `<project>/.candy-code/workflows/<name>.yaml`, then `~/.candy-code/workflows/<name>.yaml`
@@ -164,8 +165,9 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
   really run as, and a model the provider cannot serve shows as `asked → session model` with a
   warning (the run goes ahead on the session's model; map the name under `modelAliases`).
 - In a parallel `agents:` entry the label is spelled `type:`; `agent:` there is refused.
-- A **map step** is a task map (task keys plus `when:`) or `type: verification` with
-  `task:`/`verifier:`. Parallel, map, pipeline and `uses:` steps are refused, as are `loop`,
+- A **map step** is a task map (task keys plus `when:`), `type: verification` with
+  `task:`/`verifier:`, or `type: command` with a `command:` list run per item. Parallel, map,
+  pipeline and `uses:` steps are refused, as are `loop`,
   `minSuccess`, `capture`, `from` and the like on a step. Every step needs a unique `name`.
 - The first failing step **drops that item**; the other items carry on. A skipped step
   (`when:`) passes `{{prevResult}}` through unchanged.

@@ -44,19 +44,20 @@ final class WorkflowGrammarGlossary
         'pipeline' => '`type: pipeline` with a nested `stages:` list of steps run in order for one item, each step seeing `{{prevResult}}`',
         'map' => '`type: map` with `from:` and a `steps:` list: every item flows through the steps on its own with NO barrier between steps (item A can be verifying while item B is still being found), up to the stage width of item chains at once; the output is JSON `{"items":[{key, index, status, steps:{name:{status, output, data?, votes?}}}]}`, pointer-addressable; a failed step drops only its item (without `minSuccess` any dropped item fails the stage). Candy `pipeline` is a sequential chain for ONE item; `map` is the per-item streaming kind',
         'verification' => '`type: verification` with a `task:` map and a `verifier:` map that judges the task\'s output (`{{prevResult}}`); `reject` on the verifier fails the stage, `votes`/`lenses`/`quorum` turn the verifier into a panel judged by quorum, and a line starting `ESCALATE:` stops the run for a human',
+        'command' => '`type: command` with a `command:` argv list `[bin, arg…]` run directly — no shell, no model; elements interpolate like prompts. The stage\'s row is its stdout: JSON stays pointer-addressable (`{{<stage>.<pointer>}}`), plain text rides under `output`; a non-zero exit fails the stage, and so does anything the launch permission gate does not ALLOW — the gate checks `Bash("<argv joined by spaces>")`, so scoped `Bash(git *)` rules bind the real command',
     ];
 
     /** @var array<string, string> keyed by every registry stage key, in print order */
     public const STAGE_KEYS = [
         'name' => 'unique stage name; later prompts read `{{name.output}}`',
-        'type' => 'stage shape: `stage` (default), `parallel`, `pipeline`, `verification` or `map`',
+        'type' => 'stage shape: `stage` (default), `parallel`, `pipeline`, `verification`, `map` or `command`',
         'parallel' => '`true` is the flag spelling of `type: parallel`; never spell both',
         'agents' => 'parallel only: the list of task maps (the label is spelled `type:` here, not `agent:`)',
         'tasks' => 'a list of task maps run in order inside one stage; the first failure stops the stage',
         'task' => 'verification only: the task map that does the work',
         'verifier' => 'verification only: the task map that judges it',
         'stages' => 'pipeline only: the nested list of step maps',
-        'steps' => 'map only: the per-item chain, in order; each step needs a unique `name` and is a task map or `type: verification` with `task:`/`verifier:` (parallel/map/pipeline/uses steps are refused); inside an item a step sees `{{prevResult}}` (the previous step of THIS item), `{{<step>.results}}`, `{{<step>.output}}`, `{{<step>.<pointer>}}` and `{{<step>.votes}}` of its earlier steps, and the item tokens; a step `when:` (leaves may spell `step: name`) is judged per item, and a skipped step passes `{{prevResult}}` through',
+        'steps' => 'map only: the per-item chain, in order; each step needs a unique `name` and is a task map, `type: verification` with `task:`/`verifier:`, or `type: command` with a `command:` argv list (parallel/map/pipeline/uses steps are refused); inside an item a step sees `{{prevResult}}` (the previous step of THIS item), `{{<step>.results}}`, `{{<step>.output}}`, `{{<step>.<pointer>}}` and `{{<step>.votes}}` of its earlier steps, and the item tokens; a step `when:` (leaves may spell `step: name`) is judged per item, and a skipped step passes `{{prevResult}}` through',
         'from' => 'parallel or map fan-out over exactly one source, one task per item from a template `prompt`: `{glob: "src/**/*.php"}` (files, `{{path}}`), `{stage: find, pointer: /findings, key: /id}` (an array in a prior stage\'s typed row; `key` dedups and names items) or `{context: files}` (a run-context list); `{{item}}`, `{{item.<pointer>}}`, `{{index}}` read the item, `chunk: N` caps in-flight width, `max: N` keeps the first N and lists the dropped rest (ceiling ' . Workflow::FAN_OUT_CEILING . ' items); an empty data list completes with no agents',
         'when' => 'skip the stage unless a clause over an earlier stage\'s output holds: `{stage: s, equals|contains|matches: v}` or `{stage: s, empty: true|false}`, optionally `pointer: /leaf` to judge a schema\'d stage\'s JSON instead of its text, or `{all|any: [leaves]}` (one nesting level); a stage that never ran or a pointer that misses is unsatisfied, and a skip is not a failure',
         'loop' => 'stage, parallel, verification and map stages: `{max: N, until: <when-clause>}` re-runs the stage (seeing `{{round}}` and, from round 2, `{{previous}}`) until the clause holds; hitting `max` completes with the last round. `accumulate: {pointer: /findings, key: /id}` keeps a deduped item set across rounds (`{{seen}}` keys, `{{fresh}}` last round\'s new items) and makes the stage\'s result `{"items":[…],"keys":[…],"rounds":n}`; `until: {dry: N}` stops after N rounds that added nothing new; `until: {budgetBelow: N}` stops once fewer than N tokens remain under the run\'s token ceiling (without one the loop runs to `max`)',
@@ -66,6 +67,7 @@ final class WorkflowGrammarGlossary
         'minSuccess' => 'parallel and map: `N` agents (map: items) or `"NN%"` must succeed (default all); when met the stage completes, lists its casualties and exposes them as `{{stage.failed}}`',
         'announce' => 'a template emitted on the run\'s announcement stream when the stage settles, with its own `{{name.output}}` and pointers in scope (e.g. `"{{find.items/0/id}} first of {{find.rounds}} rounds"`); truncations, `minSuccess` casualties, budget stops and the agent ceiling always announce on their own',
         'with' => 'with `uses:` only: context values handed to the included workflow (may interpolate, e.g. `"{{research.output}}"`)',
+        'command' => 'a `type: command` stage or map step only: the argv list `[bin, arg…]` run without a shell; a `command` key beside any other shape is refused',
     ];
 
     /** @var array<string, string> keyed by every {@see WorkflowRegistry::YAML_TASK_KEYS} entry */
@@ -107,6 +109,7 @@ final class WorkflowGrammarGlossary
         'pipeline' => '`type: pipeline` with nested `stages:`',
         'map' => '`type: map` with `from:` and a per-item `steps:` chain',
         'verification' => '`type: verification` with `task:` + `verifier:`',
+        'command' => '`type: command` with a `command:` argv list run directly',
     ];
 
     /**

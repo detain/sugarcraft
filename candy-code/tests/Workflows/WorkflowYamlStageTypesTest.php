@@ -755,4 +755,148 @@ final class WorkflowYamlStageTypesTest extends TestCase
             self::assertStringContainsString($needle, $error->getMessage());
         }
     }
+
+    // ------------------------------------------------------------- type: command (B3)
+
+    public function testACommandStageParsesItsArgvListAndNothingElse(): void
+    {
+        $workflow = $this->registry()->fromYamlString(
+            "name: c\ndescription: d\nstages:\n"
+            . "  - name: drive\n"
+            . "    type: command\n"
+            . "    command: [/bin/echo, ok]\n",
+            'command-stage',
+        );
+
+        $stage = $workflow->stages[0];
+        self::assertSame('command', $stage['type']);
+        self::assertSame(['/bin/echo', 'ok'], $stage['command'], 'the argv list rides intact');
+        self::assertArrayNotHasKey('tasks', $stage, 'a command stage has no task body');
+        self::assertArrayNotHasKey('agent', $stage);
+    }
+
+    public function testACommandMapStepParsesInsideAMapStage(): void
+    {
+        $workflow = $this->registry()->fromYamlString(
+            "name: c\ndescription: d\nstages:\n"
+            . "  - name: sweep\n"
+            . "    type: map\n"
+            . "    from: {context: rows, key: id}\n"
+            . "    steps:\n"
+            . "      - name: probe\n"
+            . "        type: command\n"
+            . "        command: [/bin/echo, hi]\n",
+            'command-step',
+        );
+
+        $step = $workflow->stages[0]['steps'][0];
+        self::assertSame('command', $step['type']);
+        self::assertSame('probe', $step['name']);
+        self::assertSame(['/bin/echo', 'hi'], $step['command']);
+    }
+
+    /**
+     * @return array<array{string, string}>
+     */
+    public static function refusedCommandStageShapes(): array
+    {
+        return [
+            // The key belongs to the command shape and nowhere else.
+            'command beside tasks' => [
+                "  - name: wrap\n    tasks:\n      - agent: coder\n        prompt: p\n    command: [/bin/echo, ok]\n",
+                'carries "command", which only a "type: command" stage runs',
+            ],
+            // The argv list is the whole body; every agent body is refused.
+            'tasks beside command' => [
+                "  - name: wrap\n    type: command\n    tasks:\n      - agent: coder\n        prompt: p\n",
+                'carries "tasks", which a type: command stage cannot',
+            ],
+            'capture beside command' => [
+                "  - name: wrap\n    type: command\n    command: [/bin/echo, ok]\n    capture: true\n",
+                'its stdout is the row itself',
+            ],
+            'cache beside command' => [
+                "  - name: wrap\n    type: command\n    command: [/bin/echo, ok]\n    cache: true\n",
+                'a command re-runs every time it is reached',
+            ],
+            // The argv list itself fails closed, loudly, on every malformation.
+            'missing list' => [
+                "  - name: wrap\n    type: command\n",
+                'must be a non-empty list of non-empty strings, got nothing',
+            ],
+            'map not list' => [
+                "  - name: wrap\n    type: command\n    command: {a: b}\n",
+                'must be a non-empty list of non-empty strings, got a map',
+            ],
+            'empty list' => [
+                "  - name: wrap\n    type: command\n    command: []\n",
+                'must be a non-empty list of non-empty strings, got an empty list',
+            ],
+            'blank element' => [
+                "  - name: wrap\n    type: command\n    command: [/bin/echo, '']\n",
+                'must be a non-empty list of non-empty strings, got an empty string in it',
+            ],
+            'non-string element' => [
+                "  - name: wrap\n    type: command\n    command: [/bin/echo, 5]\n",
+                'must be a non-empty list of non-empty strings, got int in it',
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider refusedCommandStageShapes
+     */
+    public function testCommandShapesThatBreakTheBodyOrTheArgvListAreRefused(string $stagesYaml, string $needle): void
+    {
+        try {
+            $this->registry()->fromYamlString(
+                "name: c\ndescription: d\nstages:\n" . $stagesYaml,
+                'command-refusal',
+            );
+            self::fail('expected a WorkflowLoadException naming ' . $needle);
+        } catch (WorkflowLoadException $error) {
+            self::assertStringContainsString($needle, $error->getMessage());
+        }
+    }
+
+    public function testACommandMapStepCarryingTaskKeysIsRefusedAtTheKeyDoor(): void
+    {
+        $this->expectException(WorkflowLoadException::class);
+        $this->expectExceptionMessageMatches('/unknown key "prompt"/');
+
+        $this->registry()->fromYamlString(
+            "name: c\ndescription: d\nstages:\n"
+            . "  - name: sweep\n"
+            . "    type: map\n"
+            . "    from: {context: rows, key: id}\n"
+            . "    steps:\n"
+            . "      - name: probe\n"
+            . "        type: command\n"
+            . "        prompt: work\n"
+            . "        command: [/bin/echo, hi]\n",
+            'command-step-task-key',
+        );
+    }
+
+    public function testAVerificationMapStepCarryingACommandListIsRefusedAtTheKeyDoor(): void
+    {
+        $this->expectException(WorkflowLoadException::class);
+        $this->expectExceptionMessageMatches('/unknown key "command"/');
+
+        $this->registry()->fromYamlString(
+            "name: c\ndescription: d\nstages:\n"
+            . "  - name: sweep\n"
+            . "    type: map\n"
+            . "    from: {context: rows, key: id}\n"
+            . "    steps:\n"
+            . "      - name: check\n"
+            . "        type: verification\n"
+            . "        command: [/bin/echo, hi]\n"
+            . "        task:\n"
+            . "          prompt: work\n"
+            . "        verifier:\n"
+            . "          prompt: judge\n",
+            'verification-step-command-key',
+        );
+    }
 }

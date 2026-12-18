@@ -1305,12 +1305,13 @@ candy's own `pipeline` is the sequential one-item chain (see the
   `tasks`, `task`, `verifier`, `stages`) and `parallel: true` are refused, as
   is `steps:` on any other stage type.
 - **Steps.** Each step needs a `name`, unique within the map. A step is a task
-  map (task keys plus `when:`, optionally `type: stage`) or `type:
+  map (task keys plus `when:`, optionally `type: stage`), `type:
   verification` with `task:`/`verifier:` sub-maps (whose verifier may be a
-  [panel](#verifier-panels-votes-lenses-and-quorum)). Parallel, map, pipeline
-  and `uses:` steps are refused in v1, as are `parallel`, `agents`, `tasks`,
-  `stages`, `from`, `steps`, `loop`, `minSuccess`, `capture`, `cache` and
-  `with` on a step.
+  [panel](#verifier-panels-votes-lenses-and-quorum)) or `type: command` with a
+  `command:` argv list run per item without a shell or a model. Parallel, map,
+  pipeline and `uses:` steps are refused in v1, as are `parallel`, `agents`,
+  `tasks`, `stages`, `from`, `steps`, `loop`, `minSuccess`, `capture`, `cache`
+  and `with` on a step.
 - **Per item, steps run in order on an item-scoped context**: the stage
   context plus `{{item}}`, `{{item.<pointer>}}`, `{{index}}` (and `{{path}}`
   for a glob). `{{prevResult}}` is the previous step of THIS item (`""` for
@@ -1388,6 +1389,47 @@ Four limits to design around:
   executor that does not fork the agent (the `Workflow` tool's path for an
   agent that may ask), or a build without `pcntl` — never yields, so its
   chain runs to completion before the next item is admitted.
+
+### `type: command` runs argv without a shell or a model
+
+A command stage — or a command step inside a map — runs one fixed argv list
+directly: no shell, no model, no agent booking. WHY: the deterministic legs of
+a plan (a queue sweep, a census writer, a file move) were each costing a model
+booking just to press Enter on a known command; now they run as stages in the
+plan they belong to.
+
+- **Shape.** `type: command` with `command: [bin, arg…]` — a non-empty list of
+  non-empty strings, the first of which is the binary. Every element is
+  interpolated like a prompt (`{{variable}}`, `{{item.*}}` in a map step).
+  Nothing passes through a shell, so quoting is never the author's problem and
+  no element can smuggle a second command. A command stage may carry nothing
+  else but `name`, `when:` and `announce:`: `capture:`, `cache:`, `loop:`,
+  `minSuccess:`, `from:` and every task-body key (`tasks`, `agents`, `task`,
+  `verifier`, `stages`, `steps`) are refused, as is a stray `command:` beside
+  any other shape. A command step may carry only `name`, `type`, `command:`
+  and `when:`.
+- **The row it publishes.** The child runs in the runner's directory. On
+  success its stdout becomes the stage's row: when stdout parses as a JSON
+  object or array that document IS the row, so `{{<stage>.<pointer>}}` reads
+  its fields downstream; plain text rides verbatim under `output`, reachable
+  as `{{<stage>.output}}`. A text row says `truncated` when stdout outgrew the
+  capture ceiling.
+- **Failure.** A non-zero exit fails the stage naming the exit code, with the
+  stderr tail when there is one; a child that cannot start fails the stage
+  too. The workflow `timeout` bounds the child — this is host work, not a
+  model path — and an over-long command is terminated and fails the stage
+  naming the overrun.
+- **Gate.** The launch's permission gate is consulted exactly as a Bash call's
+  would be: the interpolated argv joined by single spaces is checked as
+  `Bash("<command>")`, so a scoped `Bash(git *)`-shaped rule binds the real
+  command rather than its first word alone. A workflow run has nobody at the
+  prompter mid-flight, so anything but Allow fails the stage — deny OR ask.
+  Give a command stage a mode or rule that allows it.
+- **As a map step.** `type: command` is also a map step: it is judged and run
+  per item on the item context, so `command: [/bin/echo, 'status
+  {{item.id}}']` runs once per row with `{{item.*}}` interpolated and zero
+  bookings anywhere in the stage. A `when:`-skipped step records
+  `{status: skipped}` like an agent step.
 
 ### `announce:` and the run's announcements
 
