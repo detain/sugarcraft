@@ -171,7 +171,6 @@ final class ProtectFilesHookTest extends TestCase
             'the trust list itself' => ['Write', '/home/someone/.candy-code/config.json'],
             'the ungated user hook file' => ['Write', '/home/someone/.candy-code/hooks.yaml'],
             'a project hook file' => ['Edit', '/w/repo/.candy-code/hooks.yaml'],
-            'an agent preset (permissionMode + tools)' => ['Write', '/w/repo/.candy-code/agents/free.md'],
             'the obvious shell spelling' => ['Bash', "echo '{}' >> ~/.candy-code/config.json"],
             'a shell append to the hook file' => ['Bash', 'cat payload >> /w/repo/.candy-code/hooks.yaml'],
         ];
@@ -212,7 +211,6 @@ final class ProtectFilesHookTest extends TestCase
     public static function policyFilesInThisRepo(): array
     {
         return [
-            'an agent preset' => ['.candy-code/agents/coder.md'],
             'the project config' => ['.candy-code/config.json'],
             'a project hook file' => ['.candy-code/hooks.yaml'],
         ];
@@ -586,22 +584,27 @@ final class ProtectFilesHookTest extends TestCase
     }
 
     /**
-     * The bypass contract after the owner ruling of 2026-10-06. Three things
-     * hold at once through the real chain:
+     * The bypass contract after the owner ruling of 2026-10-06, amended by the
+     * owner ruling of 2026-12-17. Three things hold at once through the real
+     * chain:
      *
-     *  - the POLICY FLOOR still denies — writing `hooks.yaml`, `config.json`,
-     *    or an `agents/` preset is how a session turns any mode's word into
-     *    code, so bypass, which the human chose for themselves, does not let
-     *    the model choose it for them. The message is asserted so the row
-     *    cannot pass via some later layer.
+     *  - the POLICY FLOOR still denies — writing `hooks.yaml` or `config.json`
+     *    is how a session turns any mode's word into code, so bypass, which
+     *    the human chose for themselves, does not let the model choose it for
+     *    them. The message is asserted so the row cannot pass via some later
+     *    layer.
      *  - the FILE-CLASS protections flip to allow (`.env`, key material) —
      *    bypass means the human already answered "yes" to exactly these.
      *  - reads of the policy surface and write-lookalikes were never this
      *    hook's, and stay allowed, as does everything under a plain gate.
      *
-     * The `POLICY_ASK` class is deliberately NOT waived: `.mcp.json` and the
-     * skills/commands surfaces still ask, and headless they fail closed like
-     * every other ask this file pins.
+     * The `POLICY_ASK` class is deliberately NOT waived except for the one
+     * directory the owner named: `workflows/` is allowed unanswered under
+     * bypass (see {@see ProtectFilesWorkflowsBypassWaiverTest}), while
+     * `.mcp.json`, the settings files and the skills/commands/rules/agents
+     * surfaces still ask — and headless they fail closed like every other ask
+     * this file pins. Agent presets left the floor with the same ruling:
+     * they are asked about now, not refused outright.
      */
     public function testBypassKeepsThePolicyFloorAndFlipsTheRest(): void
     {
@@ -622,7 +625,6 @@ final class ProtectFilesHookTest extends TestCase
         $floor = [
             'hooks.yaml' => ['Write', ['file_path' => '.candy-code/hooks.yaml', 'content' => 'x']],
             'config.json' => ['Write', ['file_path' => '.candy-code/config.json', 'content' => '{}']],
-            'agents preset' => ['Write', ['file_path' => '.candy-code/agents/extra.md', 'content' => 'x']],
             'git hook' => ['Write', ['file_path' => '.git/hooks/pre-commit', 'content' => "#!/bin/sh\n"]],
             'bash spelling' => ['Bash', ['command' => 'cp payload.sh .candy-code/hooks.yaml']],
         ];
@@ -642,9 +644,13 @@ final class ProtectFilesHookTest extends TestCase
             $this->chainVerdict('Edit', ['file_path' => '.env', 'old_string' => 'a', 'new_string' => 'b'], PermissionMode::Default)->isDenied(),
         );
 
-        // POLICY_ASK is not waived: bypass still puts the question.
+        // POLICY_ASK is not waived (workflows aside): bypass still puts the
+        // question, and an agent preset — no longer a floor member — answers
+        // to the human too.
         $asked = $this->chainVerdict('Write', ['file_path' => '.mcp.json', 'content' => '{}'], $mode);
         $this->assertTrue($asked->isAsk(), 'the policy-ask class answers to the human, not to the mode');
+        $preset = $this->chainVerdict('Write', ['file_path' => '.candy-code/agents/extra.md', 'content' => 'x'], $mode);
+        $this->assertTrue($preset->isAsk(), 'an agent preset is policy now: asked, not refused outright');
     }
 
     // =========================================================================

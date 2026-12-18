@@ -28,9 +28,9 @@ use SugarCraft\Code\Support\FrontmatterKeyAudit;
  *    prompt through the `/newrule` `withInputBuf(...)->submit()` idiom; this
  *    is the served route, which SessionHost applies as a real turn.
  *  - `proposed` lists the drafts waiting under `<root>/.candy-code/agents-proposed/`.
- *  - `accept <name>` IS THE CONSENT GATE. The agent cannot write a live
- *    preset — {@see \SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook::WRITE_ONLY_PATTERNS}
- *    denies that directory in every mode because a preset's `permissionMode:`
+ *  - `accept <name>` IS THE CONSENT GATE. A live-tier write is a policy
+ *    question the user must answer — {@see \SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook}
+ *    asks about that directory because a preset's `permissionMode:`
  *    is a self-grant — so promotion happens only here, only on a human-typed
  *    command. It re-reads the draft, validates its frontmatter against
  *    {@see FrontmatterKeyAudit::KNOWN}[AGENT] (unknown keys, an unreadable

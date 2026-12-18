@@ -85,7 +85,7 @@ it — `ConfirmRemoveHook` stops asking, the secret and file-class rows of
 `ProtectFilesHook` stop refusing, and `Ask`-class rules answer allow — while a
 bare chain with no gate enforces all of it. What still refuses in bypass is the
 floor: the `rm -rf /` circuit breaker, explicit `Deny` rules, and the
-policy-self-grant writes (`.candy-code/hooks.yaml`, `config.json`, `agents/`,
+policy-self-grant writes (`.candy-code/hooks.yaml`, `config.json`,
 `.git/hooks/`, `.git/info/`) that keep the mode switch itself out of the
 model's reach. What the gate buys is that this is all reachable and
 configurable. `candy-code doctor` names both defaults when
@@ -1308,9 +1308,9 @@ allow, like any other `Ask`:
 | `.env`, `.env.*`, `.envrc` (not the `.env.example`/`.sample`/`.dist`/`.template`/`.tpl` templates) | `Read`, `Edit`, `Write`, `Bash`, `Grep`, `Glob`, `Lsp`, `mcp__*` — and, for a server whose schema was deferred, the `mcp_call` spelling naming it — reading it *is* the leak; `Grep` also never opens these files itself, even with `include_ignored: true` |
 | `*.pem`, `*.key` (with a stem, any case), SSH identities `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*` (not the `.pub` half) | all of the above — key material is the credential itself; public `.pem` certificates are refused too, since the extension cannot tell a chain from a key; `Grep` also never opens these files in a directory search, so `pattern: "PRIVATE KEY", path: "."` cannot print one |
 | `.git/config`, `config/*.php` | all of the above |
-| `.candy-code/hooks.yaml`, `.candy-code/config.json`, `.candy-code/agents/` | **writes only** (`Edit`, `Write`, `Bash`, `mcp__*`) — **floor: refuses in every mode, bypass included** |
+| `.candy-code/hooks.yaml`, `.candy-code/config.json` | **writes only** (`Edit`, `Write`, `Bash`, `mcp__*`) — **floor: refuses in every mode, bypass included** |
 | `.git/hooks/`, `.git/info/` | **writes only** (`Edit`, `Write`, `Bash`, `mcp__*`) — a hook runs on your next `git commit`, outside any session — **floor: refuses in every mode, bypass included** |
-| `.candy-code/settings.json`, `.candy-code/settings.local.json`, `.mcp.json`, `.candy-code/skills`, `.candy-code/skills-proposed` (the dream pass's skill drafts), `.candy-code/commands`, `.candy-code/rules`, `.candy-code/workflows`, `.claude/settings.json`, `.claude/settings.local.json`, and `.claude/` / `.opencode/` `skills`, `agents`, `commands` (opencode's `agent`, `command` too) | **writes only, asked rather than refused** (`Edit`, `Write`, `Bash`, `mcp__*`) — the rest of the policy surface: settings tiers, the MCP server list, and prompt text, presets, commands and workflows the next session runs as yours. Every mode asks, `bypass-permissions` included (headless bypass answers its own ask allow); a mode that refuses the call on its own (`plan`, `dont-ask`) still refuses it |
+| `.candy-code/settings.json`, `.candy-code/settings.local.json`, `.mcp.json`, `.candy-code/skills`, `.candy-code/skills-proposed` (the dream pass's skill drafts), `.candy-code/commands`, `.candy-code/rules`, `.candy-code/agents` (an agent preset — its own `permissionMode:`, `tools` and `mcpServers` only become live when a human answers for it), `.candy-code/workflows`, `.claude/settings.json`, `.claude/settings.local.json`, and `.claude/` / `.opencode/` `skills`, `agents`, `commands` (opencode's `agent`, `command` too) | **writes only, asked rather than refused** (`Edit`, `Write`, `Bash`, `mcp__*`) — the rest of the policy surface: settings tiers, the MCP server list, and prompt text, presets, commands and workflows the next session runs as yours. Every mode asks, `bypass-permissions` included (headless bypass answers its own ask allow), with one waiver: the `.candy-code/workflows` entry alone is not asked about under bypass — workflow scripts are what bypass mode runs for; a mode that refuses the call on its own (`plan`, `dont-ask`) still refuses it |
 
 `Bash` commands are matched both as written and with quotes removed, so
 `cat ".env"` and `cat .env;true` are refused; see
@@ -1326,13 +1326,18 @@ The `.candy-code` group — with `.mcp.json` and the `.claude/` / `.opencode/`
 skill, agent and command trees beside it — is policy rather than secrets, and a
 decision is changed by *writing* it — so reads are allowed (opening
 `.candy-code/agents/reviewer.md` is how you debug a preset) and writes are
-never made unprompted. `hooks.yaml`, `config.json` and `agents/` stay
+never made unprompted. `hooks.yaml` and `config.json` stay
 **denied** in every mode: each is a self-grant you cannot see in a diff (the
-trust list, the hooks it admits, a preset's own `permissionMode:`), and that
+trust list and the hooks it admits), and that
 is not theoretical — under `bypass-permissions` (then the TUI's default, then
 the console paths' too), an unprompted write to `trustedProjectHooks` followed by a
 provider switch was measured end-to-end as the model granting itself the trust
-the gate exists to withhold. The rest of the policy rows are **always asked**:
+the gate exists to withhold. Agent presets left that floor on the owner's
+2026-12-17 ruling: `.candy-code/agents/` is now asked about like the rest of
+the policy surface — a preset's own `permissionMode:` only becomes live when a
+human answers for it. The rest of the policy rows are **always asked** (the
+`.candy-code/workflows` entry alone is exempt under `bypass-permissions`, where
+workflow scripts are what the mode exists to run):
 the prompt names the call, and a project skill or command can be edited by the
 agent with your yes. It is a hook's question, so the modal offers no `a` (always)
 and the next write asks again; a run with nobody to answer (`-p` without a

@@ -31,8 +31,12 @@ use SugarCraft\Code\Tests\Support\HostFs;
  * pins check the print, the move, and every refusal that keeps an unreviewed
  * file out of `.candy-code/agents/`; the prompt pins check that the draft
  * request names the draft directory, the key list, and the names already in
- * play; and the ProtectFilesHook pin proves the deny on the live directory
- * this design stands on is still in force.
+ * play; and the ProtectFilesHook pin proves the live directory is still the
+ * policy-ASK class this design stands on — the owner's 2026-12-17 ruling
+ * moved agent presets from outright denial to a question a human must answer
+ * (per file or per directory, for that session only, never saved to disk),
+ * which guards the same law one step louder: an unreviewed preset still
+ * cannot land without a human in the loop.
  */
 final class AgentsNewAcceptTest extends TestCase
 {
@@ -375,18 +379,32 @@ final class AgentsNewAcceptTest extends TestCase
     // ------------------------------------------------------------- the floor
 
     /**
-     * The whole design stands on one fact: the LIVE directory is denied to the
+     * The whole design stands on one fact: the LIVE directory is gated to the
      * agent's own writes, and the DRAFT directory is not. Pin both halves,
-     * and pin the deny pattern itself so a loosening of
-     * `ProtectFilesHook::WRITE_ONLY_PATTERNS` reddens here even if no other
-     * guard notices (a preset's permissionMode is a self-grant).
+     * and pin the pattern itself so a loosening of the policy-ask row in
+     * `ProtectFilesHook::POLICY_ASK_PATTERNS` reddens here even if no other
+     * guard notices. (Owner ruling 2026-12-17: a preset lands in the live
+     * tier only past a human answer — asked, not silently written, and the
+     * answer is never saved to disk.)
      */
     public function testTheLiveDirectoryStaysDeniedToAgentWritesAndTheDraftTierDoesNot(): void
     {
-        self::assertContains('#(^|/)\.candy-code/agents/#', ProtectFilesHook::WRITE_ONLY_PATTERNS, 'the deny-class row this design stands on must not be loosened');
+        self::assertContains(
+            '#(^|/)\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
+            ProtectFilesHook::POLICY_ASK_PATTERNS,
+            'the ask-class row this design stands on must not be loosened',
+        );
+        self::assertNotContains('#(^|/)\.candy-code/agents/#', ProtectFilesHook::WRITE_ONLY_PATTERNS, 'presets left the deny floor with the owner ruling — they are policy now, not self-grants');
 
         $live = '/w/repo/.candy-code/agents/reviewer.md';
         $draftFile = '/w/repo/.candy-code/agents-proposed/reviewer.md';
+
+        $asksLive = false;
+        $asksDraft = false;
+        foreach (ProtectFilesHook::POLICY_ASK_PATTERNS as $pattern) {
+            $asksLive = $asksLive || preg_match($pattern, $live) === 1;
+            $asksDraft = $asksDraft || preg_match($pattern, $draftFile) === 1;
+        }
 
         $deniesLive = false;
         $deniesDraft = false;
@@ -395,8 +413,10 @@ final class AgentsNewAcceptTest extends TestCase
             $deniesDraft = $deniesDraft || preg_match($pattern, $draftFile) === 1;
         }
 
-        self::assertTrue($deniesLive, 'a Write into the live tier stays denied');
-        self::assertFalse($deniesDraft, 'the draft tier is an ordinary gated write — the design dies if it becomes deny-class');
+        self::assertTrue($asksLive, 'a Write into the live tier is the policy question now');
+        self::assertFalse($deniesLive, 'the live tier is asked about, not refused outright');
+        self::assertFalse($asksDraft, 'the draft tier is an ordinary gated write — the design dies if it becomes policy');
+        self::assertFalse($deniesDraft, 'and it never was deny-class');
     }
 
     // -------------------------------------------------------------- helpers

@@ -22,6 +22,9 @@ use SugarCraft\Code\Tools\Edit\PatchParser;
  */
 final readonly class ProtectFilesHook implements HookInterface
 {
+    /** The registry name; policy answers are only ever attributed to this hook. */
+    public const NAME = 'protect-files';
+
     /**
      * Default protected-file patterns applied when the hook is constructed
      * without an explicit list. Each entry is a regex matched against the
@@ -240,13 +243,14 @@ final readonly class ProtectFilesHook implements HookInterface
      * too.
      *
      * THE REST OF THE POLICY SURFACE is not denied here but ASKED about — see
-     * {@see self::POLICY_ASK_PATTERNS}. The three entries above stay deny-class
+     * {@see self::POLICY_ASK_PATTERNS}. The two entries above stay deny-class
      * because each one is a self-grant the human cannot see in a diff: the
-     * trust list, the hooks it admits, and a preset's own `permissionMode:`.
+     * trust list, and the hooks it admits. `agents/` left the floor on the
+     * owner's ruling: a preset is policy like the rest of the directory, and
+     * its own `permissionMode:` only becomes live when a human answers for it.
      */
     public const WRITE_ONLY_PATTERNS = [
         '#(^|/)\.candy-code/(hooks\.yaml|config\.json)(?![\w.-])#',
-        '#(^|/)\.candy-code/agents/#',
         '#(?<![\w-])\.git/+(?:\./+)*(?:hooks|info)(?![\w.-])#i',
     ];
 
@@ -256,7 +260,7 @@ final readonly class ProtectFilesHook implements HookInterface
      * `dont-ask` included, since a hook's ASK is put to the human whatever the
      * mode says — rather than refusing outright.
      *
-     * `hooks.yaml`, `config.json` and `agents/` were never the whole of what
+     * `hooks.yaml` and `config.json` were never the whole of what
      * decides a session's powers, so the agent could still grant itself the
      * rest by writing it:
      *
@@ -270,13 +274,20 @@ final readonly class ProtectFilesHook implements HookInterface
      *    are other files. An `mcp__*` call whose free text names `.mcp.json`
      *    is asked about too — the fail-closed cost {@see inputsFor()} already
      *    names for `.env`.
-     *  - `.candy-code/skills`, `commands`, `rules` and `workflows` — prompt
+     *  - `.candy-code/skills`, `commands`, `rules` and `agents` — prompt
      *    text the next session treats as the operator's own instructions,
-     *    slash commands that run shell, and PHP workflow files that execute
-     *    when invoked: written once, they outlive the session that planted
-     *    them, the `.git/hooks/` argument above. The directory name itself is
-     *    matched (`(?![\w.-])`, not a trailing `/`), so `mv x
-     *.candy-code/skills` is asked about as well as a write inside it.
+     *    slash commands that run shell, and agent presets that carry their
+     *    own permissionMode, tools and mcpServers: written once, they outlive
+     *    the session that planted them, the `.git/hooks/` argument above. The
+     *    directory name itself is matched (`(?![\w.-])`, not a trailing `/`),
+     *    so `mv x .candy-code/skills` is asked about as well as a write
+     *    inside it.
+     *  - `.candy-code/workflows` — PHP workflow files that execute when
+     *    invoked, so the same outlives-the-session argument; but the waiver
+     *    below applies to THIS entry alone: in bypass mode, where the human
+     *    has said "run what I configured", writing a workflow is allowed
+     *    without asking. Every other mode, and every other entry here, still
+     *    asks.
      *  - `.candy-code/skills-proposed` — the dream pass's skill drafts
      *    (roadmap 5.4-3). A draft is not live, but `/skills accept` makes it
      *    live on the user's word, so a draft the agent planted would ride on
@@ -304,10 +315,11 @@ final readonly class ProtectFilesHook implements HookInterface
      * `default` its default mode (DEF-MODE), a deny only made the user do by
      * hand what they could approve in one keystroke — editing a project skill,
      * or `cat.mcp.json` in Bash. An ASK still stops the unprompted write,
-     * which is the whole threat: the human sees the exact call. It is
-     * ALWAYS-ask — a hook's question is not one the "always" answer can
-     * remember ({@see HookResult::askedOnlyBy()}), so the next write asks
-     * again — and a headless run with nobody to answer refuses it.
+     * which is the whole threat: the human sees the exact call. The human may
+     * now ANSWER for the rest of the session — this one file, or the whole
+     * protected directory — but those answers are session grants: nothing an
+     * ask here remembers is ever written to a config file, and a headless run
+     * with nobody to answer refuses it.
      *
      * Write-only, like {@see self::WRITE_ONLY_PATTERNS}: `Read`, `Grep`, `Glob`
      * and `Lsp` of all of them stay allowed, unprompted — reading a policy
@@ -318,9 +330,22 @@ final readonly class ProtectFilesHook implements HookInterface
         '#(^|/)\.candy-code/settings(?:\.local)?\.json(?![\w.-])#',
         '#(^|/)\.claude/settings(?:\.local)?\.json(?![\w.-])#',
         '#(?<![\w.-])\.mcp\.json(?![\w.-])#',
-        '#(^|/)\.candy-code/(?:skills|commands|rules|workflows)(?![\w.-])#',
+        '#(^|/)\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
+        '#(^|/)\.candy-code/workflows(?![\w.-])#',
         '#(^|/)\.candy-code/skills-proposed(?![\w.-])#',
         '#(^|/)\.(?:claude|opencode)/(?:skills|agents?|commands?)(?![\w.-])#',
+    ];
+
+    /**
+     * The ask-class entries WAIVED in `bypass-permissions`, on the owner's
+     * ruling: workflow files are the operator's own PHP, and a human who
+     * chose bypass said "run what I configured" — so writing one there asks
+     * nothing. The waiver is deliberately this one pattern and no wider: the
+     * settings tiers, the MCP server list and every self-grant still ask in
+     * every mode, and every non-bypass mode asks for workflows too.
+     */
+    public const BYPASS_WAIVED_ASK_PATTERNS = [
+        '#(^|/)\.candy-code/workflows(?![\w.-])#',
     ];
 
 
@@ -349,8 +374,10 @@ final readonly class ProtectFilesHook implements HookInterface
      *        Owner ruling 2026-10-06: under `bypass-permissions` only
      *        {@see self::WRITE_ONLY_PATTERNS} — the policy-self-grant floor —
      *        keeps denying; the secret/file-class protections flip to allow.
-     *        The POLICY_ASK questions are NOT waived by the ruling and still
-     *        ask in every mode; see {@see self::POLICY_ASK_PATTERNS}.
+     *        The POLICY_ASK questions are not waived by that ruling and still
+     *        ask in every mode, EXCEPT the workflows entry: on the owner's
+     *        2026-12-17 ruling bypass mode allows those without asking — see
+     *        {@see self::BYPASS_WAIVED_ASK_PATTERNS}.
      */
     public function __construct(?array $protectedPatterns = null, ?array $askPatterns = null, ?\Closure $modeReader = null)
     {
@@ -393,7 +420,7 @@ final readonly class ProtectFilesHook implements HookInterface
 
     public function name(): string
     {
-        return 'protect-files';
+        return self::NAME;
     }
 
     public function event(): HookEvent
@@ -497,10 +524,14 @@ final readonly class ProtectFilesHook implements HookInterface
         // Owner ruling 2026-10-06 (bypass allow-all): in `bypass-permissions`
         // every protection except the policy-self-grant floor flips to allow.
         // The floor survives precisely because it is the switch's own
-        // integrity — writing hooks.yaml, config.json's trust list, or an
-        // agents/ preset is how a session upgrades ANY mode's word into code,
-        // so no mode, bypass included, may take it unprompted. A null reader
-        // (no gate in the chain) is NOT bypass: enforce everything, as before.
+        // integrity — writing hooks.yaml or config.json's trust list is how a
+        // session upgrades ANY mode's word into code, so no mode, bypass
+        // included, may take it unprompted. The 2026-12-17 ruling sent
+        // `agents/` the other way — a preset is policy like the rest of the
+        // directory, so it asks, and bypass answers that question like the
+        // skills/commands/rules questions beside it (see
+        // {@see self::BYPASS_WAIVED_ASK_PATTERNS}). A null reader (no gate in
+        // the chain) is NOT bypass: enforce everything, as before.
         $read = $this->modeReader;
         $bypassing = $read !== null && $read() === PermissionMode::BypassPermissions;
 
@@ -529,12 +560,19 @@ final readonly class ProtectFilesHook implements HookInterface
         }
 
         foreach ($this->askPatterns as $pattern) {
+            // The one waiver, per the owner's 2026-12-17 ruling: the workflows
+            // directory is not asked about under bypass mode. Every other
+            // entry asks in every mode.
+            if ($bypassing && \in_array($pattern, self::BYPASS_WAIVED_ASK_PATTERNS, true)) {
+                continue;
+            }
+
             foreach ($inputs as $input) {
                 if (\is_string($input) && preg_match($pattern, $input) === 1) {
                     return HookResult::ask(sprintf(
                         'This %s call may change a policy file (%s) — settings, MCP servers, or the skills, '
-                        . 'agents, commands, rules or workflows a later session runs as your own. '
-                        . 'Allow it this once? (matched %s)',
+                        . 'commands, rules, agent presets or workflows a later session runs as your own; agent '
+                        . 'presets carry their own permissionMode, tools and mcpServers. Allow it this once? (matched %s)',
                         $context->toolName,
                         self::clipped($input),
                         $pattern,

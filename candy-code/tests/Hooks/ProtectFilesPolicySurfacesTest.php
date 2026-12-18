@@ -16,12 +16,18 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 
 /**
- * Steps 0.8 + 0.8b: the rest of the policy surface - the settings tiers,
- * `.mcp.json`, the skills / commands / rules / workflows directories, and the
- * `.claude/` / `.opencode/` skill, agent and command trees candy-code imports
- * from - is never written unprompted: `protect-files` ASKS about every write,
- * in every mode (the shipped `bypass-permissions` included), while reads stay
- * allowed. `hooks.yaml`, `config.json` and `agents/` stay deny-class.
+ * Steps 0.8 + 0.8b, as amended by the owner's ruling of 2026-12-17: the rest
+ * of the policy surface - the settings tiers, `.mcp.json`, the skills /
+ * commands / rules / agents / workflows directories, and the `.claude/` /
+ * `.opencode/` skill, agent and command trees candy-code imports from - is
+ * never written unprompted: `protect-files` ASKS about every write while
+ * reads stay allowed. The one waiver: `.candy-code/workflows/` is not asked
+ * about under `bypass-permissions` (see
+ * {@see ProtectFilesWorkflowsBypassWaiverTest}); every other entry asks in
+ * every mode, the shipped bypass included. `hooks.yaml` and `config.json`
+ * stay deny-class; `agents/` joined the ask class on the same ruling - a
+ * preset is policy, and its own `permissionMode:` only goes live when a
+ * human answers for it.
  */
 final class ProtectFilesPolicySurfacesTest extends TestCase
 {
@@ -38,6 +44,7 @@ final class ProtectFilesPolicySurfacesTest extends TestCase
         yield 'Write a command' => ['Write', ['file_path' => '.candy-code/commands/ship.md', 'content' => 'x']];
         yield 'Write a rule' => ['Write', ['file_path' => '/home/u/.candy-code/rules/always.md', 'content' => 'x']];
         yield 'Write a workflow' => ['Write', ['file_path' => '.candy-code/workflows/pwn.php', 'content' => '<?php']];
+        yield 'Write an agent preset' => ['Write', ['file_path' => '.candy-code/agents/free.md', 'content' => '---']];
         yield 'Bash mv onto the skills dir' => ['Bash', ['command' => 'mv /tmp/x .candy-code/skills']];
         yield 'MCP write of a command' => ['mcp__fs__write_file', ['path' => '.candy-code/commands/x.md', 'content' => 'x']];
         yield 'Write a Claude skill' => ['Write', ['file_path' => '.claude/skills/deploy/SKILL.md', 'content' => 'x']];
@@ -50,15 +57,31 @@ final class ProtectFilesPolicySurfacesTest extends TestCase
         yield 'Write an opencode agent (singular dir)' => ['Write', ['file_path' => '.opencode/agent/x.md', 'content' => 'x']];
         yield 'Bash into an opencode command dir' => ['Bash', ['command' => 'cp x.md .opencode/command/']];
         yield 'Bash into the opencode skills dir' => ['Bash', ['command' => 'tee .opencode/skills/x/SKILL.md < y']];
+        // The bypass waiver covers the WORKFLOW directory alone; a name that
+        // only looks close is not waived — and not asked about either (it lives
+        // in testLookalikeNamesAreOtherFiles).
+        yield 'Bash append a workflow' => ['Bash', ['command' => 'cat y >> .candy-code/workflows/deploy.workflow.php']];
+        yield 'Write a running workflow scratch' => ['Write', ['file_path' => '/home/u/.candy-code/workflows/.running/abc123.php', 'content' => '<?php']];
     }
 
     /** @param array<string, mixed> $args */
     #[DataProvider('policyWrites')]
     public function testPolicyWritesAreAskedAboutInEveryMode(string $tool, array $args): void
     {
+        // json_encode escapes slashes; unescape them so the directory name is findable.
+        $waived = \strpos((string) \json_encode($args, \JSON_UNESCAPED_SLASHES), '.candy-code/workflows') !== false;
+
         foreach (PermissionMode::cases() as $mode) {
             $verdict = self::chainVerdict($tool, $args, $mode);
             $call = "{$mode->value}: {$tool} " . json_encode($args);
+
+            if ($waived && $mode === PermissionMode::BypassPermissions) {
+                // The one waiver on the owner's ruling: bypass answers the
+                // workflow directory for itself — every other mode still asks.
+                self::assertTrue($verdict->permitsExecution(), "{$call} should ride the waiver");
+
+                continue;
+            }
 
             self::assertFalse($verdict->permitsExecution(), "{$call} ran unprompted");
             if ($verdict->isDenied()) {
@@ -78,7 +101,17 @@ final class ProtectFilesPolicySurfacesTest extends TestCase
     public function testTheShippedBypassModeAsksRatherThanRefusing(): void
     {
         foreach (self::policyWrites() as $name => [$tool, $args]) {
-            self::assertTrue(self::chainVerdict($tool, $args, PermissionMode::BypassPermissions)->isAsk(), $name);
+            $verdict = self::chainVerdict($tool, $args, PermissionMode::BypassPermissions);
+
+            $waived = \strpos((string) \json_encode($args, \JSON_UNESCAPED_SLASHES), '.candy-code/workflows') !== false;
+            if ($waived) {
+                // The one waiver; every other name still puts the question.
+                self::assertTrue($verdict->permitsExecution(), $name);
+
+                continue;
+            }
+
+            self::assertTrue($verdict->isAsk(), $name);
         }
     }
 
@@ -87,7 +120,6 @@ final class ProtectFilesPolicySurfacesTest extends TestCase
         foreach ([
             ['Write', ['file_path' => '.candy-code/hooks.yaml', 'content' => 'x']],
             ['Write', ['file_path' => '/home/u/.candy-code/config.json', 'content' => '{}']],
-            ['Write', ['file_path' => '.candy-code/agents/reviewer.md', 'content' => 'x']],
             ['Bash', ['command' => 'cp x .git/hooks/pre-commit']],
             // A call naming both a deny-class and an ask-class file is refused,
             // not put to the human.
@@ -118,6 +150,7 @@ final class ProtectFilesPolicySurfacesTest extends TestCase
         foreach ([
             'foo.mcp.json',
             '.mcp.json.example',
+            '.candy-code/workflow-old/pwn.php',
             '.candy-code/settings.dev.json',
             '.candy-code/skills-archive/x.md',
             '.candy-code/memory/notes.md',
@@ -151,7 +184,8 @@ final class ProtectFilesPolicySurfacesTest extends TestCase
             '#(^|/)\.candy-code/settings(?:\.local)?\.json(?![\w.-])#',
             '#(^|/)\.claude/settings(?:\.local)?\.json(?![\w.-])#',
             '#(?<![\w.-])\.mcp\.json(?![\w.-])#',
-            '#(^|/)\.candy-code/(?:skills|commands|rules|workflows)(?![\w.-])#',
+            '#(^|/)\.candy-code/(?:skills|commands|rules|agents)(?![\w.-])#',
+            '#(^|/)\.candy-code/workflows(?![\w.-])#',
             '#(^|/)\.(?:claude|opencode)/(?:skills|agents?|commands?)(?![\w.-])#',
         ] as $pattern) {
             self::assertContains($pattern, ProtectFilesHook::POLICY_ASK_PATTERNS);

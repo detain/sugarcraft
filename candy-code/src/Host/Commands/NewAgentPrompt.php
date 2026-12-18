@@ -13,10 +13,11 @@ use SugarCraft\Code\Support\FrontmatterKeyAudit;
  * for this conversation as `.candy-code/agents-proposed/<name>.md` at the
  * project root — a DRAFT tier the loader never reads.
  *
- * WHY A DRAFT TIER AT ALL. The final directory is a policy deny the agent can
- * never cross: {@see \SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook::WRITE_ONLY_PATTERNS}
- * refuses writes under `.candy-code/agents/` outright, in every permission
- * mode, because a preset's `permissionMode:` is a self-grant the human cannot
+ * WHY A DRAFT TIER AT ALL. The final directory is policy the agent cannot
+ * cross on its own: {@see \SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook}
+ * puts every write under `.candy-code/agents/` to the human as a question —
+ * the owner's 2026-12-17 ruling moved it from the deny floor into the asked
+ * class — because a preset's `permissionMode:` is a self-grant the human cannot
  * see in a diff. A draft under `.candy-code/agents-proposed/` is an ordinary
  * gated write; the consent is the SEPARATE, human-typed `/agents accept <name>`
  * step ({@see AgentsHostCommand}), which re-reads the file, validates its
@@ -82,7 +83,7 @@ final class NewAgentPrompt
         Rules:
         - Record only what the user stated or clearly confirmed in this conversation. Do not invent preferences, and do not recap the conversation.
         - Never overwrite an existing file. %3$s If the name you want is taken, choose another.
-        - Write it with the Write tool into the draft directory ONLY. Writing into the loaded preset directory is denied to you in every permission mode and will not succeed by trying another tool or path. If the user declines the draft write, say what you would have written.
+        - Write it with the Write tool into the draft directory ONLY. Writing into the loaded preset directory puts a question to the user, and the answer may be no — do not try another tool or path to get around the question. If the user declines the draft write, say what you would have written.
         - If the conversation holds nothing worth keeping as a preset, say so and write nothing.
         %4$s
         PROMPT;

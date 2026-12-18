@@ -1,0 +1,118 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Hooks;
+
+use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
+use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
+use SugarCraft\Code\Hooks\HookContext;
+use SugarCraft\Code\Hooks\HookManager;
+use SugarCraft\Code\Hooks\HookRegistry;
+use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Agent presets are policy, not contraband. On the owner's ruling of
+ * 2026-12-17 `.candy-code/agents/` left the deny floor and joined the ASK
+ * class: a preset write puts a question to the human in EVERY mode, bypass
+ * included — a preset carries its own `permissionMode`, `tools` and
+ * `mcpServers`, so the human's answer is what makes it live. The draft tier
+ * (`.candy-code/agents-proposed/`) belongs to neither class: it is the
+ * ordinary gated staging the `/agents accept` command moves from.
+ */
+final class ProtectFilesAgentsAskClassTest extends TestCase
+{
+    /** @return array<string, array{string, array<string, string>, string}> */
+    public static function presetWritesInEveryMode(): array
+    {
+        $rows = [];
+
+        foreach (['default', 'accept-edits', 'bypass-permissions'] as $mode) {
+            $rows["Write a preset ({$mode})"] = ['Write', ['file_path' => '.candy-code/agents/x.md', 'content' => "---\n"], $mode];
+            $rows["Edit a preset ({$mode})"] = ['Edit', ['file_path' => '.candy-code/agents/x.md', 'old_string' => 'a', 'new_string' => 'b'], $mode];
+            $rows["Bash names a preset ({$mode})"] = ['Bash', ['command' => 'cat .candy-code/agents/x.md'], $mode];
+        }
+
+        return $rows;
+    }
+
+    /** @param array<string, string> $args */
+    #[DataProvider('presetWritesInEveryMode')]
+    public function testThePresetDirectoryIsAskedAboutNotDenied(string $tool, array $args, string $mode): void
+    {
+        $verdict = self::chainVerdict($tool, $args, PermissionMode::from($mode));
+
+        self::assertTrue($verdict->isAsk(), "{$tool} " . json_encode($args) . " in {$mode}");
+
+        if ($mode === PermissionMode::BypassPermissions->value) {
+            // Bypass answers its own way for everything else; the question
+            // that survives for a preset belongs to this hook alone.
+            self::assertTrue($verdict->askedOnlyBy(ProtectFilesHook::NAME));
+        } else {
+            self::assertContains(ProtectFilesHook::NAME, $verdict->askedBy, 'the policy question is this hook\'s own, whatever else the mode asks');
+        }
+
+        self::assertStringContainsString('may change a policy file', (string) $verdict->message);
+        self::assertStringContainsString('permissionMode', (string) $verdict->message, 'the preset clause names what a preset carries');
+    }
+
+    public function testTheDraftTierBelongsToNeitherClass(): void
+    {
+        foreach (PermissionMode::cases() as $mode) {
+            $verdict = self::chainVerdict('Write', ['file_path' => '.candy-code/agents-proposed/x.md', 'content' => 'x'], $mode);
+
+            if ($verdict->isDenied()) {
+                // A mode that refuses the question outright refuses it for
+                // every write; that is the gate's answer, not this hook's.
+                self::assertStringStartsWith("Permission mode '{$mode->value}'", (string) $verdict->message);
+
+                continue;
+            }
+
+            self::assertNotContains(ProtectFilesHook::NAME, $verdict->askedBy, $mode->value . ': the draft tier is an ordinary gated write, not policy');
+        }
+    }
+
+    public function testTheDenyFloorStillRefusesItsOwnEntries(): void
+    {
+        // Reading a preset stays open, and a trust file is still refused in
+        // every mode — the ask class did not soften the floor it left behind.
+        $read = self::chainVerdict('Read', ['file_path' => '.candy-code/agents/x.md'], PermissionMode::Default);
+        self::assertTrue($read->permitsExecution(), 'reading a preset informs the next prompt; refusing it guards nothing');
+
+        foreach (['default', 'accept-edits', 'bypass-permissions'] as $mode) {
+            $verdict = self::chainVerdict('Bash', ['command' => 'cp .mcp.json .candy-code/hooks.yaml'], PermissionMode::from($mode));
+            self::assertTrue($verdict->isDenied(), "the hook file that admits new hooks stays denied in {$mode}");
+            self::assertStringStartsWith('This hook prevents modification of files matching', (string) $verdict->message);
+        }
+    }
+
+    public function testTheNameConstantIsTheRegistryName(): void
+    {
+        self::assertSame('protect-files', ProtectFilesHook::NAME);
+        self::assertSame(ProtectFilesHook::NAME, (new ProtectFilesHook())->name());
+    }
+
+    /** @param array<string, string> $args */
+    private static function chainVerdict(string $tool, array $args, PermissionMode $mode): HookResult
+    {
+        $manager = new HookManager(new HookRegistry());
+        $manager->registerBuiltIns();
+        $manager->register(new PermissionGateHook(new PermissionGate($mode)));
+
+        return $manager->preToolUse(new HookContext(
+            sessionId: 'test-session',
+            toolName: $tool,
+            toolArgs: $args,
+            toolInput: (string) json_encode($args),
+            toolOutput: '',
+            model: 'test-model',
+            provider: 'test-provider',
+            projectRoot: '/tmp/test-project',
+        ));
+    }
+}

@@ -123,10 +123,12 @@ A refused directory is recorded and reported once at launch through
 
 ### Drafting a preset from a session: `/agents new` and `/agents accept`
 
-An agent **cannot write a live preset**. `ProtectFilesHook::WRITE_ONLY_PATTERNS`
-denies any write under `.candy-code/agents/` in every permission mode — a
-preset's `permissionMode:` is a self-grant, and a model that could write that
-directory could grant itself anything. What a session can do instead is write a
+An agent cannot make a live preset silently. Writing under
+`.candy-code/agents/` is policy the `protect-files` hook **asks** about — on the
+owner's 2026-12-17 ruling the directory left the deny floor and joined the
+asked class, exactly like `skills/`, `commands/` and `rules/` — and a preset's
+`permissionMode:` is a self-grant, which is why the question exists at all.
+What a session should do instead is write a
 **draft** under `<root>/.candy-code/agents-proposed/`, an ordinary gated
 directory no loader reads:
 
