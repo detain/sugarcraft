@@ -307,6 +307,41 @@ final class ImageRenderingTest extends TestCase
     }
 
     /** A real, decodable PNG — sugar-image rejects anything it cannot decode. */
+    /**
+     * A picture is sized by the terminal's height, which the transcript's
+     * block cache and kept layouts are not keyed on. They need not be: a
+     * picture block has no owner, so it is never kept, and a reused layout
+     * paints every picture again. A height-only resize keeps the layout and
+     * repaints the picture alone, at the new budget — and the suite-wide
+     * windowed-versus-whole frame check agrees with each frame.
+     */
+    public function testAHeightOnlyResizeRepaintsThePictureAtTheNewBudget(): void
+    {
+        $history = [];
+        for ($i = 0; $i < 20; $i++) {
+            $history[] = Message::user("question {$i}");
+            $history[] = Message::assistant("answer {$i}");
+        }
+        $history[] = Message::assistant('')->withToolResults([
+            new ToolResult(name: 'Doctor', result: 'report', id: 'call_img', imageBytes: $this->pngBytes(20, 400)),
+        ]);
+        $chat = new Chat(history: $history, rows: 40, cols: 80, expanded: ['call_img' => true], mosaic: Mosaic::halfBlock());
+        Renderer::setTranscriptWindowCheck(true);
+
+        $cells = [];
+        foreach ([40, 12, 40] as $rows) {
+            $chat = $chat->withSize(80, $rows);
+            $view = Renderer::renderView($chat);
+            $cells[] = substr_count($view->body, '▀');
+            $stats = Renderer::transcriptWindowStats();
+        }
+
+        $this->assertGreaterThan($cells[1], $cells[0], 'the shorter terminal paints a shorter picture');
+        $this->assertSame($cells[0], $cells[2], 'and the taller one paints it at full height again');
+        $this->assertSame(1, $stats['rendered'], 'only the picture is painted again');
+        $this->assertGreaterThan(0, $stats['reused'], 'the rest of the layout is kept');
+    }
+
     private function pngBytes(int $width = 20, int $height = 10): string
     {
         $gd = imagecreatetruecolor($width, $height);
