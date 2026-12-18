@@ -697,7 +697,10 @@ final class ChafaRenderer implements Renderer, ConfigFingerprintProvider
      * impostor (the classic /tmp planted-dir attack, and the same story
      * DiskCache tells about adopted dirs) is REFUSED, falling back to
      * bare system-temp reliance — the old behaviour, documented, and
-     * never a silent trust of a stranger's directory.
+     * never a silent trust of a stranger's directory. The proof needs
+     * our own uid, so a host without ext-posix cannot make it: the
+     * absent arm is treated exactly like an unreadable owner and the
+     * system-temp fallback is taken — trust is refused, not assumed.
      */
     private static function sinkDir(): string
     {
@@ -721,16 +724,39 @@ final class ChafaRenderer implements Renderer, ConfigFingerprintProvider
         // loosened it — a stale cache read would wave through exactly
         // the planted-dir shape the check exists to refuse.
         clearstatcache(true, $dir);
-        $owner = @fileowner($dir);
-        $perms = @fileperms($dir);        if ($owner === false || $perms === false
-            || $owner !== (function_exists('posix_getuid') ? posix_getuid() : $owner)
-            || ($perms & 0777) !== 0700) {
+        $owner   = @fileowner($dir);
+        $perms   = @fileperms($dir);
+        $selfUid = function_exists('posix_getuid') ? posix_getuid() : null;
+
+        if (!self::sinkDirTrusted($owner, $perms, $selfUid)) {
             return self::$sinkDir = $system;
         }
 
         self::sweepStaleSinks($dir);
 
         return self::$sinkDir = $dir;
+    }
+
+    /**
+     * The trust decision of sinkDir(), extracted as a seam: the scratch
+     * directory is adopted only when ownership can be PROVEN. A null
+     * $selfUid is the stubbed/absent ext-posix arm — our own uid cannot
+     * be read, which is treated exactly like an unreadable owner: the
+     * directory is refused. The old shape compared the directory's uid
+     * against itself when posix was missing, so a foreign-owned 0700
+     * impostor waved straight through (sugar-image-084).
+     *
+     * @internal seam so the absent-posix arm is exercisable on a host
+     *             that has ext-posix loaded (no runtime can un-define
+     *             an extension at will)
+     */
+    private static function sinkDirTrusted(int|false $owner, int|false $perms, ?int $selfUid): bool
+    {
+        return $owner !== false
+            && $perms !== false
+            && $selfUid !== null
+            && $owner === $selfUid
+            && ($perms & 0777) === 0700;
     }
 
     /**

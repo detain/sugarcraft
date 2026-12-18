@@ -187,6 +187,43 @@ final class ChafaRendererScratchDirTest extends TestCase
         $this->assertSame($this->ownedDir(), $this->sinkDir());
     }
 
+    /**
+     * sugar-image-084: without ext-posix our own uid cannot be read, so
+     * ownership cannot be proven — the absent/stubbed posix arm must
+     * refuse the directory exactly like an unreadable owner (sinkDir
+     * falls back to bare system temp), never compare the directory's uid
+     * against itself and adopt a foreign-owned 0700 impostor. The seam
+     * is invoked directly because no runtime can un-define a loaded
+     * extension on a host that has one.
+     */
+    public function testTheAbsentPosixArmRefusesEvenAZeroSevenZeroZeroDirectory(): void
+    {
+        $trusted = new ReflectionMethod(ChafaRenderer::class, 'sinkDirTrusted');
+        $trusted->setAccessible(true);
+
+        $mine    = function_exists('posix_getuid') ? posix_getuid() : 0;
+        $foreign = $mine + 1;
+
+        // $selfUid === null is the absent posix arm: a 0700 directory
+        // is refused whatever its owner — the proof cannot be made.
+        $this->assertFalse(
+            $trusted->invoke(null, $foreign, 040700, null),
+            'a foreign-owned 0700 dir must not be trusted without ext-posix',
+        );
+        $this->assertFalse(
+            $trusted->invoke(null, $mine, 040700, null),
+            'nor may an ours-owned dir be trusted on an unprovable own uid',
+        );
+
+        // The readable-uid arms keep their posture: ours is trusted,
+        // a stranger's is refused.
+        $this->assertTrue($trusted->invoke(null, $mine, 040700, $mine));
+        $this->assertFalse(
+            $trusted->invoke(null, $foreign, 040700, $mine),
+            'a foreign owner is refused even at exact 0700 mode',
+        );
+    }
+
     public function testTheProbeBannerSinkLivesInTheOwnedDirectory(): void
     {
         // A successful probe answers --version, writes the banner sink,
