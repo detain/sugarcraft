@@ -57,15 +57,17 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
  * `session.unsubscribe` or by disconnecting — unsubscribes upstream.
  *
  * A HOST THAT DIES (crash, kill, lost socket) is forgotten; each of its
- * followed sessions' subscribers is sent `server.overflow {sessionId, action:
- * "resubscribe"}`, and the next request for that root starts a fresh host. A
+ * followed sessions' subscribers is sent `server.overflow {sessionId,
+ * dropped: 0, action: "host-lost"}` — the counted queue overflow's notice
+ * keeps `action: "resubscribe"` — and the next request for that root starts
+ * a fresh host. A
  * host nobody follows and that runs no turn is RECYCLED after
  * {@see IDLE_RECYCLE_SECONDS} — the bound on a long-running PHP process's
  * memory growth Appendix O §9.4 asks for.
  *
  * `sessionRoots` IS BOUNDED, NOT PRUNED ON CRASH. A session id with no `root`
  * param is routed only through that map, and crash recovery depends on it:
- * after {@see lost()} the client gets `server.overflow {action:"resubscribe"}`
+ * after {@see lost()} the client gets `server.overflow {action:"host-lost"}`
  * and resubscribes naming just the sessionId, so the surviving row is what
  * lets the gateway start a fresh host for the right root. Dropping rows in
  * lost() would break that, so they stay; growth is capped instead at
