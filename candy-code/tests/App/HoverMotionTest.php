@@ -173,7 +173,7 @@ final class HoverMotionTest extends TestCase
         // next non-inert message. The bump must instead render in full.
         $slow = false;
         LoopHealth::attach(function () use (&$slow): array {
-            return ['frame' => $slow ? 0.9 : 0.01, 'lag' => 0.0];
+            return ['frame' => $slow ? 1.1 : 0.01, 'lag' => 0.0];
         });
 
         $app = $this->app();
