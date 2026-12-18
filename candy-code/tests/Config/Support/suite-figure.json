@@ -1,10 +1,10 @@
 {
-    "tests": 35958,
-    "assertions": 843899,
+    "tests": 35970,
+    "assertions": 843978,
     "failures": 0,
     "skipped": 11,
     "measured_at": "2026-12-18",
     "php": "8.3.38",
-    "command": "bash scripts/paratest.sh --against-json candy-code/tests/Config/Support/suite-figure.json --print-failures --out <dir> (cwd=monorepo root, junit at <dir>/junit.xml, linked siblings, sandbox /home/sites/r4wt/weld-ui, K=16 from -p 16 on nproc 64)",
-    "regenerate": "php tests/Config/Support/refresh-suite-figure.php <junit.xml> (cwd=candy-code) — then update the README headline from the same run"
+    "command": "bash scripts/paratest.sh --out <dir> (cwd=monorepo root, junit at <dir>/junit.xml, linked siblings, monorepo sandbox root)",
+    "regenerate": "php tests/Config/Support/refresh-suite-figure.php <junit.xml> (cwd=candy-code) \u2014 then update the README headline from the same run"
 }
