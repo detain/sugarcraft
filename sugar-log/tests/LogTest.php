@@ -21,6 +21,9 @@ final class LogTest extends TestCase
     private $tempFile;
     private string $tempPath;
 
+    /** @var list<string> Extra scratch files a test created; unlinked in tearDown(). */
+    private array $scratchFiles = [];
+
     protected function setUp(): void
     {
         $this->tempPath = \sys_get_temp_dir() . '/sugar-log-test-' . \uniqid() . '.log';
@@ -36,6 +39,11 @@ final class LogTest extends TestCase
         }
         if (\file_exists($this->tempPath)) {
             \unlink($this->tempPath);
+        }
+        foreach ($this->scratchFiles as $path) {
+            if (\file_exists($path)) {
+                \unlink($path);
+            }
         }
         Log::removePanicHandler();
         Log::reset();
@@ -55,6 +63,19 @@ final class LogTest extends TestCase
     {
         \fclose($this->tempFile);
         return \file_get_contents($this->tempPath) ?: '';
+    }
+
+    /**
+     * A second writable destination, so a stream swap can be told apart from
+     * the one {@see logger()} already installs.
+     *
+     * @return array{0: resource, 1: string} [handle, path]
+     */
+    private function scratchStream(): array
+    {
+        $path = \sys_get_temp_dir() . '/sugar-log-facade-' . \uniqid() . '.log';
+        $this->scratchFiles[] = $path;
+        return [\fopen($path, 'w'), $path];
     }
 
     public function testDefaultLazilyCreatesLogger(): void
@@ -500,6 +521,72 @@ final class LogTest extends TestCase
             $this->assertSame($foreign, $peek(), 'remove must restore the exact handler found at install');
         } finally {
             \restore_exception_handler(); // pop the probe, leave the runner's state as found
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // sugar-log-067 — one-call facade knob setters (S23)
+    // -------------------------------------------------------------------------
+
+    public function testWithMinLevelInstallsTheChildAndLaterRecordsHonorIt(): void
+    {
+        Log::setLogger($this->logger(Level::Debug));
+
+        $installed = Log::withMinLevel(Level::Error);
+
+        // Return identity is the logger the facade now holds, not a copy of it.
+        $this->assertSame($installed, Log::logger(), 'the returned logger IS the installed one');
+        $this->assertSame(Level::Error, $installed->level());
+
+        Log::info('below-threshold');
+        Log::error('at-threshold');
+
+        $content = $this->getContent();
+        $this->assertStringNotContainsString('below-threshold', $content);
+        $this->assertStringContainsString('at-threshold', $content);
+    }
+
+    public function testWithMinLevelLeavesTheLoggerItCameFromAlone(): void
+    {
+        $parent = $this->logger(Level::Debug);
+        Log::setLogger($parent);
+
+        Log::withMinLevel(Level::Error);
+
+        // The one-call form installs a child off the immutable wither; it must
+        // not reach back into a logger another component still holds.
+        $this->assertSame(Level::Debug, $parent->level());
+        $this->assertNotSame($parent, Log::logger());
+    }
+
+    public function testWithOutputInstallsTheChildAndLaterRecordsLandThere(): void
+    {
+        Log::setLogger($this->logger(Level::Debug));
+        [$stream, $path] = $this->scratchStream();
+
+        $installed = Log::withOutput($stream);
+        $this->assertSame($installed, Log::logger(), 'the returned logger IS the installed one');
+
+        Log::info('new-destination');
+        \fclose($stream);
+
+        $this->assertStringContainsString('new-destination', (string) \file_get_contents($path));
+        // The destination the facade had before the swap stayed untouched.
+        $this->assertSame('', $this->getContent());
+    }
+
+    public function testWithOutputRefusesAnUnusableStreamWithoutMovingTheFacade(): void
+    {
+        $parent = $this->logger(Level::Debug);
+        Log::setLogger($parent);
+
+        try {
+            Log::withOutput(42);
+            $this->fail('withOutput() must refuse a non-stream');
+        } catch (\InvalidArgumentException) {
+            // The throw happens while the child is still being built, so a
+            // refused knob never half-installs a broken logger.
+            $this->assertSame($parent, Log::logger());
         }
     }
 }

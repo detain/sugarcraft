@@ -72,6 +72,48 @@ final class Log
         self::$default = null;
     }
 
+    /**
+     * Move the shared logger's threshold to $level in one call and return the
+     * logger now installed on the facade.
+     *
+     * The one-call spelling of `Log::setLogger(Log::logger()->withMinLevel($l))`:
+     * the facade exists to spare callers the read-derive-reinstall ceremony, and
+     * charm's package-level threshold knob is a single call too. The child comes
+     * off the same immutable wither, so a logger another component still holds a
+     * reference to keeps its own threshold — only the facade's slot moves.
+     *
+     * Mirrors charmbracelet/log.SetLevel.
+     */
+    public static function withMinLevel(Level $level): Logger
+    {
+        $child = self::logger()->withMinLevel($level);
+        self::setLogger($child);
+
+        return $child;
+    }
+
+    /**
+     * Re-point the shared logger's main output at $stream in one call and return
+     * the logger now installed on the facade.
+     *
+     * The one-call spelling of `Log::setLogger(Log::logger()->withOutput($s))`.
+     * $stream accepts what {@see Logger::withOutput()} accepts — a writable
+     * stream resource or a non-empty file path (opened append-mode) — and the
+     * severe-record error stream, if one is routed, is kept.
+     *
+     * Mirrors charmbracelet/log.SetOutput.
+     *
+     * @throws \InvalidArgumentException If $stream is not a writable resource
+     *                                   or a path that could be opened.
+     */
+    public static function withOutput(mixed $stream): Logger
+    {
+        $child = self::logger()->withOutput($stream);
+        self::setLogger($child);
+
+        return $child;
+    }
+
     public static function debug(string $message, array $context = []): void
     {
         self::logger()->log(Level::Debug, $message, $context);

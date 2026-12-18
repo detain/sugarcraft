@@ -359,6 +359,8 @@ $log-&gt;info('where am I');</code></pre>
 <tr><td><code>static logger(): Logger</code></td><td>Get (or lazily create) the process-wide default logger.</td></tr>
 <tr><td><code>static setLogger(Logger $logger): void</code></td><td>Replace the process-wide default logger.</td></tr>
 <tr><td><code>static reset(): void</code></td><td>Reset the default logger so the next call rebuilds it.</td></tr>
+<tr><td><code>static withMinLevel(Level $level): Logger</code></td><td>Move the shared logger&#039;s threshold to $level in one call and return the logger now installed on the facade.</td></tr>
+<tr><td><code>static withOutput(mixed $stream): Logger</code></td><td>Re-point the shared logger&#039;s main output at $stream in one call and return the logger now installed on the facade.</td></tr>
 <tr><td><code>static debug(string $message, array $context = []): void</code></td><td></td></tr>
 <tr><td><code>static info(string $message, array $context = []): void</code></td><td></td></tr>
 <tr><td><code>static warn(string $message, array $context = []): void</code></td><td></td></tr>
