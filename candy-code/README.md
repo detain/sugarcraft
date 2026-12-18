@@ -1647,6 +1647,10 @@ sub-agents; `task.backgroundDefault`, because it decides whether the agent's
 delegated runs leave the operator's foreground — a checkout switching it on
 would move every `Task` the agent starts out of sight until it reports, and how
 the operator watches their own agents is theirs to choose;
+`workflow.background`, because it decides whether the person's own workflow
+runs leave the foreground — a checkout switching it off would pull every
+unstated `Workflow` call back into the session out of the daemon's care, and
+where the person's plans execute is theirs to choose;
 `secretEnvAllowlist`, because it names which of the operator's credentials
 Bash, Grep and script hooks may still inherit after the scrub that keeps them
 out of model-visible output — a project-tier `["*"]` would read every key in
