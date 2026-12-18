@@ -1092,6 +1092,7 @@ candy-code/tests/Context/Pruning/ToolResultTrimTest.php	0.129	17
 candy-code/tests/Tui/Components/SessionsPaneTest.php	0.128	10
 candy-code/tests/Host/TurnRunnerMentionFreshnessTest.php	0.127	4
 candy-code/tests/Cli/ArgvParserTest.php	0.126	144
+candy-code/tests/Backend/EngineBackendPolicyGrantsSnapshotTest.php	0.126	6
 candy-code/tests/Server/BackpressureTest.php	0.124	8
 candy-code/tests/Sessions/BackgroundPermissionRelayTest.php	0.123	17
 candy-code/tests/Commands/RegistryTranslationTest.php	0.123	8

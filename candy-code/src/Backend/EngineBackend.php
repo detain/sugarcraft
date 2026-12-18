@@ -48,6 +48,7 @@ use SugarCraft\Code\Usage;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\ToolDeclaration;
 use SugarCraft\Code\Providers\HonoursHostPermissionMode;
 use SugarCraft\Code\Providers\HttpSettingsSnapshot;
@@ -908,6 +909,18 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
          * @see withAffinityKey()
          */
         private readonly ?string $affinityKey = null,
+        /**
+         * The session's remembered answers to the protect-files policy
+         * questions, as of the turn this backend runs: canonical files and
+         * directories the user agreed to allow for the session, never saved
+         * to disk. {@see resolveHookManager()} hands the snapshot to each
+         * turn's guard through {@see \SugarCraft\Code\Hooks\HookManager::rebindBuiltInGuards()}
+         * so a covered path answers the question before it reaches the user,
+         * while the shared launch manager keeps whatever it was built with.
+         * Null means the turn consults nothing new.
+         * @see withPolicyGrants()
+         */
+        private readonly ?PolicyPathGrants $policyGrants = null,
     ) {}
 
     public static function new(ProviderInterface $provider, string $model): self
@@ -1374,6 +1387,23 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     {
         // An explicit hook manager always wins and clears any prior opt-out.
         return $this->mutate(['hookManager' => $hookManager, 'hooksDisabled' => false]);
+    }
+
+    /**
+     * Attach the session's policy grants for this backend's turns — the
+     * snapshot {@see resolveHookManager()} rebinds onto each turn's
+     * protect-files guard. Session memory only: nothing here is ever written
+     * to the saved permission grants.
+     */
+    public function withPolicyGrants(PolicyPathGrants $grants): self
+    {
+        return $this->mutate(['policyGrants' => $grants]);
+    }
+
+    /** The grants attached by {@see withPolicyGrants()}, or null. */
+    public function policyGrants(): ?PolicyPathGrants
+    {
+        return $this->policyGrants;
     }
 
     /**
@@ -1912,6 +1942,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 : new HookManager(new HookRegistry());
             $manager->registerBuiltIns();
             $manager->register(new BashEscapeDenyHook($worktreeRoot, null, $scratchDir === null ? [] : [$scratchDir]));
+            // Fresh guards on a fresh registry — same rebind the per-turn
+            // clone gets, so worktree turns answer policy questions from the
+            // session's grants too.
+            $manager->rebindBuiltInGuards($this->policyGrants);
             $changes['hookManager'] = $manager;
             $changes['hooksDisabled'] = false;
         }
@@ -6743,6 +6777,12 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         if ($manager === $this->hookManager) {
             $manager = clone $manager;
         }
+        // The clone shares the guard OBJECTS while its registry is its own,
+        // and the turn's gate was just registered on it — re-anchor the
+        // guards' mode read here so they see this turn's mode, and hand the
+        // policy guard this turn's grants snapshot. No-op when the chain
+        // carries no built-in guards ({@see rebindBuiltInGuards()}).
+        $manager->rebindBuiltInGuards($this->policyGrants);
         $manager->register(new RepeatCallGuardHook($loopGuard));
         $manager->register(new RepeatCallCountHook($loopGuard));
 

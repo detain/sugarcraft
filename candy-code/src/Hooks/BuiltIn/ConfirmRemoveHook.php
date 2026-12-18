@@ -65,6 +65,20 @@ final readonly class ConfirmRemoveHook implements HookInterface
     {
         $this->modeReader = $modeReader;
     }
+
+    /**
+     * Re-anchor the lazy mode read at a DIFFERENT registry. A cloned
+     * {@see \SugarCraft\Code\Hooks\HookManager} shares this object while its
+     * registry is its own ({@see \SugarCraft\Code\Hooks\HookManager::__clone()});
+     * the gate a turn registers lands on the CLONE, so the guard still
+     * reading the launch registry's gate stands down (or asks) on a mode the
+     * turn does not actually hold. The per-turn clone rebinds through here
+     * ({@see \SugarCraft\Code\Hooks\HookManager::rebindBuiltInGuards()}).
+     */
+    public function withModeReader(\Closure $modeReader): self
+    {
+        return new self($modeReader);
+    }
     /**
      * Destructive-command patterns, each matched against the raw Bash command
      * AND its quote-removed form (see the class docblock). Deliberately

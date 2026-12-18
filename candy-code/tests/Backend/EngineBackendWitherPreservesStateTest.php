@@ -15,6 +15,7 @@ use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\EmbeddingsRequest;
@@ -74,6 +75,12 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
             'withPermissionGate' => [
                 static fn(EngineBackend $b): EngineBackend => $b->withPermissionGate(new PermissionGate(PermissionMode::Default)),
                 ['permissionGate'],
+            ],
+            // The session policy snapshot rides every clone like the gate does:
+            // a turn built from an approved write must not lose it.
+            'withPolicyGrants' => [
+                static fn(EngineBackend $b): EngineBackend => $b->withPolicyGrants(PolicyPathGrants::new()->withFile('/populated-policy-file')),
+                ['policyGrants'],
             ],
             'withPermissionApprover' => [
                 static fn(EngineBackend $b): EngineBackend => $b->withPermissionApprover(static fn(): bool => false),
@@ -384,6 +391,7 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
             wrapUpAtPercent: 50,
             chunkUsageObserver: static function (): void {},
             affinityKey: 'populated-affinity',
+            policyGrants: PolicyPathGrants::new()->withFile('/baseline-policy-file'),
         );
     }
 

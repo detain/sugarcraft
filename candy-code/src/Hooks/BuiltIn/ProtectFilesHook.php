@@ -433,6 +433,21 @@ final readonly class ProtectFilesHook implements HookInterface
     }
 
     /**
+     * Re-anchor the lazy mode read at a DIFFERENT registry. A cloned
+     * {@see \SugarCraft\Code\Hooks\HookManager} shares this object while its
+     * registry is its own ({@see \SugarCraft\Code\Hooks\HookManager::__clone()});
+     * the gate a turn registers lands on the CLONE, so a guard still reading
+     * the launch registry's gate sees a mode the turn does not hold — bypass
+     * where the session asks, or the reverse. The per-turn clone rebinds
+     * through here ({@see \SugarCraft\Code\Hooks\HookManager::rebindBuiltInGuards()});
+     * patterns and grants carry unchanged, only the reader's registry moves.
+     */
+    public function withModeReader(\Closure $modeReader): self
+    {
+        return new self($this->protectedPatterns, $this->askPatterns, $modeReader, $this->policyGrants);
+    }
+
+    /**
      * The grants this instance consults, or null when it consults none.
      */
     public function policyGrants(): ?PolicyPathGrants

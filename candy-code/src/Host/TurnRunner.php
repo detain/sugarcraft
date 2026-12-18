@@ -37,6 +37,7 @@ use SugarCraft\Code\Events\UsageUpdated;
 use SugarCraft\Code\Host\ClientTools\ClientToolRegistry;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Providers\EffortBudget;
 use SugarCraft\Code\Providers\EffortGate;
@@ -313,6 +314,7 @@ final class TurnRunner
         SessionPermissionMemo $grants,
         ?ClientToolRegistry $clientTools = null,
         ?\Closure $clientCallSink = null,
+        ?PolicyPathGrants $policyGrants = null,
     ): Backend {
         if (!$backend instanceof EngineBackend) {
             return $backend;
@@ -337,6 +339,9 @@ final class TurnRunner
         }
         if ($clientCallSink !== null) {
             $backend = $backend->withClientCallSink($clientCallSink);
+        }
+        if ($policyGrants !== null) {
+            $backend = $backend->withPolicyGrants($policyGrants);
         }
 
         return $backend;

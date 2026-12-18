@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Hooks;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
@@ -286,6 +287,67 @@ final class HookManager
     public function register(HookInterface $hook): void
     {
         $this->registry->register($hook);
+    }
+
+    /**
+     * Re-anchor the built-in guards' lazy mode read at THIS manager's
+     * registry, and hand the policy guard a snapshot of the session's
+     * remembered policy answers.
+     *
+     * {@see registerBuiltIns()} wires the mode reader as a closure bound to
+     * the manager it was called on. {@see __clone()} clones the registry
+     * while the hook OBJECTS ride along shared — and
+     * {@see \SugarCraft\Code\Backend\EngineBackend::resolveHookManager()}
+     * registers each turn's permission gate on the CLONE. Without this step a
+     * guard on the turn's chain still reads the LAUNCH manager's registry:
+     * every mode the session holds after that manager was built (a mode
+     * switch, a per-turn gate) is invisible to it, so a bypass read at launch
+     * keeps standing the guard down after the session stopped meaning it —
+     * and the reverse keeps asking what bypass already waived. Same lazy
+     * shape as the built-in wiring; only the registry it reads moves.
+     *
+     * RE-REGISTERS, NEVER RESURRECTS: a guard that is not in this chain (a
+     * `withoutHooks()` turn, or a launch that skipped it) is left out — the
+     * chain the caller built is the chain the caller keeps. Custom patterns
+     * and existing grants survive because the rebind re-wraps the INSTALLED
+     * instance through its own withers rather than constructing a fresh one.
+     *
+     * @param PolicyPathGrants|null $policyGrants the session's policy
+     *        grants as this backend's turn sees them; null keeps whatever
+     *        the installed guard already carries.
+     */
+    public function rebindBuiltInGuards(?PolicyPathGrants $policyGrants = null): void
+    {
+        $modeReader = $this->modeReader();
+
+        $protect = $this->registry->get(HookEvent::PreToolUse->value, BuiltIn\ProtectFilesHook::NAME);
+        if ($protect instanceof BuiltIn\ProtectFilesHook) {
+            $rebound = $protect->withModeReader($modeReader);
+            if ($policyGrants !== null) {
+                $rebound = $rebound->withPolicyGrants($policyGrants);
+            }
+            $this->registry->register($rebound);
+        }
+
+        $remove = $this->registry->get(HookEvent::PreToolUse->value, 'confirm-rm');
+        if ($remove instanceof BuiltIn\ConfirmRemoveHook) {
+            $this->registry->register($remove->withModeReader($modeReader));
+        }
+    }
+
+    /**
+     * The lazy mode read {@see registerBuiltIns()} and
+     * {@see rebindBuiltInGuards()} wire into the guard built-ins: a
+     * permission mode straight from THIS manager's registry at execute time,
+     * or null when the chain holds no gate (never stands a guard down).
+     */
+    private function modeReader(): \Closure
+    {
+        return function (): ?PermissionMode {
+            $gate = $this->registry->get(HookEvent::PreToolUse->value, BuiltIn\PermissionGateHook::NAME);
+
+            return $gate instanceof BuiltIn\PermissionGateHook ? $gate->gate()->mode() : null;
+        };
     }
 
     /**
