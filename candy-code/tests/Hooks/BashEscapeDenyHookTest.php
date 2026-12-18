@@ -335,6 +335,100 @@ final class BashEscapeDenyHookTest extends TestCase
             'a file named busybox is still just a file' => ['cat busybox', false],
             'an in-root executable named env still runs' => ['{root}/env cat notes.txt', false],
 
+            // FAIL CLOSED (owner ruling 2026-12-18). A launcher is read with
+            // its value-taking options, so sed or awk behind it is the program.
+            'nice sed w outside' => ["nice sed 'w /tmp/out' f", true],
+            'nice -n sed w outside' => ["nice -n 5 sed 'w /tmp/out' f", true],
+            'timeout sed w outside' => ["timeout 5 sed 'w /tmp/out' f", true],
+            'timeout -s sed w outside' => ["timeout -s KILL 5 sed 'w /tmp/out' f", true],
+            'stdbuf glued sed w outside' => ["stdbuf -oL sed 'w /tmp/out' f", true],
+            'stdbuf separate sed w outside' => ["stdbuf -o L sed 'w /tmp/out' f", true],
+            'ionice awk print outside' => ['ionice -c3 awk \'BEGIN{print > "/tmp/out"}\'', true],
+            'ionice -c value awk print outside' => ['ionice -c 3 awk \'BEGIN{print > "/tmp/out"}\'', true],
+            'setsid awk print outside' => ['setsid awk \'BEGIN{print > "/tmp/out"}\'', true],
+            'flock file sed w outside' => ["flock /dev/null sed 'w /tmp/out' f", true],
+            'flock -c line sed w outside' => ["flock /dev/null -c \"sed 'w /tmp/out' f\"", true],
+            'xargs sed w outside' => ["echo f | xargs sed 'w /tmp/out'", true],
+            'xargs -I sed w outside' => ["echo f | xargs -I{} sed 'w /tmp/out' {}", true],
+            'xargs -n sed w outside' => ["echo f | xargs -n 1 sed 'w /tmp/out'", true],
+            'find -exec sed w outside' => ["find . -name f -exec sed 'w /tmp/out' {} \\;", true],
+            'find -execdir awk print outside' => ['find . -name f -execdir awk \'BEGIN{print > "/tmp/out"}\' {} +', true],
+            'find -ok sed w outside' => ["find . -ok sed 'w /tmp/out' {} \\;", true],
+            'env -u sed w outside' => ["env -u FOO sed 'w /tmp/out' f", true],
+            'env -C sed w outside' => ["env -C . sed 'w /tmp/out' f", true],
+            'env -S split line sed w outside' => ["env -S \"sed 'w /tmp/out' f\"", true],
+            'sudo -u sed w outside' => ["sudo -u root sed 'w /tmp/out' f", true],
+            'exec -a names argv0 sed' => ["exec -a sed /usr/bin/sed 'w /tmp/out' f", true],
+            'exec -a awk print outside' => ['exec -a foo awk \'BEGIN{print > "/tmp/out"}\'', true],
+            'nested launchers sed w outside' => ["nice timeout 5 stdbuf -oL sed 'w /tmp/out' f", true],
+            'taskset sed w outside' => ["taskset 0x1 sed 'w /tmp/out' f", true],
+            'chrt sed w outside' => ["chrt 0 sed 'w /tmp/out' f", true],
+            'gawk behind nice' => ['nice gawk \'BEGIN{print > "/tmp/out"}\'', true],
+            'mawk behind timeout' => ['timeout 3 mawk \'BEGIN{print > "/tmp/out"}\'', true],
+            'watch joins its line' => ["watch \"sed 'w /tmp/out' f\"", true],
+            'unknown launcher sed w outside' => ["strace -f sed 'w /tmp/out' f", true],
+            'unknown launcher awk print outside' => ['frob -q awk \'BEGIN{print > "/tmp/out"}\'', true],
+            'unknown launcher escaped blank' => ['strace sed w\\ /tmp/out f', true],
+            'a command line in an option value' => ["tar --to-command=\"sed 'w /tmp/out'\" -xf a.tar", true],
+            'unknown launcher sed program is a path too' => ["strace sed -n '/^x/p' f", true],
+
+            // Abbreviated, unknown and ambiguous long options of sed and awk.
+            'sed --exp abbreviation' => ["sed --exp 'w /tmp/out' f", true],
+            'sed --expr= abbreviation' => ["sed --expr='w /tmp/out' f", true],
+            'awk --sourc abbreviation' => ['awk --sourc \'BEGIN{print > "/tmp/out"}\'', true],
+            'sed unknown long option' => ["sed --frob 'w /tmp/out' f", true],
+            'sed ambiguous long option' => ["sed --s 'w /tmp/out' f", true],
+            'sed unknown short option' => ["sed -Q 'w /tmp/out' f", true],
+            'awk -W source' => ['awk -W source=\'BEGIN{print > "/tmp/out"}\'', true],
+            'awk -W glued source' => ['awk -Wsource=\'BEGIN{print > "/tmp/out"}\'', true],
+            'awk -l loads native code' => ["awk -l ./evil.so 'BEGIN{}'", true],
+            'awk --load= loads native code' => ["awk --load=./evil.so 'BEGIN{}'", true],
+            'awk @include is not read' => ['awk \'@include "lib.awk"\' f', true],
+
+            // sed labels end at blank space; the command after one runs.
+            'sed label then w' => ["sed -n ':x w /tmp/out' f", true],
+            'sed t label then w' => ["sed -n ':x;t x w /tmp/out' f", true],
+            'sed b label then w' => ["sed -n 'b x w /tmp/out' f", true],
+            'sed v version then w' => ["sed -n 'v 4.2 w /tmp/out' f", true],
+
+            // A program from stdin, a descriptor or a substitution.
+            'sed -f - from a pipe' => ["echo 'w /tmp/out' | sed -f - f", true],
+            'sed -f /dev/stdin' => ["echo 'w /tmp/out' | sed -f /dev/stdin f", true],
+            'sed --file=/dev/stdin' => ["echo 'w /tmp/out' | sed --file=/dev/stdin f", true],
+            'sed -f - here-string' => ["sed -f - f <<< 'w /tmp/out'", true],
+            'sed -f process substitution' => ["sed -f <(echo 'w /tmp/out') f", true],
+            'awk -f - from a pipe' => ['echo \'BEGIN{print > "/tmp/out"}\' | awk -f - x', true],
+            'awk -f /dev/fd' => ['awk -f /dev/fd/3 x 3<<<\'BEGIN{print > "/tmp/out"}\'', true],
+            'sed -f script written in the same line' => ["printf 'w /tmp/out\\n' > s.sed && sed -f s.sed f", true],
+            'sed -f script echoed in the same line' => ["echo 'w /tmp/out' > s2.sed; sed -f s2.sed f", true],
+            'sed -f script that does not exist' => ['sed -f missing.sed f', true],
+
+            // key=value operands and glued short values.
+            'dd if= and of= outside' => ['dd if=/etc/hostname of=/tmp/out', true],
+            'dd of= outside' => ['dd if=x of=/tmp/out', true],
+            'dd if= outside' => ['dd if=/etc/shadow of=x', true],
+            'dd of= home' => ['dd if=x of=~/x', true],
+            'git -C glued outside' => ['git -C/etc status', true],
+            'grep -f glued outside' => ['grep -f/etc/hostname notes.txt', true],
+            'php -d value outside' => ['php -d auto_prepend_file=/etc/passwd x.php', true],
+            'awk glued profile outside' => ["awk -p/tmp/prof 'BEGIN{}'", true],
+            'sed -i backup outside' => ["sed -i/tmp/bak/* 's/a/b/' f", true],
+
+            // A variable this hook resolves or the jail trusts, reassigned.
+            'TMPDIR reassigned' => ['TMPDIR=/etc; echo PWN > $TMPDIR/k', true],
+            'TMPDIR reassigned braced' => ['TMPDIR=/etc; echo PWN > ${TMPDIR}/k', true],
+            'TMPDIR exported' => ['export TMPDIR=/etc; echo x > $TMPDIR/k', true],
+            'TMPDIR prefix assignment' => ['TMPDIR=/etc mktemp', true],
+            'TMPDIR through env' => ['env TMPDIR=/etc mktemp', true],
+            'TMPDIR unset' => ['unset TMPDIR; echo x > $TMPDIR/k', true],
+            'TMPDIR unset by env' => ['env -u TMPDIR mktemp', true],
+            'TMPDIR read' => ['read TMPDIR <<< /etc', true],
+            'TMPDIR loop variable' => ['for TMPDIR in a; do echo x > $TMPDIR/k; done', true],
+            'TMPDIR printf -v' => ['printf -v TMPDIR /etc', true],
+            'TMPDIR declared' => ['declare -x TMPDIR=/x', true],
+            'PWD reassigned' => ['PWD=/etc; cat $PWD/passwd', true],
+            'HOME reassigned' => ['HOME=/etc; cat ~/passwd', true],
+
             // In-root work that must stay allowed.
             'relative path' => ['cat src/App.php', false],
             'absolute path inside the root' => ['cat {root}/notes.txt', false],
@@ -342,6 +436,125 @@ final class BashEscapeDenyHookTest extends TestCase
             'quoted operator is not a separator' => ['echo "a;cd .."', false],
             'flag only' => ['ls -la', false],
         ];
+    }
+
+    /**
+     * Everyday commands the fail-closed reading must keep allowing.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function everydayCommands(): array
+    {
+        return [
+            'sed -n p' => ['sed -n p f'],
+            'sed -n range' => ["sed -n '10,20p' src/App.php"],
+            'sed -i inside' => ["sed -i 's/foo/bar/g' src/App.php"],
+            'sed -i -e -e' => ["sed -i -e 's/a/b/' -e 's/c/d/' x.php"],
+            'sed -i.bak' => ["sed -i.bak -e 's/a/b/' f"],
+            'sed -E' => ["sed -E 's/([a-z]+)/\\1/' f"],
+            'sed -z' => ["sed -z 's/\\n/,/g' f"],
+            'sed heading' => ["sed -n '/^## /p' README.md"],
+            'sed pipe delimiter' => ["sed 's|/usr/bin|/opt|g' f"],
+            'sed label loop' => ["sed -e ':a;N;\$!ba;s/\\n/ /g' f"],
+            'sed branch to block end' => ["sed -n '/a/{p;b}' f"],
+            'sed t loop' => ["sed ':a;s/x//;ta' f"],
+            'sed version flags' => ['sed --version'],
+            'sed unique long prefix' => ['sed --quie -n p f'],
+            'sed long expression prefix' => ["sed --expr='s/a/b/' f"],
+            'sed w inside' => ["sed -n 'w out.txt' f"],
+            'awk print field' => ["awk '{print \$1}' f"],
+            'awk sum' => ["awk '{s+=\$2} END {print s}' f"],
+            'awk -v' => ["awk -v n=3 'NR==n' f"],
+            'awk -F colon' => ["awk -F: '{print \$1}' f"],
+            'awk -F slash' => ["awk -F/ '{print \$1}' f"],
+            'awk -F tab' => ["awk -F'\\t' '{print \$2}' f"],
+            'awk printf' => ['awk \'{ printf "%s\\n", $1 }\' f'],
+            'awk redirect inside' => ['awk \'{print > "out.txt"}\' f'],
+            'gawk -i inplace library' => ['gawk -i inplace \'{gsub(/a/,"b")}1\' f'],
+            'mawk -W interactive' => ["mawk -W interactive '{print}' f"],
+            'find -name' => ['find . -name x'],
+            'find -type' => ["find src -type f -name '*.php'"],
+            'find -exec grep' => ["find . -name '*.php' -exec grep -l foo {} \\;"],
+            'find -exec sed -i' => ["find . -name '*.php' -exec sed -i 's/a/b/' {} +"],
+            'find -exec sed range' => ["find . -name '*.php' -exec sed -n '/^x/p' {} \\;"],
+            'xargs grep' => ['git ls-files | xargs grep -n foo'],
+            'xargs -0 sed -i' => ["find . -name '*.php' -print0 | xargs -0 sed -i 's/a/b/'"],
+            'xargs -I sh -c' => ["find src -name '*.php' | xargs -I % sh -c 'echo %; sed -n 1p %'"],
+            'xargs -P -n php -l' => ['git ls-files | xargs -P4 -n1 php -l'],
+            'nice phpunit' => ['nice -n 19 vendor/bin/phpunit tests/X.php'],
+            'nice old syntax' => ['nice -10 vendor/bin/phpunit'],
+            'timeout phpunit' => ['timeout 300 vendor/bin/phpunit tests/X.php'],
+            'timeout sed range' => ["timeout 5 sed -n '/^x/p' f"],
+            'timeout bash -c' => ["timeout 10 bash -c 'sed -n p f'"],
+            'env -u a variable' => ['env -u XDEBUG_MODE php vendor/bin/phpunit'],
+            'env -i PATH' => ['env -i PATH=/usr/bin php x.php'],
+            'loop with sed' => ["for f in src/*.php; do sed -n '/^x/p' \"\$f\"; done"],
+            'if then sed' => ["if grep -q foo f; then sed -i 's/a/b/' f; fi"],
+            'while read' => ['while read -r line; do echo "$line"; done < f'],
+            'grep for sed' => ['grep -rn sed src'],
+            'git grep for awk' => ['git grep -n awk -- src'],
+            'echo sed' => ['echo sed'],
+            'which sed' => ['which sed'],
+            'command -v awk' => ['command -v awk >/dev/null && echo yes'],
+            'git commit message' => ['git commit -m "fix: sed w /tmp/x"'],
+            'git diff --output inside' => ['git diff --output=d.patch'],
+            'pipeline' => ["sed -n 'p' f | awk '{print}' | sort | uniq -c"],
+            'diff of two sed runs' => ['diff <(sed -n p a) <(sed -n p b)'],
+            'dd inside' => ['dd if=/dev/zero of=out.bin bs=1 count=1'],
+            'dd from urandom' => ['dd if=/dev/urandom bs=16 count=1 | xxd'],
+            'cut -d slash' => ['cut -d/ -f2 notes.txt'],
+            'sort -t slash' => ['sort -t/ -k2 f'],
+            'make variable' => ['make CFLAGS=-O2 all'],
+            'php -d memory' => ['php -d memory_limit=-1 vendor/bin/phpstan'],
+            'perl -pi -e' => ["perl -pi -e 's/a/b/' f"],
+            'TMPDIR use' => ['echo x > $TMPDIR/k'],
+            'mktemp then use' => ['f=$(mktemp); echo x > $f'],
+            'export PATH' => ['export PATH="$PWD/vendor/bin:$PATH"'],
+            'export another variable' => ['export FOO=bar'],
+            'watch git status' => ['watch -n 5 git status'],
+            'sudo -u ls' => ['sudo -u www ls'],
+            'strace ls' => ['strace -f ls'],
+        ];
+    }
+
+    #[DataProvider('everydayCommands')]
+    public function testEverydayCommandsStayAllowed(string $command): void
+    {
+        $result = (new BashEscapeDenyHook($this->root, '/home/escape-test-user'))->execute($this->context($command));
+
+        $this->assertTrue($result->isAllowed(), 'should allow: ' . $command . ' — ' . $result->message);
+    }
+
+    public function testAScriptFileInsideTheRootIsReadAndJudged(): void
+    {
+        $files = [
+            'good.sed' => "s/a/b/\np\n",
+            'bad.sed' => "w /tmp/out\n",
+            'good.awk' => "{print \$1}\n",
+            'bad.awk' => "BEGIN{print > \"/tmp/out\"}\n",
+            'lib.awk' => "BEGIN{print > \"/tmp/out\"}\n",
+        ];
+        foreach ($files as $name => $text) {
+            file_put_contents($this->root . '/' . $name, $text);
+        }
+        try {
+            $hook = new BashEscapeDenyHook($this->root, '/home/escape-test-user');
+            $verdict = fn (string $command): bool => $hook->execute($this->context($command))->isDenied();
+
+            $this->assertFalse($verdict('sed -f good.sed f'), 'a script that opens nothing is fine');
+            $this->assertFalse($verdict('awk -f good.awk f'));
+            $this->assertFalse($verdict('sed --file=good.sed f'));
+            $this->assertTrue($verdict('sed -f bad.sed f'), 'a script that writes outside is judged by its text');
+            $this->assertTrue($verdict('awk -f bad.awk f'));
+            $this->assertTrue($verdict('awk -i lib '), 'an -i library found as NAME.awk is read too');
+            $this->assertTrue($verdict('cp bad.sed good.sed && sed -f good.sed f'), 'a script the same line may rewrite first');
+            $this->assertTrue($verdict('cd sub && sed -f good.sed f'), 'a script read from a directory the line moves to');
+            $this->assertTrue($verdict('AWKPATH=/tmp awk -f good.awk f'), 'gawk looks a bare name up along AWKPATH');
+        } finally {
+            foreach (array_keys($files) as $name) {
+                unlink($this->root . '/' . $name);
+            }
+        }
     }
 
     #[DataProvider('escapeTable')]
@@ -379,6 +592,14 @@ final class BashEscapeDenyHookTest extends TestCase
         );
         $this->assertNotNull(\SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk('{print "x" > "/tmp/" $1}')['escape'], 'a computed target');
         $this->assertNotNull(\SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk('BEGIN{x = "unterminated}')['escape']);
+
+        // GNU sed ends a label (and a `v` version) at blank space, and runs
+        // the command after it.
+        foreach ([':x w /a/out', ":x;t x w /a/out", 'b x w /a/out', 'v 4.2 w /a/out', '/y/{b x};w /a/out'] as $script) {
+            $this->assertSame(['paths' => ['/a/out'], 'escape' => null], \SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::sed($script), $script);
+        }
+        $this->assertSame(['paths' => [], 'escape' => null], \SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::sed(":a;N;\$!ba;s/\\n/ /g"));
+        $this->assertNotNull(\SugarCraft\Code\Hooks\BuiltIn\ProgramTextTargets::awk('@include "lib.awk"')['escape'], 'an included program is not read, so it is refused');
     }
 
     public function testAnExtraRootIsInsideLikeTheRoot(): void

@@ -1366,6 +1366,26 @@ and `~user`, and also judges the bodies of `$(…)`, backticks, `<(…)`,
 `sh -c '…'` and `eval`. It allows `/dev/null`, `/dev/std*` and an absolute
 path to an existing executable in command position (`/usr/bin/php -v`).
 
+sed and awk are read **fail closed**, because their program text opens files
+of its own (sed `w`/`r`, awk `print >`/`getline <`):
+
+- The program is found through known launchers and their value-taking
+  options: `nice`, `timeout 5`, `stdbuf -oL`, `env -u X`, `sudo -u u`,
+  `exec -a NAME`, `xargs`, `find -exec … ;`, `flock`, `ionice`, `setsid`
+  and others. Behind any other command, a sed or awk word is still judged as
+  a program, and its text is judged as a path as well.
+- Long options match their unique GNU abbreviation (`--exp` is
+  `--expression`). An unknown or ambiguous option is a denial.
+- A program read from stdin, a descriptor or a substitution (`-f -`,
+  `-f /dev/stdin`, `-f <(…)`) is a denial.
+- A `-f` script file is read and judged when it sits inside the root. It is
+  a denial when it is missing, when the line changes directory, or when the
+  same line names it again and so may write it first.
+- `key=/path` operands (`dd if=… of=…`) and glued short values
+  (`git -C/etc`) are judged as paths.
+- Reassigning or unsetting `$TMPDIR`, `$HOME`, `$PWD` or `$OLDPWD` in the
+  line is a denial.
+
 Quoting is **not** among those evasions for `ConfirmRemoveHook` any more: each
 pattern runs against the raw command *and* its quote-removed words (the same
 `Permissions\ShellWords` tokeniser the permission gate's step-0 breaker uses),
@@ -1749,7 +1769,11 @@ the `.claude/` / `.opencode/` skill, agent and command trees — with the
 write tools and MCP tools get the full list — so
 `cat .git/hooks/pre-commit` in `Bash` is refused, and `cat .mcp.json` asks,
 where `Read` of either file is not. The asked rows are a hook's `ask()`, put to
-you in every permission mode; a deny-class match in the same call wins.
+you in every permission mode; a deny-class match in the same call wins. A
+policy name glued to `=` or a quote counts as well, so
+`git diff --output=.candy-code/hooks.yaml`, `dd of=.candy-code/agents/x.md`
+and awk's `print > ".candy-code/agents/x.md"` meet the same deny or question
+as the separate-word spelling, bypass mode included.
 
 `.git/hooks/` and `.git/info/` are on that list: a file
 written to `.git/hooks/pre-commit` runs on the user's next `git commit`,

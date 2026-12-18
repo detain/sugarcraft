@@ -10,11 +10,12 @@ namespace SugarCraft\Code\Hooks\BuiltIn;
  * path operand.
  *
  * Program text is not a path, but it can NAME one: sed's `w`, `W`, `r` and
- * `R` commands and the `w` flag of `s///` open a file, and awk's `print >`,
- * `getline <` and `@include` do too. Each parser answers the literal file
- * names it found, or an ESCAPE reason when the program runs a command
- * (sed `e`, awk `system()`, a pipe), opens a file whose name is computed at
- * run time, or cannot be read with confidence. An escape is a denial: a
+ * `R` commands and the `w` flag of `s///` open a file, and awk's `print >`
+ * and `getline <` do too. Each parser answers the literal file names it
+ * found, or an ESCAPE reason when the program runs a command (sed `e`, awk
+ * `system()`, a pipe), loads more program text (awk `@include`), opens a
+ * file whose name is computed at run time, or cannot be read with
+ * confidence. An escape is a denial: a
  * parser that guessed would turn every gap in it into a way out of the jail.
  *
  * @phpstan-type Verdict array{paths: list<string>, escape: ?string}
@@ -181,18 +182,12 @@ final class ProgramTextTargets
                 continue;
             }
             if ($char === '@') {
+                // `@include "lib.awk"` runs a program this judge never reads,
+                // and `@load`/`@f()` load or call code by name: an escape all
+                // the same, since naming the file is not judging what it does.
                 $name = self::identifierAt($program, $pos + 1);
-                if ($name !== 'include') {
-                    return self::escape('awk @' . $name . ' can load or call code by name');
-                }
-                [$file, $pos] = self::awkLiteralAfter($program, $pos + 1 + strlen($name));
-                if ($file === null) {
-                    return self::escape('awk @include of a name it cannot read');
-                }
-                $paths[] = $file;
-                $previous = 'operand';
 
-                continue;
+                return self::escape('awk @' . $name . ' loads or calls code this judge cannot read');
             }
             if ($char === '|') {
                 if (($program[$pos + 1] ?? '') === '|') {
@@ -430,11 +425,19 @@ final class ProgramTextTargets
         return [$pos, null];
     }
 
-    /** Past a label (`:a`, `b end`), which ends at a `;` or a newline. */
+    /**
+     * Past a label (`:a`, `b end`) or a `v` version. GNU sed ends one at a
+     * `;`, a newline, a `}` AND at blank space, and runs whatever follows the
+     * blank: `:x w /etc/x` and `t x w /etc/x` both write. Reading to the end
+     * of the line instead swallowed that `w` as part of the label. Stopping
+     * at the first blank is also the conservative reading for a sed whose
+     * labels may hold spaces: the rest is judged as commands, never skipped.
+     */
     private static function label(string $script, int $pos): int
     {
         $length = strlen($script);
-        while ($pos < $length && $script[$pos] !== ';' && $script[$pos] !== "\n") {
+        $pos = self::skip($script, $pos, " \t");
+        while ($pos < $length && !str_contains(" \t\n;}", $script[$pos])) {
             $pos++;
         }
 
@@ -520,7 +523,7 @@ final class ProgramTextTargets
 
     /**
      * The string literal that is the whole next operand after $pos — the
-     * target of `>`, `<` or `@include` — and where it ends; null when the
+     * target of `>` or `<` — and where it ends; null when the
      * target is anything else (a variable, a concatenation, a call).
      *
      * @return array{0: ?string, 1: int}
