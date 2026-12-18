@@ -2289,6 +2289,12 @@ final class EnvironmentBlockTest extends TestCase
         $none = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_NO_BASH)->render();
         $this->assertStringNotContainsString('Bash', $none);
 
+        // Lsp queries only the root it was jailed to, so no line may promise
+        // it the read reach of Read, Grep, Glob and Ls.
+        foreach ([$free, $jailed, $worktreeOnly, $none] as $line) {
+            $this->assertStringContainsString('reads (except by Lsp) also reach', $line);
+        }
+
         $this->assertSame($plain, $plain->withFileToolConfinement(null), 'an unchanged value is the same block');
     }
 }

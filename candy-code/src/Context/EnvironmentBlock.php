@@ -881,14 +881,14 @@ final readonly class EnvironmentBlock implements PromptSection
 
         return match ($this->confinement) {
             self::CONFINEMENT_BASH_FREE => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
-                . '; reads also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories. Bash is not confined.',
+                . '; reads (except by Lsp) also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories. Bash is not confined.',
             self::CONFINEMENT_BASH_JAILED => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to this worktree, ' . $where
-                . ', and your scratch directory ($TMPDIR); reads also reach the parent checkout (read-only, other runs\' worktrees excepted).'
+                . ', and your scratch directory ($TMPDIR); reads (except by Lsp) also reach the parent checkout (read-only, other runs\' worktrees excepted).'
                 . ' A Bash command that names a path outside the worktree or the scratch directory is refused.',
             self::CONFINEMENT_WORKTREE_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to this worktree, ' . $where
-                . ', and your scratch directory; reads also reach the parent checkout (read-only, other runs\' worktrees excepted).',
+                . ', and your scratch directory; reads (except by Lsp) also reach the parent checkout (read-only, other runs\' worktrees excepted).',
             self::CONFINEMENT_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
-                . '; reads also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.',
+                . '; reads (except by Lsp) also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.',
             default => null,
         };
     }

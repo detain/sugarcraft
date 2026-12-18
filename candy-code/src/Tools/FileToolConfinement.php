@@ -97,7 +97,7 @@ final class FileToolConfinement
     {
         return sprintf(
             'Error: path outside workspace root: %s is not under %s. The file tools (%s) work only'
-            . ' inside the workspace root (reads also reach the read-only references, workflow stage captures,'
+            . ' inside the workspace root (reads, except by Lsp, also reach the read-only references, workflow stage captures,'
             . ' skill directories and sub-agent scratch directories); Bash is not confined to it, so use Bash'
             . ' for a path elsewhere.',
             $path,

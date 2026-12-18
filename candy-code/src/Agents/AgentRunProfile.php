@@ -54,7 +54,9 @@ final class AgentRunProfile
         if ($agent->permissionMode === PermissionMode::Plan) {
             $traits[] = 'read-only: plan mode';
         } elseif (!self::grantsAWriteTool($agent)) {
-            $traits[] = 'read-only: no Write or Edit';
+            // Bash writes files too, so an agent holding it is not read-only
+            // for want of Write and Edit: say what it can do.
+            $traits[] = self::grants($agent, 'Bash') ? 'no Write or Edit, but Bash can write' : 'read-only: no Write or Edit';
         } else {
             $traits[] = 'can write';
         }

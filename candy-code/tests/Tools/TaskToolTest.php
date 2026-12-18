@@ -467,6 +467,17 @@ final class TaskToolTest extends TestCase
         $this->assertStringNotContainsString('"debugger"', $description, 'a built-in this roster lacks is not offered');
     }
 
+    public function testABashAgentWithoutWriteOrEditIsNotCalledReadOnly(): void
+    {
+        $agent = static fn (array $tools): Agent => new Agent(
+            name: 'r', description: 'r', prompt: 'x', model: 'm', provider: 't', tools: $tools, skillNames: [], hooks: [], isActive: true,
+        );
+
+        $this->assertContains('no Write or Edit, but Bash can write', \SugarCraft\Code\Agents\AgentRunProfile::traits($agent(['Read', 'Bash'])));
+        $this->assertNotContains('read-only: no Write or Edit', \SugarCraft\Code\Agents\AgentRunProfile::traits($agent(['Read', 'Bash'])));
+        $this->assertContains('read-only: no Write or Edit', \SugarCraft\Code\Agents\AgentRunProfile::traits($agent(['Read', 'Grep'])));
+    }
+
     public function testABackgroundIsolatedRunIsToldItsJail(): void
     {
         $reviewer = new Agent(
