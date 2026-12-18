@@ -28,7 +28,7 @@ bin/candy-code                argv → pre-flight → dispatch
                                   │
                                   └─ Runtime        the agentic loop
                                          ├─ Providers\*          the model call
-                                         ├─ Tools\*              44 built-ins + MCP bridges
+                                         ├─ Tools\*              45 built-ins + MCP bridges
                                          ├─ Hooks\*              the PreToolUse chain
                                          └─ Permissions\*        the gate, last in that chain
 ```
@@ -846,8 +846,8 @@ behind it. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`HOOKS.md`](HOOKS.md).
 
 ## Tools
 
-`src/Tools/BuiltIn/` holds **forty-four** concrete `Tool` classes: <!-- tools:class-list:begin -->`AdvisorTool`, `ApplyPatch`, `AskUserTool`, `Bash`, `BoardPostTool`, `BoardReadTool`, `CanvasTool`, `Compress`, `Doctor`, `Edit`, `GenerateImage`, `GenerateVideo`, `Glob`, `Grep`, `InterruptAgentTool`, `Ls`, `LspTool`, `McpCallTool`, `McpListTool`, `MemoryTool`, `NotebookEdit`, `PlanExitTool`, `Prune`, `PtyRun`, `Read`, `Recall`, `RepoMapTool`, `ScheduleTool`, `ScriptTool`, `SendMessageTool`, `ShellOutput`, `ShellSend`, `ShellStop`, `SkillTool`, `SkillWorkshop`, `SkillsSearch`, `SubagentsTool`, `TaskTool`, `TeamTool`, `Todo`, `WebFetch`, `WebSearch`, `WorkflowTool`, `Write`<!-- tools:class-list:end -->. `Bootstrap::tools()` can carry forty-two of them — the `ToolCatalog::onLaunch()`
-set. Thirty-eight ship on every launch; the other four join conditionally:
+`src/Tools/BuiltIn/` holds **forty-five** concrete `Tool` classes: <!-- tools:class-list:begin -->`AdvisorTool`, `ApplyPatch`, `AskUserTool`, `Bash`, `BoardPostTool`, `BoardReadTool`, `CanvasTool`, `Compress`, `Doctor`, `Edit`, `GenerateImage`, `GenerateVideo`, `Glob`, `Grep`, `InterruptAgentTool`, `Ls`, `LspTool`, `McpCallTool`, `McpListTool`, `MemoryTool`, `NotebookEdit`, `PlanExitTool`, `PlanQueueTool`, `Prune`, `PtyRun`, `Read`, `Recall`, `RepoMapTool`, `ScheduleTool`, `ScriptTool`, `SendMessageTool`, `ShellOutput`, `ShellSend`, `ShellStop`, `SkillTool`, `SkillWorkshop`, `SkillsSearch`, `SubagentsTool`, `TaskTool`, `TeamTool`, `Todo`, `WebFetch`, `WebSearch`, `WorkflowTool`, `Write`<!-- tools:class-list:end -->. `Bootstrap::tools()` can carry forty-three of them — the `ToolCatalog::onLaunch()`
+set. Thirty-nine ship on every launch; the other four join conditionally:
 `McpListTool`, `McpCallTool` and `AdvisorTool` (the three
 `ToolCatalog::CONDITIONAL_BUILDS`, reached only on the deferred-MCP shape and a
 resolved `advisorModel`) and `Task`, last, gated on the launch holding an
@@ -862,10 +862,10 @@ its validated answer, and `Runtime::gate()` exempts it (by instance) from the
 gate and the `PreToolUse` chain (see
 [`WORKFLOWS.md`](WORKFLOWS.md#outputschema-gives-a-stage-a-structured-verdict)).
 
-Domain matters here: **forty-four is the count of *wired* tools, not of *usable*
+Domain matters here: **forty-five is the count of *wired* tools, not of *usable*
 ones.** `LspTool` is reachable on every launch but answers every call with a "no
 language server configured" error until the user lists a server under the `lsp`
-setting. A figure saying "forty-four working tools" would be the wrong claim.
+setting. A figure saying "forty-five working tools" would be the wrong claim.
 `GenerateImage` follows the same door for a different service: it is reachable
 on every launch and useful only once `sd.baseUrl` (or its
 `CANDY_CODE_SD_BASE_URL` env binding) names a server — with none configured it
@@ -1468,7 +1468,7 @@ Four patterns worth recognising, because they explain otherwise-odd code:
    `Bootstrap::mcpConfigDecision()` for the MCP verdict. Two implementations of
    one rule is how the two answers drift apart, and each of those classes exists
    because they had.
-4. **A count carries its domain.** "Forty-four tools" means wired built-ins.
+4. **A count carries its domain.** "Forty-five tools" means wired built-ins.
    "Eight skills" means directories under `src/Skills/BuiltIn/` that load.
    "Twenty-one probes" means `doctor`. Numbers in this codebase's comments are
    written next to the thing they were measured on, and several of them are

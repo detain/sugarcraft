@@ -82,17 +82,24 @@ final class PlanQueue
     }
 
     /**
-     * @param list<string> $ids
+     * Claim rows pending→running. With $satisfies, a claim is also held to the
+     * ready rule against the LIVE board inside the lock: every prereq in
+     * $satisfies, no lock overlapping a running row or a row claimed earlier
+     * in the same call — so a caller cannot race a row past its prereqs.
+     *
+     * @param list<string>      $ids
+     * @param list<string>|null $satisfies null claims on status alone
      *
      * @return array{claimed: list<string>, refused: list<string>}
      */
-    public static function claim(string $file, array $ids, string $runId): array
+    public static function claim(string $file, array $ids, string $runId, ?array $satisfies = null, ?string $lockRoot = null): array
     {
         $result = ['claimed' => [], 'refused' => []];
-        self::swap($file, static function (string $raw, bool $jsonl) use ($ids, $runId, &$result): ?array {
+        self::swap($file, static function (string $raw, bool $jsonl) use ($ids, $runId, $satisfies, $lockRoot, &$result): ?array {
             $rows = $jsonl ? PlanQueueFormat::parseJsonl($raw) : PlanQueueFormat::parseTsv($raw);
             $index = self::indexById($rows);
             $updates = [];
+            $taken = [];
             foreach ($ids as $id) {
                 $id = is_string($id) ? $id : '';
                 $row = $index[$id] ?? null;
@@ -101,6 +108,16 @@ final class PlanQueue
 
                     continue;
                 }
+                if ($satisfies !== null && (
+                    !self::prereqsSatisfied($row, $rows, $satisfies)
+                    || self::conflictsWithRunning($row, $rows, $lockRoot)
+                    || ($taken !== [] && LockSet::overlaps($row->locks, $taken, self::lockBase($row, $lockRoot)))
+                )) {
+                    $result['refused'][] = $id;
+
+                    continue;
+                }
+                $taken = [...$taken, ...LockSet::rooted($row->locks, self::lockBase($row, $lockRoot))];
                 $updates[$id] = PlanQueueRow::joinStatus(self::RUNNING, 'run ' . $runId);
                 $result['claimed'][] = $id;
             }
@@ -143,6 +160,32 @@ final class PlanQueue
         });
 
         return $settled;
+    }
+
+    /**
+     * Named rows still running under this run id go back to pending: a
+     * stage that stopped before starting them gives their locks back.
+     *
+     * @param list<string> $ids
+     */
+    public static function release(string $file, array $ids, string $runId): int
+    {
+        $count = 0;
+        $wanted = array_fill_keys($ids, true);
+        self::swap($file, static function (string $raw, bool $jsonl) use ($wanted, $runId, &$count): ?array {
+            $rows = $jsonl ? PlanQueueFormat::parseJsonl($raw) : PlanQueueFormat::parseTsv($raw);
+            $updates = [];
+            foreach ($rows as $row) {
+                if (isset($wanted[$row->id]) && $row->status === self::RUNNING && $row->note === 'run ' . $runId) {
+                    $updates[$row->id] = PlanQueueRow::joinStatus(self::PENDING, '');
+                    ++$count;
+                }
+            }
+
+            return $updates === [] ? null : $updates;
+        });
+
+        return $count;
     }
 
     /**
@@ -227,7 +270,7 @@ final class PlanQueue
                 ++$lockConflict;
                 $holders = [];
                 foreach ($rows as $other) {
-                    if ($other->status === self::RUNNING && LockSet::overlaps($row->locks, $other->locks, null, $row->target ?? $other->target)) {
+                    if ($other->status === self::RUNNING && LockSet::overlaps($row->locks, $other->locks)) {
                         $holders[] = $other->id;
                     }
                 }
@@ -266,11 +309,11 @@ final class PlanQueue
             if (self::conflictsWithRunning($row, $rows, $lockRoot)) {
                 continue;
             }
-            if ($taken !== [] && LockSet::overlaps($row->locks, $taken, $lockRoot, $row->target)) {
+            if ($taken !== [] && LockSet::overlaps($row->locks, $taken, self::lockBase($row, $lockRoot))) {
                 continue;
             }
             $picked[] = $row;
-            $taken = [...$taken, ...$row->locks];
+            $taken = [...$taken, ...LockSet::rooted($row->locks, self::lockBase($row, $lockRoot))];
         }
 
         return $picked;
@@ -320,12 +363,21 @@ final class PlanQueue
     {
         foreach ($rows as $other) {
             if ($other->id !== $row->id && $other->status === self::RUNNING
-                && LockSet::overlaps($row->locks, $other->locks, $lockRoot, $row->target ?? $other->target)) {
+                && LockSet::overlaps($row->locks, $other->locks, self::lockBase($row, $lockRoot), self::lockBase($other, $lockRoot))) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * `lockRoot: target` resolves a row's relative locks under its own target
+     * column; without it relative locks compare as written.
+     */
+    private static function lockBase(PlanQueueRow $row, ?string $lockRoot): ?string
+    {
+        return $lockRoot === 'target' ? $row->target : null;
     }
 
     /**
@@ -384,30 +436,42 @@ final class PlanQueue
     private static function refuseCycle(array $rows): void
     {
         $index = self::indexById($rows);
-        $state = array_fill_keys(array_keys($index), 0);
+        $state = [];
         $path = [];
-        $walk = static function (string $id) use (&$walk, $index, &$state, &$path): void {
-            if ($state[$id] === 2) {
-                return;
-            }
-            if ($state[$id] === 1) {
-                $start = array_search($id, $path, true);
-                $cycle = [...array_slice($path, (int) $start), $id];
-                throw new \InvalidArgumentException('plan queue dependency would create a cycle: ' . implode(' -> ', $cycle));
-            }
-            $state[$id] = 1;
-            $path[] = $id;
-            foreach ($index[$id]->prereqs as $prereq) {
-                if (isset($index[$prereq])) {
-                    $walk($prereq);
-                }
-            }
-            array_pop($path);
-            $state[$id] = 2;
-        };
         foreach (array_keys($index) as $id) {
-            $walk($id);
+            self::walkPrereqs((string) $id, $index, $state, $path);
         }
+    }
+
+    /**
+     * Depth-first over prereq edges. $state holds 1 for a row on the current
+     * path and 2 for a row whose prereqs are all walked; unvisited ids are
+     * absent.
+     *
+     * @param array<string, PlanQueueRow> $index
+     * @param array<string, int> $state
+     * @param list<string> $path
+     */
+    private static function walkPrereqs(string $id, array $index, array &$state, array &$path): void
+    {
+        $seen = $state[$id] ?? 0;
+        if ($seen === 2) {
+            return;
+        }
+        if ($seen === 1) {
+            $start = array_search($id, $path, true);
+            $cycle = [...array_slice($path, (int) $start), $id];
+            throw new \InvalidArgumentException('plan queue dependency would create a cycle: ' . implode(' -> ', $cycle));
+        }
+        $state[$id] = 1;
+        $path[] = $id;
+        foreach ($index[$id]->prereqs as $prereq) {
+            if (isset($index[$prereq])) {
+                self::walkPrereqs($prereq, $index, $state, $path);
+            }
+        }
+        array_pop($path);
+        $state[$id] = 2;
     }
 
     /**

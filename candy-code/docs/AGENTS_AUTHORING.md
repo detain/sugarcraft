@@ -513,11 +513,11 @@ session that started it; its mailbox is under its daemon's session.
 Be precise about this, because "agent preset" reads like "the model can spawn
 one":
 
-- **`Task` delegates.** candy-code ships forty-four
+- **`Task` delegates.** candy-code ships forty-five
   built-in tools and one of them — `Task` —
   is exactly the delegation seam:
   it hands a bounded task to a sub-agent named from the session's agent
-  roster and returns that worker's final text. Thirty-eight of the forty-four
+  roster and returns that worker's final text. Thirty-nine of the forty-five
   ship on every launch; the remainder arrive only behind a setting or a team
   wiring. With no session
   `AgentManager` bound it refuses rather than fabricating, and a call can

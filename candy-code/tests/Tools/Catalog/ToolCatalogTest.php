@@ -132,8 +132,9 @@ final class ToolCatalogTest extends TestCase
             // (48) landed unconditional after ShellSend, moving the window —
             // the pin keeps its meaning (the pair never sneaks in before its
             // trigger) by naming the unconditional tools that land after it.
-            [ScriptTool::NAME, ShellSend::NAME, 'NotebookEdit'],
-            \array_slice($names, -3),
+            // PlanQueue (49) landed unconditional after NotebookEdit.
+            [ScriptTool::NAME, ShellSend::NAME, 'NotebookEdit', 'PlanQueue'],
+            \array_slice($names, -4),
             'the dispatcher pair lands in roster order 39 then 40, ahead only of the newest unconditional tools',
         );
 

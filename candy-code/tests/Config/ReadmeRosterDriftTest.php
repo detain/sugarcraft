@@ -215,6 +215,8 @@ final class ReadmeRosterDriftTest extends TestCase
             37 => 'Thirty-seven',
             // C-TOOL-6.b era, in-step: NotebookEdit joined the launch set (38).
             38 => 'Thirty-eight',
+            // R4 in-step: PlanQueue joined the launch set (39).
+            39 => 'Thirty-nine',
         ];
         $this->assertArrayHasKey(
             \count($shipped),

@@ -661,6 +661,7 @@ candy-code/tests/Tui/WindowStripShellTest.php	0.921	8
 candy-code/tests/MCP/StdioMcpEnvScrubTest.php	0.919	6
 candy-code/tests/Agents/SuspendedDelegationsTest.php	0.908	9
 candy-code/tests/Permissions/PermissionFsmExtractionParityTest.php	0.907	15
+candy-code/tests/Tools/PlanQueueToolTest.php	0.907	7
 candy-code/tests/Protocol/SessionFeedPreliveByteCapTest.php	0.904	2
 candy-code/tests/ChatInputCursorTest.php	0.901	31
 candy-code/tests/Server/WsUpgradeTest.php	0.895	10
@@ -1199,7 +1200,7 @@ candy-code/tests/Backend/OverflowPruneAndRetryTest.php	0.083	7
 candy-code/tests/Tui/MediaForm/ScriptFieldsTest.php	0.083	19
 candy-code/tests/ChatScrollTest.php	0.082	18
 candy-code/tests/Chat/MidTurnSpendCapTranscriptTest.php	0.082	10
-candy-code/tests/Workflows/PlanQueueTest.php	0.082	13
+candy-code/tests/Workflows/PlanQueueTest.php	0.082	15
 candy-code/tests/Chat/MutateCarryCensusTest.php	0.081	4
 candy-code/tests/Providers/SglangProviderServerLimitsTest.php	0.081	35
 candy-code/tests/Hooks/RuntimeHookInputEncodingTest.php	0.081	6

@@ -458,6 +458,8 @@ final class ReadmeSettingsTierClaimTest extends TestCase
         37 => 'thirty-seven',
         // C-TOOL-6.b era, in-step: NotebookEdit joined the filterable set (38).
         38 => 'thirty-eight',
+        // R4 in-step: PlanQueue joined the filterable set (39).
+        39 => 'thirty-nine',
     ];
 
     /**

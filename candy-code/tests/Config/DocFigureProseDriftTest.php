@@ -5764,6 +5764,9 @@ final class DocFigureProseDriftTest extends TestCase
         // directory (44) and the generator re-spelled both pages; the map
         // rides the same commit, per the same rule.
         $wordNumbers['forty-four'] = 44;
+        // R4 in-step census flip: PlanQueueTool.php joined the directory (45)
+        // and the generator re-spelled both pages; the map rides the same commit.
+        $wordNumbers['forty-five'] = 45;
         self::assertArrayHasKey($word[1], $wordNumbers, "the spelled count '{$word[1]}' is outside the pinned word map — extend it deliberately");
 
         $files = array_values(array_filter(scandir($root . '/src/Tools/BuiltIn') ?: [], static fn(string $f): bool => str_ends_with($f, '.php')));
@@ -7867,7 +7870,7 @@ final class DocFigureProseDriftTest extends TestCase
         $words = [
             'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7,
             'thirty-six' => 36, 'thirty-seven' => 37, 'thirty-eight' => 38, 'thirty-nine' => 39,
-            'forty' => 40, 'forty-one' => 41, 'forty-two' => 42, 'forty-three' => 43, 'forty-four' => 44,
+            'forty' => 40, 'forty-one' => 41, 'forty-two' => 42, 'forty-three' => 43, 'forty-four' => 44, 'forty-five' => 45,
         ];
         $spelled = \array_flip($words);
 

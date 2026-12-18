@@ -294,4 +294,24 @@ final class PlanQueueTest extends TestCase
         $this->assertSame('', $a['note']);
         $this->assertSame('running', $this->findRow($rows, 'b')['status'], "another run's rows are not ours to free");
     }
+
+    public function testADirectoryLockWrittenWithATrailingSlashContainsItsFiles(): void
+    {
+        self::assertTrue(\SugarCraft\Code\Workflows\Queue\LockSet::overlaps(['pkg-b/'], ['pkg-b/README.md']), 'trimming the cover spelling must not demote a directory lock to a tag');
+        self::assertTrue(\SugarCraft\Code\Workflows\Queue\LockSet::overlaps(['pkg-b/.'], ['pkg-b/src/x.php']));
+        self::assertFalse(\SugarCraft\Code\Workflows\Queue\LockSet::overlaps(['pkg-b/'], ['pkg-bb/README.md']));
+        self::assertFalse(\SugarCraft\Code\Workflows\Queue\LockSet::overlaps(['goldens'], ['goldens/x']), 'a tag only matches the same tag');
+        self::assertFalse(\SugarCraft\Code\Workflows\Queue\LockSet::overlaps(['src/'], ['src/'], 'pkg-a', 'pkg-b'), 'each side resolves against its own base');
+        self::assertTrue(\SugarCraft\Code\Workflows\Queue\LockSet::overlaps(['src/'], ['pkg-a/src/x.php'], 'pkg-a'));
+        self::assertFalse(\SugarCraft\Code\Workflows\Queue\LockSet::overlaps(['.github/'], ['github/x']), 'a leading dot of a name is not a ./ prefix');
+    }
+
+    public function testLockRootTargetResolvesEachRowsLocksUnderItsOwnTarget(): void
+    {
+        $file = $this->dir . '/roots.tsv';
+        file_put_contents($file, "id\tprereqs\tlocks\tstatus\ttarget\nR\t-\tsrc/\trunning run x\tpkg-a\nA\t-\tsrc/\tpending\tpkg-b\nB\t-\tsrc/\tpending\tpkg-a\nC\t-\tsrc/\tpending\tpkg-c\n");
+
+        self::assertSame(['A', 'C'], array_map(static fn ($row): string => $row->id, PlanQueue::ready($file, 5, 'file', [PlanQueue::DONE], 'target')), 'B shares pkg-a/src with the running row; A and C have their own targets');
+        self::assertSame([], PlanQueue::ready($file, 5), 'without lockRoot the same relative lock contends everywhere, so the running row holds them all off');
+    }
 }

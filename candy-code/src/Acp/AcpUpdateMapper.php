@@ -77,6 +77,7 @@ final class AcpUpdateMapper
         'Team' => 'think',
         'Workflow' => 'think',
         'Todo' => 'think',
+        'PlanQueue' => 'think',
     ];
 
     /** The argument keys a tool names a file or directory under. */
