@@ -485,7 +485,7 @@ final class BashEscapeDenyHookTest extends TestCase
             'xargs -P -n php -l' => ['git ls-files | xargs -P4 -n1 php -l'],
             'nice phpunit' => ['nice -n 19 vendor/bin/phpunit tests/X.php'],
             'nice old syntax' => ['nice -10 vendor/bin/phpunit'],
-            'timeout phpunit' => ['timeout 300 vendor/bin/phpunit tests/X.php'],
+            'timeout phpunit' => ['timeout 30 vendor/bin/phpunit tests/X.php'],
             'timeout sed range' => ["timeout 5 sed -n '/^x/p' f"],
             'timeout bash -c' => ["timeout 10 bash -c 'sed -n p f'"],
             'env -u a variable' => ['env -u XDEBUG_MODE php vendor/bin/phpunit'],
@@ -527,6 +527,33 @@ final class BashEscapeDenyHookTest extends TestCase
         $this->assertTrue($result->isAllowed(), 'should allow: ' . $command . ' — ' . $result->message);
     }
 
+    public function testLaunchersAreReadWithTheirValueTakingOptions(): void
+    {
+        $at = static fn (string $line): array => \SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::resolve(
+            \SugarCraft\Code\Permissions\ShellWords::parse($line)->commands[0],
+        );
+
+        $this->assertSame(['at' => 3, 'opaque' => false, 'lines' => []], $at('exec -a sed /usr/bin/sed p f'), 'the -a value is argv0, not the program');
+        $this->assertSame(3, $at('env -u HOME sed p f')['at']);
+        $this->assertSame(4, $at('timeout -s KILL 5 sed p f')['at'], 'the duration is an operand before the program');
+        $this->assertSame(5, $at('nice timeout 5 stdbuf -oL sed p f')['at']);
+        $this->assertSame(2, $at('X=1 /usr/bin/env sed p')['at']);
+        $this->assertSame(1, $at('do sed p f')['at'], 'a shell keyword runs the next word');
+        $this->assertSame(['at' => null, 'opaque' => false, 'lines' => []], $at('FOO=1 BAR=2'));
+        $this->assertSame(['at' => 0, 'opaque' => true, 'lines' => []], $at('timeout --frobnicate 5 sed p f'), 'an option it cannot place is opaque');
+        $this->assertSame(['at' => 0, 'opaque' => true, 'lines' => ['sed p f']], $at("flock /tmp/l -c 'sed p f'"));
+        $this->assertSame(['at' => 0, 'opaque' => true, 'lines' => ["sed p 'f'"]], $at("env -S 'sed p' f"));
+        $this->assertSame(['at' => 0, 'opaque' => true, 'lines' => ['git status']], $at('watch -n 5 git status'));
+
+        $this->assertTrue(\SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::isLauncher('/usr/bin/nice'));
+        $this->assertFalse(\SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::isLauncher('sed'));
+        $longs = ['--expression', '--quiet', '--silent'];
+        $this->assertSame('--expression', \SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::longName('--exp', $longs), 'a unique GNU abbreviation');
+        $this->assertSame('--quiet', \SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::longName('--quiet', $longs));
+        $this->assertNull(\SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::longName('--frob', $longs), 'an unknown option');
+        $this->assertNull(\SugarCraft\Code\Hooks\BuiltIn\CommandLaunchers::longName('--s', [...$longs, '--source']), 'an ambiguous one');
+    }
+
     public function testAScriptFileInsideTheRootIsReadAndJudged(): void
     {
         $files = [
@@ -552,9 +579,15 @@ final class BashEscapeDenyHookTest extends TestCase
             $this->assertTrue($verdict('cp bad.sed good.sed && sed -f good.sed f'), 'a script the same line may rewrite first');
             $this->assertTrue($verdict('cd sub && sed -f good.sed f'), 'a script read from a directory the line moves to');
             $this->assertTrue($verdict('AWKPATH=/tmp awk -f good.awk f'), 'gawk looks a bare name up along AWKPATH');
+            if (\DIRECTORY_SEPARATOR === '/' && @symlink('/dev/stdin', $this->root . '/link.sed')) {
+                $this->assertTrue($verdict('sed -f link.sed f'), 'a link in the root to a stream is not read');
+            }
         } finally {
             foreach (array_keys($files) as $name) {
                 unlink($this->root . '/' . $name);
+            }
+            if (is_link($this->root . '/link.sed')) {
+                unlink($this->root . '/link.sed');
             }
         }
     }

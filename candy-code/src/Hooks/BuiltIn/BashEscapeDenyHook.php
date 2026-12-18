@@ -112,8 +112,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
     private const TRUSTED_ENV = ['TMPDIR', 'HOME', 'PWD', 'OLDPWD'];
 
     /** Builtins that assign or unset the variable named by an operand. */
-    private const ASSIGNING_BUILTINS = ['export', 'declare', 'typeset', 'local', 'readonly', 'unset', 'read',
-        'mapfile', 'readarray', 'getopts', 'printf', 'for', 'select'];
+    private const ASSIGNING_BUILTIN = '/^(?:export|declare|typeset|local|readonly|unset|read|mapfile|readarray|getopts|printf|for|select)$/';
 
     /**
      * Programs that never run an argument as a command, so a `sed` or `awk`
@@ -589,7 +588,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
     {
         $names = implode('|', self::TRUSTED_ENV);
         $limit = $commandAt ?? count($words);
-        $builtin = $commandAt !== null && in_array(basename($words[$commandAt]), self::ASSIGNING_BUILTINS, true);
+        $builtin = $commandAt !== null && preg_match(self::ASSIGNING_BUILTIN, basename($words[$commandAt])) === 1;
         foreach ($words as $i => $word) {
             $denied = $i < $limit
                 ? preg_match('/^(?:' . $names . ')\+?=|^(?:-u|--unset=)(?:' . $names . ')$/', $word) === 1
@@ -1175,8 +1174,18 @@ final readonly class BashEscapeDenyHook implements HookInterface
         } elseif ($include && !is_file($path) && in_array($file, self::GAWK_LIBRARIES, true)) {
             return null;
         }
-        $size = is_file($path) && is_readable($path) ? filesize($path) : false;
-        $text = $size !== false && $size <= self::MAX_SCRIPT_BYTES ? file_get_contents($path) : false;
+        // Read only through the jail: a link in the root to `/dev/stdin` or a
+        // file elsewhere is not a script this judge may open, and a FIFO is
+        // not a regular file (reading one would block the hook).
+        $resolved = null;
+        foreach ([$this->root, ...$this->extraRoots] as $root) {
+            $resolved = \SugarCraft\Core\Util\PathJail::resolve($root, $path);
+            if ($resolved !== null) {
+                break;
+            }
+        }
+        $size = $resolved !== null && is_file($resolved) && is_readable($resolved) ? filesize($resolved) : false;
+        $text = $resolved !== null && $size !== false && $size <= self::MAX_SCRIPT_BYTES ? file_get_contents($resolved) : false;
         if ($text === false) {
             return "{$kind} program file it cannot read ({$file})";
         }

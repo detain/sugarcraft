@@ -737,6 +737,15 @@ final class ReadPathCensusTest extends TestCase
             'PATH_JAIL — guard(): the read-back that decides whether the formatter run earned its '
                 . 'write — same jail-resolved path, compared to the baseline hash',
         ],
+        // The escape-deny hook judges a sed or awk `-f` script by its text
+        // (owner ruling 2026-12-18, fail closed): the name comes from the
+        // model's command line and is read only once it resolves inside the
+        // jail root or an extra root, as a regular file under a size cap.
+        'Hooks/BuiltIn/BashEscapeDenyHook.php|file_get_contents' => [
+            'PATH_JAIL — judgeScriptFile(): `$resolved` is `PathJail::resolve($root, $path)` over '
+                . 'the hook\'s root and extra roots, `is_file()` and capped at `MAX_SCRIPT_BYTES`; '
+                . 'the bytes go only to `ProgramTextTargets`, never to the model',
+        ],
         // plan_comparison C-TOOL-1: the pre-format evidence for the ledger-
         // agreement check that keeps a formatter from blessing an already-
         // stale file. Same jail the FormatRunner row above claims — the path

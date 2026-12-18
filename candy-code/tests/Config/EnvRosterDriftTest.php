@@ -1521,6 +1521,9 @@ final class EnvRosterDriftTest extends TestCase
         // C-TUI-7.b: emulator identity carriers that survive a multiplexer,
         // read by Support\MacAltNotice's kitty probe (docs row names all three).
         'KITTY_WINDOW_ID', 'GHOSTTY_RESOURCES_DIR', 'WEZTERM_PANE',
+        // gawk's program search path, read by Hooks\BuiltIn\BashEscapeDenyHook
+        // before it reads a bare-named awk script out of the jail root.
+        'AWKPATH',
     ];
 
     /**
