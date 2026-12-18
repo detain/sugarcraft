@@ -23,9 +23,11 @@ use SugarCraft\Code\Lang;
  * "running" on the strip, the window chips and the `agents:` row until the
  * process exited.
  *
- * WHAT IT CLOSES. Only the runs a turn's own frames named
- * ({@see applyTurnBeats()}), for the session that turn ran in: a follow-up
- * run, a background run and another tab's run are not this turn's to close.
+ * WHAT IT CLOSES. Only the runs the ending turn's own frames named
+ * ({@see applyTurnBeats()}): each is noted under its session and its turn's
+ * generation, so a follow-up run, a background run, another tab's run and a
+ * run of the turn that starts on the same message are not this turn's to
+ * close.
  * Each gets a synthesized `finished` frame with the cancelled outcome, on the
  * registry's clock, so it then lingers like any other ended run
  * ({@see AgentLinger}); its agent-manager mirror row is stopped with it.
@@ -47,10 +49,10 @@ final class OrphanedRuns
     private static ?\WeakMap $byRegistry = null;
 
     /**
-     * Run id → the session of the turn whose frames named it, while the run
-     * has not finished.
+     * Run id → the session and generation of the turn whose frames named it,
+     * while the run has not finished.
      *
-     * @var array<string, string>
+     * @var array<string, array{0: string, 1: int}>
      */
     private array $turnRuns = [];
 
@@ -81,8 +83,9 @@ final class OrphanedRuns
      * would leave the lists on the next tick instead of lingering.
      *
      * @param iterable<SubAgentActivity> $beats
+     * @param int $generation the generation of the turn the beats belong to
      */
-    public function applyTurnBeats(AgentLiveRegistry $live, iterable $beats, ?string $sessionId): void
+    public function applyTurnBeats(AgentLiveRegistry $live, iterable $beats, ?string $sessionId, int $generation): void
     {
         $live->advance();
         foreach ($beats as $beat) {
@@ -90,24 +93,25 @@ final class OrphanedRuns
             if ($live->get($beat->id)?->isFinished() === true) {
                 unset($this->turnRuns[$beat->id]);
             } elseif ($beat->op !== SubAgentActivity::OP_FINISHED) {
-                $this->turnRuns[$beat->id] = $sessionId ?? '';
+                $this->turnRuns[$beat->id] = [$sessionId ?? '', $generation];
             }
         }
     }
 
     /**
-     * Close every run the turns of session $sessionId started that has not
-     * finished, and stop its mirror row. Called at the edge where a turn ends,
-     * after every real frame of that turn was folded.
+     * Close every run the turn $generation of session $sessionId started that
+     * has not finished, and stop its mirror row. Called at the edge where that
+     * turn ends, after every real frame of it was folded — even when the same
+     * message starts the next turn.
      *
      * @return int how many runs were closed
      */
-    public function close(AgentLiveRegistry $live, ?AgentManager $manager, ?string $sessionId): int
+    public function close(AgentLiveRegistry $live, ?AgentManager $manager, ?string $sessionId, int $generation): int
     {
         $live->advance();
         $closed = 0;
-        foreach ($this->turnRuns as $id => $session) {
-            if ($session !== ($sessionId ?? '')) {
+        foreach ($this->turnRuns as $id => [$session, $turn]) {
+            if ($session !== ($sessionId ?? '') || $turn !== $generation) {
                 continue;
             }
             unset($this->turnRuns[$id]);

@@ -1177,7 +1177,7 @@ candy-code/tests/Providers/SglangProviderServerLimitsTest.php	0.081	35
 candy-code/tests/Hooks/RuntimeHookInputEncodingTest.php	0.081	6
 candy-code/tests/Hooks/HookGateE2ETest.php	0.080	6
 candy-code/tests/Config/CandyCodeBodyClaimDriftTest.php	0.080	14
-candy-code/tests/Chat/TurnEndClosesOrphanedRunsTest.php	0.080	2
+candy-code/tests/Chat/TurnEndClosesOrphanedRunsTest.php	0.080	3
 candy-code/tests/Tui/MediaForm/FormTabsTest.php	0.079	11
 candy-code/tests/Agents/ForeignAgentPresetNoticeTest.php	0.079	8
 candy-code/tests/Hooks/BuiltIn/PostEditFormatHookTest.php	0.079	14

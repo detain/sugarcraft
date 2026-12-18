@@ -34,13 +34,15 @@ final class OrphanedRunsTest extends TestCase
             self::beat(SubAgentActivity::OP_STARTED, 'running', 1),
             self::beat(SubAgentActivity::OP_STARTED, 'done', 1),
             self::beat(SubAgentActivity::OP_FINISHED, 'done', 2),
-        ], 'sess-a');
-        $orphans->applyTurnBeats($live, [self::beat(SubAgentActivity::OP_STARTED, 'other-tab', 1)], 'sess-b');
+        ], 'sess-a', 3);
+        $orphans->applyTurnBeats($live, [self::beat(SubAgentActivity::OP_STARTED, 'other-tab', 1)], 'sess-b', 3);
+        // The next turn of the same session, started on the message that ends this one.
+        $orphans->applyTurnBeats($live, [self::beat(SubAgentActivity::OP_STARTED, 'next-turn', 1)], 'sess-a', 4);
         // A follow-up run reaches the registry outside any turn.
         $live->apply(self::beat(SubAgentActivity::OP_STARTED, 'follow-up', 1));
 
         $this->now = 130.0;
-        self::assertSame(2, $orphans->close($live, null, 'sess-a'));
+        self::assertSame(2, $orphans->close($live, null, 'sess-a', 3));
 
         foreach ([SubAgentActivity::queuedId('call_q'), 'running'] as $id) {
             $state = $live->get($id);
@@ -52,8 +54,10 @@ final class OrphanedRunsTest extends TestCase
         self::assertSame(SubAgentActivity::OUTCOME_COMPLETE, $live->get('done')?->outcome, 'a finished run keeps its own end');
         self::assertFalse($live->get('other-tab')?->isFinished(), 'another session\'s turn is not this one');
         self::assertFalse($live->get('follow-up')?->isFinished(), 'a run no turn started is not closed by one ending');
+        self::assertFalse($live->get('next-turn')?->isFinished(), 'the next turn\'s run is that turn\'s to close');
 
-        self::assertSame(0, $orphans->close($live, null, 'sess-a'), 'closing twice closes nothing more');
+        self::assertSame(0, $orphans->close($live, null, 'sess-a', 3), 'closing twice closes nothing more');
+        self::assertSame(1, $orphans->close($live, null, 'sess-a', 4), 'the next turn closes its own at its end');
     }
 
     public function testTheMirrorRowIsStoppedWithItsRunAndALocalRowIsLeftAlone(): void
@@ -61,12 +65,12 @@ final class OrphanedRunsTest extends TestCase
         $live = $this->registry();
         $manager = $this->manager();
         $orphans = OrphanedRuns::of($live);
-        $orphans->applyTurnBeats($live, [$manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'mirror', 1))], null);
+        $orphans->applyTurnBeats($live, [$manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'mirror', 1))], null, 1);
         $local = $manager->createSubAgent('coder', 'spawned here');
         $local->status = SubAgent::STATUS_RUNNING;
-        $orphans->applyTurnBeats($live, [self::beat(SubAgentActivity::OP_STARTED, $local->id, 1)], null);
+        $orphans->applyTurnBeats($live, [self::beat(SubAgentActivity::OP_STARTED, $local->id, 1)], null, 1);
 
-        $orphans->close($live, $manager, null);
+        $orphans->close($live, $manager, null, 1);
 
         $row = $manager->subAgent('mirror');
         self::assertSame(SubAgent::STATUS_STOPPED, $row?->status);
@@ -80,9 +84,9 @@ final class OrphanedRunsTest extends TestCase
         $live = $this->registry();
         $manager = $this->manager();
         $orphans = OrphanedRuns::of($live);
-        $orphans->applyTurnBeats($live, [$manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'run', 1))], 'sess');
+        $orphans->applyTurnBeats($live, [$manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'run', 1))], 'sess', 1);
         $this->now = 120.0;
-        $orphans->close($live, $manager, 'sess');
+        $orphans->close($live, $manager, 'sess', 1);
 
         $this->now = 125.0;
         $orphans->lateFinishes($live, $manager, [

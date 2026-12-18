@@ -10,6 +10,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\OrphanedRuns;
+use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
@@ -74,21 +75,36 @@ final class TurnEndClosesOrphanedRunsTest extends TestCase
         [$chat] = $chat->update(new KeyMsg(KeyType::Escape, ''));
 
         self::assertSame(SubAgentActivity::OUTCOME_COMPLETE, $chat->agentLive()->get('run_a')?->outcome);
-        self::assertSame(0, OrphanedRuns::of($chat->agentLive())->close($chat->agentLive(), null, null), 'nothing was left to close');
+        self::assertSame(0, OrphanedRuns::of($chat->agentLive())->close($chat->agentLive(), null, null, self::GENERATION), 'nothing was left to close');
+    }
+
+    public function testATurnThatSettlesIntoAQueuedPromptClosesItsOwnRunsAtOnce(): void
+    {
+        [$chat, $inbox] = $this->running(['and then this']);
+        $inbox[] = [self::GENERATION, self::frame(SubAgentActivity::OP_QUEUED, SubAgentActivity::queuedId('tc_2'), 1, 'tc_2')];
+        $chat = $this->pump($chat, 1);
+
+        [$chat] = $chat->update(new AssistantMsg(Message::assistant('done'), generation: self::GENERATION));
+        self::assertTrue($chat->inFlight, 'precondition: the queued prompt went out as the next turn on the same message');
+
+        $state = $chat->agentLive()->get(SubAgentActivity::queuedId('tc_2'));
+        self::assertTrue($state?->isFinished(), 'the ended turn\'s orphan is closed at its own end, not the next turn\'s');
+        self::assertSame(SubAgentActivity::OUTCOME_CANCELLED, $state->outcome);
     }
 
     /**
      * A Chat mid-turn on its own inbox, whose registry runs on this test's
-     * clock.
+     * clock, with $queued waiting behind its turn.
      *
+     * @param list<string> $queued
      * @return array{0: Chat, 1: \ArrayObject<int, array{0: int, 1: object}>}
      */
-    private function running(): array
+    private function running(array $queued = []): array
     {
         $inbox = new \ArrayObject();
         AgentLiveRegistry::of($inbox, fn (): float => $this->now);
 
-        return [new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox), $inbox];
+        return [new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox, queuedPrompts: $queued), $inbox];
     }
 
     private function pump(Chat $chat, int $ticks): Chat

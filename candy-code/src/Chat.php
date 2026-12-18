@@ -2164,9 +2164,10 @@ final class Chat implements Model
             [$next, $released] = $next->releasePendingSettings();
             $cmd = $cmd === null ? $released : Cmd::batch($cmd, $released);
         }
-        // The same edge closes the runs whose end the turn never delivered (lost to a cancel or a dropped queue).
-        if ($next instanceof self && $this->inFlight && !$next->inFlight) {
-            Agents\Live\OrphanedRuns::of($this->agentLive())->close($this->agentLive(), $this->agentManager, $this->currentSessionId);
+        // The turn's end also closes the runs whose end it never delivered (lost to a cancel or a dropped
+        // queue); a new generation counts as that end, since a released queued prompt starts the next turn at once.
+        if ($next instanceof self && $this->inFlight && (!$next->inFlight || $next->generation !== $this->generation)) {
+            Agents\Live\OrphanedRuns::of($this->agentLive())->close($this->agentLive(), $this->agentManager, $this->currentSessionId, $this->generation);
         }
 
         if ($next instanceof self && $next !== $this) {
@@ -3984,7 +3985,7 @@ final class Chat implements Model
             // arrive after the fact, so the line is filled from what the run
             // really did and ends on its real outcome; nothing pretends it
             // was live.
-            Agents\Live\OrphanedRuns::of($this->agentLive())->applyTurnBeats($this->agentLive(), [$event], $this->currentSessionId);
+            Agents\Live\OrphanedRuns::of($this->agentLive())->applyTurnBeats($this->agentLive(), [$event], $this->currentSessionId, $this->generation);
             $runner->recordEvent($msg->turn, $event);
 
             return [$this, $this->foldHop($rest, $msg->replay)];
@@ -4504,7 +4505,7 @@ final class Chat implements Model
                 $this->liveToolEvents->exchangeArray(array_slice($queue, $taken));
                 $more = count($this->liveToolEvents) > 0 ? Cmd::send(new ToolEventPumpMsg()) : null;
             }
-            Agents\Live\OrphanedRuns::of($this->agentLive())->applyTurnBeats($this->agentLive(), $batch, $this->currentSessionId);
+            Agents\Live\OrphanedRuns::of($this->agentLive())->applyTurnBeats($this->agentLive(), $batch, $this->currentSessionId, $generation);
             foreach ($batch as $beat) {
                 $this->turnRunner()->recordEvent($this->liveTurn($generation), $beat);
             }
