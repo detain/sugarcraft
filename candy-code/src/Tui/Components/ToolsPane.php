@@ -63,6 +63,20 @@ final class ToolsPane
      */
     private static ?\WeakMap $headMemo = null;
 
+    /**
+     * A finished call's row label and its expanded detail lines, kept across
+     * frames by the result that carries them, each for the last width it was
+     * built at: {@see PaneLabel::head()} is bounded per value, but a value
+     * dense with control bytes or escapes still costs it its whole bound, and
+     * the pane paints the same rows every frame — twice when stacked.
+     *
+     * @var \WeakMap<ToolResult, array{0: int, 1: string}>|null
+     */
+    private static ?\WeakMap $labelMemo = null;
+
+    /** @var \WeakMap<ToolResult, array{0: int, 1: list<string>}>|null */
+    private static ?\WeakMap $detailMemo = null;
+
     /** Test seam — fired once per real output scan, never on a memo hit. */
     private static ?\Closure $scanObserver = null;
 
@@ -190,19 +204,27 @@ final class ToolsPane
      */
     private static function detail(array $arguments, string $output, int $cells, ?ToolResult $carrier = null): array
     {
-        $lines = [];
-        foreach (array_slice($arguments, 0, self::DETAIL_ARGUMENTS, true) as $name => $value) {
-            if ($name === 'description') {
-                continue;
-            }
-            $shown = is_string($value) ? $value : (json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR) ?: '');
-            $lines[] = PaneLabel::head((string) $name, $cells) . ': ' . PaneLabel::head($shown, $cells);
-        }
-
         [$head, $more] = self::outputHead($output, $carrier);
-        foreach ($head as $line) {
-            $lines[] = '│ ' . PaneLabel::head($line, $cells);
+        if ($carrier !== null && (self::$detailMemo[$carrier][0] ?? null) === $cells) {
+            $lines = self::$detailMemo[$carrier][1];
+        } else {
+            $lines = [];
+            foreach (array_slice($arguments, 0, self::DETAIL_ARGUMENTS, true) as $name => $value) {
+                if ($name === 'description') {
+                    continue;
+                }
+                $shown = is_string($value) ? $value : (json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR) ?: '');
+                $lines[] = PaneLabel::head((string) $name, $cells) . ': ' . PaneLabel::head($shown, $cells);
+            }
+            foreach ($head as $line) {
+                $lines[] = '│ ' . PaneLabel::head($line, $cells);
+            }
+            if ($carrier !== null) {
+                self::$detailMemo ??= new \WeakMap();
+                self::$detailMemo[$carrier] = [$cells, $lines];
+            }
         }
+        // The Lang rows are built fresh: the locale may change under a memo.
         if ($more > 0) {
             $lines[] = Lang::t('tui.tools.more_lines', ['count' => $more]);
         }
@@ -366,12 +388,12 @@ final class ToolsPane
                 if (!$result instanceof ToolResult || $result->name === TaskTool::NAME) {
                     continue;
                 }
-                $name = self::label($result, $cells);
                 $key = $result->id ?? $result->name;
                 $detail = self::deferredDetail($result->arguments, $result->isError() ? (string) $result->error : $result->result, $result);
-                $entries[] = $result->isError()
-                    ? ['✖ ' . $name . ' — ' . PaneLabel::head((string) $result->error, $cells), $theme->shellError, $message->createdAt, 0, $key, $detail]
-                    : ['✔ ' . $name, $theme->shellSuccess, $message->createdAt, 0, $key, $detail];
+                $entries[] = [
+                    self::rowLabel($result, $cells), $result->isError() ? $theme->shellError : $theme->shellSuccess,
+                    $message->createdAt, 0, $key, $detail,
+                ];
                 if (count($entries) >= $budget) {
                     break;
                 }
@@ -416,6 +438,26 @@ final class ToolsPane
         usort($entries, static fn (array $x, array $y): int => [$y[2], $y[3]] <=> [$x[2], $x[3]]);
 
         return array_slice($entries, 0, $budget);
+    }
+
+    /**
+     * A finished call's whole row label — its status mark, {@see label()},
+     * and for a failed call the head of its error — kept in
+     * {@see $labelMemo} for the width it was last built at.
+     */
+    private static function rowLabel(ToolResult $result, int $cells): string
+    {
+        self::$labelMemo ??= new \WeakMap();
+        if ((self::$labelMemo[$result][0] ?? null) === $cells) {
+            return self::$labelMemo[$result][1];
+        }
+        $name = self::label($result, $cells);
+        $label = $result->isError()
+            ? '✖ ' . $name . ' — ' . PaneLabel::head((string) $result->error, $cells)
+            : '✔ ' . $name;
+        self::$labelMemo[$result] = [$cells, $label];
+
+        return $label;
     }
 
     /**

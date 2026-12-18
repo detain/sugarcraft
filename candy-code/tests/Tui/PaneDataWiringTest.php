@@ -373,6 +373,88 @@ final class PaneDataWiringTest extends TestCase
         }
     }
 
+    /**
+     * A value that flattens to almost nothing — control bytes, blank lines,
+     * spaces, escape sequences — never fills the row however far the head
+     * widens. The widening stops at a ceiling, so the bytes flattened stay a
+     * row's worth whatever the value's size, and the row says more follows.
+     *
+     * @testdox PaneLabel::head() flattens a bounded number of bytes of a hostile 5 MB value
+     */
+    public function testPaneLabelHeadBoundsAValueThatFlattensToNothing(): void
+    {
+        $hostile = [
+            'control bytes' => fn (int $n): string => str_repeat("\x01\x02\x03\x04\x05", intdiv($n, 5)),
+            'newlines' => fn (int $n): string => str_repeat("\n", $n),
+            'spaces' => fn (int $n): string => str_repeat(' ', $n),
+            'escapes' => fn (int $n): string => str_repeat("\x1b[0m", intdiv($n, 4)),
+            'c1 and bidi' => fn (int $n): string => str_repeat("\u{0085}\u{202E}", intdiv($n, 5)),
+        ];
+        $flattened = function (string $raw, int $cells, ?string &$row): int {
+            $bytes = 0;
+            PaneLabel::observeSanitizedBytesForTesting(function (int $n) use (&$bytes): void {
+                $bytes += $n;
+            });
+            try {
+                $row = PaneLabel::head($raw, $cells);
+            } finally {
+                PaneLabel::observeSanitizedBytesForTesting(null);
+            }
+
+            return $bytes;
+        };
+
+        foreach ($hostile as $name => $make) {
+            foreach ([1, 40, 120] as $cells) {
+                $huge = $flattened($make(5_000_000), $cells, $row);
+                $this->assertSame(PaneLabel::HEAD_CUT_MARK, $row, "{$name} at {$cells} cells");
+                $this->assertSame($flattened($make(1_000_000), $cells, $row), $huge, "{$name}: the work does not grow with the value");
+                $this->assertLessThanOrEqual(2 * max(16384, 256 * $cells), $huge, "{$name}: a row's worth of bytes");
+            }
+        }
+
+        // Text the cut leaves behind still paints, followed by the mark.
+        $this->assertSame('ok ' . PaneLabel::HEAD_CUT_MARK, PaneLabel::head('ok' . str_repeat("\x01", 5_000_000) . 'unseen', 40));
+    }
+
+    /**
+     * A finished call's label and its expanded detail are flattened once per
+     * result and width: the pane paints the same rows every frame, and a
+     * hostile value costs {@see PaneLabel::head()} its whole bound each time.
+     *
+     * @testdox ToolsPane flattens a finished call's label and detail once, not every frame
+     */
+    public function testToolsPaneFlattensAFinishedCallOnce(): void
+    {
+        $binary = str_repeat("\x01\x1b[0m\x02", 1_000_000);
+        $chat = (new Chat([
+            Message::assistant('ran')->withToolResults([
+                ToolResult::ok('Bash', $binary, 'c1')->withArguments(['command' => $binary])->withDescription($binary),
+                ToolResult::error('Read', $binary, 'c2'),
+            ]),
+        ]))->toggleToolOutput('c1')->toggleToolOutput('c2');
+        $app = App::new($this->provider, 'test-model')->withPane(Pane::Tools)->withChat($chat);
+        $frame = function (int $width) use ($app, &$out): int {
+            $bytes = 0;
+            PaneLabel::observeSanitizedBytesForTesting(function (int $n) use (&$bytes): void {
+                $bytes += $n;
+            });
+            try {
+                $out = ToolsPane::render($app, $width, 20);
+            } finally {
+                PaneLabel::observeSanitizedBytesForTesting(null);
+            }
+
+            return $bytes;
+        };
+
+        $this->assertGreaterThan(0, $frame(40));
+        $first = $out;
+        $this->assertSame(0, $frame(40), 'the next frame reuses every flattened value');
+        $this->assertSame($first, $out, 'and paints the same pane');
+        $this->assertGreaterThan(0, $frame(50), 'a new width flattens again');
+    }
+
     // =====================================================================
     // FilesPane
     // =====================================================================

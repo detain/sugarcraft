@@ -40,6 +40,15 @@ final class PaneLabel
     /** Cells past the row {@see head()} must reach, so the cut's own edge (a trimmed space, a combining mark) stays off the row. */
     private const HEAD_MARGIN_CELLS = 4;
 
+    /** The most {@see head()} widens to, in bytes per cell of the row — see {@see headCeiling()}. */
+    private const HEAD_CEILING_BYTES_PER_CELL = 256;
+
+    /** The least {@see head()} widens to, in bytes, however narrow the row. */
+    private const HEAD_CEILING_MIN_BYTES = 16384;
+
+    /** What {@see head()} paints after a head it gave up widening: more of the value follows, unshown. */
+    public const HEAD_CUT_MARK = '…';
+
     /** @var (\Closure(int): void)|null fired with the byte length of each value {@see of()} flattens */
     private static ?\Closure $sanitizeObserver = null;
 
@@ -82,20 +91,44 @@ final class PaneLabel
      * row's last cell. Text that is not valid UTF-8 is the one difference: a
      * valid head takes {@see of()}'s stricter pattern sweep where the whole
      * value would take the byte-wise one.
+     *
+     * The widening stops at {@see headCeiling()} bytes, so the work is
+     * bounded by the row's cells whatever the value's size. A value that
+     * flattens to almost nothing — megabytes of control bytes, blank lines
+     * or escape sequences, which {@see of()} collapses to a space or drops —
+     * would otherwise widen to its whole length on every frame that paints
+     * it. Such a head is painted as far as it reaches, then
+     * {@see HEAD_CUT_MARK}, so the row says more follows rather than
+     * claiming to be the whole value: only these pathological values paint
+     * differently from flattening the whole value.
      */
     public static function head(string $raw, int $cells): string
     {
         $cells = max(1, $cells);
+        $ceiling = self::headCeiling($cells);
         $limit = $cells * self::HEAD_BYTES_PER_CELL;
         while (\strlen($raw) > $limit) {
             $flat = self::of(Width::clipBytes($raw, $limit, ''));
             if (Width::truncate($flat, $cells + self::HEAD_MARGIN_CELLS) !== $flat) {
                 return $flat;
             }
-            $limit *= 4;
+            if ($limit >= $ceiling) {
+                return $flat === '' ? self::HEAD_CUT_MARK : $flat . ' ' . self::HEAD_CUT_MARK;
+            }
+            $limit = min($limit * 4, $ceiling);
         }
 
         return self::of($raw);
+    }
+
+    /**
+     * The most bytes {@see head()} flattens for a row of $cells: room for
+     * heavily styled text (an escape sequence on every character), and a
+     * floor so a narrow row still reaches past a long run of styling.
+     */
+    private static function headCeiling(int $cells): int
+    {
+        return max(self::HEAD_CEILING_MIN_BYTES, $cells * self::HEAD_CEILING_BYTES_PER_CELL);
     }
 
     /**
