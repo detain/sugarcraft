@@ -770,7 +770,13 @@ final class TreeWideGuardRosterTest extends TestCase
             "glob(\$this->dir.'/*',GLOB_ONLYDIR)",
             "glob(\$sub.'/*')",
         ],
-        'Host/WebTwoHostCommandsTest.php' => ['glob($this->dir.\'/*\')'],
+        // The alias-map /model test sandboxes HOME under the test's own
+        // sys_get_temp_dir() dir and empties that home child-first in its
+        // finally, before tearDown()'s glob removes the dir itself.
+        'Host/WebTwoHostCommandsTest.php' => [
+            'glob($this->dir.\'/*\')',
+            "RecursiveDirectoryIterator(\$this->dir.'/home',\\FilesystemIterator::SKIP_DOTS)",
+        ],
         'Integration/BinCandyCodeAutoloadGuardTest.php' => ['scandir($dir)'],
         'Integration/BinCandyCodeDispatchTest.php' => ['RecursiveDirectoryIterator($this->tempHome,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],
         // tearDown() removes the sys_get_temp_dir() HOME + project setUp() made.
