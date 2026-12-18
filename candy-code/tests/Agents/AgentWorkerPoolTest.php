@@ -1105,6 +1105,49 @@ final class AgentWorkerPoolTest extends TestCase
     }
 
     /**
+     * The per-stage write signal (WorkflowEngine's map-stage grant gate)
+     * only means something to the parent if it survives the result frame.
+     * It used to be dropped on the write side, so every forking-path result
+     * read back "unknown". All three states must come back intact; a frame
+     * that never carried the key must still decode to null.
+     */
+    public function testStoreResultRoundTripsThePerStageWriteSignalInAllThreeStates(): void
+    {
+        $pool = new AgentWorkerPool();
+
+        $storeResult = new \ReflectionMethod(AgentWorkerPool::class, 'storeResult');
+        $storeResult->setAccessible(true);
+        $extractResult = new \ReflectionMethod(AgentWorkerPool::class, 'extractResult');
+        $extractResult->setAccessible(true);
+
+        foreach (['write-yes' => true, 'write-no' => false, 'write-unknown' => null] as $agentId => $signal) {
+            $result = new AgentResult(
+                agentId: $agentId,
+                status: AgentStatus::Completed,
+                output: 'ok',
+                requestedWrite: $signal,
+            );
+
+            $storeResult->invoke($pool, $agentId, $result);
+            $decoded = $extractResult->invoke($pool, $agentId);
+
+            $this->assertNotNull($decoded, "the {$agentId} frame must decode");
+            $this->assertSame(
+                $signal,
+                $decoded->requestedWrite,
+                "a forking-path result must carry the write signal it settled with ({$agentId})",
+            );
+        }
+
+        // A legacy frame: no key at all reads as "the executor never spoke".
+        $arrayToResult = new \ReflectionMethod(AgentWorkerPool::class, 'arrayToResult');
+        $arrayToResult->setAccessible(true);
+        $legacy = $arrayToResult->invoke($pool, ['agentId' => 'old', 'status' => 'completed']);
+        $this->assertNotNull($legacy);
+        $this->assertNull($legacy->requestedWrite, 'a frame predating the key must not fabricate a signal');
+    }
+
+    /**
      * (M-1) The first result write stamps the IPC directory with the creator
      * marker the startup reaper acts on:
      * {@see \SugarCraft\Code\Support\ToolIpcFiles::sweepStalePoolDirs()}

@@ -3015,6 +3015,11 @@ final class AgentWorkerPool
             // as an ordinary timeout at the parent's read-back.
             'attempts' => $result->attempts,
             'stalled' => $result->stalled,
+            // The per-stage write signal is only meaningful to the parent if
+            // it survives the frame: dropped here, every forking-path result
+            // read back "unknown" and the grant gate lost its view of what
+            // the child actually did. Null means the executor never spoke.
+            'requestedWrite' => $result->requestedWrite,
         ];
     }
 
@@ -3047,6 +3052,11 @@ final class AgentWorkerPool
             // (single attempt, ordinary timeout) rather than inventing one.
             attempts: max(1, (int) ($decoded['attempts'] ?? 1)),
             stalled: (bool) ($decoded['stalled'] ?? false),
+            // Tri-state: a legacy or corrupt frame without the key means
+            // "the executor never spoke", exactly as null does in-process.
+            requestedWrite: array_key_exists('requestedWrite', $decoded) && is_bool($decoded['requestedWrite'])
+                ? $decoded['requestedWrite']
+                : null,
         );
     }
 
