@@ -48,8 +48,8 @@ namespace SugarCraft\Code\Util;
  *     declaring `src/*.php` that announces for `src/deep/x.php`, and row #32,
  *     bare `*` against `a/b.php`. Making `*` segment-scoped would silently stop
  *     those announcements. This direction moves nothing that ships: the skill
- *     channel's answer is proven identical over 322,620 pattern-path pairs
- *     (570 patterns x 566 paths), and the thirteen rows the rule trigger
+ *     channel's answer is proven identical over 323,757 pattern-path pairs
+ *     (571 patterns x 567 paths), and the thirteen rows the rule trigger
  *     moves on - ten wider, three narrower —
  *     are moves in a matcher that had no production reader when this step ran
  *     (reason 3). The three narrowings are rows #11, #22 and #23, every one of
