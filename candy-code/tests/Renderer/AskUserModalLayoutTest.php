@@ -191,6 +191,24 @@ final class AskUserModalLayoutTest extends TestCase
         self::assertStringContainsString('send this answer', $text);
     }
 
+    public function testAnElicitationsLongChoiceListIsDrawnWholeAndStaysAnswerable(): void
+    {
+        // The AskUser tool refuses more than six options, but an MCP
+        // elicitation's enum rides the same ask uncapped.
+        $options = array_map(static fn (int $i): string => "Region choice {$i}", range(1, 12));
+        $chat = $this->asking('Pick a region?', $options, 100, 40);
+
+        $text = self::unboxed($this->box($chat));
+        foreach ($options as $index => $option) {
+            self::assertStringContainsString(($index + 1) . '. ' . $option, $text, 'no option is dropped from the form');
+        }
+        self::assertStringContainsString('1–9 pick', $text, 'a digit picks the first nine');
+        self::assertStringContainsString('10–12: press r and type the number', $text, 'the rest say how to answer them');
+
+        [$picked] = $chat->update(new KeyMsg(KeyType::Char, '8'));
+        self::assertNull($picked->pendingPermission(), 'a digit past six answers its option');
+    }
+
     public function testSixOptionsAndAYesNoQuestionBothFit(): void
     {
         $six = array_map(static fn (int $i): string => "Choice number {$i} with a fairly long explanation of what it would do to the project", range(1, 6));

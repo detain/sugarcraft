@@ -18,7 +18,7 @@ use SugarCraft\Style\Style;
  * option in full, then a compact key line.
  *
  * Built from the ask's structured data — the `question` argument and
- * {@see \SugarCraft\Code\Backend\PendingAsk::choices()} — not from the prompt
+ * {@see \SugarCraft\Code\Backend\PendingAsk::offered()} — not from the prompt
  * string, which also travels to the web card and `-p` runs. Treating the
  * question as an ordinary call drew it three times (the argument dump, the
  * "Agent's note" caption, the prompt) and pushed the options, which come
@@ -45,6 +45,9 @@ final class QuestionFormLayout
     /** Between a footer key segment and the next. */
     private const SEGMENT_SEPARATOR = ' · ';
 
+    /** Choices a single digit key can pick: 1 to 9. */
+    private const DIGIT_KEYS = 9;
+
     /** The rows the modal paints for $chat's pending question, fitted to its pane. */
     public static function view(Chat $chat, Theme $theme): PermissionModalView
     {
@@ -54,10 +57,12 @@ final class QuestionFormLayout
         }
 
         $stage = $chat->permissionStage();
-        $choices = $request->pendingAsk?->choices() ?? [];
+        $choices = $request->pendingAsk?->offered() ?? [];
         $question = $request->toolCall->arguments['question'] ?? null;
         $question = \is_string($question) && trim($question) !== '' ? $question : $request->prompt;
-        $answers = PermissionAnswers::for($stage, AskUserTool::NAME, $choices);
+        // A digit key picks one of the first nine; an MCP elicitation's longer
+        // list is still drawn whole, its tail answered by typing the number.
+        $answers = PermissionAnswers::for($stage, AskUserTool::NAME, \array_slice($choices, 0, self::DIGIT_KEYS));
 
         // The key line wraps between its segments, so it asks only for its
         // widest segment: it must not stretch a yes/no question's box.
@@ -77,6 +82,12 @@ final class QuestionFormLayout
             PermissionText::wrap($question, min($inner, PermissionModalGeometry::PROSE_MEASURE), null),
         );
         $options = self::optionRows($choices, $theme, $inner);
+        if (\count($choices) > self::DIGIT_KEYS) {
+            $options[] = Style::new()->foreground($theme->systemLabel)->faint()->render(PermissionText::clip(
+                Lang::t('tui.permission.ask_type_number', ['from' => self::DIGIT_KEYS + 1, 'to' => \count($choices)]),
+                $inner,
+            ));
+        }
         $tail = [
             ...PermissionModalLayout::interactionRows($chat, $theme, $inner, AskUserTool::NAME),
             '',

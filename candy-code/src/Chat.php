@@ -3457,7 +3457,7 @@ final class Chat implements Model
         // it falls through to the arm rule below like any other non-answer.
         $question = $this->flow->pendingPermission?->pendingAsk?->question();
         if ($question !== null && $isChar && preg_match('/\A[1-9]\z/', $rune) === 1) {
-            $choices = $this->flow->pendingPermission?->pendingAsk?->choices() ?? [];
+            $choices = $this->flow->pendingPermission?->pendingAsk?->offered() ?? [];
             if ((int) $rune <= \count($choices)) {
                 return $this->answerPermission(PermissionReply::Once, $rune);
             }

@@ -279,12 +279,26 @@ final class PendingAsk
 
     /**
      * The choices an `AskUser` question offers, in order (option 1 is the
-     * recommended one) — what the modal's number keys pick. Empty for any
-     * other ask, or one whose arguments carry none.
+     * recommended one), at most {@see AskUserTool::MAX_OPTIONS}: what the
+     * session protocol carries. Empty for any other ask, or one whose
+     * arguments carry none.
      *
      * @return list<string>
      */
     public function choices(): array
+    {
+        return \array_slice($this->offered(), 0, AskUserTool::MAX_OPTIONS);
+    }
+
+    /**
+     * Every choice the question offers, in order. The `AskUser` tool refuses
+     * more than {@see AskUserTool::MAX_OPTIONS}, but an MCP elicitation's
+     * `enum` rides the same ask uncapped, and the modal lists all of it: an
+     * option cut from the form could not be read, let alone picked.
+     *
+     * @return list<string>
+     */
+    public function offered(): array
     {
         if ($this->question() !== AskUserTool::NAME || !\is_array($this->arguments['options'] ?? null)) {
             return [];
@@ -297,7 +311,7 @@ final class PendingAsk
             }
         }
 
-        return \array_slice($choices, 0, AskUserTool::MAX_OPTIONS);
+        return $choices;
     }
 
     /**
