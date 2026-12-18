@@ -29,7 +29,7 @@ final class SpringPresetTest extends TestCase
         }
     }
 
-    public function testAllSixPresetsExist(): void
+    public function testAllFivePresetsExist(): void
     {
         $names = array_map(fn($c) => $c->name, SpringPreset::cases());
         $this->assertContains('Gentle',   $names);
@@ -37,56 +37,7 @@ final class SpringPresetTest extends TestCase
         $this->assertContains('Stiff',     $names);
         $this->assertContains('Slow',     $names);
         $this->assertContains('Molasses', $names);
-        $this->assertContains('Critical', $names);
-        $this->assertCount(6, SpringPreset::cases());
-    }
-
-    /**
-     * SP-12 (finding 014): `Critical` is the critical-by-construction
-     * preset. Friction is exactly 2 * sqrt(tension * mass), so the derived
-     * ζ is 1.0 — assertSame, not a delta — and the triple itself matches
-     * the README table row.
-     */
-    public function testCriticalResolvesToTheReadmeTriple(): void
-    {
-        $config = SpringPreset::Critical->resolve();
-        $this->assertSame(100.0, $config->tension);
-        $this->assertSame(20.0, $config->friction);
-        $this->assertSame(1.0, $config->mass);
-        $this->assertSame(1.0, $config->dampingRatio);
-    }
-
-    /**
-     * SP-12 (finding 014): the no-overshoot drive pin. A critically damped
-     * 0 -> 100 move approaches the target from below and never crosses
-     * it, settling in the 115 frames the README table quotes at the
-     * default 1e-4 threshold. reducedMotionOverride: false pins the
-     * physics branch so the environment cannot snap-to-target the drive.
-     */
-    public function testCriticalDrivesToTargetWithoutOvershoot(): void
-    {
-        $spring = Spring::fromPreset(SpringPreset::Critical, reducedMotionOverride: false);
-        $this->assertSame(1.0, $spring->dampingRatio());
-
-        [$pos, $vel] = $spring->update(0.0, 0.0, 100.0);
-        $this->assertSame(1.2437987627616849, $pos, 'Critical frame 1 at the 1/60 default');
-        $this->assertSame(141.08028748176901, $vel, 'Critical frame 1 velocity at the 1/60 default');
-
-        $target = 100.0;
-        $settledAt = null;
-        for ($i = 2; $i <= 600; $i++) {
-            [$pos, $vel] = $spring->update($pos, $vel, $target);
-            $this->assertLessThanOrEqual(
-                $target,
-                $pos,
-                "frame $i of a critically damped drive must not cross the target",
-            );
-            if ($settledAt === null && Spring::settled($pos, $vel, $target)) {
-                $settledAt = $i;
-            }
-        }
-        $this->assertSame(115, $settledAt, 'README quotes 115 frames to settle at 60 fps');
-        $this->assertEqualsWithDelta($target, $pos, 0.1);
+        $this->assertCount(5, SpringPreset::cases());
     }
 
     public function testGentleHasPositiveAngularFrequency(): void
@@ -161,11 +112,11 @@ final class SpringPresetTest extends TestCase
 
     /**
      * SPR-21 (finding 080): resolve() rebuilt a fresh SpringConfig per call;
-     * SpringConfig is `final readonly`, so the six presets memoize to one
+     * SpringConfig is `final readonly`, so the five presets memoize to one
      * shared instance each — callers resolving inside a loop stop
-     * allocating. Identity pinned for all six cases; distinctness across
+     * allocating. Identity pinned for all five cases; distinctness across
      * cases proves the table is keyed, not a single global. (Boundedness is
-     * structural: the static-local memo keys on `$this->name`, so six
+     * structural: the static-local memo keys on `$this->name`, so five
      * cases is the ceiling — enums cannot hold properties, hence no
      * reflection census here unlike CubicBezier's $presets.)
      */

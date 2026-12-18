@@ -162,10 +162,9 @@ honest patterns:
 constructs a spring from a named preset at 60 fps (override the frame time as
 needed; `reducedMotionOverride` pins the snap-to-target behaviour — see
 [Reduced motion](#reduced-motion)).
-Six presets are available — five tuned by hand against the react-spring-era
-folk tables (they are not literal UIKit values — `UIViewPropertyAnimator` documents
-duration/damping, not tension triples), plus `Critical`, set by construction
-so its friction is exactly `2 * sqrt(tension * mass)` and ζ lands on 1.0:
+Five presets are available, tuned by hand against the react-spring-era folk
+tables (the presets are not literal UIKit values — `UIViewPropertyAnimator` documents
+duration/damping, not tension triples):
 
 | Preset | Tension | Friction | Mass | ζ | Overshoot | Settle at 60 fps |
 |------------|-----------|---------|------|-------|-----------|------------------|
@@ -174,17 +173,14 @@ so its friction is exactly `2 * sqrt(tension * mass)` and ζ lands on 1.0:
 | `Stiff`    | 500 | 20 | 1 | 0.45 | ~21% | 94 frames (~1.6 s) |
 | `Slow`     |  50 |  6 | 1 | 0.42 | ~23% | 292 frames (~4.9 s) |
 | `Molasses` |  30 |  4 | 1 | 0.37 | ~29% | 439 frames (~7.3 s) |
-| `Critical` | 100 | 20 | 1 | 1.00 | 0% | 115 frames (~1.9 s) |
 
-The five folk-table presets are under-damped (ζ < 1) — they all overshoot a
-little; that is the family's character. Settle frames are measured for a 0 → 100
-move at the default `1e-4` threshold; under reduced motion every preset instead
-snaps to target in one tick (see [Reduced motion](#reduced-motion)). `Critical`
-is the critical-by-construction preset the table used to lack: its ζ is exactly
-1.0, so it is the fastest approach that never overshoots. For a different
-stiffness, build your own with `dampingRatio: 1.0` (the critically damped
-example above) or `new SpringConfig(...)` with friction
-`2 * sqrt(tension * mass)`.
+Every preset is under-damped (ζ < 1) — they all overshoot a little; that is
+the family's character. Settle frames are measured for a 0 → 100 move at the
+default `1e-4` threshold; under reduced motion every preset instead snaps to
+target in one tick (see [Reduced motion](#reduced-motion)). No
+critical-by-construction preset ships (none was tuned); build one with
+`dampingRatio: 1.0` (the critically damped example above) or `new SpringConfig(...)`
+with friction `2 * sqrt(tension * mass)`.
 
 ```php
 use SugarCraft\Spring\{Spring, SpringPreset};
@@ -645,7 +641,7 @@ back-flavoured control points — same honesty rule as `Easing`.
   `settled($threshold = Spring::SETTLING_THRESHOLD): bool`. The pre-2.0
   `add()` / `remove()` / `setTarget()` mutators were removed in 2.0.0 — use
   the `with*()` forms.
-- **`SpringPreset`** — `Gentle` / `Wobbly` / `Stiff` / `Slow` / `Molasses` / `Critical`.
+- **`SpringPreset`** — `Gentle` / `Wobbly` / `Stiff` / `Slow` / `Molasses`.
   `resolve()` returns a `SpringConfig`.
 - **`SpringConfig`** — `__construct(tension, friction, mass)` (all finite and
   positive; extreme-but-finite triples are refused when the derived ω/ζ are
