@@ -193,6 +193,9 @@ final class WorkflowBuilder
     {
         if ($from !== []) {
             $from = self::normalizedFrom($name, $from);
+            if (isset($from['queue'])) {
+                throw new \InvalidArgumentException("Parallel stage '{$name}' from \"queue\" is a map source: a plan row settles when its item's steps finish, so read a queue with a type: map stage");
+            }
         }
 
         $builtTasks = array_map(
@@ -274,6 +277,8 @@ final class WorkflowBuilder
      *   alone sees the whole file.
      * - `context`: a non-empty key that does not start with `@` (those are
      *   the engine's own) → `['context' => c]`; `pointer` is refused beside it.
+     * - `queue`: a plan board (TSV or JSONL) relative to the environment root
+     *   → the {@see queueSource()} spec; map stages only.
      *
      * An optional `key` (data sources only, well-formed pointer) rides as
      * `['key' => k]` after the source keys.
@@ -285,15 +290,23 @@ final class WorkflowBuilder
      */
     public static function fromSource(array $from): array
     {
-        $sources = array_values(array_intersect(['glob', 'stage', 'context'], array_keys($from)));
+        $sources = array_values(array_intersect(['glob', 'stage', 'context', 'queue'], array_keys($from)));
         if (count($sources) !== 1) {
             throw new \InvalidArgumentException(
                 $sources === []
-                    ? 'from needs exactly one source: "glob" (files under the environment root), "stage" + "pointer" (an array in a prior stage\'s typed row) or "context" (a run-context list)'
+                    ? 'from needs exactly one source: "glob" (files under the environment root), "stage" + "pointer" (an array in a prior stage\'s typed row), "context" (a run-context list) or "queue" (a plan board)'
                     : 'from carries ' . implode(' and ', array_map(static fn (string $k): string => "\"{$k}\"", $sources)) . '; a fan-out reads exactly one source'
             );
         }
         $kind = $sources[0];
+        if ($kind === 'queue') {
+            return self::queueSource($from);
+        }
+        foreach (self::QUEUE_ONLY_KEYS as $queueOnly) {
+            if (array_key_exists($queueOnly, $from)) {
+                throw new \InvalidArgumentException("from \"{$queueOnly}\" belongs to a \"queue\" source");
+            }
+        }
 
         $string = static function (string $name) use ($from): string {
             $value = $from[$name];
@@ -353,6 +366,142 @@ final class WorkflowBuilder
         }
 
         return $spec;
+    }
+
+    /** The `from:` keys only a `queue` source reads. */
+    public const QUEUE_ONLY_KEYS = ['take', 'orderBy', 'satisfies', 'lockRoot', 'claim', 'cascade', 'settle'];
+
+    /**
+     * The `from: {queue: …}` spec: a dependency-aware plan board read once at
+     * stage entry (its ready rows become the items, snapshotted into the pause
+     * record), claimed pending→running at admission and settled done|blocked as
+     * each item finishes.
+     *
+     * - `queue`: the board, a relative path under the environment root
+     *   (no `..`), `.tsv` or `.jsonl`.
+     * - `take` (1..FAN_OUT_CEILING): how many ready rows this stage admits.
+     * - `orderBy`: `file` (default), `est_min` or `priority`.
+     * - `satisfies`: prereq states that count as met (default `[done]`).
+     * - `lockRoot: target`: relative locks are prefixed with the row's target.
+     * - `claim` (default true): write running/done/blocked back to the board;
+     *   false reads the ready set and writes nothing.
+     * - `cascade: skip`: a blocked row marks its pending dependents skipped.
+     * - `settle`: `{done: {when, note}, blocked: {note}}` — `done.when` is a
+     *   step condition (`step:` leaves) a completed item must also meet to
+     *   settle done; the notes are templates over the item's context.
+     *
+     * `pointer`, `key` and `max` are refused beside it: rows are keyed by
+     * their `id` and `take` is the cap.
+     *
+     * @param array<array-key, mixed> $from
+     * @return array<string, mixed>
+     */
+    private static function queueSource(array $from): array
+    {
+        foreach (['pointer', 'key', 'max'] as $refused) {
+            if (array_key_exists($refused, $from)) {
+                throw new \InvalidArgumentException("from \"{$refused}\" does not apply to a \"queue\" source (rows are keyed by id; \"take\" is the cap)");
+            }
+        }
+        $queue = $from['queue'];
+        if (!is_string($queue) || trim($queue) === '') {
+            throw new \InvalidArgumentException('from "queue" must name a plan board file, got ' . get_debug_type($queue));
+        }
+        $queue = trim($queue);
+        if (str_starts_with($queue, '/') || preg_match('~(?:^|/)\.\.(?:/|$)~', $queue) === 1) {
+            throw new \InvalidArgumentException("from \"queue\" must be a path relative to the environment root without \"..\", got \"{$queue}\"");
+        }
+        $spec = ['queue' => $queue];
+
+        if (array_key_exists('take', $from)) {
+            $take = $from['take'];
+            if (!is_int($take) || $take < 1 || $take > Workflow::FAN_OUT_CEILING) {
+                throw new \InvalidArgumentException('from "take" must be a whole number from 1 to ' . Workflow::FAN_OUT_CEILING);
+            }
+            $spec['take'] = $take;
+        }
+        if (array_key_exists('orderBy', $from)) {
+            if (!in_array($from['orderBy'], ['file', 'est_min', 'priority'], true)) {
+                throw new \InvalidArgumentException('from "orderBy" must be file, est_min or priority');
+            }
+            $spec['orderBy'] = $from['orderBy'];
+        }
+        if (array_key_exists('satisfies', $from)) {
+            $satisfies = $from['satisfies'];
+            if (!is_array($satisfies) || !array_is_list($satisfies) || $satisfies === []
+                || array_filter($satisfies, static fn (mixed $v): bool => !is_string($v) || trim($v) === '') !== []) {
+                throw new \InvalidArgumentException('from "satisfies" must be a non-empty list of states');
+            }
+            $spec['satisfies'] = array_values(array_map('trim', $satisfies));
+        }
+        if (array_key_exists('lockRoot', $from)) {
+            if ($from['lockRoot'] !== 'target') {
+                throw new \InvalidArgumentException('from "lockRoot" may only be "target"');
+            }
+            $spec['lockRoot'] = 'target';
+        }
+        if (array_key_exists('claim', $from)) {
+            if (!is_bool($from['claim'])) {
+                throw new \InvalidArgumentException('from "claim" must be true or false');
+            }
+            $spec['claim'] = $from['claim'];
+        }
+        if (array_key_exists('cascade', $from)) {
+            if ($from['cascade'] !== 'skip') {
+                throw new \InvalidArgumentException('from "cascade" may only be "skip"');
+            }
+            $spec['cascade'] = 'skip';
+        }
+        if (array_key_exists('settle', $from)) {
+            $spec['settle'] = self::queueSettle($from['settle']);
+        }
+
+        return $spec;
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private static function queueSettle(mixed $settle): array
+    {
+        if (!is_array($settle) || array_is_list($settle) && $settle !== []) {
+            throw new \InvalidArgumentException('from "settle" must be a map of done/blocked');
+        }
+        $out = [];
+        foreach ($settle as $state => $rule) {
+            if ($state !== 'done' && $state !== 'blocked') {
+                throw new \InvalidArgumentException("from \"settle\" has unknown state \"{$state}\"; it takes done and blocked");
+            }
+            if (!is_array($rule)) {
+                throw new \InvalidArgumentException("from \"settle.{$state}\" must be a map");
+            }
+            foreach (array_keys($rule) as $key) {
+                $allowed = $state === 'done' ? ['when', 'note'] : ['note'];
+                if (!in_array($key, $allowed, true)) {
+                    throw new \InvalidArgumentException("from \"settle.{$state}\" has unknown key \"{$key}\"; it takes " . implode(' and ', $allowed));
+                }
+            }
+            $entry = [];
+            if (array_key_exists('note', $rule)) {
+                if (!is_string($rule['note']) || str_contains($rule['note'], "\n") || str_contains($rule['note'], "\t")) {
+                    throw new \InvalidArgumentException("from \"settle.{$state}.note\" must be one line of text");
+                }
+                $entry['note'] = $rule['note'];
+            }
+            if (array_key_exists('when', $rule)) {
+                if (!is_array($rule['when'])) {
+                    throw new \InvalidArgumentException('from "settle.done.when" must be a condition map');
+                }
+                // The loader and the builder both normalize a spec; a clause
+                // already parsed (a `combinator` or an `op` node) passes as is.
+                $entry['when'] = isset($rule['when']['combinator']) || isset($rule['when']['op'])
+                    ? $rule['when']
+                    : StageCondition::parse(self::stepClause($rule['when'], 'from "settle.done"'));
+            }
+            $out[$state] = $entry;
+        }
+
+        return $out;
     }
 
     /**
@@ -425,7 +574,7 @@ final class WorkflowBuilder
     public function map(string $name, array $from, array $steps, bool|string $capture = false, bool $cache = false): self
     {
         if ($from === []) {
-            throw new \InvalidArgumentException("Map stage '{$name}' needs a from: source (glob, stage + pointer, or context)");
+            throw new \InvalidArgumentException("Map stage '{$name}' needs a from: source (glob, stage + pointer, context, or queue)");
         }
         $from = self::normalizedFrom($name, $from);
 
@@ -484,6 +633,13 @@ final class WorkflowBuilder
             }
             $names[$stepName] = true;
             $built[] = $node;
+        }
+        if (is_array($from['settle']['done']['when'] ?? null)) {
+            foreach (self::clauseStages($from['settle']['done']['when']) as $read) {
+                if (!isset($names[$read])) {
+                    throw new \InvalidArgumentException("Map stage '{$name}' from \"settle.done.when\" reads step '{$read}', which this map does not declare");
+                }
+            }
         }
 
         $this->stages[] = [

@@ -1162,6 +1162,8 @@ reads **exactly one source** (`WorkflowRegistry::YAML_FROM_KEYS`):
   files:='["src/A.php","src/B.php"]'`, see [Running one](#running-one)). A
   plain `files=…` pair is a string, and the stage fails before dispatching
   anything. The key must not be empty or start with `@`.
+- **`queue:`** (map stages only) — a plan board, see
+  [`from: {queue}` drives a plan board](#from-queue-drives-a-plan-board).
 
 Optional keys beside the source:
 
@@ -1269,6 +1271,67 @@ many must succeed instead:
   (`carries "minSuccess", which only a parallel or map stage can tolerate
   failures with`). PHP: `WorkflowBuilder::minSuccess(12)` or
   `->minSuccess('90%')`, attached to the last stage.
+
+### `from: {queue}` drives a plan board
+
+```yaml
+  - name: drive
+    type: map
+    from:
+      queue: plan/board.tsv        # TSV or JSONL, relative to the environment root
+      take: 4                      # optional; at most N ready rows (default the fan-out ceiling)
+      orderBy: est_min             # optional; file (default), est_min or priority
+      satisfies: [done]            # optional; the prereq states that count as met
+      lockRoot: target             # optional; resolve each row's relative locks under its own target column
+      claim: true                  # optional; false reads the ready set and writes nothing
+      cascade: skip                # optional; a blocked row skips the pending rows that need it
+      settle:
+        done: {when: {step: review, pointer: /clean, equals: "true"}, note: "LANDED {{work.output}}"}
+        blocked: {note: "failed {{item.id}}"}
+    steps:
+      - {name: work, prompt: "Do plan row {{item.id}} in {{item.target}}"}
+      - {name: review, prompt: "Review {{item.id}}", outputSchema: {type: object}}
+```
+
+A board is the plan file a human or an orchestrator keeps: one row per piece of
+work, with `id`, `prereqs` (ids, `-` for none), `locks` (paths or tags, `-` for
+none) and `status` columns. The status is `pending`, `running`, `done` or
+`blocked`, with anything after the first space kept as a note. Other columns
+ride along on each row. The same file is read and written by the `PlanQueue`
+tool, so a session can inspect or settle the board directly.
+
+A row is **ready** when it is pending, every prereq has a status in
+`satisfies`, and its locks are free: no running row holds an overlapping lock,
+and no earlier row in the same batch does. A lock containing `/` is a path,
+and a directory (`pkg-b/`) contains every path below it. Any other lock is a
+tag, and matches only the same tag.
+
+At stage entry the ready rows are read **once**: phase one is a snapshot, so a
+row that becomes ready while the stage runs waits for the next run. With
+`claim` on (the default), each row is switched from pending to `running run
+<id>` in one compare-and-swap write. The rows actually claimed become the map's
+items. Each item is the row as an object, so `{{item.id}}` and every column are
+readable, and the item is keyed by its id. An empty ready set completes with no
+items.
+
+As each item settles, its row is written back: `done` when the item completed
+(and `settle.done.when`, a step clause read against the item's own steps,
+holds), `blocked` otherwise. The note is the matching `settle.<state>.note`,
+interpolated against the item's context. A blocked item without a note
+template records its error. A write the board refuses fails the stage loudly.
+A refused write means the row is no longer this run's (another writer moved
+it), so a row someone else settled is left alone.
+
+A stage that stops early hands every claimed row it never started back to
+`pending`, so its locks free up for other runners. The pause record keeps the
+claimed rows and the run's claim id. A resume replays that list instead of
+re-reading the board, claims again the rows the stop released, and starts no
+row that is no longer its own, because someone settled it or another runner
+claimed it. Those items record as `cancelled`.
+
+Every write goes through a sidecar lock beside the file and is
+compare-and-swap. A row changed underneath since it was read is refused, never
+overwritten, so a human can edit the board while a run is driving it.
 
 ### `type: map` streams each item through its steps
 

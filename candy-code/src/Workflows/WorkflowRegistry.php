@@ -50,7 +50,7 @@ final class WorkflowRegistry
      * The keys a parallel stage's `from:` sub-map may carry (C8 + P0-3
      * `max`), listed once for the same rider law as the rosters above.
      */
-    public const YAML_FROM_KEYS = ['glob', 'stage', 'context', 'pointer', 'key', 'chunk', 'max'];
+    public const YAML_FROM_KEYS = ['glob', 'stage', 'context', 'queue', 'pointer', 'key', 'chunk', 'max', 'take', 'orderBy', 'satisfies', 'lockRoot', 'claim', 'cascade', 'settle'];
 
     /**
      * C6 (wf-impl): the top-level document keys this loader reads, listed once
@@ -1654,6 +1654,9 @@ final class WorkflowRegistry
                             static fn (int $at): bool => $at < $index,
                         )))
                         : [];
+                    if (isset($fromSpec['queue'])) {
+                        throw new WorkflowLoadException("{$where} \"from\" \"queue\" is a map source: a plan row settles when its item's steps finish, so read a queue with a type: map stage");
+                    }
                     $builder = $builder->parallel($stageName, $parsed, capture: $capture, cache: $cache, from: $fromSpec);
                 } else {
                     // $parsed is a single TaskBuilder for a regular stage, or
@@ -2768,10 +2771,10 @@ final class WorkflowRegistry
 
         $this->requireNoUnknownTaskKeys($map, $at, self::YAML_FROM_KEYS);
 
-        if (!array_key_exists('glob', $map) && !array_key_exists('stage', $map) && !array_key_exists('context', $map)) {
+        if (!array_key_exists('glob', $map) && !array_key_exists('stage', $map) && !array_key_exists('context', $map) && !array_key_exists('queue', $map)) {
             throw new WorkflowLoadException(
                 "{$at} needs exactly one source: a \"glob\" to expand against the environment root, "
-                . '"stage" + "pointer" (an array in a prior stage\'s typed row) or "context" (a run-context list)'
+                . '"stage" + "pointer" (an array in a prior stage\'s typed row), "context" (a run-context list) or "queue" (a plan board)'
             );
         }
         if (array_key_exists('glob', $map) && is_string($map['glob']) && trim($map['glob']) === ''

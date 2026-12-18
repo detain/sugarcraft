@@ -218,7 +218,7 @@ verification `task:`/`verifier:`.
 |---|---|
 | `name` | Unique; `{{name.output}}` |
 | `parallel` / `type` | Shape (§4). Don't spell both |
-| `from` | Fan-out source for `parallel` or `map`, exactly one of: `glob: "src/**/*.php"` (relative to the project root; `{{path}}`); `stage: find` + `pointer: /items` (an array in a prior stage's typed row) + optional `key: /id` (dedup, and names each item `<stage>_<key>`); `context: files` (a run-context list). Plus `chunk: N` (width ceiling) and `max: N` (keep the first N, **record** the dropped rest). Over 4096 items is refused. An empty data list completes with no agents; an empty glob fails |
+| `from` | Fan-out source for `parallel` or `map`, exactly one of: `glob: "src/**/*.php"` (relative to the project root; `{{path}}`); `stage: find` + `pointer: /items` (an array in a prior stage's typed row) + optional `key: /id` (dedup, and names each item `<stage>_<key>`); `context: files` (a run-context list); `queue: plan/board.tsv` (**map only**: a plan board's ready rows, claimed at stage entry and settled done/blocked per item, §11). Plus `chunk: N` (width ceiling) and `max: N` (keep the first N, **record** the dropped rest). Over 4096 items is refused. An empty data list or ready set completes with no agents; an empty glob fails |
 | `steps` | `map` only: the per-item chain |
 | `minSuccess` | `parallel`/`map` only: `N` or `"NN%"` of agents (map: items) must succeed; default all. A percentage rounds **up** (80% of 4 is 4). Never 0. When met the stage completes and lists its casualties as `{{stage.failed}}` |
 | `when` | Skip the stage unless the clause holds (§8) |
@@ -471,6 +471,15 @@ schema'd `gaps` list (empty = complete). A second round runs
 (`"Bash(composer install *)"`, `"Bash(vendor/bin/phpunit *)"` — a fresh worktree has no
 `vendor/`), then a verification step whose skeptic reads the kept tree → a report naming the
 branches to merge. In a monorepo, run the touched package's suite, not the root's.
+
+**Drive a plan board.** When the work already lives in a TSV/JSONL plan board (rows with `id`,
+`prereqs`, `locks`, `status`), a `map` with `from: {queue: plan/board.tsv, take: 4}` runs the
+board's ready rows: pending, prereqs done, locks free. The rows are claimed `running` at stage
+entry, and each item's row is settled `done` or `blocked` as it finishes.
+`settle: {done: {when: <step clause>, note: "…"}}` keeps a completed item whose review step says
+"not clean" off `done`. Phase one is a snapshot: a row that becomes ready mid-stage waits for the
+next run, so put the stage under `loop:` or run the workflow again. The `PlanQueue` tool reads and
+settles the same board from a session.
 
 These aren't the only shapes: tournaments, staged escalation (`effort: low` first, re-run only
 failures at `high` behind a `when:`) and self-repair loops compose from the same keys.

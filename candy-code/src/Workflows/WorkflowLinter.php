@@ -1197,7 +1197,8 @@ final class WorkflowLinter
      * P0-3 mirror of the `from:` spec law the YAML loader and
      * {@see WorkflowBuilder::parallel()} enforce — reached only by a
      * hand-built stage array, which neither door saw: `from` on a
-     * non-parallel stage, and a `max` outside 1..{@see Workflow::FAN_OUT_CEILING}.
+     * non-parallel stage, a queue on a parallel one, and a `max` outside
+     * 1..{@see Workflow::FAN_OUT_CEILING}.
      *
      * @param array<array-key, mixed> $stage
      */
@@ -1215,6 +1216,9 @@ final class WorkflowLinter
             return;
         }
         $from = is_array($stage['from']) ? $stage['from'] : [];
+        if ($type === 'parallel' && array_key_exists('queue', $from)) {
+            self::add($findings, 'error', $stageName, 'from.queue on a parallel stage is never read; a plan row settles when its item\'s steps finish, so only a map stage reads a queue.');
+        }
         if (array_key_exists('max', $from) && $from['max'] !== null
             && (!is_int($from['max']) || $from['max'] < 1 || $from['max'] > Workflow::FAN_OUT_CEILING)) {
             self::add($findings, 'error', $stageName, 'from.max ' . var_export($from['max'], true) . ' is not a whole number from 1 to ' . Workflow::FAN_OUT_CEILING . '; the engine cannot honour it.');

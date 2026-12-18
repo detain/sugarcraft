@@ -339,7 +339,7 @@ final class WorkflowYamlKeyRosterTest extends TestCase
             ],
             'an unknown sub-map key' => [
                 $body("    from:\n      glob: x\n      root: /tmp\n"),
-                'has unknown key "root"; supported keys: glob, stage, context, pointer, key, chunk, max',
+                'has unknown key "root"; supported keys: glob, stage, context, queue, pointer, key, chunk, max, take, orderBy, satisfies, lockRoot, claim, cascade, settle',
             ],
             'a missing glob' => [
                 $body("    from:\n      chunk: 2\n"),

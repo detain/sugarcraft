@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Workflows\Queue\PlanQueue;
+
 use SugarCraft\Core\Util\AtomicJsonFile;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\ForkedChild;
@@ -3425,19 +3427,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         } elseif ($stageType === 'stage') {
                             $stageResult = $this->executeStage($stage, $context, $dispatched, $workflow->timeout);
                         } elseif ($stageType === 'map') {
-                            // The record's item ledger seeds ONE pass: the first map
-                            // dispatch after the resume point. A later map stage or a
-                            // later round of a looped map starts a fresh ledger, so a
-                            // round never inherits the items of the round before it.
-                            $this->liveRuns[$liveToken]['mapProgress'] = $mapLedgerSeed;
-                            $mapLedgerSeed = null;
-                            $previousFlush = $this->mapLedgerFlush;
-                            $this->mapLedgerFlush = $loadPath === null ? null : $this->mapLedgerFlusher($interruptId, $snapshot, $loadPath);
-                            try {
-                                $stageResult = $this->executeMapStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames, $this->liveRuns[$liveToken]['mapProgress'], $stageIndex, $round);
-                            } finally {
-                                $this->mapLedgerFlush = $previousFlush;
-                            }
+                            $stageResult = $this->executeLedgeredMapStage($stage, $context, $workflow, $dispatched, $failedNames, $liveToken, $stageIndex, $round, $mapLedgerSeed, $loadPath === null ? null : $this->mapLedgerFlusher($interruptId, $snapshot, $loadPath));
                         } elseif ($stageType === 'pipeline') {
                             $stageResult = $this->executePipelineStage($stage, $context, $dispatched, $workflow->maxConcurrent, $workflow->timeout);
                         } elseif ($stageType === 'command') {
@@ -6677,6 +6667,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             $items = $expansion['paths'];
             $keys = $expansion['paths'];
+        } elseif (isset($from['queue'])) {
+            $expansion = $this->expandFromQueue($stageName, $from, $waveLedger, $stageStartedAt);
+            if ($expansion instanceof StageResult) {
+                return $expansion;
+            }
+            $items = $expansion['items'];
+            $keys = array_map(static fn (array $row): string => (string) $row['id'], $items);
         } else {
             $expansion = $this->expandFromData($stageName, $from, $context, $waveLedger, $stageStartedAt);
             if ($expansion instanceof StageResult) {
@@ -6718,6 +6715,30 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
         $itemIdentities = array_map(MapItemLedger::itemIdentity(...), $items);
         $flushLedger = $this->mapLedgerFlush;
+        // A queue source writes the board back as items settle: done or
+        // blocked per the item's outcome (and `settle:`), compare-and-swap.
+        $queue = $expansion['queue'] ?? null;
+        $queueRefusals = [];
+        $settleRow = $queue === null ? null : function (int $i, array $row) use ($queue, $from, $context, $items, &$queueRefusals): void {
+            $refusal = $this->settleQueueRow($queue, $from, $context, $items, $i, $row);
+            if ($refusal !== null) {
+                $queueRefusals[] = $refusal;
+            }
+        };
+        if ($queue !== null) {
+            foreach ($queue['foreign'] as $i) {
+                if (!isset($outcomes[$i])) {
+                    $outcomes[$i] = ['row' => ['key' => $keys[$i], 'index' => $i, 'status' => 'cancelled', 'steps' => new \stdClass(), 'error' => 'not started: the plan row is no longer claimed by this run'], 'agents' => [], 'ceiling' => null, 'configRefusal' => null];
+                }
+            }
+            foreach ($outcomes as $i => $carried) {
+                if ($carried['row']['status'] === 'completed' && !in_array($i, $queue['foreign'], true)) {
+                    // A carried item's row may still read running when the
+                    // crash landed between the ledger and the board write.
+                    $this->settleQueueRow($queue, $from, $context, $items, $i, $carried['row']);
+                }
+            }
+        }
         // A templated `resource:` is a PER-ITEM binding: the declaring tasks'
         // names resolve against each item's context and are taken at
         // admission, held for the item's whole life, and given back when it
@@ -6736,11 +6757,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // A configuration refusal (an undeclared or denied tool) fails every
         // item the same way, so the first one stops admitting items: one
         // preset typo must not land N items' earlier steps first.
-        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast, &$mapProgress, $itemIdentities, $flushLedger): void {
+        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast, &$mapProgress, $itemIdentities, $flushLedger, $settleRow): void {
             $outcomes[$i] = $outcome;
             $mapProgress['items'][$i] = ['item' => $itemIdentities[$i]] + ($outcome['ledger'] ?? $outcome['row']);
             if ($flushLedger !== null) {
                 $flushLedger();
+            }
+            if ($settleRow !== null) {
+                $settleRow($i, $outcome['row']);
             }
             if ($outcome['ceiling'] !== null) {
                 $ceiling ??= $outcome['ceiling'];
@@ -6913,6 +6937,24 @@ final class WorkflowEngine implements WorkflowEngineInterface
         foreach ($itemLocks as $heldHandles) {
             $this->releaseStageResources($heldHandles);
         }
+        // Claimed rows that never started go back to pending, so a stopped
+        // stage does not hold their locks against every other runner. A
+        // resume re-claims them from the recorded list.
+        if ($queue !== null && $queue['claim']) {
+            $unstarted = [];
+            for ($i = 0; $i < $count; $i++) {
+                if (!isset($outcomes[$i])) {
+                    $unstarted[] = $keys[$i];
+                }
+            }
+            if ($unstarted !== []) {
+                try {
+                    PlanQueue::release($queue['path'], $unstarted, $queue['run']);
+                } catch (\Throwable $e) {
+                    $queueRefusals[] = 'releasing ' . implode(', ', $unstarted) . ': ' . self::flatLine($e->getMessage());
+                }
+            }
+        }
 
         $rows = [];
         $agents = [];
@@ -6953,7 +6995,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $status = WorkflowStatus::Completed;
         $error = null;
         $listed = implode('; ', array_map(static fn (array $c): string => "{$c[0]} ({$c[1]})", $casualties));
-        if ($ceiling !== null) {
+        if ($queueRefusals !== []) {
+            // Loud by design: the board is shared with other writers, and a
+            // write it refused must never pass as a settled row.
+            $status = WorkflowStatus::Failed;
+            $error = sprintf("Map stage '%s': the plan queue refused a write-back: %s", $stageName, implode('; ', $queueRefusals));
+        } elseif ($ceiling !== null) {
             $status = WorkflowStatus::Failed;
             $error = $ceiling;
         } elseif ($configRefusal !== null) {
@@ -7236,6 +7283,33 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * A map stage dispatched with its item ledger on the live run slot. The
+     * record's ledger ($seed) seeds ONE pass, the first map dispatch after the
+     * resume point, and is spent by it: a later map stage or a later round of
+     * a looped map starts a fresh ledger, so a round never inherits the items
+     * of the round before it.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param array<array-key, mixed> $context
+     * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
+     * @param ?list<string> $failedNames
+     * @param ?array<string, mixed> $seed
+     * @param-out null $seed
+     */
+    private function executeLedgeredMapStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$failedNames, int|string $liveToken, int $stageIndex, int $round, ?array &$seed, ?\Closure $flush): StageResult
+    {
+        $this->liveRuns[$liveToken]['mapProgress'] = $seed;
+        $seed = null;
+        $previousFlush = $this->mapLedgerFlush;
+        $this->mapLedgerFlush = $flush;
+        try {
+            return $this->executeMapStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames, $this->liveRuns[$liveToken]['mapProgress'], $stageIndex, $round);
+        } finally {
+            $this->mapLedgerFlush = $previousFlush;
+        }
+    }
+
+    /**
      * The best-effort writer of a live map's item ledger: the run record is
      * rewritten as items and steps settle, at most once a second, so a crash
      * mid-map loses at most that second's credit. A pause and the stage's
@@ -7444,6 +7518,160 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         return $context;
+    }
+
+    /**
+     * A `from: {queue}` map source, phase one (snapshot): the board's ready
+     * rows are read ONCE at stage entry, claimed pending→running under a run
+     * id of this stage's own, and recorded in $waveLedger with that id — so a
+     * resume replays the same rows, re-claims the ones a stop released, and
+     * starts none whose row is no longer its own ('foreign': settled since,
+     * or taken by another runner meanwhile).
+     *
+     * An empty ready set is a stage with no items, not a failure.
+     *
+     * @param array<string, mixed> $from
+     * @param ?array<array-key, mixed> $waveLedger
+     * @return StageResult|array{items: list<array<string, mixed>>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>, queue: array{path: string, run: string, claim: bool, foreign: list<int>}}
+     */
+    private function expandFromQueue(string $stageName, array $from, ?array &$waveLedger, \DateTimeImmutable $startedAt): StageResult|array
+    {
+        $fail = static fn (string $error): StageResult => new StageResult(
+            stageName: $stageName,
+            status: WorkflowStatus::Failed,
+            error: $error,
+            startedAt: $startedAt,
+            completedAt: new \DateTimeImmutable(),
+        );
+        $root = $this->environmentRoot;
+        if ($root === null || $root === '') {
+            return $fail("Stage '{$stageName}' reads a plan queue, which needs an environment root");
+        }
+        $path = rtrim($root, '/') . '/' . (string) $from['queue'];
+        $real = realpath($path);
+        $realRoot = realpath($root);
+        if ($real === false || $realRoot === false || !is_file($real) || !str_starts_with($real, rtrim($realRoot, '/') . '/')) {
+            return $fail("Stage '{$stageName}' reads plan queue \"{$from['queue']}\", which is not a file under the environment root");
+        }
+        $claim = ($from['claim'] ?? true) === true;
+        $satisfies = $from['satisfies'] ?? [PlanQueue::DONE];
+        $lockRoot = $from['lockRoot'] ?? null;
+        $label = "plan queue \"{$from['queue']}\"";
+
+        try {
+            $recorded = $waveLedger[$stageName] ?? null;
+            $foreign = [];
+            if ($recorded !== null) {
+                if (!is_array($recorded) || !is_array($recorded['items'] ?? null) || !array_is_list($recorded['items'])
+                    || !is_string($recorded['queueRun'] ?? null)
+                    || array_filter($recorded['items'], static fn (mixed $row): bool => !is_array($row) || !is_string($row['id'] ?? null)) !== []) {
+                    return $fail("Stage '{$stageName}' resumed with a queue record it cannot replay — refusing to re-read {$label}, which may have changed");
+                }
+                $items = $recorded['items'];
+                $run = $recorded['queueRun'];
+                if ($claim) {
+                    // Rows a stop released are claimed again; a row that is
+                    // neither ours nor pending now belongs to someone else.
+                    $ids = array_map(static fn (array $row): string => $row['id'], $items);
+                    PlanQueue::claim($real, $ids, $run);
+                    $live = [];
+                    foreach (PlanQueue::load($real) as $row) {
+                        $live[$row->id] = $row;
+                    }
+                    foreach ($ids as $i => $id) {
+                        $row = $live[$id] ?? null;
+                        // Not ours: settled, or taken by another runner. An item
+                        // the ledger carries as completed is exempt downstream.
+                        if ($row === null || $row->status !== PlanQueue::RUNNING || $row->note !== 'run ' . $run) {
+                            $foreign[] = $i;
+                        }
+                    }
+                }
+            } else {
+                $run = 'wf-' . bin2hex(random_bytes(6));
+                $rows = PlanQueue::ready($real, (int) ($from['take'] ?? Workflow::FAN_OUT_CEILING), (string) ($from['orderBy'] ?? 'file'), $satisfies, $lockRoot);
+                if ($claim && $rows !== []) {
+                    $claimed = array_flip(PlanQueue::claim($real, array_map(static fn ($row): string => $row->id, $rows), $run, $satisfies, $lockRoot)['claimed']);
+                    $rows = array_values(array_filter($rows, static fn ($row): bool => isset($claimed[$row->id])));
+                }
+                $items = array_map(static fn ($row): array => $row->toArray(), $rows);
+                if ($waveLedger !== null) {
+                    $waveLedger[$stageName] = ['items' => $items, 'names' => array_fill(0, count($items), null), 'chunk' => $from['chunk'] ?? null, 'queueRun' => $run];
+                }
+            }
+        } catch (\Throwable $e) {
+            return $fail("Stage '{$stageName}' could not read {$label}: " . self::flatLine($e->getMessage()));
+        }
+
+        $ceilingRefusal = self::fanOutCeilingRefusal($stageName, count($items), $label, $startedAt, 'items');
+        if ($ceilingRefusal !== null) {
+            return $ceilingRefusal;
+        }
+
+        return [
+            'items' => $items,
+            'chunk' => $from['chunk'] ?? null,
+            'notice' => ['', ''],
+            'matched' => count($items),
+            'dropped' => [],
+            'queue' => ['path' => $real, 'run' => $run, 'claim' => $claim, 'foreign' => $foreign],
+        ];
+    }
+
+    /**
+     * Write one settled map item back to its plan row: done when the item
+     * completed (and `settle.done.when` holds on its steps), blocked
+     * otherwise, with the `settle.<state>.note` template interpolated over
+     * the item's context. Returns the refusal sentence, or null when the row
+     * settled — or was already settled, which a resumed item's carried row
+     * finds.
+     *
+     * @param array{path: string, run: string, claim: bool, foreign: list<int>} $queue
+     * @param array<string, mixed> $from
+     * @param array<array-key, mixed> $context
+     * @param list<mixed> $items
+     * @param array<string, mixed> $row the item's published row
+     */
+    private function settleQueueRow(array $queue, array $from, array $context, array $items, int $index, array $row): ?string
+    {
+        if (!$queue['claim']) {
+            return null;
+        }
+        $id = (string) ($items[$index]['id'] ?? '');
+        $itemContext = self::fanOutItemContext($context, false, null, $items, $index);
+        foreach (is_array($row['steps'] ?? null) ? $row['steps'] : [] as $name => $step) {
+            if (is_array($step) && ($step['status'] ?? null) !== 'skipped') {
+                $itemContext = MapItemLedger::restoreStep($itemContext, (string) $name, $step + ['typedKey' => (string) $name]);
+            }
+        }
+        $state = ($row['status'] ?? null) === 'completed' ? PlanQueue::DONE : PlanQueue::BLOCKED;
+        $when = $from['settle']['done']['when'] ?? null;
+        if ($state === PlanQueue::DONE && is_array($when) && !StageCondition::evaluate($when, $itemContext)) {
+            $state = PlanQueue::BLOCKED;
+        }
+        $template = $from['settle'][$state]['note'] ?? null;
+        $note = is_string($template)
+            ? self::flatLine($this->interpolateContext($template, $itemContext))
+            : ($state === PlanQueue::BLOCKED && isset($row['error']) ? self::flatLine((string) $row['error']) : '');
+
+        try {
+            if (PlanQueue::settle($queue['path'], $id, $state, $note, ($from['cascade'] ?? null) === 'skip')) {
+                return null;
+            }
+            $live = null;
+            foreach (PlanQueue::load($queue['path']) as $candidate) {
+                if ($candidate->id === $id) {
+                    $live = $candidate;
+                }
+            }
+            if ($live !== null && ($live->status === PlanQueue::DONE || $live->status === PlanQueue::BLOCKED)) {
+                return null;
+            }
+
+            return "row {$id} is no longer running on the board (" . ($live === null ? 'gone' : $live->status) . ')';
+        } catch (\Throwable $e) {
+            return "row {$id}: " . self::flatLine($e->getMessage());
+        }
     }
 
     /**

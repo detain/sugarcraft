@@ -191,6 +191,7 @@ final class WorkflowLinterTest extends TestCase
         $plan = new Workflow('ceil', 'd', [
             ['name' => 'wave', 'type' => 'parallel', 'tasks' => [new WorkflowTask('coder', 'fix {{path}}', tools: ['Read'])], 'from' => ['glob' => 'src/*', 'chunk' => null, 'max' => 5000]],
             ['name' => 'solo', 'type' => 'stage', 'tasks' => [new WorkflowTask('coder', 'x', tools: ['Read'])], 'from' => ['glob' => 'src/*', 'chunk' => null]],
+            ['name' => 'board', 'type' => 'parallel', 'tasks' => [new WorkflowTask('coder', 'do {{item.id}}', tools: ['Read'])], 'from' => ['queue' => 'plan/board.tsv', 'chunk' => null]],
         ], maxAgents: 0);
 
         $findings = WorkflowLinter::lint($plan, [], self::UNIVERSE)->renderFindings();
@@ -198,6 +199,7 @@ final class WorkflowLinterTest extends TestCase
         self::assertStringContainsString('maxAgents 0 is not positive', $findings);
         self::assertStringContainsString('from.max 5000 is not a whole number from 1 to 4096', $findings);
         self::assertStringContainsString("\"from\" on a 'stage' stage fans nothing out", $findings);
+        self::assertStringContainsString('from.queue on a parallel stage is never read', $findings);
     }
 
     public function testUnsupportedStageTypeAndEmptyToolDeclaration(): void
