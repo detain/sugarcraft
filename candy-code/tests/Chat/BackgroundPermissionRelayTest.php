@@ -292,13 +292,15 @@ final class BackgroundPermissionRelayTest extends TestCase
 
         // Chat's own tool path puts its question up without consulting the
         // relay; the relayed question must go back in line, not vanish.
-        $request = new \ReflectionMethod(Chat::class, 'requestPermission');
-        [$native] = $request->invoke($chat, new \SugarCraft\Code\App\PermissionRequestMsg(
-            \SugarCraft\Code\Message::assistant(''),
-            new \SugarCraft\Code\ToolCall('Bash', ['command' => 'ls'], 'n1'),
-            'native question',
-            (new ReflectionProperty(Chat::class, 'generation'))->getValue($chat),
-        ));
+        $hooks = new \SugarCraft\Code\Hooks\HookManager(new \SugarCraft\Code\Hooks\HookRegistry());
+        $hooks->register(new \SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook());
+        [$native] = $chat
+            ->registerTool('Edit', static fn (array $args): string => 'written')
+            ->withHooks($hooks)
+            ->update(new \SugarCraft\Code\App\AssistantMsg(\SugarCraft\Code\Message::assistant('editing')->withToolCalls([
+                new \SugarCraft\Code\ToolCall('Edit', ['file_path' => '.candy-code/skills/a.md'], 'n1'),
+            ])));
+        $this->assertSame('n1', $native->pendingPermission()?->toolCall->id, 'fixture: the native question is up');
         $this->assertNull($native->pendingPermission()?->pendingAsk, 'the native question has the seat');
         $this->assertFalse($relayed->isSettled(), 'the relayed question was neither answered nor cancelled');
 
@@ -308,7 +310,8 @@ final class BackgroundPermissionRelayTest extends TestCase
 
         // Once the native question is answered, the next tick puts the
         // relayed question back up.
-        $cleared = (new \ReflectionMethod(Chat::class, 'mutate'))->invoke($native, ['pendingPermission' => null, 'pendingPermissionJobs' => []]);
+        [$cleared] = $native->update(new KeyMsg(KeyType::Char, 'n'));
+        $this->assertNull($cleared->pendingPermission());
         [$back] = $cleared->update(new BackgroundTickMsg());
         $this->assertSame('a1b2c3d4e5f60715', $back->pendingPermission()?->pendingAsk?->askId);
     }

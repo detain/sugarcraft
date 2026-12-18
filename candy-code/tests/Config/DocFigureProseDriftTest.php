@@ -5398,7 +5398,7 @@ final class DocFigureProseDriftTest extends TestCase
             ['TUTORIAL.md', 'Refuses this call, so it does not run', 'Chat.php', 'full', ["'n' => PermissionReply::Reject"], 'the n key'],
             ['TUTORIAL.md', 'Refuses this call with words the model reads', 'Chat.php', 'full', ["\$rune === 'r'"], 'the r key'],
             ['TUTORIAL.md', 'Refuses this call with words the model reads', 'Commands/KeyBindingRegistry.php', 'full', ["'permission.note', 'r'"], 'the r key binding'],
-            ['TUTORIAL.md', 'The user refused this call and stopped the turn."', 'Chat.php', 'full', ['The user refused this call and stopped the turn.'], 'the x key stop'],
+            ['TUTORIAL.md', 'The user refused this call and stopped the turn."', 'Chat/Handlers/HandlesSessionSurface.php', 'full', ['The user refused this call and stopped the turn.'], 'the x key stop'],
             ['TUTORIAL.md', 'The user refused this call and stopped the turn."', 'Commands/KeyBindingRegistry.php', 'full', ["'permission.stop', 'x'"], 'the x key binding'],
             ['SECURITY.md', 'on every redirect hop', 'Tools/BuiltIn/WebFetch.php', 'short', ['guardedDialAddress($host, $redirected)'], 'the per-hop address check'],
             ['SECURITY.md', 'a rule that denies or would ask refuses the hop', 'Tools/BuiltIn/WebFetch.php', 'full', ['if ($redirected)', 'redirectRulePolicy'], 'the per-hop rule veto (SEC-3)'],
