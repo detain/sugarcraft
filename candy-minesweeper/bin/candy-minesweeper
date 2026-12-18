@@ -406,8 +406,20 @@ if ($pick) {
 // design; PLAY requires a terminal on both ends. A truthy
 // CLICOLOR_FORCE/FORCE_COLOR lets stdout stay a pipe (detect answers a real
 // profile then); stdin must be a terminal regardless.
-if (!stream_isatty(STDIN) || $profile === ColorProfile::NoTty) {
+//
+// The OR above is TWO refusals and each gets its own sentence (STEP-33,
+// finding candy-minesweeper-045): one message for both told a player whose
+// stdin was a perfectly good terminal — TERM=dumb, or stdout redirected
+// into a file — that their stdin was the problem, sending them to fix the
+// wrong end. The stdin leg answers first because it outranks the probe: a
+// piped launch is unsteerable whatever the device declares, and that is the
+// case the existing pipe pins already speak to.
+if (!stream_isatty(STDIN)) {
     fwrite(STDERR, "candy-minesweeper: stdin is not a terminal\n");
+    exit(1);
+}
+if ($profile === ColorProfile::NoTty) {
+    fwrite(STDERR, "candy-minesweeper: terminal color detection came back with no terminal (NoTty): this device cannot carry the escapes the game paints with (stdout is not a terminal, or TERM=dumb). Play needs a real terminal; CLICOLOR_FORCE or FORCE_COLOR overrides the probe.\n");
     exit(1);
 }
 

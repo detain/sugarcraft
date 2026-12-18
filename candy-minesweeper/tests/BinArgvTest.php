@@ -345,6 +345,41 @@ final class BinArgvTest extends TestCase
         $this->assertStringContainsString('stdin is not a terminal', $err);
     }
 
+    public function testTheBootGateNamesWhicheverOfItsTwoReasonsFired(): void
+    {
+        // STEP-33 (finding candy-minesweeper-045): the gate is
+        // `!stream_isatty(STDIN) || $profile === ColorProfile::NoTty` and used
+        // to answer BOTH branches with "stdin is not a terminal" — a player on
+        // a real terminal who was refused for declaring TERM=dumb (or for
+        // redirecting stdout into a file) was told a falsehood about the one
+        // end they had not touched, and sent to fix the wrong side. Each
+        // branch now speaks for itself; this is the message-vs-branch pin, so
+        // collapsing the two sentences back into one reddens BOTH legs.
+        [$code, , $err] = self::runBinary(['--easy']);
+        $this->assertSame(1, $code, 'a piped play boot keeps its exit 1');
+        $this->assertStringContainsString('stdin is not a terminal', $err,
+            'the pipe leg must name the stdin reason');
+        $this->assertStringNotContainsString('color detection', $err,
+            'the probe sentence belongs to the other branch');
+
+        // The NoTty branch on a REAL pty: stdin is a terminal here, so only
+        // the probe can be refusing the boot. TERM=dumb is the finding's own
+        // example (sugar-core detectTerminal vetoes an unforced dumb terminal
+        // to NoTty); NO_COLOR / CLICOLOR=0 answer Ascii and BOOT, so they are
+        // deliberately not this leg.
+        [$code, $output] = PtyLaunch::run(['--easy'], 30, 100, null, ['TERM' => 'dumb']);
+        $this->assertSame(1, $code, 'output was: ' . PtyLaunch::printable($output));
+        $this->assertStringContainsString(
+            'terminal color detection came back with no terminal (NoTty)',
+            $output,
+            'a dumb terminal must be told the truth about its own declaration: ' . PtyLaunch::printable($output),
+        );
+        $this->assertStringNotContainsString('stdin is not a terminal', $output,
+            'the stdin IS a pty in this leg — the blanket sentence is the falsehood this step retired');
+        $this->assertStringNotContainsString("\x1b[?1049h", $output,
+            'the color refusal must still come before the alt screen');
+    }
+
     public function testDiagnosticFlagsStillAnswerOnAPipe(): void
     {
         // The gate protects PLAY; asking the binary for help or its version
