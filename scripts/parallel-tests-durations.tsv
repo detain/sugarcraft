@@ -886,7 +886,7 @@ candy-code/tests/Diagnostics/TuiErrorLogTest.php	0.361	40
 candy-code/tests/App/MessagePickerMouseTest.php	0.353	9
 candy-code/tests/Cli/SubcommandsMcpImportWriteTest.php	0.345	10
 candy-code/tests/Automation/WebhookDispatcherTest.php	0.345	15
-candy-code/tests/Renderer/AskUserModalLayoutTest.php	0.341	10
+candy-code/tests/Renderer/AskUserModalLayoutTest.php	0.341	15
 candy-code/tests/Cli/NonInteractiveOtelExportTest.php	0.339	2
 candy-code/tests/Media/BatchResultsTest.php	0.339	8
 candy-code/tests/Support/FrontmatterCallSitesTest.php	0.336	8
