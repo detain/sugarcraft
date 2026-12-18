@@ -217,6 +217,38 @@ final class PersistedModelResolutionTest extends TestCase
         putenv('CANDY_CODE_TITLE_MODEL=');
     }
 
+    /**
+     * The summary model the engine carries for the in-turn step summary and
+     * compaction is dialed through the same map: a mapped name is its target,
+     * and an unmapped tier name is no summary model at all, so the turn's own
+     * model summarizes, with a launch notice.
+     */
+    public function testTheSummaryModelIsDialedThroughTheAliasMap(): void
+    {
+        LaunchNotices::reset();
+        $saved = getenv('CANDY_CODE_SUMMARY_MODEL');
+        try {
+            putenv('CANDY_CODE_SUMMARY_MODEL');
+            $this->writeConfig(['modelAliases' => ['opus' => 'served/opus'], 'summaryModel' => 'haiku']);
+            self::assertNull(LaunchContext::summaryModel(), 'an unmapped tier name summarizes on the turn\'s model');
+
+            putenv('CANDY_CODE_SUMMARY_MODEL=opus');
+            self::assertSame('served/opus', LaunchContext::summaryModel(), 'the variable is dialed too');
+
+            putenv('CANDY_CODE_SUMMARY_MODEL');
+            $this->writeConfig(['modelAliases' => ['cheap' => 'inherit'], 'summaryModel' => 'cheap']);
+            self::assertNull(LaunchContext::summaryModel());
+
+            $this->writeConfig(['summaryModel' => 'typed/id']);
+            self::assertSame('typed/id', LaunchContext::summaryModel());
+
+            self::assertSame([ModelAliases::none()->tierNotice('haiku', 'summaryModel')], Bootstrap::launchNotices());
+        } finally {
+            $saved === false ? putenv('CANDY_CODE_SUMMARY_MODEL') : putenv('CANDY_CODE_SUMMARY_MODEL=' . $saved);
+            LaunchNotices::reset();
+        }
+    }
+
     public function testTheFlagOutranksThePersistedModel(): void
     {
         $this->writeConfig(['models' => ['openai' => 'gpt-persisted']]);

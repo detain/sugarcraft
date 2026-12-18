@@ -2219,18 +2219,23 @@ final class LaunchContext
     /**
      * The model summaries go to when the user named one, or null for the
      * conversation's own (roadmap 2.4-2): `$CANDY_CODE_SUMMARY_MODEL`, else
-     * the `summaryModel` key. Read at launch and carried on the engine
+     * the `summaryModel` key, dialed through modelAliases like every other
+     * door — an unmapped tier name or `inherit` is null, so the in-turn step
+     * summary and compaction run on the conversation's model, with the tier
+     * notice on the launch shelf. Read at launch and carried on the engine
      * ({@see EngineBackend::withSummaryModel()}), never re-read per turn.
      */
     public static function summaryModel(): ?string
     {
         $env = \SugarCraft\Code\Context\Compaction\StepSummarizer::modelOverride();
         if ($env !== null) {
-            return $env;
+            return self::dialedOrNoted(ModelAliases::current(), $env, '$' . \SugarCraft\Code\Context\Compaction\StepSummarizer::ENV_SUMMARY_MODEL);
         }
         $configured = Bootstrap::readUserConfig()['summaryModel'] ?? null;
 
-        return is_string($configured) && trim($configured) !== '' ? trim($configured) : null;
+        return is_string($configured) && trim($configured) !== ''
+            ? self::dialedOrNoted(ModelAliases::current(), trim($configured), 'summaryModel')
+            : null;
     }
 
     // ── THE COMPOSITION ROOTS: the backend builder family ────────────
