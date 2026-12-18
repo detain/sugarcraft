@@ -24,6 +24,18 @@ final class StallDetectorTest extends TestCase
         $this->assertFalse($detector->isStalled('agent-1'));
     }
 
+    public function testAForgottenAgentIsNoLongerTracked(): void
+    {
+        $detector = new StallDetector(thresholdSeconds: 0);
+        $detector->track('agent-1', 0);
+        $this->assertTrue($detector->isStalled('agent-1'), 'precondition: tracked and over a zero threshold');
+
+        $detector->forget('agent-1');
+
+        $this->assertFalse($detector->isStalled('agent-1'));
+        $this->assertSame([], $detector->stallWarnings());
+    }
+
     public function testDefaultMinTokensPerSecondIsPoint5(): void
     {
         $detector = new StallDetector(minTokensPerSecond: 0.5);

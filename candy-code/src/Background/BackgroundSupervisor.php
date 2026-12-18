@@ -178,8 +178,40 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     /** How long the final tree kill gets before the stop is reported failed. */
     private const STOP_KILL_WAIT_SECONDS = 2.0;
 
+    /**
+     * How long a settled session whose result was handed over stays in
+     * memory, in seconds: never shorter than the longest agent-list linger
+     * (AgentLinger::MAX_SECONDS), so no agents view loses a session it still
+     * lists, while `/tasks`, `bg.list` and `bg.output` can still read it.
+     */
+    public const SETTLED_RETENTION_SECONDS = 3600;
+
+    /**
+     * The most settled, handed-over sessions kept in memory at once; the
+     * oldest go first past it, even inside {@see SETTLED_RETENTION_SECONDS},
+     * so a long run of short jobs cannot grow the table without bound.
+     */
+    public const SETTLED_KEPT_MAX = 64;
+
     /** @var array<string, BackgroundSession> Sessions indexed by session ID */
     private array $sessions = [];
+
+    /**
+     * When each settled session was first seen settled (a {@see tick()}
+     * clock), for {@see pruneSettled()}.
+     *
+     * @var array<string, int>
+     */
+    private array $settledAt = [];
+
+    /**
+     * Settled sessions whose result was handed over ({@see markAnnounced()}).
+     * Only these are ever pruned: a result still waiting, such as one held
+     * for `bg.inject`, keeps its session for as long as it waits.
+     *
+     * @var array<string, true>
+     */
+    private array $announced = [];
 
     /** @var SessionNotificationInterface|null Optional listener for session events */
     private ?SessionNotificationInterface $listener = null;
@@ -451,7 +483,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      */
     public function removeSession(string $sessionId): void
     {
-        unset($this->sessions[$sessionId]);
+        unset($this->sessions[$sessionId], $this->settledAt[$sessionId], $this->announced[$sessionId]);
     }
 
     /**
@@ -1899,6 +1931,41 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
                 $this->onSessionResumed($newSession);
             }
         }
+
+        $this->pruneSettled($now);
+    }
+
+    /**
+     * Drop the settled sessions whose result was handed over once they are
+     * {@see SETTLED_RETENTION_SECONDS} past their end, and the oldest of them
+     * beyond {@see SETTLED_KEPT_MAX}, with what this supervisor still held for
+     * them. Without it every finished session stayed in memory, and a
+     * timed-out one counted as active, for the life of the process.
+     */
+    private function pruneSettled(int $now): void
+    {
+        $kept = [];
+        foreach ($this->sessions as $id => $session) {
+            if (!$session->isSettled()) {
+                unset($this->settledAt[$id]);
+                continue;
+            }
+            $this->settledAt[$id] ??= $now;
+            if (isset($this->announced[$id]) && !isset($this->pendingStops[$id]) && !isset($this->pendingSpawns[$id])) {
+                $kept[$id] = $this->settledAt[$id];
+            }
+        }
+
+        // Newest first, so the ones past the cap are the oldest.
+        arsort($kept);
+        $rank = 0;
+        foreach ($kept as $id => $settledAt) {
+            if (++$rank > self::SETTLED_KEPT_MAX || $now - $settledAt >= self::SETTLED_RETENTION_SECONDS) {
+                $id = (string) $id;
+                unset($this->sessions[$id], $this->settledAt[$id], $this->announced[$id], $this->sessionIpc[$id], $this->bufferMtimes[$id]);
+                $this->stallDetector->forget($id);
+            }
+        }
     }
 
     /**
@@ -2774,6 +2841,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         foreach ($sessionIds as $id) {
             if (($this->sessions[$id] ?? null)?->isSettled() === true) {
                 $this->dropIndexRecord($id);
+                $this->announced[$id] = true;
             }
         }
     }

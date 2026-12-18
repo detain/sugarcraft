@@ -110,6 +110,49 @@ final class BackgroundSupervisorTest extends TestCase
         $this->assertNull($supervisor->getSession('s1'));
     }
 
+    public function testASettledSessionLeavesMemoryOnceHandedOverAndPastTheRetention(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        foreach (['done' => BackgroundSessionStatus::Completed, 'timed' => BackgroundSessionStatus::TimedOut, 'held' => BackgroundSessionStatus::Failed, 'run' => BackgroundSessionStatus::Running] as $id => $status) {
+            $supervisor->addSession($this->makeSession($id, $status));
+        }
+        $supervisor->tick(1000);
+        $supervisor->markAnnounced('done', 'timed', 'run');
+
+        $supervisor->tick(1000 + BackgroundSupervisor::SETTLED_RETENTION_SECONDS - 1);
+        foreach (['done', 'timed', 'held', 'run'] as $id) {
+            $this->assertNotNull($supervisor->session($id), "{$id} is kept inside the retention");
+        }
+
+        $supervisor->tick(1000 + BackgroundSupervisor::SETTLED_RETENTION_SECONDS);
+        $this->assertNull($supervisor->session('done'), 'a handed-over result leaves past the retention');
+        $this->assertNull($supervisor->session('timed'), 'and so does a timed-out session, which no longer counts as active for good');
+        $this->assertNotNull($supervisor->session('held'), 'a result still waiting to be handed over stays');
+        $this->assertNotNull($supervisor->session('run'), 'a working session is never pruned');
+        $this->assertArrayNotHasKey('timed', $supervisor->activeSessions());
+    }
+
+    public function testTheOldestHandedOverSessionsGoPastTheCap(): void
+    {
+        $supervisor = new BackgroundSupervisor();
+        $count = BackgroundSupervisor::SETTLED_KEPT_MAX + 2;
+        for ($i = 0; $i < $count; $i++) {
+            $supervisor->addSession($this->makeSession("s{$i}", BackgroundSessionStatus::Completed));
+            $supervisor->markAnnounced("s{$i}");
+            $supervisor->tick(1000 + $i);
+        }
+
+        $this->assertNull($supervisor->session('s0'));
+        $this->assertNull($supervisor->session('s1'));
+        $this->assertNotNull($supervisor->session('s2'), 'the newest ones are kept up to the cap');
+        $this->assertNotNull($supervisor->session('s' . ($count - 1)));
+    }
+
+    public function testTheRetentionOutlastsTheLongestAgentListLinger(): void
+    {
+        $this->assertGreaterThanOrEqual(\SugarCraft\Code\Agents\Live\AgentLinger::MAX_SECONDS, BackgroundSupervisor::SETTLED_RETENTION_SECONDS);
+    }
+
     public function testWithListenerReturnsClone(): void
     {
         $supervisor = new BackgroundSupervisor();

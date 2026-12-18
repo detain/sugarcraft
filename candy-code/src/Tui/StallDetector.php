@@ -102,6 +102,12 @@ final class StallDetector
         }
     }
 
+    /** Stop tracking $agentId, whose session is gone. */
+    public function forget(string $agentId): void
+    {
+        unset($this->agents[$agentId]);
+    }
+
     /**
      * Return true when the given agent has been producing insufficient
      * output for longer than the configured threshold.
