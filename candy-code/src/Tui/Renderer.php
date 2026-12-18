@@ -3049,11 +3049,7 @@ final class Renderer
             return static fn (int $rows): string => self::renderPane($a, $pane, $width, $rows);
         }
 
-        return static function (int $rows) use ($pane, $layout): string {
-            unset(self::$paneRowKeys[$pane->value], self::$paneScrollMax[$pane->value], self::$paneBlockRows[$pane->value]);
-
-            return self::keyed($pane, $layout($rows));
-        };
+        return static fn (int $rows): string => self::keyed($pane, $layout($rows));
     }
 
     /**
