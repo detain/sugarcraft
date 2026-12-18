@@ -83,7 +83,7 @@ final class FrontmatterKeyAudit
     public const KNOWN = [
         self::AGENT => [
             'name', 'description', 'tools', 'disallowedTools', 'model', 'permissionMode', 'maxTurns',
-            'skills', 'mcpServers', 'memory', 'background', 'effort', 'isolation', 'color', 'initialPrompt',
+            'skills', 'mcpServers', 'memory', 'background', 'effort', 'isolation', 'jailAllow', 'color', 'initialPrompt',
             'mode', 'timeout',
         ],
         self::SKILL => [

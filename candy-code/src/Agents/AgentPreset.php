@@ -75,5 +75,18 @@ final class AgentPreset
          * no default timeout ({@see \SugarCraft\Code\Agents\AgentLimits}).
          */
         public readonly ?int $timeout = null,
+        /**
+         * Named PATH patterns widened for a confined run of this preset,
+         * each `['path' => glob, 'mode' => 'r'|'rw']`: the read tools answer
+         * under `r` and `rw`, a writer may create under `rw`, and a hidden
+         * root still wins over both. WHY: the jail was all-or-nothing —
+         * whole read roots or nothing — so a reviewer confined to a worktree
+         * could not deliver its verdict file to the one directory the
+         * operator reads. Relative patterns anchor at the run root when the
+         * jail is built; {@see PathJailConfig::$allowGlobs}.
+         *
+         * @var list<array{path:string,mode:string}>
+         */
+        public readonly array $jailAllow = [],
     ) {}
 }

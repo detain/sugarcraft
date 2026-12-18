@@ -45,7 +45,7 @@ use SugarCraft\Code\Skills\SkillSource;
 final class AgentPresetFieldCarryTest extends TestCase
 {
     /**
-     * The count that made this a finding. If someone adds a nineteenth field
+     * The count that made this a finding. If someone adds a twenty-first field
      * to AgentPreset, this fails and points at the carry below. (ISS-031's
      * `sourcePath` is the seventeenth — the field this guard exists to catch
      * being added without its carry, and the carry came in the same commit.
@@ -54,12 +54,12 @@ final class AgentPresetFieldCarryTest extends TestCase
      * {@see testEveryPresetFieldHasAnAgentCounterpart()} carries that excuse
      * by name so the next field still fails.)
      */
-    public function testAgentPresetStillDeclaresNineteenFields(): void
+    public function testAgentPresetStillDeclaresTwentyFields(): void
     {
         $constructor = (new \ReflectionClass(AgentPreset::class))->getConstructor();
         self::assertNotNull($constructor);
 
-        $this->assertCount(19, $constructor->getParameters());
+        $this->assertCount(20, $constructor->getParameters());
     }
 
     /**
@@ -74,7 +74,7 @@ final class AgentPresetFieldCarryTest extends TestCase
      * It says which presets the primary-agent cycle PRESENTS, not how a
      * running agent behaves, so it stops at the preset row — the Agent it
      * would otherwise land on is constructed after the filter has already
-     * chosen. The excuse is by name, so a twentieth field still reddens.
+     * chosen. The excuse is by name, so a twenty-first field still reddens.
      */
     public function testEveryPresetFieldHasAnAgentCounterpart(): void
     {
@@ -136,6 +136,7 @@ final class AgentPresetFieldCarryTest extends TestCase
         $this->assertTrue($agent->background);
         $this->assertSame(Effort::High, $agent->effort);
         $this->assertSame(Isolation::Worktree, $agent->isolation);
+        $this->assertSame([['path' => '/fixture/verdicts', 'mode' => 'rw']], $agent->jailAllow);
         $this->assertSame('#ff00ff', $agent->color);
         $this->assertSame(SkillSource::Claude, $agent->source);
     }
@@ -158,6 +159,7 @@ final class AgentPresetFieldCarryTest extends TestCase
         $this->assertSame($preset->background, $agent->background);
         $this->assertSame($preset->effort, $agent->effort);
         $this->assertSame($preset->isolation, $agent->isolation);
+        $this->assertSame($preset->jailAllow, $agent->jailAllow);
         $this->assertSame($preset->color, $agent->color);
         $this->assertSame($preset->source, $agent->source);
     }
@@ -455,6 +457,7 @@ final class AgentPresetFieldCarryTest extends TestCase
             background: true,
             effort: Effort::High,
             isolation: Isolation::Worktree,
+            jailAllow: [['path' => '/fixture/verdicts', 'mode' => 'rw']],
             color: '#ff00ff',
             mode: AgentMode::Primary,
             initialPrompt: 'You review.',

@@ -10,7 +10,7 @@ namespace SugarCraft\Code\Agents;
  * ({@see \SugarCraft\Code\Tools\PathJail}), whose answer ("is this path inside
  * that root?") is the same for everyone.
  *
- * Three knobs, all for a sub-agent jailed to its own git worktree:
+ * Four knobs, all for a sub-agent jailed to its own git worktree:
  *
  * - {@see $readRoots}: absolute directories the read-only file tools (Read,
  *   Grep, Glob, Ls) also answer from — the parent checkout the worktree was
@@ -27,6 +27,17 @@ namespace SugarCraft\Code\Agents;
  *   scratch directories sit when it lies inside the parent checkout. The
  *   agent's own scratch directory is the one place under them it reads.
  *
+ * - {@see $allowGlobs}: named PATHS, not roots — the jail was all-or-nothing:
+ *   reads widened by root and writes had exactly one scratch directory, so an
+ *   agent confined to a worktree could not deliver a verdict file to the one
+ *   place the operator reads it (a directory under the run tree is a root,
+ *   and a root is all of it). Each entry is a glob pattern and a mode: `r`
+ *   lets the read tools answer under it, `rw` also lets a writer create in
+ *   it. A hidden root still beats an allow-glob — widening never unhides a
+ *   sibling run — and a relative pattern anchors at the run root the jail was
+ *   built with, so a preset can spell `./reviews/exec/**` or `~/notes/**`
+ *   instead of an operator's absolute path.
+ *
  * S-X06 (2026-12-17): this class's with*() methods hand-carry their
  * constructor inputs (fewer than seven, so exempt from the mutate() sweep);
  * the ruling and its guard live in tests/Support/MutateDriftGuardTest.php.
@@ -37,11 +48,14 @@ final class PathJailConfig
      * @param list<string> $readRoots absolute directories read beside the root
      * @param ?string $scratchDir an absolute, existing private scratch directory
      * @param list<string> $hiddenRoots absolute directories the read roots do not reach into
+     * @param list<array{path:string,mode:string}> $allowGlobs absolute glob patterns
+     *                         with mode `r` (reads) or `rw` (reads and writes)
      */
     public function __construct(
         public readonly array $readRoots = [],
         public readonly ?string $scratchDir = null,
         public readonly array $hiddenRoots = [],
+        public readonly array $allowGlobs = [],
     ) {}
 
     /**
@@ -58,13 +72,13 @@ final class PathJailConfig
             static fn(string $root): bool => $root !== '' && is_dir($root),
         ));
 
-        return new self($kept, $this->scratchDir, $this->hiddenRoots);
+        return new self($kept, $this->scratchDir, $this->hiddenRoots, $this->allowGlobs);
     }
 
     /** This config with $dir (or none) as the agent's private scratch directory. */
     public function withScratchDir(?string $dir): self
     {
-        return new self($this->readRoots, $dir === '' ? null : $dir, $this->hiddenRoots);
+        return new self($this->readRoots, $dir === '' ? null : $dir, $this->hiddenRoots, $this->allowGlobs);
     }
 
     /**
@@ -83,20 +97,151 @@ final class PathJailConfig
             }
         }
 
-        return new self($this->readRoots, $this->scratchDir, array_values(array_unique($kept)));
+        return new self($this->readRoots, $this->scratchDir, array_values(array_unique($kept)), $this->allowGlobs);
+    }
+
+    /**
+     * This config widened along $globs — each `['path' => glob, 'mode' =>
+     * 'r'|'rw']`. Patterns are normalized against $anchor here, once: `~/`
+     * anchors at the home directory, a bare or `./`-relative pattern at the
+     * anchor root (the run root the jail was built with), and an absolute
+     * pattern is kept as written. A malformed entry is refused loudly rather
+     * than silently dropped: a jailAllow the operator believes is working is
+     * load-bearing for a verdict the run must deliver.
+     *
+     * @param list<array{path?:mixed,mode?:mixed}> $globs
+     */
+    public function withAllowGlobs(array $globs, string $anchor = ''): self
+    {
+        $kept = [];
+        foreach ($globs as $entry) {
+            if (!is_array($entry)) {
+                throw new \InvalidArgumentException(
+                    'jailAllow entries must be maps of {path, mode}, got ' . get_debug_type($entry) . '.',
+                );
+            }
+
+            $path = is_string($entry['path'] ?? null) ? trim($entry['path']) : '';
+            if ($path === '') {
+                throw new \InvalidArgumentException('jailAllow entry carries no path pattern.');
+            }
+
+            $mode = is_string($entry['mode'] ?? null) ? strtolower(trim($entry['mode'])) : 'rw';
+            if ($mode !== 'r' && $mode !== 'rw') {
+                throw new \InvalidArgumentException(
+                    "jailAllow mode for {$path} must be 'r' or 'rw', got {$entry['mode']}.",
+                );
+            }
+
+            $kept[] = ['path' => self::anchorPattern($path, $anchor), 'mode' => $mode];
+        }
+
+        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept);
+    }
+
+    /**
+     * Normalize a declared pattern to absolute form: `~/...` at the home
+     * directory, an absolute path as written, and anything else (bare or
+     * `./`-prefixed) at $anchor — falling back to the process working
+     * directory when no anchor was threaded.
+     */
+    public static function anchorPattern(string $path, string $anchor = ''): string
+    {
+        if (str_starts_with($path, '~/')) {
+            $home = \SugarCraft\Code\Support\HomeDirectory::path();
+
+            return rtrim($home, '/') . '/' . substr($path, 2);
+        }
+
+        if ($path[0] === '/') {
+            return $path;
+        }
+
+        $root = $anchor !== '' ? $anchor : (string) getcwd();
+
+        return rtrim($root, '/') . '/' . (str_starts_with($path, './') ? substr($path, 2) : $path);
+    }
+
+    /**
+     * Whether a WRITES-flavored resolution of the canonical $path may land:
+     * an `rw` glob matches it and no hidden root swallows it. Reads never
+     * consult this — they go through {@see readAllowed()}.
+     */
+    public function writeAllowed(string $path): bool
+    {
+        return $this->matches($path, true);
+    }
+
+    /**
+     * Whether a READ of the canonical $path may answer: any matching glob
+     * (`r` or `rw`) that is not swallowed by a hidden root.
+     */
+    public function readAllowed(string $path): bool
+    {
+        return $this->matches($path, false);
+    }
+
+    /**
+     * The existing directories behind the `rw` patterns — the bind list the
+     * Bash sandbox and its escape hook need so a command writing to an
+     * allowed verdict path is not refused as an escape. Missing bases are
+     * dropped: bwrap cannot bind a directory that is not there (and
+     * {@see writeAllowed()} never answers inside one either, because the
+     * create-side containment anchors below an existing directory).
+     *
+     * @return list<string>
+     */
+    public function writableBases(): array
+    {
+        $bases = [];
+        foreach ($this->allowGlobs as $entry) {
+            if ($entry['mode'] !== 'rw') {
+                continue;
+            }
+            $base = self::baseOf($entry['path']);
+            if (is_dir($base) && !$this->hides($base . '/placeholder')) {
+                $bases[] = $base;
+            }
+        }
+
+        return array_values(array_unique($bases));
+    }
+
+    /**
+     * The existing directories behind every allow-glob (`r` and `rw`) — read
+     * roots widened by name, not by whole directory. An entry whose base does
+     * not exist yet is skipped: it cannot answer reads of nothing.
+     *
+     * @return list<string>
+     */
+    public function visibleBases(): array
+    {
+        $bases = [];
+        foreach ($this->allowGlobs as $entry) {
+            $base = self::baseOf($entry['path']);
+            if (is_dir($base) && !in_array($base, $this->readRoots, true)) {
+                $bases[] = $base;
+            }
+        }
+
+        return array_values(array_unique($bases));
     }
 
     /**
      * Whether a read of the canonical $path is refused although a read root
      * covers it: it lies under a hidden root and not in the scratch directory.
+     * The test is prefix-based rather than an existence-resolving containment
+     * check, because the creation paths it now also guards are exactly the
+     * ones that do not exist yet — a dangling leaf must still be hidden when
+     * its directory is.
      */
     public function hides(string $path): bool
     {
-        if ($this->scratchDir !== null && \SugarCraft\Core\Util\PathJail::within($path, $this->scratchDir)) {
+        if ($this->scratchDir !== null && self::underneath($path, $this->scratchDir)) {
             return false;
         }
         foreach ($this->hiddenRoots as $root) {
-            if (\SugarCraft\Core\Util\PathJail::within($path, $root)) {
+            if (self::underneath($path, $root)) {
                 return true;
             }
         }
@@ -105,13 +250,97 @@ final class PathJailConfig
     }
 
     /**
+     * Whether the canonicalized $path is $boundary itself or below it. Both
+     * sides are canonical text by contract: hidden roots and the scratch
+     * directory are realpathed at entry, and every resolver hands back a
+     * settled path, so a plain prefix test cannot be fooled by traversal.
+     */
+    private static function underneath(string $path, string $boundary): bool
+    {
+        return $path === $boundary || str_starts_with($path, rtrim($boundary, '/') . '/');
+    }
+
+    /**
      * Every directory a READ may resolve under beside the jail's own root:
-     * the read roots, then the scratch directory.
+     * the read roots, then the scratch directory, then the named bases of the
+     * allow-globs. The bases only ANSWER paths their pattern matches — the
+     * jail's resolvers check the pattern itself — so listing a base is never
+     * the same as widening a whole directory.
      *
      * @return list<string>
      */
     public function readableRoots(): array
     {
-        return $this->scratchDir === null ? $this->readRoots : [...$this->readRoots, $this->scratchDir];
+        $roots = $this->readRoots;
+        if ($this->scratchDir !== null) {
+            $roots[] = $this->scratchDir;
+        }
+
+        return [...$roots, ...$this->visibleBases()];
+    }
+
+    /**
+     * @param bool $needsWrite true to require an `rw` pattern
+     */
+    private function matches(string $path, bool $needsWrite): bool
+    {
+        if ($this->allowGlobs === [] || $path === '') {
+            return false;
+        }
+
+        foreach ($this->allowGlobs as $entry) {
+            if ($needsWrite && $entry['mode'] !== 'rw') {
+                continue;
+            }
+            if (self::globMatch($entry['path'], $path) && !$this->hides($path)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The directory part of a pattern: everything before its first wildcard. */
+    public static function baseOf(string $pattern): string
+    {
+        $cut = strcspn($pattern, '*?');
+        $base = rtrim(substr($pattern, 0, $cut), '/');
+
+        return $base === '' ? '/' : $base;
+    }
+
+    /**
+     * fnmatch-shaped matching in the jail's own dialect: `**` crosses path
+     * separators, `*` does not, `?` stands for one character. Written out
+     * rather than delegated so `/**` means "this directory and everything in
+     * it" — the spelling the preset examples carry.
+     */
+    public static function globMatch(string $pattern, string $path): bool
+    {
+        $regex = '#^';
+        $i = 0;
+        $length = strlen($pattern);
+        while ($i < $length) {
+            if (str_starts_with(substr($pattern, $i), '**')) {
+                $regex .= '.*';
+                $i += 2;
+                // 'a/**' also names the directory itself being addressed
+                // through a child; a trailing '/**' after text keeps its
+                // separator literal, so '/x/**' never matches '/x' alone.
+                continue;
+            }
+            $char = $pattern[$i];
+            if ($char === '*') {
+                $regex .= '[^/]*';
+            } elseif ($char === '?') {
+                $regex .= '[^/]';
+            } else {
+                $regex .= preg_quote($char, '#');
+            }
+            $i++;
+        }
+        $regex .= '$#';
+
+        return preg_match($regex, $path) === 1;
     }
 }

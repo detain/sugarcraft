@@ -133,6 +133,15 @@ final class SubAgent
     public readonly Isolation $isolation;
 
     /**
+     * The confined run's widened paths, copied from the launching agent the
+     * same way {@see $isolation} rides, so a run that re-enters its kept
+     * worktree re-reads the same grants.
+     *
+     * @var list<array{path:string,mode:string}>
+     */
+    public readonly array $jailAllow;
+
+    /**
      * @param int $timeout    Wall-clock bound in seconds, enforced by
      *                        {@see AgentWorkerPool} on its forking path: the
      *                        forked worker and every process it started are
@@ -210,6 +219,7 @@ final class SubAgent
         public readonly bool $toolless = false,
     ) {
         $this->isolation = $isolation ?? $agent->isolation ?? Isolation::None;
+        $this->jailAllow = $agent->jailAllow;
         $this->status = self::STATUS_PENDING;
         $this->output = '';
     }

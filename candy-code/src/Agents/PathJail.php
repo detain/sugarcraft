@@ -148,25 +148,61 @@ final class PathJail implements PathJailInterface
     /**
      * The canonical path of $path inside the worktree — or, for an ABSOLUTE
      * path the worktree refuses, inside the agent's scratch directory
-     * ({@see PathJailConfig::$scratchDir}). A relative name always belongs
-     * to the worktree, so the scratch directory never answers one.
+     * ({@see PathJailConfig::$scratchDir}), or under an allow-glob the agent
+     * was granted ({@see PathJailConfig::$allowGlobs}). A relative name
+     * always belongs to the worktree, so neither widening answers one.
      */
     public function resolve(string $path): ?string
     {
         return PathContainment::resolve($this->agentWorktreePath, $path)
-            ?? $this->inScratch($path, PathContainment::resolve(...));
+            ?? $this->inScratch($path, PathContainment::resolve(...))
+            ?? $this->inAllowedGlob($path, PathContainment::resolve(...), needsWrite: false);
     }
 
     public function resolveForCreate(string $path): ?string
     {
         return PathContainment::resolveForCreate($this->agentWorktreePath, $path)
-            ?? $this->inScratch($path, PathContainment::resolveForCreate(...));
+            ?? $this->inScratch($path, PathContainment::resolveForCreate(...))
+            ?? $this->inAllowedGlob($path, PathContainment::resolveForCreate(...), needsWrite: true);
     }
 
     public function resolveDir(string $path): ?string
     {
         return PathContainment::resolveDir($this->agentWorktreePath, $path)
-            ?? $this->inScratch($path, PathContainment::resolveDir(...));
+            ?? $this->inScratch($path, PathContainment::resolveDir(...))
+            ?? $this->inAllowedGlob($path, PathContainment::resolveDir(...), needsWrite: false);
+    }
+
+    /**
+     * The named-path widening: an absolute candidate is answered when it
+     * containment-resolves under some allow-glob's base directory AND matches
+     * that glob's pattern — a base merely being listed is never a permission.
+     * Creation asks ($needsWrite) only `rw` patterns; reads answer under `r`
+     * or `rw`. A hidden root swallows both, always: widening one agent never
+     * uncovers a sibling run's tree.
+     *
+     * @param \Closure(string, string): ?string $resolver
+     */
+    private function inAllowedGlob(string $path, \Closure $resolver, bool $needsWrite): ?string
+    {
+        if ($path === '' || !($path[0] === '/' || (strlen($path) >= 2 && ctype_alpha($path[0]) && $path[1] === ':'))) {
+            return null;
+        }
+
+        foreach ($this->config->allowGlobs as $entry) {
+            if ($needsWrite && $entry['mode'] !== 'rw') {
+                continue;
+            }
+
+            // Containment is anchored on the pattern's literal base; the
+            // pattern itself decides whether the hit is inside the grant.
+            $hit = $resolver(PathJailConfig::baseOf($entry['path']), $path);
+            if ($hit !== null && PathJailConfig::globMatch($entry['path'], $hit) && !$this->config->hides($hit)) {
+                return $hit;
+            }
+        }
+
+        return null;
     }
 
     /**

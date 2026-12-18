@@ -1208,6 +1208,7 @@ candy-code/tests/Tui/MediaForm/FormTabsTest.php	0.079	11
 candy-code/tests/Agents/ForeignAgentPresetNoticeTest.php	0.079	8
 candy-code/tests/Hooks/BuiltIn/PostEditFormatHookTest.php	0.079	14
 candy-code/tests/Chat/BareMcpAuthWordBoundaryTest.php	0.077	8
+candy-code/tests/Tools/PathJailAllowGlobsTest.php	0.076	9
 candy-code/tests/Cli/ArgvParserPositionalTest.php	0.074	37
 candy-code/tests/Cli/LegacyMigrationTest.php	0.074	5
 candy-code/tests/Config/ComparisonInstructionSizeTruthTest.php	0.073	3

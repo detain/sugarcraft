@@ -1917,14 +1917,20 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * {@see \SugarCraft\Code\Agents\WorktreeManager} created for that run.
      *
      * @see \SugarCraft\Code\Hooks\BuiltIn\BashEscapeDenyHook
+     *
+     * @param list<array{path?:mixed,mode?:mixed}> $jailAllow the launching
+     *        agent's named allow-globs ({@see PathJailConfig::withAllowGlobs});
+     *        relative patterns anchor at the parent root the worktree was cut
+     *        from, which is where an operator's `./reviews/exec/**` means.
      */
-    public function withWorktreeRoot(string $worktreeRoot, ?string $scratchDir = null): self
+    public function withWorktreeRoot(string $worktreeRoot, ?string $scratchDir = null, array $jailAllow = []): self
     {
         $parent = $this->root !== null && $this->root !== $worktreeRoot ? [$this->root] : [];
         $jail = new AgentPathJail(
             $worktreeRoot,
             (new PathJailConfig())->withReadRoots($parent)->withScratchDir($scratchDir)
-                ->withHiddenRoots(self::siblingRunsDir($worktreeRoot, $this->root)),
+                ->withHiddenRoots(self::siblingRunsDir($worktreeRoot, $this->root))
+                ->withAllowGlobs($jailAllow, $this->root ?? ''),
         );
         $changes = [
             'root' => $worktreeRoot,
@@ -1941,7 +1947,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 ? clone $this->hookManager
                 : new HookManager(new HookRegistry());
             $manager->registerBuiltIns();
-            $manager->register(new BashEscapeDenyHook($worktreeRoot, null, $scratchDir === null ? [] : [$scratchDir]));
+            $manager->register(new BashEscapeDenyHook($worktreeRoot, null, array_values(array_filter([
+                $scratchDir,
+                ...$jail->config()->writableBases(),
+            ], static fn(?string $path): bool => $path !== null && $path !== ''))));
             // Fresh guards on a fresh registry — same rebind the per-turn
             // clone gets, so worktree turns answer policy questions from the
             // session's grants too.

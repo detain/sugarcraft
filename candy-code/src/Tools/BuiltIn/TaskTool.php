@@ -1856,7 +1856,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
 
                 return $this->refusal($toolCallId, $why);
             }
-            $engine = $engine->withTools($tools)->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null);
+            $engine = $engine->withTools($tools)->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null, $subAgent->jailAllow);
             $tools = $engine->tools();
         }
 

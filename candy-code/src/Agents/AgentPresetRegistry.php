@@ -633,6 +633,7 @@ final class AgentPresetRegistry
             initialPrompt: self::resolveInitialPrompt($data['initialPrompt'] ?? null, $body),
             sourcePath: $filePath,
             timeout: self::boundField($data, 'timeout', $filePath),
+            jailAllow: self::parseJailAllow($data['jailAllow'] ?? null, $filePath),
         );
     }
 
@@ -832,6 +833,46 @@ final class AgentPresetRegistry
     private static function parseIsolation(?string $value, string $filePath): ?Isolation
     {
         return $value === null ? null : self::declaredCase(Isolation::class, 'isolation', $value, $filePath);
+    }
+
+    /**
+     * The "jailAllow" frontmatter field: a list of {path, mode} maps naming the
+     * patterns a confined run's jail widens. Refused (not dropped) when the
+     * shape is wrong — a silently ignored grant would read as enforced confinement.
+     *
+     * @return list<array{path:string,mode:string}>
+     */
+    private static function parseJailAllow(mixed $value, string $filePath): array
+    {
+        if ($value === null) {
+            return [];
+        }
+
+        if (!is_array($value)) {
+            throw new \InvalidArgumentException(
+                "The field \"jailAllow\" in {$filePath} must be a list of {path, mode} maps, got " . get_debug_type($value) . ".",
+            );
+        }
+
+        $entries = [];
+        foreach ($value as $entry) {
+            if (!is_array($entry) || !isset($entry['path']) || !is_string($entry['path']) || trim($entry['path']) === '') {
+                throw new \InvalidArgumentException(
+                    "Every \"jailAllow\" entry in {$filePath} must be a map carrying a non-empty path.",
+                );
+            }
+
+            $mode = $entry['mode'] ?? 'rw';
+            if (!is_string($mode) || !in_array(strtolower($mode), ['r', 'rw'], true)) {
+                throw new \InvalidArgumentException(
+                    "The \"jailAllow\" mode for \"{$entry['path']}\" in {$filePath} must be \"r\" or \"rw\".",
+                );
+            }
+
+            $entries[] = ['path' => trim($entry['path']), 'mode' => strtolower($mode)];
+        }
+
+        return $entries;
     }
 
     /**

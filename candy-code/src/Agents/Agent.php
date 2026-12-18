@@ -108,6 +108,8 @@ final readonly class Agent
         public bool $background = false,
         public ?Effort $effort = null,
         public ?Isolation $isolation = null,
+        /** Named path patterns a confined run may reach outside its worktree; each {path, mode}. The jail anchors them at the run root and consults them on every resolve — see {@see PathJailConfig::$allowGlobs}. */
+        public array $jailAllow = [],
         public ?string $color = null,
         public SkillSource $source = SkillSource::Native,
         public ?string $environmentRoot = null,
@@ -191,6 +193,7 @@ final readonly class Agent
             // real state (the provider's own default), see the constructor.
             effort: Effort::tryFrom((string) ($data['effort'] ?? '')),
             isolation: Isolation::tryFrom((string) ($data['isolation'] ?? '')),
+            jailAllow: is_array($data['jailAllow'] ?? null) ? array_values(array_filter($data['jailAllow'], static fn (mixed $entry): bool => is_array($entry) && isset($entry['path'], $entry['mode']))) : [],
             color: $data['color'] ?? null,
             source: $source,
             inheritsModel: (bool) ($data['inherits_model'] ?? false),
@@ -334,6 +337,7 @@ final readonly class Agent
             background: $preset->background,
             effort: $preset->effort,
             isolation: $preset->isolation,
+            jailAllow: $preset->jailAllow,
             color: $preset->color,
             source: $preset->source,
             sourcePath: $preset->sourcePath,
@@ -380,6 +384,7 @@ final readonly class Agent
             'background' => $this->background,
             'effort' => $this->effort?->value,
             'isolation' => $this->isolation?->value,
+            'jailAllow' => $this->jailAllow,
             'color' => $this->color,
             'source' => $this->source->value,
             'inherits_model' => $this->inheritsModel,
