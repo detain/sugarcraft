@@ -262,13 +262,17 @@ final class PermissionModalLayout
         }
 
         if ($preview !== null) {
-            $sections[] = new BodySection([
-                ...self::paint($header, PermissionText::wrap(Lang::t('tui.permission.proposed_changes'), $inner)),
+            $lead = self::paint($header, PermissionText::wrap(Lang::t('tui.permission.proposed_changes'), $inner));
+            $diff = static fn (int $maxRows): array => [
+                ...$lead,
                 ...array_map(
                     static fn (string $row): string => $row === '' ? '' : $subject->render($row),
-                    PermissionText::diffRows($preview, $inner, $expanded),
+                    PermissionText::diffRows($preview, $inner, $expanded, max(1, $maxRows - \count($lead))),
                 ),
-            ], SectionShrink::Middle, 3);
+            ];
+            // ISS-003: a short pane shrinks the diff's context, never the
+            // changed lines being approved, so the section re-lays itself.
+            $sections[] = new BodySection($diff(PermissionText::COMMAND_MAX_ROWS + \count($lead)), SectionShrink::Middle, 3, refit: $diff);
         }
 
         return $sections;

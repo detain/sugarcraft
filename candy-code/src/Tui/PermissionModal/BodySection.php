@@ -13,7 +13,11 @@ namespace SugarCraft\Code\Tui\PermissionModal;
  * note about its call goes first, then the middle of the argument dump and
  * the diff, then the hook's message; the answers are never a section at all.
  *
- * S-X06 (2026-12-17): {@see withRows()} hand-carries the four constructor
+ * A section that knows what matters inside it (the diff: its changed lines)
+ * carries a $refit, which {@see PermissionModalFrame::shrink()} asks for the
+ * section re-laid in fewer rows instead of slicing its middle blind.
+ *
+ * S-X06 (2026-12-17): {@see withRows()} hand-carries the five constructor
  * inputs (fewer than seven, so exempt from the mutate() sweep); the ruling and
  * its guard live in tests/Support/MutateDriftGuardTest.php.
  *
@@ -26,12 +30,16 @@ final readonly class BodySection
      * @param SectionShrink $shrink how the section gives rows back
      * @param int           $order  lower shrinks first
      * @param bool          $spaced whether a blank row separates it from the section above
+     * @param (\Closure(int): list<string>)|null $refit the section re-laid to aim at
+     *        that many rows, keeping its own floor; null: a Middle section's
+     *        middle is sliced out instead
      */
     public function __construct(
         public array $rows,
         public SectionShrink $shrink = SectionShrink::Keep,
         public int $order = \PHP_INT_MAX,
         public bool $spaced = false,
+        public ?\Closure $refit = null,
     ) {
     }
 
@@ -42,6 +50,6 @@ final readonly class BodySection
      */
     public function withRows(array $rows): self
     {
-        return new self(array_values($rows), $this->shrink, $this->order, $this->spaced);
+        return new self(array_values($rows), $this->shrink, $this->order, $this->spaced, $this->refit);
     }
 }

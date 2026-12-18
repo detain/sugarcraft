@@ -20,8 +20,8 @@ use SugarCraft\Style\Style;
  *
  *   1. {@see shrink()} (collapsed modal only): sections give rows back in
  *      their priority order — the agent's note first, the middle of the
- *      argument dump and the diff next, the hook's message last — each behind
- *      a row counting what went;
+ *      argument dump and the diff's context next (never its changed lines),
+ *      the hook's message last — each behind a row counting what went;
  *   2. {@see compose()}: whatever still does not fit becomes a scroll window
  *      over the body, with one row saying which lines are showing and which
  *      keys move it. Nothing is unreachable: `v` lifts every cap and the
@@ -80,14 +80,25 @@ final class PermissionModalFrame
                     $sections[$index] = $section->withRows([]);
                     break;
                 case SectionShrink::Middle:
+                    if ($section->refit !== null) {
+                        // The section picks what it gives back itself (the
+                        // diff keeps its changed lines) and holds its own
+                        // floor; what it cannot give, the window scrolls.
+                        $refitted = ($section->refit)(max(1, $count - $excess));
+                        if (\count($refitted) < $count) {
+                            $sections[$index] = $section->withRows($refitted);
+                        }
+                        break;
+                    }
                     $target = max(self::MIDDLE_MIN_ROWS, $count - $excess);
                     if ($target < $count) {
                         $keep = $target - 1;
                         $tail = max(1, intdiv($keep, 3));
-                        // A tail that would open on the wrapped end of a diff
-                        // line gives that row to the head instead.
-                        while ($tail > 0 && str_starts_with(Ansi::strip($rows[$count - $tail]), PermissionText::DIFF_CONTINUATION)) {
-                            --$tail;
+                        // A tail that would open on the wrapped end of a long
+                        // line grows back to that line's first row, so the
+                        // line it ends shows whole rather than not at all.
+                        while ($tail < $keep - 1 && str_starts_with(Ansi::strip($rows[$count - $tail]), PermissionText::DIFF_CONTINUATION)) {
+                            ++$tail;
                         }
                         $head = $keep - $tail;
                         $sections[$index] = $section->withRows([

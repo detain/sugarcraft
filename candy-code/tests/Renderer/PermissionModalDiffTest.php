@@ -69,6 +69,34 @@ final class PermissionModalDiffTest extends TestCase
         }
     }
 
+    public function testTheChangedLinesShowInTheCollapsedViewOnShortPanes(): void
+    {
+        // One changed line in the middle of the file: three context lines and
+        // the hunk headers sit above it, three context lines below. On a
+        // short pane the context gives way, never the change being approved.
+        foreach ([[80, 24], [80, 28], [80, 32], [120, 24], [160, 30], [250, 50]] as [$cols, $rows]) {
+            $flat = (string) preg_replace('/\s+/u', '', self::unwrapped($this->box($this->editing(1, $cols, $rows, from: 20))));
+            self::assertStringContainsString('-$value20=compute($input,20);', $flat, "the removed line shows collapsed at {$cols}x{$rows}");
+            self::assertStringContainsString('+$renamed20=compute($input,20);', $flat, "the added line shows collapsed at {$cols}x{$rows}");
+        }
+    }
+
+    public function testTheCollapsedDiffKeepsItsChangedLinesBeforeItsContext(): void
+    {
+        $preview = "--- a/f.php\n+++ b/f.php\n@@ -1,7 +1,7 @@\n ctx1\n ctx2\n ctx3\n-old\n+new\n ctx4\n ctx5\n ctx6\n";
+
+        $rows = PermissionText::diffRows($preview, 60, false, 1);
+        self::assertSame(['… 6 more diff lines — press `v` for the full view …', '-old', '+new', '… 3 more diff lines'], $rows, 'the floor: the change, and a row per hidden run, even past the budget');
+
+        // Nearest context first; at equal distance the line above wins, and
+        // a line that would open a new hidden run must pay for its marker.
+        $rows = PermissionText::diffRows($preview, 60, false, 8);
+        self::assertSame(['… 4 more diff lines — press `v` for the full view …', ' ctx2', ' ctx3', '-old', '+new', ' ctx4', ' ctx5', ' ctx6'], $rows);
+
+        self::assertCount(11, PermissionText::diffRows($preview, 60, false, 11), 'a diff that fits is shown whole');
+        self::assertCount(11, PermissionText::diffRows($preview, 60, true, 1), 'the full view is never cut');
+    }
+
     public function testTheBoxWidensToTheDiff(): void
     {
         self::assertSame(64 + 6, $this->boxWidth($this->editing(1, 80, 40)), 'at 80 columns the pane share caps it at 64 cells');
@@ -96,10 +124,13 @@ final class PermissionModalDiffTest extends TestCase
             explode("\n", Ansi::strip($this->box($chat))),
             static fn (string $row): bool => str_contains($row, 'more diff lines'),
         ));
-        self::assertCount(1, $rows);
-        $row = (string) preg_replace('/^[\s│]+|[\s│]+$/u', '', $rows[0]);
-        self::assertStringStartsWith('… ', $row, 'one ellipsis leads the row');
-        self::assertStringStartsNotWith('… …', $row, 'not two');
+        self::assertNotSame([], $rows);
+        self::assertCount(1, array_filter($rows, static fn (string $row): bool => str_contains($row, '`v`')), 'one cut names the key; the others only count');
+        foreach ($rows as $row) {
+            $row = (string) preg_replace('/^[\s│]+|[\s│]+$/u', '', $row);
+            self::assertStringStartsWith('… ', $row, 'one ellipsis leads the row');
+            self::assertStringStartsNotWith('… …', $row, 'not two');
+        }
 
         [$full] = $chat->update(new KeyMsg(KeyType::Char, 'v'));
         $text = self::unwrapped($this->box($full));
@@ -192,11 +223,11 @@ final class PermissionModalDiffTest extends TestCase
 
     // ---- harness ----------------------------------------------------------
 
-    private function editing(int $lines, int $cols, int $rows, string $transcript = ''): Chat
+    private function editing(int $lines, int $cols, int $rows, string $transcript = '', int $from = 0): Chat
     {
         $old = '';
         $new = '';
-        for ($i = 0; $i < $lines; $i++) {
+        for ($i = $from; $i < $from + $lines; $i++) {
             $old .= "    \$value{$i} = compute(\$input, {$i}); " . self::TRAILING_COMMENT . " {$i}\n";
             $new .= "    \$renamed{$i} = compute(\$input, {$i}); " . self::TRAILING_COMMENT . " {$i}\n";
         }

@@ -203,11 +203,12 @@ final class PermissionModalHeightTest extends TestCase
 
         $shrunk = PermissionModalFrame::flatten(self::shrink([new BodySection($rows, SectionShrink::Middle, 3)], 4));
 
-        foreach (\array_slice($shrunk, 1) as $row) {
-            if (str_contains(self::visible($row), 'more lines')) {
-                continue;
+        self::assertContains('+f long', $shrunk, 'the line the tail ends on shows whole, not dropped');
+        foreach ($shrunk as $at => $row) {
+            if (str_starts_with($row, PermissionText::DIFF_CONTINUATION)) {
+                self::assertGreaterThan(0, $at);
+                self::assertStringNotContainsString('more lines', self::visible($shrunk[$at - 1]), 'the tail starts on a whole line, never on a continuation');
             }
-            self::assertStringStartsNotWith(PermissionText::DIFF_CONTINUATION, $row, 'the tail starts on a whole line');
         }
     }
 

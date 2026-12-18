@@ -40,18 +40,12 @@ final class PermissionText
 
     /**
      * Rows a shell command (or a diff preview) may take in the collapsed
-     * modal before its middle is elided ({@see commandBlock()},
-     * {@see diffRows()}), and how many of them are kept from its end.
+     * modal before it is elided ({@see commandBlock()}, {@see diffRows()}),
+     * and how many of a command's rows are kept from its end.
      */
     public const COMMAND_MAX_ROWS = 12;
 
     public const COMMAND_TAIL_ROWS = 3;
-
-    /**
-     * ISS-003: the collapsed approval-modal diff shows the opening rows, the
-     * elision line, then this many closing rows.
-     */
-    public const DIFF_TAIL_ROWS = 3;
 
     /**
      * Gutter of a diff row's continuation: a wrapped changed line keeps its
@@ -208,65 +202,157 @@ final class PermissionText
      * row longer than $inner WRAPPED under {@see DIFF_CONTINUATION} rather
      * than cut at the box edge - an approval view that hides the end of a
      * changed line breaks ISS-003's "never head-cut the thing it asks you to
-     * approve". Collapsed, the wrapped rows are capped at
-     * {@see COMMAND_MAX_ROWS}: the opening rows, one elision row naming the
-     * `v` key, then {@see DIFF_TAIL_ROWS} closing rows.
+     * approve".
+     *
+     * Collapsed, the rows are fitted to $maxRows, and what gives way is chosen
+     * by what the user is approving: the changed (`+` / `-`) lines are kept
+     * first, then the context and hunk rows nearest to them, then the file
+     * headers. Whole lines only, so no kept line starts or stops inside its
+     * wrap, and every run of hidden lines becomes one row counting them (the
+     * first of those rows names the `v` key). The first and the last changed
+     * line are the floor and stay even when they alone overrun $maxRows: the
+     * modal's body scrolls rather than approve a change it does not show
+     * (a short pane hands a small $maxRows in through
+     * {@see PermissionModalFrame::shrink()}).
      *
      * @return list<string>
      */
-    public static function diffRows(string $preview, int $inner, bool $expanded): array
+    public static function diffRows(string $preview, int $inner, bool $expanded, int $maxRows = self::COMMAND_MAX_ROWS): array
     {
         $inner = max(2, $inner);
         // One entry per diff line, each the rows it wraps to. A diff ends in a
         // newline; the empty row after it is not a line of it.
         $lines = [];
-        foreach (explode("\n", rtrim(self::visible(str_replace(["\r\n", "\r"], "\n", $preview)), "\n")) as $line) {
+        $texts = explode("\n", rtrim(self::visible(str_replace(["\r\n", "\r"], "\n", $preview)), "\n"));
+        foreach ($texts as $line) {
             $lines[] = self::diffLineRows($line, $inner);
         }
         $rows = array_merge(...$lines);
-        if ($expanded || \count($rows) <= self::COMMAND_MAX_ROWS) {
+        if ($expanded || \count($rows) <= $maxRows) {
             return $rows;
         }
 
-        // Whole lines from each end, so neither side starts or stops inside a
-        // wrapped line; a first line too long for the head on its own still
-        // shows its opening rows.
-        $headBudget = self::COMMAND_MAX_ROWS - self::DIFF_TAIL_ROWS;
-        $head = [];
-        $shownHead = 0;
+        $keep = self::diffKeep($texts, $lines, $maxRows);
+        $out = [];
+        $hidden = 0;
+        $named = false;
         foreach ($lines as $index => $lineRows) {
-            if (\count($head) + \count($lineRows) > $headBudget) {
-                break;
+            if (!isset($keep[$index])) {
+                ++$hidden;
+                continue;
             }
-            array_push($head, ...$lineRows);
-            $shownHead = $index + 1;
-        }
-        if ($head === []) {
-            $head = \array_slice($lines[0], 0, $headBudget);
-        }
-        $tail = [];
-        $tailFrom = \count($lines);
-        for ($index = \count($lines) - 1; $index >= $shownHead; $index--) {
-            if (\count($tail) + \count($lines[$index]) > self::DIFF_TAIL_ROWS) {
-                break;
+            if ($hidden > 0) {
+                $out[] = self::diffMarker($hidden, $named, $inner);
+                $named = true;
+                $hidden = 0;
             }
-            $tail = [...$lines[$index], ...$tail];
-            $tailFrom = $index;
+            array_push($out, ...$lineRows);
+        }
+        if ($hidden > 0) {
+            $out[] = self::diffMarker($hidden, $named, $inner);
         }
 
-        // Count hidden ROWS, not lines: a tall line that was only partly
-        // shown above has its remaining rows hidden, and one whole line
-        // spread over several rows would otherwise be undercounted.
-        $hiddenRows = 0;
-        for ($index = 0; $index < $tailFrom; $index++) {
-            $hiddenRows += \count($lines[$index]);
+        return $out;
+    }
+
+    /**
+     * Which diff lines the collapsed preview keeps (see {@see diffRows()}):
+     * line indexes, greedily in priority order, while the rows they paint
+     * plus one marker row per hidden run stay within $maxRows.
+     *
+     * @param list<string>       $texts the diff's lines, visible
+     * @param list<list<string>> $lines each line's display rows
+     *
+     * @return array<int, true>
+     */
+    private static function diffKeep(array $texts, array $lines, int $maxRows): array
+    {
+        $changed = [];
+        foreach ($texts as $index => $text) {
+            if (self::isChangedDiffLine($text)) {
+                $changed[] = $index;
+            }
+        }
+        if ($changed === []) {
+            // No changed line to anchor on: read from the top.
+            $changed = [0];
         }
 
-        return [
-            ...$head,
-            self::clip(Lang::t('tui.permission.more_diff_lines', ['count' => max(1, $hiddenRows - \count($head))]), $inner),
-            ...$tail,
-        ];
+        $keep = [$changed[0] => true, $changed[\count($changed) - 1] => true];
+
+        // Then every other changed line, top down; then context and hunk rows
+        // by their distance to the nearest changed line; the file headers
+        // last, a `---` together with its `+++` (half a header names nothing).
+        $candidates = array_map(static fn (int $index): array => [$index], \array_slice($changed, 1, -1));
+        $nearby = [];
+        foreach ($texts as $index => $text) {
+            if (isset($keep[$index]) || \in_array($index, $changed, true) || str_starts_with($text, '+++ ')) {
+                continue;
+            }
+            $group = [$index];
+            $isFileHeader = str_starts_with($text, '--- ');
+            if ($isFileHeader && str_starts_with($texts[$index + 1] ?? '', '+++ ')) {
+                $group[] = $index + 1;
+            }
+            $distance = \PHP_INT_MAX;
+            foreach ($changed as $at) {
+                $distance = min($distance, abs($at - $index));
+            }
+            $nearby[] = [$isFileHeader ? 1 : 0, $distance, $index, $group];
+        }
+        usort($nearby, static fn (array $a, array $b): int => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
+        foreach ($nearby as $entry) {
+            $candidates[] = $entry[3];
+        }
+
+        foreach ($candidates as $group) {
+            $trial = $keep + array_fill_keys($group, true);
+            if (self::diffCost($trial, $lines) <= $maxRows) {
+                $keep = $trial;
+            }
+        }
+
+        return $keep;
+    }
+
+    /**
+     * Rows the kept lines paint plus one marker row per hidden run.
+     *
+     * @param array<int, true>   $keep
+     * @param list<list<string>> $lines
+     */
+    private static function diffCost(array $keep, array $lines): int
+    {
+        $cost = 0;
+        $inGap = false;
+        foreach ($lines as $index => $lineRows) {
+            if (isset($keep[$index])) {
+                $cost += \count($lineRows);
+                $inGap = false;
+            } elseif (!$inGap) {
+                ++$cost;
+                $inGap = true;
+            }
+        }
+
+        return $cost;
+    }
+
+    /** Whether a unified-diff line adds or removes text (not a `---`/`+++` file header). */
+    private static function isChangedDiffLine(string $text): bool
+    {
+        return (str_starts_with($text, '+') && !str_starts_with($text, '+++ '))
+            || (str_starts_with($text, '-') && !str_starts_with($text, '--- '));
+    }
+
+    /**
+     * The row standing in for $hidden diff lines: the first names the `v`
+     * key, the rest only count, so a preview with several cuts says how to
+     * see them once.
+     */
+    private static function diffMarker(int $hidden, bool $named, int $inner): string
+    {
+        return self::clip(Lang::t($named ? 'tui.tool.more_diff_lines' : 'tui.permission.more_diff_lines', ['count' => $hidden]), $inner);
     }
 
     /**
