@@ -46,9 +46,46 @@ final class Util
      * always produce the same normalized representation — and
      * distinct tuples never share one.
      *
+     * sugar-metrics-039: one tagged emit canonicalizes the SAME merged
+     * array twice (the backend's storage key, then the cardinality key),
+     * so the fold is memoized on its last input — see
+     * {@see self::$lastTagSet} for why that is safe.
+     *
      * @param array<string,string> $tags
      */
     public static function tagKey(array $tags): string
+    {
+        if ($tags === self::$lastTagSet) {
+            return self::$lastTagKey;
+        }
+        $key = self::foldTagKey($tags);
+        self::$lastTagSet = $tags;
+        self::$lastTagKey = $key;
+        return $key;
+    }
+
+    /**
+     * The last tag set folded, and its `k=v|k2=v2` result
+     * (sugar-metrics-039). `===` on arrays is the same-order, same-key,
+     * same-value identity test, so a hit means the argument is
+     * indistinguishable from the set already folded and the cached string
+     * is its byte-identical answer — a caller that mutated one value
+     * between two calls misses and re-folds. Unlike the per-token folds the
+     * backends cache, this memo depends on nothing but its argument: tagKey
+     * is a pure function, so no environment change can make the entry stale,
+     * and a genuinely different set can never borrow it. Alternating tag
+     * sets simply miss; the entry is one short array plus one string.
+     *
+     * @var array<string,string>|null
+     */
+    private static ?array $lastTagSet = null;
+
+    private static string $lastTagKey = '';
+
+    /**
+     * @param array<string,string> $tags
+     */
+    private static function foldTagKey(array $tags): string
     {
         if ($tags === []) {
             return '';

@@ -115,4 +115,90 @@ final class UtilTest extends TestCase
         $this->assertSame(['5' => 'c', '200' => 'b'], $merged);
         $this->assertNotSame(array_merge(['5' => 'a'], ['200' => 'b']), $merged);
     }
+
+    /**
+     * sugar-metrics-039 pinned the fold BEFORE the emit-scope memo existed, so
+     * these vectors are the byte-identical contract the memo must keep: each
+     * row is the pre-memo output for the same input, read twice in the order a
+     * tagged emit calls it (backend storage key, then cardinality key), so the
+     * second read of every row is the memo hit.
+     */
+    public function testTagKeyFoldIsByteIdenticalToThePinnedVectors(): void
+    {
+        $vectors = [
+            'empty' => [[], ''],
+            'single' => [['method' => 'GET'], 'method=GET'],
+            'sorted pair' => [['a' => '1', 'b' => '2'], 'a=1|b=2'],
+            'unordered trio' => [['z' => 'last', 'a' => 'first', 'm' => 'middle'], 'a=first|m=middle|z=last'],
+            'forged pair in value' => [['x' => 'a|y=b'], 'x=a\\|y\\=b'],
+            'genuine pair' => [['x' => 'a', 'y' => 'b'], 'x=a|y=b'],
+            'separator in key' => [['a|b' => 'c'], 'a\\|b=c'],
+            'equals in key' => [['a=b' => 'c'], 'a\\=b=c'],
+            'trailing backslash' => [['x' => 'a\\'], 'x=a\\\\'],
+            'already escaped pair' => [['x' => 'a\\|y\\=b'], 'x=a\\\\\\|y\\\\\\=b'],
+            'nul byte' => [['k' => "a\0b"], 'k=a\\0b'],
+            'literal backslash-zero' => [['k' => 'a\\0b'], 'k=a\\\\0b'],
+            'numeric keys' => [['5' => 'a', '200' => 'b'], '5=a|200=b'],
+            'colon in value' => [['host' => 'localhost:8080'], 'host=localhost:8080'],
+            'utf-8 passes through' => [["\u{e9}" => "\u{fc}"], "\u{e9}=\u{fc}"],
+            'newline in value survives' => [['nl' => "a\nb"], "nl=a\nb"],
+            'three-tag emit fixture' => [
+                ['method' => 'GET', 'route' => '/api/users', 'status' => '200'],
+                'method=GET|route=/api/users|status=200',
+            ],
+        ];
+        foreach ($vectors as $case => [$tags, $expected]) {
+            $this->assertSame($expected, Util::tagKey($tags), $case);
+            $this->assertSame($expected, Util::tagKey($tags), $case . ' (memo hit)');
+        }
+    }
+
+    public function testTagKeyMemoReturnsTheIdenticalFoldForARepeatedTagSet(): void
+    {
+        $tags = ['method' => 'GET', 'route' => '/api/users', 'status' => '200'];
+        $first = Util::tagKey($tags);
+        $this->assertSame($first, Util::tagKey($tags), 'the memo must answer with the same bytes');
+    }
+
+    public function testTagKeyMemoRefoldsWhenACallSiteMutatesTheTagSet(): void
+    {
+        // The memo compares VALUES (===), not array identity: a caller that
+        // edits one tag between two emits of the same variable must never
+        // borrow the previous fold.
+        $tags = ['route' => '/a'];
+        $this->assertSame('route=/a', Util::tagKey($tags));
+        $tags['route'] = '/b';
+        $this->assertSame('route=/b', Util::tagKey($tags));
+    }
+
+    public function testTagKeyMemoCannotLeakAcrossInterleavedTagSets(): void
+    {
+        $a = ['series' => 'a'];
+        $b = ['series' => 'b'];
+        // Each call must answer with ITS OWN set, whichever set the memo is
+        // currently holding.
+        $interleaved = [Util::tagKey($a), Util::tagKey($b), Util::tagKey($a), Util::tagKey($b)];
+        $this->assertSame(['series=a', 'series=b', 'series=a', 'series=b'], $interleaved);
+        $this->assertSame(['series=b', 'series=a'], [Util::tagKey($b), Util::tagKey($a)]);
+    }
+
+    public function testTagKeyMemoToleratesAPermutedRepetitionOfTheSameTagSet(): void
+    {
+        // A reordered set is not === the memo entry, so it re-folds — and
+        // lands on the same canonical bytes, because the fold ksorts.
+        $this->assertSame('a=1|b=2', Util::tagKey(['a' => '1', 'b' => '2']));
+        $this->assertSame('a=1|b=2', Util::tagKey(['b' => '2', 'a' => '1']));
+        $this->assertSame('a=1|b=2', Util::tagKey(['a' => '1', 'b' => '2']));
+    }
+
+    public function testTagKeyMemoDoesNotForgeLookalikeTagSets(): void
+    {
+        // The adversarial pair, called back to back so the second one meets
+        // the memo entry the first left: distinct sets must stay distinct.
+        $forged = Util::tagKey(['x' => 'a|y=b']);
+        $genuine = Util::tagKey(['x' => 'a', 'y' => 'b']);
+        $this->assertNotSame($forged, $genuine);
+        $this->assertSame($forged, Util::tagKey(['x' => 'a|y=b']));
+        $this->assertSame($genuine, Util::tagKey(['x' => 'a', 'y' => 'b']));
+    }
 }
