@@ -115,9 +115,6 @@ final readonly class PolicyPathGrants
     }
 
     /**
-     * Is the canonical path covered by any answer given so far?
-     */
-    /**
      * Record the answer a policy question took. A `dir` scope — or a question
      * that maps only to directories, like a glob under a protected root, where
      * a file answer would be a lie — records the matched protected roots;
@@ -151,6 +148,9 @@ final readonly class PolicyPathGrants
         return $this->withSubjects(['files' => $subjects?->files() ?? [], 'dirs' => $subjects?->roots() ?? []], $scope);
     }
 
+    /**
+     * Is the canonical path covered by any answer given so far?
+     */
     public function covers(string $canonicalPath): bool
     {
         return $this->coversAsFile($canonicalPath) || $this->coveredByDirectory($canonicalPath);
