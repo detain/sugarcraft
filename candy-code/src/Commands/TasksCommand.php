@@ -25,7 +25,9 @@ use SugarCraft\Code\Lang;
  * agent counts, from the progress the live projection folded) and sub-agent
  * runs (the live agent registry, scoped to this session). Each row carries
  * its state and elapsed time, so a forgotten job is never a mystery. A
- * session that timed out has ended and is not listed.
+ * session or workflow run that has ended — timed out above all — but is not
+ * yet folded away is listed as ended with its final status, never as
+ * running.
  *
  *   /tasks                  the list
  *   /tasks tail <shell-id>  the last lines a shell has written
@@ -131,7 +133,8 @@ final class TasksCommand implements HostCommand
         $workflowSessions = [];
         if ($supervisor !== null) {
             $progress = $agents === null ? [] : WorkflowRunProjection::of($agents)->progress();
-            foreach ($supervisor->liveSessions() as $id => $session) {
+            foreach ($supervisor->activeSessions() as $id => $session) {
+                $ended = $session->isSettled() ? Lang::t('host.tasks.ended_state', ['status' => $session->status->value]) : null;
                 $runId = WorkflowRunProjection::workflowRunId($session);
                 if ($runId !== null) {
                     $workflowSessions[(string) $id] = true;
@@ -139,7 +142,7 @@ final class TasksCommand implements HostCommand
                     $workflows[] = Lang::t('host.tasks.workflow_row', [
                         'id' => $runId,
                         'name' => Chat::reportField(preg_replace('/^workflow:\s*/', '', $session->name) ?? $session->name),
-                        'progress' => $summary === '' ? Lang::t('host.tasks.workflow_starting') : Chat::reportField($summary),
+                        'progress' => $ended ?? ($summary === '' ? Lang::t('host.tasks.workflow_starting') : Chat::reportField($summary)),
                         'session' => (string) $id,
                         'age' => $session->elapsedDisplay(),
                     ]);
@@ -148,7 +151,7 @@ final class TasksCommand implements HostCommand
                 $sessions[] = Lang::t('host.tasks.session_row', [
                     'id' => (string) $id,
                     'name' => Chat::reportField($session->name),
-                    'state' => $session->status->value,
+                    'state' => $ended ?? $session->status->value,
                     'age' => $session->elapsedDisplay(),
                 ]);
             }

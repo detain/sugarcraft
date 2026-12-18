@@ -51,10 +51,10 @@ final class TasksCommandTest extends TestCase
     }
 
     /**
-     * A session past its deadline has ended: `/tasks` must not list it among
-     * the work still running, next to one that really is.
+     * A session past its deadline has ended: `/tasks` shows it as ended, with
+     * its final status — never as running, next to one that really is.
      */
-    public function testATimedOutSessionIsNotListedAsRunning(): void
+    public function testATimedOutSessionIsListedAsEndedNotRunning(): void
     {
         $supervisor = new \SugarCraft\Code\Background\BackgroundSupervisor();
         $supervisor->addSession(self::session('sess_live', 'still going', \SugarCraft\Code\Background\BackgroundSessionStatus::Running));
@@ -62,9 +62,12 @@ final class TasksCommandTest extends TestCase
 
         $groups = TasksCommand::groups(null, $supervisor, null, null, 0.0);
 
-        self::assertCount(1, $groups['sessions']);
-        self::assertStringContainsString('sess_live', $groups['sessions'][0]);
-        self::assertStringNotContainsString('sess_late', implode("\n", $groups['sessions']), 'a timed-out session is settled, not running');
+        self::assertCount(2, $groups['sessions']);
+        $rows = implode("\n", $groups['sessions']);
+        self::assertMatchesRegularExpression('/sess_live · still going · running · /', $rows);
+        $ended = Lang::t('host.tasks.ended_state', ['status' => 'timed_out']);
+        self::assertStringContainsString('sess_late · ran out of time · ' . $ended . ' · ', $rows, 'a timed-out session is shown as settled');
+        self::assertDoesNotMatchRegularExpression('/sess_late[^\n]*· running/', $rows);
     }
 
     /**
