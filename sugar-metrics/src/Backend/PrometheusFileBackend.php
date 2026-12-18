@@ -109,6 +109,13 @@ final class PrometheusFileBackend implements Backend
     /** Crash-leaked staging residue younger than this is left alone (sugar-metrics-055). */
     private const STAGING_GRACE_SECONDS = 3600;
 
+    /**
+     * Bytes that make a label value worth escaping (sugar-metrics-042):
+     * C0 controls (which include the `\n` the spec escapes), DEL, the two
+     * spec-escape literals (`\x22` and `\x5C`), and every high byte.
+     */
+    private const LABEL_SWEEP_NEEDED = '/[\x00-\x1F\x22\x5C\x7F-\xFF]/D';
+
     private int $fileMode;
 
     /** @var list<float> */
@@ -1277,6 +1284,18 @@ final class PrometheusFileBackend implements Backend
      */
     private static function escapeLabel(string $s): string
     {
+        // sugar-metrics-042: the guard is the union of everything the three
+        // passes below can act on — the spec-escape set (`\`, `"`, `\n`),
+        // every control byte, and every high byte (the only way a value can
+        // be non-ASCII and so reach the UTF-8 repair). A value carrying none
+        // of them needs no escape, no sweep and no repair, because plain
+        // ASCII is valid UTF-8 by definition — so it is scanned ONCE here
+        // instead of once per pass. Anything that could change still rides
+        // the existing path byte-for-byte.
+        if (\preg_match(self::LABEL_SWEEP_NEEDED, $s) === 0) {
+            return $s;
+        }
+
         return self::sweepControl(str_replace(['\\', '"', "\n"], ['\\\\', '\\"', '\\n'], $s));
     }
 

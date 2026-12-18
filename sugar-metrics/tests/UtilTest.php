@@ -285,6 +285,84 @@ final class UtilTest extends TestCase
     }
 
     /**
+     * sugar-metrics-042: a label value that carries none of the bytes the
+     * three escape passes can act on is returned from one scan. The guard's
+     * contract is that it never skips work that would have changed bytes, so
+     * this pin runs a reference implementation of the full path (spelled out
+     * here, independent of the code under test) against every single-byte
+     * payload in three positions and against deterministic multi-byte
+     * payloads.
+     */
+    public function testEscapeLabelFastPathAgreesWithTheFullSweepForEveryByte(): void
+    {
+        $subjects = [];
+        for ($byte = 0; $byte <= 0xFF; $byte++) {
+            $c = \chr($byte);
+            $subjects[] = $c;
+            $subjects[] = 'a' . $c . 'b';
+            $subjects[] = 'value' . $c;
+        }
+        mt_srand(20261218);
+        for ($i = 0; $i < 2000; $i++) {
+            $subjects[] = \chr(mt_rand(0, 255)) . \chr(mt_rand(0, 255)) . \chr(mt_rand(0, 255)) . \chr(mt_rand(0, 255));
+        }
+
+        $escape = new \ReflectionMethod(PrometheusFileBackend::class, 'escapeLabel');
+        foreach ($subjects as $subject) {
+            $this->assertSame(self::referenceLabelEscape($subject), $escape->invoke(null, $subject), 'payload ' . bin2hex($subject));
+        }
+    }
+
+    public function testEscapeLabelSweepsTheDocumentedPayloadShapes(): void
+    {
+        $escape = new \ReflectionMethod(PrometheusFileBackend::class, 'escapeLabel');
+        $cases = [
+            'clean ascii' => ['GET', 'GET'],
+            'path' => ['/api/users', '/api/users'],
+            'space survives' => ['a b', 'a b'],
+            'quote' => ['say "hi"', 'say \\"hi\\"'],
+            'backslash' => ['back\\slash', 'back\\\\slash'],
+            'newline' => ["line\nbreak", 'line\\nbreak'],
+            'nul' => ["ne\0sted", 'ne_sted'],
+            'c1 via utf-8' => ["c1\xC2\x85nel", 'c1_nel'],
+            'invalid byte repaired' => ["latin\xE9one", "latin\xEF\xBF\xBDone"],
+            'truncated sequence' => ["cut\xE2\x80", "cut\xEF\xBF\xBD"],
+            'valid utf-8 passes' => ['emoji🎉', 'emoji🎉'],
+        ];
+        foreach ($cases as $label => [$input, $expected]) {
+            $this->assertSame($expected, $escape->invoke(null, $input), $label);
+        }
+    }
+
+    public function testEscapeLabelGuardsTheSweepsWithASingleScan(): void
+    {
+        $body = self::methodBody(PrometheusFileBackend::class, 'escapeLabel');
+        $guard = strpos($body, 'preg_match(self::LABEL_SWEEP_NEEDED');
+        $sweeps = strpos($body, 'str_replace([');
+        self::assertIsInt($guard, 'the single-scan guard must stay in escapeLabel() (sugar-metrics-042)');
+        self::assertIsInt($sweeps);
+        self::assertLessThan($sweeps, $guard, 'the scan that can skip the sweeps must come first');
+    }
+
+    /**
+     * The pre-guard path, verbatim: the three spec escapes, then the control
+     * sweep, then the UTF-8 repair — the oracle the fast path must match.
+     */
+    private static function referenceLabelEscape(string $s): string
+    {
+        $s = str_replace(['\\', '"', "\n"], ['\\\\', '\\"', '\\n'], $s);
+        $s = (string) preg_replace('/[\x00-\x1F\x7F]|\xC2[\x80-\x9F]/', '_', $s);
+        if (mb_check_encoding($s, 'UTF-8') === false) {
+            $prev = mb_substitute_character();
+            mb_substitute_character(0xFFFD);
+            $s = (string) mb_convert_encoding($s, 'UTF-8', 'UTF-8');
+            mb_substitute_character($prev);
+        }
+
+        return $s;
+    }
+
+    /**
      * Source text of one method, for the structural pins above.
      *
      * @param class-string $class
