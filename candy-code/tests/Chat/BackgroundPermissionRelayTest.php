@@ -1,0 +1,380 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Chat;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Code\App\BackgroundTickMsg;
+use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Background\ForegroundAskRelayBridge;
+use SugarCraft\Code\Backend\PendingAsk;
+use SugarCraft\Code\Chat;
+use SugarCraft\Code\Agents\Agent;
+use ReflectionProperty;
+
+/**
+ * The TUI permission relay: questions a background daemon asks ride into the
+ * foreground modal, labeled with their run and item, answered back through
+ * the daemon's answer file, and never, ever remembered as a grant.
+ *
+ * The bridge itself is pure bookkeeping and is tested without a filesystem
+ * here; the Chat-level pins drive the real BackgroundTickMsg fold.
+ */
+final class BackgroundPermissionRelayTest extends TestCase
+{
+    /** A grammar-valid session id; adoption refuses anything else. */
+    private const RELAY_SESSION_ID = 'sess_20261218000000_bee001de';
+
+    protected function setUp(): void
+    {
+        $this->resetRelayStatics();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->resetRelayStatics();
+    }
+
+    private function resetRelayStatics(): void
+    {
+        foreach (['relayBridge' => null, 'relayShown' => [], 'relayLabels' => []] as $name => $blank) {
+            $property = new ReflectionProperty(Chat::class, $name);
+            $property->setAccessible(true);
+            $property->setValue(null, $blank);
+        }
+    }
+
+    // ---------------------------------------------------------------- bridge
+
+    public function testAnIdleTickArmsTheHeadQuestionOnce(): void
+    {
+        $bridge = new ForegroundAskRelayBridge();
+        $plan = $bridge->tick(['bg1' => [$this->row('aaaa111122223333', 'tok-1', 1)]], [], [], true);
+
+        $this->assertSame('bg1', $plan['arm']['bgId'] ?? null);
+        $this->assertSame('aaaa111122223333', $plan['arm']['askId'] ?? null);
+        $this->assertSame('tok-1', $plan['arm']['token'] ?? null);
+        $this->assertSame('job one', $plan['arm']['row']['run'] ?? null);
+
+        // A second tick while the first is still on screen arms nothing else.
+        $again = $bridge->tick(['bg1' => [$this->row('bbbb111122223333', 'tok-2', 2)]], [], [], true);
+        $this->assertNull($again['arm']);
+        $this->assertSame('bg1:bbbb111122223333', $bridge->queuedKeys()[0] ?? null);
+        $this->assertSame('bg1:aaaa111122223333', $bridge->shownKey());
+    }
+
+    public function testABusyForegroundParksTheQueueWithoutArming(): void
+    {
+        $bridge = new ForegroundAskRelayBridge();
+        $plan = $bridge->tick(['bg1' => [$this->row('cccc111122223333', 'tok-3', 1)]], [], [], false);
+
+        $this->assertNull($plan['arm']);
+        $this->assertNull($bridge->shownKey());
+        $this->assertSame(['bg1:cccc111122223333'], $bridge->queuedKeys());
+    }
+
+    public function testQuestionsAreServedInArrivalOrderAcrossRuns(): void
+    {
+        $bridge = new ForegroundAskRelayBridge();
+        $rows = [
+            'bgA' => [$this->row('a1a1a1a1a1a1a1a1', 'ta1', 1), $this->row('a2a2a2a2a2a2a2a2', 'ta2', 2)],
+            'bgB' => [$this->row('b1b1b1b1b1b1b1b1', 'tb1', 1)],
+        ];
+        $plan = $bridge->tick($rows, [], [], true);
+        $this->assertSame('a1a1a1a1a1a1a1a1', $plan['arm']['askId'] ?? null);
+
+        $bridge->confirmTakenDown('bgA', 'a1a1a1a1a1a1a1a1');
+        $plan = $bridge->tick($rows, [], [], true);
+        $this->assertSame('a2a2a2a2a2a2a2a2', $plan['arm']['askId'] ?? null);
+
+        $bridge->confirmTakenDown('bgA', 'a2a2a2a2a2a2a2a2');
+        $plan = $bridge->tick($rows, [], [], true);
+        $this->assertSame('b1b1b1b1b1b1b1b1', $plan['arm']['askId'] ?? null);
+    }
+
+    public function testASettledQuestionIsWithdrawnWhileQueued(): void
+    {
+        $bridge = new ForegroundAskRelayBridge();
+        $rows = ['bg1' => [$this->row('d1d1d1d1d1d1d1d1', 'td1', 1), $this->row('d2d2d2d2d2d2d2d2', 'td2', 2)]];
+        $bridge->tick($rows, [], [], false); // parks both behind a busy foreground
+
+        $after = $bridge->tick($rows, ['bg1' => ['d1d1d1d1d1d1d1d1']], [], false);
+        $this->assertSame(['bg1:d2d2d2d2d2d2d2d2'], $after['arm'] === null ? array_values($bridge->queuedKeys()) : []);
+        $this->assertNull($after['dismissed']); // it was queued, never on screen
+    }
+
+    public function testAQuestionAlreadyAnsweredOnDiskIsNeverAnnounced(): void
+    {
+        // A restart can answer between the daemon's write and our first poll.
+        $bridge = new ForegroundAskRelayBridge();
+        $plan = $bridge->tick(
+            ['bg1' => [$this->row('e1e1e1e1e1e1e1e1', 'te1', 1)]],
+            [],
+            ['bg1' => [['askId' => 'e1e1e1e1e1e1e1e1', 'askToken' => 'te1', 'reply' => 'once']]],
+            true,
+        );
+
+        $this->assertNull($plan['arm']);
+        $this->assertSame([], $bridge->queuedKeys());
+    }
+
+    public function testAReIssuedQuestionReplacesTheOneOnScreen(): void
+    {
+        $bridge = new ForegroundAskRelayBridge();
+        $plan = $bridge->tick(['bg1' => [$this->row('f1f1f1f1f1f1f1f1', 'old', 1)]], [], [], true);
+        $this->assertSame('old', $plan['arm']['token']);
+
+        $plan = $bridge->tick(['bg1' => [$this->row('f1f1f1f1f1f1f1f1', 'new', 2)]], [], [], false);
+        $this->assertSame('f1f1f1f1f1f1f1f1', $plan['dismissed']['askId'] ?? null);
+        $this->assertSame('replaced', $plan['dismissed']['reason'] ?? null);
+        $this->assertNull($plan['arm']); // foreground busy: the new asking waits its turn
+        $this->assertSame(['bg1:f1f1f1f1f1f1f1f1'], $bridge->queuedKeys());
+    }
+
+    public function testAnAnswerForAnOldTokenDoesNotRetireAReIssuedQuestion(): void
+    {
+        // Same askId, fresh token: the stale row proves the OLD asking answered.
+        $bridge = new ForegroundAskRelayBridge();
+        $bridge->tick(['bg1' => [$this->row('g1g1g1g1g1g1g1g1', 'gen-2', 1)]], [], [], false);
+
+        $plan = $bridge->tick(
+            ['bg1' => [$this->row('g1g1g1g1g1g1g1g1', 'gen-2', 1)]],
+            [],
+            ['bg1' => [['askId' => 'g1g1g1g1g1g1g1g1', 'askToken' => 'gen-1', 'reply' => 'once']]],
+            false,
+        );
+
+        $this->assertNull($plan['dismissed']);
+        $this->assertSame(['bg1:g1g1g1g1g1g1g1g1'], $bridge->queuedKeys());
+
+        $plan = $bridge->tick(
+            ['bg1' => [$this->row('g1g1g1g1g1g1g1g1', 'gen-2', 1)]],
+            [],
+            ['bg1' => [['askId' => 'g1g1g1g1g1g1g1g1', 'askToken' => 'gen-2', 'reply' => 'once']]],
+            false,
+        );
+        $this->assertNull($plan['dismissed']); // it was queued, never on screen — nothing to take down
+        $this->assertSame([], $bridge->queuedKeys());
+    }
+
+    public function testADismissalSurfacesExactlyOnce(): void
+    {
+        $bridge = new ForegroundAskRelayBridge();
+        $bridge->tick(['bg1' => [$this->row('h1h1h1h1h1h1h1h1', 'th1', 1)]], [], [], true);
+        $second = $bridge->tick(['bg1' => []], ['bg1' => ['h1h1h1h1h1h1h1h1']], [], true);
+        $this->assertSame('h1h1h1h1h1h1h1h1', $second['dismissed']['askId'] ?? null);
+        $third = $bridge->tick(['bg1' => []], ['bg1' => ['h1h1h1h1h1h1h1h1']], [], true);
+        $this->assertNull($third['dismissed']);
+    }
+
+    public function testAGoneSessionIsForgottenAndNeverResurfaces(): void
+    {
+        $bridge = new ForegroundAskRelayBridge();
+        $bridge->tick(['bg1' => [$this->row('i1i1i1i1i1i1i1i1', 'ti1', 1)]], [], [], false);
+        $bridge->forgetSession('bg1');
+
+        $this->assertSame([], $bridge->queuedKeys());
+        $this->assertSame([], $bridge->knownSessions());
+    }
+
+    // ----------------------------------------------------------- Chat fold
+
+    public function testATickSurfacesALabeledRelayQuestionAndAnswersItOnceStrength(): void
+    {
+        [$chat, $supervisor] = $this->relayChat('a1b2c3d4e5f60711', 'touch the deploy file');
+
+        $pending = $chat->pendingPermission();
+        $this->assertNotNull($pending, 'the daemon question should reach the foreground modal');
+        $this->assertStringContainsString('ask channel job / item 1', $pending->prompt);
+        $this->assertStringContainsString('touch the deploy file', $pending->prompt);
+        $this->assertSame('Bash', $pending->toolCall->name);
+        $ask = $pending->pendingAsk;
+        $this->assertNotNull($ask);
+        $this->assertSame(['once', 'reject'], $ask->suggestions);
+        $this->assertFalse($ask->offers(\SugarCraft\Code\Permissions\PermissionReply::Always));
+        $this->assertFalse($chat->inFlight, 'a daemon question never parks the foreground turn');
+
+        [$answered] = $chat->update(new KeyMsg(KeyType::Char, 'y'));
+        $this->assertNull($answered->pendingPermission());
+        $this->assertSame([], $answered->permissionGrants(), 'a relayed answer never widens policy');
+
+        $rows = $supervisor->permissionAnswers(self::RELAY_SESSION_ID);
+        $this->assertCount(1, $rows);
+        $this->assertSame('a1b2c3d4e5f60711', $rows[0]['askId']);
+        $this->assertSame('once', $rows[0]['reply']);
+        $this->assertSame('tttttttttttttttttttttttttttttttt', $rows[0]['askToken'] ?? null);
+    }
+
+    public function testADenialOfARelayedQuestionRidesTheAnswerFileAsReject(): void
+    {
+        [$chat, $supervisor] = $this->relayChat('a1b2c3d4e5f60712', 'delete the archive');
+        [$answered] = $chat->update(new KeyMsg(KeyType::Escape, ""));
+
+        $this->assertNull($answered->pendingPermission());
+        $rows = $supervisor->permissionAnswers(self::RELAY_SESSION_ID);
+        $this->assertCount(1, $rows);
+        $this->assertSame('reject', $rows[0]['reply']);
+        $this->assertSame([], $answered->permissionGrants());
+    }
+
+    public function testAWithdrawnRelayQuestionComesDownWithoutWritingAnAnswer(): void
+    {
+        [$chat, $supervisor, $askFile] = $this->relayChat('a1b2c3d4e5f60713', 'hold the phone');
+
+        file_put_contents($askFile, json_encode(['askId' => 'a1b2c3d4e5f60713', 'settled' => 'timeout']) . "\n", FILE_APPEND);
+        [$after] = $chat->update(new BackgroundTickMsg());
+
+        $this->assertNull($after->pendingPermission());
+        $this->assertSame([], $supervisor->permissionAnswers(self::RELAY_SESSION_ID), 'nobody answered; nothing is claimed');
+        $this->assertTrue($after->pendingPermission() === null);
+    }
+
+    public function testAForegroundQuestionKeepsTheSeatUntilItIsAnswered(): void
+    {
+        // A live foreground ask is on screen; the tick must only queue behind it.
+        $bridge = new ForegroundAskRelayBridge();
+        $plan = $bridge->tick(['bg1' => [$this->row('m1m1m1m1m1m1m1m1', 'tm1', 1)]], [], [], false);
+        $this->assertNull($plan['arm']);
+        $this->assertSame(['bg1:m1m1m1m1m1m1m1m1'], $bridge->queuedKeys());
+    }
+
+    public function testBackgroundSpawnsArmTheRelayWindowAndHeartbeatsDoNot(): void
+    {
+        $src = \dirname(__DIR__, 2) . '/src/';
+        foreach (['Tools/BuiltIn/WorkflowTool.php', 'Tools/BuiltIn/TaskTool.php', 'Host/Commands/BackgroundCommand.php'] as $file) {
+            $this->assertStringContainsString(
+                'permissionAskTimeout',
+                (string) file_get_contents($src . $file),
+                $file . ' must hand the daemon an ask window',
+            );
+        }
+
+        // A heartbeat has no foreground human bound to it: it keeps the
+        // headless refusal contract, so it must NOT arm a relay nobody consumes.
+        $this->assertStringNotContainsString('permissionAskTimeout', (string) file_get_contents($src . 'Background/ScheduleSpawner.php'));
+    }
+
+    /**
+     * A process that has already exited: adoption wants a dead owner
+     * and a live daemon, and a recycled pid must never be guessed at.
+     */
+    private function adoptionOwner(): array
+    {
+        $gone = proc_open([PHP_BINARY, '-r', 'exit(0);'], [['pipe', 'r'], ['pipe', 'w'], ['pipe', 'w']], $nothing);
+        $pid = (int) proc_get_status($gone)['pid'];
+        proc_close($gone);
+
+        return ['pid' => $pid, 'startTime' => 1];
+    }
+
+    /**
+     * @return array{0: Chat, 1: BackgroundSupervisor, 2: string}
+     */
+    private function relayChat(string $askId, string $reason): array
+    {
+        $root = (string) realpath(\sys_get_temp_dir());
+        $runDir = $root . '/relay-fold-' . bin2hex(\random_bytes(6));
+        \mkdir($runDir, 0700);
+        $project = $runDir . '/project';
+        \mkdir($project);
+        // Adoption reads the index through a strict id grammar; a hand-made
+        // id that skips it silently adopts nothing, so the fixture names the
+        // session exactly as a real spawn would.
+        $id = self::RELAY_SESSION_ID;
+
+        $dir = $runDir . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . \posix_getuid() . '_' . \bin2hex(\random_bytes(8));
+        \mkdir($dir, 0700);
+        $bufferPath = $dir . '/' . $id . '.buffer';
+        \file_put_contents($bufferPath, "[session:heartbeat]\n");
+        $files = [
+            'dir' => $dir,
+            'socket' => $dir . '/' . $id . '.sock',
+            'buffer' => $bufferPath,
+            'log' => $dir . '/' . $id . '.buffer.log',
+            'token' => $dir . '/' . $id . '.token',
+        ];
+        \file_put_contents($files['socket'], '');
+        \file_put_contents($files['log'], '');
+        \file_put_contents($files['token'], 'token');
+
+        $index = $runDir . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . \posix_getuid() . BackgroundSupervisor::INDEX_DIR_SUFFIX;
+        \mkdir($index, 0700);
+        \file_put_contents($index . '/' . $id . '.json', \json_encode([
+            'id' => $id,
+            'name' => 'ask channel job',
+            'task' => 'hold a question',
+            'workingDirectory' => $project,
+            'timeoutSeconds' => 120,
+            'tags' => [],
+            'createdAt' => \time() - 60,
+            'agent' => (new Agent(
+                name: 'bg-agent',
+                description: 'Background agent',
+                prompt: '',
+                model: '',
+                provider: '',
+                tools: [],
+                skillNames: [],
+                hooks: [],
+                isActive: true,
+            ))->toArray(),
+            'socketPath' => $files['socket'],
+            'bufferPath' => $files['buffer'],
+            'tokenPath' => $files['token'],
+            'pid' => \getmypid(),
+            'startTime' => BackgroundSupervisor::procStartTime((int) \getmypid()),
+            'owner' => $this->adoptionOwner(),
+        ]), 0o600);
+        \chmod($index . '/' . $id . '.json', 0600);
+
+        $supervisor = new BackgroundSupervisor(tempRoot: $runDir);
+        $this->assertCount(1, $supervisor->reconnect($project), 'the planted session is adopted');
+
+        $askFile = $dir . '/' . $id . '.ask';
+        \file_put_contents($askFile, \json_encode([
+            'askId' => $askId,
+            'askToken' => 'tttttttttttttttttttttttttttttttt',
+            'toolCallId' => 'c1',
+            'tool' => 'Bash',
+            'arguments' => ['command' => 'true'],
+            'reason' => $reason,
+            'source' => 'gate',
+            'mode' => 'default',
+            'options' => ['once', 'reject'],
+            'requestedAt' => \date(\DATE_ATOM),
+        ]) . "\n");
+
+        $chat = new Chat(
+            backgroundSupervisor: $supervisor,
+            history: [\SugarCraft\Code\Message::user('go')],
+            backend: new \SugarCraft\Code\Backend\EchoBackend(),
+        );
+        [$armed] = $chat->update(new BackgroundTickMsg());
+
+        return [$armed, $supervisor, $askFile];
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $rows
+     * @return array<string, mixed>
+     */
+    private function row(string $askId, string $token, int $item): array
+    {
+        return [
+            'askId' => $askId,
+            'askToken' => $token,
+            'toolCallId' => 'call-' . $askId,
+            'tool' => 'Write',
+            'arguments' => [],
+            'reason' => 'write ' . $askId,
+            'source' => 'gate',
+            'mode' => 'default',
+            'options' => ['once', 'reject'],
+            'run' => 'job one',
+            'item' => $item,
+        ];
+    }
+}

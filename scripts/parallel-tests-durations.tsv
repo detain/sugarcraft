@@ -561,7 +561,6 @@ candy-code/tests/Chat/IncognitoLaunchTest.php	1.372	5
 candy-code/tests/Context/MemoryIndexInjectionTest.php	1.367	9
 candy-code/tests/Config/Settings/OperatorSettingsTest.php	1.366	16
 candy-code/tests/Channels/ChannelInboundReplayTest.php	1.364	8
-candy-code/tests/Sessions/BackgroundSupervisorAskChannelTest.php	1.361	9
 candy-code/tests/Backend/CancelToolStopsOnlyTheRunningCallTest.php	1.352	8
 candy-code/tests/Tui/TuiLangTest.php	1.344	9
 candy-code/tests/Integration/ParallelDeadlineKillsCommandTreeTest.php	1.339	1
@@ -579,6 +578,7 @@ candy-code/tests/Skills/ProposedSkillsTest.php	1.253	14
 candy-code/tests/Workflows/WorkflowIncludeComposeTest.php	1.246	8
 candy-code/tests/Tools/TaskToolPromoteToBackgroundTest.php	1.245	7
 candy-code/tests/Tools/ShellOutputTest.php	1.236	13
+candy-code/tests/Sessions/BackgroundSupervisorAskChannelTest.php	1.234	11
 candy-code/tests/Protocol/SessionFeedSubagentsTest.php	1.232	3
 candy-code/tests/Backend/ScaledClockHelperSeamTest.php	1.231	6
 candy-code/tests/Bundles/BundleMarketplaceCliTest.php	1.228	15
@@ -888,6 +888,7 @@ candy-code/tests/RuntimeInitialDispatchOrderTest.php	0.366	3
 candy-code/tests/Context/ContextCategoriesTest.php	0.362	9
 candy-code/tests/Diagnostics/TuiErrorLogTest.php	0.361	40
 candy-code/tests/App/MessagePickerMouseTest.php	0.353	9
+candy-code/tests/Chat/BackgroundPermissionRelayTest.php	0.351	14
 candy-code/tests/Cli/SubcommandsMcpImportWriteTest.php	0.345	10
 candy-code/tests/Automation/WebhookDispatcherTest.php	0.345	15
 candy-code/tests/Renderer/AskUserModalLayoutTest.php	0.341	15
