@@ -106,6 +106,80 @@ final class PersistedModelResolutionTest extends TestCase
         self::assertSame('from-the-environment', Bootstrap::selectedProviderLabel()[1]);
     }
 
+    /** The flag can speak a name; the alias map says what it dials. */
+    public function testTheFlagNameIsDialedThroughTheAliasMap(): void
+    {
+        $this->writeConfig([
+            'modelAliases' => ['cheap' => 'served/real'],
+            'models' => ['openai' => 'gpt-persisted'],
+        ]);
+        putenv('CANDY_CODE_PROVIDER=openai');
+        Bootstrap::useModel('cheap');
+
+        self::assertSame('served/real', Bootstrap::selectedProviderLabel()[1], 'the alias target is what launches');
+        self::assertSame('served/real', LaunchContext::selectedModelName('openai'));
+    }
+
+    /** An inherit target is no choice: the next link in the chain answers. */
+    public function testAnInheritAliasOnTheFlagFallsToThePersistedModel(): void
+    {
+        $this->writeConfig([
+            'modelAliases' => ['cheap' => 'inherit'],
+            'models' => ['openai' => 'gpt-persisted'],
+        ]);
+        putenv('CANDY_CODE_PROVIDER=openai');
+        Bootstrap::useModel('cheap');
+
+        self::assertSame('gpt-persisted', Bootstrap::selectedProviderLabel()[1]);
+    }
+
+    /** A legacy persisted row stored the spoke name; the launch resolves it the same way. */
+    public function testAPersistedAliasNameIsDialedThroughTheMapToo(): void
+    {
+        $this->writeConfig([
+            'modelAliases' => ['cheap' => 'sg/actual'],
+            'models' => ['sglang' => 'cheap'],
+        ]);
+
+        self::assertSame('sg/actual', LaunchContext::selectedModelName('sglang'));
+        $backend = Bootstrap::backendFor('sglang');
+
+        self::assertSame('sg/actual', (new \ReflectionProperty($backend, 'model'))->getValue($backend));
+    }
+
+    /** A persisted name mapped to inherit pins nothing: the provider default answers. */
+    public function testAPersistedInheritAliasLeavesTheProviderDefault(): void
+    {
+        $this->writeConfig([
+            'modelAliases' => ['cheap' => 'inherit'],
+            'models' => ['sglang' => 'cheap'],
+        ]);
+
+        self::assertNull(LaunchContext::selectedModelName('sglang'), 'inherit is not a pinned model');
+    }
+
+    /** The title/summary backend dials a spoken name through the same map. */
+    public function testTheToollessBackendDialsThroughTheAliasMap(): void
+    {
+        $this->writeConfig(['modelAliases' => ['cheap' => 't/real']]);
+        putenv('CANDY_CODE_PROVIDER=sglang');
+        putenv('CANDY_CODE_TITLE_MODEL=cheap');
+
+        $method = new \ReflectionMethod(Bootstrap::class, 'toollessBackend');
+        $method->setAccessible(true);
+        $backend = $method->invoke(null, 'CANDY_CODE_TITLE_MODEL', 'titleModel', 'caller-default');
+
+        self::assertNotNull($backend);
+        self::assertSame('t/real', (new \ReflectionProperty($backend, 'model'))->getValue($backend), 'the mapped name is what the title call dials');
+
+        $this->writeConfig(['modelAliases' => ['cheap' => 'inherit']]);
+        $inherit = $method->invoke(null, 'CANDY_CODE_TITLE_MODEL', 'titleModel', 'caller-default');
+
+        self::assertNotNull($inherit, 'inherit still leaves a backend, on the caller default');
+        self::assertSame('caller-default', (new \ReflectionProperty($inherit, 'model'))->getValue($inherit));
+        putenv('CANDY_CODE_TITLE_MODEL=');
+    }
+
     public function testTheFlagOutranksThePersistedModel(): void
     {
         $this->writeConfig(['models' => ['openai' => 'gpt-persisted']]);

@@ -10914,6 +10914,13 @@ public static function useMaxCost(?string $maxCost): void
                     : ($defaultModel ?? (ProviderFactory::auxiliaryModelFor((string) ($config['type'] ?? ''))
                         ?? (string) ($config['model'] ?? '')));
             }
+            // One hop through the alias map before dialing: a mapped name
+            // dials on its target, an inherit target is no choice at all and
+            // falls back to the default chain, an unmapped id passes through.
+            $dial = \SugarCraft\Code\Agents\ModelAliases::current()->dialed((string) $model);
+            $model = $dial ?? ($defaultModel
+                ?? (ProviderFactory::auxiliaryModelFor((string) ($config['type'] ?? ''))
+                    ?? (string) ($config['model'] ?? '')));
             if ($model === '') {
                 return null;
             }

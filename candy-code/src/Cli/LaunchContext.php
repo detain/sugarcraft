@@ -17,6 +17,7 @@ use SugarCraft\Code\MCP\McpToolShape;
 use SugarCraft\Code\Tools\ReadLedger;
 use SugarCraft\Code\Session\PromptHistory;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\ModelAliases;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Tools\Sandbox\EgressProxyProcess;
 use SugarCraft\Code\Context\InstructionFileLoader;
@@ -2135,15 +2136,27 @@ final class LaunchContext
             ->withFlags($override === null ? [] : [(string) $definition->cliFlag => $override])
             ->resolve($definition);
         if ($resolved->source === SettingSource::Flag || $resolved->source === SettingSource::Env) {
-            return (string) $resolved->value;
+            // The typed name goes through the alias map before it is dialed:
+            // `--model`/`$CANDY_CODE_MODEL` may speak a name the user config
+            // gave a meaning to. `inherit` answers null — not a choice — so
+            // the pick falls through to the persisted link instead.
+            $dial = ModelAliases::current()->dialed((string) $resolved->value);
+            if ($dial !== null) {
+                return $dial;
+            }
         }
 
         // The layered read, so `models` in `~/.candy-code/settings.json` counts
         // too; it is user-tier only, so no project file can choose it.
         $persisted = Bootstrap::readUserConfig()['models'] ?? null;
         $model = \is_array($persisted) ? ($persisted[$providerName] ?? null) : null;
+        if (!\is_string($model) || trim($model) === '') {
+            return null;
+        }
 
-        return \is_string($model) && trim($model) !== '' ? $model : null;
+        // A persisted value may itself be a spoke-name — legacy rows stored
+        // what the user typed. Same one hop, same `inherit` means-absent.
+        return ModelAliases::current()->dialed(trim($model));
     }
     /**
      * The config array one provider NAME resolves to on this launch: the

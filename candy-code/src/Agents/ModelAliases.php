@@ -127,6 +127,31 @@ final class ModelAliases
         return $this->map[self::fold($asked)] ?? null;
     }
 
+    /**
+     * The model NAME a user spoke, turned into what to actually dial.
+     *
+     * A name the launch seam reads (`--model`, `$CANDY_CODE_MODEL`, a
+     * persisted per-provider pick, `titleModel`) is a request, and the map is
+     * how the config gives that request a meaning the provider catalog answers
+     * to. One hop, exactly as the delegated-run ladder takes it: a mapped name
+     * becomes its target; a target of `inherit` answers `null`, meaning THIS
+     * NAME IS NOT A CHOICE — the caller must fall through to its own next
+     * link (the session's model, an auxiliary default) rather than dialing
+     * "inherit" at anything; an unmapped name comes back verbatim, because an
+     * explicit typed id is not a guess to quietly rewrite — if the provider
+     * cannot answer for it, that must be the provider's loud error.
+     */
+    public function dialed(string $asked): ?string
+    {
+        $target = $this->resolve($asked);
+
+        if ($target === null) {
+            return $asked;
+        }
+
+        return strcasecmp($target, self::INHERIT) === 0 ? null : $target;
+    }
+
     public function isEmpty(): bool
     {
         return $this->map === [];

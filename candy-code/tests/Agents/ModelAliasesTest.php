@@ -91,4 +91,15 @@ final class ModelAliasesTest extends TestCase
         self::assertNull(ModelAliases::problem([]));
         self::assertNull(ModelAliases::problem(['sonnet' => 'served/model', 'haiku' => 'inherit', 'Qwen' => 'qwen']));
     }
+
+    public function testTheSpokenNameBecomesWhatGetsDialed(): void
+    {
+        $aliases = ModelAliases::current(['modelAliases' => ['cheap' => 'served/real', 'haiku' => 'inherit']]);
+
+        self::assertSame('served/real', $aliases->dialed('cheap'), 'a mapped name dials its target');
+        self::assertSame('served/real', $aliases->dialed(' CHEAP '), 'the name matches like resolve does');
+        self::assertNull($aliases->dialed('haiku'), 'inherit is not a choice: the caller falls through');
+        self::assertSame('opus', $aliases->dialed('opus'), 'an unmapped id stays loud');
+        self::assertSame('anything', ModelAliases::none()->dialed('anything'), 'no map changes nothing');
+    }
 }
