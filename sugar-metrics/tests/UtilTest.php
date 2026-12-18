@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Metrics\Tests;
 
+use SugarCraft\Metrics\Backend\PrometheusFileBackend;
 use SugarCraft\Metrics\Util;
 use PHPUnit\Framework\TestCase;
 
@@ -260,5 +261,40 @@ final class UtilTest extends TestCase
             }
         }
         $this->assertSame(['Util.php'], $callSites, 'one localeconv() call site serves the whole library (sugar-metrics-040)');
+    }
+
+    /**
+     * sugar-metrics-041: the `(string)` fold of a bucket boundary is the
+     * exposition's `le` identity, and the boundaries are constant for the
+     * instance lifetime — so the ctor precomputes the map and every hot loop
+     * reads it. A loop that re-casts per observation is the regression this
+     * pin reddens; the byte contract the map must honour is pinned by the
+     * exposition arms of the sibling backend suites.
+     */
+    public function testHistogramHotLoopsReadThePrecomputedBucketFold(): void
+    {
+        foreach (['histogram', 'emptyBuckets', 'render'] as $method) {
+            $body = self::methodBody(PrometheusFileBackend::class, $method);
+            $this->assertStringContainsString('$this->bucketKeys', $body, $method . '() must use the precomputed fold');
+            $this->assertStringNotContainsString(
+                '(string) $b',
+                $body,
+                $method . '() must not re-cast a boundary per observation',
+            );
+        }
+    }
+
+    /**
+     * Source text of one method, for the structural pins above.
+     *
+     * @param class-string $class
+     */
+    private static function methodBody(string $class, string $method): string
+    {
+        $ref = new \ReflectionMethod($class, $method);
+        $lines = file((string) $ref->getFileName());
+        self::assertIsArray($lines);
+
+        return implode('', array_slice($lines, $ref->getStartLine() - 1, $ref->getEndLine() - $ref->getStartLine() + 1));
     }
 }

@@ -114,6 +114,17 @@ final class PrometheusFileBackend implements Backend
     /** @var list<float> */
     private array $buckets;
 
+    /**
+     * The exposition identity of every boundary — its `(string)` fold
+     * (PHP precision=14), precomputed once at construction
+     * (sugar-metrics-041). Keyed identically to {@see self::$buckets}, so the
+     * observe loop can pair a float comparison with its label without
+     * re-casting per bucket per observation.
+     *
+     * @var array<array-key,string>
+     */
+    private array $bucketKeys = [];
+
     /** @var array<string,float> */
     private array $counters = [];
     /** @var array<string,float> */
@@ -229,6 +240,7 @@ final class PrometheusFileBackend implements Backend
         $this->buckets = $buckets ?? self::DEFAULT_BUCKETS;
         $previous = -\INF;
         $folds = [];
+        $keys = [];
         foreach ($this->buckets as $index => $boundary) {
             if (is_finite($boundary) === false || $boundary <= $previous) {
                 throw new \InvalidArgumentException(Lang::t('prom.buckets_invalid', ['index' => (string) $index]));
@@ -245,8 +257,13 @@ final class PrometheusFileBackend implements Backend
                 throw new \InvalidArgumentException(Lang::t('prom.buckets_fold_collision', ['index' => (string) $index]));
             }
             $folds[$fold] = true;
+            $keys[$index] = $fold;
             $previous = $boundary;
         }
+        // sugar-metrics-041: the boundaries are constant for the instance
+        // lifetime, so the fold the render and every observation need is
+        // built here rather than re-cast 14 times per sample.
+        $this->bucketKeys = $keys;
     }
 
     /** The per-family series budget this backend enforces (constructor argument). */
@@ -307,9 +324,9 @@ final class PrometheusFileBackend implements Backend
         $h = $this->histograms[$key] ?? ['count' => 0, 'sum' => 0.0, 'buckets' => $this->emptyBuckets()];
         $h['count']++;
         $h['sum'] += $value;
-        foreach ($this->buckets as $b) {
+        foreach ($this->buckets as $i => $b) {
             if ($value <= $b) {
-                $h['buckets'][(string) $b]++;
+                $h['buckets'][$this->bucketKeys[$i]]++;
             }
         }
         // +Inf bucket always gets the sample
@@ -393,8 +410,8 @@ final class PrometheusFileBackend implements Backend
     private function emptyBuckets(): array
     {
         $buckets = [];
-        foreach ($this->buckets as $b) {
-            $buckets[(string) $b] = 0;
+        foreach ($this->bucketKeys as $le) {
+            $buckets[$le] = 0;
         }
         $buckets['+Inf'] = 0;
         return $buckets;
@@ -726,8 +743,8 @@ final class PrometheusFileBackend implements Backend
             // The duplicate-series guards run on EVERY render - the guard set
             // is about identities across the whole exposition, so cached
             // bytes still participate in the collision scan.
-            foreach ($this->buckets as $b) {
-                $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', (string) $b));
+            foreach ($this->bucketKeys as $le) {
+                $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', $le));
             }
             $guard($name . '_bucket', self::buildLabelAppended($labels, 'le', '+Inf'));
             $guard($name . '_count', $labels);
@@ -737,9 +754,9 @@ final class PrometheusFileBackend implements Backend
                 // Bucket lines carry a derived identity: the user `le` refusal
                 // in histogram() plus the duplicate-series guard above keep
                 // the derived family names from racing real metrics.
-                foreach ($this->buckets as $b) {
-                    $bucketLabels = self::buildLabelAppended($labels, 'le', (string) $b);
-                    $block .= "{$name}_bucket" . $bucketLabels . ' ' . $h['buckets'][(string) $b] . "\n";
+                foreach ($this->bucketKeys as $le) {
+                    $bucketLabels = self::buildLabelAppended($labels, 'le', $le);
+                    $block .= "{$name}_bucket" . $bucketLabels . ' ' . $h['buckets'][$le] . "\n";
                 }
                 $infLabels = self::buildLabelAppended($labels, 'le', '+Inf');
                 $block .= "{$name}_bucket" . $infLabels . ' ' . $h['buckets']['+Inf'] . "\n";
