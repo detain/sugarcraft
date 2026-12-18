@@ -165,7 +165,7 @@ final class EngineBackendWorktreeJailTest extends TestCase
         }
 
         sort($takers);
-        $this->assertSame(['ApplyPatch', 'Bash', 'Edit', 'Glob', 'Grep', 'Ls', 'LspTool', 'NotebookEdit', 'PtyRun', 'Read', 'RepoMapTool', 'ScriptTool', 'Write'], $takers);
+        $this->assertSame(['ApplyPatch', 'Bash', 'Edit', 'Glob', 'Grep', 'Ls', 'LspTool', 'NotebookEdit', 'PlanQueueTool', 'PtyRun', 'Read', 'RepoMapTool', 'ScriptTool', 'Write'], $takers);
     }
 
     /**

@@ -1696,6 +1696,12 @@ final class ReadPathCensusTest extends TestCase
             'PROCESS_DERIVED — probe(): the kernel\'s `/proc/cpuinfo`, a fixed literal path read only '
                 . 'when the sysfs list did not answer; only `processor` lines are counted',
         ],
+        'Workflows/Queue/PlanQueueFormat.php|file_get_contents' => [
+            'CALLER_SUPPLIED — read(): a plan board both callers have already bounded, the PlanQueue '
+                . 'tool through Tools\\PathJail (or the worktree jail) and a `from: {queue}` map stage '
+                . 'through PathJail::resolve() under the environment root; the rows are shape-checked '
+                . 'and only their ids, prereqs, locks and status are acted on',
+        ],
         'Workflows/StageResourceLocks.php|fopen' => [
             'SELF_LOCATED — an O3 host-resource lock file the class itself '
                 . 'creates (mode c+, private lock dir, TimedFileLock over the '

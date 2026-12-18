@@ -7765,10 +7765,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($root === null || $root === '') {
             return $fail("Stage '{$stageName}' reads a plan queue, which needs an environment root");
         }
-        $path = rtrim($root, '/') . '/' . (string) $from['queue'];
-        $real = realpath($path);
-        $realRoot = realpath($root);
-        if ($real === false || $realRoot === false || !is_file($real) || !str_starts_with($real, rtrim($realRoot, '/') . '/')) {
+        // The jail's resolve, so a board reached through a link out of the
+        // root is refused like any other read the root bounds.
+        $real = \SugarCraft\Code\Tools\PathJail::resolve($root, (string) $from['queue']);
+        if ($real === null || !is_file($real)) {
             return $fail("Stage '{$stageName}' reads plan queue \"{$from['queue']}\", which is not a file under the environment root");
         }
         $claim = ($from['claim'] ?? true) === true;
