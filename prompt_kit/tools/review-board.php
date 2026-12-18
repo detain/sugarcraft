@@ -3149,6 +3149,12 @@ TXT;
 
                 return ['mirrored' => $paths];
             default:
+                // A row id where the command belongs (`RB seat:<id> --status
+                // done`) is the one slip a caller makes in practice: name the
+                // verb it dropped rather than send it to --help.
+                if (preg_match('/^(seat:|review:)?[a-z0-9-]+-STEP-\d+$/i', $cmd) === 1) {
+                    throw new RuntimeException("unknown command '$cmd': it is a row id, not a command; did you mean `set $cmd --status <status> --reason <text>`? (see --help)");
+                }
                 throw new RuntimeException("unknown command '$cmd' (see --help)");
         }
     }
