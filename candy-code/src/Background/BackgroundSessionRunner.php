@@ -287,6 +287,15 @@ final class BackgroundSessionRunner
          * carries no window and so arms no relay.
          */
         public readonly string $permissionAnswerPath = '',
+        /**
+         * The clock the delegated run's activity frames are paced by, null
+         * for wall time. A test seam: it lets a test step past
+         * {@see \SugarCraft\Code\Agents\Live\SubAgentActivityBuffer::FLUSH_INTERVAL_SECONDS}
+         * without sleeping through it.
+         *
+         * @var (\Closure(): float)|null
+         */
+        public readonly ?\Closure $activityClock = null,
     ) {}
 
     /**
@@ -811,6 +820,9 @@ final class BackgroundSessionRunner
                 $this->workingDirectory !== '' ? $this->workingDirectory : (getcwd() ?: '.'),
             ))
             ->withSubAgentEmitter($this->provisionalUsage());
+        if ($this->activityClock !== null) {
+            $tool = $tool->withActivityClock($this->activityClock);
+        }
         $result = $tool->execute(\array_filter([
             'id' => 'bg_' . $this->sessionId,
             'agent' => $agentName,

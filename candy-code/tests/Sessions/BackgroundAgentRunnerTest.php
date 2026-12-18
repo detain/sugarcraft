@@ -84,9 +84,11 @@ final class BackgroundAgentRunnerTest extends TestCase
     {
         $probe = self::probe('Grep', 'two matches');
         $seen = [];
-        $probe->during = function () use (&$seen): void {
+        $now = 0.0;
+        $probe->during = function () use (&$seen, &$now): void {
             $seen[] = $this->buffer();
-            usleep((int) (SubAgentActivityBuffer::FLUSH_INTERVAL_SECONDS * 1_000_000) + 50_000);
+            // The tool outlasts the flush interval, without a wall-clock wait.
+            $now += SubAgentActivityBuffer::FLUSH_INTERVAL_SECONDS + 0.05;
         };
         $provider = new ScriptedProvider([
             new CompleteResponse(content: '', toolCalls: [new ToolCall('c1', 'Grep', ['pattern' => 'TODO'])], tokensUsed: 300, costUsd: 0.01),
@@ -94,7 +96,9 @@ final class BackgroundAgentRunnerTest extends TestCase
             new CompleteResponse(content: 'found two TODOs', tokensUsed: 100, costUsd: 0.001),
         ]);
 
-        $this->runner(['agent' => 'reviewer', 'description' => 'Find TODOs'])
+        $this->runner(['agent' => 'reviewer', 'description' => 'Find TODOs'], activityClock: static function () use (&$now): float {
+            return $now;
+        })
             ->executeTask(EngineBackend::new($provider, 'm')->withoutHooks()->withTools([$probe]), null, $this->manager($probe, ['Grep']));
 
         $this->assertCount(2, $seen, 'both tools ran');
@@ -261,7 +265,7 @@ final class BackgroundAgentRunnerTest extends TestCase
     // ── harness ─────────────────────────────────────────────────────────
 
     /** @param array<string, string> $delegation */
-    private function runner(array $delegation, ?string $workingDirectory = null): BackgroundSessionRunner
+    private function runner(array $delegation, ?string $workingDirectory = null, ?\Closure $activityClock = null): BackgroundSessionRunner
     {
         return new BackgroundSessionRunner(
             sessionId: 'sess_20261004120000_abcdef01',
@@ -270,6 +274,7 @@ final class BackgroundAgentRunnerTest extends TestCase
             task: 'look for TODOs in src/',
             workingDirectory: $workingDirectory ?? $this->dir,
             delegation: $delegation,
+            activityClock: $activityClock,
         );
     }
 
