@@ -175,6 +175,10 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     /** Connect/read budget for the `AUTH` + `STOP` exchange. */
     private const STOP_IPC_TIMEOUT_SECONDS = 1.0;
 
+    /** Why a session this process asked to stop settled Stopped. */
+    private const STOPPED_HERE = 'stopped on request in this candy-code process (`/bg stop`, the stop key of the'
+        . ' run\'s view, or a connected client\'s `bg.stop`)';
+
     /** How long the final tree kill gets before the stop is reported failed. */
     private const STOP_KILL_WAIT_SECONDS = 2.0;
 
@@ -350,6 +354,17 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      * @var array<string, array<string, mixed>>
      */
     private array $pendingStops = [];
+
+    /**
+     * The sessions this process has asked to stop, keyed by session id, each
+     * with the pid that asked. A stop that gave up ({@see failStop()}) can
+     * still land later, and the daemon's bare `stopped` record cannot say who
+     * sent it: this is how a settle found by {@see tick()} or by a second stop
+     * still names this process, not another one.
+     *
+     * @var array<string, int|false>
+     */
+    private array $stopsAskedHere = [];
 
     /**
      * Id of the rewake chain that keeps the TUI's stop rungs advancing, or null when
@@ -2160,7 +2175,9 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             // Who stopped it: without this line a stop read as a run that
             // ended for no reason, and the agent could not tell its user's
             // stop from a host going down.
-            $session = $session->withError($stopReason ?? self::stopReason($buffer));
+            $session = $session->withError($stopReason ?? (($this->stopsAskedHere[$id] ?? null) === getmypid()
+                ? self::STOPPED_HERE
+                : self::stopReason($buffer)));
         }
         if (($stopped || $timedOut) && rtrim($session->output) === '') {
             // Cut off mid-step, so there is no answer: what the run's own
@@ -2169,7 +2186,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         }
 
         $this->sessions[$id] = $session;
-        unset($this->bufferMtimes[$id]);
+        unset($this->bufferMtimes[$id], $this->stopsAskedHere[$id]);
 
         // The buffer is absorbed and the daemon is gone: nothing will read
         // or write these files again (audit BG-2). The result stays in the
@@ -2431,13 +2448,16 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
 
         if ($this->daemonGone($ipc)) {
             // Already exited (or the pid now names someone else): settle it
-            // from its buffer like tick() would, and say so.
+            // from its buffer like tick() would, and say so. This request did
+            // not stop it; an earlier one from this process may have, and the
+            // reap names this process when one did.
             $this->reapFinishedDaemon($sessionId, $session);
 
             return \React\Promise\resolve(BackgroundStopOutcome::AlreadyFinished);
         }
 
         $deferred = new Deferred();
+        $this->stopsAskedHere[$sessionId] = getmypid();
         $this->pendingStops[$sessionId] = [
             'session' => $session,
             'ipc' => $ipc,
@@ -2620,12 +2640,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             @file_put_contents($ipc['bufferPath'], "[session:task:stopped] via=supervisor-kill\n", FILE_APPEND);
         }
 
-        $this->reapFinishedDaemon(
-            $sessionId,
-            $session,
-            'stopped on request in this candy-code process (`/bg stop`, the stop key of the run\'s view, or a'
-                . ' connected client\'s `bg.stop`)',
-        );
+        $this->reapFinishedDaemon($sessionId, $session, self::STOPPED_HERE);
 
         $stop['deferred']->resolve(
             ($this->sessions[$sessionId] ?? $session)->status === BackgroundSessionStatus::Stopped

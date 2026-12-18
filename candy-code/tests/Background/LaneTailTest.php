@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
+use SugarCraft\Code\Background\BackgroundStopOutcome;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\LaneTail;
 use SugarCraft\Code\Background\SettledRecord;
@@ -121,6 +122,44 @@ final class LaneTailTest extends TestCase
         $this->id .= 'b';
         $asked = $this->reaped("[session:task:start]\n[session:task:stopped]\n");
         self::assertStringContainsString('stopped on request from another candy-code process', (string) $asked->session($this->id)?->error);
+    }
+
+    /**
+     * A stop this process asked for that gave up, then landed: the daemon's
+     * bare `stopped` record cannot say who sent it, and the settle, whether a
+     * second stop or the next tick finds the daemon gone, names this process.
+     */
+    public function testAStopThisProcessAskedForIsNamedAsThisProcessWhenItLandsLater(): void
+    {
+        foreach (['second stop', 'tick'] as $path) {
+            $this->id .= 'c';
+            $supervisor = new BackgroundSupervisor();
+            $supervisor->addSession($this->session()->withStatus(BackgroundSessionStatus::Running));
+            $bufferPath = (string) tempnam(sys_get_temp_dir(), 'lanetail_');
+            $this->buffers[] = $bufferPath;
+            file_put_contents($bufferPath, "[session:task:start]\n");
+            $prop = new \ReflectionProperty(BackgroundSupervisor::class, 'sessionIpc');
+            $ipc = $prop->getValue($supervisor);
+            // A live pid with no start-time fingerprint: the stop has no socket
+            // to speak on and no proven identity to signal, so it gives up.
+            $ipc[$this->id] = ['socketPath' => $bufferPath . '.sock', 'bufferPath' => $bufferPath, 'pid' => (int) getmypid(), 'startTime' => null];
+            $prop->setValue($supervisor, $ipc);
+            self::assertSame(BackgroundStopOutcome::CouldNotStop, $supervisor->stopSession($this->id), $path);
+
+            // The stop lands after all: the daemon wrote its bare record and exited.
+            file_put_contents($bufferPath, "[session:task:stopped]\n", FILE_APPEND);
+            $ipc[$this->id]['pid'] = 2_147_483_000;
+            $prop->setValue($supervisor, $ipc);
+            if ($path === 'tick') {
+                $supervisor->tick();
+            } else {
+                self::assertSame(BackgroundStopOutcome::AlreadyFinished, $supervisor->stopSession($this->id), $path);
+            }
+
+            $settled = $supervisor->session($this->id);
+            self::assertSame(BackgroundSessionStatus::Stopped, $settled?->status, $path);
+            self::assertStringContainsString('stopped on request in this candy-code process', (string) $settled->error, $path);
+        }
     }
 
     public function testTheAnnouncementClosesWithTheConversationsRunningCount(): void
