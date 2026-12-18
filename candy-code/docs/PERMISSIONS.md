@@ -1029,7 +1029,11 @@ situations, not two:
     Bash(npm test *), Bash(tail *) for this session — /permissions to review
     or revoke`). `/permissions` lists the session's grants, numbered — each
     part of a per-part grant on its own row — and `/permissions revoke <n>`
-    (or `all`) takes them back, one part at a time if you like. What is remembered
+    (or `all`) takes them back, one part at a time if you like. The path answers a
+    `protect-files` question took (`a` for one file, `d` twice for a protected
+    directory) are listed under their own heading and come back through
+    `/permissions revoke-path <n>` — a separate verb, so memo numbering never
+    moves, and nothing of either kind is ever saved. What is remembered
     (`Permissions\SessionPermissionMemo`): `git status` → `Bash(git status)`
     and `Bash(git status *)`, an `Edit` → that path, a `WebFetch` → that host,
     a tool with no subject argument (`mcp__*`, `Task`) → the tool. A

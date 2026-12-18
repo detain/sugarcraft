@@ -18,6 +18,7 @@ use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionStore;
@@ -55,6 +56,8 @@ final class CommandContext
      *        ({@see \SugarCraft\Code\Host\ContextMeter::occupancy()})
      * @param bool $contextMeasured whether $contextTokens is anchored on the
      *        provider's last count rather than the estimate alone
+     * @param PolicyPathGrants|null $policyGrants the session's answers to protect-files
+     *        policy questions, which `/permissions` lists and revokes; never saved
      * @param SessionPermissionMemo $grants the session's "always" answers, which `/permissions` lists and revokes
      * @param TokenTracker|null $spendTracker the session's live spend tracker, when the driver carries one (C-SES-9)
      * @param float|null $spendCap the session's cost cap in USD, when configured (C-SES-9)
@@ -89,6 +92,8 @@ final class CommandContext
         /** The transcript generation this command runs under; a `/clear` moves it on. */
         public readonly int $transcriptEpoch = 0,
         public readonly bool $contextMeasured = false,
+        /** @var PolicyPathGrants|null the session's policy-path answers, which `/permissions` lists and revokes (null = none made, or the driver carries none) */
+        public readonly ?PolicyPathGrants $policyGrants = null,
     ) {
     }
 
@@ -124,6 +129,7 @@ final class CommandContext
         bool $windowAssumed = false,
         int $transcriptEpoch = 0,
         bool $contextMeasured = false,
+        ?PolicyPathGrants $policyGrants = null,
     ): self {
         return new self(
             history: array_values($history),
@@ -154,6 +160,7 @@ final class CommandContext
             windowAssumed: $windowAssumed,
             transcriptEpoch: $transcriptEpoch,
             contextMeasured: $contextMeasured,
+            policyGrants: $policyGrants,
         );
     }
 

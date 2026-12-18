@@ -83,6 +83,7 @@ use SugarCraft\Code\Role;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Session\EnhancedSessionStore;
@@ -299,6 +300,12 @@ trait SessionCommands
                     if (!$this->ephemeral) {
                         $this->transcripts->savePermissionGrants($this->sessionId, $this->grants->grants());
                     }
+                    break;
+
+                case CommandEffectKind::SetPolicyGrants:
+                    // Session grants over paths: never the store — there is
+                    // nothing to save, and a revoke must not look like one.
+                    $this->policyGrants = $effect->policyGrants() ?? PolicyPathGrants::new();
                     break;
 
                 case CommandEffectKind::SetPermissionMode:
@@ -566,6 +573,7 @@ trait SessionCommands
             contextMeasured: $occupancy->measured,
             workspace: $this->workspace,
             grants: $this->grants,
+            policyGrants: $this->policyGrants,
             scheduleRegistry: $this->workspace->service(\SugarCraft\Code\Background\ScheduleRegistry::class),
             spendTracker: $this->spend,
             spendCap: $this->workspace->maxCostUsd,

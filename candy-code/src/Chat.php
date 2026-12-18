@@ -11432,6 +11432,7 @@ final class Chat implements Model
             lastCompaction: $this->compactionRecord['source'] ?? null,
             windowAssumed: $this->contextWindowAssumed(),
             transcriptEpoch: $this->transcriptEpoch,
+            policyGrants: $this->policySessionGrants,
         );
     }
 
@@ -11588,6 +11589,13 @@ final class Chat implements Model
                     // `/permissions revoke`: the map is the memo's alone, so
                     // the memo's own entries replace it whole.
                     $changes['permissionGrants'] = $effect->grants()?->grants() ?? [];
+                    break;
+
+                case \SugarCraft\Code\Host\Commands\CommandEffectKind::SetPolicyGrants:
+                    // `/permissions revoke-path`: the object replaces the
+                    // field whole. Session-only — nothing here ever reaches
+                    // the store, and a revoke must not look like one.
+                    $changes['policySessionGrants'] = $effect->policyGrants();
                     break;
 
                 case \SugarCraft\Code\Host\Commands\CommandEffectKind::SetPermissionMode:

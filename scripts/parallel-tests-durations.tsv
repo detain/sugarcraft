@@ -942,6 +942,7 @@ candy-code/tests/MCP/McpClientTest.php	0.270	44
 candy-code/tests/Chat/EffortCommandTest.php	0.265	13
 candy-code/tests/MCP/McpTrustPinsTest.php	0.265	8
 candy-code/tests/Skills/SkillManagerTest.php	0.264	44
+candy-code/tests/Host/Commands/PermissionsCommandPolicyGrantsTest.php	0.264	10
 candy-code/tests/Server/Push/WebPushSenderTest.php	0.263	17
 candy-code/tests/Host/Commands/AgentsHandoffCommandTest.php	0.260	9
 candy-code/tests/Chat/ChatToolCancelKillsCommandTreeTest.php	0.258	1

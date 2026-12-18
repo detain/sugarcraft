@@ -193,6 +193,17 @@ final class CommandEffect
         return new self(CommandEffectKind::SetPermissionGrants, ['grants' => $grants]);
     }
 
+    /**
+     * Replace the session's policy-path grants wholesale — the `revoke-path`
+     * sibling of {@see setPermissionGrants()}, for the path answers a
+     * protect-files question leaves behind. Session-scoped: nothing consuming
+     * this effect may persist it.
+     */
+    public static function setPolicyGrants(\SugarCraft\Code\Permissions\PolicyPathGrants $grants): self
+    {
+        return new self(CommandEffectKind::SetPolicyGrants, ['grants' => $grants]);
+    }
+
     /** The session's next turns run in $mode ({@see permissionMode()}). */
     public static function setPermissionMode(\SugarCraft\Code\Permissions\PermissionMode $mode): self
     {
@@ -293,6 +304,18 @@ final class CommandEffect
         $grants = $this->data['grants'] ?? null;
 
         return $grants instanceof \SugarCraft\Code\Permissions\SessionPermissionMemo ? $grants : null;
+    }
+
+    /**
+     * The replacement policy-path grants carried by a `SetPolicyGrants`
+     * effect, or null for any other kind. Consumers read it ONLY under that
+     * kind — the payload key is shared with {@see grants()} on purpose.
+     */
+    public function policyGrants(): ?\SugarCraft\Code\Permissions\PolicyPathGrants
+    {
+        $grants = $this->data['grants'] ?? null;
+
+        return $grants instanceof \SugarCraft\Code\Permissions\PolicyPathGrants ? $grants : null;
     }
 
     public function permissionMode(): ?\SugarCraft\Code\Permissions\PermissionMode

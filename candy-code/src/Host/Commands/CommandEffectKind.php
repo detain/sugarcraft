@@ -52,6 +52,7 @@ enum CommandEffectKind: string
 
     /** Replace the session's "always" grants (`/permissions revoke`). */
     case SetPermissionGrants = 'set-permission-grants';
+    case SetPolicyGrants = 'set-policy-grants';
 
     /** Switch the session's permission mode for its next turns (`/permissions mode`). */
     case SetPermissionMode = 'set-permission-mode';

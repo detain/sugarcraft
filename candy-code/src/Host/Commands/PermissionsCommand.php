@@ -9,6 +9,7 @@ use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SavedRules;
 use SugarCraft\Code\ToolCall;
@@ -31,9 +32,11 @@ use SugarCraft\Code\ToolCall;
  * The report is READ-ONLY, in the strong sense: see {@see report()} for the
  * accessors it is built on and why reaching for {@see PermissionGate::evaluate()}
  * here would have been a bug rather than a shortcut. It also lists the
- * session's "always" grants, numbered, and how to change things. Four
+ * session's "always" grants, numbered, and how to change things. Five
  * subcommands do: `/permissions revoke <n>|all` takes grants back (the
- * transcript row `a` leaves points here), `/permissions mode <name>`
+ * transcript row `a` leaves points here), `/permissions revoke-path <n>|all` takes
+ * back a session policy grant listed under its own heading — those answer
+ * protect-files policy questions and are never saved, `/permissions mode <name>`
  * switches the mode for the session's next turns — any mode except
  * `dont-ask`, which stays launch-only (see {@see switchableModes()} for the
  * ruling on both), `/permissions saved` lists the SAVED rules `p` writes to
@@ -53,6 +56,11 @@ final class PermissionsCommand implements HostCommand
         if (strtolower($words[0] ?? '') === 'revoke') {
             return self::revoke($context, $text, $words[1] ?? '');
         }
+
+        // Policy answers ride their own verb so the memo numbering never moves.
+        if (strtolower($words[0] ?? '') === 'revoke-path') {
+            return self::revokePath($context, $text, $words[1] ?? '');
+        }
         if (strtolower($words[0] ?? '') === 'mode') {
             return self::switchMode($context, $text, strtolower($words[1] ?? ''));
         }
@@ -71,10 +79,12 @@ final class PermissionsCommand implements HostCommand
             return self::forgetRule($context, $text, trim(substr($arg, 6)));
         }
 
-        return CommandResult::reply(
-            $text,
-            self::report($context->permissionGate) . "\n\n" . self::grantsReport($context->grants),
-        );
+        $report = self::report($context->permissionGate) . "\n\n" . self::grantsReport($context->grants);
+        if ($context->policyGrants !== null && ! $context->policyGrants->isEmpty()) {
+            $report .= "\n\n" . self::policyGrantsReport($context->policyGrants);
+        }
+
+        return CommandResult::reply($text, $report);
     }
 
     /**
@@ -95,6 +105,69 @@ final class PermissionsCommand implements HostCommand
         $lines[] = Lang::t('host.permissions.revoke_hint');
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * The session's policy answers — paths a protect-files question let
+     * through for the session, numbered as `revoke-path` takes them back.
+     * Never saved; the heading says so because the row count could else be
+     * mistaken for the memo's rules.
+     */
+    public static function policyGrantsReport(PolicyPathGrants $grants): string
+    {
+        $entries = $grants->entries();
+        if ($entries === []) {
+            return Lang::t('host.permissions.no_policy_grants');
+        }
+
+        $lines = [Lang::t('host.permissions.policy_grants', ['count' => \count($entries)])];
+        foreach ($entries as $index => $entry) {
+            $lines[] = sprintf(
+                '  %d. %s — %s',
+                $index + 1,
+                self::reportField((string) $entry['path']),
+                Lang::t($entry['kind'] === 'dir' ? 'host.permissions.policy_dir' : 'host.permissions.policy_file'),
+            );
+        }
+        $lines[] = Lang::t('host.permissions.revoke_path_hint');
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * `/permissions revoke-path <n>|all`: take back a session policy grant.
+     * The VO's without() refuses an out-of-range number loudly, so the range
+     * is checked here first — the user sees the usage line, not an exception.
+     */
+    private static function revokePath(CommandContext $context, string $text, string $which): CommandResult
+    {
+        $grants = $context->policyGrants;
+        if ($grants === null) {
+            return CommandResult::reply($text, Lang::t('host.permissions.no_policy_grants'));
+        }
+
+        $entries = $grants->entries();
+        if (\strtolower($which) === 'all') {
+            if ($entries === []) {
+                return CommandResult::reply($text, Lang::t('host.permissions.no_policy_grants'));
+            }
+
+            return CommandResult::reply($text, Lang::t('host.permissions.revoked_all_paths', ['count' => \count($entries)]))
+                ->withEffect(CommandEffect::setPolicyGrants(PolicyPathGrants::new()));
+        }
+
+        if (\ctype_digit($which)) {
+            $index = (int) $which;
+            if ($index >= 1 && $index <= \count($entries)) {
+                $removed = $entries[$index - 1];
+
+                return CommandResult::reply($text, Lang::t('host.permissions.revoked_path', [
+                    'path' => self::reportField((string) $removed['path']),
+                ]))->withEffect(CommandEffect::setPolicyGrants($grants->without($index - 1)));
+            }
+        }
+
+        return CommandResult::reply($text, Lang::t('host.permissions.revoke_path_usage') . "\n\n" . self::policyGrantsReport($grants));
     }
 
     /**
