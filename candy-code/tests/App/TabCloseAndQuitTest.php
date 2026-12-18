@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\StatusMsg;
 use SugarCraft\Code\App\Tabs\CloseTabMsg;
 use SugarCraft\Code\App\Tabs\OpenTabMsg;
 use SugarCraft\Code\Backend\EchoBackend;
@@ -269,5 +270,46 @@ final class TabCloseAndQuitTest extends TestCase
         [$rearmed] = $back->update(new CloseTabMsg('tab-1'));
 
         self::assertSame(Lang::t('tabs.close_arm'), $rearmed->status, 'the fresh arm rewrites the notice');
+    }
+
+    /**
+     * R4-B (review cure): clearArmedNotice() is OWNER-gated — it may drop
+     * the status row only while one of the dying arms owns it. A plain
+     * (foreign) notice written over an armed row SURVIVES every arm-death
+     * path: the arm's PERMISSION dies, the user's other message stays on
+     * the row. Were any clear site to null the row unconditionally, exactly
+     * this test reddens.
+     */
+    public function testAPlainNoticeSurvivesEveryCloseArmDeathPath(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$opened] = $app->update(new OpenTabMsg());
+        [$armed] = $opened->update(new CloseTabMsg('tab-1'));
+        self::assertSame(Lang::t('tabs.close_arm'), $armed->status, 'fixture: the arm row is on screen');
+
+        // Death path one: the confirming close itself.
+        [$foreign] = $armed->update(new StatusMsg('plain notice'));
+        self::assertSame('plain notice', $foreign->status, 'fixture: the plain write owns the row now');
+        [$closed] = $foreign->update(new CloseTabMsg('tab-1'));
+        self::assertFalse($closed->deck?->has('tab-1'), 'fixture: the arm died with the close');
+        self::assertSame('plain notice', $closed->status, 'the close spends its own notice, not somebody else\'s');
+
+        // Death path two: a tab switch abandoning the arm.
+        [$switched] = $armed->update(new StatusMsg('plain notice'));
+        [$away] = $switched->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        self::assertNull($away->pendingTabClose, 'fixture: the switch cleared the arm');
+        self::assertSame('plain notice', $away->status, 'the switch drops the row it owns, not the plain notice');
+
+        // Death path three: the armed tab lapsing to idle on its own.
+        [$onto] = $armed->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        [$rearmed] = $onto->update(new CloseTabMsg());
+        self::assertSame('tab-1', $rearmed->pendingTabClose, 'fixture: the busy foreground tab is armed afresh');
+        [$plain] = $rearmed->update(new StatusMsg('plain notice'));
+        $lapsed = $plain;
+        for ($guard = 0; $guard < 4 && ($lapsed->chat?->inFlight ?? false); $guard++) {
+            [$lapsed] = $lapsed->update(new KeyMsg(KeyType::Escape));
+        }
+        self::assertNull($lapsed->pendingTabClose, 'fixture: the lapse disarmed');
+        self::assertSame('plain notice', $lapsed->status, 'the passive lapse clears only its own row');
     }
 }
