@@ -371,6 +371,8 @@ final class BashEscapeDenyHookTest extends TestCase
             'unknown launcher escaped blank' => ['strace sed w\\ /tmp/out f', true],
             'a command line in an option value' => ["tar --to-command=\"sed 'w /tmp/out'\" -xf a.tar", true],
             'unknown launcher sed program is a path too' => ["strace sed -n '/^x/p' f", true],
+            'a launcher with no program still has its operands judged' => ['flock /etc/lock', true],
+            'env -C with no program' => ['env -C /etc', true],
 
             // Abbreviated, unknown and ambiguous long options of sed and awk.
             'sed --exp abbreviation' => ["sed --exp 'w /tmp/out' f", true],

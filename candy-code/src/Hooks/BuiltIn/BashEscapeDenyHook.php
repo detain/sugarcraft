@@ -451,7 +451,16 @@ final readonly class BashEscapeDenyHook implements HookInterface
             return $offender;
         }
         if ($commandAt === null) {
-            return null; // assignments only
+            // Assignments only, or a launcher with nothing to launch
+            // (`flock /etc/lock`): its operands are still words bash hands it.
+            foreach ($words as $i => $word) {
+                $offender = $this->isAssignment($word) ? null : $this->judgeArgument($word, $expandable[$i] ?? false);
+                if ($offender !== null) {
+                    return $offender;
+                }
+            }
+
+            return null;
         }
 
         $program = basename($words[$commandAt]);
