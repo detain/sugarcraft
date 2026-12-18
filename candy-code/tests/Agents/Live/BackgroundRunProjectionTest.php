@@ -327,4 +327,28 @@ final class BackgroundRunProjectionTest extends TestCase
             status: BackgroundSessionStatus::Running,
         );
     }
+
+    /**
+     * The fold ships its wiring in the app, not only in the class:
+     * projectBackgroundRuns() must consume WorkflowRunProjection right
+     * after the task projection and before the linger stamps — delete the
+     * hook there and the chips quietly lose every workflow row, which is
+     * exactly how this feature would regress without a single red test.
+     */
+    public function testTheAppHookFoldsWorkflowRunsIntoTheLiveProjection(): void
+    {
+        $source = (string) file_get_contents(\dirname(__DIR__, 3) . '/src/App/App.php');
+        $method = strpos($source, 'private function projectBackgroundRuns(): void');
+        $tasks = strpos($source, 'BackgroundRunProjection::of($registry)');
+        $workflows = strpos($source, 'WorkflowRunProjection::of($registry)');
+        $linger = strpos($source, 'AgentLinger::of($tab->agentLive())');
+
+        self::assertIsInt($method, 'projectBackgroundRuns() is the fold\'s only consumer');
+        self::assertIsInt($tasks);
+        self::assertIsInt($workflows, 'the app never folds workflow runs; the live strip and chips are blind to daemon plans');
+        self::assertIsInt($linger);
+        self::assertGreaterThan($method, $tasks, 'the task projection must be consumed inside projectBackgroundRuns()');
+        self::assertGreaterThan($tasks, $workflows, 'the workflow fold must ride right behind the task fold');
+        self::assertLessThan($linger, $workflows, 'workflow rows must reach the registry before the tabs linger-stamp');
+    }
 }
