@@ -104,6 +104,11 @@ separate line when the process is up.
   runs here; the call's own argument outranks the setting. A dispatched run keeps
   its resume id, and the `Subagents` tool lists it so it can be cancelled back to
   a resumable stop.
+- Stopping a dispatched workflow run is a pause, not a silent death: `/bg stop`
+  leaves a `[session:task:stopped]` line in the session tail naming the run and
+  the `resumeFrom` id that continues it. While the run is live, the launching
+  session also sees it in the agent strip and the status chips — that fold
+  reads only the daemon's in-memory records, so painting never touches disk.
 - A background session has no one at its terminal to answer a permission prompt. A
   call that needs approval is refused at the daemon's console approver, unless your
   permission rules already allow it. Set those rules before you start the session.

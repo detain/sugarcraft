@@ -196,6 +196,17 @@ lint warnings ride `result.lint` of a normal run without blocking it. The
 
 ## Killing workflow runs: the native verb pauses resumably; the model path keeps only its record
 
+A third path exists beside the `-p` model-mediated one and the native verb: a
+run DISPATCHED INTO THE DAEMON (the `Workflow` tool's background arm, gated by
+`workflow.background`). `/bg stop` signals the daemon's child, and the
+engine's pause handler there names the stop instead of dying silent: the
+session tail carries the `[session:task:stopped]` line naming the run and the
+`resumeFrom <runId>` door (plus the pause record path when the engine wrote
+one), and the run settles as stopped-and-resumable. The run's per-stage
+record makes `candy-code workflow resume <runId>` (or a `Workflow` call's
+`resumeFrom`) continue after the settled prefix, exactly as for the other
+paths.
+
 A `SIGTERM` (or `SIGINT`) delivered to the MODEL-MEDIATED path — the
 `Workflow` tool reached through `-p '/workflow run <name>'` — exits 143 with
 an **empty stdout and no cooperative pause**. The `WorkflowTool` path runs
