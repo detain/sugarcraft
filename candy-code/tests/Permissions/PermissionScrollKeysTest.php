@@ -86,6 +86,41 @@ final class PermissionScrollKeysTest extends TestCase
         self::assertSame(0, $collapsed->permissionScroll(), '`v` starts the new view at its top');
     }
 
+    /**
+     * The scroll belongs to the question on screen, not to the chat: when the
+     * first prompt is answered and a queued second one takes its place, the
+     * new question must start at its first line. A stale offset left over from
+     * the scrolled question would silently hide the second question's lead.
+     */
+    public function testAFreshQuestionStartsAtTheTopAgain(): void
+    {
+        $inbox = new \ArrayObject();
+        $chat = (new Chat(
+            history: [Message::user('go')],
+            backend: new EchoBackend(),
+            inFlight: true,
+            generation: 1,
+            liveToolEvents: $inbox,
+        ))->withSize(80, 12);
+
+        $inbox[] = [1, new PermissionAsked(self::bashAsk('call_s1', implode("\n", array_fill(0, 40, 'why not'))))];
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertNotNull($chat->pendingPermission(), 'fixture: the first question is up');
+
+        [$chat] = $chat->update(new KeyMsg(KeyType::Down));
+        self::assertSame(1, $chat->permissionScroll(), 'the first question gets scrolled');
+
+        $inbox[] = [1, new PermissionAsked(self::bashAsk('call_s2', 'And now?'))];
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertNotNull($chat->pendingPermission(), 'questions wait their turn');
+
+        [$answered] = $chat->update(new KeyMsg(KeyType::Char, 'y'));
+        [$drained] = $answered->update(new ToolEventPumpMsg());
+
+        self::assertNotNull($drained->pendingPermission(), 'the second question takes the stage once the first is answered');
+        self::assertSame(0, $drained->permissionScroll(), 'a fresh question opens at its first line');
+    }
+
     public function testAPromptThatFitsLeavesPageUpToTheTranscript(): void
     {
         $chat = $this->asking('Run it?', 200);
@@ -135,5 +170,25 @@ final class PermissionScrollKeysTest extends TestCase
         self::assertNotNull($chat->pendingPermission(), 'fixture: the modal must be up');
 
         return $chat;
+    }
+
+    /**
+     * The same armed Bash request the `asking` fixture builds, addressable by
+     * tool-call id so a test can queue two of them.
+     */
+    private static function bashAsk(string $id, string $prompt): PendingAsk
+    {
+        $ask = PendingAsk::fromFrame(
+            PendingAsk::describe(
+                new EngineToolCall($id, 'Bash', ['command' => 'make clean']),
+                HookResult::ask($prompt)->withAskedBy([PermissionGateHook::NAME]),
+                'default',
+            ),
+            static function (): void {
+            },
+        );
+        self::assertNotNull($ask);
+
+        return $ask;
     }
 }
