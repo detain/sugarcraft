@@ -205,8 +205,19 @@ final class PermissionModalDiffTest extends TestCase
     public function testTheBoxInteriorCarriesTheThemeFill(): void
     {
         $raw = $this->box($this->editing(1, 80, 40));
-        self::assertStringContainsString("\x1b[48;", $raw, 'the panel is a solid surface: its interior rides the theme background');
         self::assertStringContainsString('Edit big.php', Ansi::strip($raw), 'the fill is chrome; the text survives stripping');
+
+        // Every cell between the borders, on every interior row (labels,
+        // keys and options included, not only the blank padding rows), is
+        // painted on a background: a styled label's reset must not punch a
+        // hole from its end to the right border.
+        $rows = explode("\n", $raw);
+        $interior = \array_slice($rows, 1, -1);
+        self::assertGreaterThan(10, \count($interior), 'fixture: the box has a body');
+        foreach ($interior as $at => $row) {
+            $unfilled = self::unfilledInteriorCells($row);
+            self::assertSame([], $unfilled, 'interior row ' . ($at + 1) . ' has cells on the terminal background: ' . Ansi::strip($row));
+        }
     }
 
     public function testTheBlankedRowsAreTheOnesVeilCentersTheBoxOn(): void
@@ -222,6 +233,54 @@ final class PermissionModalDiffTest extends TestCase
     }
 
     // ---- harness ----------------------------------------------------------
+
+    /**
+     * The visible cells between a box row's first and last `│` that are
+     * painted with no background set, as their 0-based positions.
+     *
+     * @return list<int>
+     */
+    private static function unfilledInteriorCells(string $row): array
+    {
+        $background = false;
+        $inside = false;
+        $cell = 0;
+        $unfilled = [];
+        $last = mb_strrpos(Ansi::strip($row), '│');
+        $offset = 0;
+        $length = \strlen($row);
+        while ($offset < $length) {
+            if (preg_match('/\G\e\[([0-9;]*)m/', $row, $m, 0, $offset) === 1) {
+                $parts = $m[1] === '' ? ['0'] : explode(';', $m[1]);
+                for ($i = 0, $n = \count($parts); $i < $n; $i++) {
+                    $p = (int) $parts[$i];
+                    if ($p === 0 || $p === 49) {
+                        $background = false;
+                    } elseif ($p === 48 || ($p >= 40 && $p <= 47) || ($p >= 100 && $p <= 107)) {
+                        $background = true;
+                    }
+                    if (($p === 38 || $p === 48) && isset($parts[$i + 1])) {
+                        $i += $parts[$i + 1] === '5' ? 2 : 4;
+                    }
+                }
+                $offset += \strlen($m[0]);
+                continue;
+            }
+            preg_match('/\G./us', $row, $m, 0, $offset);
+            $offset += \strlen($m[0]);
+            if ($m[0] === '│') {
+                if ($inside && $cell === $last) {
+                    break;
+                }
+                $inside = true;
+            } elseif ($inside && !$background) {
+                $unfilled[] = $cell;
+            }
+            ++$cell;
+        }
+
+        return $unfilled;
+    }
 
     private function editing(int $lines, int $cols, int $rows, string $transcript = '', int $from = 0): Chat
     {

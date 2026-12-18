@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tui\Hover;
 
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\ScreenReaderMode;
+use SugarCraft\Code\Tui\SgrFill;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Core\View;
 use SugarCraft\Style\Style;
@@ -146,7 +147,7 @@ final class HoverOverlay
         $run = preg_replace_callback(
             '/\e\[([0-9;]*)m/',
             static fn (array $m): string => $m[0]
-                . (self::dropsBackground($m[1]) || self::setsBackground($m[1]) ? $open : ''),
+                . (SgrFill::dropsBackground($m[1]) || self::setsBackground($m[1]) ? $open : ''),
             $run,
         ) ?? $run;
 
@@ -169,31 +170,6 @@ final class HoverOverlay
             // Skip the color arguments of 38 so a "5;0" or "2;0;0;0" can
             // never be read as a background of its own.
             if ($p === 38 && isset($parts[$i + 1])) {
-                $i += $parts[$i + 1] === '5' ? 2 : 4;
-            }
-        }
-
-        return false;
-    }
-
-    /** Whether an SGR parameter list resets the background (0, empty, or 49). */
-    private static function dropsBackground(string $params): bool
-    {
-        if ($params === '') {
-            return true;
-        }
-
-        $parts = explode(';', $params);
-        $count = count($parts);
-        for ($i = 0; $i < $count; ++$i) {
-            $p = $parts[$i] === '' ? 0 : (int) $parts[$i];
-            if ($p === 0 || $p === 49) {
-                return true;
-            }
-
-            // Skip the color arguments of 38/48 so a "5;0" or "2;0;0;0" is
-            // never read as a reset.
-            if (($p === 38 || $p === 48) && isset($parts[$i + 1])) {
                 $i += $parts[$i + 1] === '5' ? 2 : 4;
             }
         }

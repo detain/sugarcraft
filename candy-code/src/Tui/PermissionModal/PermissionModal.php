@@ -10,6 +10,7 @@ use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
 use SugarCraft\Code\Tools\BuiltIn\PlanExitTool;
 use SugarCraft\Code\Tui\ScreenReaderMode;
+use SugarCraft\Code\Tui\SgrFill;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
 
@@ -43,7 +44,13 @@ final class PermissionModal
         // interior, so the blank padding reads as the panel rather than as
         // holes punched in the transcript. The band outside the box stays
         // blanked ({@see ModalBackdrop}); the content rows keep their own
-        // colors, and the fill is chrome — nothing is hidden by it.
+        // colors, and the fill is chrome — nothing is hidden by it. Each
+        // styled label closes on a reset, which would drop the fill for the
+        // rest of its row, so the fill is re-opened after every one.
+        $fill = Style::new()->background($theme->shellSeparator);
+        $open = (string) strstr($fill->render('x'), 'x', true);
+        $rows = array_map(static fn (string $row): string => SgrFill::reassert($row, $open), $view->rows);
+
         return Style::new()
             ->border(ScreenReaderMode::border(Border::rounded()->withTitle(match ($request->pendingAsk?->question()) {
                 AskUserTool::NAME => ' ' . Lang::t('tui.permission.title_ask') . ' ',
@@ -54,7 +61,7 @@ final class PermissionModal
             ->background($theme->shellSeparator)
             ->padding(1, 2)
             ->width($view->inner)
-            ->render(implode("\n", $view->rows));
+            ->render(implode("\n", $rows));
     }
 
     /** The modal's laid-out rows and scroll range, or null when no prompt is up. */
