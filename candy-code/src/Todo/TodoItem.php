@@ -8,7 +8,7 @@ namespace SugarCraft\Code\Todo;
  * One line of the session's todo list (roadmap 3.C): what to do, and where it
  * stands.
  *
- * ONE LINE, ALWAYS. The content is normalised on the way in — every run of
+ * ONE LINE, ALWAYS. The content is normalized on the way in — every run of
  * whitespace, newlines included, collapses to one space — because the list
  * travels as a rendered checklist ({@see TodoList::render()}), one item per
  * line, and is read back from that rendering ({@see TodoList::parse()}). A
@@ -26,7 +26,7 @@ final readonly class TodoItem
     }
 
     /**
-     * An item with $content normalised, and clipped to {@see MAX_CONTENT}
+     * An item with $content normalized, and clipped to {@see MAX_CONTENT}
      * characters with a closing `…` when it runs longer.
      *
      * CLIPPED, NOT REFUSED. Each call replaces the whole list, so a throw here
@@ -34,7 +34,7 @@ final readonly class TodoItem
      * list again and again. One clipped item costs a few words of one line;
      * {@see isOverLong()} lets the caller say which item lost them.
      *
-     * @throws \InvalidArgumentException when $content is empty once normalised
+     * @throws \InvalidArgumentException when $content is empty once normalized
      */
     public static function new(string $content, TodoStatus $status = TodoStatus::Pending): self
     {
@@ -49,7 +49,7 @@ final readonly class TodoItem
         return new self($content, $status);
     }
 
-    /** Whether {@see new()} clips $content: it is longer than {@see MAX_CONTENT} once normalised. */
+    /** Whether {@see new()} clips $content: it is longer than {@see MAX_CONTENT} once normalized. */
     public static function isOverLong(string $content): bool
     {
         return mb_strlen(self::normalise($content)) > self::MAX_CONTENT;
