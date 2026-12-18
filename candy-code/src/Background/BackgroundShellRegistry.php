@@ -894,13 +894,12 @@ final class BackgroundShellRegistry
      * Remove SIBLING `launch-<pid>` directories whose launch is dead: a
      * crashed or finished launch leaves its whole directory behind, and its
      * id is never addressed again by any live table (the registry instance
-     * died with its process). Death is proven by signal 0 only — without
-     * posix there is no honest way to tell a dead pid from a live one, so
-     * the pass fails open and keeps everything; signal 0 also answers false
-     * on EPERM, so a foreign user's recycled pid could read dead — the harm
-     * is bounded by the tree it can reach: this directory is the owner's
-     * HOME shells root (0700), so a false-dead sweep only ever deletes this
-     * user's own past-retention residue. A live sibling's directory
+     * died with its process). Death is proven by signal 0 ONLY when it
+     * answers with `ESRCH` — without posix there is no honest way to tell a
+     * dead pid from a live one, so the pass fails open and keeps everything.
+     * Signal 0 answers false on `EPERM` too, and that pid is a REAL process
+     * under another account: the directory belongs to something still
+     * running, however foreign its owner, so the sweep keeps it. A live sibling's directory
      * is untouchable regardless of mtimes: its rows are being read RIGHT
      * NOW by another process this one cannot see. Past that gate, the same
      * retention ceiling as the file sweep applies, file by file; the
@@ -927,6 +926,11 @@ final class BackgroundShellRegistry
             }
             if (@posix_kill((int) $m[1], 0) !== false) {
                 continue; // live launch — its table is reading those files now
+            }
+            if (\posix_get_last_error() !== (\defined('POSIX_ESRCH') ? \POSIX_ESRCH : 3)) {
+                continue; // signal 0 failed for a reason other than no-such-process:
+                // `EPERM` means the pid is a real process owned by someone else —
+                // that launch is ALIVE, and its files are nobody's residue to take
             }
             $dirMtime = @filemtime($path);
             if ($dirMtime === false || (float) $dirMtime >= $ceiling) {

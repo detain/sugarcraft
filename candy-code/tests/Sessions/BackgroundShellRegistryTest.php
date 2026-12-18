@@ -1268,4 +1268,44 @@ final class BackgroundShellRegistryTest extends TestCase
         self::assertFalse(\file_exists($fifo), 'the sweep must unlink the relay FIFO that otherwise blocks the reclaim');
         self::assertFalse(\is_dir($deadDir), 'a dead launch directory holding only deleted files is reclaimed');
     }
+
+    /**
+     * Signal 0 answers false for TWO different worlds: "no such process" and
+     * "you may not touch this process". The second one — EPERM — means the
+     * pid is a REAL running process under another account, and a recycled
+     * pid wearing a foreign owner is proof of life, never of a corpse. The
+     * old sweep read both false answers as death and reclaimed past-hour
+     * directories that belonged to a live launch; this proof plants one
+     * under pid 1 (init on every Linux box) and shows the sweep keeps it,
+     * files and all, even with the retention ceiling pushed past now.
+     */
+    public function testSweepKeepsALaunchDirectoryWhosePidAnswersEperm(): void
+    {
+        if (!\function_exists('posix_kill') || !\function_exists('posix_get_last_error')) {
+            $this->markTestSkipped('the EPERM leg needs posix_kill and posix_get_last_error');
+        }
+        if (@\posix_kill(1, 0) !== false) {
+            $this->markTestSkipped('this run can signal pid 1 — no EPERM state to stage on this host');
+        }
+        if (\posix_get_last_error() !== (\defined('POSIX_EPERM') ? \POSIX_EPERM : 1)) {
+            $this->markTestSkipped('pid 1 answered with something other than EPERM on this host');
+        }
+
+        $registry = BackgroundShellRegistry::forSession('sweep-eperm', $this->root);
+        $parent = \dirname($registry->directoryPath());
+        $dir = $parent . '/launch-1';
+        self::assertTrue(\mkdir($dir, 0o700));
+        self::assertNotFalse(\file_put_contents($dir . '/sh-cafe1234.out', 'planted'));
+
+        $sweep = new \ReflectionMethod(BackgroundShellRegistry::class, 'sweepDeadLaunchDirs');
+        $sweep->setAccessible(true);
+        // Same past-now ceiling the reclaim tests use: everything LOOKS expired.
+        $sweep->invoke($registry, \microtime(true) + 60.0);
+
+        self::assertDirectoryExists($dir, 'a pid that exists under another owner is ALIVE — its directory is not residue to reclaim');
+        self::assertFileExists($dir . '/sh-cafe1234.out', 'the files of a live foreign launch stay untouched however old their mtimes look');
+
+        @\unlink($dir . '/sh-cafe1234.out');
+        @\rmdir($dir);
+    }
 }
