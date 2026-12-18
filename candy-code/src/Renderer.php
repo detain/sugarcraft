@@ -407,6 +407,38 @@ final class Renderer
     private const SLASH_MENU_MIN_COLS = 7;
 
     /**
+     * Chrome {@see renderPalette()}'s box spends on itself: `border()` is 1
+     * cell each side and `padding(1, 2)` is another 2 each side — the same
+     * arithmetic the question modal's geometry does.
+     */
+    private const PALETTE_CHROME_COLS = 6;
+
+    /**
+     * Cells kept clear at the pane edges so a widening palette never crowds
+     * the frame — the modal's margin, shared.
+     */
+    private const PALETTE_MARGIN_COLS = 4;
+
+    /**
+     * The palette's content width never shrinks below the box it has always
+     * drawn: the old fixed `width(50)` stays the floor, so short lists look
+     * exactly as they did.
+     */
+    private const PALETTE_MIN_INNER = 50;
+
+    /**
+     * Share of the pane the palette may take while sizing to its content —
+     * the question modal's rule, so the two overlays follow one law.
+     */
+    private const PALETTE_SHARE_PERCENT = 80;
+
+    /**
+     * Ceiling on the palette's content width: past it a row outgrows any
+     * click target worth aiming at.
+     */
+    private const PALETTE_MAX_INNER = 100;
+
+    /**
      * Chrome {@see renderInput()}'s box spends on itself: `border()` is 1 cell
      * each side and `padding(0, 1)` is another 1 each side.
      *
@@ -2411,9 +2443,10 @@ final class Renderer
         }
         if ($overlay !== '') {
             // The width invariant does not stop at $body: a Veil box is built
-            // at its own natural width AFTER fitToPane()'s choke point (the
-            // palette measures 56 cells at cols=40), so its rows could reach
-            // the terminal over-wide — the absolute-cursorTo row collision
+            // at its own natural width AFTER fitToPane()'s choke point (a
+            // picker's box measures past the pane on a 40-column terminal), so
+            // its rows could reach the terminal over-wide — the absolute-
+            // cursorTo row collision
             // fitToPane() exists to prevent, on the standalone path with no
             // hosted clipWidth() net underneath. Clip before compositing
             // (backlog E47); see clipRowsToCols() for why this cuts rather
@@ -9142,6 +9175,30 @@ final class Renderer
     }
 
     /**
+     * The palette box's content width, following the same ladder as the
+     * question modal ({@see PermissionModalGeometry}): it grows with the
+     * pane up to a share of it, never past its ceiling, and never below
+     * the width the box had before. A fixed width clipped long command
+     * rows on wide panes — and a row clipped out of the box is a row
+     * without a click zone.
+     */
+    private static function paletteInner(int $cols, int $natural): int
+    {
+        $room = $cols - self::PALETTE_CHROME_COLS;
+        $floor = max(1, min(self::PALETTE_MIN_INNER, $room));
+        $cap = max(
+            $floor,
+            min(
+                $room - self::PALETTE_MARGIN_COLS,
+                max(self::PALETTE_MIN_INNER, intdiv($cols * self::PALETTE_SHARE_PERCENT, 100)),
+                self::PALETTE_MAX_INNER,
+            ),
+        );
+
+        return max($floor, min($natural, $cap));
+    }
+
+    /**
      * Visible half-open slice [start, end) of the palette result list that
      * fits `$budget` content lines and always contains `$selected`.
      *
@@ -9333,11 +9390,16 @@ final class Renderer
             default => ' ' . Lang::t('palette.title.commands') . ' ',
         };
 
+        $natural = 0;
+        foreach ($lines as $line) {
+            $natural = max($natural, Width::of($line));
+        }
+
         $box = Style::new()
             ->border(ScreenReaderMode::border(Border::rounded()->withTitle($title)))
             ->borderForeground($theme->border)
             ->padding(1, 2)
-            ->width(50)
+            ->width(self::paletteInner($chat->cols(), $natural))
             ->render(implode("\n", $lines));
 
         self::recordPaletteItemZones($box, $rows, $frame);

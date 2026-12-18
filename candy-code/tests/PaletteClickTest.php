@@ -40,33 +40,23 @@ final class PaletteClickTest extends TestCase
     private const VARS = ['CANDY_CODE_DISABLE_MOUSE', 'CANDY_CODE_DISABLE_MOUSE_CLICKS'];
 
     /**
-     * C-EXT-5.b seam: the palette box paints at a fixed `width(50)`, so a
-     * label wider than its interior is clipped BEFORE the frame composites —
-     * and `Renderer::recordPaletteItemZones()` claims box lines by a row's
-     * FULL content, which a clipped line can never contain. Such a row
-     * therefore carries no click zone; only its keyboard half exists. The
-     * roster is the five root-list rows whose `/<name> <argument-hint>`
-     * labels (PaletteCatalog, C-EXT-5.a) exceed the box width — the first
-     * labels in the palette's history long enough to trip it, because the
-     * action half is all short sentences. The census arm in
-     * `testEveryPaletteRowIsRegisteredAsAPickerItemZone()` re-derives this
-     * list from the painted frame, so a fifth wide label reddens there
-     * instead of silently dodging the sweep. The renderer-side cure (clip
-     * the stored row to the painted line, or budget the label) lives in
-     * Renderer.php, outside this lane's design-block files — reported as a
-     * seam in the lane's REPORT.md.
+     * C-EXT-5.b seam: a label wider than the box's interior is clipped
+     * BEFORE the frame composites, and `Renderer::recordPaletteItemZones()`
+     * claims box lines by a row's FULL content, which a clipped line can
+     * never contain — such a row carries no click zone, only its keyboard
+     * half. The cure landed in the renderer: the box follows the question
+     * modal's width ladder (`Renderer::paletteInner`) instead of a fixed
+     * width, so the argument-hint labels (PaletteCatalog, C-EXT-5.a) that
+     * once tripped it fit inside the box at this fixture's 100 columns and
+     * own zones like every other row — the roster is empty. What the seam
+     * still covers: a label wider than the pane's OWN cap (a narrow pane,
+     * where the box cannot grow) paints clipped and answers no click. The
+     * census arm in `testEveryPaletteRowIsRegisteredAsAPickerItemZone()`
+     * re-derives this list from the painted frame, so a row changing its
+     * painted width reddens there before the sweep could quietly skip or
+     * quietly lose it.
      */
-    private const WIDE_UNCLICKABLE_ROWS = [
-        // CC-UXD-04: the shells and schedules labels left this roster with
-        // their prefill rows — both are action rows now, labels short enough
-        // to own a click zone. What remains is judged as before: the
-        // argument-hint half of the PaletteCatalog label is longer than the
-        // box interior, so the row paints clipped and owns no click zone.
-        // Keyboard half only.
-        '/websearch <query> [--safesearch 0|1|2] [--time-range day|month|year]',
-        '/generate <prompt> [--steps N] [--size WxH] [--seed N] [--save]',
-        '/sendto <file.png> [--to img2img|inpaint] [--mask FILE]',
-    ];
+    private const WIDE_UNCLICKABLE_ROWS = [];
 
     /**
      * ISS-125: this sweep drives the `Share session` row through the Enter and
@@ -169,11 +159,11 @@ final class PaletteClickTest extends TestCase
 
     /**
      * Regression for the layout failure the post-composite marking pass exists
-     * to avoid: the palette box is rendered at a fixed `width(50)`, and
-     * `Style::render()` counts a sentinel pair as ~29 columns of content. A
-     * row marked before the box is drawn therefore ends its border ~31
-     * columns short of every other row — a visibly ragged panel. Marking the
-     * already-drawn, already-composited line cannot move anything.
+     * to avoid: the palette box is content-sized, and `Style::render()` counts
+     * a sentinel pair as ~29 columns of content. A row marked before the box
+     * is drawn therefore ends its border short of every other row — a visibly
+     * ragged panel. Marking the already-drawn, already-composited line cannot
+     * move anything.
      */
     public function testMarkingARowLeavesThePaletteBoxRectangular(): void
     {
