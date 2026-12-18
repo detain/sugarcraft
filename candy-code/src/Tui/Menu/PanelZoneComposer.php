@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tui\Menu;
 
 use SugarCraft\Mouse\Mark;
+use SugarCraft\Mouse\Scanner;
 
 /**
  * Builds the click map of a stack of open menu panels the way the frame
@@ -32,6 +33,11 @@ use SugarCraft\Mouse\Mark;
  * middle of its parent) keeps its real id on the WIDER run; the narrower one
  * gets an inert id. The scanner refuses a duplicate id outright, and the
  * caller answers that refusal by clearing the whole registry.
+ *
+ * A screen line a panel covers can also carry the frame's own zones under
+ * it (a dock divider, a pane header, the window strip). The cells the panels
+ * leave uncovered keep those zones, so a seam beside an open menu stays
+ * grabbable; a zone a panel splits keeps its id on its wider uncovered piece.
  */
 final class PanelZoneComposer
 {
@@ -44,13 +50,17 @@ final class PanelZoneComposer
      * @param int             $frameRows frame height; a panel taller than the band
      *                                   below its top paints its last row as the
      *                                   `…` continuation, which answers to no row
+     * @param array<int, string> $under the frame's own marked scratch lines by
+     *                                   0-based screen line; on a line a panel
+     *                                   covers, their zones keep the cells the
+     *                                   panels leave
      *
      * @return array<int, string> marked scratch line by 0-based screen line,
      *                            ascending
      */
-    public static function compose(array $panels, int $cols, int $frameRows): array
+    public static function compose(array $panels, int $cols, int $frameRows, array $under = []): array
     {
-        /** @var array<int, array<int, array{0: int, 1: int}>> $owners screen line => col => [panel, line] */
+        /** @var array<int, array<int, array{0: int, 1: int|string}>> $owners screen line => col => [panel, line], or [-1, under zone id] */
         $owners = [];
         /** @var array<int, array<int, ?string>> $zones panel => line => click id */
         $zones = [];
@@ -77,9 +87,25 @@ final class PanelZoneComposer
             }
         }
 
+        foreach ($under as $row => $line) {
+            if (!isset($owners[$row]) || $line === '') {
+                continue;
+            }
+            try {
+                $underZones = Scanner::new()->scan($line, $cols)->all();
+            } catch (\Throwable) {
+                continue;
+            }
+            foreach ($underZones as $zone) {
+                for ($c = max(1, $zone->startCol); $c <= min($cols, $zone->endCol); ++$c) {
+                    $owners[$row][$c] ??= [-1, $zone->id];
+                }
+            }
+        }
+
         ksort($owners);
 
-        /** @var array<int, list<array{from: int, to: int, panel: int, line: int}>> $runsByRow */
+        /** @var array<int, list<array{from: int, to: int, panel: int, line: int|string}>> $runsByRow */
         $runsByRow = [];
         /** @var array<string, array{row: int, run: int, width: int}> $widest "panel.line" => its widest run */
         $widest = [];
@@ -97,7 +123,7 @@ final class PanelZoneComposer
             }
 
             foreach ($runs as $k => $run) {
-                $key = $run['panel'] . '.' . $run['line'];
+                $key = $run['panel'] < 0 ? 'u:' . $run['line'] : $run['panel'] . '.' . $run['line'];
                 $width = $run['to'] - $run['from'] + 1;
                 if (!isset($widest[$key]) || $width > $widest[$key]['width']) {
                     $widest[$key] = ['row' => $row, 'run' => $k, 'width' => $width];
@@ -112,13 +138,25 @@ final class PanelZoneComposer
             $line = '';
             $at = 1;
             foreach ($runs as $k => $run) {
+                $width = $run['to'] - $run['from'] + 1;
+                if ($run['panel'] < 0) {
+                    // The frame's own zone: only its widest uncovered piece
+                    // answers, the scanner refusing a repeated id.
+                    $key = 'u:' . $run['line'];
+                    $primary = $widest[$key]['row'] === $row && $widest[$key]['run'] === $k;
+                    $line .= str_repeat(' ', $run['from'] - $at)
+                        . ($primary ? Mark::zone((string) $run['line'], str_repeat(' ', $width)) : str_repeat(' ', $width));
+                    $at = $run['to'] + 1;
+                    continue;
+                }
+
                 $key = $run['panel'] . '.' . $run['line'];
                 $inert = self::INERT_PREFIX . $key;
                 $primary = $widest[$key]['row'] === $row && $widest[$key]['run'] === $k;
                 $id = $primary ? ($zones[$run['panel']][$run['line']] ?? $inert) : $inert . '.' . $run['from'];
 
                 $line .= str_repeat(' ', $run['from'] - $at)
-                    . Mark::zone($id, str_repeat(' ', $run['to'] - $run['from'] + 1));
+                    . Mark::zone($id, str_repeat(' ', $width));
                 $at = $run['to'] + 1;
             }
 

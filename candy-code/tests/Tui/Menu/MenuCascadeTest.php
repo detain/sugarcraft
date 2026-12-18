@@ -274,6 +274,50 @@ final class MenuCascadeTest extends TestCase
         self::assertNull($clipped->get('menuitem:2'), 'and rows past the frame were never painted');
     }
 
+    public function testTheComposerKeepsUnderZonesOnTheCellsTheBoxLeaves(): void
+    {
+        $panel = MenuPanel::new(8, 0, [str_repeat('x', 8), str_repeat('x', 8)], [], [], 0, [null, 'menuitem:1']);
+
+        // Row 0 carries a pane-header run the box splits; row 1 a divider
+        // seam wholly left of it; row 3 a zone NO panel covers — compose
+        // answers for covered rows only, the untouched ones merge as-is.
+        $under = [
+            0 => Mark::zone('header:pane1', str_repeat(' ', 20)),
+            1 => Mark::zone('divider:l4', str_repeat(' ', 1)) . str_repeat(' ', 19),
+            3 => Mark::zone('far:zone', str_repeat(' ', 3)) . str_repeat(' ', 17),
+        ];
+
+        $composed = PanelZoneComposer::compose([$panel], 20, 24, $under);
+        self::assertSame([0, 1], array_keys($composed), 'an uncovered row is not the composer to write');
+
+        $scanner = \SugarCraft\Mouse\Scanner::new();
+        $scanner->scan(implode("\n", $composed), 20);
+
+        self::assertSame('header:pane1', $scanner->hit(3, 1)?->id, 'the wider uncovered piece of a split under-zone keeps the id');
+        self::assertNull($scanner->hit(18, 1), 'the narrower piece goes unmarked: the scanner refuses a repeated id');
+        self::assertStringStartsWith(PanelZoneComposer::INERT_PREFIX, (string) $scanner->hit(10, 1)?->id, 'the box owns its own cells');
+        self::assertSame('divider:l4', $scanner->hit(1, 2)?->id, 'a seam clear of the box stays grabbable beside the lit row');
+        self::assertSame('menuitem:1', $scanner->hit(10, 2)?->id);
+        self::assertNull($scanner->hit(2, 4), 'row 3 never entered the composer');
+    }
+
+    public function testTheComposerIgnoresUnderRowsOutsideItsBandAndEmptyLines(): void
+    {
+        $line = str_repeat('x', 10);
+        $panel = MenuPanel::new(1, 2, [$line], [], [], 0, [null]);
+
+        $composed = PanelZoneComposer::compose([$panel], 10, 24, [
+            0 => Mark::zone('header:above', str_repeat(' ', 10)),
+            2 => '',
+            5 => Mark::zone('header:below', str_repeat(' ', 10)),
+        ]);
+
+        self::assertSame([2], array_keys($composed));
+        $scanner = \SugarCraft\Mouse\Scanner::new();
+        $scanner->scan(implode("\n", $composed), 10);
+        self::assertStringStartsWith(PanelZoneComposer::INERT_PREFIX, (string) $scanner->hit(5, 1)?->id, 'the covered row answers to the box alone');
+    }
+
     public function testEveryZoneIdCarriesItsDottedDropdownPath(): void
     {
         $tree = $this->mediaTree();

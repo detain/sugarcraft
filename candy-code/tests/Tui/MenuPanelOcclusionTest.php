@@ -23,6 +23,7 @@ use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseMotionMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Mouse\Mark;
 use SugarCraft\Mouse\Zone;
 
 /**
@@ -241,6 +242,40 @@ final class MenuPanelOcclusionTest extends TestCase
 
         [$moved] = $same->update(new MouseMotionMsg($this->zone('menuitem:1')->startCol, $this->zone('menuitem:1')->startRow, MouseButton::None, MouseAction::Motion));
         self::assertNotSame($revision, $moved->revision(), 'motion onto another row repaints');
+    }
+
+    public function testTheChromeScanKeepsFrameZonesOnTheCellsAnOpenBoxLeaves(): void
+    {
+        $app = $this->app();
+        $app = $this->clickZone($app, $this->zone('menu:' . self::menuIndex('menu:view')));
+        $this->paint($app);
+
+        $cols = self::FRAME_COLS;
+        $panelTop = $this->panelTop($app);
+        $panels = MenuBar::panels($app, $cols, $panelTop);
+        self::assertNotSame([], $panels, 'fixture: the View menu is open');
+        $first = $panels[0];
+
+        // The frame's own marked rows as a docked layout hands them: a
+        // divider seam down the columns left of the box, on every row the
+        // box covers. Before the `under` wiring these rows were replaced
+        // wholesale and the seam beside the box answered to nothing.
+        $dock = [];
+        for ($i = 0; $i < count($first->lines); ++$i) {
+            $dock[$first->row + $i] = Mark::zone('divider:beside', str_repeat(' ', 2)) . str_repeat(' ', $cols - 2);
+        }
+
+        $scan = new \ReflectionMethod(TuiRenderer::class, 'scanChrome');
+        $scan->setAccessible(true);
+        $scan->invoke(null, $app, $cols, '', 0, self::FRAME_ROWS, $panelTop, $dock);
+
+        $seam = TuiRenderer::chromeZoneAt(1, $first->row + 1);
+        self::assertNotNull($seam, 'the seam left of the open box stays grabbable');
+        self::assertSame('divider:beside', $seam->id);
+
+        $box = TuiRenderer::chromeZoneAt(max(3, $first->col), $first->row + 1);
+        self::assertNotNull($box, 'the box still owns its own cells');
+        self::assertStringStartsWith(PanelZoneComposer::INERT_PREFIX, $box->id);
     }
 
     private function assertCellParity(App $app, int $cols, string $where): void

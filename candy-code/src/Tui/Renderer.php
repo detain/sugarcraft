@@ -594,8 +594,11 @@ final class Renderer
             // the ones before it, so a parent row the child half covers is
             // still on screen left of the child and must still answer there.
             // The composer resolves ownership by the same paint order and
-            // spends a clipped panel's `…` continuation row on no item.
-            $composed = PanelZoneComposer::compose(self::floatingPanels($a, $cols, $panelTop), $cols, $frameRows);
+            // spends a clipped panel's `…` continuation row on no item. The
+            // frame's own marked rows ride along as `under`: a divider seam
+            // or pane header beside an open box keeps the cells the box
+            // leaves, exactly as the paint leaves them on screen.
+            $composed = PanelZoneComposer::compose(self::floatingPanels($a, $cols, $panelTop), $cols, $frameRows, $dockRows);
             foreach ($composed as $row => $line) {
                 while (count($lines) < $row) {
                     $lines[] = '';
