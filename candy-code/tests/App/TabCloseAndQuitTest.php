@@ -185,9 +185,14 @@ final class TabCloseAndQuitTest extends TestCase
 
         [$passed] = $warned->update(new QuitMsg());
         // Chat itself ignores QuitMsg (the real quit rides the Cmd channel),
-        // so the second press must run the untouched pre-deck route: an
-        // identity delegate, the warning never re-arming.
-        self::assertSame($warned, $passed);
+        // so the second press still runs the untouched pre-deck route and
+        // forwards nothing. R4-B deliberately flipped this pin's old model
+        // identity: the warning row is ARM-TAGGED now, so the shared notice
+        // expiry rebuilds the model on every event after it — identity here
+        // was exactly the session-stickiness the owner's row 6 removed.
+        // The observable law stands: same text, nothing forwarded, still spent.
+        self::assertSame($warned->status, $passed->status);
+        self::assertSame(Lang::t('tabs.quit_arm'), $passed->status, 'the second press still shows the warning, forwarded nothing');
         self::assertTrue($passed->tabQuitWarned);
     }
 
@@ -270,6 +275,84 @@ final class TabCloseAndQuitTest extends TestCase
         [$rearmed] = $back->update(new CloseTabMsg('tab-1'));
 
         self::assertSame(Lang::t('tabs.close_arm'), $rearmed->status, 'the fresh arm rewrites the notice');
+    }
+
+    /**
+     * R4-B: the quit warning rides the same notice ledger as the close and
+     * chip rows — its TEXT fades after the event budget, while the spent
+     * flag (the PERMISSION half: ask once per standing warning) stands, so
+     * a press after the fade still goes straight through. Were the write
+     * back to an untagged withStatus(), this reddens on the fade assert.
+     */
+    public function testTheQuitNoticeFadesAfterTrafficWhileTheSpentFlagStands(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$opened] = $app->update(new OpenTabMsg());
+        [$warned] = $opened->update(new QuitMsg());
+        self::assertSame(Lang::t('tabs.quit_arm'), $warned->status, 'fixture: the warning row is on screen');
+
+        $later = $warned;
+        for ($i = 0; $i < 10; $i++) {
+            [$later] = $later->update(new WindowSizeMsg(100, 30));
+        }
+        self::assertNull($later->status, 'R4-B: the quit row ages out like the close and chip rows do');
+        self::assertTrue($later->tabQuitWarned, 'text expiry is not a re-ask: no gesture made the warning stale');
+
+        [$passed] = $later->update(new QuitMsg());
+        self::assertSame(2, $passed->deck?->count(), 'a press after the fade still goes straight through');
+    }
+
+    /**
+     * R4-B: a successful close changes the deck under the user's hands —
+     * the same gesture family that already drops the close and chip arms —
+     * so it retires the quit warning: the spent flag resets and the tagged
+     * row dies with it, and a later busy-background story is asked about
+     * afresh. Without the reset at the close seat, the re-ask asserts here
+     * would run straight through and redden.
+     */
+    public function testASuccessfulCloseRetiresTheQuitWarning(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$one] = $app->update(new OpenTabMsg());
+        [$two] = $one->update(new OpenTabMsg());
+        self::assertSame(3, $two->deck?->count(), 'fixture: tab-1 busy parked, tabs 2-3 idle');
+
+        [$warned] = $two->update(new QuitMsg());
+        self::assertTrue($warned->tabQuitWarned);
+        self::assertSame(Lang::t('tabs.quit_arm'), $warned->status);
+
+        [$closed] = $warned->update(new CloseTabMsg('tab-2'));
+        self::assertFalse($closed->deck?->has('tab-2'), 'fixture: the idle background tab closed in one press');
+        self::assertFalse($closed->tabQuitWarned, 'R4-B: the close retires the spent flag');
+        self::assertNull($closed->status, 'R4-B: and the tagged quit row with it');
+
+        [$again] = $closed->update(new QuitMsg());
+        self::assertTrue($again->tabQuitWarned, 'a fresh busy-background story is warned about again');
+        self::assertSame(Lang::t('tabs.quit_arm'), $again->status);
+    }
+
+    /**
+     * R4-B: a tab switch is the user leaving the story the warning was
+     * about — the path that already drops the close and chip arms now
+     * retires the quit warning too, so coming back and pressing quit asks
+     * again. The old row-stickiness shape would leave tabQuitWarned spent
+     * and the second arm silently forward the quit; both asserts catch it.
+     */
+    public function testATabSwitchRetiresTheQuitWarning(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$opened] = $app->update(new OpenTabMsg());
+        [$warned] = $opened->update(new QuitMsg());
+        self::assertSame(Lang::t('tabs.quit_arm'), $warned->status, 'fixture: the warning row is on screen');
+
+        [$away] = $warned->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        self::assertFalse($away->tabQuitWarned, 'R4-B: the switch retires the spent flag');
+        self::assertNull($away->status, 'R4-B: and the tagged row it carries');
+
+        [$back] = $away->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        [$again] = $back->update(new QuitMsg());
+        self::assertTrue($again->tabQuitWarned, 'R4-B: quit asks afresh after the gesture that retired the warning');
+        self::assertSame(Lang::t('tabs.quit_arm'), $again->status);
     }
 
     /**

@@ -36,6 +36,7 @@ use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
+use SugarCraft\Core\Msg\QuitMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Mouse\Zone;
@@ -365,6 +366,37 @@ final class AgentWindowViewportTest extends TestCase
         $this->assertNull($switched->status, 'R4-TABARM: the tab switch drops the chip notice too');
     }
 
+    /**
+     * R4-B: a chip close is the same user-gesture family as the switch and
+     * the confirming close — it retires the quit warning's spent flag and
+     * its tagged row, so a later press with a busy background asks again
+     * instead of quitting under a warning the user has walked past. Without
+     * the reset at the chip seats, the second QuitMsg would forward
+     * silently and the re-ask asserts here would redden.
+     */
+    public function testAChipCloseRetiresTheQuitWarning(): void
+    {
+        $live = AgentLiveRegistry::new();
+        $this->liveRun($live, 'run-a');
+        $app = $this->quitRegistryApp($live);
+
+        [$warned] = $app->update(new QuitMsg());
+        $this->assertTrue($warned->tabQuitWarned, 'fixture: the busy parked tab warns the quit press');
+        $this->assertSame(Lang::t('tabs.quit_arm'), $warned->status);
+
+        $armed = $this->chromeClick($warned, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertSame('run-a', $armed->pendingChipCancel, 'fixture: the first chip press armed the cancel');
+
+        $cancelled = $this->chromeClick($armed, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
+        $this->assertNull($cancelled->pendingChipCancel, 'fixture: the confirming press sent the cancel');
+        $this->assertFalse($cancelled->tabQuitWarned, 'R4-B: the chip close retires the spent flag');
+        $this->assertNotSame(Lang::t('tabs.quit_arm'), $cancelled->status, 'R4-B: the quit row is off the strip — the cancel\'s own plain reply replaced it on the same press');
+
+        [$again] = $cancelled->update(new QuitMsg());
+        $this->assertTrue($again->tabQuitWarned, 'R4-B: quit asks afresh once a chip press intervened');
+        $this->assertSame(Lang::t('tabs.quit_arm'), $again->status);
+    }
+
     /** The `‹+N›` fold marker opens the agent dashboard. */
     public function testTheChipFoldMarkerOpensTheAgentsPane(): void
     {
@@ -576,6 +608,23 @@ final class AgentWindowViewportTest extends TestCase
             }
         }
         $this->fail('no foreground tab in the window list');
+    }
+
+    /**
+     * R4-B: registryApp's shape with a BUSY parked first tab, so a QuitMsg
+     * meets the busy-background warning the same way a real working deck does.
+     */
+    private function quitRegistryApp(AgentLiveRegistry $live): App
+    {
+        [$app] = App::new($this->provider, 'm')
+            ->withChat((new Chat(backend: new EchoBackend(), inFlight: true, generation: 1))
+                ->withCurrentSessionId($this->session)->withSize(self::COLS, self::ROWS))
+            ->withTabFactory(fn (?string $sessionId): Chat => (new Chat(workspace: WorkspaceContext::new()->withService(AgentLiveRegistry::class, $live)))
+                ->withCurrentSessionId($sessionId ?? self::TAB2_SESSION)->withSize(self::COLS, self::ROWS))
+            ->update(new WindowSizeMsg(self::COLS, self::ROWS));
+        [$app] = $app->update(new OpenTabMsg(sessionId: self::TAB2_SESSION));
+
+        return $app;
     }
 
     private function chromeClick(App $app, string $zoneId): App

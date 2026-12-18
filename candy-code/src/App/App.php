@@ -321,12 +321,13 @@ final class App implements Model, RevisionCapable
     private static ?array $paintFocusKeys = null;
 
     /**
-     * R4-TABARM: owner tags for the two armed-notice rows that must die with
+     * R4-TABARM: owner tags for the three armed-notice rows that must die with
      * their arm. The tag IS the lang key so the row's own text can be
      * re-derived (or reworded) without a second roster to keep in step.
      */
     private const ARM_CLOSE_OWNER = 'tabs.close_arm';
     private const ARM_CHIP_OWNER = 'tui.window.chip_cancel_arm';
+    private const ARM_QUIT_OWNER = 'tabs.quit_arm';
 
     /**
      * R4-TABARM: how many dispatched (non-inert) messages an armed notice may
@@ -744,10 +745,16 @@ final class App implements Model, RevisionCapable
          */
         public readonly ?string $pendingChipCancel = null,
         /**
-         * P-TABS.e: whether the one "quit while a background tab is still
-         * streaming" notice has been spent this session (ask ONCE, per the
-         * plan — the second press quits unconditionally). Rides every
-         * mutate; spent, never re-armed, by design.
+         * P-TABS.e: whether the "quit while a background tab is still
+         * streaming" notice has been spent since the last gesture that
+         * retired it. Ask ONCE per warning: every press after, or with
+         * nothing streaming, quits unconditionally. R4-B: the warning is no
+         * longer session-sticky — a tab switch, a successful close, or a
+         * chip close (the same user-gesture death paths that clear the
+         * close and chip arms) re-arms it, and its row ages through the
+         * shared notice expiry like theirs; a passive lapse does not reset
+         * it, because nothing the user did made the warning stale. Rides
+         * every mutate.
          */
         public readonly bool $tabQuitWarned = false,
         /**
@@ -824,7 +831,8 @@ final class App implements Model, RevisionCapable
          * R4-TABARM: which arm, if any, currently owns the {@see $status}
          * row. Null means the row holds a plain notice nobody may clear on
          * the arms' behalf; a non-null tag ({@see ARM_CLOSE_OWNER},
-         * {@see ARM_CHIP_OWNER}) means the text is exactly that arm's notice.
+         * {@see ARM_CHIP_OWNER}, {@see ARM_QUIT_OWNER}) means the text is
+         * exactly that arm's notice.
          * Every ordinary {@see withStatus()} write disowns the row, every
          * arm-clear path drops the row it owns, and {@see withArmNoticeAged()}
          * fades it after {@see ARM_NOTICE_TTL_EVENTS} messages either way —
@@ -1211,7 +1219,8 @@ final class App implements Model, RevisionCapable
                 ? $this->dismissFromAgentStrip($runId)
                 : $this->mutate(['agentStripDismissed' => [...$this->keptAgentDismissals(), $runId => true]]);
 
-            return [$app->mutate(['pendingChipCancel' => null])->clearArmedNotice(self::ARM_CHIP_OWNER), null];
+            return [$app->mutate(['pendingChipCancel' => null, 'tabQuitWarned' => false])
+                ->clearArmedNotice(self::ARM_CHIP_OWNER, self::ARM_QUIT_OWNER), null];
         }
 
         if ($this->pendingChipCancel !== $runId) {
@@ -1221,7 +1230,10 @@ final class App implements Model, RevisionCapable
                 ]), self::ARM_CHIP_OWNER), null];
         }
 
-        $app = $this->mutate(['pendingChipCancel' => null])->clearArmedNotice(self::ARM_CHIP_OWNER);
+        // R4-B: like the switch and the confirming close, a chip press is a
+        // user gesture the quit warning retires on.
+        $app = $this->mutate(['pendingChipCancel' => null, 'tabQuitWarned' => false])
+            ->clearArmedNotice(self::ARM_CHIP_OWNER, self::ARM_QUIT_OWNER);
         $cmd = null;
         if (!$foreground && $tab !== null) {
             [$app, $cmd] = $app->switchTab($tab);
@@ -7598,8 +7610,16 @@ final class App implements Model, RevisionCapable
         // P-TABS.g: mutate the deck BEFORE autoEnablePanes so the Sessions
         // auto-dock arm sees the count this very route produced, and hand the
         // settled app through the deck choke for the title + notices.
-        $app = $leaving->withChat($target)->mutate(['deck' => $deck, 'pendingTabClose' => null, 'pendingChipCancel' => null])
-            ->clearArmedNotice(self::ARM_CLOSE_OWNER, self::ARM_CHIP_OWNER)
+        // R4-B: the switch is also the quit warning's death path — the user
+        // left the tab the warning was about, so the spent flag retires with
+        // it and a later busy-background story is asked about afresh.
+        $app = $leaving->withChat($target)->mutate([
+            'deck' => $deck,
+            'pendingTabClose' => null,
+            'pendingChipCancel' => null,
+            'tabQuitWarned' => false,
+        ])
+            ->clearArmedNotice(self::ARM_CLOSE_OWNER, self::ARM_CHIP_OWNER, self::ARM_QUIT_OWNER)
             ->autoEnablePanes();
 
         // P-AGENT.b: prune the per-tab memory to the deck's live keys (a
@@ -7903,7 +7923,14 @@ final class App implements Model, RevisionCapable
 
         [$closed] = $deck->close($key);
 
-        return $this->withDeckEffects($this->mutate(['deck' => $closed, 'pendingTabClose' => null])->clearArmedNotice(self::ARM_CLOSE_OWNER), null);
+        // R4-B: a completed close changes the deck under the user's hands,
+        // so it retires the quit warning too — a later press re-asks if
+        // anything is streaming again.
+        return $this->withDeckEffects($this->mutate([
+            'deck' => $closed,
+            'pendingTabClose' => null,
+            'tabQuitWarned' => false,
+        ])->clearArmedNotice(self::ARM_CLOSE_OWNER, self::ARM_QUIT_OWNER), null);
     }
 
     /**
@@ -7928,16 +7955,22 @@ final class App implements Model, RevisionCapable
      * Quit with busy background tabs asks ONCE (P-TABS.e): the first press
      * spends {@see $tabQuitWarned} and lands a status row instead of
      * forwarding; every press after — or any press with nothing streaming —
-     * runs the pre-deck route, `delegateToChat`, untouched. Asking once and
-     * never re-arming is the plan's shape: a user who waits for the notice
-     * and presses again has read it.
+     * runs the pre-deck route, `delegateToChat`, untouched. R4-B keeps the
+     * ask-ONCE shape per warning and puts the row on the armed-notice
+     * ledger: the text is tagged {@see ARM_QUIT_OWNER} so it fades with the
+     * shared notice expiry and dies on the gesture paths that retire the
+     * spent flag — a switch, a successful close, a chip press — and a
+     * warning retired by a gesture re-arms, so faded text is always
+     * truthful: pressing again after a fade either quits (the warning
+     * stands) or asks afresh (the gesture retired it).
      *
      * @return array{0: self, 1: ?\Closure}
      */
     private function handleQuit(\SugarCraft\Core\Msg\QuitMsg $msg): array
     {
         if ($this->deck !== null && !$this->tabQuitWarned && $this->deckHasBusyBackground()) {
-            return [$this->mutate(['tabQuitWarned' => true])->withStatus(Lang::t('tabs.quit_arm')), null];
+            return [$this->mutate(['tabQuitWarned' => true])
+                ->withArmedStatus(Lang::t('tabs.quit_arm'), self::ARM_QUIT_OWNER), null];
         }
 
         return $this->delegateToChat($msg);
