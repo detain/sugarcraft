@@ -22,6 +22,10 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\AskFreeGrant;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowGrammarGlossary;
 use SugarCraft\Code\Workflows\WorkflowLinter;
@@ -148,6 +152,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         private ?\Closure $subAgentEmitter = null,
         private ?string $workflowsPath = null,
         private ?\Closure $agentRoster = null,
+        private ?\SugarCraft\Code\Background\BackgroundSupervisor $backgroundSupervisor = null,
+        private string $backgroundDirectory = '',
     ) {
     }
 
@@ -167,13 +173,13 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
     public function withEngine(EngineBackend $engine, ?\Closure $heartbeat = null, ?\Closure $subAgentEmitter = null): self
     {
-        return new self($this->root, $engine, $heartbeat, $subAgentEmitter, $this->workflowsPath, $this->agentRoster);
+        return new self($this->root, $engine, $heartbeat, $subAgentEmitter, $this->workflowsPath, $this->agentRoster, $this->backgroundSupervisor, $this->backgroundDirectory);
     }
 
     /** This tool keeping its run records (and loading `uses:`) under $workflowsPath. */
     public function withWorkflowsPath(string $workflowsPath): self
     {
-        return new self($this->root, $this->engine, $this->heartbeat, $this->subAgentEmitter, $workflowsPath, $this->agentRoster);
+        return new self($this->root, $this->engine, $this->heartbeat, $this->subAgentEmitter, $workflowsPath, $this->agentRoster, $this->backgroundSupervisor, $this->backgroundDirectory);
     }
 
     /**
@@ -183,7 +189,17 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      */
     public function withAgentRoster(\Closure $roster): self
     {
-        return new self($this->root, $this->engine, $this->heartbeat, $this->subAgentEmitter, $this->workflowsPath, $roster);
+        return new self($this->root, $this->engine, $this->heartbeat, $this->subAgentEmitter, $this->workflowsPath, $roster, $this->backgroundSupervisor, $this->backgroundDirectory);
+    }
+
+    /**
+     * The session daemon this tool may hand a run to (mirrors the Task tool's
+     * feed). A tool instance without it has no background option at all,
+     * which is how -p and embedders keep every workflow foreground.
+     */
+    public function withBackgroundSupervisor(\SugarCraft\Code\Background\BackgroundSupervisor $supervisor, string $workingDirectory = ''): self
+    {
+        return new self($this->root, $this->engine, $this->heartbeat, $this->subAgentEmitter, $this->workflowsPath, $this->agentRoster, $supervisor, $workingDirectory);
     }
 
     public function name(): string
@@ -268,6 +284,13 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                     'description' => 'A `runId` an earlier Workflow call returned: resume that run with this (possibly edited) plan. '
                         . 'Unchanged leading stages are carried at no cost; the first changed stage and every later one run live.',
                 ],
+                'background' => [
+                    'type' => 'boolean',
+                    'description' => 'Run the plan in the session background: the call returns at once with the run id, and the result '
+                        . 'arrives later as its own message. Default true. false forces this turn. A plan whose stages could raise a '
+                        . 'permission question, or a plain-less id-only resume, cannot be backgrounded and runs in the foreground '
+                        . '(or is refused) with the reason named.',
+                ],
             ],
             // Exactly one of `plan` / `workflow` is enforced in execute() with
             // a readable message; a schema-level `required` could not express
@@ -297,14 +320,20 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         if ($contextFile !== null && (!is_string($contextFile) || trim($contextFile) === '')) {
             return new ToolResult($toolCallId, 'Error: "contextFile" must be a path to a JSON or YAML file holding an object.', true);
         }
+        $resumeFrom = $args['resumeFrom'] ?? null;
+        if ($resumeFrom !== null && (!is_string($resumeFrom) || trim($resumeFrom) === '')) {
+            return new ToolResult($toolCallId, 'Error: "resumeFrom" must be a runId string an earlier Workflow call returned.', true);
+        }
+        $resumeFrom = $resumeFrom === null ? null : trim($resumeFrom);
+
         // The two plan inputs are ALTERNATIVES, and an ambiguous call is
         // refused rather than settled by precedence: a model that meant to
         // edit one copy and passed both would otherwise run bytes silently.
         if ($plan !== null && $saved !== null) {
             return new ToolResult($toolCallId, 'Error: "plan" and "workflow" are alternatives — pass the YAML in one or name a saved workflow, not both.', true);
         }
-        if ($plan === null && $saved === null) {
-            return new ToolResult($toolCallId, 'Error: the Workflow tool needs a non-empty "plan": the workflow as YAML, with a `stages:` list — or a "workflow" naming a saved one.', true);
+        if ($plan === null && $saved === null && $resumeFrom === null) {
+            return new ToolResult($toolCallId, 'Error: the Workflow tool needs a non-empty "plan": the workflow as YAML, with a `stages:` list — or a "workflow" naming a saved one, or a "resumeFrom" naming a claimed run.', true);
         }
 
         $dryRun = $args['dryRun'] ?? false;
@@ -316,12 +345,6 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         if ($budget !== null && (!is_int($budget) || $budget < 1)) {
             return new ToolResult($toolCallId, 'Error: "budget" must be a whole number of tokens, at least 1.', true);
         }
-
-        $resumeFrom = $args['resumeFrom'] ?? null;
-        if ($resumeFrom !== null && (!is_string($resumeFrom) || trim($resumeFrom) === '')) {
-            return new ToolResult($toolCallId, 'Error: "resumeFrom" must be a runId string an earlier Workflow call returned.', true);
-        }
-        $resumeFrom = $resumeFrom === null ? null : trim($resumeFrom);
 
         // A resume with no context reuses the one the run was started with.
         $contextGiven = array_key_exists('context', $args) && $args['context'] !== null;
@@ -418,10 +441,14 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             }
         }
 
-        try {
-            $workflow = $registry->fromYamlString((string) $plan, $planSource);
-        } catch (WorkflowLoadException $e) {
-            return new ToolResult($toolCallId, 'Error: the plan was not run. ' . $e->getMessage(), true);
+        $idOnlyResume = $plan === null && $saved === null && $resumeFrom !== null;
+        $workflow = null;
+        if (!$idOnlyResume) {
+            try {
+                $workflow = $registry->fromYamlString((string) $plan, $planSource);
+            } catch (WorkflowLoadException $e) {
+                return new ToolResult($toolCallId, 'Error: the plan was not run. ' . $e->getMessage(), true);
+            }
         }
 
         $engine = $this->engine;
@@ -458,30 +485,104 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         // run shows what each step really runs as (its preset's tools and
         // model), and the model probe says which names the session would
         // substitute.
-        $presetNames = WorkflowEngine::presetsNamedBy($workflow) === [] ? null : $workflows->presetNames();
-        $lint = WorkflowLinter::lint(
-            $workflows->lintView($workflow),
-            $context,
-            self::toolNamesOf($engine),
-            self::includeResolver($registry),
-            $presetNames,
-            WorkflowEngine::modelProbeFor($engine),
-        );
-
-        if ($dryRun) {
-            return new ToolResult($toolCallId, self::dryRunReport($workflow, $lint), $lint->hasErrors());
-        }
-
-        if ($lint->hasErrors()) {
-            return new ToolResult(
-                $toolCallId,
-                sprintf("Error: the plan was not run: lint found %s (nothing was dispatched).\n", self::lintCounts($lint)) . $lint->renderFindings(),
-                true,
+        $lint = null;
+        if (!$idOnlyResume) {
+            $presetNames = WorkflowEngine::presetsNamedBy($workflow) === [] ? null : $workflows->presetNames();
+            $lint = WorkflowLinter::lint(
+                $workflows->lintView($workflow),
+                $context,
+                self::toolNamesOf($engine),
+                self::includeResolver($registry),
+                $presetNames,
+                WorkflowEngine::modelProbeFor($engine),
             );
+
+            if ($dryRun) {
+                return new ToolResult($toolCallId, self::dryRunReport($workflow, $lint), $lint->hasErrors());
+            }
+
+            if ($lint->hasErrors()) {
+                return new ToolResult(
+                    $toolCallId,
+                    sprintf("Error: the plan was not run: lint found %s (nothing was dispatched).\n", self::lintCounts($lint)) . $lint->renderFindings(),
+                    true,
+                );
+            }
         }
 
-        $narration = new WorkflowNarration($this->subAgentEmitter, $toolCallId, $workflow->name);
-        $workflows->setAnnouncementSink($narration->sink());
+        // Background dispatch: the claim is stored first, the daemon executes
+        // it, and the result arrives as its own announcement — the tool never
+        // polls. Lawful only when nothing in the plan can raise a permission
+        // question into a host that has no turn to ask; an ask-capable plan
+        // runs in the foreground instead, with the reason named in the report.
+        $background = $args['background'] ?? null;
+        if ($background !== null && !is_bool($background)) {
+            return new ToolResult($toolCallId, 'Error: "background" must be true or false.', true);
+        }
+        $wantBackground = ($background ?? true) && !$dryRun && $this->backgroundSupervisor !== null;
+        if ($idOnlyResume && !$wantBackground) {
+            return new ToolResult($toolCallId, 'Error: a resume without its plan text runs in the background only; pass the plan to resume in the foreground.', true);
+        }
+        $foregroundNote = '';
+        if ($wantBackground) {
+            $why = $workflow === null
+                ? ($engine->permissionGate()?->mode() === PermissionMode::BypassPermissions
+                    ? null
+                    : 'this resume carries no plan text to pre-check, and the session does not bypass permission prompts')
+                : $this->planAskFree($workflow, $engine);
+            if ($why === null) {
+                $runId = $resumeFrom ?? $workflows->claimPlanRun((string) $plan, $context);
+                $task = 'Run the stored workflow plan identified by resume id ' . $runId . ' to completion and report its result.';
+                $stageBound = $workflow?->timeout;
+                $session = $this->backgroundSupervisor->spawnSession(
+                    name: 'workflow: ' . ($workflow === null ? $runId : $workflow->name),
+                    agent: new Agent(
+                        name: 'workflow',
+                        description: 'Background workflow run ' . $runId,
+                        prompt: $task,
+                        model: $engine->model(),
+                        provider: $engine->provider()->name(),
+                        tools: [],
+                        skillNames: [],
+                        hooks: [],
+                        isActive: true,
+                    ),
+                    task: $task,
+                    workingDirectory: $this->backgroundDirectory !== '' ? $this->backgroundDirectory : (getcwd() ?: '.'),
+                    timeoutSeconds: $stageBound !== null && $stageBound > 0 ? $stageBound * max(1, count($workflow->stages)) : null,
+                    tags: array_values(array_filter([
+                        'workflow',
+                        'workflow-run:' . $runId,
+                        $engine->sessionId() === null ? null : BackgroundSession::PARENT_TAG_PREFIX . $engine->sessionId(),
+                    ], static fn (?string $tag): bool => $tag !== null)),
+                    delegation: array_filter([
+                        'kind' => 'workflow',
+                        'workflowRun' => $runId,
+                        'budget' => $budget === null ? '' : (string) $budget,
+                        'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
+                        'scope' => $engine->sessionId() ?? '',
+                    ], static fn (string $value): bool => $value !== ''),
+                );
+                Log::raw(sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId));
+
+                return new ToolResult(
+                    $toolCallId,
+                    sprintf(
+                        'Workflow run %s is executing in the background as %s. Do not sleep or poll for it: when it settles, its summary '
+                            . 'and report path arrive in this conversation as a new message, and a turn starts for it if none is running. '
+                            . 'Check it with the Subagents tool; a stopped or failed run resumes with resumeFrom %s. Carry on with other work meanwhile.',
+                        $runId,
+                        $session->id,
+                        $runId,
+                    ),
+                );
+            }
+            $foregroundNote = 'Foreground note: ' . $why . '. The run executes here instead. ';
+        }
+
+        $narration = $idOnlyResume ? null : new WorkflowNarration($this->subAgentEmitter, $toolCallId, $workflow->name);
+        if ($narration !== null) {
+            $workflows->setAnnouncementSink($narration->sink());
         // Announced when the run is claimed, because a killed process never reaches
         // the result that carries this ID. The TUI sees it on the Workflow row's
         // live line (the narration channel, the only transcript-side surface this
@@ -492,6 +593,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             Log::raw($line);
         });
         $narration->started();
+        }
 
         try {
             $result = $resumeFrom === null
@@ -517,7 +619,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
         return new ToolResult(
             $toolCallId,
-            self::report($workflow, $result, $lint, $executor->dispatchLog(), $captures, $budget, $workflow->maxTokens),
+            $foregroundNote . self::report($workflow, $result, $lint, $executor->dispatchLog(), $captures, $budget, $workflow->maxTokens),
             !$result->isSuccess(),
         );
     }
@@ -666,6 +768,54 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      * keeps that as its user tier; with no home to anchor to, the bare
      * registry default stands in.
      */
+    /**
+     * Why this plan could raise a permission question when its stages have no
+     * host turn to ask into, or null when every stage is ask-free under the
+     * session's current gate. This mirrors the engine executor's fork law from
+     * the outside: a stage's effective tools are the session's tools narrowed
+     * by its own `tools:` list, and delegation- or relay-capable tools are a
+     * risk by construction. Bypass mode asks nothing, so it is free.
+     *
+     * The check fails toward the foreground: any stage shape it cannot
+     * resolve is treated as ask-capable, never waved through.
+     */
+    private function planAskFree(Workflow $workflow, EngineBackend $engine): ?string
+    {
+        $gate = $engine->permissionGate();
+        if ($gate !== null && $gate->mode() === PermissionMode::BypassPermissions) {
+            return null;
+        }
+
+        $live = [];
+        foreach ($engine->tools() as $tool) {
+            $live[$tool->name()] = $tool;
+        }
+
+        foreach ($workflow->stages as $stage) {
+            $label = is_array($stage) ? (string) ($stage['name'] ?? '?') : '?';
+            $tasks = is_array($stage) ? ($stage['tasks'] ?? null) : null;
+            if (!is_array($tasks)) {
+                return sprintf('stage "%s" carries a shape this pre-check cannot resolve', $label);
+            }
+
+            foreach ($tasks as $task) {
+                if (!$task instanceof WorkflowTask) {
+                    return sprintf('stage "%s" carries a shape this pre-check cannot resolve', $label);
+                }
+
+                $tools = $task->tools === []
+                    ? array_values($live)
+                    : array_values(array_intersect_key($live, array_flip($task->tools)));
+                $why = AskFreeGrant::askRisk($tools, [$gate], $task->tools);
+                if ($why !== null) {
+                    return sprintf('stage "%s" %s', $label, $why);
+                }
+            }
+        }
+
+        return null;
+    }
+
     private function registry(): WorkflowRegistry
     {
         try {
