@@ -307,6 +307,7 @@ final class AgentWindowViewportTest extends TestCase
         $cancelled = $this->chromeClick($armed, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
         $this->assertNull($cancelled->pendingChipCancel);
         $this->assertSame(['run-a'], $cancelled->agentCancelArmed['ids'] ?? null);
+        $this->assertNull($cancelled->statusOwner, 'R4-TABARM: the confirming press hands the status row back to plain notices');
     }
 
     /** A press on a different running chip moves the arm there; it never confirms the first. */
@@ -342,6 +343,7 @@ final class AgentWindowViewportTest extends TestCase
         $live->apply(new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'run-a', 'explore', '', 2, 'done', parentCallId: 'call_x', parentSessionId: self::TAB2_SESSION));
         [$settled] = $armed->update(new WindowSizeMsg(self::COLS, self::ROWS));
         $this->assertNull($settled->pendingChipCancel, 'a finished run carries no cancel arm');
+        $this->assertNull($settled->status, 'R4-TABARM: the settle drops the chip notice with the arm');
 
         $dismissed = $this->chromeClick($settled, WindowStrip::ZONE_AGENT_CLOSE_PREFIX . 'run-a');
         $this->assertNull($dismissed->agentCancelArmed, 'the settled chip\'s press dismisses, it does not cancel');
@@ -360,6 +362,7 @@ final class AgentWindowViewportTest extends TestCase
 
         $this->assertNotSame($armed->deck?->activeKey(), $switched->deck?->activeKey());
         $this->assertNull($switched->pendingChipCancel);
+        $this->assertNull($switched->status, 'R4-TABARM: the tab switch drops the chip notice too');
     }
 
     /** The `‹+N›` fold marker opens the agent dashboard. */

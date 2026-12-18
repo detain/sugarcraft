@@ -65,6 +65,7 @@ final class TabCloseAndQuitTest extends TestCase
         self::assertSame(1, $closed->deck?->count());
         self::assertFalse($closed->deck?->has('tab-1'));
         self::assertNull($closed->pendingTabClose);
+        self::assertNull($closed->status, 'R4-TABARM: the confirming close takes its notice with it');
     }
 
     public function testADifferentTargetSpendsNothingOfTheArm(): void
@@ -125,6 +126,7 @@ final class TabCloseAndQuitTest extends TestCase
         }
         self::assertFalse($idle->chat?->inFlight ?? true, 'fixture: the turn was cancelled');
         self::assertNull($idle->pendingTabClose, 'an arm must not carry over to the next turn on that tab');
+        self::assertNull($idle->status, 'R4-TABARM: and its notice lapses with it');
     }
 
     public function testClosingAnIdleTabTakesOnePress(): void
@@ -166,6 +168,7 @@ final class TabCloseAndQuitTest extends TestCase
         self::assertFalse($closed->deck?->has('tab-1'));
         self::assertSame('tab-2', $closed->deck?->activeKey());
         self::assertNull($closed->pendingTabClose);
+        self::assertNull($closed->status, 'R4-TABARM: the move-away inside the press carries the notice, the close at its end drops it');
     }
 
     public function testQuitWithABusyBackgroundTabAsksExactlyOnce(): void
@@ -196,5 +199,75 @@ final class TabCloseAndQuitTest extends TestCase
 
         self::assertFalse($after->tabQuitWarned);
         self::assertNotSame(Lang::t('tabs.quit_arm'), $after->status);
+    }
+
+    /**
+     * R4-TABARM (ported from the read-only lane's ProofStickyTabNoticeTest,
+     * flipped from PROOF-OF-STICKINESS to REGRESSION-AGAINST-IT): a tab
+     * switch is the user leaving the tab the warning was about — the notice
+     * dies with the arm on the same mutate that drops the arm.
+     */
+    public function testATabSwitchDropsTheArmNoticeWithTheArm(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$opened] = $app->update(new OpenTabMsg());
+        [$armed] = $opened->update(new CloseTabMsg('tab-1'));
+        self::assertSame(Lang::t('tabs.close_arm'), $armed->status, 'fixture: the arm row is on screen');
+
+        [$switched] = $armed->update(new KeyMsg(KeyType::Tab, ctrl: true));
+
+        self::assertNull($switched->pendingTabClose, 'the switch clears the arm state');
+        self::assertNull($switched->status, 'R4-TABARM: right away, not on the next unrelated notice');
+    }
+
+    /**
+     * R4-TABARM separation pin: "disappears after a little while" is counted
+     * in dispatched messages, and it expires the TEXT only. The arm itself
+     * stays clock-free (P1-6) — a confirming press after the fade still
+     * closes the tab it was armed for.
+     */
+    public function testTheArmNoticeFadesAfterEventsWhileTheArmStaysHonored(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$opened] = $app->update(new OpenTabMsg());
+        [$armed] = $opened->update(new CloseTabMsg('tab-1'));
+        self::assertSame(Lang::t('tabs.close_arm'), $armed->status);
+
+        $later = $armed;
+        for ($i = 0; $i < 10; $i++) {
+            [$later] = $later->update(new WindowSizeMsg(100, 30));
+        }
+
+        self::assertNull($later->status, 'R4-TABARM: the notice fades after a while of traffic');
+        self::assertSame('tab-1', $later->pendingTabClose, 'the arm — the PERMISSION — outlives its text');
+
+        [$closed] = $later->update(new CloseTabMsg('tab-1'));
+        self::assertFalse($closed->deck?->has('tab-1'), 'a press after the fade still closes: message expiry is not arm expiry');
+    }
+
+    /**
+     * R4-TABARM: a fresh arm rewrites the row even after a previous notice
+     * for the same gesture faded — the expiry is per-write, not a one-shot
+     * mute of the line.
+     */
+    public function testAFreshArmRewritesTheRowAfterTheOldNoticeFaded(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$opened] = $app->update(new OpenTabMsg());
+        [$armed] = $opened->update(new CloseTabMsg('tab-1'));
+
+        $faded = $armed;
+        for ($i = 0; $i < 10; $i++) {
+            [$faded] = $faded->update(new WindowSizeMsg(100, 30));
+        }
+        self::assertNull($faded->status, 'fixture: the first notice faded, the arm still holds');
+
+        // Abandon the arm with a switch (state+notice drop together), come
+        // back, and arm again: the row lights up a second time.
+        [$away] = $faded->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        [$back] = $away->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        [$rearmed] = $back->update(new CloseTabMsg('tab-1'));
+
+        self::assertSame(Lang::t('tabs.close_arm'), $rearmed->status, 'the fresh arm rewrites the notice');
     }
 }
