@@ -5,18 +5,26 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Permissions;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\PermissionRequestMsg;
+use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\PendingAsk;
+use SugarCraft\Code\Chat;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
+use SugarCraft\Code\Hooks\HookManager;
+use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionFlow;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionPrompt;
 use SugarCraft\Code\Permissions\PolicyAskScope;
+use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\ToolCall as WireToolCall;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
 
 /**
  * What the permission modal PROMISES on a protect-files policy question.
@@ -186,5 +194,114 @@ final class PolicyGrantModalTest extends TestCase
             null,
             $ask,
         );
+    }
+
+    public function testTheFileKeyAnswersThePromptAndTheNextSamePathCallPasses(): void
+    {
+        [$chat] = $this->blockedModalChat();
+        $subjects = $chat->permissionPolicyScope();
+        $this->assertNotNull($subjects, 'the policy question carries its subjects');
+        $file = (string) ($subjects['files'][0] ?? '');
+        $this->assertNotSame('', $file, 'a skills file has its own subject');
+
+        [$answered, $released] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
+        $this->assertNull($answered->pendingPermission(), 'the file answer clears the prompt');
+        $this->assertSame([], $answered->permissionGrants(), 'a policy answer never rides the session memo');
+        $granted = $this->policyStoreOf($answered);
+        $this->assertNotNull($granted, 'the answer records a grant');
+        $this->assertTrue($granted->covers($file), 'the recorded grant covers the answered file');
+
+        [$again] = $answered->update($this->modalCall('Edit', ['file_path' => $file], 'call_p2'));
+        $this->assertNull($again->pendingPermission(), 'the answered path must not ask again');
+    }
+
+    public function testTheDirectoryKeyAnswersOnlyOnItsSecondPress(): void
+    {
+        [$chat] = $this->blockedModalChat();
+        $subjects = $chat->permissionPolicyScope();
+        $root = (string) ($subjects['dirs'][0] ?? '');
+        $this->assertNotSame('', $root, 'a skills file has a protected root to answer');
+
+        [$armed] = $chat->update(new KeyMsg(KeyType::Char, 'd'));
+        $this->assertNotNull($armed->pendingPermission(), 'the first press arms; it answers nothing');
+        $this->assertTrue($armed->permissionPolicyDirArmed());
+
+        [$committed] = $armed->update(new KeyMsg(KeyType::Char, 'd'));
+        $this->assertNull($committed->pendingPermission(), 'the second press commits the directory');
+        $this->assertFalse($committed->permissionPolicyDirArmed(), 'the marker clears with the prompt');
+        $granted = $this->policyStoreOf($committed);
+        $this->assertNotNull($granted);
+        $this->assertTrue($granted->covers($root . '/b.md'), 'a sibling under the protected root is answered');
+
+        [$again] = $committed->update($this->modalCall('Edit', ['file_path' => $root . '/c.md'], 'call_p3'));
+        $this->assertNull($again->pendingPermission(), 'the directory answer holds for later siblings');
+    }
+
+    public function testAnsweringOnceAfterArmingDoesNotGrantTheDirectory(): void
+    {
+        [$chat] = $this->blockedModalChat();
+
+        [$armed] = $chat->update(new KeyMsg(KeyType::Char, 'd'));
+        $this->assertTrue($armed->permissionPolicyDirArmed(), 'the first press armed the directory answer');
+
+        [$done] = $armed->update(new KeyMsg(KeyType::Char, 'y'));
+        $this->assertNull($done->pendingPermission(), '`y` answers this one call and clears the prompt');
+        $this->assertFalse($done->permissionPolicyDirArmed(), 'the marker does not outlive the prompt');
+        $this->assertNull($this->policyStoreOf($done), 'arming alone records nothing');
+    }
+
+    public function testAQuestionUnderANewSessionStartsWithNoPolicyAnswers(): void
+    {
+        [$chat] = $this->blockedModalChat();
+
+        [$answered] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
+        $this->assertNotNull($this->policyStoreOf($answered), 'the answer recorded its grant');
+
+        $mutate = new \ReflectionMethod($answered, 'mutate');
+        $mutate->setAccessible(true);
+        /** @var Chat $switched */
+        $switched = $mutate->invoke($answered, ['currentSessionId' => 'some-other-session']);
+        $this->assertNull($this->policyStoreOf($switched), 'the grants belong to the transcript they answered');
+    }
+
+    /**
+     * A real Chat blocked on a real protect-files question about a skills
+     * file, built exactly like the key-binding drift fixture: the prompt
+     * arrives through the hook chain, not from a hand-made frame.
+     *
+     * @return array{0: Chat, 1: string}
+     */
+    private function blockedModalChat(): array
+    {
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(new ProtectFilesHook());
+
+        [$blocked] = (new Chat(
+            history: [Message::user('write the skill')],
+            inputBuf: '',
+            backend: new EchoBackend(),
+            projectRoot: $this->root . '/project',
+        ))
+            ->withSize(100, 30)
+            ->registerTool('Edit', static fn (array $args): string => 'written')
+            ->withHooks($hooks)
+            ->update($this->modalCall('Edit', ['file_path' => $this->root . '/project/.candy-code/skills/a.md'], 'call_p1'));
+
+        $this->assertNotNull($blocked->pendingPermission(), 'the policy guard must ask');
+
+        return [$blocked, $this->root];
+    }
+
+    private function modalCall(string $tool, array $arguments, string $id): AssistantMsg
+    {
+        return new AssistantMsg(Message::assistant('running')->withToolCalls([new ToolCall($tool, $arguments, $id)]));
+    }
+
+    private function policyStoreOf(Chat $chat): ?PolicyPathGrants
+    {
+        $property = new \ReflectionProperty($chat, 'policySessionGrants');
+        $property->setAccessible(true);
+
+        return $property->getValue($chat);
     }
 }
