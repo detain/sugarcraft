@@ -83,6 +83,39 @@ $parser->parseComplete("hello\x1b[31mworld\x1b[0m");
 
 A fuller walkthrough lives in two examples: [`examples/debug.php`](examples/debug.php) walks one stream per `Handler` event family (print/CSI, execute, ESC, OSC, OSC 8 raw payloads, DCS, APC, C1 introducers), and [`examples/adapter.php`](examples/adapter.php) drives `HandlerAdapter` itself — the DECSET multi-mode fan-out, the OSC 8 open/close decode, and the sieve with its `$fallback` escape hatch.
 
+### Import aliases (house pattern)
+
+The machine sits one namespace deeper than the rest of the lib —
+`SugarCraft\AnsiParser\Parser\Parser` — and its bare `Token` shares a name
+with sugar-core's `Util\Token`, so the house rule at a consumer boundary is:
+**import the lib type bare when your own namespace has no name to spare for
+it, alias when it does.** Nobody renames `Parser` itself today —
+`candy-codeshot/src/AnsiParser.php:7` takes it plain — but both collision
+shapes ship:
+
+```php
+use SugarCraft\AnsiParser\Parser\Parser;                           // no local Parser
+use SugarCraft\AnsiParser\Token as AnsiToken;                     // sugar-core owns Util\Token
+use SugarCraft\AnsiParser\Parser\DebugHandler as LibDebugHandler;  // sugar-vterm owns Parser\DebugHandler
+```
+
+The proofs: `sugar-core/src/Renderer.php:8` and
+`sugar-core/src/Util/Parser.php:8` write `Token as AnsiToken`, and
+`sugar-vterm/src/Parser/DebugHandler.php:7` writes `DebugHandler as
+LibDebugHandler` — that last file is itself the deprecated `class_alias`
+façade for the lib class, so the bare name is already taken there.
+Cross-package line numbers drift; search the alias in the file rather than
+trusting the cite. A consumer that owns a `Parser` of its own follows the
+same rule and gives the lib class the `Ansi`-prefixed spelling:
+`use SugarCraft\AnsiParser\Parser\Parser as AnsiParser;`.
+
+The durable cure — flatten the class to `SugarCraft\AnsiParser\AnsiParser`,
+or ship a root-level `class_alias` façade so both spellings load — is a
+rename, so it is next-major work and stays deferred here. When it lands it
+follows the shape this lib already carries: `Parser\OscHandlerImpl` keeps its
+old FQN alive through `class_alias`, pinned by
+`RecordingOscHandlerTest::testOldNameIsTheSameClass`.
+
 ## Handler interface
 
 Implement `SugarCraft\AnsiParser\Parser\Handler` to consume parse events:
