@@ -4245,6 +4245,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 continue;
             }
 
+            // A map stage's templated resource is a PER-ITEM binding: the
+            // item's locks resolve against the item context and are taken at
+            // admission (see executeMapStage). Blanket-holding the literal
+            // template text here would serialize the whole stage on a
+            // nonsense name. Static names still blanket, byte-identical.
+            if ($stageType === 'map' && str_contains($task->resource, '{{')) {
+                continue;
+            }
+
             $asked = $task->lockWaitSeconds ?? self::DEFAULT_STAGE_LOCK_WAIT_SECONDS;
             $waits[$task->resource] = max($asked, $waits[$task->resource] ?? 0);
         }
@@ -4287,6 +4296,82 @@ final class WorkflowEngine implements WorkflowEngineInterface
         foreach ($held as $handle) {
             $locks->release($handle);
         }
+    }
+
+    /**
+     * The resource names a task declares for ONE map item. A whole-bare
+     * `{{item.locks}}`-shaped template resolves to the TYPED value: a list
+     * expands to one lock per element (stringified scalars, trimmed, empties
+     * dropped, deduped, sorted), a scalar names one lock, and nothing
+     * resolving to nothing means the item declares no lock. A prose template
+     * interpolates to a single name, and a plain name passes through trimmed
+     * — byte-identical to the static path. This is what lets
+     * `resource: "{{item.locks}}"` serialize plan items mechanically instead
+     * of collapsing the whole list into one JSON-blob name.
+     *
+     * @return list<string>
+     */
+    private function resolveResourceNames(WorkflowTask $task, array $itemContext): array
+    {
+        $template = $task->resource;
+        if ($template === null) {
+            return [];
+        }
+
+        $name = trim($template);
+        if ($name === '') {
+            return [];
+        }
+
+        if (!str_contains($name, '{{')) {
+            return [$name];
+        }
+
+        $value = null;
+        if (preg_match('/^\{\{\s*([^{}\s]+)\s*\}\}$/u', $name, $single) === 1) {
+            $token = $single[1];
+            $fanOut = is_array($itemContext[self::FAN_OUT_ITEM_CONTEXT_KEY] ?? null)
+                ? $itemContext[self::FAN_OUT_ITEM_CONTEXT_KEY]
+                : null;
+            if ($token === 'index') {
+                $value = $fanOut !== null ? (string) (int) ($fanOut['index'] ?? 0) : null;
+            } elseif ($token === 'item' && $fanOut !== null) {
+                $value = $fanOut['item'] ?? null;
+            } elseif (str_starts_with($token, 'item.') && $fanOut !== null && array_key_exists('item', $fanOut)) {
+                $leaf = JsonPointer::resolve($fanOut['item'], substr($token, 5));
+                $value = $leaf['found'] ? $leaf['value'] : null;
+            } else {
+                $value = $itemContext[$token] ?? null;
+            }
+        } else {
+            $value = $this->interpolateContext($name, $itemContext);
+        }
+
+        if (is_array($value) && array_is_list($value)) {
+            $names = [];
+            foreach ($value as $element) {
+                if (is_array($element) || is_object($element)) {
+                    continue;
+                }
+                $part = trim((string) $element);
+                if ($part !== '') {
+                    $names[$part] = true;
+                }
+            }
+            $list = array_map('strval', array_keys($names));
+            sort($list);
+
+            return $list;
+        }
+
+        if ($value === null || is_bool($value)) {
+            return [];
+        }
+
+        $text = is_array($value) || is_object($value) ? self::itemText($value) : (string) $value;
+        $text = trim($text);
+
+        return $text === '' ? [] : [$text];
     }
 
     /**
@@ -6351,6 +6436,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $configRefusal = null;
         $running = [];
         $next = 0;
+        // A templated `resource:` is a PER-ITEM binding: the declaring tasks'
+        // names resolve against each item's context and are taken at
+        // admission, held for the item's whole life, and given back when it
+        // settles. The items' own fibers never touch flock — the parent pump
+        // does, so a contended name defers admission instead of freezing the
+        // process on a blocking lock between fibers.
+        $lockTasks = array_values(array_filter(
+            $this->collectStageTasks($stage, 'map'),
+            static fn (WorkflowTask $task): bool => $task->resource !== null && str_contains($task->resource, '{{'),
+        ));
+        /** @var array<int, list<resource>> $itemLocks */
+        $itemLocks = [];
+        /** @var array<int, float> $blockedSince */
+        $blockedSince = [];
 
         // A configuration refusal (an undeclared or denied tool) fails every
         // item the same way, so the first one stops admitting items: one
@@ -6376,6 +6475,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'configRefusal' => $e instanceof StageConfigRefusal ? self::flatLine($e->getMessage()) : null,
         ];
 
+        // Every settle path gives back the item's held resource locks before
+        // the outcome is recorded; an item that never held locks costs
+        // nothing here (release is idempotent).
+        $settleTracked = function (int $i, array $outcome) use (&$itemLocks, $settle): void {
+            if (isset($itemLocks[$i])) {
+                $this->releaseStageResources($itemLocks[$i]);
+                unset($itemLocks[$i]);
+            }
+            $settle($i, $outcome);
+        };
+
         $previousBatch = $this->batchDispatch;
         $this->batchDispatch = true;
         try {
@@ -6385,7 +6495,64 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         $halt = true;
                         break;
                     }
-                    $i = $next++;
+                    $i = $next;
+                    if ($lockTasks !== []) {
+                        $itemContext = self::fanOutItemContext($context, $isGlob, $isGlob ? $keys[$i] : null, $items, $i);
+                        $admitNames = [];
+                        $admitBound = 0;
+                        foreach ($lockTasks as $lockTask) {
+                            foreach ($this->resolveResourceNames($lockTask, $itemContext) as $lockName) {
+                                $admitNames[$lockName] = true;
+                            }
+                            $admitBound = max($admitBound, $lockTask->lockWaitSeconds ?? self::DEFAULT_STAGE_LOCK_WAIT_SECONDS);
+                        }
+                        if ($admitNames !== []) {
+                            $names = array_keys($admitNames);
+                            sort($names);
+                            $locks = $this->stageResourceLocks();
+                            $admitLocks = [];
+                            $refused = null;
+                            foreach ($names as $lockName) {
+                                try {
+                                    $admitLocks[] = $locks->acquire($lockName, 0.0);
+                                } catch (\Throwable) {
+                                    $refused = $lockName;
+                                    break;
+                                }
+                            }
+                            if ($refused !== null) {
+                                $this->releaseStageResources($admitLocks);
+                                $now = microtime(true);
+                                $blockedSince[$i] ??= $now;
+                                if ($running !== []) {
+                                    // Other items are draining; the next pump
+                                    // pass re-probes this head for free.
+                                    break;
+                                }
+                                if ($admitBound > 0 && $now - $blockedSince[$i] < (float) $admitBound) {
+                                    usleep(self::MAP_IDLE_USEC);
+                                    continue;
+                                }
+                                unset($blockedSince[$i]);
+                                $next++;
+                                $settleTracked($i, [
+                                    'row' => [
+                                        'key' => $keys[$i],
+                                        'index' => $i,
+                                        'status' => 'failed',
+                                        'steps' => new \stdClass(),
+                                        'error' => 'timed out waiting for stage resource lock ' . $refused . ' — waited ' . $admitBound . 's',
+                                    ],
+                                    'agents' => [],
+                                    'ceiling' => null,
+                                ]);
+                                continue;
+                            }
+                            $itemLocks[$i] = $admitLocks;
+                        }
+                    }
+                    unset($blockedSince[$i]);
+                    $next++;
                     // A full closure: the chain must see $halt flip while it runs.
                     $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt): array {
                         return $this->runMapItem($steps, $context, $items, $keys[$i], $i, $isGlob, $workflow->timeout, $stageClock, $halt);
@@ -6393,11 +6560,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     try {
                         $fiber->start();
                     } catch (\Throwable $e) {
-                        $settle($i, $crashed($i, $e));
+                        $settleTracked($i, $crashed($i, $e));
                         continue;
                     }
                     if ($fiber->isTerminated()) {
-                        $settle($i, $fiber->getReturn());
+                        $settleTracked($i, $fiber->getReturn());
                         continue;
                     }
                     $running[$i] = $fiber;
@@ -6416,13 +6583,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         $fiber->resume();
                     } catch (\Throwable $e) {
                         unset($running[$i]);
-                        $settle($i, $crashed($i, $e));
+                        $settleTracked($i, $crashed($i, $e));
                         $progressed = true;
                         continue;
                     }
                     if ($fiber->isTerminated()) {
                         unset($running[$i]);
-                        $settle($i, $fiber->getReturn());
+                        $settleTracked($i, $fiber->getReturn());
                         $progressed = true;
                     }
                 }
@@ -6437,6 +6604,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         } finally {
             $this->batchDispatch = $previousBatch;
+        }
+
+        // Defensive: every admitted item settles through $settleTracked, but
+        // a lock must never outlive the stage that took it.
+        foreach ($itemLocks as $heldHandles) {
+            $this->releaseStageResources($heldHandles);
         }
 
         $rows = [];

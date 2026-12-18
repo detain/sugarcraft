@@ -863,6 +863,15 @@ mechanical instead of a convention somebody remembered to write down.
   lock.)
 - **Absent means untouched:** a stage whose tasks name no resource opens no
   lock file at all — pre-O3 runs, byte for byte.
+- **In a map stage, a `{{item.*}}` name binds per item:** a step task's
+  `resource: "{{item.locks}}"` resolves against each row — a list value
+  expands to one lock per element — and the engine takes those locks at the
+  item's admission and releases them when the item settles, so two items
+  naming the same lock never run at once while items with disjoint names
+  flow side by side. This is how plan-queue rows serialize mechanically.
+  A static name inside a map stage keeps today's whole-stage blanket, so
+  never spell a dynamic name the same as a static one in the same stage:
+  the blanket would hold it and the per-item items could only time out.
 
 ### `capture` moves a stage's output into a file
 

@@ -487,6 +487,160 @@ final class WorkflowStageResourceLockTest extends TestCase
         );
     }
 
+    // ------------------------------------------------------------------ per-item bindings
+
+    public function testMapItemsSharingADynamicLockNameNeverRunAtOnce(): void
+    {
+        $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+        $registry->register($registry->fromYamlString(
+            "name: maplock\n"
+            . "description: two items sharing one dynamic lock name\n"
+            . "stages:\n"
+            . "  - name: drive\n"
+            . "    type: map\n"
+            . "    from:\n"
+            . "      context: rows\n"
+            . "      key: id\n"
+            . "      chunk: 2\n"
+            . "    steps:\n"
+            . "      - name: fix\n"
+            . "        agent: coder\n"
+            . "        prompt: fix {{item.id}}\n"
+            . "        resource: '{{item.locks}}'\n",
+            'maplock',
+        ));
+
+        // Each item marks its critical section; if the per-item lock ever
+        // stopped binding, the two 120ms holds would interleave and the log
+        // would read START/START/END/END instead of two closed pairs.
+        $log = $this->tempDir . '/order.log';
+        foreach (['a', 'b'] as $id) {
+            $this->script['fix ' . $id] = static function (SubAgent $subAgent) use ($log, $id): ?AgentResult {
+                file_put_contents($log, "START {$id}\n", \FILE_APPEND);
+                usleep(120_000);
+                file_put_contents($log, "END {$id}\n", \FILE_APPEND);
+
+                return null; // ride the capturing fake's default Completed result
+            };
+        }
+
+        $run = $this->engineFor($registry)->run('maplock', [
+            'rows' => [
+                ['id' => 'a', 'locks' => ['rev-a']],
+                ['id' => 'b', 'locks' => ['rev-a']],
+            ],
+        ]);
+
+        self::assertSame(WorkflowStatus::Completed, $run->status);
+        self::assertSame(['fix a', 'fix b'], $this->prompts, 'both items ran, the head first');
+
+        $pairs = [];
+        foreach (array_filter(explode("\n", (string) file_get_contents($log))) as $line) {
+            $pairs[] = $line;
+        }
+        self::assertSame(['START a', 'END a', 'START b', 'END b'], $pairs, 'the critical sections never overlap');
+
+        $rows = self::mapItemRows($run);
+        self::assertSame(['completed', 'completed'], [$rows['a']['status'] ?? '?', $rows['b']['status'] ?? '?']);
+    }
+
+    public function testAListValuedLockTimesOutLoudWhileADisjointItemCompletes(): void
+    {
+        $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+        $registry->register($registry->fromYamlString(
+            "name: mapwait\n"
+            . "description: one item wants a name a stranger already holds\n"
+            . "stages:\n"
+            . "  - name: drive\n"
+            . "    type: map\n"
+            . "    from:\n"
+            . "      context: rows\n"
+            . "      key: id\n"
+            . "      chunk: 2\n"
+            . "    steps:\n"
+            . "      - name: fix\n"
+            . "        agent: coder\n"
+            . "        prompt: fix {{item.id}}\n"
+            . "        resource: '{{item.locks}}'\n"
+            . "        lockWaitSeconds: 1\n",
+            'mapwait',
+        ));
+
+        // Hold one of the list's names from outside; acquisition walks the
+        // list in sorted order, so the refused name must surface in the row.
+        $lockDir = $this->tempDir . '/locks';
+        mkdir($lockDir, 0700, true);
+        $held = fopen(StageResourceLocks::pathFor($lockDir, 'rev-x'), 'c+');
+        self::assertIsResource($held);
+        self::assertTrue(flock($held, \LOCK_EX));
+
+        try {
+            $run = $this->engineFor($registry)->run('mapwait', [
+                'rows' => [
+                    ['id' => 'a', 'locks' => ['rev-y']],
+                    ['id' => 'b', 'locks' => ['rev-x']],
+                ],
+            ]);
+        } finally {
+            flock($held, \LOCK_UN);
+            fclose($held);
+        }
+
+        self::assertSame(WorkflowStatus::Failed, $run->status, 'one casualty, no minSuccess, fails the map stage');
+        self::assertSame(['fix a'], $this->prompts, 'the blocked item never dispatches while it waits');
+
+        $rows = self::mapItemRows($run);
+        self::assertSame('completed', $rows['a']['status'] ?? '?', 'the disjoint name flows side by side');
+        self::assertSame('failed', $rows['b']['status'] ?? '?');
+        $error = (string) ($rows['b']['error'] ?? '');
+        self::assertStringContainsString('timed out waiting for stage resource lock rev-x', $error);
+        self::assertStringContainsString('waited 1s', $error, 'the row names the bound it honored');
+    }
+
+    public function testResourceNamesFollowListValuesSortDedupAndTrim(): void
+    {
+        $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+        $engine = $this->engineFor($registry);
+
+        $fanOut = new \ReflectionMethod(WorkflowEngine::class, 'fanOutItemContext');
+        $fanOut->setAccessible(true);
+        $itemContext = $fanOut->invoke(
+            null,
+            ['seedlist' => ['zeta', 'alpha']],
+            false,
+            null,
+            [['id' => 'k9', 'locks' => [' beta ', 'alpha', '', 'alpha', 7]]],
+            0,
+        );
+
+        $resolve = new \ReflectionMethod($engine, 'resolveResourceNames');
+        $resolve->setAccessible(true);
+        $declaring = static fn (string $template): WorkflowTask => Tasks::agent('coder')->prompt('p')->resource($template)->build();
+
+        self::assertSame(
+            ['7', 'alpha', 'beta'],
+            $resolve->invoke($engine, $declaring('{{item.locks}}'), $itemContext),
+            'a list row expands to real names — cast, trimmed, deduped, sorted like the multi-resource stage law',
+        );
+        self::assertSame(['gpu'], $resolve->invoke($engine, $declaring('gpu'), $itemContext), 'a plain name rides byte-identical');
+        self::assertSame(['0'], $resolve->invoke($engine, $declaring('{{index}}'), $itemContext));
+        self::assertSame(['gpu-k9'], $resolve->invoke($engine, $declaring('gpu-{{item.id}}'), $itemContext), 'prose templates interpolate to one name');
+        self::assertSame([], $resolve->invoke($engine, $declaring('{{item.nope}}'), $itemContext), 'a row without the column declares nothing');
+        self::assertSame(['alpha', 'zeta'], $resolve->invoke($engine, $declaring('{{seedlist}}'), $itemContext), 'a named seed list expands the same way');
+    }
+
+    /** @return array<string, array<string, mixed>> item rows keyed by their row key */
+    private static function mapItemRows(mixed $run): array
+    {
+        $document = json_decode((string) $run->stageResults[0]->output, true);
+        $rows = [];
+        foreach ((array) ($document['items'] ?? []) as $row) {
+            $rows[(string) ($row['key'] ?? '?')] = (array) $row;
+        }
+
+        return $rows;
+    }
+
     // ------------------------------------------------------------------ internals
 
     public function testCollectStageTasksReachesEveryStageShape(): void

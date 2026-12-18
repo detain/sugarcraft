@@ -78,7 +78,7 @@ final class WorkflowGrammarGlossary
         'outputSchema' => 'a JSON Schema (map, inline JSON string or file path) for a structured answer, read later with `{{stage.<pointer>}}`',
         'isolation' => '`worktree` runs the agent in its own git worktree, never auto-merged',
         'model' => 'run this task on a named model instead of the session\'s (a name the session cannot serve runs on the session\'s model, with one notice per run; `modelAliases` in the user config maps names)',
-        'resource' => 'an exclusive host lock name held for the whole stage (one GPU, one display)',
+        'resource' => 'an exclusive host lock name held for the whole stage (one GPU, one display); in a map stage a `{{item.*}}` template resolves to real names per item, so items sharing a name serialize one at a time (a static name still blankets the stage — do not spell a dynamic name the same as a static one in the same map stage)',
         'lockWaitSeconds' => 'seconds to wait for that `resource` lock before the stage fails (default 60)',
         'timeout' => 'this task\'s own seconds (unset: the preset\'s, then the stage budget, then `subagentTimeoutSeconds`, then none); the smaller of it and the stage budget wins',
         'maxTurns' => 'this task\'s step cap (unset: the preset\'s, then `subagentMaxTurns`, then none)',
