@@ -113,11 +113,52 @@ final class PermissionModalHeightTest extends TestCase
         self::assertSame('title', $view->rows[0], 'the degenerate one-row window leads with the title; live budgets never go this small');
     }
 
-    public function testWithRoomForOnlyOneBodyRowTheTitleIsThatRow(): void
+    public function testWithRoomForOnlyOneBodyRowTheWholeFrameScrolls(): void
     {
-        $view = self::compose(['title'], self::rows('body', 3), self::rows('answer', 3), 4, 0);
+        $bottom = self::rows('answer', 3);
 
-        self::assertSame(['title', 'answer-1', 'answer-2', 'answer-3'], $view->rows);
+        $view = self::compose(['title'], self::rows('body', 3), $bottom, 4, 0);
+
+        self::assertLessThanOrEqual(4, \count($view->rows));
+        self::assertGreaterThan(0, $view->maxScroll, 'a pinned bottom that steals the whole window sends the frame into the scroll');
+
+        $seen = [];
+        foreach (range(0, $view->maxScroll) as $scroll) {
+            $frame = self::compose(['title'], self::rows('body', 3), $bottom, 4, $scroll);
+            self::assertLessThanOrEqual(4, \count($frame->rows));
+            foreach ($frame->rows as $row) {
+                $seen[] = self::visible($row);
+            }
+        }
+
+        foreach (['title', ...self::rows('body', 3), ...$bottom] as $row) {
+            self::assertContains($row, $seen, "no row may hide at every scroll: {$row}");
+        }
+
+        self::assertStringContainsString('to scroll', implode(' ', $seen), 'the clipped frame advertises its scroll');
+    }
+
+    public function testAOneRowShortPaneReachesEveryCommandRowThroughTheScroll(): void
+    {
+        // The regression shape: a pane so short the answers fill it and the
+        // command rows used to vanish with no scroll line and dead arrows.
+        $bottom = self::rows('answer', 1);
+
+        $view = self::compose(['title'], self::rows('body', 6), $bottom, 2, 0);
+
+        self::assertLessThanOrEqual(2, \count($view->rows));
+        self::assertGreaterThan(0, $view->maxScroll);
+
+        $seen = [];
+        foreach (range(0, $view->maxScroll) as $scroll) {
+            foreach (self::compose(['title'], self::rows('body', 6), $bottom, 2, $scroll)->rows as $row) {
+                $seen[] = self::visible($row);
+            }
+        }
+
+        foreach (['title', ...self::rows('body', 6), ...$bottom] as $row) {
+            self::assertContains($row, $seen, "the command rows must stay reachable: {$row}");
+        }
     }
 
     public function testTheShrinkDropsTheNoteFirstThenCutsMiddlesThenProse(): void

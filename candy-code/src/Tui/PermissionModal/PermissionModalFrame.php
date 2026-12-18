@@ -166,11 +166,20 @@ final class PermissionModalFrame
         }
 
         // The title is worth keeping over a one-row window; with no room for
-        // a window beside it, the window wins, and with room for only a row
-        // the title is that row.
+        // a window beside it, the window wins. Silently dropping rows is
+        // never the answer: a pinned bottom that eats the whole window sends
+        // the entire frame into the scroll, and the degenerate one-row budget
+        // cycles its rows through the arrows instead of hiding the tail.
         if (\count($top) + 2 > $room) {
             if ($room < 2) {
-                return new PermissionModalView([...\array_slice([...$top, ...$body], 0, $room), ...$bottom], inner: $inner);
+                if ($bottom !== []) {
+                    return self::compose([], [...$top, ...$body, ...$bottom], [], $budget, $scroll, $theme, $inner);
+                }
+                $stream = [...$top, ...$body];
+                $maxScroll = \count($stream) - 1;
+                $from = max(0, min($scroll, $maxScroll));
+
+                return new PermissionModalView(\array_slice($stream, $from, 1), $maxScroll, 1, $inner);
             }
             $top = [];
         }

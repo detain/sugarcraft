@@ -1990,7 +1990,7 @@ candy-code/tests/Messages/LengthStoppedFieldTest.php	0.003	13
 candy-code/tests/Agents/SubAgentChannelScopeTest.php	0.003	4
 candy-code/tests/Context/Pruning/ContextProjectorTest.php	0.003	6
 candy-code/tests/Host/Commands/BudgetHostCommandTest.php	0.003	9
-candy-code/tests/Renderer/PermissionModalHeightTest.php	0.003	11
+candy-code/tests/Renderer/PermissionModalHeightTest.php	0.003	12
 candy-code/tests/Observability/OtelConfigTest.php	0.002	10
 candy-code/tests/Chat/BackgroundJobCountTest.php	0.002	2
 candy-code/tests/Agents/BlankReturnResumeTest.php	0.002	7
