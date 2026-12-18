@@ -24,8 +24,10 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer as LiveRenderer;
 use SugarCraft\Code\Tests\Support\CarriesStandardFrameTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Hover\HoverState;
+use SugarCraft\Code\Tui\Menu\MenuNode;
 use SugarCraft\Code\Tui\Menu\MenuNodeKind;
 use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
@@ -39,6 +41,7 @@ use SugarCraft\Core\Msg\MouseMotionMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Mouse\Zone;
+use SugarCraft\Style\Style;
 
 /**
  * Clicking the status bar's permission-mode badge opens a list of the modes
@@ -293,6 +296,67 @@ final class PermissionModeBadgeClickTest extends TestCase
      *
      * @return array{0: Chat, 1: PendingAsk}
      */
+    public function testTheBypassRowWearsTheWarningColourAndStaysOneClick(): void
+    {
+        [$chat] = $this->askingChat(); // a plan-mode gate; bypass is switchable and not current
+        $list = PermissionModeMenu::open($chat, 10, 20);
+        self::assertNotNull($list, 'a gated session opens the list');
+
+        $theme = Theme::dark();
+        $lines = $list->panels($theme, 80)[0]->lines;
+
+        $prefixOf = static fn (\SugarCraft\Style\Style $s): string => explode('x', $s->render('x'))[0];
+        $warn = $prefixOf(Style::new()->foreground($theme->shellWarning));
+        $selected = $prefixOf(Style::new()->foreground($theme->shellPrimary)->bold());
+
+        $rowFor = static fn (string $needle): ?string => (function (array $lines) use ($needle): ?string {
+            foreach ($lines as $line) {
+                if (str_contains($line, $needle)) {
+                    return $line;
+                }
+            }
+
+            return null;
+        })($lines);
+
+        $bypass = $rowFor('bypass-permissions');
+        $default = $rowFor('default');
+        $plan = $rowFor('plan');
+        self::assertNotNull($bypass, 'the list carries the bypass row');
+        self::assertNotNull($default, 'and a plain row');
+        self::assertNotNull($plan, 'and the current mode row');
+
+        self::assertStringContainsString($warn, $bypass, 'the bypass row lights in the warning colour');
+        self::assertStringNotContainsString($warn, $default, 'the other rows stay plain item colour');
+        self::assertStringNotContainsString($warn, $plan, 'the checked current row is the selected colour, not the warning');
+
+        // The colour is a notice, not a door: the bypass row is its own
+        // selectable zone and chooses on one click, exactly like the rest.
+        $row = self::arrayFind($list->tree->rows([0]), static fn (MenuNode $n): bool => $n->id === 'mode:bypass-permissions');
+        self::assertTrue($row->selectable(), 'the warning row is selectable');
+        self::assertFalse($row->warning && !$row->enabled, 'warning never means disabled');
+
+        $app = $this->app(PermissionMode::Plan);
+        $app = $this->clickBadge($app);
+        $this->paintFrame($app);
+        $zone = $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'bypass-permissions');
+        $app = $this->click($app, $zone->startCol + 1, $zone->startRow);
+        self::assertSame(PermissionMode::BypassPermissions, $app->chat->currentPermissionMode(), 'one click switches it');
+        self::assertNull($app->modeMenu, 'and the list closes on the click');
+    }
+
+    /** @param list<T> $items @return T */
+    private static function arrayFind(array $items, callable $find): mixed
+    {
+        foreach ($items as $item) {
+            if ($find($item)) {
+                return $item;
+            }
+        }
+
+        throw new \RuntimeException('fixture: no item matched');
+    }
+
     private function askingChat(): array
     {
         $inbox = new \ArrayObject();

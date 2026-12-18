@@ -116,7 +116,7 @@ final class PermissionModeMenu
 
         if (\in_array(PermissionMode::BypassPermissions, $switchable, true)) {
             $rows[] = MenuNode::separator();
-            $rows[] = self::row(PermissionMode::BypassPermissions, $current, $zoned, '⚠');
+            $rows[] = self::row(PermissionMode::BypassPermissions, $current, $zoned, '⚠', true);
         }
 
         return $rows;
@@ -233,14 +233,23 @@ final class PermissionModeMenu
         );
     }
 
-    private static function row(PermissionMode $mode, ?PermissionMode $current, bool $zoned, string $icon = ''): MenuNode
+    private static function row(PermissionMode $mode, ?PermissionMode $current, bool $zoned, string $icon = '', bool $warning = false): MenuNode
     {
-        return MenuNode::toggle(
-            self::ROW_ID_PREFIX . $mode->value,
-            $mode->value,
-            $mode === $current,
-            $icon,
-            zone: $zoned ? self::ROW_ZONE_PREFIX . $mode->value : null,
-        );
+        return $warning
+            ? MenuNode::warningToggle(
+                self::ROW_ID_PREFIX . $mode->value,
+                $mode->value,
+                $mode === $current,
+                $icon,
+                $zoned ? self::ROW_ZONE_PREFIX . $mode->value : null,
+            )
+            : MenuNode::toggle(
+                self::ROW_ID_PREFIX . $mode->value,
+                $mode->value,
+                $mode === $current,
+                $icon,
+                true,
+                $zoned ? self::ROW_ZONE_PREFIX . $mode->value : null,
+            );
     }
 }

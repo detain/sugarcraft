@@ -108,6 +108,10 @@ final class MenuCascade
         $item = Style::new()->foreground($theme->shellForeground);
         $selected = Style::new()->foreground($theme->shellPrimary)->bold();
         $muted = Style::new()->foreground($theme->shellMuted);
+        // The one colour a row may wear for its OWN meaning: the bypass
+        // row's warning sign, echoed in the warning token so the row says
+        // what the typed command prints once it lands.
+        $warn = Style::new()->foreground($theme->shellWarning);
 
         /** @var list<MenuPanel> $panels */
         $panels = [];
@@ -166,6 +170,7 @@ final class MenuCascade
                 $item,
                 $selected,
                 $muted,
+                $warn,
                 max(1, $rows - $row - 2),
             );
 
@@ -236,6 +241,7 @@ final class MenuCascade
         Style $item,
         Style $selected,
         Style $muted,
+        Style $warn,
         int $interior,
     ): array {
         $total = count($nodeRows);
@@ -297,9 +303,11 @@ final class MenuCascade
             $text .= str_repeat(' ', max(0, $inner - Width::string($text)));
 
             if ($rowIndex === $highlight) {
+                // The cursor paints over the warning: a lit row is lit,
+                // wherever it sits in the list.
                 $style = $selected;
             } else {
-                $style = $node->enabled ? $item : $muted;
+                $style = !$node->enabled ? $muted : ($node->warning ? $warn : $item);
             }
 
             $line = $dim->render('│ ') . $style->render($text) . $dim->render(' │');

@@ -42,6 +42,14 @@ final class MenuNode
         public readonly bool $enabled,
         public readonly array $children,
         public readonly ?string $zone,
+        /**
+         * The row asks for the theme's warning colour instead of the plain
+         * item colour. A warning row stays fully selectable and costs
+         * exactly one click: the colour is the row's way of saying "read
+         * what you are about to get", the same notice the typed command
+         * prints, not a second confirmation step.
+         */
+        public readonly bool $warning = false,
     ) {
     }
 
@@ -53,6 +61,12 @@ final class MenuNode
     public static function toggle(string $id, string $label, bool $checked = false, string $icon = '', bool $enabled = true, ?string $zone = null): self
     {
         return new self(MenuNodeKind::Toggle, $id, $label, $icon, $checked, $enabled, [], $zone);
+    }
+
+    /** The one toggle that carries the warning colour: the row that bypasses every check. */
+    public static function warningToggle(string $id, string $label, bool $checked = false, string $icon = '', ?string $zone = null): self
+    {
+        return new self(MenuNodeKind::Toggle, $id, $label, $icon, $checked, true, [], $zone, true);
     }
 
     /**
