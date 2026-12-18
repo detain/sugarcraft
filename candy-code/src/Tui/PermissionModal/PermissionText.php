@@ -254,9 +254,17 @@ final class PermissionText
             $tailFrom = $index;
         }
 
+        // Count hidden ROWS, not lines: a tall line that was only partly
+        // shown above has its remaining rows hidden, and one whole line
+        // spread over several rows would otherwise be undercounted.
+        $hiddenRows = 0;
+        for ($index = 0; $index < $tailFrom; $index++) {
+            $hiddenRows += \count($lines[$index]);
+        }
+
         return [
             ...$head,
-            self::clip(Lang::t('tui.permission.more_diff_lines', ['count' => max(1, $tailFrom - $shownHead)]), $inner),
+            self::clip(Lang::t('tui.permission.more_diff_lines', ['count' => max(1, $hiddenRows - \count($head))]), $inner),
             ...$tail,
         ];
     }
