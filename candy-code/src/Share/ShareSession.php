@@ -66,13 +66,15 @@ final class ShareSession
         private readonly int $expiryDays = self::DEFAULT_EXPIRY_DAYS,
     ) {
         // Chat::$history contains concrete SugarCraft\Code\Message objects
-        // (not the SugarCraft\Code\Messages\Message interface).
+        // (not the SugarCraft\Code\Messages\Message interface). An app's
+        // own UI-only note stays out; a step's narration that compaction
+        // marked UI-only is the model's prose and is shared, as it is painted.
         $this->messages = array_values(array_filter(
             $messages,
             static fn(mixed $m): bool => $m instanceof Message
                 && $m->pendingToolCallId === null
                 && StepNarration::painted($m)
-                && (!$m->uiOnly || $m->toolResults !== []),
+                && (!$m->uiOnly || $m->toolResults !== [] || StepNarration::isSettled($m)),
         ));
     }
 

@@ -15765,8 +15765,8 @@ final class Chat implements Model
         foreach (self::loadTranscript($this->sessionStore, $selected['sessionId']) as $message) {
             // A row hidden from the user — the per-turn `<turn-context>` block,
             // a nudge — is the model's, not a line of the conversation; its
-            // prose between tool calls is, and shows like any reply.
-            if ($message->uiOnly || !Tui\Transcript\StepNarration::painted($message) || ($message->role !== Role::User && $message->role !== Role::Assistant)) {
+            // prose between tool calls is (compacted UI-only too), like a reply.
+            if (($message->uiOnly && !Tui\Transcript\StepNarration::isSettled($message)) || !Tui\Transcript\StepNarration::painted($message) || ($message->role !== Role::User && $message->role !== Role::Assistant)) {
                 continue;
             }
             $text = trim((string) preg_replace('/\s+/u', ' ', self::sanitizeSessionField($message->content)));

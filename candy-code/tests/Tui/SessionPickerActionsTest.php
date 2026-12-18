@@ -382,6 +382,10 @@ final class SessionPickerActionsTest extends TestCase
                 // The model's prose before a tool call, on its hidden step
                 // record: part of the conversation, so it previews.
                 ['role' => 'assistant', 'content' => 'Reading it first.', 'userVisible' => false, 'stepId' => 's_p_1'],
+                // The same, on a step compaction marked UI-only: still painted,
+                // so still previewed. An app's own UI-only note is not.
+                ['role' => 'assistant', 'content' => 'Then the tests.', 'userVisible' => false, 'stepId' => 's_p_2', 'uiOnly' => true],
+                ['role' => 'assistant', 'content' => 'a local note', 'uiOnly' => true],
                 ['role' => 'assistant', 'content' => "an \x1b[31manswer"],
             ]);
             $store->createSession('now', 'p', 'm', null, 'Now');
@@ -392,7 +396,7 @@ final class SessionPickerActionsTest extends TestCase
 
             $previewed = $this->press($open, ['space']);
 
-            $this->assertSame(['you: first question', 'ai:  Reading it first.', 'ai:  an answer'], $previewed->sessionPicker()?->preview()['lines'] ?? null);
+            $this->assertSame(['you: first question', 'ai:  Reading it first.', 'ai:  Then the tests.', 'ai:  an answer'], $previewed->sessionPicker()?->preview()['lines'] ?? null);
             $plain = (string) preg_replace('/\x1b\[[0-9;:]*[A-Za-z]/', '', $previewed->sessionPicker()->render(76, 24, Theme::byName('dark')));
             $this->assertStringContainsString('you: first question', $plain);
 

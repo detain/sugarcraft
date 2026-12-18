@@ -451,6 +451,31 @@ final class ExporterTest extends TestCase
     }
 
     /**
+     * Compaction marks the step rows it condensed UI-only; the transcript and
+     * every export still paint their prose, and so does a share. An app's
+     * own UI-only note stays out of the share.
+     */
+    public function testACompactedStepsProseIsSharedAsTheExportsCarryIt(): void
+    {
+        $messages = [
+            \SugarCraft\Code\Message::user('VISIBLE-QUESTION'),
+            \SugarCraft\Code\Message::assistant('COMPACTED-STEP-PROSE')
+                ->withToolCalls([new \SugarCraft\Code\ToolCall('Write', [], 'c1')])
+                ->withStepId('s_c_1')
+                ->withUserVisible(false)
+                ->withUiOnly(),
+            \SugarCraft\Code\Message::assistant('APP-NOTE')->withUiOnly(),
+            \SugarCraft\Code\Message::assistant('VISIBLE-ANSWER'),
+        ];
+
+        $this->assertStringContainsString('COMPACTED-STEP-PROSE', Exporter::toMarkdown($messages), 'fixture: the export paints it');
+        $shared = (new \SugarCraft\Code\Share\ShareSession($messages))->serialize();
+        $this->assertStringContainsString('COMPACTED-STEP-PROSE', $shared);
+        $this->assertStringContainsString('VISIBLE-ANSWER', $shared);
+        $this->assertStringNotContainsString('APP-NOTE', $shared);
+    }
+
+    /**
      * SEC-4 (audit 2026-10-21): `/share` publishes the transcript behind a
      * URL — the memory audit trail already redacts, so the published body
      * must run the same SecretRedactor. The boundary is deliberate: a share
