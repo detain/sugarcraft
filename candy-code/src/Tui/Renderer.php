@@ -634,6 +634,18 @@ final class Renderer
     }
 
     /**
+     * A whole-screen frame must declare its mouse mode too. A View without
+     * one leaves the terminal reporting whatever the PREVIOUS frame asked
+     * for, so the flood a menu armed on the main screen — motion for every
+     * crossed cell — kept running on a dashboard that had already closed
+     * the menu, until the next main frame overwrote it.
+     */
+    private static function shellView(App $a, string $frame): View
+    {
+        return new View($frame, mouseMode: $a->frameMouseMode());
+    }
+
+    /**
      * The shell frame's text bytes only.
      *
      * @param ?int $cols Authoritative terminal width (from `WindowSizeMsg`);
@@ -1183,7 +1195,7 @@ final class Renderer
             $zoneRows,
         );
 
-        return new View($frame);
+        return self::shellView($a, $frame);
     }
 
     /**
@@ -1289,7 +1301,7 @@ final class Renderer
 
         self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
-        return new View($frame);
+        return self::shellView($a, $frame);
     }
 
     /**
@@ -1351,7 +1363,7 @@ final class Renderer
 
         self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), []);
 
-        return new View($frame);
+        return self::shellView($a, $frame);
     }
 
     /**
@@ -1420,7 +1432,7 @@ final class Renderer
 
         self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), []);
 
-        return new View($frame);
+        return self::shellView($a, $frame);
     }
 
     /**
@@ -1589,7 +1601,7 @@ final class Renderer
 
         self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
-        return new View($frame);
+        return self::shellView($a, $frame);
     }
 
     /**
@@ -1670,7 +1682,7 @@ final class Renderer
 
         self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
-        return new View($frame);
+        return self::shellView($a, $frame);
     }
 
     /**
@@ -2013,7 +2025,7 @@ final class Renderer
 
         self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), $cellGrid ? self::lineCount($menuBar) : null, $zoneRows);
 
-        return new View($frame);
+        return self::shellView($a, $frame);
     }
 
     /**
@@ -2076,7 +2088,7 @@ final class Renderer
 
         self::scanChrome($a, $cols, $menuBar, $dropped, self::lineCount($frame), self::lineCount($menuBar), $zoneRows);
 
-        return new View($frame);
+        return self::shellView($a, $frame);
     }
 
     /**

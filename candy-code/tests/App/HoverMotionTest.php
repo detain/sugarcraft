@@ -20,6 +20,7 @@ use SugarCraft\Code\Tui\Hover\HoverOverlay;
 use SugarCraft\Code\Tui\Hover\HoverState;
 use SugarCraft\Code\Tui\Hover\HoverTargets;
 use SugarCraft\Code\Tui\LoopHealth;
+use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\MouseAction;
@@ -271,6 +272,29 @@ final class HoverMotionTest extends TestCase
         UiSettings::forget();
         putenv('CANDY_CODE_DISABLE_MOUSE=1');
         self::assertSame(MouseMode::Off, $app->frameMouseMode(), 'a disabled mouse is off, hover or not');
+    }
+
+    public function testADashboardFrameDeclaresTheMouseModeInsteadOfKeepingTheLastOne(): void
+    {
+        // A frame that declares no mouse mode keeps whatever the terminal was
+        // last told. A menu opens on the main frame (motion floods on), the
+        // user moves to the agent dashboard and closes it there: the flood
+        // must end with the menu, not run until the next main frame.
+        SessionSettings::apply(['mouseHover' => false]);
+        UiSettings::forget();
+
+        $app = $this->app();
+        [$app] = $app->update(new KeyMsg(KeyType::F10));
+        self::assertSame(MouseMode::AllMotion, $this->view($app)['mode'], 'fixture: the open menu arms motion on the main frame');
+
+        $dashboard = $app->withPane(Pane::Agents);
+        self::assertSame(MouseMode::AllMotion, $this->view($dashboard)['mode'], 'the dashboard carries the law too: the menu is still open');
+
+        MenuBar::closeMenu();
+        self::assertSame(MouseMode::CellMotion, $this->view($dashboard)['mode'], 'closing the menu lands the steady mode on the screen in view');
+
+        SessionSettings::reset();
+        UiSettings::forget();
     }
 
     private function app(): App
