@@ -47,7 +47,19 @@ interface MasterPty
     public function write(string $bytes): int;
 
     /**
-     * Send TIOCSWINSZ to resize the slave's terminal.
+     * Request the slave's terminal be resized to $cols x $rows.
+     *
+     * Backend-neutral on purpose: how the new geometry reaches the
+     * terminal is the implementation's business — the POSIX master
+     * applies an ioctl on the master fd, the ConPTY master forwards a
+     * pseudo-console resize — so callers must not assume either.
+     * Per-platform geometry windows differ: ConPTY accepts 1..32767
+     * per dimension via
+     * {@see \SugarCraft\Pty\Windows\Kernel32ConPty::checkGeometry()},
+     * POSIX packs 0..65535 into the unsigned shorts of struct winsize
+     * ({@see \SugarCraft\Pty\SizeIoctl::pack()},
+     * src/SizeIoctl.php:110-129); both refuse an out-of-window
+     * request rather than ship a wrapped value.
      *
      * @see creack/pty.Setsize()
      * @see portable-pty.MasterPty.Resize()
@@ -55,7 +67,17 @@ interface MasterPty
     public function resize(int $cols, int $rows): void;
 
     /**
-     * Read the current terminal size via TIOCGWINSZ.
+     * Read the current terminal size as this master understands it.
+     *
+     * Backend-neutral: the contract promises the geometry, not the
+     * mechanism — the POSIX side queries TIOCGWINSZ on the master fd.
+     * ConPTY: cache-only, no external-resize re-query — the answer is
+     * the geometry seeded at construction and refreshed by
+     * {@see resize()}, because GetPseudoConsoleSize is not bound; a
+     * resize the console host performed on its own is invisible here,
+     * and xpix/ypix are always 0. What a master can report stays
+     * inside the same per-platform windows as {@see resize()}: ConPTY
+     * 1..32767, POSIX 0..65535 (src/SizeIoctl.php:110-129).
      *
      * @return array{rows: int, cols: int, xpix: int, ypix: int}
      * @see creack/pty.GetsizeFull()

@@ -285,6 +285,33 @@ final class InterfacesTest extends TestCase
     }
 
     /**
+     * sp-S23 docblock-drift pin: resize()/size() must stay
+     * backend-neutral. The retired resize() summary ("Send TIOCSWINSZ
+     * to resize the slave's terminal") claimed a POSIX mechanism for
+     * every master, which the ConPTY leg never honours; the neutral
+     * posture, the ConPTY cache-only note and the per-platform
+     * geometry windows (ConPTY 1..32767 via
+     * Kernel32ConPty::checkGeometry, POSIX 0..65535 via
+     * SizeIoctl::pack()) must not be dropped by a future rewrite.
+     */
+    public function testMasterPtyGeometryDocblocksStayBackendNeutral(): void
+    {
+        $reflection = new \ReflectionClass(MasterPty::class);
+        $resize = (string) $reflection->getMethod('resize')->getDocComment();
+        $size = (string) $reflection->getMethod('size')->getDocComment();
+
+        $this->assertStringNotContainsString('Send TIOCSWINSZ to resize', $resize);
+        $this->assertStringNotContainsString('via TIOCGWINSZ.', $size);
+        $this->assertMatchesRegularExpression('/\*\*\n\s+\*\s+Request the slave/', $resize);
+
+        $this->assertStringContainsString('cache-only, no external-resize re-query', $size);
+        $this->assertStringContainsString('checkGeometry', $resize);
+        $this->assertStringContainsString('32767', $resize);
+        $this->assertStringContainsString('65535', $resize);
+        $this->assertStringContainsString('src/SizeIoctl.php:110-129', $resize);
+    }
+
+    /**
      * @param class-string $fqcn
      * @return list<string>
      */

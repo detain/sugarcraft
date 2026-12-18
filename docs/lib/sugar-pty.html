@@ -518,8 +518,8 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <tbody>
 <tr><td><code>read(int $len = 8192, ?float $timeout = 0.05): ?string</code></td><td>Read up to $len bytes from the master.</td></tr>
 <tr><td><code>write(string $bytes): int</code></td><td>Write bytes to the master.</td></tr>
-<tr><td><code>resize(int $cols, int $rows): void</code></td><td>Send TIOCSWINSZ to resize the slave&#039;s terminal.</td></tr>
-<tr><td><code>size(): array</code></td><td>Read the current terminal size via TIOCGWINSZ.</td></tr>
+<tr><td><code>resize(int $cols, int $rows): void</code></td><td>Request the slave&#039;s terminal be resized to $cols x $rows.</td></tr>
+<tr><td><code>size(): array</code></td><td>Read the current terminal size as this master understands it.</td></tr>
 <tr><td><code>stream(): mixed</code></td><td>Return a PHP stream resource wrapping the master fd.</td></tr>
 <tr><td><code>setBlocking(bool $blocking): void</code></td><td>Toggle blocking mode on the master without exposing the stream.</td></tr>
 <tr><td><code>close(): void</code></td><td>Close the master fd. Idempotent.</td></tr>
