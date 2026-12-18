@@ -380,12 +380,15 @@ final class InProcessHostServices implements HostServices, RootedHostServices
     }
 
     /** Mirrors permission.respond (row 6). */
-    public function respondPermission(string $sessionId, string $askId, string $reply, ?string $note): PromiseInterface
+    public function respondPermission(string $sessionId, string $askId, string $reply, ?string $note, string $scope = ''): PromiseInterface
     {
-        return $this->answer(function () use ($sessionId, $askId, $reply, $note): PromiseInterface|array {
+        return $this->answer(function () use ($sessionId, $askId, $reply, $note, $scope): PromiseInterface|array {
             $params = ['sessionId' => $sessionId, 'askId' => $askId, 'reply' => $reply];
             if ($note !== null) {
                 $params['note'] = $note;
+            }
+            if ($scope !== '') {
+                $params['scope'] = $scope;
             }
 
             return $this->bySession('permission.respond', $sessionId, $params);

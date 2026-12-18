@@ -1038,6 +1038,28 @@
                         "type": "string"
                     }
                 },
+                "policyScope": {
+                    "type": "object",
+                    "properties": {
+                        "files": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "dirs": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "required": [
+                        "files",
+                        "dirs"
+                    ],
+                    "description": "The canonical absolute subjects of a `protect-files` policy question, present only when the question can be answered per file or per directory for the session; `permission.respond` `scope` picks which list the always applies to. Session grants only — never written to disk."
+                },
                 "diff": {
                     "type": "string",
                     "description": "The server-computed unified diff of the proposed call, confined to the session root and capped at 32 KiB (beyond it, an omitted note naming the change size, never silence); absent when the call has no previewable outcome. Has real file line numbers, unlike a client-minted snippet diff."
@@ -3669,6 +3691,13 @@
                             "project",
                             "user"
                         ]
+                    },
+                    "scope": {
+                        "enum": [
+                            "file",
+                            "dir"
+                        ],
+                        "description": "on an always to a protect-files policy question: file answers for that file alone, dir for everything under the matched protected directory; both are session grants, never saved; ignored by every other question"
                     },
                     "idempotencyKey": {
                         "type": "string",
@@ -7241,6 +7270,28 @@
                                     "type": "string"
                                 }
                             },
+                            "policyScope": {
+                                "type": "object",
+                                "properties": {
+                                    "files": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "dirs": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string"
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "files",
+                                    "dirs"
+                                ],
+                                "description": "The canonical absolute subjects of a `protect-files` policy question, present only when the question can be answered per file or per directory for the session; `permission.respond` `scope` picks which list the always applies to. Session grants only — never written to disk."
+                            },
                             "diff": {
                                 "type": "string",
                                 "description": "The server-computed unified diff of the proposed call, confined to the session root and capped at 32 KiB (beyond it, an omitted note naming the change size, never silence); absent when the call has no previewable outcome. Has real file line numbers, unlike a client-minted snippet diff."
@@ -7366,6 +7417,12 @@
                     },
                     "cancelled": {
                         "type": "boolean"
+                    },
+                    "scope": {
+                        "enum": [
+                            "file",
+                            "dir"
+                        ]
                     }
                 },
                 "required": [

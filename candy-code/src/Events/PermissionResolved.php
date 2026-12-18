@@ -33,18 +33,25 @@ final readonly class PermissionResolved
      *                                    answered. Clipped to
      *                                    {@see \SugarCraft\Code\Backend\ChildChannel::MAX_NOTE_BYTES}.
      * @param bool             $cancelled true when nobody answered
+     * @param string           $scope     on an `always` to a protect-files
+     *                                    policy question, which answer it
+     *                                    was — `file` or `dir`; empty on
+     *                                    every other resolution. Session
+     *                                    grants only: it records what the
+     *                                    answer covered, nothing is saved.
      */
     public function __construct(
         public string $askId,
         public ?PermissionReply $reply,
         public string $note = '',
         public bool $cancelled = false,
+        public string $scope = '',
     ) {
     }
 
-    public static function replied(string $askId, PermissionReply $reply, string $note = ''): self
+    public static function replied(string $askId, PermissionReply $reply, string $note = '', string $scope = ''): self
     {
-        return new self($askId, $reply, $note);
+        return new self($askId, $reply, $note, false, $scope);
     }
 
     public static function cancelled(string $askId, string $note = ''): self

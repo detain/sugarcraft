@@ -316,6 +316,7 @@ final class MethodSchemas
                     'note' => Schema::string(2048),
                     'cascade' => Schema::boolean(),
                     'remember' => Schema::enum(['session', 'project', 'user']),
+                    'scope' => Schema::enum(['file', 'dir'])->describe('on an always to a protect-files policy question: file answers for that file alone, dir for everything under the matched protected directory; both are session grants, never saved; ignored by every other question'),
                 ], ['sessionId', 'askId', 'reply']),
                 Schema::object([
                     'applied' => Schema::boolean(),

@@ -766,7 +766,7 @@ final class SessionHost
      * when no open question has that id — it was answered already (see
      * {@see resolution()}), cancelled with its turn, or never asked here.
      */
-    public function answer(string $askId, PermissionReply $reply, ?string $note = null): ?PermissionResolved
+    public function answer(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null): ?PermissionResolved
     {
         $ask = $this->pendingAsks[$askId] ?? null;
         if ($ask === null) {
@@ -775,15 +775,28 @@ final class SessionHost
         unset($this->pendingAsks[$askId]);
 
         $remember = $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled() && !$ask->isPolicyAsk();
-        if (!$ask->reply($reply, $note)) {
+        $policyScope = $ask->isPolicyAsk() ? ($scope ?? '') : '';
+        if ($reply !== PermissionReply::Always) {
+            $policyScope = '';
+        }
+        if (!$ask->reply($reply, $note, $policyScope)) {
             return null;
         }
         if ($ask->isPolicyAsk() && $reply === PermissionReply::Always) {
             // The policy answer: session grants over the question's own
-            // files. Never the memo, never the store — a served session's
-            // `always` on a policy question saves nothing.
-            foreach ($ask->policyScope['files'] ?? [] as $file) {
-                $this->policyGrants = $this->policyGrants->withFile($file);
+            // subjects. `dir` (or a question with no files left, where the
+            // directory is all there is to answer for) takes the matched
+            // protected roots; anything else takes the files. Never the
+            // memo, never the store — a served session's `always` on a
+            // policy question saves nothing.
+            if ($policyScope === 'dir' || ($ask->policyScope['files'] ?? []) === []) {
+                foreach ($ask->policyScope['dirs'] ?? [] as $root) {
+                    $this->policyGrants = $this->policyGrants->withDir($root);
+                }
+            } else {
+                foreach ($ask->policyScope['files'] ?? [] as $file) {
+                    $this->policyGrants = $this->policyGrants->withFile($file);
+                }
             }
         }
         if ($remember) {

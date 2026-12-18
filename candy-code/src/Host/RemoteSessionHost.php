@@ -763,13 +763,14 @@ final class RemoteSessionHost
      *
      * @return PromiseInterface<array<string, mixed>>
      */
-    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null): PromiseInterface
+    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null): PromiseInterface
     {
         return $this->call('permission.respond', \array_filter([
             'sessionId' => $this->requireSession(),
             'askId' => $askId,
             'reply' => $reply->value,
             'note' => $note !== null && $note !== '' ? $note : null,
+            'scope' => $scope !== null && $scope !== '' ? $scope : null,
         ], static fn (mixed $value): bool => $value !== null));
     }
 

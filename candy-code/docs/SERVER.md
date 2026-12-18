@@ -780,7 +780,7 @@ is not listed at all.
 A question a turn's gate or hook asks is a durable `permission.requested`
 event: every client following the session sees it. Any client holding the
 `approve` scope may answer with `permission.respond {sessionId, askId, reply:
-"once"|"always"|"reject", note?, cascade?, remember?}`. **The first valid
+"once"|"always"|"reject", note?, cascade?, remember?, scope?}`. **The first valid
 answer wins**; a later one is refused `-32009` `already_resolved`, with the
 winning answer in `data.resolved`. The answer reaches exactly the call that was
 asked about — the `askId` is a hash of the call's id, tool and arguments.
@@ -796,9 +796,16 @@ asked about — the `askId` is a hash of the call's id, tool and arguments.
   shape. The event's `alwaysScope` carries what `always` would remember as
   `pattern` — one pattern, or a comma-separated list for a per-part grant —
   (absent when it is the exact call). A question that grant covers arriving later in the same turn
-  is answered without being put. A question a hook asked, or a security
-  finding under `auto`, is put every time and offers no `always`. Grants are saved with the session and come back
-  when the session is opened again.
+  is answered without being put. A security finding, or a question from a
+  hook other than `protect-files`, is put every time and offers no `always`. A
+  `protect-files` policy question answers differently: `scope: "file"` (the default
+  when `always` arrives without one) allows exactly the files the question named,
+  `scope: "dir"` allows everything under each matched protected directory. Both are
+  session grants only — never written to disk, cleared when the session switches —
+  so a web client answering `always` gets the file grant for free, and the directory
+  answer arrives with the TUI's own key binding. Grants are saved with the session
+  and come back when the session is opened again; policy path grants deliberately
+  are not.
 - `reject` with `cascade: true` rejects every other open question of the
   session and stops the turn at its next step.
 - `remember: "project"` is refused — permission rules are user-tier only.

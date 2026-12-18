@@ -420,17 +420,24 @@ final class PendingAsk
      *                      permitting reply to a {@see question()}, the
      *                      user's answer (a choice's number picks it);
      *                      clipped to {@see ChildChannel::MAX_NOTE_BYTES}
+     * @param string $scope which answer an `always` on a protect-files
+     *                      policy question was: `file` or `dir`; empty (and
+     *                      ignored) on every other question
      *
      * @return bool false when the question was already settled — answered
      *              before, or cancelled with the turn — and nothing was sent
      */
-    public function reply(PermissionReply $reply, ?string $note = null): bool
+    public function reply(PermissionReply $reply, ?string $note = null, string $scope = ''): bool
     {
         if ($reply === PermissionReply::Always && !$this->offers($reply)) {
             $reply = PermissionReply::Once;
         }
 
-        return $this->settleWith(PermissionResolved::replied($this->askId, $reply, ChildChannel::clipNote($note ?? '')));
+        if ($reply !== PermissionReply::Always) {
+            $scope = '';
+        }
+
+        return $this->settleWith(PermissionResolved::replied($this->askId, $reply, ChildChannel::clipNote($note ?? ''), $scope));
     }
 
     /**

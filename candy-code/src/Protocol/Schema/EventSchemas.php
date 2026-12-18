@@ -167,6 +167,7 @@ final class EventSchemas
                 'reply' => Schema::enum(['once', 'always', 'reject']),
                 'note' => Schema::string(),
                 'cancelled' => Schema::boolean(),
+                'scope' => Schema::enum(['file', 'dir']),
             ], ['askId']),
             E::SUBAGENT_STARTED => $subagent,
             E::SUBAGENT_PROGRESS => $subagent,

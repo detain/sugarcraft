@@ -81,6 +81,11 @@ final class PermissionMethods
         $note = $params->optionalString('note', 2048);
         $remember = $params->has('remember') ? $params->enum('remember', ['session', 'project', 'user']) : null;
 
+        // Which answer an 'always' on a protect-files policy question is:
+        // 'file' (the default) or 'dir' (every later call under the matched
+        // protected roots). Ignored by every other question.
+        $scope = $params->has('scope') ? $params->enum('scope', ['file', 'dir']) : null;
+
         if ($remember === 'project') {
             throw RpcError::of(ErrorCode::Forbidden, 'permission rules are user-tier only; a project cannot be told to allow a tool', 'remember_refused');
         }
@@ -125,7 +130,7 @@ final class PermissionMethods
             ]);
         }
 
-        $resolution = $host->answer($askId, $reply, $note);
+        $resolution = $host->answer($askId, $reply, $note, $scope);
         if ($resolution === null) {
             $previous = $host->resolution($askId);
             if ($previous !== null) {

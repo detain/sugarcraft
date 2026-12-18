@@ -4890,6 +4890,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     'askId' => $resolution->askId,
                     'reply' => $resolution->reply?->value,
                     'note' => $resolution->note,
+                    // A policy answer's scope rides down so the child settles
+                    // its own row with the same shape the human gave. Absent
+                    // for every other question — the frame stays byte-stable.
+                    ...($resolution->scope === '' ? [] : ['scope' => $resolution->scope]),
                 ]);
             }
             if ($interactive && $onEvent !== null) {

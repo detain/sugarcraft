@@ -704,7 +704,8 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                     if (($data['cancelled'] ?? false) === true || $remote === null) {
                         $ask->cancel($note);
                     } else {
-                        $ask->reply($remote, $note);
+                        $scope = in_array($data['scope'] ?? null, ['file', 'dir'], true) ? (string) $data['scope'] : '';
+                        $ask->reply($remote, $note, $scope);
                     }
 
                     return;

@@ -33,7 +33,7 @@ use function React\Promise\resolve;
  * | Direction     | `kind`        | Fields                                                    |
  * |---------------|---------------|-----------------------------------------------------------|
  * | child→parent  | `ask`         | `askId`, `toolCallId`, `tool`, `arguments`, `reason`, `source`, `mode`, `suggestions`, `alwaysScope` (`tool`, and `pattern` when `always` remembers one), optional `alwaysAsks` (why a question offering no `always` is put every time), optional `origin` (P-E2) |
- * | parent→child  | `ask_reply`   | `askId`, `reply` (`once`/`always`/`reject`), `note`       |
+ * | parent→child  | `ask_reply`   | `askId`, `reply` (`once`/`always`/`reject`), `note`, optional `scope` (`file`/`dir` on a policy `always`) |
  * | parent→child  | `steer`       | `steerId`, `text`                                         |
  * | parent→child  | `cancel_soft` | —                                                         |
  * | parent→child  | `cancel_tool` | `callId`                                                  |
@@ -386,8 +386,11 @@ final class ChildChannel
 
                 $parsed = PermissionReply::tryFrom(is_string($reply['reply'] ?? null) ? $reply['reply'] : '');
                 $note = self::clipNote(is_string($reply['note'] ?? null) ? $reply['note'] : '');
+                // A policy answer names which subjects it covered; anything else
+                // is not consent to a scope, so it reads as none.
+                $scope = in_array($reply['scope'] ?? null, ['file', 'dir'], true) ? (string) $reply['scope'] : '';
                 // An answer this build cannot read is not consent.
-                $resolution = PermissionResolved::replied($askId, $parsed ?? PermissionReply::Reject, $note);
+                $resolution = PermissionResolved::replied($askId, $parsed ?? PermissionReply::Reject, $note, $scope);
 
                 if ($parsed === PermissionReply::Always && $rememberable) {
                     $this->grants = $this->grants->withGrant($call->name(), $call->arguments(), $root);

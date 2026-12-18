@@ -795,6 +795,7 @@ candy-code/tests/Runtime/ToolOutputRedactionTest.php	0.518	24
 candy-code/tests/Chat/HeartbeatScheduleTest.php	0.515	9
 candy-code/tests/Chat/CallbackAuthoredRefusalTest.php	0.515	8
 candy-code/tests/App/BackgroundAgentRunsTest.php	0.513	13
+candy-code/tests/Host/SessionHostPolicyGrantTest.php	0.512	6
 candy-code/tests/Format/FormatRunnerTest.php	0.511	31
 candy-code/tests/Support/TimedFileLockTest.php	0.508	7
 candy-code/tests/Renderer/StatusBarModelAndReadOnlyTest.php	0.508	10

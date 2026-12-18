@@ -109,6 +109,10 @@ final class Definitions
             // list above — one name each so a client never confuses them.
             'choices' => Schema::arrayOf(Schema::string(AskUserTool::MAX_OPTION_CHARS), AskUserTool::MAX_OPTIONS)->describe('AskUser\'s own choices, in order, the first recommended; answer one with `permission.respond` reply `once` and the choice as the note. Absent for every other ask.'),
                 'alwaysScope' => Schema::map(Schema::string()),
+                'policyScope' => Schema::object([
+                    'files' => Schema::arrayOf(Schema::string()),
+                    'dirs' => Schema::arrayOf(Schema::string()),
+                ], ['files', 'dirs'])->describe('The canonical absolute subjects of a `protect-files` policy question, present only when the question can be answered per file or per directory for the session; `permission.respond` `scope` picks which list the always applies to. Session grants only — never written to disk.'),
                 'diff' => Schema::string()->describe('The server-computed unified diff of the proposed call, confined to the session root and capped at 32 KiB (beyond it, an omitted note naming the change size, never silence); absent when the call has no previewable outcome. Has real file line numbers, unlike a client-minted snippet diff.'),
                 'origin' => Schema::object([
                     'agentId' => Schema::string(),
