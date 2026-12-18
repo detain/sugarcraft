@@ -699,6 +699,7 @@ candy-code/tests/Backend/BackendContractWideningTest.php	0.794	9
 candy-code/tests/Tools/BuiltIn/NonRegularFileRefusalTest.php	0.789	6
 candy-code/tests/Support/WallClockBudgetCensusTest.php	0.789	2
 candy-code/tests/Chat/HostCompactionMemoryFlushTest.php	0.780	3
+candy-code/tests/Tools/WorkflowToolBackgroundTest.php	0.779	5
 candy-code/tests/Tools/TaskToolWorktreeIsolationTest.php	0.770	6
 candy-code/tests/Support/VersionTest.php	0.769	31
 candy-code/tests/Backend/PlanModeToolRosterTest.php	0.765	11
