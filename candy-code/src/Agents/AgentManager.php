@@ -103,6 +103,17 @@ final class AgentManager
      */
     public const int LANE_RECORDS_CAP_BYTES = 500 * 1024 * 1024;
 
+    /**
+     * The beat-name literal {@see \SugarCraft\Code\Workflows\WorkflowNarration}
+     * narrates a whole workflow run under (the $name its beat() passes on
+     * every frame — kept literal-synced by the end-to-end projection pin).
+     * Unlike a roster name it cannot be spoofed into a visible row by a
+     * user-picked agent name, so it is the ONE name
+     * {@see projectRemoteSubAgent()} may build a minimal observing row for;
+     * every other unknown name keeps the anti-spoof drop (f8b409285f7).
+     */
+    private const WORKFLOW_BEAT_NAME = 'workflow';
+
     /** @var array<string, Agent> */
     private array $agents = [];
 
@@ -496,7 +507,10 @@ final class AgentManager
      * show what the child last said, and a red parent over a display frame
      * would cost a working turn for a stale row. Concretely —
      *  - a started frame for a name this roster does not know cannot build a
-     *    row (no Agent to hang it on) and is dropped;
+     *    row (no Agent to hang it on) and is dropped — the single allowed
+     *    exception being the reserved {@see self::WORKFLOW_BEAT_NAME} literal
+     *    a workflow run narrates under, which hangs on a minimal observing
+     *    Agent instead (never a roster registration);
      *  - a progress/finished frame for an id never started here is an orphan
      *    (frames from before the current turn's clear, or a child ahead of a
      *    dropped started frame) and is dropped;
@@ -532,7 +546,10 @@ final class AgentManager
         if ($activity->op === SubAgentActivity::OP_STARTED || $activity->op === SubAgentActivity::OP_QUEUED) {
             $agent = $this->get($activity->name);
             if ($agent === null) {
-                return $activity;
+                if ($activity->name !== self::WORKFLOW_BEAT_NAME) {
+                    return $activity;
+                }
+                $agent = $this->workflowNarrationAgent($activity);
             }
 
             $queued = $activity->op === SubAgentActivity::OP_QUEUED;
@@ -593,6 +610,31 @@ final class AgentManager
         $row->completedAt = new \DateTimeImmutable();
 
         return $activity;
+    }
+
+    /**
+     * The minimal observing Agent a reserved-literal workflow beat hangs on:
+     * a value shape the {@see SubAgent} row requires, NOTHING more. It is
+     * deliberately never registered — no roster entry, no gate, no model or
+     * tool surface — so the anti-spoof law (an arbitrary unknown name must
+     * not mint a visible row) stays exactly intact for every other name. The
+     * run's own label rides the beat itself (the workflow name in the started
+     * frame's task; narration's description says "Workflow '<name>'") and
+     * lands on the row through the ordinary projection build.
+     */
+    private function workflowNarrationAgent(SubAgentActivity $activity): Agent
+    {
+        return new Agent(
+            name: self::WORKFLOW_BEAT_NAME,
+            description: trim($activity->description) !== '' ? trim($activity->description) : 'workflow run',
+            prompt: '',
+            model: '',
+            provider: '',
+            tools: [],
+            skillNames: [],
+            hooks: [],
+            isActive: false,
+        );
     }
 
     /**
