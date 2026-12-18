@@ -225,14 +225,6 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      */
     public const NAME = 'Task';
 
-    /**
-     * Claude Code's model TIER names (roadmap 4.1-1). A preset copied from
-     * `.claude/agents` routinely says `model: sonnet`; no engine provider
-     * serves an id by that name, so it resolves only where the session's own
-     * model is of that tier, and runs on the session's model everywhere else.
-     */
-    public const CLAUDE_MODEL_ALIASES = \SugarCraft\Code\Agents\ModelChoice::ALIASES;
-
     /** The instruction a resume continues with when the caller gives no better one. */
     public const DEFAULT_RESUME_PROMPT = 'Continue the task from where you stopped. When it is done, reply with your final report.';
 
@@ -2415,9 +2407,12 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // tool again, so a detach then waits for the next tool start or step.
         // A delta that arrives during a tool is a nested run's relay, or the
         // heartbeat's empty beat, never this run's reply.
-        $replying = false;
-        $promoteMidReply = static function () use (&$control, &$replying, $canBackground, $promoteIfAsked): void {
-            if ($replying && $control['background'] && $canBackground) {
+        // A holder, not a bare bool: the flag is flipped by the event
+        // closures below, which a by-reference capture of a literal `false`
+        // hides from static analysis (it reads the guard as always false).
+        $step = new \ArrayObject(['replying' => false]);
+        $promoteMidReply = static function () use (&$control, $step, $canBackground, $promoteIfAsked): void {
+            if ($step['replying'] === true && $control['background'] && $canBackground) {
                 $promoteIfAsked();
             }
         };
@@ -2518,7 +2513,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // narrower type made every sub-agent Bash that printed
                         // output die with a TypeError after the command had
                         // started. A tail frame only proves the run is alive.
-                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use (&$replying, $onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog, $phases): void {
+                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use ($step, $onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog, $phases): void {
                             if ($event instanceof \SugarCraft\Code\Events\ContextLedgerChanged) {
                                 return;
                             }
@@ -2530,7 +2525,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                             // Before the call runs; a throw from a finished
                             // event would only become that call's result.
                             if ($event instanceof ToolStarted) {
-                                $replying = false;
+                                $step['replying'] = false;
                                 $stopIfCancelled();
                                 $stopIfControlled(false);
                             }
@@ -2639,12 +2634,12 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // last step leave now rather than after a long call.
                         // The step count and token totals stay with the usage
                         // observer, which bills each step as it lands.
-                        onStep: static function (\SugarCraft\Code\Events\StepStarted|\SugarCraft\Code\Events\UsageUpdated $event) use (&$replying, &$stats, $flushIfDue, $stopIfCancelled, $stopIfControlled, $phases): void {
+                        onStep: static function (\SugarCraft\Code\Events\StepStarted|\SugarCraft\Code\Events\UsageUpdated $event) use ($step, &$stats, $flushIfDue, $stopIfCancelled, $stopIfControlled, $phases): void {
                             if ($event instanceof \SugarCraft\Code\Events\StepStarted) {
                                 $stopIfCancelled();
                                 // The step boundary: where a pause holds.
                                 $stopIfControlled(true);
-                                $replying = true;
+                                $step['replying'] = true;
                                 $phases->requestSent();
                                 $stats['maxSteps'] = $event->maxSteps;
                             }

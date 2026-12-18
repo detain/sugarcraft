@@ -6504,26 +6504,6 @@ public static function useMaxCost(?string $maxCost): void
     }
 
     /**
-     * Which tier a CC settings path belongs to (C-EXT-1.b): the scope segment
-     * of the generated `cc:{scope}:{event}:{index}` names. `~/.claude/
-     * settings.json` — the one this launch loads ungated — is USER; under a
-     * trusted project root, `settings.local.json` is LOCAL and the shared
-     * settings file is PROJECT. Identity is by path, not by wish: the user
-     * file reached through a project's `.claude` directory (HOME inside the
-     * repo) keeps the USER tier, matching the dedup in {@see hookFiles()}.
-     */
-    private static function claudeSettingsScope(string $path): string
-    {
-        if ($path === self::userClaudeSettingsFile()) {
-            return ClaudeSettingsHooks::SCOPE_USER;
-        }
-
-        return basename($path) === ClaudeSettingsHooks::LOCAL_FILE_NAME
-            ? ClaudeSettingsHooks::SCOPE_LOCAL
-            : ClaudeSettingsHooks::SCOPE_PROJECT;
-    }
-
-    /**
      * rv-sec-3 one-launch quarantine filter for one hook file's entries.
      *
      * While the policy snapshot says the user's config, hooks or
