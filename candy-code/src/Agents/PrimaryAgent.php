@@ -85,8 +85,11 @@ final class PrimaryAgent
      *    it (it is already an intersection, never a widening — the method
      *    cannot re-add tools the session's own `disabledTools` removed).
      *  - model: only when the preset did not say `inherit`
-     *    ({@see Agent::$inheritsModel}); `withModel()` keeps the
-     *    RebindsModel-provider behaviour it has for every other caller.
+     *    ({@see Agent::$inheritsModel}) and {@see ModelChoice::resolveAsk()}
+     *    pins its name: a mapped name runs its target, while an unmapped tier
+     *    name or a model the server does not serve stays on the session's
+     *    model; `withModel()` keeps the RebindsModel-provider behaviour it
+     *    has for every other caller.
      *  - effort: only when the preset declared one — null never overwrites
      *    the launch value, because null is "ask nothing", not "medium".
      *  - permission mode: only when a gate exists; the stricter of the
@@ -115,7 +118,13 @@ final class PrimaryAgent
         }
 
         if (!$agent->inheritsModel) {
-            $narrowed = $narrowed->withModel($agent->model);
+            // The preset's name runs the ladder the Task door gives the same
+            // preset (modelAliases, the tier walk, what the server serves), so
+            // a name answers alike by either door; only a pin rebinds.
+            $pin = ModelChoice::resolveAsk($backend, $agent->model, sprintf('agent "%s"', $agent->name), ModelAliases::current())->pin;
+            if ($pin !== null) {
+                $narrowed = $narrowed->withModel($pin);
+            }
         }
 
         if ($agent->effort !== null) {

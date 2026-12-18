@@ -125,6 +125,25 @@ final class PrimaryAgentTest extends TestCase
         $this->assertNull($inherited->reasoningEffort(), 'no declared effort asks for nothing');
     }
 
+    /**
+     * A preset's `model:` runs the ladder the Task door gives the same preset:
+     * a mapped name binds its target, and an unmapped tier name stays on the
+     * session's model instead of reaching the provider as the bare word.
+     */
+    public function testThePresetModelIsDialedThroughTheAliasMap(): void
+    {
+        $launch = $this->backend();
+        $apply = fn (string $model): string => PrimaryAgent::apply($launch, $this->managerWith([]), $this->agent(model: $model, inheritsModel: false))[1]->model();
+
+        \SugarCraft\Code\Config\Settings\SessionSettings::apply(['modelAliases' => ['sonnet' => 'served/sonnet']]);
+        try {
+            $this->assertSame('served/sonnet', $apply('sonnet'));
+            $this->assertSame('session-model', $apply('opus'), 'an unmapped tier name stays on the session model');
+        } finally {
+            \SugarCraft\Code\Config\Settings\SessionSettings::reset();
+        }
+    }
+
     public function testThePresetPermissionModeOnlyEverTightensTheGate(): void
     {
         $gateless = $this->backend();
