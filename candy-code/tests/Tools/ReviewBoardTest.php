@@ -573,7 +573,12 @@ final class ReviewBoardTest extends TestCase
         $path = __DIR__ . '/../../../.candy-code/workflows/' . $name . '.yaml';
         $yaml = (string) file_get_contents($path);
         $plan = (new WorkflowRegistry($this->root . '/wf'))->fromYamlString($yaml, $path, $name);
-        $presets = array_map(static fn (string $f): string => basename($f, '.md'), glob(__DIR__ . '/../../../.candy-code/agents/rp-*.md') ?: []);
+        // Each preset the pipeline names must ship as a repo agent file; the lint then
+        // resolves exactly those (no directory walk: only the named files are read).
+        $presets = ['rp-implementer', 'rp-reviewer-static', 'rp-reviewer-exec', 'rp-adjudicator', 'rp-fixer'];
+        foreach ($presets as $preset) {
+            $this->assertFileExists(__DIR__ . '/../../../.candy-code/agents/' . $preset . '.md');
+        }
         $lint = WorkflowLinter::lint($plan, [], null, null, $presets);
         $this->assertFalse($lint->hasErrors(), $lint->renderFindings());
 
