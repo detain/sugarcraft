@@ -116,10 +116,20 @@ final class Buffer
 
         $maxRows = min($this->rows, $rows);
         $maxCols = min($this->cols, $cols);
+        // A widening leaves this many blank slots at the right of every
+        // retained row; one fill built once merges into each row (the
+        // blankRow pattern), so the tail costs no per-slot writes either.
+        $tail = $cols > $maxCols ? array_fill(0, $cols - $maxCols, Cell::empty()) : [];
 
         for ($r = 0; $r < $maxRows; $r++) {
-            for ($c = 0; $c < $maxCols; $c++) {
-                $clone->grid[$r][$c] = $this->grid[$r][$c];
+            // Whole-row copy: the retained columns travel in ONE array_slice
+            // and land in the clone as a single write, so the walk costs
+            // min(rows) writes instead of min(rows) × min(cols) per-slot
+            // assignments. Window drags fire resize at every intermediate
+            // geometry, which is where the per-cell churn showed up.
+            $row = array_slice($this->grid[$r], 0, $maxCols);
+            if ($tail !== []) {
+                $row = array_merge($row, $tail);
             }
             // Width shrink: if the first dropped column held a wide
             // continuation, its base now sits in the last kept column
@@ -129,8 +139,9 @@ final class Buffer
                 && $this->grid[$r][$cols]->continuation
                 && !$this->grid[$r][$cols - 1]->continuation
             ) {
-                $clone->grid[$r][$cols - 1] = Cell::empty();
+                $row[$cols - 1] = Cell::empty();
             }
+            $clone->grid[$r] = $row;
         }
 
         // Full-repaint signal: coordinates shifted, content was cut or the
