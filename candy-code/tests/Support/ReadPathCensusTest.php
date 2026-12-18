@@ -159,6 +159,10 @@ final class ReadPathCensusTest extends TestCase
                 . 'never following a link; nothing is read',
             'NAMES_ONLY — removeTree() lists the same directory to unlink it; a link is unlinked, '
                 . 'never followed',
+            'NAMES_ONLY — capLaneRecords() lists the lane directories under `subagents/` to size '
+                . 'and age them against the joint cap; links are skipped and nothing is read',
+            'NAMES_ONLY — treeBytes() lists a lane directory two levels down to stat sizes, never '
+                . 'following a link; nothing is read',
         ],
         'Agents/Board/Board.php|fopen' => [
             'SELF_LOCATED — create() makes the batch\'s board file `x` (exclusive) under a 0077 umask at the '
@@ -1313,6 +1317,8 @@ final class ReadPathCensusTest extends TestCase
             'NAMES_ONLY — the same sweep lists one vetted IPC directory\'s entries to stat their '
                 . 'type and age; nothing is read, and a directory holding anything but regular '
                 . 'files and sockets is left whole',
+            'NAMES_ONLY — indexedSessionIds() lists the PrivateDir-verified session index for the '
+                . 'ids its record names spell; no record is opened',
         ],
         // AUT-1 (plan_comparison §3): per-row fire-claim locks.
         'Background/ScheduleRegistry.php|fopen' => [

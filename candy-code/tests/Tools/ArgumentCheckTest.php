@@ -119,6 +119,8 @@ final class ArgumentCheckTest extends TestCase
             'AskUser.options' => false,
             'BoardPost.paths' => false,
             'Memory.tags' => true,
+            'PlanQueue.ids' => true,
+            'PlanQueue.satisfies' => true,
             'RepoMap.focus_files' => false,
             'RepoMap.mentioned_files' => false,
             'RepoMap.mentioned_idents' => true,
