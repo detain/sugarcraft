@@ -397,7 +397,7 @@ final class PermissionModalLayout
     {
         $widest = 0;
         $command = $arguments['command'] ?? null;
-        if (($call->name === 'Bash' || $call->name === 'PtyRun') && \is_string($command)) {
+        if (ShellSubjectTools::covers($call->name) && \is_string($command)) {
             $widest = PermissionText::naturalWidth($command) + 2;
         } elseif ($preview !== null && !$expanded) {
             $widest = PermissionText::naturalWidth(self::fileHeader($call, $arguments), true);
