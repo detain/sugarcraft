@@ -636,14 +636,6 @@ final class ProcessExecutor implements ExecutorInterface
     }
 
     /**
-     * Spawn a worker process for the given agent.
-     *
-     * Creates a proc_open descriptor with stdin/stdout pipes and starts
-     * a PHP worker script that handles the agent execution.
-     *
-     * @return array{process: resource, stdin: resource, stdout: resource, stderr: resource}
-     */
-    /**
      * The model the worker dials: the run's own pin when the parent resolved
      * one (a stage's `model:` after modelAliases), else the request's, else
      * the worker provider's configured model. An empty name is what a door
@@ -659,6 +651,14 @@ final class ProcessExecutor implements ExecutorInterface
         return $request->model !== '' ? $request->model : (string) ($this->workerProvider['model'] ?? '');
     }
 
+    /**
+     * Spawn a worker process for the given agent.
+     *
+     * Creates a proc_open descriptor with stdin/stdout pipes and starts
+     * a PHP worker script that handles the agent execution.
+     *
+     * @return array{process: resource, stdin: resource, stdout: resource, stderr: resource}
+     */
     private function spawnWorker(SubAgent $agent, CompleteRequest $request): array
     {
         $workerScript = $this->simulatedWorker
