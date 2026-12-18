@@ -41,6 +41,7 @@ final class PolicyAskScopeTest extends TestCase
     protected function tearDown(): void
     {
         \putenv('HOME');
+        unset($_SERVER['HOME']);
         \array_map('unlink', \glob($this->root . '/.candy-code/workflows/' . \chr(42)) ?: []);
         \array_map('unlink', \glob($this->root . '/.candy-code/agents/' . \chr(42)) ?: []);
         @\unlink($this->root . '/.mcp.json');
@@ -70,6 +71,7 @@ final class PolicyAskScopeTest extends TestCase
 
         // '~' is expanded against HOME, not the project root.
         \putenv('HOME=' . $this->root);
+        $_SERVER['HOME'] = $this->root;
         $home = PolicyAskScope::of('Write', ['file_path' => '~/.candy-code/workflows/deploy.php'], $this->patterns, '/somewhere/else');
         self::assertNotNull($home);
         self::assertSame($expected, $home->subjects());

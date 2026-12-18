@@ -1231,6 +1231,7 @@ candy-code/tests/Permissions/LeadingCdGrantTest.php	0.065	52
 candy-code/tests/Skills/SlashSkillInvocationTest.php	0.065	14
 candy-code/tests/Backend/SubAgentWrapUpNudgeTest.php	0.065	3
 candy-code/tests/App/CommandKeybindingDispatchTest.php	0.065	7
+candy-code/tests/Permissions/PolicyGrantKeysTest.php	0.065	2
 candy-code/tests/Agents/Board/BoardTest.php	0.064	35
 candy-code/tests/Config/ProviderKeyStoreTest.php	0.064	8
 candy-code/tests/Config/Trust/ProjectTrustCensusTest.php	0.064	8

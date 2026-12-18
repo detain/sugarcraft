@@ -117,6 +117,40 @@ final readonly class PolicyPathGrants
     /**
      * Is the canonical path covered by any answer given so far?
      */
+    /**
+     * Record the answer a policy question took. A `dir` scope — or a question
+     * that maps only to directories, like a glob under a protected root, where
+     * a file answer would be a lie — records the matched protected roots;
+     * otherwise the question's own files are recorded. Re-recording covered
+     * subjects stays an identity, entry by entry.
+     *
+     * @param array{files?: list<string>, dirs?: list<string>} $subjects
+     */
+    public function withSubjects(array $subjects, string $scope): self
+    {
+        $policy = $this;
+        $files = $subjects['files'] ?? [];
+        if ($scope === 'dir' || $files === []) {
+            foreach ($subjects['dirs'] ?? [] as $root) {
+                $policy = $policy->withDir($root);
+            }
+
+            return $policy;
+        }
+
+        foreach ($files as $file) {
+            $policy = $policy->withFile($file);
+        }
+
+        return $policy;
+    }
+
+    /** The live-verdict form of the same answer, recorded identically. */
+    public function withScope(?PolicyAskScope $subjects, string $scope): self
+    {
+        return $this->withSubjects(['files' => $subjects?->files() ?? [], 'dirs' => $subjects?->roots() ?? []], $scope);
+    }
+
     public function covers(string $canonicalPath): bool
     {
         return $this->coversAsFile($canonicalPath) || $this->coveredByDirectory($canonicalPath);

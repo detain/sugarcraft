@@ -599,6 +599,9 @@ final class ContainedPathInventoryTest extends TestCase
                 // C-WEB-1.d: media-card adoption refuses an `@path` whose
                 // realpath leaves the session media anchor.
                 'Host/TranscriptProjector.php' => 1,
+                // The directory answer of a policy question: a grant covers a
+                // path only when the path IS the root or sits below its boundary.
+                'Permissions/PolicyPathGrants.php' => 1,
                 'Permissions/ReadOnlyCommands.php' => 2,
                 'Renderer.php' => 1,
                 // Plan_comparison W2 (share routing): '/' . ShareStore::URL_PREFIX
@@ -647,7 +650,7 @@ final class ContainedPathInventoryTest extends TestCase
             $counts,
         );
 
-        unset($counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Support/StartupSummary.php']);
+        unset($counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Support/StartupSummary.php']);
         $this->assertSame(19, array_sum($counts), 'containment spellings still by hand');
         $this->assertCount(17, $counts, 'files still holding one');
     }

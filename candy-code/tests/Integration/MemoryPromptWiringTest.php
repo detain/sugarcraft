@@ -439,6 +439,9 @@ final class MemoryPromptWiringTest extends TestCase
             'withPermissionApprover' => fn(EngineBackend $b): EngineBackend => $b->withPermissionApprover(
                 static fn(): bool => true,
             ),
+            'withPolicyGrants' => fn(EngineBackend $b): EngineBackend => $b->withPolicyGrants(
+                \SugarCraft\Code\Permissions\PolicyPathGrants::new()->withFile('/populated-policy-file'),
+            ),
             // Both halves of E20's PAIR (cap + session baseline) passed non-default:
             // the reflected set demands the builder be exercised, and passing the
             // tail pair explicitly is what a dispatch-time clone does.

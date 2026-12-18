@@ -51,4 +51,30 @@ final class PolicyGrantKeys
     {
         return $committedFromArm ? 'dir' : 'file';
     }
+
+    /**
+     * The scope a settling answer carries. Policy questions record the kind
+     * the human chose — `file` by default, `dir` for a committed second `d`;
+     * every other answer settles with the empty string, so an ordinary row
+     * can never read like a path answer. Mirrors the served runtime's
+     * normalization in {@see \SugarCraft\Code\Host\SessionHost::answer()}.
+     */
+    public static function normalizeScope(bool $isPolicyAsk, ?string $scope, bool $isAlways): string
+    {
+        if (! $isPolicyAsk || ! $isAlways) {
+            return '';
+        }
+
+        return $scope ?? '';
+    }
+
+    /** The transcript row a policy `always` leaves: a session grant, never saved. */
+    public static function policyNotice(?string $remembered): array
+    {
+        if ($remembered === null) {
+            return [];
+        }
+
+        return [\SugarCraft\Code\Message::notice(\SugarCraft\Code\Lang::t('chat.permission.remembered_path', ['scope' => $remembered]))];
+    }
 }
