@@ -340,7 +340,8 @@ function setup(sessionId: string) {
    */
   async function respond(askId: string, reply: 'once' | 'always' | 'reject', options: { cascade?: boolean; note?: string; remember?: 'session' | 'project' | 'user' } = {}): Promise<string | null> {
     try {
-      const result = await connection.request('permission.respond', { sessionId, askId, reply, ...options })
+      const askToken = state.asks.find((ask) => ask.askId === askId)?.askToken
+      const result = await connection.request('permission.respond', { sessionId, askId, reply, ...(askToken !== undefined ? { askToken } : {}), ...options })
       return respondNotice(result)
     } catch (failure) {
       if (failure instanceof ProtocolError && (failure.kind === 'already_resolved' || failure.kind === 'ask_not_found')) {

@@ -247,7 +247,12 @@ final class PermissionMethods
      * before routing — coercion is meaningless on a one-question record, so
      * the answer comes back at the strength the daemon granted. `remember:
      * "user"` is refused `remember_user_unavailable`: there is no grant on a
-     * relayed question for a saved rule to reproduce.
+     * relayed question for a saved rule to reproduce. The answer names the
+     * asking it was given for: `askToken` echoes the token the
+     * `permission.asked` event carried, and is required — a daemon re-asks a
+     * re-issued call under the same id with a fresh token, so an answer
+     * without one, or with an earlier asking's, could settle a question its
+     * human never saw (`ask_token_required`, `ask_reissued`).
      *
      * @return array<string, mixed>
      */
@@ -267,9 +272,17 @@ final class PermissionMethods
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'a relayed background question is answered by its daemon, not by a grant; remembering it in your config is not offered for one', 'remember_user_unavailable');
         }
 
-        $outcome = $events->answerAsk($sessionId, $askId, $reply->value, $note ?? '');
+        $askToken = $params->optionalString('askToken', 64);
+        if ($askToken === null || $askToken === '') {
+            throw RpcError::invalidParams('an answer to a relayed background question names the asking it answers: echo the askToken of its permission.asked', 'ask_token_required');
+        }
+
+        $outcome = $events->answerAsk($sessionId, $askId, $reply->value, $note ?? '', $askToken);
         if ($outcome['status'] === 'unknown') {
             throw RpcError::notFound(\sprintf('no open question %s', $askId), 'ask_not_found');
+        }
+        if ($outcome['status'] === 'reissued') {
+            throw RpcError::of(ErrorCode::Conflict, \sprintf('question %s was asked again since the asking this answer names; answer the new asking', $askId), 'ask_reissued');
         }
         if ($outcome['status'] === 'already') {
             throw RpcError::of(ErrorCode::Conflict, 'this question was already answered', 'already_resolved', ['resolved' => [

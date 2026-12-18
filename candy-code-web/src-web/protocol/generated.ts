@@ -265,6 +265,15 @@ export interface PendingAsk {
   /** AskUser's own choices, in order, the first recommended; answer one with `permission.respond` reply `once` and the choice as the note. Absent for every other ask. */
   choices?: string[]
   alwaysScope?: Record<string, string>
+  /** On a question relayed from a background run only: the asking it is. A daemon re-asks a re-issued call under the same `askId` with a fresh token, so `permission.respond` must echo this one; an answer naming another is refused `ask_reissued`. */
+  askToken?: string
+  /** The canonical absolute subjects of a `protect-files` policy question, present only when the question can be answered per file or per directory for the session; `permission.respond` `scope` picks which list the always applies to (`file` records `files` and nothing else; only `dir` records `dirs`). Session grants only — never written to disk, so `remember: "user"` is refused for one. */
+  policyScope?: {
+    files: string[]
+    dirs: string[]
+    /** The directory of each wildcard subject, and each subject that is itself a directory; only a directory grant over it answers one. A frame without this list carries no scope. */
+    globs?: string[]
+  }
   /** The server-computed unified diff of the proposed call, confined to the session root and capped at 32 KiB (beyond it, an omitted note naming the change size, never silence); absent when the call has no previewable outcome. Has real file line numbers, unlike a client-minted snippet diff. */
   diff?: string
   /** The delegated run that asked, when a sub-agent's question was relayed; absent for the turn's own. */
@@ -569,6 +578,8 @@ export interface Methods {
       task: string
       agent?: string
       name?: string
+      /** Wall-clock seconds before the session is stopped; omitted, it runs until it settles or is stopped. */
+      timeoutSeconds?: number
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
     }
@@ -1011,6 +1022,10 @@ export interface Methods {
       note?: string
       cascade?: boolean
       remember?: "session" | "project" | "user"
+      /** on an always to a protect-files policy question: file answers for that file alone, dir for everything under the matched protected directory; both are session grants, never saved; ignored by every other question */
+      scope?: "file" | "dir"
+      /** required on an answer to a question relayed from a background run: the `askToken` its `permission.asked` carried (missing: `ask_token_required`; an earlier asking's: `ask_reissued`); ignored by every other question */
+      askToken?: string
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
     }
@@ -2168,6 +2183,15 @@ export interface Events {
     /** AskUser's own choices, in order, the first recommended; answer one with `permission.respond` reply `once` and the choice as the note. Absent for every other ask. */
     choices?: string[]
     alwaysScope?: Record<string, string>
+    /** On a question relayed from a background run only: the asking it is. A daemon re-asks a re-issued call under the same `askId` with a fresh token, so `permission.respond` must echo this one; an answer naming another is refused `ask_reissued`. */
+    askToken?: string
+    /** The canonical absolute subjects of a `protect-files` policy question, present only when the question can be answered per file or per directory for the session; `permission.respond` `scope` picks which list the always applies to (`file` records `files` and nothing else; only `dir` records `dirs`). Session grants only — never written to disk, so `remember: "user"` is refused for one. */
+    policyScope?: {
+      files: string[]
+      dirs: string[]
+      /** The directory of each wildcard subject, and each subject that is itself a directory; only a directory grant over it answers one. A frame without this list carries no scope. */
+      globs?: string[]
+    }
     /** The server-computed unified diff of the proposed call, confined to the session root and capped at 32 KiB (beyond it, an omitted note naming the change size, never silence); absent when the call has no previewable outcome. Has real file line numbers, unlike a client-minted snippet diff. */
     diff?: string
     /** The delegated run that asked, when a sub-agent's question was relayed; absent for the turn's own. */
@@ -2201,6 +2225,7 @@ export interface Events {
     reply?: "once" | "always" | "reject"
     note?: string
     cancelled?: boolean
+    scope?: "file" | "dir"
   }
   /** A question was answered or cancelled (permission.resolved for every client) — a background session's relayed question included, cancelled when its session settled unanswered. */
   "permission.settled": {

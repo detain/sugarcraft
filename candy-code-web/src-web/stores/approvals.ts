@@ -118,7 +118,10 @@ export const useApprovalsStore = defineStore('approvals', () => {
    */
   async function respond(ask: SessionAsk, reply: Reply, options: { cascade?: boolean; note?: string; remember?: 'session' | 'project' | 'user' } = {}): Promise<string | null> {
     try {
-      const result = await connection.request('permission.respond', { sessionId: ask.sessionId, askId: ask.askId, reply, ...options })
+      // A question relayed from a background run names its asking; the
+      // server refuses an answer that does not echo it.
+      const token = ask.askToken !== undefined ? { askToken: ask.askToken } : {}
+      const result = await connection.request('permission.respond', { sessionId: ask.sessionId, askId: ask.askId, reply, ...token, ...options })
       remove(ask.askId)
       return respondNotice(result)
     } catch (failure) {

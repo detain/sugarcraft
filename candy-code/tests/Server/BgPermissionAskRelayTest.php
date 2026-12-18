@@ -110,7 +110,7 @@ final class BgPermissionAskRelayTest extends TestCase
 
         $answered = $this->checked($client, 'permission.respond', [
             'sessionId' => $id,
-            'askId' => 'c1b2c3d4e5f60718',
+            'askId' => 'c1b2c3d4e5f60718', 'askToken' => self::token('c1b2c3d4e5f60718'),
             'reply' => 'once',
             'note' => 'fine',
         ]);
@@ -128,14 +128,49 @@ final class BgPermissionAskRelayTest extends TestCase
         self::assertSame('fine', $answerLine[0]['note']);
     }
 
+    public function testAnAnswerMustNameTheAskingItWasGivenFor(): void
+    {
+        $id = 'sess_20261017000000_aaaa000a';
+        $askId = '3a0b0c0d0e0f1014';
+        [$fixture] = $this->serveWithAskedQuestion($id, $this->askRow($askId, 'Bash'));
+        $client = $fixture->client();
+        $events = $fixture->context->background();
+        self::assertNotNull($events);
+        $events->poll();
+        $asked = $client->events('permission.asked');
+        self::assertSame(self::token($askId), $asked[0]['data']['askToken'] ?? null, 'the event hands the client the asking it is');
+
+        $bare = $client->request('permission.respond', ['sessionId' => $id, 'askId' => $askId, 'reply' => 'once']);
+        self::assertSame('ask_token_required', $bare['error']['data']['kind'] ?? null);
+        self::assertSame([], $this->answerRows($fixture, $id), 'an answer that names no asking writes nothing');
+
+        // The daemon re-issues the call under the same id with a fresh token
+        // before the client's click lands.
+        $fresh = \substr(\hash('sha256', 'reissued'), 0, 32);
+        \file_put_contents($this->plantedDirs[$id] . '/' . $id . '.ask', (string) \json_encode([
+            ...\json_decode($this->askRow($askId, 'Bash'), true),
+            'askToken' => $fresh,
+        ]) . "\n", FILE_APPEND);
+
+        $stale = $client->request('permission.respond', ['sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'once']);
+        self::assertSame(-32009, $stale['error']['code'] ?? null);
+        self::assertSame('ask_reissued', $stale['error']['data']['kind'] ?? null, 'the answer was given for the earlier asking');
+        self::assertSame([], $this->answerRows($fixture, $id), 'and never lands on the new one');
+
+        $this->checked($client, 'permission.respond', ['sessionId' => $id, 'askId' => $askId, 'askToken' => $fresh, 'reply' => 'reject']);
+        $rows = $this->answerRows($fixture, $id);
+        self::assertCount(1, $rows);
+        self::assertSame($fresh, $rows[0]['askToken'] ?? null, 'the answer for the new asking names it');
+    }
+
     public function testASecondAnswerIsRefusedTheSameWayAnAnsweredHostedQuestionIs(): void
     {
         [$fixture, $id] = $this->serveWithAskedQuestion('sess_20261017000000_aaaa0004', $this->askRow('d1b2c3d4e5f60718', 'Bash'));
         $client = $fixture->client();
         $fixture->context->background()?->poll();
-        $this->checked($client, 'permission.respond', ['sessionId' => $id, 'askId' => 'd1b2c3d4e5f60718', 'reply' => 'reject']);
+        $this->checked($client, 'permission.respond', ['sessionId' => $id, 'askId' => 'd1b2c3d4e5f60718', 'askToken' => self::token('d1b2c3d4e5f60718'), 'reply' => 'reject']);
 
-        $again = $client->request('permission.respond', ['sessionId' => $id, 'askId' => 'd1b2c3d4e5f60718', 'reply' => 'once']);
+        $again = $client->request('permission.respond', ['sessionId' => $id, 'askId' => 'd1b2c3d4e5f60718', 'askToken' => self::token('d1b2c3d4e5f60718'), 'reply' => 'once']);
         self::assertSame(-32009, $again['error']['code']);
         self::assertSame('already_resolved', $again['error']['data']['kind']);
         self::assertSame('reject', $again['error']['data']['resolved']['reply']);
@@ -148,14 +183,14 @@ final class BgPermissionAskRelayTest extends TestCase
         $client = $fixture->client();
         $fixture->context->background()?->poll();
 
-        $cascade = $client->request('permission.respond', ['sessionId' => $id, 'askId' => 'e1b2c3d4e5f60718', 'reply' => 'reject', 'cascade' => true]);
+        $cascade = $client->request('permission.respond', ['sessionId' => $id, 'askId' => 'e1b2c3d4e5f60718', 'askToken' => self::token('e1b2c3d4e5f60718'), 'reply' => 'reject', 'cascade' => true]);
         self::assertSame('cascade_unavailable', $cascade['error']['data']['kind']);
         self::assertSame([], $this->answerRows($fixture, 'sess_20261017000000_aaaa0005'), 'a refused cascade answers nothing');
 
-        $ghost = $client->request('permission.respond', ['sessionId' => $id, 'askId' => 'ffffffffffffffff', 'reply' => 'once']);
+        $ghost = $client->request('permission.respond', ['sessionId' => $id, 'askId' => 'ffffffffffffffff', 'askToken' => self::token('ffffffffffffffff'), 'reply' => 'once']);
         self::assertSame('ask_not_found', $ghost['error']['data']['kind']);
 
-        $elsewhere = $client->request('permission.respond', ['sessionId' => 'sess_20261017000000_99999999', 'askId' => 'e1b2c3d4e5f60718', 'reply' => 'once']);
+        $elsewhere = $client->request('permission.respond', ['sessionId' => 'sess_20261017000000_99999999', 'askId' => 'e1b2c3d4e5f60718', 'askToken' => self::token('e1b2c3d4e5f60718'), 'reply' => 'once']);
         self::assertSame('ask_not_found', $elsewhere['error']['data']['kind']);
     }
 
@@ -184,7 +219,7 @@ final class BgPermissionAskRelayTest extends TestCase
         self::assertTrue($settled[0]['data']['cancelled']);
         self::assertSame('f1b2c3d4e5f60718', $settled[0]['data']['askId']);
 
-        $late = $client->request('permission.respond', ['sessionId' => $id, 'askId' => 'f1b2c3d4e5f60718', 'reply' => 'once']);
+        $late = $client->request('permission.respond', ['sessionId' => $id, 'askId' => 'f1b2c3d4e5f60718', 'askToken' => self::token('f1b2c3d4e5f60718'), 'reply' => 'once']);
         self::assertSame('ask_not_found', $late['error']['data']['kind'], 'a cancelled question is not answerable');
         self::assertSame([], $events->pendingAsks());
     }
@@ -202,6 +237,7 @@ final class BgPermissionAskRelayTest extends TestCase
         $dir = $this->plantedDirs[$id];
         \file_put_contents($dir . '/' . $id . '.answer', (string) json_encode([
             'askId' => $askId,
+            'askToken' => self::token($askId),
             'reply' => 'once',
             'note' => '',
             'answeredAt' => date('c'),
@@ -217,7 +253,7 @@ final class BgPermissionAskRelayTest extends TestCase
             static fn (array $row): bool => ($row['bgId'] ?? null) === $id,
         )), 'and lists as nothing pending');
 
-        $late = $client->request('permission.respond', ['sessionId' => $id, 'askId' => $askId, 'reply' => 'reject']);
+        $late = $client->request('permission.respond', ['sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'reject']);
         self::assertSame(-32009, $late['error']['code'], 'it reports the record, not a new answer');
         self::assertSame('already_resolved', $late['error']['data']['kind']);
         self::assertSame('once', $late['error']['data']['resolved']['reply']);
@@ -254,7 +290,7 @@ final class BgPermissionAskRelayTest extends TestCase
         self::assertArrayNotHasKey('reply', $settled[0]['data'], 'no reply word was ever spoken');
         self::assertSame([], $events->pendingAsks(), 'the phantom left pending');
 
-        $late = $client->request('permission.respond', ['sessionId' => $id, 'askId' => $askId, 'reply' => 'once']);
+        $late = $client->request('permission.respond', ['sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'once']);
         self::assertSame('ask_not_found', $late['error']['data']['kind'], 'nobody is polling an expired window');
         self::assertSame([], $this->answerRows($fixture, $id), 'and no row is written for it');
     }
@@ -275,7 +311,7 @@ final class BgPermissionAskRelayTest extends TestCase
 
         $answered = $this->checked($client, 'permission.respond', [
             'sessionId' => $id,
-            'askId' => $askId,
+            'askId' => $askId, 'askToken' => self::token($askId),
             'reply' => 'always',
             'remember' => 'session',
             'note' => 'sure',
@@ -295,7 +331,7 @@ final class BgPermissionAskRelayTest extends TestCase
         $fixture = $this->fixture = ProtocolFixture::new();
         $client = $fixture->client();
 
-        $error = $client->request('permission.respond', ['sessionId' => 'sess_20261017000000_00000000', 'askId' => 'a1b2c3d4e5f60718', 'reply' => 'once']);
+        $error = $client->request('permission.respond', ['sessionId' => 'sess_20261017000000_00000000', 'askId' => 'a1b2c3d4e5f60718', 'askToken' => self::token('a1b2c3d4e5f60718'), 'reply' => 'once']);
         self::assertSame('ask_not_found', $error['error']['data']['kind']);
         self::assertStringContainsString('is not open, so no question of it is open', $error['error']['message']);
     }
@@ -386,6 +422,7 @@ final class BgPermissionAskRelayTest extends TestCase
     {
         return (string) json_encode([
             'askId' => $askId,
+            'askToken' => self::token($askId),
             'toolCallId' => 'call-7',
             'tool' => $tool,
             'arguments' => ['command' => 'make -j4'],
@@ -395,6 +432,12 @@ final class BgPermissionAskRelayTest extends TestCase
             'options' => ['once', 'reject'],
             'requestedAt' => date('c'),
         ]) . "\n";
+    }
+
+    /** The asking token the planted daemon wrote for $askId. */
+    private static function token(string $askId): string
+    {
+        return \substr(\hash('sha256', $askId), 0, 32);
     }
 
     /** @return list<array<string, mixed>> */

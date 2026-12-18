@@ -642,10 +642,15 @@ final class BackgroundEvents
      * `always` arrived as the remember-coercion of a `once`. What the wire
      * reports is what the gate applied.
      *
+     * $askToken is the asking the client saw: the answer lands only on that
+     * one. Read once and bound here, it closes the gap between a client's
+     * click and a daemon's re-issue of the same id (`reissued`), which a token
+     * read from the file at write time could not.
+     *
      * @return array{status: string, reply?: string} status is `answered`,
-     *         `already` (with the winning `reply`), or `unknown`
+     *         `already` (with the winning `reply`), `reissued`, or `unknown`
      */
-    public function answerAsk(string $bgId, string $askId, string $reply, string $note = ''): array
+    public function answerAsk(string $bgId, string $askId, string $reply, string $note, string $askToken): array
     {
         if ($reply === BackgroundPermissionRelay::REPLY_ALWAYS) {
             $reply = BackgroundPermissionRelay::REPLY_ONCE;
@@ -674,6 +679,10 @@ final class BackgroundEvents
             // memos happens to still name it.
             return ['status' => 'unknown'];
         }
+        if ($openToken !== $askToken) {
+            // The client answered an asking the daemon has since replaced.
+            return ['status' => 'reissued'];
+        }
         if (($this->askTokens[$askId] ?? '') !== $openToken) {
             // F2: the memos speak for an earlier asking of this id. A fresh
             // asking answers anew, whatever the old answer was.
@@ -694,9 +703,9 @@ final class BackgroundEvents
             return ['status' => 'already', 'reply' => $filed];
         }
         $this->asks[$askId] = $bgId;
-        // Bound to the asking this check just read: a re-issue landing in
-        // between is a new question this answer was never given for.
-        if (!$this->supervisor->answerPermissionAsk($bgId, $askId, $reply, $note, $openToken)) {
+        // Bound to the asking the client saw: a re-issue landing in between
+        // is a new question this answer was never given for.
+        if (!$this->supervisor->answerPermissionAsk($bgId, $askId, $reply, $note, $askToken)) {
             return ['status' => 'unknown'];
         }
 

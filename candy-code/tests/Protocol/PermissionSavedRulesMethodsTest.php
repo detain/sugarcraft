@@ -356,11 +356,6 @@ final class PermissionSavedRulesMethodsTest extends TestCase
         return \is_array($decoded['permissionRules'] ?? null) ? $decoded['permissionRules'] : [];
     }
 
-    /**
-     * One client following one session whose turn is running.
-     *
-     * @return array{0: WireClient, 1: string}
-     */
     public function testRememberUserIsRefusedForAPolicyQuestionAndNothingIsApplied(): void
     {
         [$a, $sessionId] = $this->turnWithAClient();
@@ -406,6 +401,11 @@ final class PermissionSavedRulesMethodsTest extends TestCase
         self::assertFalse($later->isSettled(), 'the served pump leaves it for a human');
     }
 
+    /**
+     * One client following one session whose turn is running.
+     *
+     * @return array{0: WireClient, 1: string}
+     */
     private function turnWithAClient(): array
     {
         $a = $this->fixture->client('a');

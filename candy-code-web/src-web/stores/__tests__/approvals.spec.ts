@@ -74,6 +74,19 @@ describe('approvals across sessions', () => {
     expect(approvals.total).toBe(0)
   })
 
+  it('echoes the asking a relayed background question names, and sends none for any other', async () => {
+    const wire = await connected()
+    const approvals = useApprovalsStore()
+    wire.serverEvent('permission.asked', { ...ask('k1', 'sess_20261017000000_aaaa0001'), bgId: 'sess_20261017000000_aaaa0001', askToken: 't1' })
+    wire.serverEvent('permission.asked', ask('k2', 's2'))
+
+    void approvals.respond(approvals.all.find((item) => item.askId === 'k1')!, 'once')
+    expect(wire.sent('permission.respond').pop()?.params).toMatchObject({ askId: 'k1', askToken: 't1' })
+
+    void approvals.respond(approvals.all.find((item) => item.askId === 'k2')!, 'once')
+    expect(wire.sent('permission.respond').pop()?.params).not.toHaveProperty('askToken')
+  })
+
   // M-22: the respond RESULT carries the server's persistence verdict — a
   // sentence naming where the always-allow patterns were saved, or why they
   // were not. Discarding it made a failed config write look like a silent

@@ -476,7 +476,7 @@ which is returned exactly as sent (string or integer).
 | `-32002` | not initialized — `server.hello` first |
 | `-32003` | forbidden (scope, or a write the server does not allow remotely) |
 | `-32004` | not found (`session_not_found`, `ask_not_found`, …) |
-| `-32009` | conflict (`already_resolved`, `session_locked`, `refused`, `command_refused`, `trust_write_failed`, …) |
+| `-32009` | conflict (`already_resolved`, `ask_reissued`, `session_locked`, `refused`, `command_refused`, `trust_write_failed`, …) |
 | `-32010` | busy, retryable (`too_many_turns`, `turn_running`, `draining`, …) |
 | `-32011` | rate limited, retryable |
 | `-32020` | permission mode refused |
@@ -998,7 +998,11 @@ and so readable in same-uid process arguments; that is the exposure the minted
 nonce removes, and every spawn from a minting server carries the nonce. Every asking
 carries a per-ask token, and an answer row settles only the asking whose
 `askId` and token it echoes; a stale line from a respawned call cannot
-resolve a fresh question. The question
+resolve a fresh question. The relayed `permission.asked` carries that token
+as `askToken`, and `permission.respond` must echo it: an answer without one
+is refused `ask_token_required`, and one naming an earlier asking of a
+re-issued call is refused `ask_reissued`, so a click on a question that was
+asked again in the meantime never answers the new one. The question
 waits for an answer as long as `server.askTimeoutSeconds` says (0, the
 default, forever); with no client to answer in time the daemon settles its
 own ask and falls back to the no-terminal refusal above, recorded in its
