@@ -1810,6 +1810,27 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
+     * The worktrees directory a run's tree sits directly in — where every
+     * sibling run's tree, and the `.scratch` of each, lives too. Inside the
+     * parent checkout it would hand an agent its siblings' trees and notes
+     * through the parent read root, so the jail hides it. Nothing is hidden
+     * when that directory holds the parent checkout itself (hiding it would
+     * hide the whole parent).
+     *
+     * @return list<string>
+     */
+    private static function siblingRunsDir(string $worktreeRoot, ?string $parentRoot): array
+    {
+        $base = realpath(\dirname($worktreeRoot));
+        $parent = $parentRoot === null ? false : realpath($parentRoot);
+        if ($base === false || ($parent !== false && \SugarCraft\Core\Util\PathJail::within($parent, $base))) {
+            return [];
+        }
+
+        return [$base];
+    }
+
+    /**
      * Confine this backend to a sub-agent's git worktree: every path-resolving
      * tool is re-jailed to `$worktreeRoot`, and BashEscapeDenyHook is
      * registered so Bash commands that name paths outside it are refused.
@@ -1862,7 +1883,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         $parent = $this->root !== null && $this->root !== $worktreeRoot ? [$this->root] : [];
         $jail = new AgentPathJail(
             $worktreeRoot,
-            (new PathJailConfig())->withReadRoots($parent)->withScratchDir($scratchDir),
+            (new PathJailConfig())->withReadRoots($parent)->withScratchDir($scratchDir)
+                ->withHiddenRoots(self::siblingRunsDir($worktreeRoot, $this->root)),
         );
         $changes = [
             'root' => $worktreeRoot,

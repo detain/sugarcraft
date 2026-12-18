@@ -1842,8 +1842,12 @@ final class LaunchContext
      * read-only roots for Read, Grep, Glob and Ls
      * ({@see \SugarCraft\Code\Tools\Catalog\ToolBuildContext::$harnessReadRoots}):
      *
-     * - the user workflows directory's `.running/`, where every run's stage
-     *   captures are written — the `capture` path a Workflow result names;
+     * - the `<runId>.stages/` directories under the user workflows
+     *   directory's `.running/`, where every run's stage captures are written
+     *   — the `capture` path a Workflow result names. Spelled as one
+     *   {@see \SugarCraft\Code\Tools\FileToolConfinement::CAPTURE_DIRS}
+     *   entry and expanded on each read, so a run started later is covered
+     *   while the run records and plans beside the captures are not;
      * - the base directory of every skill the registry holds — the "Base
      *   directory for this skill" line the Skill tool prints;
      * - the worktrees directory's `.scratch/`, where an isolated sub-agent
@@ -1854,7 +1858,7 @@ final class LaunchContext
      * back to Bash, and stop for a permission question. Directories inside
      * the session root are left out (the jail already covers them).
      *
-     * @return list<string> absolute directories
+     * @return list<string> absolute directories (and one capture-dirs entry)
      */
     public static function harnessReadRoots(string $root, ?\SugarCraft\Code\Skills\SkillRegistry $skills): array
     {
@@ -1873,7 +1877,9 @@ final class LaunchContext
             $real = realpath($configDir);
             // `.running` may not exist until the first run; PathJail resolves
             // nothing under a missing root, so listing it early is harmless.
-            $roots[] = ($real === false ? $configDir : $real) . '/workflows/.running';
+            // Its `<runId>.stages/` capture directories only — the run
+            // records and plans beside them stay unreadable.
+            $roots[] = ($real === false ? $configDir : $real) . '/workflows/.running' . \SugarCraft\Code\Tools\FileToolConfinement::CAPTURE_DIRS;
         } catch (\Throwable) {
             // No trusted home: no user workflow runs, so no captures to read.
         }

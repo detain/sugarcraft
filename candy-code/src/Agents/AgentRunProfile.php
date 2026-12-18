@@ -79,16 +79,20 @@ final class AgentRunProfile
             return null;
         }
 
+        $bash = self::grants($agent, 'Bash');
+
         return sprintf(
             'Sub-agent "%s" runs isolated in a git worktree of its own: its Read, Grep, Glob and Ls also reach %s'
-            . ' read-only, its Bash is held to the worktree and a private scratch directory ($TMPDIR) that'
-            . ' outlives the worktree, and it writes only there%s. Brief it with paths it can reach, and ask for'
-            . ' its findings in its final report or in a file under $TMPDIR (the report names that directory).',
+            . ' read-only (other runs\' worktrees excepted), and it writes only in the worktree and a private scratch'
+            . ' directory%s that outlives the worktree%s%s. Brief it with paths it can reach, and ask for its'
+            . ' findings in its final report or in a file in its scratch directory (the report names that directory).',
             SkillPromptLine::field($agent->name),
             $parentRoot === null ? 'this checkout' : 'this checkout ' . $parentRoot,
+            $bash ? ' ($TMPDIR)' : '',
             $agent->permissionMode === PermissionMode::Plan || !self::grantsAWriteTool($agent)
                 ? ' (it has no Write or Edit tool)'
                 : '',
+            $bash ? '; a Bash command of its that names a path outside those is refused' : '',
         );
     }
 
@@ -100,29 +104,38 @@ final class AgentRunProfile
     private static function grantsAWriteTool(Agent $agent): bool
     {
         foreach (self::WRITE_TOOLS as $tool) {
-            $granted = $agent->tools === [];
-            foreach ($agent->tools as $declaration) {
-                $rule = self::rule($declaration, PermissionAction::Allow);
-                if ($rule !== null && PermissionRule::matchesToolName($rule->toolNamePattern(), $tool)) {
-                    $granted = true;
-
-                    break;
-                }
-            }
-            foreach ($agent->disallowedTools as $denial) {
-                $rule = self::rule($denial, PermissionAction::Deny);
-                if ($rule !== null && $rule->argumentPattern() === null && PermissionRule::matchesToolName($rule->toolNamePattern(), $tool)) {
-                    $granted = false;
-
-                    break;
-                }
-            }
-            if ($granted) {
+            if (self::grants($agent, $tool)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Whether the agent's grant reaches $tool: no declared `tools` means it
+     * inherits them all; a declaration must name it, and an unscoped denial
+     * removes it.
+     */
+    private static function grants(Agent $agent, string $tool): bool
+    {
+        $granted = $agent->tools === [];
+        foreach ($agent->tools as $declaration) {
+            $rule = self::rule($declaration, PermissionAction::Allow);
+            if ($rule !== null && PermissionRule::matchesToolName($rule->toolNamePattern(), $tool)) {
+                $granted = true;
+
+                break;
+            }
+        }
+        foreach ($agent->disallowedTools as $denial) {
+            $rule = self::rule($denial, PermissionAction::Deny);
+            if ($rule !== null && $rule->argumentPattern() === null && PermissionRule::matchesToolName($rule->toolNamePattern(), $tool)) {
+                return false;
+            }
+        }
+
+        return $granted;
     }
 
     /**

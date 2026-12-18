@@ -27,6 +27,14 @@ use SugarCraft\Code\Agents\PathJail as AgentPathJail;
  */
 final class FileToolConfinement
 {
+    /**
+     * A harness read root ending in this names a directory's stage-capture
+     * CHILDREN (`<runId>.stages/`), not the directory: workflow captures are
+     * readable, the run records and plans beside them are not. Expanded on
+     * every read, since a run started mid-session adds its own.
+     */
+    public const CAPTURE_DIRS = '/*.stages';
+
     private function __construct()
     {
     }
@@ -41,9 +49,25 @@ final class FileToolConfinement
      */
     public static function fallbackRoots(array $readRoots, array $harnessReadRoots, ?AgentPathJail $jail): array
     {
+        $harness = [];
+        foreach ($harnessReadRoots as $root) {
+            if (!str_ends_with($root, self::CAPTURE_DIRS)) {
+                $harness[] = $root;
+
+                continue;
+            }
+            $parent = substr($root, 0, -\strlen(self::CAPTURE_DIRS));
+            foreach (@scandir($parent) ?: [] as $entry) {
+                $dir = $parent . '/' . $entry;
+                if (str_ends_with($entry, '.stages') && $entry !== '.stages' && !is_link($dir) && is_dir($dir)) {
+                    $harness[] = $dir;
+                }
+            }
+        }
+
         return array_values(array_unique([
             ...$readRoots,
-            ...$harnessReadRoots,
+            ...$harness,
             ...($jail?->config()->readableRoots() ?? []),
         ]));
     }
@@ -54,6 +78,19 @@ final class FileToolConfinement
      * disagree about which tools a model may expect to be refused.
      */
     public const FILE_TOOLS = 'Read, Write, Edit, ApplyPatch, NotebookEdit, Grep, Glob, Ls, Lsp';
+
+    /**
+     * Whether the canonical $path, though under a read root, is one a
+     * worktree agent may not read: another run's worktree or scratch
+     * directory ({@see \SugarCraft\Code\Agents\PathJailConfig::hides()}).
+     */
+    public static function hidden(?AgentPathJail $jail, string $path): bool
+    {
+        return $jail !== null
+            && $jail->config()->hides($path)
+            // The agent's own tree sits in the hidden worktrees directory too.
+            && !\SugarCraft\Core\Util\PathJail::within($path, $jail->root());
+    }
 
     /** The refusal of a path outside the session's workspace root. */
     public static function outsideRoot(string $path, string $root): string
@@ -109,17 +146,21 @@ final class FileToolConfinement
         }
         if (!$write && $parents !== []) {
             $places .= ', nor under the read-only parent checkout ' . implode(', ', $parents);
+            if ($config->hiddenRoots !== []) {
+                $places .= ' outside the other runs\' worktrees and scratch directories in ' . implode(', ', $config->hiddenRoots);
+            }
         }
 
         return sprintf(
-            'Error: path outside worktree: %s is not under %s.%s Your Bash is held to the worktree%s too.',
+            'Error: path outside worktree: %s is not under %s.%s Bash, where you have it, refuses a command naming a path'
+            . ' outside the worktree%s too.',
             $path,
             $places,
             $write && $parents !== []
                 ? ' The parent checkout ' . implode(', ', $parents) . ' is read-only for you; write in the worktree'
                     . ($scratch === null ? '' : ' or the scratch directory') . '.'
                 : '',
-            $scratch === null ? '' : ' and the scratch directory',
+            $scratch === null ? '' : ' or the scratch directory',
         );
     }
 }

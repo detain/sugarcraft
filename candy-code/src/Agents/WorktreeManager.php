@@ -1099,13 +1099,13 @@ final class WorktreeManager
      * the tree went with it. A scratch file is also not part of the tree's
      * `git status`, so it never keeps an otherwise unused tree alive.
      *
-     * @throws \InvalidArgumentException on an empty or traversing id
+     * @throws \InvalidArgumentException on an id that is not one plain name
      * @throws \RuntimeException when the directory cannot be created
      */
     public function scratchPath(string $agentId): string
     {
-        if ($agentId === '' || str_contains($agentId, '..') || str_contains($agentId, '/') || str_contains($agentId, '\\')) {
-            throw new \InvalidArgumentException('Agent ID must be non-empty and must not contain path traversal sequences, slashes, or backslashes.');
+        if (!self::isScratchName($agentId)) {
+            throw new \InvalidArgumentException('Agent ID must be one plain name: non-empty, not starting with a dot, with no slash, backslash or NUL.');
         }
         $dir = $this->expandedBasePath . '/' . self::SCRATCH_DIR . '/' . $agentId;
         if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
@@ -1128,7 +1128,7 @@ final class WorktreeManager
      */
     public function releaseScratchIfEmpty(string $agentId): bool
     {
-        if ($agentId === '' || str_contains($agentId, '/') || str_contains($agentId, '\\') || str_contains($agentId, '..')) {
+        if (!self::isScratchName($agentId)) {
             return false;
         }
         $dir = $this->expandedBasePath . '/' . self::SCRATCH_DIR . '/' . $agentId;
@@ -1144,16 +1144,32 @@ final class WorktreeManager
     }
 
     /**
-     * Remove scratch directories untouched since $cutoff — the scratch half
-     * of {@see cleanupStaleWorktrees()}. Files inside are deleted with their
-     * directory; a run's notes are kept for the whole cleanup period.
+     * Whether $agentId can name one scratch directory: a single plain path
+     * segment. A leading dot is refused as well as `..`: `.` would make the
+     * whole scratch base one run's scratch (and its TMPDIR), and dot names
+     * are this directory's own, never an agent id.
+     */
+    private static function isScratchName(string $agentId): bool
+    {
+        return $agentId !== ''
+            && !str_starts_with($agentId, '.')
+            && strpbrk($agentId, "/\\\0") === false;
+    }
+
+    /**
+     * Remove the scratch directories whose run's worktree is gone and that
+     * nothing has touched since $cutoff — the scratch half of
+     * {@see cleanupStaleWorktrees()}. A scratch whose agent still holds a
+     * registered worktree (a kept tree a resume will continue in, or a run
+     * still going) is never swept, whatever its age, so a resumed run finds
+     * its notes. Files inside are deleted with their directory.
      */
     private function sweepStaleScratch(\DateTimeImmutable $cutoff): void
     {
         $base = $this->expandedBasePath . '/' . self::SCRATCH_DIR;
         foreach (@scandir($base) ?: [] as $entry) {
             $dir = $base . '/' . $entry;
-            if ($entry === '.' || $entry === '..' || is_link($dir) || !is_dir($dir)) {
+            if (!self::isScratchName($entry) || isset($this->registry[$entry]) || is_link($dir) || !is_dir($dir)) {
                 continue;
             }
             $newest = (int) @filemtime($dir);
@@ -1199,8 +1215,10 @@ final class WorktreeManager
      *    - If the worktree is dirty (has uncommitted changes), it is left alone
      *      so no work is lost.
      *
-     * Scratch directories ({@see scratchPath()}) untouched for the period are
-     * removed by the same sweep; they are not counted in the return value.
+     * Scratch directories ({@see scratchPath()}) whose run no longer holds a
+     * registered worktree and that are untouched for the period are removed
+     * by the same sweep, after the trees; they are not counted in the return
+     * value.
      *
      * This method performs a periodic sweep and is typically called at startup
      * or by a background timer. It does not affect worktrees that are still active.
@@ -1216,7 +1234,6 @@ final class WorktreeManager
 
         $cutoff = (new \DateTimeImmutable())->modify("-{$days} days");
         $removed = 0;
-        $this->sweepStaleScratch($cutoff);
 
         foreach ($this->registry as $agentId => $meta) {
             $worktreePath = $this->expandedBasePath . '/' . $agentId;
@@ -1261,6 +1278,9 @@ final class WorktreeManager
                 );
             }
         }
+        // After the trees: a stale tree removed just now frees its scratch
+        // in the same sweep.
+        $this->sweepStaleScratch($cutoff);
 
         return $removed;
     }

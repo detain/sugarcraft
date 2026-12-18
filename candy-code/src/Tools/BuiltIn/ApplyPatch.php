@@ -666,7 +666,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
     /**
      * The refusal of a section whose path is outside the jail, in the same
      * words Write and Edit refuse with — naming the root (or the worktree,
-     * scratch directory and read-only parent) and whether Bash is held too —
+     * scratch directory and read-only parent) and what Bash refuses —
      * with the patch's own "no file changed" close.
      */
     private function outside(string $where, string $path): string

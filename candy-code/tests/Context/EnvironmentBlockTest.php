@@ -2277,8 +2277,14 @@ final class EnvironmentBlockTest extends TestCase
         $this->assertStringContainsString('Bash is not confined.', $free);
 
         $jailed = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_BASH_JAILED)->render();
-        $this->assertStringContainsString('and Bash are confined to this worktree', $jailed);
+        $this->assertStringContainsString('are confined to this worktree', $jailed);
         $this->assertStringContainsString('$TMPDIR', $jailed);
+        $this->assertStringContainsString('A Bash command that names a path outside the worktree or the scratch directory is refused.', $jailed);
+        $this->assertStringNotContainsString('Bash are confined', $jailed, 'reads through Bash are not sandboxed, so the line must not say Bash is confined');
+
+        $worktreeOnly = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_WORKTREE_NO_BASH)->render();
+        $this->assertStringContainsString('are confined to this worktree', $worktreeOnly);
+        $this->assertStringNotContainsString('Bash', $worktreeOnly);
 
         $none = $plain->withFileToolConfinement(EnvironmentBlock::CONFINEMENT_NO_BASH)->render();
         $this->assertStringNotContainsString('Bash', $none);

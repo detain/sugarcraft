@@ -488,6 +488,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         }
 
         $filtered = self::withoutIgnoredHits($run, $rules, $path);
+        $filtered['run'] = $this->withoutHiddenHits($filtered['run']);
 
         $merged = $this->mergeCapturedOutput($filtered['run']);
 
@@ -1202,7 +1203,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         }
         foreach ($this->fallbackRoots() as $referenceRoot) {
             $resolved = PathJail::resolveDir($referenceRoot, $path);
-            if ($resolved !== null) {
+            if ($resolved !== null && !FileToolConfinement::hidden($this->worktreeJail, $resolved)) {
                 return [$resolved, $referenceRoot];
             }
         }
@@ -1336,6 +1337,58 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         $run['stdout'] = implode("\n", $kept);
 
         return ['run' => $run, 'hidden' => $hidden];
+    }
+
+    /**
+     * Drop every output line about a file under a root the worktree jail
+     * hides — another run's worktree or scratch directory, reached by a
+     * search of the parent checkout ({@see FileToolConfinement::hidden()}).
+     * Hits, context lines and file-name-only lines all start with the file's
+     * path, so the prefix decides; nothing is counted, since the agent is
+     * not to learn those files exist.
+     *
+     * @param array{stdout: string, stderr: string, exitCode: int, truncatedBytes?: int, stdoutDropped?: int, stderrDropped?: int, stdoutMidLine?: bool, stderrMidLine?: bool} $run
+     *
+     * @return array{stdout: string, stderr: string, exitCode: int, truncatedBytes?: int, stdoutDropped?: int, stderrDropped?: int, stdoutMidLine?: bool, stderrMidLine?: bool}
+     */
+    private function withoutHiddenHits(array $run): array
+    {
+        $hidden = $this->worktreeJail?->config()->hiddenRoots ?? [];
+        if ($hidden === [] || $run['stdout'] === '') {
+            return $run;
+        }
+        $config = $this->worktreeJail?->config();
+        // The agent's own tree and its scratch sit in the hidden directory too.
+        $own = [];
+        foreach ([$this->worktreeJail?->root(), $config?->scratchDir] as $dir) {
+            $real = $dir === null ? false : realpath($dir);
+            if ($real !== false) {
+                $own[] = rtrim(\DIRECTORY_SEPARATOR === '\\' ? \strtr($real, '\\', '/') : $real, '/') . '/';
+            }
+        }
+        $kept = [];
+        foreach (explode("\n", $run['stdout']) as $line) {
+            $subject = \DIRECTORY_SEPARATOR === '\\' ? \strtr($line, '\\', '/') : $line;
+            if (preg_match('/^Binary file (.*) matches$/', $subject, $m) === 1) {
+                $subject = $m[1];
+            }
+            foreach ($hidden as $root) {
+                $root = \DIRECTORY_SEPARATOR === '\\' ? \strtr($root, '\\', '/') : $root;
+                if ($subject === $root || str_starts_with($subject, rtrim($root, '/') . '/')) {
+                    foreach ($own as $prefix) {
+                        if (str_starts_with($subject, $prefix)) {
+                            break 2;
+                        }
+                    }
+
+                    continue 2;
+                }
+            }
+            $kept[] = $line;
+        }
+        $run['stdout'] = implode("\n", $kept);
+
+        return $run;
     }
 
     /**

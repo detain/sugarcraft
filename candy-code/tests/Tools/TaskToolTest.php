@@ -488,6 +488,13 @@ final class TaskToolTest extends TestCase
         $this->assertStringContainsString('this checkout /repo read-only', $note);
         $this->assertStringContainsString('$TMPDIR', $note);
         $this->assertStringContainsString('(it has no Write or Edit tool)', $note);
+        $this->assertStringContainsString('a Bash command of its that names a path outside those is refused', $note);
+        $readOnly = (string) \SugarCraft\Code\Agents\AgentRunProfile::jailNote(
+            new Agent(name: 'r', description: 'r', prompt: 'x', model: 'm', provider: 't', tools: ['Read', 'Grep'], skillNames: [], hooks: [], isActive: true, isolation: \SugarCraft\Code\Agents\Isolation::Worktree),
+            '/repo',
+        );
+        $this->assertStringNotContainsString('Bash', $readOnly, 'an agent without Bash is not told about one');
+        $this->assertStringNotContainsString('$TMPDIR', $readOnly);
         $this->assertNull(\SugarCraft\Code\Agents\AgentRunProfile::jailNote(
             new Agent(name: 'c', description: 'c', prompt: 'x', model: 'm', provider: 't', tools: [], skillNames: [], hooks: [], isActive: true),
             '/repo',

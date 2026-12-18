@@ -277,6 +277,12 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, lsp: $context->lsp, readLedger: $context->readLedger, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots);
     }
 
+    /** Whether this Read is jailed to a sub-agent's worktree. */
+    public function isWorktreeJailed(): bool
+    {
+        return $this->worktreeJail !== null;
+    }
+
     /**
      * The reference-root fallback behind the primary jail. Only
      * absolute paths qualify — a relative path names a place inside the
@@ -299,6 +305,9 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         }
         foreach ($roots as $referenceRoot) {
             $resolved = PathJail::resolve($referenceRoot, $path);
+            if ($resolved !== null && FileToolConfinement::hidden($this->worktreeJail, $resolved)) {
+                continue;
+            }
             if ($resolved !== null && (!$mustExist || file_exists($resolved))) {
                 return $resolved;
             }

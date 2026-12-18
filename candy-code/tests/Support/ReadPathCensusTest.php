@@ -1593,6 +1593,11 @@ final class ReadPathCensusTest extends TestCase
                 . 'names only and resolves each through the autoloader. '
                 . 'The one other caller is the catalog\'s own test, over a fixture tree it wrote',
         ],
+        'Tools/FileToolConfinement.php|scandir' => [
+            'NAMES_ONLY — fallbackRoots() lists the workflow runs directory the launch named as a harness '
+                . 'read root, keeping only its `<runId>.stages` subdirectories (symlinks skipped); it reads '
+                . 'names only, and each read under them goes through Tools\\PathJail',
+        ],
         'Tools/IgnoreRules.php|file_get_contents' => [
             'CALLER_SUPPLIED — a `.gitignore`-shaped file inside the walk the calling tool jailed',
         ],

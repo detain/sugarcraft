@@ -677,7 +677,7 @@ final class WorktreeJailRoutingTest extends TestCase
         $this->assertStringContainsString($elsewhere, $result->content());
         $this->assertStringContainsString($this->worktreeRoot, $result->content());
         $this->assertStringContainsString($scratch, $result->content());
-        $this->assertStringContainsString('Your Bash is held to the worktree and the scratch directory too', $result->content());
+        $this->assertStringContainsString('Bash, where you have it, refuses a command naming a path outside the worktree or the scratch directory too', $result->content());
     }
 
     public function testBashExportsTheScratchDirectoryAsTmpdir(): void
@@ -705,5 +705,62 @@ final class WorktreeJailRoutingTest extends TestCase
             \SugarCraft\Code\Tools\FileToolConfinement::fallbackRoots(['/refs'], ['/refs', '/skills'], null),
             'the fallback list keeps order and collapses duplicates',
         );
+    }
+
+    public function testSiblingRunsUnderTheParentCheckoutStayUnreadable(): void
+    {
+        $parent = $this->outsideRoot;
+        $runs = $parent . '/.candy-code/worktrees';
+        $own = $runs . '/me';
+        $sibling = $runs . '/other';
+        $ownScratch = $runs . '/.scratch/me';
+        $siblingScratch = $runs . '/.scratch/other';
+        foreach ([$own, $sibling, $ownScratch, $siblingScratch] as $dir) {
+            mkdir($dir, 0777, true);
+        }
+        file_put_contents($parent . '/plan.md', "needle in the plan\n");
+        file_put_contents($own . '/mine.md', "needle in my tree\n");
+        file_put_contents($sibling . '/theirs.md', "needle in their tree\n");
+        file_put_contents($ownScratch . '/notes.md', "needle in my notes\n");
+        file_put_contents($siblingScratch . '/verdict.md', "needle in their verdict\n");
+        $jail = new PathJail(
+            (string) realpath($own),
+            (new PathJailConfig())->withReadRoots([$parent])->withScratchDir((string) realpath($ownScratch))->withHiddenRoots([$runs]),
+        );
+        $read = new Read(null, worktreeJail: $jail);
+
+        $this->assertFalse($read->execute(['id' => 'r', 'file_path' => $parent . '/plan.md'])->isError());
+        $this->assertFalse($read->execute(['id' => 'r', 'file_path' => $ownScratch . '/notes.md'])->isError());
+        $this->assertTrue($read->execute(['id' => 'r', 'file_path' => $sibling . '/theirs.md'])->isError(), 'a sibling run\'s tree');
+        $this->assertTrue($read->execute(['id' => 'r', 'file_path' => $siblingScratch . '/verdict.md'])->isError(), 'a sibling run\'s scratch');
+
+        $grep = (new Grep($parent, worktreeJail: $jail))->execute(['pattern' => 'needle', 'path' => $parent, 'include_ignored' => true, 'description' => 'search']);
+        $this->assertStringContainsString('needle in the plan', $grep->content());
+        $this->assertStringNotContainsString('their', $grep->content());
+        $mine = (new Grep($parent, worktreeJail: $jail))->execute(['pattern' => 'needle', 'path' => '.', 'description' => 'search']);
+        $this->assertStringContainsString('needle in my tree', $mine->content(), 'the own tree under the hidden directory still searches');
+
+        $glob = (new Glob($parent, worktreeJail: $jail))->execute(['pattern' => '**/*.md', 'path' => $parent, 'include_ignored' => true, 'description' => 'list']);
+        $this->assertStringContainsString('plan.md', $glob->content());
+        $this->assertStringNotContainsString('theirs.md', $glob->content());
+        $this->assertStringNotContainsString('verdict.md', $glob->content());
+    }
+
+    public function testOnlyStageCaptureDirectoriesOfTheRunsDirectoryAreReadable(): void
+    {
+        $running = $this->outsideRoot . '/workflows/.running';
+        mkdir($running . '/plan-1.stages', 0777, true);
+        file_put_contents($running . '/plan-1.stages/0-child.txt', 'the capture');
+        file_put_contents($running . '/plan-1.json', '{"secret":"run record"}');
+        $read = new Read($this->worktreeRoot, harnessReadRoots: [$running . \SugarCraft\Code\Tools\FileToolConfinement::CAPTURE_DIRS]);
+
+        $capture = $read->execute(['id' => 'r', 'file_path' => $running . '/plan-1.stages/0-child.txt']);
+        $this->assertFalse($capture->isError(), $capture->content());
+        $this->assertStringContainsString('the capture', $capture->content());
+        $this->assertTrue($read->execute(['id' => 'r', 'file_path' => $running . '/plan-1.json'])->isError(), 'the run record beside the captures');
+
+        mkdir($running . '/plan-2.stages');
+        file_put_contents($running . '/plan-2.stages/0-later.txt', 'a later run');
+        $this->assertFalse($read->execute(['id' => 'r', 'file_path' => $running . '/plan-2.stages/0-later.txt'])->isError(), 'a run started after the tools were built');
     }
 }

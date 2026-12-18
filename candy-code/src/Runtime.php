@@ -6486,11 +6486,15 @@ final class Runtime
     private static function fileToolConfinement(?array $tools): ?string
     {
         $fileTool = false;
+        $jailed = false;
         $bash = null;
         foreach ($tools ?? [] as $tool) {
             if ($tool instanceof Tools\BuiltIn\Bash) {
                 $bash = $tool;
-            } elseif ($tool instanceof Tools\BuiltIn\Read || $tool instanceof Tools\BuiltIn\Write
+            } elseif ($tool instanceof Tools\BuiltIn\Read) {
+                $fileTool = true;
+                $jailed = $tool->isWorktreeJailed();
+            } elseif ($tool instanceof Tools\BuiltIn\Write
                 || $tool instanceof Tools\BuiltIn\Edit || $tool instanceof Tools\BuiltIn\Grep
                 || $tool instanceof Tools\BuiltIn\Glob || $tool instanceof Tools\BuiltIn\Ls) {
                 $fileTool = true;
@@ -6499,6 +6503,7 @@ final class Runtime
 
         return match (true) {
             !$fileTool => null,
+            $bash === null && $jailed => EnvironmentBlock::CONFINEMENT_WORKTREE_NO_BASH,
             $bash === null => EnvironmentBlock::CONFINEMENT_NO_BASH,
             $bash->isWorktreeJailed() => EnvironmentBlock::CONFINEMENT_BASH_JAILED,
             default => EnvironmentBlock::CONFINEMENT_BASH_FREE,

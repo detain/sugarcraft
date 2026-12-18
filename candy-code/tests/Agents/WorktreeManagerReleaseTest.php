@@ -202,4 +202,33 @@ final class WorktreeManagerReleaseTest extends TestCase
             'the default in-project base is already inside the jail',
         );
     }
+
+    public function testAScratchIdMustBeOnePlainName(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        foreach (['', '.', '..', '.hidden', 'a/b', 'a\\b', "a\0b", '../x'] as $id) {
+            try {
+                $manager->scratchPath($id);
+                $this->fail('accepted scratch id ' . json_encode($id));
+            } catch (\InvalidArgumentException) {
+                $this->assertFalse($manager->releaseScratchIfEmpty($id), 'release refuses ' . json_encode($id) . ' too');
+            }
+        }
+        $this->assertStringEndsWith('/.scratch/subagent_1', $manager->scratchPath('subagent_1'));
+    }
+
+    public function testAStaleScratchWhoseWorktreeIsStillRegisteredIsKept(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $manager->createWorktree('kept');
+        file_put_contents($manager->worktreePath('kept') . '/dirty.txt', "work\n");
+        $scratch = $manager->scratchPath('kept');
+        file_put_contents($scratch . '/notes.md', 'x');
+        touch($scratch . '/notes.md', time() - 90 * 86400);
+        touch($scratch, time() - 90 * 86400);
+
+        $manager->cleanupStaleWorktrees(30);
+
+        $this->assertFileExists($scratch . '/notes.md', 'the kept tree\'s resume still finds its notes');
+    }
 }

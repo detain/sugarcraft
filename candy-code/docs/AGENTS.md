@@ -200,7 +200,7 @@ run in your checkout.
 
 Two places outside the tree stay reachable. `Read`, `Grep`, `Glob` and `Ls`
 also read the checkout the run was delegated from, read-only, so a brief can
-point at files there. And each run gets a private **scratch directory**,
+point at files there (other runs' worktrees and scratch directories excepted). And each run gets a private **scratch directory**,
 `.scratch/<run id>` under the worktrees directory, exported to its `Bash` as
 `TMPDIR`: the run may write there with `Write`, `Edit` or `Bash`, and the
 directory outlives the tree, so a reviewer's verdict file is not removed
@@ -214,7 +214,9 @@ are swept with stale worktrees after `worktreeCleanupPeriodDays`. The Task
 cap and model, and a background Task result for an isolated agent repeats
 where it can read and write, so the delegating model can brief it with
 paths it can reach. The escape check reads `sed`/`awk`/`grep`/`jq` programs
-and `perl -e`/`php -r`/`python -c` code as text, not as paths.
+and `perl -e`/`php -r`/`python -c` code as text, not as paths; it still judges
+the files a `sed` or `awk` program opens itself (`w`, `r`, `print >`,
+`getline <`) and refuses one that runs a command.
 
 Worktree isolation applies to `Task` runs, to `/bg` and `/fork` sessions whose
 agent asks for it, and to workflow stages whose task says `isolation:

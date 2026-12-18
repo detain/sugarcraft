@@ -196,11 +196,18 @@ final class ContainedPathInventoryTest extends TestCase
         // read leg is one routed compare, and it answers refusal with null.
         'Agents/CapabilityCardStore.php' => 1,
         'Agents/ForeignAgentPresetRegistry.php' => 2,
+        // PathJailConfig::hides(): a read root's answer is refused under a
+        // hidden root (other runs' worktrees and scratch) unless it lies in
+        // the agent's own scratch directory — two routed within() calls.
+        'Agents/PathJailConfig.php' => 2,
         'Agents/WorktreeConfig.php' => 2,
         'Agents/WorktreeManager.php' => 2,
         // C-WEB-7.c: the non-git walk's per-frame containment re-check moved
         // with the walk into the memoized lister.
         'Attachments/WorkspaceWalk.php' => 1,
+        // siblingRunsDir(): the worktrees directory is hidden from a worktree
+        // agent's parent read root unless it holds the parent checkout itself.
+        'Backend/EngineBackend.php' => 1,
         // Two compares: manifestPath()'s escapesBundle() refuses a manifest whose
         // real path leaves the bundle directory before fromDir() reads it, and the
         // entrypoints reader bounds every declared file with one
@@ -288,6 +295,9 @@ final class ContainedPathInventoryTest extends TestCase
         // for every sweep routine; its two arms (symlink, regular) each ask
         // this class instead of re-spelling a boundary compare.
         'Support/SafeDelete.php' => 2,
+        // hidden(): the agent's own worktree sits in the hidden worktrees
+        // directory, so a path inside it is never hidden.
+        'Tools/FileToolConfinement.php' => 1,
         'Workflows/WorkflowRegistry.php' => 3,
     ];
 
@@ -349,7 +359,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-TWO call sites in THIRTY-EIGHT files", per file — the sum and the key
+     * "SEVENTY-SIX call sites in FORTY-ONE files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",
@@ -443,6 +453,7 @@ final class ContainedPathInventoryTest extends TestCase
             'SIXTY' => 60, 'SIXTY-ONE' => 61, 'SIXTY-FOUR' => 64, 'SIXTY-FIVE' => 65, 'SIXTY-SEVEN' => 67,
             'SIXTY-EIGHT' => 68, 'SIXTY-NINE' => 69,
             'SEVENTY' => 70, 'SEVENTY-ONE' => 71, 'SEVENTY-TWO' => 72, 'SEVENTY-THREE' => 73, 'SEVENTY-FOUR' => 74, 'SEVENTY-FIVE' => 75,
+            'SEVENTY-SIX' => 76,
         ];
 
         $source = (string) file_get_contents(__FILE__);
@@ -496,8 +507,10 @@ final class ContainedPathInventoryTest extends TestCase
     }
 
     /**
-     * "EIGHTEEN spellings remain by hand, in SIXTEEN files" (TWENTY-THREE until
-     * the Windows audit of 2026-12-13 folded PathJail's six into one helper) — the §7 closeout
+     * "NINETEEN spellings remain by hand, in SEVENTEEN files" (TWENTY-THREE until
+     * the Windows audit of 2026-12-13 folded PathJail's six into one helper;
+     * EIGHTEEN in SIXTEEN until Grep's hidden-root line filter, whose subject
+     * is an output line rather than a path) — the §7 closeout
      * re-derived the set after the waves that landed since it last read
      * "THIRTEEN ... EIGHT": the new spellings are the boundary judgement in
      * {@see \SugarCraft\Code\Cli\LaunchContext}'s extra-root dedup, the
@@ -599,6 +612,11 @@ final class ContainedPathInventoryTest extends TestCase
                 'Support/MediaStore.php' => 1,
                 'Support/StartupSummary.php' => 1,
                 'Tools/BuiltIn/Glob.php' => 1,
+                // withoutHiddenHits(): a grep output LINE (hit, context or
+                // file-name line) is matched against a hidden root by its
+                // prefix — the line is no path realpath() can answer, so the
+                // compare is lexical over the search's canonical prefix.
+                'Tools/BuiltIn/Grep.php' => 1,
                 // SHL-2 (plan_comparison w1f): the jail-escape refusal in collect() —
                 // a listed entry whose realpath leaves the jail is dropped and counted.
                 // Same realpath test as Glob's withinRoot(), inlined because the count
@@ -630,8 +648,8 @@ final class ContainedPathInventoryTest extends TestCase
         );
 
         unset($counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Support/StartupSummary.php']);
-        $this->assertSame(18, array_sum($counts), 'containment spellings still by hand');
-        $this->assertCount(16, $counts, 'files still holding one');
+        $this->assertSame(19, array_sum($counts), 'containment spellings still by hand');
+        $this->assertCount(17, $counts, 'files still holding one');
     }
 
     /**

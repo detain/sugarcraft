@@ -1035,9 +1035,11 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             return $files;
         }
 
-        return array_values(array_filter($files, static function (string $file) use ($roots): bool {
+        $jail = $this->worktreeJail;
+
+        return array_values(array_filter($files, static function (string $file) use ($roots, $jail): bool {
             $real = realpath($file);
-            if ($real === false) {
+            if ($real === false || FileToolConfinement::hidden($jail, $real)) {
                 return false;
             }
             foreach ($roots as $rootReal) {
@@ -1064,7 +1066,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         }
         foreach ($this->fallbackRoots() as $referenceRoot) {
             $resolved = PathJail::resolveDir($referenceRoot, $path);
-            if ($resolved !== null) {
+            if ($resolved !== null && !FileToolConfinement::hidden($this->worktreeJail, $resolved)) {
                 return [$resolved, $referenceRoot];
             }
         }

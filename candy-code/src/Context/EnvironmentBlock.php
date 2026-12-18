@@ -846,11 +846,18 @@ final readonly class EnvironmentBlock implements PromptSection
     /** The run's Bash is not held to the workspace root. */
     public const CONFINEMENT_BASH_FREE = 'bash-free';
 
-    /** The run's Bash is held to its worktree (a worktree-isolated sub-agent). */
+    /**
+     * A worktree-isolated sub-agent with Bash: its commands that name a path
+     * outside the worktree are refused (a check on the command text, so the
+     * line says that and not that Bash is confined).
+     */
     public const CONFINEMENT_BASH_JAILED = 'bash-jailed';
 
     /** The run has no Bash tool. */
     public const CONFINEMENT_NO_BASH = 'no-bash';
+
+    /** A worktree-isolated sub-agent without a Bash tool. */
+    public const CONFINEMENT_WORKTREE_NO_BASH = 'worktree-no-bash';
 
     /**
      * A copy that states where the file tools may reach, and whether Bash is
@@ -875,8 +882,11 @@ final readonly class EnvironmentBlock implements PromptSection
         return match ($this->confinement) {
             self::CONFINEMENT_BASH_FREE => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
                 . '; reads also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories. Bash is not confined.',
-            self::CONFINEMENT_BASH_JAILED => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') and Bash are confined to this worktree, ' . $where
-                . ', and your scratch directory ($TMPDIR); reads also reach the parent checkout (read-only).',
+            self::CONFINEMENT_BASH_JAILED => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to this worktree, ' . $where
+                . ', and your scratch directory ($TMPDIR); reads also reach the parent checkout (read-only, other runs\' worktrees excepted).'
+                . ' A Bash command that names a path outside the worktree or the scratch directory is refused.',
+            self::CONFINEMENT_WORKTREE_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to this worktree, ' . $where
+                . ', and your scratch directory; reads also reach the parent checkout (read-only, other runs\' worktrees excepted).',
             self::CONFINEMENT_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
                 . '; reads also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.',
             default => null,

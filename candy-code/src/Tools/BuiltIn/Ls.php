@@ -474,7 +474,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
         }
         foreach ($this->fallbackRoots() as $referenceRoot) {
             $resolved = PathJail::resolveDir($referenceRoot, $path);
-            if ($resolved !== null) {
+            if ($resolved !== null && !FileToolConfinement::hidden($this->worktreeJail, $resolved)) {
                 return [$resolved, $referenceRoot];
             }
         }
