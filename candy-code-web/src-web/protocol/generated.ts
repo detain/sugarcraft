@@ -2250,7 +2250,7 @@ export interface Events {
   "server.overflow": {
     sessionId?: SessionId
     dropped: number
-    action: "resubscribe"
+    action: "resubscribe" | "host-lost"
   }
   /** The server is stopping. */
   "server.shutdown": {

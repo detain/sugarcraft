@@ -78,7 +78,7 @@ final class GatewayEventSinkTest extends TestCase
         $sink->flush();
 
         self::assertSame(
-            [['sessionId' => 'sess-a', 'dropped' => 0, 'action' => 'resubscribe', 'root' => $root]],
+            [['sessionId' => 'sess-a', 'dropped' => 0, 'action' => 'host-lost', 'root' => $root]],
             $this->overflowsOf($sink),
             'the stop tells the sink to resubscribe, once, naming its root',
         );
@@ -110,7 +110,7 @@ final class GatewayEventSinkTest extends TestCase
             $sink->flush();
         }
 
-        $notice = [['sessionId' => 'a1', 'dropped' => 0, 'action' => 'resubscribe', 'root' => $rootA]];
+        $notice = [['sessionId' => 'a1', 'dropped' => 0, 'action' => 'host-lost', 'root' => $rootA]];
         self::assertSame($notice, $this->overflowsOf($first));
         self::assertSame($notice, $this->overflowsOf($second));
         self::assertSame([], $this->overflowsOf($other), 'a host that did not lose the session sends its sink nothing');
@@ -118,6 +118,46 @@ final class GatewayEventSinkTest extends TestCase
         self::assertSame(['b1'], $other->followedSessions());
         self::assertFalse($this->gateway->hasSubscribers('a1'));
         self::assertTrue($this->gateway->hasSubscribers('b1'));
+    }
+
+    /**
+     * ccweb-parity-009: the two arms of `server.overflow` stay tellable apart. A sink
+     * whose queue blew its bound dropped events this client fell behind; a workspace
+     * host that died dropped nothing at all — its `dropped` is 0 because the feed's
+     * SOURCE is gone, not because anyone lagged. One action for both leaves a client
+     * no way to say which happened, so the two carry different values.
+     */
+    public function testTheHostLossAndTheQueueOverflowAnnounceDifferentActions(): void
+    {
+        $deadRoot = $this->root('arm-lost');
+        $fullRoot = $this->root('arm-full');
+        $deadHost = $this->fakeHost($deadRoot);
+        $this->setHosts([$deadRoot => $deadHost]);
+        $lost = $this->sink();
+        $full = $this->sink();
+        $this->follow($lost, $deadRoot, 'arm-a');
+        $this->follow($full, $fullRoot, 'arm-b');
+
+        (new \ReflectionMethod(Gateway::class, 'lost'))->invoke($this->gateway, $deadRoot, $deadHost);
+
+        for ($seq = 1; $seq <= InProcessEventSink::QUEUE_BOUND; $seq++) {
+            $this->relayDurable($fullRoot, 'arm-b', $seq);
+        }
+        $this->relayDurable($fullRoot, 'arm-b', InProcessEventSink::QUEUE_BOUND + 1);
+        foreach ([$lost, $full] as $sink) {
+            $sink->flush();
+        }
+
+        self::assertSame(
+            [['sessionId' => 'arm-a', 'dropped' => 0, 'action' => 'host-lost', 'root' => $deadRoot]],
+            $this->overflowsOf($lost),
+            'the host loss names itself and counts no drop',
+        );
+        self::assertSame(
+            [['sessionId' => 'arm-b', 'dropped' => InProcessEventSink::QUEUE_BOUND, 'action' => 'resubscribe', 'root' => $fullRoot]],
+            \array_slice($this->overflowsOf($full), -1),
+            'the queue overflow keeps the resubscribe arm and its count',
+        );
     }
 
     public function testARefusingTargetIsSkippedBeforeItsCursorMoves(): void

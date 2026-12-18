@@ -942,6 +942,12 @@ final class Gateway implements MessageHandler
     /**
      * $root's host is gone: forget it, and tell every client following one
      * of its sessions to resubscribe — which starts a fresh host.
+     *
+     * The notice carries `action: host-lost`, not the queue overflow's
+     * `resubscribe`: the recovery is the same and the reason is not. Nothing
+     * fell behind here — `dropped` is truthfully 0 — the feed's source died,
+     * and a client that cannot tell the two apart apologises for a drop this
+     * tab never caused (ccweb-parity-009).
      */
     private function lost(string $root, WorkspaceHostClient $host): void
     {
@@ -958,7 +964,7 @@ final class Gateway implements MessageHandler
                 // wire contract is the string the client subscribed with.
                 'sessionId' => (string) $sessionId,
                 'dropped' => 0,
-                'action' => 'resubscribe',
+                'action' => 'host-lost',
             ])->notification());
             // The wire text carries no root here (unchanged); an in-process target's copy names it, as a relayed event does.
             $message = \json_decode($text, true, JsonRpc::MAX_DEPTH);

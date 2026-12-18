@@ -7552,7 +7552,8 @@
                     },
                     "action": {
                         "enum": [
-                            "resubscribe"
+                            "resubscribe",
+                            "host-lost"
                         ]
                     }
                 },

@@ -49,7 +49,7 @@ function setup(sessionId: string) {
   /** G4-C contract: the drop the pending fresh resubscribe must report — the
    *  notice is re-appended after a snapshot replaces the transcript.
    *  m38: a ref so the pane's staleNotice computed tracks the window. */
-  const overflow = ref<{ key: string; dropped: number } | null>(null)
+  const overflow = ref<{ key: string; dropped: number; hostLost: boolean } | null>(null)
   let overflowCount = 0
   let cursor = new SeqCursor<EventEnvelope>(0)
   let early: EventEnvelope[] = []
@@ -65,7 +65,7 @@ function setup(sessionId: string) {
    *  as the transcript drop row, painted while the feed is declared dead and
    *  no fresh snapshot has landed. null = window closed. */
   const staleNotice = computed(() =>
-    stale.value && overflow.value ? overflowNoticeCopy(overflow.value.dropped) : null,
+    stale.value && overflow.value ? overflowNoticeCopy(overflow.value.dropped, overflow.value.hostLost) : null,
   )
 
   function handle(envelope: EventEnvelope): void {
@@ -100,7 +100,7 @@ function setup(sessionId: string) {
       cursor = new SeqCursor(subscription.throughSeq)
       // G4-C contract: the drop line is audit copy — it stays above the
       // replaced transcript so the user can see what was lost.
-      if (overflow.value) noteOverflow(state, overflow.value.dropped, overflow.value.key)
+      if (overflow.value) noteOverflow(state, overflow.value.dropped, overflow.value.key, overflow.value.hostLost)
       // candy-code-web-011 (WEB-ERR F5 fold): the paging refusal names a walk
       // of the transcript this snapshot just replaced, and the cursor it was
       // keyed to is re-derived from the snapshot above — the notice is stale
@@ -149,15 +149,15 @@ function setup(sessionId: string) {
       // afterSeq, the server answers reset:true with a full snapshot, and
       // applySubscription replaces the transcript. Mid-subscribe counts too:
       // the in-flight answer's subscription is already dead server-side.
-      resubscribe: (dropped: number) => {
+      resubscribe: (dropped: number, hostLost: boolean) => {
         if (phase.value === 'idle') return
         // m38: record the drop before opening the window — the pane row reads
         // `overflow` through staleNotice, so there is never a beat where the
         // feed is declared stale with nothing to say about it.
         overflowCount += 1
-        overflow.value = { key: `overflow:${overflowCount}`, dropped }
+        overflow.value = { key: `overflow:${overflowCount}`, dropped, hostLost }
         stale.value = true
-        noteOverflow(state, dropped, overflow.value.key)
+        noteOverflow(state, dropped, overflow.value.key, hostLost)
         void subscribe(true, true)
       },
     })

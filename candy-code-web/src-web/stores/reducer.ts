@@ -374,26 +374,29 @@ export function applyPendingAsks(state: SessionState, asks: PendingAsk[]): void 
 }
 
 /**
- * G4-C client contract (CW-DBA-1): the server answered `server.overflow` —
- * this tab fell behind and its ephemeral feed for the session was dropped.
- * The line records how much fell behind; like the spend, compaction and
- * stop notices it is server-event data-text, not chrome copy.
+ * The G4-C drop audit sentence, in one place (CW-DBA-1). The transcript row and
+ * the m38 pane row paint the same copy — one source, no drift. Like the spend
+ * and compaction notices it is data-text (an audit of what the server
+ * declared), not chrome copy, so it stays the shipped English literal.
+ *
+ * The server answers `server.overflow` for two reasons and the action says
+ * which: this tab fell behind and its ephemeral feed was dropped, or the
+ * workspace host behind the session died (ccweb-parity-009). `hostLost` is that
+ * second arm — there `dropped` is truthfully 0, the feed's SOURCE is gone and
+ * nobody lagged, so counting a fall-behind of nothing would blame this tab for
+ * the server's own loss. Same recovery, different sentence.
  */
-/**
- * The G4-C drop audit sentence, in one place. The transcript row and the
- * m38 pane row paint the same copy — one source, no drift. Like the
- * transcript row it is data-text (an audit of what the server declared),
- * not chrome copy, so it stays the shipped English literal.
- */
-export const overflowNoticeCopy = (dropped: number): string =>
-  `Events dropped while this tab fell behind (${dropped}) — resynchronising from a fresh snapshot.`
+export const overflowNoticeCopy = (dropped: number, hostLost: boolean): string =>
+  hostLost
+    ? `The session's host was lost — reattaching.`
+    : `Events dropped while this tab fell behind (${dropped}) — resynchronising from a fresh snapshot.`
 
-export function noteOverflow(state: SessionState, dropped: number, key: string): void {
+export function noteOverflow(state: SessionState, dropped: number, key: string, hostLost: boolean): void {
   upsert(state, {
     kind: 'notice',
     key,
     level: 'warn',
-    content: overflowNoticeCopy(dropped),
+    content: overflowNoticeCopy(dropped, hostLost),
   })
 }
 

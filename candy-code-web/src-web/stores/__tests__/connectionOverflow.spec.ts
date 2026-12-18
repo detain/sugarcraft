@@ -184,6 +184,49 @@ describe('server.overflow resubscribes (ISS-052, G4-C client contract)', () => {
     connectionFlush()
     expect(session.state.items.some((item) => item.kind === 'user' && item.content === 'after the drop')).toBe(true)
   })
+
+  it('the host-lost action paints its own sentence and keeps the fresh-snapshot recovery', async () => {
+    // ccweb-parity-009: the gateway's dead-host arm carries `dropped: 0`
+    // truthfully — the feed's source died, this tab never lagged. This is the
+    // one test that names the action on the wire, so renaming it reddens here
+    // and nowhere else; the counted arm below never mentions it.
+    await connect()
+    await followLive('s1')
+    const session = useSessionStore('s1')
+    seq = 7
+    event('s1', 'message.created', { messageId: 'm8', role: 'user', kind: 'user', content: 'held row' }, true)
+    connectionFlush()
+    const lostLine = `The session's host was lost — reattaching.`
+
+    event(null, 'server.overflow', { dropped: 0, action: 'host-lost', sessionId: 's1' })
+    connectionFlush()
+
+    expect(session.staleNotice, 'the pane chrome says the host went, not that the tab fell behind').toBe(lostLine)
+    expect(session.state.items.some((item) => item.kind === 'notice' && String(item.content) === lostLine)).toBe(true)
+    expect(session.state.items.some((item) => item.kind === 'notice' && String(item.content).includes('fell behind'))).toBe(false)
+    // The way back is unchanged: a NEW subscription, no afterSeq, page-capped.
+    const frames = sent('session.subscribe')
+    expect(frames[frames.length - 1]?.params).toEqual({ sessionId: 's1', snapshotLimit: 500 })
+
+    answer('session.subscribe', { ...SNAPSHOT, throughSeq: 9, snapshot: { ...SNAPSHOT.snapshot, sessionId: 's1', lastSeq: 9, messages: [] } })
+    await flush()
+    expect(session.phase).toBe('live')
+    expect(session.stale).toBe(false)
+    // Replaced transcript, surviving audit row — still the honest sentence.
+    expect(session.state.items.some((item) => item.kind === 'user')).toBe(false)
+    expect(session.state.items.some((item) => item.kind === 'notice' && String(item.content) === lostLine)).toBe(true)
+  })
+
+  it('a counted drop keeps the fall-behind sentence verbatim', async () => {
+    await connect()
+    await followLive('s1')
+    const session = useSessionStore('s1')
+
+    event(null, 'server.overflow', { dropped: 7, action: 'resubscribe', sessionId: 's1' })
+    connectionFlush()
+
+    expect(session.staleNotice).toBe('Events dropped while this tab fell behind (7) — resynchronising from a fresh snapshot.')
+  })
 })
 
 describe('server.shutdown surfaces (ISS-052)', () => {

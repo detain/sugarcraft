@@ -155,7 +155,7 @@ final class WorkspaceHostTest extends TestCase
         self::assertTrue($this->runUntil(fn (): bool => $this->gateway->host($this->other) === null, 10.0), 'the gateway never noticed the host died');
         $overflow = $client->events('server.overflow');
         self::assertCount(1, $overflow);
-        self::assertSame(['sessionId' => $sessionId, 'dropped' => 0, 'action' => 'resubscribe'], $overflow[0]['data']);
+        self::assertSame(['sessionId' => $sessionId, 'dropped' => 0, 'action' => 'host-lost'], $overflow[0]['data']);
 
         $again = $this->call($client, 'session.subscribe', ['sessionId' => $sessionId]);
         self::assertTrue($again['reset'], 'the session came back from its store in a fresh host');
@@ -190,7 +190,7 @@ final class WorkspaceHostTest extends TestCase
         $overflow = $client->events('server.overflow');
         self::assertCount(1, $overflow);
         self::assertSame(
-            ['sessionId' => $plantId, 'dropped' => 0, 'action' => 'resubscribe'],
+            ['sessionId' => $plantId, 'dropped' => 0, 'action' => 'host-lost'],
             $overflow[0]['data'],
             'the integer-cast key must land on the wire as the subscribed string',
         );

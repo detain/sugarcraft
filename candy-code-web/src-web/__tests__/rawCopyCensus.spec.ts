@@ -79,6 +79,7 @@ const KNOWN_RAWS = [
   "src-web/stores/clientTools.ts|ts|tools.client.register answered without a registration id",
   "src-web/stores/reducer.ts|ts|Events dropped while this tab fell behind ( ) — resynchronising from a fresh snapshot.",
   "src-web/stores/reducer.ts|ts|Spend cap reached: $ of $",
+  "src-web/stores/reducer.ts|ts|The session's host was lost — reattaching.",
   "src-web/stores/reducer.ts|ts|Turn stopped: it reached its step limit.",
   "src-web/stores/reducer.ts|ts|Turn stopped: the loop guard cut a repeating tool call.",
   "src-web/stores/reducer.ts|ts|Turn stopped: the reply hit the output limit.",

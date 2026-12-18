@@ -236,10 +236,13 @@ final class EventSchemas
             // watermark name the session they dropped; the dispatcher's
             // per-connection pending-notice overflow has no session to
             // name — so sessionId is declared, never required.
+            // ccweb-parity-009: `host-lost` is the workspace gateway's arm — the
+            // host behind the session died, so `dropped` is 0 and the client can
+            // say that instead of counting a fall-behind that never happened.
             EventType::SERVER_OVERFLOW => Schema::object([
                 'sessionId' => Schema::ref(D::SESSION_ID),
                 'dropped' => Schema::integer(0),
-                'action' => Schema::enum(['resubscribe']),
+                'action' => Schema::enum(['resubscribe', 'host-lost']),
             ], ['dropped', 'action']),
         ];
         \ksort($schemas);

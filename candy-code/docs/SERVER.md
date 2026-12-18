@@ -1155,10 +1155,10 @@ lists, the MCP clients started once per launch). So a second root runs in a
   upstream.
 - **A host that dies** (crash, kill, lost socket) is announced to every client
   following one of its sessions as `server.overflow {sessionId, dropped: 0,
-  action: "resubscribe"}`; resubscribing starts a fresh host, which opens the
-  session from its store. A host that nobody follows and that runs no turn is
-  stopped after 15 minutes idle, which bounds a long-running PHP process's
-  memory.
+  action: "host-lost"}` — the host died, nothing fell behind; resubscribing
+  starts a fresh host, which opens the session from its store. A host that
+  nobody follows and that runs no turn is stopped after 15 minutes idle, which
+  bounds a long-running PHP process's memory.
 - **A host that wedges** (alive, never answering) cannot park a call forever:
   every forwarded call has a 300-second deadline, after which the client gets
   the retryable `busy` error (`kind: "host_timeout"`) and the call stops

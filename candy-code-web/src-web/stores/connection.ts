@@ -30,13 +30,15 @@ const LABELS: Record<ClientStatus, string> = {
  * its events, what the handshake said about it after a reconnect, and the
  * way back when the server tells this client it fell behind (ISS-052, G4-C
  * client contract): `resubscribe` re-issues the full-snapshot subscription —
- * a replay cannot heal the dropped ephemerals. `dropped` says how many.
+ * a replay cannot heal the dropped ephemerals. `dropped` says how many, and
+ * `hostLost` that the reason was the workspace host dying, not this tab
+ * lagging (ccweb-parity-009): the recovery is the same, the copy is not.
  */
 export interface SessionFollower {
   cursor(): number | null
   event(envelope: EventEnvelope): void
   resumed(result: Subscription | { error: string } | undefined): void
-  resubscribe(dropped: number): void
+  resubscribe(dropped: number, hostLost: boolean): void
 }
 
 type Scheduler = (flush: () => void) => void
@@ -180,8 +182,12 @@ export const useConnectionStore = defineStore('connection', () => {
       case 'server.overflow': {
         const sessionId = envelope.data.sessionId
         const dropped = typeof envelope.data.dropped === 'number' ? envelope.data.dropped : 0
-        if (typeof sessionId === 'string') followers.get(sessionId)?.resubscribe(dropped)
-        else for (const follower of followers.values()) follower.resubscribe(dropped)
+        // The action is the only thing that separates a tab that fell behind
+        // from a host that died; an unknown action (a later server within the
+        // major) reads as the older, counted arm rather than inventing copy.
+        const hostLost = envelope.data.action === 'host-lost'
+        if (typeof sessionId === 'string') followers.get(sessionId)?.resubscribe(dropped, hostLost)
+        else for (const follower of followers.values()) follower.resubscribe(dropped, hostLost)
         return
       }
       case 'server.shutdown': {

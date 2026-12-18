@@ -224,7 +224,7 @@ final class InProcessRoutedTest extends TestCase
         self::assertTrue($this->runUntil(fn (): bool => $this->gateway->host($this->other) === null, 10.0), 'the gateway never noticed the host died');
         $overflow = $this->eventsOf('server.overflow');
         self::assertCount(1, $overflow, 'the sink hears the host loss as a resubscribe notice');
-        self::assertSame(['sessionId' => $sessionId, 'dropped' => 0, 'action' => 'resubscribe'], $overflow[0]['data']);
+        self::assertSame(['sessionId' => $sessionId, 'dropped' => 0, 'action' => 'host-lost'], $overflow[0]['data']);
         self::assertSame($this->other, $overflow[0]['root']);
 
         $again = $this->call($this->door->subscribeSession($sessionId, null, null));
