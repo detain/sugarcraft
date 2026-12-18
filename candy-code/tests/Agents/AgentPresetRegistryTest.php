@@ -856,9 +856,6 @@ fwrite(STDOUT, (string) json_encode($report));
 exit($report['ok'] ? 0 : 1);
 PHP;
 
-    /**
-     * Absolute path to the repo's shipped .candy-code/agents/ preset directory.
-     */
     /** A preset whose bound is not a positive whole number is refused and named, never run with a cast 0 (no bound). */
     public function testABoundThatIsNotAPositiveWholeNumberRefusesThePreset(): void
     {

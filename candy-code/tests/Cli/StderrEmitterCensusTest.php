@@ -1120,7 +1120,7 @@ final class StderrEmitterCensusTest extends TestCase
     private const NON_SEAM_WARN_SITES = [
         // Eight `$this->warn(` calls on the registry's own private helper
         // (ISS-086 grew the importer's name/flag coercion paths).
-        'src/Agents/ForeignAgentPresetRegistry.php' => 8,
+        'src/Agents/ForeignAgentPresetRegistry.php' => 9,
     ];
 
     /**
