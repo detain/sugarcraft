@@ -545,4 +545,33 @@ final class ConsoleTest extends TestCase
         $this->assertSame($first, $second, 'two renders must be identical bytes and cost');
         [, $h] = $sized->innerSize();
         $this->assertSame(5, $h, 'rendering must not consume the roster');
-    }}
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // S50 (finding 264): retention is bounded by default, null opts out
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testRetentionIsBoundedByDefaultAndNullIsTheExplicitOptOut(): void
+    {
+        $console = Console::new();
+        for ($i = 0; $i < Console::DEFAULT_MAX_ENTRIES + 25; $i++) {
+            $console = $console->withEntry(new ConsoleEntry('m' . $i, ConsoleStream::Info));
+        }
+        [, $h] = $console->innerSize();
+        $this->assertSame(Console::DEFAULT_MAX_ENTRIES, $h, 'the factory default must bound state');
+
+        $bulk = [];
+        for ($i = 0; $i < Console::DEFAULT_MAX_ENTRIES + 1; $i++) {
+            $bulk[] = new ConsoleEntry('b' . $i, ConsoleStream::Info);
+        }
+        [, $raw] = (new Console(entries: $bulk))->innerSize();
+        $this->assertSame(Console::DEFAULT_MAX_ENTRIES, $raw, 'the raw ctor default must bound state');
+
+        [, $opted] = (new Console(entries: $bulk, maxEntries: null))->innerSize();
+        $this->assertSame(
+            Console::DEFAULT_MAX_ENTRIES + 1,
+            $opted,
+            'explicit null is the only unbounded path (finding sugar-dashboard-264)'
+        );
+    }
+}

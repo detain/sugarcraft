@@ -18,15 +18,29 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * - Stream filtering
  * - Retention cap: maxEntries trims the OLDEST entries from the roster
  *   itself, not just from the render, so a streaming console bounds its
- *   state (finding sugar-dashboard-065)
+ *   state (finding sugar-dashboard-065). The cap is ON by default at
+ *   {@see self::DEFAULT_MAX_ENTRIES}; maxEntries: null is the explicit
+ *   opt-out into unbounded history (finding sugar-dashboard-264)
  * - Word-wrap support
  * - ANSI color codes
+ *
+ * Ingest shape: the canonical System roster is TYPED - a list of
+ * {@see ConsoleEntry} objects validated at the constructor door. Raw
+ * array records belong to {@see LogViewer}, the display-only viewer
+ * that parses them itself (finding sugar-dashboard-267).
  *
  * Mirrors console output patterns adapted to PHP with
  * wither-style immutable setters.
  */
 final class Console implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
+    /**
+     * Default retention window: the newest N entries survive in state.
+     * Unbounded history requires the explicit maxEntries: null opt-out
+     * (finding sugar-dashboard-264).
+     */
+    public const DEFAULT_MAX_ENTRIES = 1000;
+
     private ?int $width = null;
     private ?int $height = null;
 
@@ -36,9 +50,12 @@ final class Console implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /** @var list<ConsoleEntry> Original unfiltered entries */
     private array $originalEntries;
 
+    /**
+     * @param list<ConsoleEntry> $entries Typed roster; raw arrays are rejected at the door.
+     */
     public function __construct(
         array $entries = [],
-        private readonly ?int $maxEntries = null,
+        private readonly ?int $maxEntries = self::DEFAULT_MAX_ENTRIES,
         private readonly bool $showTimestamps = false,
         private readonly bool $wordWrap = true,
         private readonly ?ConsoleStream $minStream = null,
@@ -87,7 +104,7 @@ final class Console implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         return new self(
             entries: [],
-            maxEntries: null,
+            maxEntries: self::DEFAULT_MAX_ENTRIES,
             showTimestamps: false,
             wordWrap: true,
             minStream: null,
@@ -360,7 +377,11 @@ final class Console implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Set the maximum number of entries to display.
+     * Set the maximum number of entries to keep.
+     *
+     * The cap trims the OLDEST entries out of state (finding 065). Passing
+     * null is the explicit opt-out into unbounded retention - the only way
+     * state grows without a ceiling (finding sugar-dashboard-264).
      */
     public function withMaxEntries(?int $max): self
     {

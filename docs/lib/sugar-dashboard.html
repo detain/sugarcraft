@@ -3021,14 +3021,14 @@ vendor/bin/phpunit</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $entries = [], private readonly ?int $maxEntries = null, private readonly bool $showTimestamps = false, private readonly bool $wordWrap = true, private readonly ?ConsoleStream $minStream = null, private readonly bool $showPrefix = true, private readonly ?int $timestampWidth = null, private readonly ?Color $timestampColor = null, private readonly ?Color $prefixColor = null)</code></td><td></td></tr>
+<tr><td><code>__construct(array $entries = [], private readonly ?int $maxEntries = self::DEFAULT_MAX_ENTRIES, private readonly bool $showTimestamps = false, private readonly bool $wordWrap = true, private readonly ?ConsoleStream $minStream = null, private readonly bool $showPrefix = true, private readonly ?int $timestampWidth = null, private readonly ?Color $timestampColor = null, private readonly ?Color $prefixColor = null)</code></td><td></td></tr>
 <tr><td><code>static new(): self</code></td><td>Create a new console with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this console.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the console as a string.</td></tr>
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this console.</td></tr>
 <tr><td><code>withEntries(array $entries): self</code></td><td>Add console entries.</td></tr>
 <tr><td><code>withEntry(ConsoleEntry $entry): self</code></td><td>Add a single console entry.</td></tr>
-<tr><td><code>withMaxEntries(?int $max): self</code></td><td>Set the maximum number of entries to display.</td></tr>
+<tr><td><code>withMaxEntries(?int $max): self</code></td><td>Set the maximum number of entries to keep.</td></tr>
 <tr><td><code>withTimestamps(bool $show): self</code></td><td>Show or hide timestamps.</td></tr>
 <tr><td><code>withWordWrap(bool $wordWrap): self</code></td><td>Enable or disable word-wrapping.</td></tr>
 <tr><td><code>withMinStream(?ConsoleStream $stream): self</code></td><td>Set the minimum stream level to display.</td></tr>
@@ -3089,7 +3089,7 @@ vendor/bin/phpunit</code></pre>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(array $entries = [], private readonly ?int $maxEntries = null, private readonly ?LogLevel $minLevel = null, private readonly bool $showTimestamps = true, private readonly bool $wordWrap = true, private readonly ?int $timestampWidth = null, private readonly ?Color $timestampColor = null)</code></td><td></td></tr>
+<tr><td><code>__construct(array $entries = [], private readonly ?int $maxEntries = self::DEFAULT_MAX_ENTRIES, private readonly ?LogLevel $minLevel = null, private readonly bool $showTimestamps = true, private readonly bool $wordWrap = true, private readonly ?int $timestampWidth = null, private readonly ?Color $timestampColor = null)</code></td><td></td></tr>
 <tr><td><code>static new(): self</code></td><td>Create a new log viewer with default styling.</td></tr>
 <tr><td><code>setSize(int $width, int $height): \SugarCraft\Charts\Plot\Foundation\Sizer</code></td><td>Set the allocated dimensions for this log viewer.</td></tr>
 <tr><td><code>render(): string</code></td><td>Render the log viewer as a string.</td></tr>

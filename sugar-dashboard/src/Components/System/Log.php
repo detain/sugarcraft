@@ -16,11 +16,28 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * content. Supports filtering by minimum level, max entries limit,
  * and word-wrapping of long messages.
  *
+ * Retention is ON by default: the constructor caps history at
+ * {@see self::DEFAULT_MAX_ENTRIES} entries (newest timestamps survive),
+ * so an all-day streamer cannot grow state without bound; passing
+ * maxEntries: null is the explicit opt-out (finding sugar-dashboard-264).
+ *
+ * Ingest shape: the canonical System roster is TYPED - a list of
+ * {@see LogEntry} objects validated at the constructor door. Raw array
+ * records belong to {@see LogViewer}, the display-only viewer that
+ * parses them itself (finding sugar-dashboard-267).
+ *
  * Mirrors log viewer patterns from termui/logview but adapted to PHP
  * with wither-style immutable setters.
  */
 final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
+    /**
+     * Default retention window: the newest N entries by timestamp survive
+     * in state. Unbounded history requires the explicit maxEntries: null
+     * opt-out (finding sugar-dashboard-264).
+     */
+    public const DEFAULT_MAX_ENTRIES = 1000;
+
     private ?int $width = null;
     private ?int $height = null;
 
@@ -30,9 +47,12 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     /** @var list<LogEntry> Original unfiltered entries */
     private array $originalEntries;
 
+    /**
+     * @param list<LogEntry> $entries Typed roster; raw arrays are rejected at the door.
+     */
     public function __construct(
         array $entries = [],
-        private readonly ?int $maxEntries = null,
+        private readonly ?int $maxEntries = self::DEFAULT_MAX_ENTRIES,
         private readonly ?LogLevel $minLevel = null,
         private readonly bool $showTimestamps = true,
         private readonly bool $wordWrap = true,
@@ -79,7 +99,7 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         return new self(
             entries: [],
-            maxEntries: null,
+            maxEntries: self::DEFAULT_MAX_ENTRIES,
             minLevel: null,
             showTimestamps: true,
             wordWrap: true,
@@ -337,9 +357,6 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Set the maximum number of entries to display.
-     */
-    /**
      * Set the maximum number of entries to keep.
      *
      * The cap is a RETENTION rule: shrinking it forgets the oldest entries
@@ -347,6 +364,9 @@ final class Log implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      * history), and growing it later can only reveal what the window still
      * holds — the point of the cap is bounded state, so forgotten entries
      * are gone, not hidden (finding sugar-dashboard-065 contract).
+     *
+     * Passing null is the explicit opt-out into unbounded retention -
+     * the only way state grows without a ceiling (finding 264).
      */
     public function withMaxEntries(?int $max): self
     {

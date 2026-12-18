@@ -706,4 +706,34 @@ final class LogTest extends TestCase
         $log = (new Log(entries: $entries, maxEntries: 5))->withMinLevel(LogLevel::Error);
         [, $h] = $log->innerSize();
         $this->assertSame(0, $h, 'the cap trims retention BEFORE the level filter, so errors outside the window stay forgotten');
-    }}
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // S50 (finding 264): retention is bounded by default, null opts out
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testRetentionIsBoundedByDefaultAndNullIsTheExplicitOptOut(): void
+    {
+        $entries = [];
+        for ($i = 0; $i < Log::DEFAULT_MAX_ENTRIES + 1; $i++) {
+            $entries[] = LogEntry::new(
+                'Message ' . $i,
+                LogLevel::Info,
+                sprintf('2024-01-15 %02d:%02d:%02d', intdiv($i, 3600), intdiv($i, 60) % 60, $i % 60)
+            );
+        }
+
+        [, $default] = Log::new()->withEntries($entries)->innerSize();
+        $this->assertSame(Log::DEFAULT_MAX_ENTRIES, $default, 'the factory default must bound state');
+
+        [, $raw] = (new Log(entries: $entries))->innerSize();
+        $this->assertSame(Log::DEFAULT_MAX_ENTRIES, $raw, 'the raw ctor default must bound state');
+
+        [, $opted] = (new Log(entries: $entries, maxEntries: null))->innerSize();
+        $this->assertSame(
+            Log::DEFAULT_MAX_ENTRIES + 1,
+            $opted,
+            'explicit null is the only unbounded path (finding sugar-dashboard-264)'
+        );
+    }
+}

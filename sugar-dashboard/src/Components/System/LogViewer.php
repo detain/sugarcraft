@@ -20,6 +20,12 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * - Configurable visible line count
  * - Custom prefix per severity level
  *
+ * Ingest shape: the canonical System ingest roster is TYPED ({@see LogEntry}
+ * for {@see Log}, {@see ConsoleEntry} for {@see Console}). This viewer is
+ * the documented exception: it takes array-shape records (message,
+ * severity?, timestamp?) and validates them at its own door, for display
+ * without the typed entry classes (finding sugar-dashboard-267).
+ *
  * Mirrors log viewer concepts adapted to PHP with wither-style immutable setters.
  */
 final class LogViewer implements \SugarCraft\Charts\Plot\Foundation\SizedItem
