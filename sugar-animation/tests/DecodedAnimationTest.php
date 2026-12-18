@@ -140,6 +140,43 @@ final class DecodedAnimationTest extends TestCase
         Decoder::decodeFile($path, 200, 200);
     }
 
+    public function testFromWalkClassifiesEachStopReason(): void
+    {
+        // The public seam exists precisely so these reporting rules are
+        // pinned in isolation — no file walked, no GD decode — the very
+        // coupling the value object was opened to avoid. Three rows: the
+        // clean walk plus each stop reason the walk can carry.
+        $rows = [
+            'clean walk' => [null, false],
+            'frame cap' => [DecodedAnimation::STOP_FRAME_CAP, true],
+            'undecodable frame' => [DecodedAnimation::STOP_UNDECODABLE_FRAME, true],
+        ];
+
+        foreach ($rows as $label => [$stopReason, $expectTruncated]) {
+            $animation = DecodedAnimation::fromWalk([Frame::new([[[255, 0, 0]]])], 1, $stopReason);
+
+            $this->assertSame($stopReason, $animation->stopReason(), $label);
+            $this->assertSame($expectTruncated, $animation->truncated(), $label);
+            $this->assertSame(1, $animation->loopPlays(), "$label: loop policy rides through the seam unchanged");
+        }
+
+        // The exactly-256 false positive the seam isolates: a walk that
+        // sealed MAX_FRAMES frames with the cap reason is byte-
+        // indistinguishable from one whose 257th was sliced, so it still
+        // reports truncated. Stated here at the seam, with no file to walk.
+        $capped = DecodedAnimation::fromWalk(
+            array_fill(0, Decoder::MAX_FRAMES, Frame::new([[[255, 0, 0]]])),
+            null,
+            DecodedAnimation::STOP_FRAME_CAP,
+        );
+
+        $this->assertCount(Decoder::MAX_FRAMES, $capped->frames());
+        $this->assertTrue($capped->truncated(),
+            'exactly-256 reports the cap heuristic even when the walk was genuinely complete');
+        $this->assertSame(DecodedAnimation::STOP_FRAME_CAP, $capped->stopReason());
+        $this->assertNull($capped->loopPlays(), 'no loop block = infinite, carried through the seam');
+    }
+
     // ------------------------------------------------------------------
     // Fixtures
     // ------------------------------------------------------------------
