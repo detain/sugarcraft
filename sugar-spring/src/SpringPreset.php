@@ -9,10 +9,13 @@ namespace SugarCraft\Spring;
  *
  * Each preset encodes tension / friction / mass values that translate
  * to physically meaningful angularFrequency and dampingRatio inside
- * {@see SpringConfig}. The five triples were tuned by hand for feel —
- * the react-spring / RN folk-table lineage — and are not verbatim
+ * {@see SpringConfig}. Five of the six triples were tuned by hand for
+ * feel — the react-spring / RN folk-table lineage — and are not verbatim
  * transcriptions of any published table: UIKit's animator, for
  * instance, exposes duration/damping curves, not tension/friction/mass.
+ * The sixth, {@see self::Critical}, is set by construction instead:
+ * its friction is exactly 2 * sqrt(tension * mass), so the derived
+ * dampingRatio lands on 1.0 with no float slack.
  */
 enum SpringPreset
 {
@@ -21,6 +24,7 @@ enum SpringPreset
     case Stiff;
     case Slow;
     case Molasses;
+    case Critical;
 
     /**
      * Resolve this preset to a fully constructed SpringConfig. The
@@ -28,7 +32,7 @@ enum SpringPreset
      *
      * SPR-21 (finding 080): one config per preset, remembered — enums
      * cannot declare properties, so the memo is a static local: keys are
-     * `$this->name`, structurally bounded to the five cases, and callers
+     * $this->name`, structurally bounded to the six cases, and callers
      * resolving inside a loop stop allocating.
      */
     public function resolve(): SpringConfig
@@ -60,6 +64,12 @@ enum SpringPreset
             self::Molasses => new SpringConfig(
                 tension: 30.0,
                 friction: 4.0,
+                mass: 1.0,
+            ),
+            self::Critical => new SpringConfig(
+                tension: 100.0,
+                // 20.0 == 2 * sqrt(100.0 * 1.0): ζ is exactly 1.0.
+                friction: 20.0,
                 mass: 1.0,
             ),
         };
