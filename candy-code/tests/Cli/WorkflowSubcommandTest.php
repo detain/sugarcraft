@@ -262,6 +262,11 @@ final class WorkflowSubcommandTest extends TestCase
         if (!\is_dir($project) && !\mkdir($project . '/.candy-code/workflows', 0700, true)) {
             self::fail('could not create the temp project dir');
         }
+        // The child sees its cwd through getcwd() — the REAL path — while
+        // the temp HOME is handed over as a raw string. Compare what the
+        // child can actually print.
+        $projectReal = \realpath($project);
+        self::assertIsString($projectReal, 'the temp project dir must exist to be resolved');
 
         // No stub: nothing must dispatch; the refusal is the load failure.
         [$code, $out, $err] = self::runWorkflowVerbChild(
@@ -274,7 +279,7 @@ final class WorkflowSubcommandTest extends TestCase
         self::assertSame(1, $code, 'stderr: ' . $err);
         $refusal = (string) (self::decodeSingleWorkflowVerbDocument($out)['result']['refusal'] ?? '');
         self::assertStringContainsString(
-            $project . '/.candy-code/workflows',
+            $projectReal . '/.candy-code/workflows',
             $refusal,
             'the project tier the cwd resolved must be named in the not-found refusal',
         );
@@ -282,6 +287,83 @@ final class WorkflowSubcommandTest extends TestCase
             $this->home . '/.candy-code/workflows',
             $refusal,
             'the user tier stays named too — construction never swallows a tier',
+        );
+    }
+
+    /**
+     * A constructed project tier can also be DECLINED — a committed
+     * `.candy-code` that resolves outside the checkout is treated as
+     * hostile and nothing inside it loads. The registry's not-found message
+     * names only the directories it searched, so the refusal answer carries
+     * the declined tier and its reason: `tier_refusals` in the machine
+     * document, a second line under the text refusal. A tier the launch
+     * silently declined is the same invisibility this verb exists to end.
+     */
+    public function testARefusedProjectTierIsNamedInTheNotFoundAnswer(): void
+    {
+        if (HostProc::windows()) {
+            self::markTestSkipped('the hostile-symlink fixture needs POSIX symlink semantics');
+        }
+        self::boundWorkflowVerbAlarm();
+        $project = $this->home . '/proj-hostile';
+        $outside = $this->home . '/outside';
+        if (!\is_dir($outside . '/workflows') && !\mkdir($outside . '/workflows', 0700, true)) {
+            self::fail('could not create the outside dir');
+        }
+        if (!\is_dir($project) && !\mkdir($project, 0700, true)) {
+            self::fail('could not create the temp project dir');
+        }
+        if (!@\symlink($outside, $project . '/.candy-code')) {
+            self::fail('could not symlink .candy-code outside the checkout');
+        }
+        $projectReal = \realpath($project);
+        self::assertIsString($projectReal, 'the temp project dir must exist to be resolved');
+
+        [$code, $out, $err] = self::runWorkflowVerbChild(
+            $this->home,
+            ['workflow', 'run', 'nothing-here', '--format', 'json'],
+            null,
+            $project,
+        );
+
+        self::assertSame(1, $code, 'stderr: ' . $err);
+        $result = self::decodeSingleWorkflowVerbDocument($out)['result'] ?? null;
+        self::assertSame('refused', $result['status'] ?? null);
+        $refusals = $result['tier_refusals'] ?? null;
+        self::assertIsArray($refusals, 'a declined project tier must be named in the machine document');
+        $key = $projectReal . '/.candy-code/workflows';
+        self::assertArrayHasKey($key, $refusals, 'the refused path is the key');
+        self::assertStringContainsString(
+            'outside the checkout root',
+            (string) $refusals[$key],
+            'with the reason it was refused',
+        );
+
+        [$code, , $err] = self::runWorkflowVerbChild($this->home, ['workflow', 'run', 'nothing-here'], null, $project);
+        self::assertSame(1, $code);
+        self::assertStringContainsString('workflow tiers: ignoring ' . $key, $err, 'the text refusal carries the same confession');
+    }
+
+    /**
+     * The skip collector, in-process: a null-root construction records the
+     * project tier as never constructed — the one state a CLI launch after
+     * the root fallback no longer reaches, and every other caller still
+     * can. A later root-bound construction CLEARS the skip, because for
+     * that build the tier does exist; a stale skip must never masquerade as
+     * a live refusal reason.
+     */
+    public function testANullRootConstructionRecordsTheProjectTierSkipAndABoundOneClearsIt(): void
+    {
+        \SugarCraft\Code\Cli\Bootstrap::workflowRegistry(null);
+        $skips = \SugarCraft\Code\Cli\Bootstrap::workflowTierSkips();
+        self::assertArrayHasKey('project', $skips, 'a null root must record that the project tier was never constructed');
+        self::assertStringContainsString('.candy-code/workflows', (string) $skips['project'], 'the reason names the tier it skipped');
+
+        \SugarCraft\Code\Cli\Bootstrap::workflowRegistry($this->home);
+        self::assertSame(
+            [],
+            \SugarCraft\Code\Cli\Bootstrap::workflowTierSkips(),
+            'a root-bound build constructs the tier, so the skip must not ride on',
         );
     }
 

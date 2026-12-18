@@ -7590,7 +7590,7 @@ final class Subcommands
         try {
             $result = $engine->run($name, $context);
         } catch (\Throwable $e) {
-            return self::workflowRefused($asJson, 'run', $name, $e->getMessage());
+            return self::workflowRefused($asJson, 'run', $name, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }
 
         return self::workflowReport($asJson, 'run', $name, $result, $lint !== null && $lint->hasFindings() ? self::workflowLintDoc($lint) : null);
@@ -7718,7 +7718,7 @@ final class Subcommands
         try {
             $status = $engine->status($name);
         } catch (\Throwable $e) {
-            return self::workflowRefused($asJson, 'status', $name, $e->getMessage());
+            return self::workflowRefused($asJson, 'status', $name, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }
 
         if ($asJson) {
@@ -7757,7 +7757,7 @@ final class Subcommands
         try {
             $result = $engine->resume($id);
         } catch (\Throwable $e) {
-            return self::workflowRefused($asJson, 'resume', $id, $e->getMessage());
+            return self::workflowRefused($asJson, 'resume', $id, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }
 
         return self::workflowReport($asJson, 'resume', $id, $result);
@@ -7912,27 +7912,61 @@ final class Subcommands
      * The refusal surface: engine/registry raw English passes through
      * untranslated (law), JSON under the schema envelope with status
      * 'refused', text on STDERR - exit 1, never a silent 0.
+     *
+     * A NOT-FOUND refusal additionally carries the tier state
+     * ($tierContext): the registry's own message names only the
+     * directories it searched, so this is where a user learns which tiers
+     * the launch never consulted — never constructed (skips) or
+     * constructed and refused (refusals) — and why. Other refusals (a
+     * permission door, a malformed definition) are a different subject
+     * and keep the document's exact shape; the same raw-English law
+     * covers these lines as it covers the passthrough above.
      */
-    private static function workflowRefused(bool $asJson, string $action, string $name, string $message): int
+    private static function workflowRefused(bool $asJson, string $action, string $name, string $message, bool $tierContext = false): int
     {
+        $skips = $tierContext ? Bootstrap::workflowTierSkips() : [];
+        $refusals = $tierContext ? Bootstrap::projectTierRefusals() : [];
+
         if ($asJson) {
+            $result = [
+                'workflow'   => $name,
+                'status'     => 'refused',
+                'refusal'    => $message,
+                'stages'     => [],
+                'totals'     => ['tokens' => 0, 'cost' => 0.0, 'duration_ms' => 0],
+                'session_id' => null,
+            ];
+            // Present only when non-empty, like `lint` and `announcements`
+            // are: a refusal with nothing skipped stays byte-identical.
+            if ($skips !== []) {
+                $result['tier_skipped'] = \array_map(
+                    static fn (string $tier, string $reason): string => $tier . ': ' . \rtrim($reason, '.'),
+                    \array_keys($skips),
+                    \array_values($skips),
+                );
+            }
+            if ($refusals !== []) {
+                $result['tier_refusals'] = \array_map(
+                    static fn (string $reason): string => \rtrim($reason, '.'),
+                    $refusals,
+                );
+            }
             self::emitDocument([
                 'verb'   => 'workflow',
                 'action' => $action,
-                'result' => [
-                    'workflow'   => $name,
-                    'status'     => 'refused',
-                    'refusal'    => $message,
-                    'stages'     => [],
-                    'totals'     => ['tokens' => 0, 'cost' => 0.0, 'duration_ms' => 0],
-                    'session_id' => null,
-                ],
+                'result' => $result,
             ]);
 
             return NonInteractive::EXIT_FAILURE;
         }
 
         fwrite(\STDERR, 'candy-code: workflow ' . $action . ': ' . $message . \PHP_EOL);
+        foreach ($skips as $tier => $reason) {
+            fwrite(\STDERR, 'candy-code: workflow tiers: ' . $tier . ' tier skipped — ' . \rtrim($reason, '.') . \PHP_EOL);
+        }
+        foreach ($refusals as $path => $reason) {
+            fwrite(\STDERR, 'candy-code: workflow tiers: ignoring ' . $path . ' — ' . \rtrim($reason, '.') . \PHP_EOL);
+        }
 
         return NonInteractive::EXIT_FAILURE;
     }
