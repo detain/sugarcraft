@@ -13,6 +13,8 @@ use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tui\Components\AgentDashboardPane;
+use SugarCraft\Code\Workflows\WorkflowNarration;
 
 /**
  * The PARENT half of the sub-agent visibility fix: SubAgentActivity frames
@@ -265,5 +267,98 @@ final class AgentManagerProjectionTest extends TestCase
         $this->assertSame(0.02, $row->costUsd);
         $this->assertSame(40, $row->outputLineCount(), 'the tail holds 1 line, the run produced 40');
         $this->assertSame(800, $manager->tokensUsed('coder'), 'the agent roll-up reads the live figure too');
+    }
+
+    /**
+     * The one allowed widening: a started beat named with the reserved
+     * workflow literal ({@see WorkflowNarration} names every beat
+     * 'workflow') mirrors a row even though no roster entry answers the
+     * name. The row is OBSERVED, never registered — the anti-spoof law
+     * stays exactly intact for every other unknown name, and the run's
+     * own label rides the beat's task.
+     */
+    public function testAStartedBeatNamedForTheReservedWorkflowLiteralMirrorsARow(): void
+    {
+        $manager = $this->manager();
+
+        $manager->projectRemoteSubAgent(self::beat(SubAgentActivity::OP_STARTED, 'workflow-42-tc-1', 'workflow', 'nightly-audit', 1, 'begins'));
+
+        $row = $manager->subAgent('workflow-42-tc-1');
+        $this->assertNotNull($row, 'the reserved literal builds a row where any other unknown name drops');
+        $this->assertSame(SubAgent::STATUS_RUNNING, $row->status);
+        $this->assertSame('nightly-audit', $row->task, 'the run label rides the beat, not a preset');
+        $this->assertSame('workflow', $row->agent->name);
+        $this->assertSame('begins', $row->output);
+        $this->assertSame(1, $manager->projectedSubAgentCount());
+        $this->assertNotContains('workflow', array_map(static fn ($a) => $a->name, $manager->all()), 'observing is not registering — the anti-spoof roster stays shut');
+    }
+
+    /**
+     * End to end through the REAL narration class: the projection matches
+     * the literal WorkflowNarration emits, and if either side ever renames
+     * it these beats stop projecting and this pin reddens. The two files
+     * cannot drift apart silently.
+     */
+    public function testRealWorkflowNarrationBeatsProjectThroughTheManager(): void
+    {
+        $manager = $this->manager();
+        $narration = new WorkflowNarration(
+            emit: static function (SubAgentActivity $beat) use ($manager): void {
+                $manager->projectRemoteSubAgent($beat);
+            },
+            toolCallId: 'tc-9',
+            workflowName: 'nightly-audit',
+        );
+
+        $narration->started();
+        $id = 'workflow-' . (int) getmypid() . '-tc-9';
+        $this->assertSame(SubAgent::STATUS_RUNNING, $manager->subAgent($id)?->status, 'the started beat lands under the id the real class mints');
+        $this->assertSame('nightly-audit', $manager->subAgent($id)?->task);
+
+        $narration->say('announce: step 1');
+        $this->assertSame(SubAgent::STATUS_STREAMING, $manager->subAgent($id)?->status);
+
+        $narration->finished(SubAgentActivity::OUTCOME_COMPLETE);
+        $row = $manager->subAgent($id);
+        $this->assertNotNull($row);
+        $this->assertSame(SubAgent::STATUS_COMPLETE, $row->status, 'the finished beat retires the mirror like any known row');
+        $this->assertNotNull($row->completedAt);
+    }
+
+    /**
+     * The pane path: the mirrored workflow run is listed exactly once by
+     * the leftover-runs append of {@see AgentDashboardPane::managerEntries()}
+     * (the roster walk cannot also emit it — that is the dedupe), and it
+     * ages out with the same registry linger every known mirror pays.
+     */
+    public function testTheReservedWorkflowRowIsListedOnceByThePaneAndLeavesWithItsLinger(): void
+    {
+        $now = 100.0;
+        $live = AgentLiveRegistry::new(static function () use (&$now): float {
+            return $now;
+        });
+        $manager = $this->manager();
+        foreach ([
+            self::beat(SubAgentActivity::OP_STARTED, 'workflow-42-tc-2', 'workflow', 'nightly-audit', 1, 'begins'),
+            self::beat(SubAgentActivity::OP_PROGRESS, 'workflow-42-tc-2', 'workflow', '', 2, 'step 1'),
+            new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'workflow-42-tc-2', 'workflow', '', 3, 'done', outcome: SubAgentActivity::OUTCOME_COMPLETE),
+        ] as $beat) {
+            $live->apply($manager->projectRemoteSubAgent($beat));
+        }
+
+        $listed = static fn (): array => array_values(array_filter(
+            array_map(static fn ($e) => $e->key, AgentDashboardPane::managerEntries($manager, $live, 10)),
+            static fn ($key): bool => $key === 'workflow-42-tc-2',
+        ));
+
+        $this->assertCount(1, $listed(), 'exactly one entry: the append lists it once, no roster row doubles it');
+
+        $now += 10.5;
+        $live->advance();
+        $this->assertSame([], $listed(), 'the ended run leaves with its linger, on the same frame law as known mirrors');
+
+        $this->assertSame(1, $manager->projectedSubAgentCount(), 'the row itself is held until the dispatch bound');
+        $manager->clearProjectedSubAgents();
+        $this->assertNull($manager->subAgent('workflow-42-tc-2'), 'clearing takes the mirror with it, mirror law unchanged');
     }
 }
