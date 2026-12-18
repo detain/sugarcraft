@@ -248,6 +248,23 @@ jobs:
       # THESE FILES EXISTED UNRUN FOR SIX MONTHS: referenced by no phpunit.xml,
       # no composer autoload and, until round 58, no workflow. Every step of
       # `path-repo-check` is a hard gate whose classifier nothing checked.
+      #
+      # WHAT THIS STEP CERTIFIES IS THE WORKING TREE, NOT HEAD: every drift
+      # guard in the run below reads its inputs from disk. GenApiReferenceTest
+      # regenerates from `<slug>/src`; ParallelShardTuningTest re-derives from
+      # the durations TSV and the suite figure; RootRowsCheckTest, GenDocsTest
+      # and CheckDocsAssets* derive from the docs tree. So a
+      # green run on a dirty clone (foreign WIP, or an untracked file inside
+      # the scored set, as one review window carried) certifies that tree,
+      # not the commit. ANCHOR CERTIFICATION THEREFORE REQUIRES A CLEAN
+      # CLONE: `actions/checkout` above delivers exactly that, so this job's
+      # verdict is the SHA's; on a dev box, "gates green at tip" only means
+      # something once `git status` says the tree is clean. The
+      # `git show HEAD:<path>`-into-tmp rewrite that would decouple the two
+      # is deliberately NOT taken here — widening five guards at once is out
+      # of proportion for a documentation-truth step; the idiom is recorded
+      # at tools/check-published-channel.php for any future guard that needs
+      # it.
       - name: Verify the tools/ guards
         run: phpunit --no-configuration --colors=never tools/tests/
       # plan_plugin.md 3.3 / 6.5: the plugin libs must not depend on candy-code,
