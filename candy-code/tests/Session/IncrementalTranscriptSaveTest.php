@@ -548,6 +548,16 @@ final class IncrementalTranscriptSaveTest extends TestCase
         $store->saveTranscript('healed', [...$opened, Message::user('after the heal', 1)]);
         self::assertSame([12, true], $this->lastSave(), 'a healed row is written in full');
 
+        // Even when the heal keeps the stored row's identity: the stored
+        // row is still the pending one, not the row the caller holds.
+        $seed('kept', [...$this->history(10), Message::toolRunning(new \SugarCraft\Code\ToolCall('Bash', ['command' => 'ls'], 'p1'), 1)]);
+        $store = new EnhancedSessionStore($this->dbPath);
+        $opened = $store->loadTranscriptMessages('kept', static fn (array $row): Message => TranscriptStore::reviveRow($row)->withIdentity($row['id'], $row['ref']));
+        self::assertNull($opened[10]->pendingToolCallId);
+        self::assertNotNull($opened[10]->id);
+        $store->saveTranscript('kept', [...$opened, Message::user('after the heal', 1)]);
+        self::assertSame([12, true], $this->lastSave(), 'a healed row that kept its identity is written in full');
+
         // The index lags the transcript: a row saved while it could not sync.
         $seed('s1', $this->history(30));
         $pdo = new \PDO('sqlite:' . $this->dbPath);

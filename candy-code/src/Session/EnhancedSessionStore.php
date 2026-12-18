@@ -3062,6 +3062,11 @@ final class EnhancedSessionStore
                 $exact = false;
                 continue;
             }
+            // A stored pending row is healed when revived, so the row the
+            // caller holds is not the row on disk.
+            if (($row['pendingToolCallId'] ?? null) !== null) {
+                $exact = false;
+            }
             $identity = $identities[$i] ?? null;
             if (\is_array($identity) && \is_string($identity[0] ?? null) && \is_int($identity[1] ?? null)) {
                 $row['id'] ??= $identity[0];
